@@ -15,7 +15,7 @@ const 英文表: Record<string, string> = 英文;
 
 test('手机应用注册表_包含全部页面且拒绝未知编号', () => {
   const 注册表 = new 手机应用注册表();
-  assert.deepEqual(注册表.列表().map(应用 => 应用.编号), ['photos', 'friends', 'missions', 'travel', 'camera', 'news', 'ringtones', 'bank', 'stats', 'shorts', 'music']);
+  assert.deepEqual(注册表.列表().map(应用 => 应用.编号), ['photos', 'friends', 'missions', 'travel', 'camera', 'news', 'ringtones', 'bank', 'stats', 'shorts', 'music', 'map', 'messages', 'mail']);
   assert.equal(注册表.获取('news')?.标题键, '手机.新闻');
   assert.equal(注册表.获取('missing'), undefined);
 });

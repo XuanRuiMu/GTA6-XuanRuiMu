@@ -58,11 +58,11 @@ test('手机网格_窄屏至少一列_宽度越大列越多', () => {
   assert.equal(应用网格列数(Number.NaN), 1);
 });
 
-test('手机应用表_十一个应用编号唯一', () => {
+test('手机应用表_十四个应用编号唯一', () => {
   const 列表 = new 手机应用注册表().列表();
-  assert.equal(列表.length, 11);
+  assert.equal(列表.length, 14);
   const 编号 = 列表.map(应用 => 应用.编号);
-  assert.equal(new Set(编号).size, 11);
+  assert.equal(new Set(编号).size, 14);
 });
 
 test('手机应用表_每个应用都有标题与摘要键', () => {

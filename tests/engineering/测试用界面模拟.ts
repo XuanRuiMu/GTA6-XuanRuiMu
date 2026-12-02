@@ -49,6 +49,15 @@ export class 假元素 {
   min = '';
   max = '';
   step = '';
+  width = 0;
+  height = 0;
+  clientWidth = 320;
+  clientHeight = 280;
+  getContext(类型: string): Record<string, unknown> | null {
+    if (类型 !== '2d') return null;
+    const 空方法 = () => {};
+    return { setTransform: 空方法, clearRect: 空方法, fillRect: 空方法, beginPath: 空方法, moveTo: 空方法, lineTo: 空方法, closePath: 空方法, fill: 空方法, stroke: 空方法, rect: 空方法, arc: 空方法, save: 空方法, restore: 空方法, translate: 空方法, rotate: 空方法, strokeRect: 空方法, fillStyle: '', strokeStyle: '', lineWidth: 1 };
+  }
   scrollTop = 0;
   isConnected = true;
   private readonly 监听: 监听器[] = [];

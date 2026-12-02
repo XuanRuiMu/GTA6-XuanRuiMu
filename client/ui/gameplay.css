@@ -384,3 +384,98 @@ body.touch-enabled #world-hint-key { display: none; }
   .phone-gallery { grid-template-columns: minmax(0, 1fr); }
   .phone-status { font-size: 10.5px; }
 }
+
+.phone-grid button { position: relative; }
+.phone-app-badge {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #ff4d6d;
+  color: #fff;
+  font: 800 11px/20px 'Barlow Condensed', Impact, sans-serif;
+  text-align: center;
+}
+.phone-map-canvas {
+  display: block;
+  width: 100%;
+  height: 40vh;
+  min-height: 190px;
+  max-height: 320px;
+  border-radius: 14px;
+  border: 1px solid rgba(146, 214, 232, .28);
+  background: #08161f;
+  touch-action: none;
+  cursor: grab;
+}
+.phone-map-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.phone-map-tools button { flex: 1 1 44%; min-height: 44px !important; font-weight: 800; }
+.phone-map-info { margin: 0; font-size: 11.5px; color: rgba(234, 246, 244, .62); overflow-wrap: anywhere; }
+.phone-map-selected {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(98, 230, 226, .12);
+  border: 1px solid rgba(98, 230, 226, .32);
+}
+.phone-map-selected strong { font-size: 14px; color: #eaf6f4; }
+.phone-map-selected span { font-size: 11.5px; color: rgba(234, 246, 244, .7); }
+.phone-map-list, .phone-msg-list, .phone-mail-list { display: grid; gap: 8px; min-width: 0; }
+.phone-map-nearby { min-height: 44px !important; font-size: 12.5px !important; }
+.phone-msg-row, .phone-mail-row {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  min-height: 56px !important;
+  padding-right: 64px !important;
+}
+.phone-msg-row strong, .phone-mail-row strong { font-size: 14px; }
+.phone-msg-preview, .phone-mail-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11.5px;
+  color: rgba(234, 246, 244, .66);
+  overflow-wrap: anywhere;
+}
+.phone-msg-time { position: absolute; top: 9px; right: 12px; font-size: 10.5px; color: rgba(234, 246, 244, .5); }
+.phone-msg-unread {
+  position: absolute;
+  bottom: 9px;
+  right: 12px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #ff4d6d;
+  color: #fff;
+  font: 800 11px/20px 'Barlow Condensed', Impact, sans-serif;
+  text-align: center;
+}
+.phone-mail-unread {
+  position: absolute;
+  top: 15px;
+  right: 14px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffd34e;
+}
+.phone-chat { display: grid; gap: 8px; min-width: 0; }
+.phone-bubble {
+  max-width: 94%;
+  padding: 10px 12px;
+  border-radius: 12px 12px 12px 4px;
+  background: rgba(255, 255, 255, .08);
+}
+.phone-bubble-unread { background: rgba(98, 230, 226, .16); }
+.phone-bubble p { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.phone-bubble-time { font-size: 10.5px; color: rgba(234, 246, 244, .45); }
+.phone-chat-title, .phone-mail-title { margin: 0; font-size: 16px; color: #8fffd7; letter-spacing: .02em; }
+.phone-mail-body { margin: 0; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }

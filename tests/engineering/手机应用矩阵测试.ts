@@ -24,7 +24,10 @@ const 应用清单 = [
   { 编号: 'bank', 标题键: '银行' },
   { 编号: 'stats', 标题键: '统计.标题' },
   { 编号: 'shorts', 标题键: '手机.短视频' },
-  { 编号: 'music', 标题键: '手机.音乐' }
+  { 编号: 'music', 标题键: '手机.音乐' },
+  { 编号: 'map', 标题键: '手机.地图' },
+  { 编号: 'messages', 标题键: '手机.短信' },
+  { 编号: 'mail', 标题键: '手机.邮件' }
 ] as const;
 
 function 可见(): boolean { return !界面.元素('phone-system').classList.contains('hidden'); }
@@ -64,9 +67,12 @@ function 断言页面特征(编号: string): void {
   if (编号 === 'stats') assert.ok(内容().querySelector('.phone-stats'));
   if (编号 === 'shorts') assert.ok(内容().querySelector('.phone-shorts'));
   if (编号 === 'music') assert.equal(内容().dataset.phoneMusic, 'ready');
+  if (编号 === 'map') assert.ok(内容().querySelector('canvas'));
+  if (编号 === 'messages') assert.ok(内容().querySelectorAll('.phone-msg-row').length >= 3);
+  if (编号 === 'mail') assert.ok(内容().querySelectorAll('.phone-mail-row').length >= 4);
 }
 
-test('矩阵_打开_十一个应用均渲染标题与页面特征', () => {
+test('矩阵_打开_十五个页面均渲染标题与页面特征', () => {
   上线();
   for (const 应用 of 应用清单) {
     打开(应用.编号);

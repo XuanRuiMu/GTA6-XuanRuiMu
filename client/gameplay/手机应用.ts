@@ -2,9 +2,11 @@ import { 商店表 } from '../../shared/domain/商店实体.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
 
-export type 手机应用编号 = 'home' | 'photos' | 'friends' | 'missions' | 'travel' | 'camera' | 'news' | 'ringtones' | 'bank' | 'stats' | 'shorts' | 'music';
+export type 手机应用编号 = 'home' | 'photos' | 'friends' | 'missions' | 'travel' | 'camera' | 'news' | 'ringtones' | 'bank' | 'stats' | 'shorts' | 'music' | 'map' | 'messages' | 'mail';
 export type 手机应用 = { 编号: Exclude<手机应用编号, 'home'>; 标题键: string; 摘要键: string; 色相: number };
 export type 手机页面 = { 应用: 手机应用编号; 参数?: string };
+
+export const 带参数应用: ReadonlySet<string> = new Set(['news', 'messages', 'mail']);
 
 const 应用定义: readonly 手机应用[] = Object.freeze(([
   { 编号: 'photos', 标题键: '手机.木兰纪元', 摘要键: '手机.应用.相册', 色相: 158 },
@@ -18,6 +20,9 @@ const 应用定义: readonly 手机应用[] = Object.freeze(([
   { 编号: 'stats', 标题键: '统计.标题', 摘要键: '手机.应用.统计', 色相: 270 },
   { 编号: 'shorts', 标题键: '手机.短视频', 摘要键: '手机.应用.短视频', 色相: 318 },
   { 编号: 'music', 标题键: '手机.音乐', 摘要键: '手机.应用.音乐', 色相: 220 },
+  { 编号: 'map', 标题键: '手机.地图', 摘要键: '手机.应用.地图', 色相: 195 },
+  { 编号: 'messages', 标题键: '手机.短信', 摘要键: '手机.应用.短信', 色相: 132 },
+  { 编号: 'mail', 标题键: '手机.邮件', 摘要键: '手机.应用.邮件', 色相: 42 },
 ] satisfies 手机应用[]).map(应用 => Object.freeze(应用)));
 
 export class 手机应用注册表 {
@@ -32,10 +37,10 @@ export class 手机页面栈 {
  打开(应用: 手机应用编号, 参数?: string): void {
     const 当前 = this.当前();
     if (应用 === 'home') { this.重置(); return; }
-    if (应用 === 'news' && 参数) {
-      if (当前.应用 === 'news' && 当前.参数 === 参数) return;
-      if (this.页面.some(页面 => 页面.应用 === 'news' && 页面.参数 === 参数)) {
-        this.页面.splice(0, this.页面.length, { 应用: 'home' }, { 应用: 'news' }, { 应用, 参数 });
+    if (参数 && 带参数应用.has(应用)) {
+      if (当前.应用 === 应用 && 当前.参数 === 参数) return;
+      if (this.页面.some(页面 => 页面.应用 === 应用 && 页面.参数 === 参数)) {
+        this.页面.splice(0, this.页面.length, { 应用: 'home' }, { 应用 }, { 应用, 参数 });
         return;
       }
       this.页面.push({ 应用, 参数 });
@@ -45,7 +50,7 @@ export class 手机页面栈 {
     if (this.页面.length > 32) {
       const 当前页面 = this.当前();
       this.页面.splice(0, this.页面.length, { 应用: 'home' });
-      if (当前页面.应用 === 'news') this.页面.push({ 应用: 'news' });
+      if (带参数应用.has(当前页面.应用)) this.页面.push({ 应用: 当前页面.应用 });
       this.页面.push(当前页面);
     }
   }
