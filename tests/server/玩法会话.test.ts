@@ -54,30 +54,36 @@ test('玩法会话_未到场或参数非法被拒绝', () => {
   assert.equal(房间.动作('p1', 'play:start', '台球'), false);
 });
 
-test('玩法会话_射击靶金牌与场次统计进快照', () => {
+test('玩法会话_射击靶真实打靶拿金牌并写进挑战与场次', () => {
   const { 房间, 推进时间 } = 新建房间();
-  const 玩家 = 房间.加入('p1', '甲', null);
+  const 玩家 = 房间.加入('p1', '甲', { ...初始玩家存档(), weapons: { sniper: { magazine: 5, reserve: 15 } }, currentWeapon: 'sniper' });
   房间.玩家.get('p1')!.position = { x: 靶场.x, y: 0, z: 靶场.z };
   assert.equal(房间.动作('p1', 'play:start', `射击靶|${靶场.id}`), true);
-  for (let 索引 = 0; 索引 < 6; 索引++) {
-    推进时间(300);
-    assert.equal(房间.动作('p1', 'play:act', 0.5), true);
+  const 俯仰 = Math.atan2(1.4 - 1.6, 20);
+  for (let 发 = 1; 发 <= 15; 发++) {
+    推进时间(1600);
+    if (发 > 1 && (发 - 1) % 5 === 0) {
+      推进时间(100);
+      assert.equal(房间.动作('p1', 'reload'), true);
+      推进时间(2600);
+      房间.推进(0.05);
+    }
+    assert.equal(房间.动作('p1', 'play:fire', 俯仰), true, `第 ${发} 发`);
   }
-  assert.equal(房间.动作('p1', 'play:finish'), true);
+  const 快照 = 房间.快照('p1').self?.玩法 as Record<string, unknown> | null;
+  assert.equal(快照, null, '十五发打完自动结算');
   assert.equal(玩家.玩法金牌['射击靶'], 1);
   assert.deepEqual(玩家.挑战状态.挑战完成, ['靶场-全中']);
-  assert.deepEqual(玩家.挑战状态.金牌, ['射击靶']);
   const 完成度 = 房间.快照('p1').room?.完成度 as Record<string, number> | undefined;
   assert.ok(完成度);
-  assert.equal(完成度!.挑战, 1 / 14, '十四分之一：只有真正达成的靶场全中算完成');
+  assert.equal(完成度!.挑战, 1 / 14);
   assert.equal(完成度!.金牌, 1 / 8);
-  推进时间(60 * 1000);
-  assert.equal(房间.动作('p1', 'play:start', `射击靶|${靶场.id}`), false);
+  assert.equal(房间.动作('p1', 'play:start', `射击靶|${靶场.id}`), false, '冷却十分钟内不能再开');
 });
 
 test('玩法会话_离开房间清理会话与冷却', () => {
   const { 房间 } = 新建房间();
-  房间.加入('p1', '甲', null);
+  房间.加入('p1', '甲', { weapons: { pistol: { magazine: 12, reserve: 24 } }, currentWeapon: 'pistol' });
   房间.玩家.get('p1')!.position = { x: 靶场.x, y: 0, z: 靶场.z };
   assert.equal(房间.动作('p1', 'play:start', `射击靶|${靶场.id}`), true);
   房间.加入('p2', '乙', null);
@@ -87,7 +93,7 @@ test('玩法会话_离开房间清理会话与冷却', () => {
 
 test('玩法会话_放弃后可再次开始并进入一分钟冷却', () => {
   const { 房间, 推进时间 } = 新建房间();
-  房间.加入('p1', '甲', null);
+  房间.加入('p1', '甲', { weapons: { pistol: { magazine: 12, reserve: 24 } }, currentWeapon: 'pistol' });
   房间.玩家.get('p1')!.position = { x: 靶场.x, y: 0, z: 靶场.z };
   assert.equal(房间.动作('p1', 'play:start', `射击靶|${靶场.id}`), true);
   assert.equal(房间.动作('p1', 'play:abort'), true);
@@ -98,7 +104,7 @@ test('玩法会话_放弃后可再次开始并进入一分钟冷却', () => {
 
 test('玩法会话_重连后冷却与收藏状态不残留', () => {
   const { 房间 } = 新建房间();
-  房间.加入('p1', '甲', null);
+  房间.加入('p1', '甲', { weapons: { pistol: { magazine: 12, reserve: 24 } }, currentWeapon: 'pistol' });
   房间.玩家.get('p1')!.position = { x: 靶场.x, y: 0, z: 靶场.z };
   assert.equal(房间.动作('p1', 'play:start', `射击靶|${靶场.id}`), true);
   assert.equal(房间.动作('p1', 'play:finish'), true);

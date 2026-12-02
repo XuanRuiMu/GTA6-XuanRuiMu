@@ -273,9 +273,9 @@ test('挑战_竞速金牌圈五十五秒边界', () => {
 
 test('挑战_得分类挑战的边界与夹取', () => {
   const 靶场 = [
-    [6, true, 6],
-    [5, false, 5],
-    [7, true, 6],
+    [120, true, 120],
+    [119, false, 119],
+    [150, true, 120],
     [0, false, 0]
   ] as const;
   for (const [得分, 已达成, 进度] of 靶场) {
@@ -489,8 +489,8 @@ test('挑战_金牌判定按方向与边界比较', () => {
   assert.equal(判定金牌('竞速', 55001), false);
   assert.equal(判定金牌('钓鱼', 2), true);
   assert.equal(判定金牌('钓鱼', 1), false);
-  assert.equal(判定金牌('射击靶', 6), true);
-  assert.equal(判定金牌('射击靶', 5), false);
+  assert.equal(判定金牌('射击靶', 120), true);
+  assert.equal(判定金牌('射击靶', 119), false);
   assert.equal(判定金牌('无人机', 5), true);
   assert.equal(判定金牌('无人机', 4), false);
   assert.equal(判定金牌('电子游戏', 4), true);

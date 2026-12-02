@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { 判定金牌 } from '../../shared/domain/挑战领域.js';
 import { 玩法领域, 玩法定义表, 计算完成度 } from '../../shared/domain/玩法领域.js';
 
 const 台球场 = 玩法定义表.台球.场地[0];
@@ -107,17 +108,27 @@ test('玩法_钓鱼三回合_试探拉竿与反向收线', () => {
   }
 });
 
-test('玩法_射击靶高分给金牌', () => {
+test('玩法_射击靶已经是真实打靶引擎_时机动作一律拒绝', () => {
   const { 玩法, 推进 } = 建玩法();
   const 靶场 = 玩法定义表.射击靶.场地[0];
   assert.ok(玩法.开始('p1', '射击靶', 靶场.id, { x: 靶场.x, z: 靶场.z }, 0).ok);
-  for (let 索引 = 0; 索引 < 6; 索引++) 玩法.动作('p1', 0.5, 推进());
+  const 结果 = 玩法.动作('p1', 0.5, 推进());
+  assert.equal(结果.ok, false);
+  assert.equal(结果.ok === false && 结果.原因, '参数非法');
+});
+
+test('玩法_电子游戏回合命中四发全中判胜_金牌由挑战注册表判定', () => {
+  const { 玩法, 推进 } = 建玩法();
+  const 街机 = 玩法定义表.电子游戏.场地[0];
+  assert.ok(玩法.开始('p1', '电子游戏', 街机.id, { x: 街机.x, z: 街机.z }, 0).ok);
+  for (let 索引 = 0; 索引 < 4; 索引++) 玩法.动作('p1', 0.5, 推进());
   const 结算 = 玩法.结算('p1', 100);
   assert.ok(结算.ok);
   if (结算.ok) {
-    assert.equal(结算.得分, 6);
-    assert.equal(结算.金牌, true);
+    assert.equal(结算.得分, 4);
+    assert.equal(结算.胜利, true);
   }
+  assert.equal(判定金牌('电子游戏', 4), true);
 });
 
 test('玩法_会话超时后动作无效', () => {

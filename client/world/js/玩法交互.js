@@ -6,7 +6,7 @@ import { 高尔夫界面 } from '../../ui/高尔夫界面.js';
 import { 竞速界面 } from '../../ui/竞速界面.js';
 import { 挑战注册表 } from '../../../shared/domain/挑战领域.js';
 import { 挑战面板, 挑战面板键 } from '../../ui/挑战面板.js';
-import { 台球状态条, 高尔夫状态条, 竞速状态条, 挑战状态条, 篮筐状态条, 渲染状态条, 取状态条容器, 注入状态条样式 } from '../../ui/玩法状态条.js';
+import { 台球状态条, 高尔夫状态条, 竞速状态条, 射击靶状态条, 挑战状态条, 篮筐状态条, 渲染状态条, 取状态条容器, 注入状态条样式 } from '../../ui/玩法状态条.js';
 import { 显示结果卡, 格式化毫秒 } from '../../ui/玩法样式.js';
 
 const 场地半径 = 8;
@@ -266,6 +266,18 @@ export class 玩法交互 {
       return;
     }
     this.关闭引擎界面();
+    if (this.玩法 && this.玩法.类型 === '射击靶') {
+      this.发布界面(null);
+      this.停止蓄力(false);
+      if (this.计量条) this.计量条.classList.add('hidden');
+      if (this.触屏按钮) this.触屏按钮.hidden = true;
+      if (this.出招按钮) this.出招按钮.disabled = true;
+      this.设置提示({ 文本: 取文本或('玩法.射击靶.提示', '左键开火，F 结束，Q 放弃'), 按键: 世界交互按键.交互, 优先级: 20 });
+      this.提示来源 = '玩法';
+      this.触屏动作 = null;
+      this.最近场地 = null;
+      return;
+    }
     const 面板 = this.玩法 ? 构建玩法面板(this.玩法) : null;
     if (面板 && 可交互) {
       this.发布界面(面板);
@@ -329,6 +341,7 @@ export class 玩法交互 {
     if (类型 === '台球') 渲染状态条(容器, 台球状态条(快照));
     else if (类型 === '高尔夫') 渲染状态条(容器, 高尔夫状态条(快照));
     else if (类型 === '竞速') 渲染状态条(容器, 竞速状态条(快照));
+    else if (快照 && 快照.类型 === '射击靶') 渲染状态条(容器, 射击靶状态条(快照));
     else if (this.挑战.可见()) {
       const 状态 = this.取客户端()?.挑战状态?.() ?? null;
       const 定义 = 挑战注册表.find(项 => !状态?.挑战完成?.includes(项.id)) ?? 挑战注册表[0] ?? null;
@@ -409,6 +422,18 @@ export class 玩法交互 {
       return;
     }
     if (this.玩法) {
+      if (this.玩法.类型 === '射击靶') {
+        if (event.code === 世界交互按键.玩法结算) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          this.结算();
+        } else if (event.code === 世界交互按键.玩法放弃) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          this.放弃();
+        }
+        return;
+      }
       if (event.code === 世界交互按键.玩法提交 || event.code === 世界交互按键.交互) {
         if (event.repeat) return;
         event.preventDefault();

@@ -5,7 +5,7 @@ import { 初始玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 玩法定义表 } from '../../shared/domain/玩法领域.js';
 import { 建全部赛道 } from '../../shared/domain/竞速领域.js';
 import { 东西道路X, 东西道路Z } from '../../shared/domain/罪恶都市世界.js';
-import { 挑战注册表, 金牌规则表, 结算挑战, 迁移旧存档 } from '../../shared/domain/挑战领域.js';
+import { 挑战注册表, 金牌规则表, 结算挑战, 结算金牌, 迁移旧存档 } from '../../shared/domain/挑战领域.js';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 import { 篮筐点位表 } from '../../shared/domain/篮筐点位.js';
 
@@ -369,10 +369,12 @@ test('挑战_同一玩法两次金牌仍只算一枚', () => {
   const 玩家 = 房间.加入('p1', '甲', null);
   const 状态 = 玩家.挑战状态;
   const 结算 = (数值: number) => 结算挑战({ 玩法id: '射击靶', 场地id: '射击靶-码头靶场', 胜利: true, 得分: 数值, 杆数: 0, 杆差: null, 用时毫秒: 0, 每洞杆数: [], 最佳圈毫秒: null, 圈数: 0, 白球碰库次数: 0, 本杆落袋数: 0, 开球: false, 八号落袋: false, 台球当日场地: [], 台球当日中断: false, 高尔夫当日球场: [], 钓鱼图鉴: [] }, 状态);
-  结算(6);
-  结算(6);
-  assert.deepEqual([...状态.金牌], []);
+  结算(120);
+  结算(120);
   assert.deepEqual([...状态.挑战完成], ['靶场-全中']);
+  assert.equal(结算金牌(状态, '射击靶', 120).新金牌, true);
+  assert.equal(结算金牌(状态, '射击靶', 150).新金牌, false);
+  assert.deepEqual([...状态.金牌], ['射击靶']);
 });
 
 test('挑战_旧存档迁移保留旧金牌并给提示', () => {

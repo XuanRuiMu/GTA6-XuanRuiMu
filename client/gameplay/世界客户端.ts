@@ -191,6 +191,18 @@ export function 规范化篮筐进度(value: unknown): 篮筐进度 | null {
   };
 }
 
+export function 取相机俯仰(): number {
+  const 相机 = (globalThis as unknown as { __game?: { camera?: { matrixWorld?: { elements?: ArrayLike<number> } } } }).__game?.camera;
+  const 元素 = 相机?.matrixWorld?.elements;
+  if (!元素 || 元素.length < 16) return 0;
+  const 前x = -元素[8];
+  const 前y = -元素[9];
+  const 前z = -元素[10];
+  const 长度 = Math.hypot(前x, 前y, 前z);
+  if (!(长度 > 0.0001)) return 0;
+  return Math.max(-1.2, Math.min(1.2, Math.asin(Math.max(-1, Math.min(1, 前y / 长度)))));
+}
+
 export function 合并任务列表(原生列表: readonly 任务快照项[], 自拟原始: unknown): 任务快照项[] {
   const 自拟列表 = (Array.isArray(自拟原始) ? 自拟原始 : []).map((项: unknown) => 规范化任务快照(项)).filter((项): 项 is 任务快照项 => 项 !== null);
   return [...原生列表, ...自拟列表];
@@ -420,6 +432,11 @@ export class 世界客户端 {
   };
   private readonly 处理事件 = (event: Event) => {
     const detail = (event as CustomEvent<Record<string, unknown>>).detail || {};
+    const 玩法 = (this.快照?.self as Record<string, unknown> | undefined)?.玩法 as Record<string, unknown> | undefined;
+    if (玩法 && 玩法.类型 === '射击靶') {
+      this.发送('play:fire', { pitch: 取相机俯仰() });
+      return;
+    }
     this.发送(detail.targetId ? 'combat:shoot' : 'weapon:fire', detail.targetId ? { targetId: String(detail.targetId) } : { held: detail.held === true });
   };
   private readonly 处理轮盘 = () => this.切换轮盘();

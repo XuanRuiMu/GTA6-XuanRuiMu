@@ -4,7 +4,7 @@ import { 应用撞击, 规范化损伤, 空损伤, 是车损区域, 损伤等级
 import { 空物品栏, 加入物品, 取出物品, 物品栏快照, 总件数, 取数量, type 物品栏 as 物品栏类型, type 物品变化 } from '../../shared/domain/物品栏.js';
 import { 篮球场地, 篮球投篮上限, 专注单次增益, 专注值上限, 专注增益窗口毫秒, 专注增益窗口上限 } from '../../shared/domain/篮球场地.js';
 import { 武器领域, 护甲吸收 } from '../../shared/domain/武器领域.js';
-import { 武器表, 是武器编号, type 武器编号 } from '../../shared/domain/武器定义.js';
+import { 武器表, 是武器编号, 射击间隔, type 武器编号 } from '../../shared/domain/武器定义.js';
 import { 通缉领域 } from '../../shared/domain/通缉领域.js';
 import { 赌场领域, type 赌场游戏 } from '../../shared/domain/赌场领域.js';
 import { 经济领域, type 转换记录 } from '../../shared/domain/经济领域.js';
@@ -44,6 +44,7 @@ import {
   type 挑战判定输入, type 挑战玩法id
 } from '../../shared/domain/挑战领域.js';
 import { 最近篮筐锚点, 计算篮筐进度, 篮筐命中半径 } from '../../shared/domain/篮筐点位.js';
+import { 建射击靶会话, 射击靶开火, 射击靶结算, 射击靶快照, 射击靶时限毫秒, 靶场中心, type 射击靶会话 } from '../../shared/domain/射击靶领域.js';
 import { 解析存档恢复, 恢复说明, type 恢复回执 } from '../../shared/domain/存档恢复.js';
 
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
@@ -132,6 +133,8 @@ export class 世界房间 {
   private readonly 台球最近 = new Map<string, { 白球碰库次数: number; 本杆落袋数: number; 开球: boolean; 八号落袋: boolean }>();
   private readonly 高尔夫会话 = new Map<string, { 局面: 高尔夫局面; 玩法id: 高尔夫玩法; 场地id: string }>();
   private readonly 竞速会话 = new Map<string, { 局面: 竞速局面; 赛道: 赛道定义 }>();
+  private readonly 射击靶会话 = new Map<string, 射击靶会话>();
+  private readonly 射击靶冷却 = new Map<string, number>();
   private 赛道缓存: 赛道定义[] | null = null;
   private readonly 当日玩法 = new Map<string, { 日期: string; 台球场地: string[]; 台球中断: boolean; 高尔夫球场: string[] }>();
   private readonly 会话 = new Map<string, string>();
@@ -293,6 +296,7 @@ export class 世界房间 {
     this.抢劫.放弃(id, this.时钟());
     this.清理玩法会话(player, '离开');
     this.玩法.移除(id);
+    this.射击靶冷却.delete(id);
     this.收藏.移除(id);
     this.原生任务修订.delete(id);
     this.已发任务修订.delete(id);
@@ -517,6 +521,7 @@ export class 世界房间 {
     if (action === 'rob:phase' && typeof arg === 'string') return this.抢劫阶段动作(player, arg);
     if (action === 'play:start' && typeof arg === 'string') return this.开始玩法(player, arg);
     if (action === 'play:act' && typeof arg === 'number') return this.玩法动作(player, arg);
+    if (action === 'play:fire') return this.射击靶射击(player, typeof arg === 'number' ? arg : Number.NaN);
     if (action === 'play:place' && typeof arg === 'number' && typeof 下注 === 'number') return this.玩法放置(player, arg, 下注);
     if (action === 'play:shot' && typeof arg === 'number' && typeof 下注 === 'number') return this.玩法击球(player, arg, 下注, typeof 局标识 === 'string' ? 局标识 : '');
     if (action === 'play:finish') return this.结算玩法(player);
@@ -1647,7 +1652,7 @@ export class 世界房间 {
   }
 
   private 在玩法中(id: string): boolean {
-    return this.台球会话.has(id) || this.高尔夫会话.has(id) || this.竞速会话.has(id) || this.玩法.快照(id, this.时钟()) !== null;
+    return this.台球会话.has(id) || this.高尔夫会话.has(id) || this.竞速会话.has(id) || this.射击靶会话.has(id) || this.玩法.快照(id, this.时钟()) !== null;
   }
 
   private 玩法快照(id: string): Record<string, unknown> | null {
@@ -1658,6 +1663,8 @@ export class 世界房间 {
     if (高尔夫) return { 类型: '高尔夫', 玩法id: 高尔夫.玩法id, 场地id: 高尔夫.场地id, ...高尔夫快照(高尔夫.局面, id) };
     const 竞速 = this.竞速会话.get(id);
     if (竞速) return { 类型: '竞速', 玩法id: '竞速', 场地id: 竞速.赛道.场地id, ...竞速快照(竞速.局面, 竞速.赛道, 现在, this.竞速排位(id, 竞速.赛道.id)) };
+    const 射击靶 = this.射击靶会话.get(id);
+    if (射击靶) return 射击靶快照(射击靶, 现在);
     return this.玩法.快照(id, 现在);
   }
 
@@ -1725,6 +1732,14 @@ export class 世界房间 {
       this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id, 场地id: 场地.id, 加入: false } });
       return true;
     }
+    if (定义.规则 === '射击靶') {
+      const 武器 = 武器表[player.weapon];
+      if (武器.id === 'fists' || 武器.id === 'grenade') return false;
+      if (现在 < (this.射击靶冷却.get(player.id) ?? 0)) return false;
+      this.射击靶会话.set(player.id, 建射击靶会话(player.id, 场地.id, 场地, 现在));
+      this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id: '射击靶', 场地id: 场地.id, 靶位: 5 } });
+      return true;
+    }
     const 结果 = this.玩法.开始(player.id, 定义.id, 场地.id, player.position, 现在);
     if (!结果.ok) return false;
     if (结果.场地.价格 > 0) {
@@ -1766,7 +1781,7 @@ export class 世界房间 {
   }
 
   private 玩法动作(player: 玩家状态, 参数: number): boolean {
-    if (this.台球会话.has(player.id) || this.高尔夫会话.has(player.id) || this.竞速会话.has(player.id)) return false;
+    if (this.台球会话.has(player.id) || this.高尔夫会话.has(player.id) || this.竞速会话.has(player.id) || this.射击靶会话.has(player.id)) return false;
     const 结果 = this.玩法.动作(player.id, 参数, this.时钟());
     if (!结果.ok) return false;
     this.events.push({ type: 'play:acted', actorId: player.id, payload: { 回合结果: 结果.回合结果, 得分: 结果.得分, 回合: 结果.回合, 方向: 结果.方向 } });
@@ -1852,7 +1867,59 @@ export class 世界房间 {
     player.玩法最高分[玩法id] = Math.max(player.玩法最高分[玩法id] ?? 0, 得分);
   }
 
+  private 射击靶射击(player: 玩家状态, 俯仰: number): boolean {
+    const 会话 = this.射击靶会话.get(player.id);
+    if (!会话) return false;
+    const 武器 = 武器表[player.weapon];
+    if (武器.id === 'fists' || 武器.id === 'grenade' || !player.alive) return false;
+    const 现在 = this.时钟();
+    const 中心 = 靶场中心(会话);
+    if (!Number.isFinite(俯仰) || Math.abs(俯仰) > 1.2) return false;
+    if (Math.hypot(player.position.x - 中心.x, player.position.z - 中心.z) > 30) return false;
+    if (!this.武器.开火(player, 现在, false, this.events)) return false;
+    const 种子 = [...player.id].reduce((和, 字) => (和 * 31 + 字.codePointAt(0)!) >>> 0, 7);
+    const 结果 = 射击靶开火(会话, { x: player.position.x, y: player.position.y + 1.6, z: player.position.z }, 中心, player.heading, 俯仰, 射击间隔(武器) * 1000, 种子, 武器.spreadDeg, 现在);
+    if (!结果.ok) return false;
+    this.events.push({
+      type: 'play:shot',
+      actorId: player.id,
+      payload: { 玩法id: '射击靶', 靶纸id: 结果.靶纸id, 环数: 结果.环数, u: 结果.u, v: 结果.v, 得分: 结果.得分, 命中数: 结果.命中数, 回合: 结果.回合, 剩余发数: 结果.剩余发数 }
+    });
+    if (结果.剩余发数 <= 0) this.结算射击靶(player, false);
+    return true;
+  }
+
+  private 结算射击靶(player: 玩家状态, 放弃: boolean): boolean {
+    const 会话 = this.射击靶会话.get(player.id);
+    if (!会话) return false;
+    this.射击靶会话.delete(player.id);
+    const 现在 = this.时钟();
+    if (放弃) {
+      this.射击靶冷却.set(player.id, 现在 + 60 * 1000);
+      this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '射击靶', 场地id: 会话.场地id } });
+      return true;
+    }
+    const 定义 = 玩法定义表.射击靶;
+    const 结算 = 射击靶结算(会话, 现在);
+    this.射击靶冷却.set(player.id, 现在 + 定义.冷却毫秒);
+    const 专注 = Math.min(定义.专注上限, 结算.命中数);
+    player.专注值 = Math.min(专注值上限, player.专注值 + 专注);
+    this.记场次(player, '射击靶', 结算.得分);
+    const 挑战 = this.结算挑战与金牌(player, { 玩法id: '射击靶', 胜利: 结算.胜利, 得分: 结算.得分 }, 结算.得分);
+    this.events.push({
+      type: 'play:finished',
+      actorId: player.id,
+      payload: {
+        玩法id: '射击靶', 得分: 结算.得分, 命中数: 结算.命中数, 发射数: 结算.发射数, 胜利: 结算.胜利,
+        用时毫秒: 结算.用时毫秒, 专注, 挑战现金: 挑战.现金, 挑战专注: 挑战.专注
+      }
+    });
+    this.记录任务动作(player, '小游戏', { 玩法id: '射击靶' });
+    return true;
+  }
+
   private 结算玩法(player: 玩家状态): boolean {
+    if (this.射击靶会话.has(player.id)) return this.结算射击靶(player, false);
     if (this.台球会话.has(player.id)) return this.结算台球(player, false);
     if (this.高尔夫会话.has(player.id)) return this.结算高尔夫(player, false);
     if (this.竞速会话.has(player.id)) return this.结算竞速(player, false);
@@ -1987,6 +2054,7 @@ export class 世界房间 {
   }
 
   private 放弃玩法(player: 玩家状态): boolean {
+    if (this.射击靶会话.has(player.id)) return this.结算射击靶(player, true);
     if (this.台球会话.has(player.id)) return this.结算台球(player, true);
     if (this.高尔夫会话.has(player.id)) return this.结算高尔夫(player, true);
     if (this.竞速会话.has(player.id)) return this.结算竞速(player, true);
@@ -2013,10 +2081,26 @@ export class 世界房间 {
       this.竞速会话.delete(player.id);
       this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '竞速', 原因 } });
     }
+    const 射击靶 = this.射击靶会话.get(player.id);
+    if (射击靶) {
+      this.射击靶会话.delete(player.id);
+      this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '射击靶', 场地id: 射击靶.场地id, 原因 } });
+    }
   }
 
   private 推进玩法会话(): void {
     const 现在 = this.时钟();
+    for (const [id, 会话] of [...this.射击靶会话]) {
+      if (现在 - 会话.开始毫秒 < 射击靶时限毫秒) continue;
+      const player = this.玩家.get(id);
+      this.射击靶会话.delete(id);
+      if (!player) continue;
+      const 结算 = 射击靶结算(会话, 现在);
+      this.射击靶冷却.set(id, 现在 + 玩法定义表.射击靶.冷却毫秒);
+      this.记场次(player, '射击靶', 结算.得分);
+      const 挑战 = this.结算挑战与金牌(player, { 玩法id: '射击靶', 胜利: 结算.胜利, 得分: 结算.得分 }, 结算.得分);
+      this.events.push({ type: 'play:finished', actorId: id, payload: { 玩法id: '射击靶', 得分: 结算.得分, 命中数: 结算.命中数, 发射数: 结算.发射数, 胜利: 结算.胜利, 用时毫秒: 结算.用时毫秒, 超时: true, 挑战现金: 挑战.现金, 挑战专注: 挑战.专注 } });
+    }
     for (const [id, 局面] of [...this.台球会话]) {
       const player = this.玩家.get(id);
       if (!player?.alive) {
