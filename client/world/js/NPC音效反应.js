@@ -59,3 +59,53 @@ export function 规划反应(npc列表, 事件名, 玩家位置, 现在毫秒, �
   }
   return 结果;
 }
+
+export function 安装NPC音效反应(依赖 = {}) {
+  const 窗口 = 依赖.窗口 ?? (typeof window !== 'undefined' ? window : null);
+  const 音频 = 依赖.音频 ?? null;
+  const 交通 = 依赖.交通 ?? null;
+  const 控制 = 依赖.控制 ?? null;
+  const 记录 = new Map();
+  const 统计 = { 时钟: () => (依赖.时钟 ? 依赖.时钟() : Date.now()), 次数: 0, 播放: 0, 明细: [] };
+
+  function 说话者(项) {
+    return { x: 项.x, y: 项.y ?? 1.2, z: 项.z, seed: 项.seed ?? 1 };
+  }
+
+  function 触发(事件名) {
+    const 实体 = 控制 && typeof 控制.getActiveEntity === 'function' ? 控制.getActiveEntity() : null;
+    if (!实体 || !实体.position) return [];
+    const 现在 = 统计.时钟();
+    const npc列表 = Array.isArray(交通 && 交通.peds) ? 交通.peds.filter(npc => npc && (npc.id || npc.seed) && Number.isFinite(npc.x) && Number.isFinite(npc.z)).map(npc => ({ id: String(npc.id ?? npc.seed), x: npc.x, z: npc.z, y: npc.y, seed: npc.seed ?? 1 })) : [];
+    const 计划 = 规划反应(npc列表, 事件名, { x: 实体.position.x, z: 实体.position.z }, 现在, 记录, 依赖);
+    统计.次数 += 1;
+    for (const 项 of 计划) {
+      const npc = npc列表.find(候 => 候.id === 项.id);
+      const 已播放 = 音频 && typeof 音频.emit === 'function' && npc
+        ? 音频.emit('talk', 说话者(npc), { intensity: 项.音量, seed: npc.seed }) !== false
+        : false;
+      if (已播放) 统计.播放 += 1;
+      统计.明细.push({ 事件: 事件名, id: 项.id, 距离: 项.距离, 音量: 项.音量, 种类: 项.种类, 已播放, 时刻: 现在 });
+    }
+    return 计划;
+  }
+
+  const 开枪监听 = () => 触发('开枪');
+  const 事件监听 = 事件 => {
+    const 类型 = 事件 && 事件.detail && 事件.detail.类型;
+    if (类型 === '抢劫') 触发('抢劫');
+  };
+  窗口?.addEventListener?.('leonida:fire', 开枪监听);
+  窗口?.addEventListener?.('leonida:world-event', 事件监听);
+
+  let 上一碰撞 = null;
+  function 轮询(现在) {
+    const 实体 = 控制 && typeof 控制.getActiveEntity === 'function' ? 控制.getActiveEntity() : null;
+    const 火花 = 实体 && 实体.lastCollisionSpark;
+    if (火花 && 火花 !== 上一碰撞) { 上一碰撞 = 火花; 触发('碰撞'); }
+    else if (!火花) 上一碰撞 = null;
+    return 触发('靠近');
+  }
+
+  return { 触发, 轮询, 统计, 记录, 销毁: () => { 窗口?.removeEventListener?.('leonida:fire', 开枪监听); 窗口?.removeEventListener?.('leonida:world-event', 事件监听); } };
+}

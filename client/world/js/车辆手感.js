@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { 初始姿态, 步进姿态, 翻覆锁定速度, 是否朝天, 扶正进度, 扶正插值, 判定姿态状态, 扶正动画毫秒, 扶正需要毫秒 } from './车辆姿态.js';
 import { 空车况, 判定部位, 施加损伤, 触发项, 操控修正 } from './车辆损伤.js';
+import { 安装NPC音效反应 } from './NPC音效反应.js';
+import { 安装任务演出 } from './任务演出时轴.js';
 
 const 扶正键 = 'KeyR';
 const 扶正键名 = 'R';
@@ -34,6 +36,15 @@ export function 安装车辆手感() {
     let 扶正中 = false;
     let 碰撞数 = 0;
     let 提示文本 = '';
+
+    let NPC反应 = null;
+    try {
+      NPC反应 = 安装NPC音效反应({ 音频: 游戏.audioSystem, 交通: 游戏.trafficSystem, 控制 });
+      全局.__leonidaNPC反应 = NPC反应;
+    } catch {}
+    try {
+      全局.__leonida任务演出 = 安装任务演出({ 音频: 游戏.audioSystem, 位置源: () => (当前实体()?.position ?? null) });
+    } catch {}
 
     const 原崩溃回调 = 游戏.audioSystem && typeof 游戏.audioSystem.crash === 'function' ? 游戏.audioSystem.crash.bind(游戏.audioSystem) : null;
     if (typeof 控制.setCollisionListener === 'function') {
@@ -191,6 +202,7 @@ export function 安装车辆手感() {
       旋转.z = 姿态.横滚;
       旋转.x = 姿态.俯仰;
 
+      if (NPC反应) { try { NPC反应.轮询(现在); } catch {} }
       for (const 片 of 碎片) {
         片.寿命 -= 间隔;
         片.速度Y -= 9.8 * 间隔;

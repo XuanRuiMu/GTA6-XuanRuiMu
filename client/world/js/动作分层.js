@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu';
+import { 取战斗姿态 } from './战斗姿态.js';
+import { 分层权重 as 规划分层权重, 权重平滑 } from './持枪姿态.js';
 import {
   轨道层, 是覆盖动作, 是循环动作, 上层动作, 下层动作, 覆盖保持秒数, 默认循环动作
 } from '../../../shared/domain/动画分层.js';
@@ -28,6 +30,15 @@ class 分层播放器 {
     this.保持名 = '';
     this.保持截止 = 0;
     this.时钟 = 0;
+    this.上半身权重 = 1;
+    this.战斗信息 = { 动作: '', 权重: 1, 抢占全身: false };
+  }
+
+  应用战斗姿态(战斗姿态, 运动状态, dt = 0) {
+    const 权重 = 规划分层权重(战斗姿态, 运动状态, true);
+    this.上半身权重 = 权重平滑(this.上半身权重, 权重.上半身, dt);
+    this.战斗信息 = { 动作: 权重.上半身动作, 权重: Number(this.上半身权重.toFixed(3)), 抢占全身: 权重.抢占全身 };
+    return 权重;
   }
 
   可用(层, 名) {
@@ -91,11 +102,18 @@ class 分层播放器 {
     this.最近切换 = { 层, 名, 现在 };
   }
 
-  更新(dt, 现在 = this.时钟) {
+  更新(dt, 现在 = this.时钟, 上下文 = null) {
     this.时钟 = Math.max(this.时钟, 现在);
     const 下层目标 = this.解析下层(this.期望);
+    let 战斗上层 = '';
+    if (上下文 && typeof 上下文 === 'object') {
+      const 战斗姿态 = 上下文.战斗姿态 ?? 取战斗姿态(上下文.战斗输入 ?? {});
+      const 运动状态 = 上下文.运动状态 ?? 下层目标;
+      const 权重 = this.应用战斗姿态(战斗姿态, 运动状态, dt);
+      if (!权重.抢占全身) 战斗上层 = 权重.上半身动作;
+    }
     const 覆盖中 = 是覆盖动作(this.期望) || (this.保持名 && this.时钟 < this.保持截止);
-    const 上层源 = 覆盖中 ? (是覆盖动作(this.期望) ? this.期望 : this.保持名) : 下层目标;
+    const 上层源 = 战斗上层 || (覆盖中 ? (是覆盖动作(this.期望) ? this.期望 : this.保持名) : 下层目标);
     const 上层目标 = this.解析上层(上层源);
     this.切换('下半身', 下层目标, this.时钟);
     this.切换('上半身', 上层目标, this.时钟);
@@ -109,7 +127,7 @@ class 分层播放器 {
       const 动作 = this.取动作(层, 名);
       return 动作 ? Number(动作.getEffectiveWeight().toFixed(3)) : 0;
     };
-    return { 上半身: { 名称: this.当前.上半身, 权重: 读('上半身') }, 下半身: { 名称: this.当前.下半身, 权重: 读('下半身') } };
+    return { 上半身: { 名称: this.当前.上半身, 权重: 读('上半身'), 分层权重: this.战斗信息.权重 }, 下半身: { 名称: this.当前.下半身, 权重: 读('下半身') }, 战斗: this.战斗信息 };
   }
 }
 
