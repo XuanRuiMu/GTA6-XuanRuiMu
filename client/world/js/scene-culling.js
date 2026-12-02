@@ -3,7 +3,8 @@ import { 投影剔除半径, 切片区间, 剔除判定 } from '../../../shared/
 
 const SHADOW_PROXY_LAYER = 3;
 const SHADOW_CASTER_SCALE = 1.25;
-const SHADOW_PROXY_SCALE = 2;
+const SHADOW_DETAIL_RADIUS = 140;
+const SHADOW_DETAIL_SIZE = 8;
 const SHADOW_SWEEP_EVERY = 12;
 const SHADOW_SWEEP_SLICES = 6;
 const CULL_PER_METRE = 1100;
@@ -318,13 +319,13 @@ function setupSceneCulling(scene, roots, shadow = null) {
   }
 
   const 投影半径 = 投影剔除半径(shadow && shadow.camera ? shadow.camera.far : 220, SHADOW_CASTER_SCALE);
-  const 投影半径平方 = 投影半径 * 投影半径;
-  const 代理半径平方 = 投影半径平方 * SHADOW_PROXY_SCALE * SHADOW_PROXY_SCALE;
   const 投影列表 = [];
   scene.traverse((o) => {
     if (!o.isMesh || !o.castShadow) return;
-    _v.setFromMatrixPosition(o.matrixWorld);
-    投影列表.push({ mesh: o, x: _v.x, z: _v.z, 半径平方: o.userData.shadowProxy ? 代理半径平方 : 投影半径平方, 在范围内: true });
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const 球 = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+    const 判距 = 球.radius < SHADOW_DETAIL_SIZE ? Math.min(投影半径, SHADOW_DETAIL_RADIUS) + 球.radius : 投影半径 + 球.radius;
+    投影列表.push({ mesh: o, x: 球.center.x, z: 球.center.z, 半径平方: 判距 * 判距, 在范围内: true });
   });
 
   state.投影列表 = 投影列表;
