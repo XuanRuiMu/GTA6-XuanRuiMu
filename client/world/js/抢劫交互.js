@@ -2,6 +2,7 @@ import { 取文本 } from '../../locales/index.js';
 import { 商店表, 商店顺序, 店内距离 } from '../../../shared/domain/商店实体.js';
 import { 收藏注册表 } from '../../../shared/domain/收藏领域.js';
 import { 世界交互按键 } from './按键配置.js';
+import { 读取字幕设置, 字幕可见 } from '../../ui/设置数据.js';
 
 const 抢劫阶段文案键 = {
   收银: '抢劫.收银台',
@@ -521,10 +522,21 @@ export class 抢劫交互 {
     this.过场 = 过场;
     this.节点.过场层?.classList.remove('hidden');
     if (this.节点.过场标题) this.节点.过场标题.textContent = 取文本('过场.标题');
-    if (this.节点.过场字幕) this.节点.过场字幕.textContent = 取文本(过场.字幕键);
+    if (this.节点.过场字幕) this.节点.过场字幕.textContent = this.过场字幕文本(取文本(过场.字幕键));
     this.应用机位(过场.机位);
     window.clearTimeout(this.过场计时);
     this.过场计时 = window.setTimeout(() => this.结束过场(), 过场.时长毫秒);
+  }
+
+  角色名() {
+    try { return localStorage.getItem('leonida.character') === 'jason' ? 'JASON' : 'LUCIA'; } catch { return ''; }
+  }
+
+  过场字幕文本(正文) {
+    const 设置 = 读取字幕设置();
+    if (!字幕可见(设置, '任务')) return '';
+    const 人名 = 设置.说话人名 ? this.角色名() : '';
+    return 人名 ? `${人名}：${正文}` : 正文;
   }
 
   结束过场() {

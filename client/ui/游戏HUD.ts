@@ -2,6 +2,9 @@ import { 取文本 } from '../locales/index.js';
 import { 篮球投篮上限 } from '../../shared/domain/篮球场地.js';
 import { 罗盘可见半幅度, 导航到达半径米, 左右转阈值度, 掉头阈值度 } from '../../shared/domain/导航参数.js';
 import { 发现注册表, 潜水参数 } from '../../shared/domain/潜水领域.js';
+import { 任务目标HUD } from './任务目标HUD.js';
+import { 读取字幕设置, 字幕字号表, 字幕背景表, 字幕可见 } from './设置数据.js';
+import type { 任务界面项 } from './任务界面.js';
 
 export type 游戏模式 = 'explore' | 'driving' | 'wanted' | 'flying' | 'diving' | 'basketball';
 type 武器槽 = { magazine?: unknown; reserve?: unknown };
@@ -414,7 +417,9 @@ export class 游戏HUD {
   private readonly 罗盘字母项: HTMLElement[] = [];
   private 字幕计时 = 0;
   private 航点: 航点 | null = null;
-  private 任务目标 = '';
+  private readonly 目标HUD = new 任务目标HUD();
+  private 字幕设置 = 读取字幕设置();
+  private readonly 字幕设置监听 = () => this.应用字幕设置();
   private readonly 航点监听 = (event: Event) => {
     const detail = (event as CustomEvent<航点 | null>).detail;
     this.航点 = detail && typeof detail.x === 'number' && typeof detail.z === 'number' ? { x: Number(detail.x), z: Number(detail.z), name: typeof detail.name === 'string' ? detail.name : undefined } : null;
@@ -446,6 +451,9 @@ export class 游戏HUD {
     this.世界提示触屏?.addEventListener('click', this.触屏提示点击);
     this.抢劫动作按钮?.addEventListener('click', this.抢劫动作点击);
     window.addEventListener('leonida:display-settings', this.显示设置监听);
+    window.addEventListener('leonida:subtitle-settings', this.字幕设置监听);
+    this.应用字幕设置();
+    this.目标HUD.启动();
     this.应用显示设置();
   }
 
@@ -512,12 +520,13 @@ export class 游戏HUD {
     if (this.清单标题.getAttribute('aria-expanded') !== 展开) this.清单标题.setAttribute('aria-expanded', 展开);
   }
 
-  显示字幕(说话人: string, 正文: string, 持续毫秒 = 0): void {
+  显示字幕(说话人: string, 正文: string, 持续毫秒 = 0, 来源 = '任务'): void {
     if (!this.字幕行 || !正文) return;
+    if (!字幕可见(this.字幕设置, 来源)) { this.字幕行.classList.add('hidden'); return; }
     const 文本 = document.createElement('span');
     文本.className = 'subtitle-text';
     文本.textContent = 正文;
-    if (说话人) {
+    if (说话人 && this.字幕设置.说话人名) {
       const 名 = document.createElement('span');
       名.className = 'subtitle-speaker';
       名.textContent = `${说话人}:`;
@@ -530,21 +539,20 @@ export class 游戏HUD {
     if (持续毫秒 > 0) this.字幕计时 = window.setTimeout(() => this.字幕行?.classList.add('hidden'), 持续毫秒);
   }
 
-  设置任务目标(文本: string): void {
-    if (this.任务目标 === 文本) return;
-    this.任务目标 = 文本;
-    if (!文本) { this.渲染任务目标(); return; }
-    this.渲染任务目标();
+  应用字幕设置(): void {
+    this.字幕设置 = 读取字幕设置();
+    const 根 = document.documentElement.style;
+    根.setProperty('--subtitle-size', 字幕字号表[this.字幕设置.大小]);
+    根.setProperty('--subtitle-bg', 字幕背景表[this.字幕设置.背景]);
+    document.body.dataset.字幕背景 = this.字幕设置.背景;
   }
 
-  private 渲染任务目标(): void {
-    if (!this.字幕行) return;
-    if (!this.任务目标) { if (!this.字幕行.querySelector('.subtitle-text')) this.字幕行.classList.add('hidden'); return; }
-    const 文本 = document.createElement('span');
-    文本.className = 'subtitle-text subtitle-task';
-    文本.textContent = this.任务目标;
-    this.字幕行.replaceChildren(文本);
-    this.字幕行.classList.remove('hidden');
+  设置任务目标(任务: 任务界面项 | null): void {
+    this.目标HUD.更新(任务);
+  }
+
+  显示任务完成(任务名: string, 金额: number): void {
+    this.目标HUD.显示完成(任务名, 金额);
   }
 
   更新(状态: 界面状态 = {}, 状态模式: 游戏模式 = 'explore'): void {

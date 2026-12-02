@@ -57,7 +57,6 @@ class 任务演出 {
   }
 
   失败() {
-    this.展示('任务.失败横幅', 任务失败演出);
     this.音频?.单次?.('missionFailed', null, { intensity: 0.95 });
     this.去色值 = 任务失败演出.去色;
     this.计数 = (this.计数 ?? 0) + 1;

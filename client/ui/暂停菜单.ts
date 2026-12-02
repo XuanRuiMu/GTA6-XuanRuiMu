@@ -1,9 +1,11 @@
 import { 取文本, 当前语言 } from '../locales/index.js';
 import { 创建点击节流 } from './设置与引导.js';
+import { 渲染任务列表, 渲染任务详情, 渲染任务简报, type 任务日志动作 } from './任务日志界面.js';
 import type { 完成度明细, 任务快照项 } from '../gameplay/世界客户端.js';
 
 export const 暂停标签定义 = Object.freeze([
   Object.freeze({ 编号: '地图', 按钮id: 'pause-map', 页面id: 'pause-page-地图', 标题键: '暂停.地图' }),
+  Object.freeze({ 编号: '任务', 按钮id: 'pause-missions', 页面id: 'pause-page-任务', 标题键: '暂停.任务' }),
   Object.freeze({ 编号: '简报', 按钮id: 'pause-brief', 页面id: 'pause-page-简报', 标题键: '暂停.简报' }),
   Object.freeze({ 编号: '统计', 按钮id: 'pause-stats', 页面id: 'pause-page-统计', 标题键: '暂停.统计' }),
   Object.freeze({ 编号: '设置', 按钮id: 'pause-settings', 页面id: 'pause-page-设置', 标题键: '设置' }),
@@ -33,11 +35,10 @@ export function 暂停状态键(状态: unknown): string {
   return '任务.接取';
 }
 
-const 状态顺序: Record<string, number> = { active: 0, available: 1, completed: 2, aborted: 3 };
-
 type 世界接口 = {
   任务列表?: () => 任务快照项[];
   完成度?: () => 完成度明细 | null;
+  接受任务?: (任务id: string) => void;
   加载好友?: () => Promise<void>;
   停止?: () => void;
   启动?: () => void;
@@ -89,6 +90,7 @@ export class 暂停菜单 {
   private readonly 按钮表 = new Map<暂停标签编号, HTMLButtonElement>();
   private readonly 页面表 = new Map<暂停标签编号, HTMLElement>();
   private 当前标签: 暂停标签编号 = '地图';
+  private 选中任务id = '';
   private readonly 重启节流 = 创建点击节流(300);
   private readonly 点击标签 = (event: Event) => {
     const 按钮 = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
@@ -132,7 +134,7 @@ export class 暂停菜单 {
     this.按钮表.get(this.当前标签)?.focus({ preventScroll: true });
   };
   private readonly 任务更新 = () => {
-    if (this.当前标签 === '简报') this.渲染简报();
+    if (this.当前标签 === '任务' || this.当前标签 === '简报') this.刷新任务页();
     if (this.当前标签 === '统计') this.渲染统计();
   };
   private readonly 航点更新 = () => {
@@ -205,7 +207,8 @@ export class 暂停菜单 {
 
   private 填充页面(编号: 暂停标签编号): void {
     if (编号 === '地图') { this.渲染地图(); return; }
-    if (编号 === '简报') { this.渲染简报(); return; }
+    if (编号 === '任务') { this.渲染任务日志(); return; }
+    if (编号 === '简报') { this.渲染简报页(); return; }
     if (编号 === '统计') { this.渲染统计(); return; }
     if (编号 === '联机') {
       this.渲染联机();
@@ -268,35 +271,54 @@ export class 暂停菜单 {
     节点.textContent = 取文本('暂停.当前导航').replace('{目标}', 名称);
   }
 
-  渲染简报(): void {
-    const 容器 = document.getElementById('pause-mission-list');
-    if (!容器) return;
-    const 列表 = 取世界()?.任务列表?.() ?? [];
-    if (!列表.length) { 容器.replaceChildren(建空状态('暂停.简报空', '暂停.简报提示')); return; }
-    const 排序 = [...列表].sort((甲, 乙) => (状态顺序[甲.status] ?? 9) - (状态顺序[乙.status] ?? 9)).slice(0, 8);
-    容器.replaceChildren(...排序.map(任务 => this.建任务卡片(任务)));
+  任务日志动作(): 任务日志动作 {
+    return {
+      选择: (任务id) => {
+        this.选中任务id = 任务id;
+        this.渲染任务日志();
+      },
+      查看简报: (任务id) => {
+        this.选中任务id = 任务id;
+        this.选择标签('简报', true);
+      },
+      开始: (任务id) => {
+        const 世界 = 取世界();
+        if (!世界?.接受任务) return;
+        世界.接受任务(任务id);
+        window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: false }));
+      }
+    };
   }
 
-  private 建任务卡片(任务: 任务快照项): HTMLElement {
-    const 卡片 = 建元素('article', 'pause-card');
-    const 头 = 建元素('div', 'pause-card-head');
-    头.append(建元素('strong', '', 取文本(任务.titleKey)));
-    const 徽章 = 建元素('span', `pause-card-badge ${任务.status === 'active' ? 'active' : 任务.status === 'completed' ? 'completed' : ''}`.trim(), 取文本(暂停状态键(任务.status)));
-    头.append(徽章);
-    const 描述 = 建元素('p', '', 取文本(任务.descriptionKey));
-    const 总步数 = Math.max(0, 任务.steps.length);
-    const 当前步 = Math.max(0, Math.min(总步数, Math.trunc(Number(任务.step) || 0)));
-    const 步骤键 = 任务.steps[当前步];
-    const 目标 = 建元素('p', 'pause-objective');
-    const 进度 = 取文本('任务.目标进度').replace('{当前}', String(当前步)).replace('{总数}', String(总步数));
-    目标.textContent = `${取文本('任务.当前目标')}：${步骤键 ? 取文本(`任务.步骤.${步骤键}`) : 进度}`;
-    const 底 = 建元素('div', 'pause-card-meta');
-    const 章节 = Math.max(0, Math.trunc(Number(任务.章节) || 0));
-    const 左 = 建元素('span', '', 章节 > 0 ? `${取文本('任务.章节').replace('{章节}', String(章节))} · ${进度}` : 进度);
-    const 右 = 建元素('span', '', 取文本('暂停.奖励').replace('{金额}', Math.max(0, Math.trunc(Number(任务.reward) || 0)).toLocaleString('en-US')));
-    底.append(左, 右);
-    卡片.append(头, 描述, 目标, 底);
-    return 卡片;
+  刷新任务页(): void {
+    if (this.当前标签 === '任务') this.渲染任务日志();
+    else if (this.当前标签 === '简报') this.渲染简报页();
+  }
+
+  选中任务(): 任务快照项 | null {
+    const 列表 = 取世界()?.任务列表?.() ?? [];
+    if (列表.length === 0) { this.选中任务id = ''; return null; }
+    const 已有 = 列表.find(任务 => 任务.id === this.选中任务id);
+    if (已有) return 已有;
+    const 默认 = 列表.find(任务 => 任务.status === 'active') ?? 列表[0];
+    this.选中任务id = 默认.id;
+    return 默认;
+  }
+
+  渲染任务日志(): void {
+    const 容器 = document.getElementById('pause-mission-log-list');
+    const 详情 = document.getElementById('pause-mission-log-detail');
+    if (!容器 || !详情) return;
+    const 列表 = 取世界()?.任务列表?.() ?? [];
+    const 任务 = this.选中任务();
+    渲染任务列表(容器, 列表, this.选中任务id, this.任务日志动作());
+    渲染任务详情(详情, 任务, this.任务日志动作());
+  }
+
+  渲染简报页(): void {
+    const 容器 = document.getElementById('pause-brief-sheet');
+    if (!容器) return;
+    渲染任务简报(容器, this.选中任务(), this.任务日志动作());
   }
 
   渲染统计(): void {

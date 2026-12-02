@@ -15,7 +15,7 @@ import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
 import type { 抢劫阶段 } from '../../shared/domain/抢劫领域.js';
 import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
 import { 潜水按键, 世界交互按键 } from '../world/js/按键配置.js';
-import { 渲染任务界面, 任务目标文本, 任务导航点, type 任务界面项 } from '../ui/任务界面.js';
+import { 渲染任务界面, 任务导航点, type 任务界面项 } from '../ui/任务界面.js';
 import { 协议版本 } from '../../shared/protocol/消息协议.js';
 
 const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
@@ -402,6 +402,14 @@ export class 世界客户端 {
     }
   };
   private readonly 处理接取 = () => this.发送('mission:accept');
+  private readonly 处理失败动作 = (event: Event) => {
+    const 详情 = (event as CustomEvent<{ 编号?: string; 任务id?: string }>).detail;
+    if (详情?.编号 === '重试任务') {
+      if (详情.任务id) this.发送('mission:accept', { missionId: 详情.任务id });
+      return;
+    }
+    if (详情?.编号 === '退出任务') this.发送('mission:abort');
+  };
   private readonly 处理赌场 = () => this.发送('casino:play', { gameId: 赌场默认游戏 });
   private readonly 处理购买 = () => this.发送('shop:buy', { itemId: 商店默认商品 });
   private readonly 处理猫互动 = () => this.发送('animal:interact', { animalId: 宠物默认编号, interaction: 宠物默认互动 });
@@ -504,6 +512,7 @@ export class 世界客户端 {
     window.addEventListener('leonida:vehicle', this.处理上车);
     window.addEventListener('leonida:parachute', this.处理跳伞);
     window.addEventListener('leonida:mission', this.处理接取);
+    window.addEventListener('leonida:mission-failure-action', this.处理失败动作);
     window.addEventListener('leonida:casino', this.处理赌场);
     window.addEventListener('leonida:shop', this.处理购买);
     window.addEventListener('leonida:animal', this.处理猫互动);
@@ -528,6 +537,7 @@ export class 世界客户端 {
     window.removeEventListener('leonida:vehicle', this.处理上车);
     window.removeEventListener('leonida:parachute', this.处理跳伞);
     window.removeEventListener('leonida:mission', this.处理接取);
+    window.removeEventListener('leonida:mission-failure-action', this.处理失败动作);
     window.removeEventListener('leonida:casino', this.处理赌场);
     window.removeEventListener('leonida:shop', this.处理购买);
     window.removeEventListener('leonida:animal', this.处理猫互动);
@@ -721,7 +731,7 @@ export class 世界客户端 {
       ? Object.entries(progress as Record<string, unknown>).find(([, value]) => 数字(value) > 0 && 数字(value) < 2)?.[0] ?? ''
       : '';
     const 当前任务 = missions.find(任务 => 任务.status === 'active') ?? (进度id ? missions.find(任务 => 任务.id === 进度id) : undefined);
-    this.HUD.设置任务目标(当前任务 ? 任务目标文本(当前任务) : '');
+    this.HUD.设置任务目标(当前任务 ?? null);
     if (!container) return;
     渲染任务界面(container, missions, {
       接取: (任务id) => this.发送('mission:accept', { missionId: 任务id }),
@@ -735,8 +745,16 @@ export class 世界客户端 {
   private 处理世界事件(event: 世界事件): void {
     window.dispatchEvent(new CustomEvent('leonida:world-event', { detail: event }));
     if (event.type === 'room:error') { this.设置状态(取文本('认证失败')); return; }
-    if (event.type === 'player:died') { this.显示死亡(event.payload?.reason === 'police' ? 取文本('战斗.被捕') : 取文本('战斗.玩家')); return; }
+    if (event.type === 'player:died') {
+      if (!this.任务快照列表.some(任务 => 任务.status === 'active')) this.显示死亡(event.payload?.reason === 'police' ? 取文本('战斗.被捕') : 取文本('战斗.玩家'));
+      return;
+    }
     if (event.type === 'player:respawned') { this.隐藏死亡(); return; }
+    if (event.type === 'mission:completed') {
+      const 任务id = 文本(event.payload?.missionId);
+      const 名称 = this.任务快照列表.find(任务 => 任务.id === 任务id)?.名称 ?? '';
+      this.HUD.显示任务完成(名称, 数字(event.payload?.reward ?? event.payload?.现金));
+    }
     if (event.type === 'player:damaged') this.闪烁提示(取文本('提示.受伤'));
     else if (event.type === 'mission:completed' || event.type === 'mission:started') this.闪烁提示(取文本(event.type === 'mission:completed' ? '提示.任务完成' : '提示.任务开始'));
     else if (event.type === 'economy:cashChanged') this.闪烁提示(取文本('提示.现金变动'));

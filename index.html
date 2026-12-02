@@ -250,6 +250,14 @@
     <div id="hud-throw" class="hud-throw hidden"><svg class="icon" aria-hidden="true"><use href="#i-grenade"/></svg><span id="hud-throw-text"></span></div>
     <div id="hud-police" class="hud-police hidden"><svg class="icon" aria-hidden="true"><use href="#i-badge"/></svg><span id="hud-police-text"></span></div>
   </div>
+  <section id="objective-hud" class="objective-hud hidden" aria-live="polite" aria-label="任务目标" data-i18n-aria="目标.当前">
+    <strong id="objective-name" class="objective-name"></strong>
+    <p id="objective-line" class="objective-line"></p>
+    <div class="objective-foot">
+      <span id="objective-progress" class="objective-progress"></span>
+      <span id="objective-reward" class="objective-reward hidden"></span>
+    </div>
+  </section>
   <div id="hud-carry" class="hud-carry hidden"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg><span id="hud-carry-text"></span></div>
   <div id="hud-notice" class="hud-notice hidden" role="status" aria-live="polite"></div>
   <section id="weapon-wheel" class="weapon-wheel hidden" role="dialog" aria-label="武器轮盘" data-i18n-aria="战斗.轮盘">
@@ -345,6 +353,15 @@
       <button id="respawn-button" type="button" data-i18n="战斗.复活">在医院复活</button>
     </div>
   </section>
+  <section id="mission-failed" class="mission-failed hidden" role="dialog" aria-modal="true" aria-labelledby="mission-failed-title">
+    <div class="mission-failed-body">
+      <p id="mission-failed-title" class="mission-failed-title" data-i18n="失败.大字">FAILED</p>
+      <p id="mission-failed-mission" class="mission-failed-mission"></p>
+      <p id="mission-failed-reason" class="mission-failed-reason"></p>
+      <div id="mission-failed-actions" class="mission-failed-actions" role="group" aria-label="失败选项" data-i18n-aria="失败.选项"></div>
+      <p class="mission-failed-keys" data-i18n="失败.按键提示">↑↓ 选择 · Enter 确认 · Esc 返回</p>
+    </div>
+  </section>
   <section id="game-screen" aria-label="Game" data-i18n-aria="界面.游戏">
     <div id="hud-status" class="visually-hidden" data-i18n="在线" aria-live="polite" data-装饰播报>ONLINE</div>
     <div id="hud-players" class="visually-hidden" aria-live="polite" data-装饰播报></div>
@@ -377,6 +394,7 @@
     </header>
     <div id="pause-tabs" class="pause-tabs" role="tablist" aria-label="Game menu" data-i18n-aria="界面.游戏菜单">
       <button id="pause-map" class="pause-tab" type="button" role="tab" aria-selected="true" aria-controls="pause-page-地图" data-暂停标签="地图" data-i18n="暂停.地图">MAP</button>
+      <button id="pause-missions" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-任务" data-暂停标签="任务" data-i18n="暂停.任务">MISSIONS</button>
       <button id="pause-brief" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-简报" data-暂停标签="简报" data-i18n="暂停.简报">BRIEF</button>
       <button id="pause-stats" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-统计" data-暂停标签="统计" data-i18n="暂停.统计">STATS</button>
       <button id="pause-settings" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-设置" data-暂停标签="设置" data-i18n="设置">SETTINGS</button>
@@ -389,9 +407,16 @@
         <p class="pause-note" data-i18n="暂停.地图说明">按 M 或点击下方按钮打开全州地图；在地图上点击即可设置导航点。</p>
         <button id="pause-open-map" class="pause-primary" type="button" data-i18n="暂停.打开大地图">打开大地图</button>
       </section>
+      <section id="pause-page-任务" class="pause-page" role="tabpanel" aria-labelledby="pause-missions" tabindex="0" hidden>
+        <h3 data-i18n="任务.日志.标题">任务日志</h3>
+        <div class="mission-log">
+          <div id="pause-mission-log-list" class="mission-log-list" role="listbox" aria-label="任务列表" data-i18n-aria="任务.日志.列表"></div>
+          <article id="pause-mission-log-detail" class="mission-log-detail"></article>
+        </div>
+      </section>
       <section id="pause-page-简报" class="pause-page" role="tabpanel" aria-labelledby="pause-brief" tabindex="0" hidden>
         <h3 data-i18n="暂停.简报">任务简报</h3>
-        <div id="pause-mission-list" class="pause-list"></div>
+        <div id="pause-brief-sheet" class="pause-brief"></div>
       </section>
       <section id="pause-page-统计" class="pause-page" role="tabpanel" aria-labelledby="pause-stats" tabindex="0" hidden>
         <h3 data-i18n="暂停.统计">统计</h3>

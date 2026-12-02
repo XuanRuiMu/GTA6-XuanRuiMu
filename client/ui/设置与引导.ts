@@ -1,4 +1,4 @@
-import { 读取音频设置, 保存音频设置, 引导步骤列表, type 音频设置 } from './设置数据.js';
+import { 读取音频设置, 保存音频设置, 引导步骤列表, 读取字幕设置, 保存字幕设置, type 音频设置, type 字幕背景, type 字幕大小, type 字幕时机 } from './设置数据.js';
 import { 应用画质输入, 画质输入, type 画质档位, type 画质开关 } from './画质设置.js';
 import { 当前语言, 设置语言, 取文本, 订阅语言变更 } from '../locales/index.js';
 import { 读取登录凭据 } from './账号数据.js';
@@ -333,7 +333,7 @@ export class 设置与引导 {
     }
     const pages = document.createElement('div');
     pages.className = 'settings-pages';
-    this.页面填充(pages, '显示', [this.创建引导开关(), this.创建文字缩放行('display-ui-scale'), this.创建对比度开关('display-contrast'), this.创建坐标开关(), this.创建雷达形状行(), this.创建距离单位行(), this.创建雷达说明()]);
+    this.页面填充(pages, '显示', [this.创建引导开关(), this.创建文字缩放行('display-ui-scale'), this.创建对比度开关('display-contrast'), this.创建坐标开关(), this.创建雷达形状行(), this.创建距离单位行(), this.创建雷达说明(), ...this.创建字幕内容()]);
     this.页面填充(pages, '画面', this.创建画质内容());
     this.页面填充(pages, '音量', this.创建音量内容());
     this.页面填充(pages, '控制', this.创建控制内容());
@@ -450,6 +450,39 @@ export class 设置与引导 {
       保存雷达形状(选择.value);
       派发显示设置();
     });
+    return 行;
+  }
+
+  private 创建字幕内容(): HTMLElement[] {
+    const 当前 = 读取字幕设置();
+    const 标题 = document.createElement('h3');
+    this.绑定文案(标题, '设置.字幕');
+    const 说明 = document.createElement('p');
+    说明.className = 'settings-note';
+    this.绑定文案(说明, '设置.字幕.说明');
+    const 内容: HTMLElement[] = [标题, 说明];
+    内容.push(this.创建字幕选择('settings-subtitle-timing', '设置.字幕.时机', ['关闭', '仅任务', '全部'], 当前.时机, 值 => 保存字幕设置({ 时机: 值 as 字幕时机 })));
+    内容.push(this.创建字幕选择('settings-subtitle-size', '设置.字幕.大小', ['小', '中', '大'], 当前.大小, 值 => 保存字幕设置({ 大小: 值 as 字幕大小 })));
+    内容.push(this.创建字幕选择('settings-subtitle-background', '设置.字幕.背景', ['无', '半透明', '实心'], 当前.背景, 值 => 保存字幕设置({ 背景: 值 as 字幕背景 })));
+    const 人名 = this.开关('settings-subtitle-speaker', 取文本('设置.字幕.说话人名'), 当前.说话人名, checked => 保存字幕设置({ 说话人名: checked }));
+    this.绑定文案(人名, '设置.字幕.说话人名');
+    内容.push(人名);
+    return 内容;
+  }
+
+  private 创建字幕选择(id: string, 标题键: string, 档位: ReadonlyArray<string>, 当前值: string, 变更: (值: string) => void): HTMLElement {
+    const 选择 = document.createElement('select');
+    选择.id = id;
+    for (const 档位值 of 档位) {
+      const option = 选项(档位值, 取文本(`${标题键}.${档位值}`));
+      if (档位值 === 当前值) option.selected = true;
+      this.绑定文案(option, `${标题键}.${档位值}`);
+      选择.appendChild(option);
+    }
+    const 行 = 标签(取文本(标题键), 选择);
+    this.绑定文案(行, 标题键);
+    this.绑定文案(选择, 标题键, 'aria-label');
+    选择.addEventListener('change', () => 变更(选择.value));
     return 行;
   }
 

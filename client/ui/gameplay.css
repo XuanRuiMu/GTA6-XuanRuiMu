@@ -152,7 +152,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .heist-cinematic-bars::after { bottom: 0; }
 .heist-cinematic-caption { position: fixed; left: 50%; bottom: 13vh; transform: translateX(-50%); display: grid; gap: 5px; width: min(760px, 92vw); text-align: center; }
 .heist-cinematic-title { color: #ffd54f; font: 700 13px/1 'Barlow Condensed', Impact, sans-serif; letter-spacing: .3em; text-transform: uppercase; }
-.heist-cinematic-subtitle { margin: 0; color: #fff; font: 700 clamp(18px, 2.1vw, 26px)/1.35 'Barlow Condensed', Impact, sans-serif; text-shadow: 0 2px 10px rgba(0, 0, 0, .9); }
+.heist-cinematic-subtitle { margin: 0; padding: .1em .5em; color: #fff; background: var(--subtitle-bg, transparent); font: 700 var(--subtitle-size, clamp(18px, 2.4vh, 28px))/1.35 'Barlow Condensed', Impact, sans-serif; text-shadow: 0 2px 10px rgba(0, 0, 0, .9); }
 @media (max-width: 760px), (max-height: 520px) {
   .heist-panel { bottom: 246px; width: min(300px, calc(100vw - 24px)); padding: 10px 12px; }
   .heist-control-button { font-size: 13px; }

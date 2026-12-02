@@ -5,6 +5,7 @@ import { 手机系统 } from './gameplay/手机系统.js';
 import { 多人角色 } from './gameplay/多人角色.js';
 import { 设置与引导 } from './ui/设置与引导.js';
 import { 暂停菜单 } from './ui/暂停菜单.js';
+import { 任务失败界面 } from './ui/任务失败界面.js';
 import { 填充界面, 取文本 } from './locales/index.js';
 import './world/js/main.js';
 
@@ -31,6 +32,8 @@ function 启动世界(): void {
 初始化画质();
 const 暂停界面 = new 暂停菜单();
 暂停界面.启动();
+const 失败界面 = new 任务失败界面();
+失败界面.启动();
 const 设置引导 = new 设置与引导();
 设置引导.启动();
 let 暂停来源: 'menu' | 'phone' | 'map' | 'pause' | null = null;
