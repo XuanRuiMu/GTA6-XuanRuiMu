@@ -4,7 +4,7 @@ import { 规范化任务快照, 规范化任务目录, 构造原生任务快照�
 import {
   按章节分组, 可放弃任务, 可接取任务, 任务导航点, 任务奖励文本, 任务目标文本, 任务剩余时间文本, 任务进度文本, 状态名称, 状态样式, 章节名称, type 任务界面项,
 } from '../../client/ui/任务界面.js';
-import { 协议版本, 解析客户端消息 } from '../../shared/protocol/消息协议.js';
+import { 协议版本, 兼容协议版本, 协议兼容, 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 import { 原生任务表 } from '../../shared/domain/任务数据.js';
 import { 文本 as 中文表 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文表 } from '../../client/locales/en-US.js';
@@ -222,7 +222,12 @@ test('任务界面_全部原生任务翻译键中英齐全', () => {
 const 解析 = (值: unknown) => 解析客户端消息(JSON.stringify(值));
 
 test('协议v9_版本号与任务消息类型', () => {
-  assert.equal(协议版本, 9);
+  assert.equal(协议版本, 10);
+  assert.deepEqual([...兼容协议版本], [9, 10]);
+  assert.equal(协议兼容(9), true);
+  assert.equal(协议兼容(10), true);
+  assert.equal(协议兼容(8), false);
+  assert.equal(协议兼容('9'), false);
   assert.equal(解析({ type: 'hello', token: 'x' }), null);
   assert.deepEqual(解析({ type: 'hello', token: 'x', 协议版本: 9 }), { type: 'hello', token: 'x', 协议版本: 9 });
   assert.deepEqual(解析({ type: 'mission:accept', missionId: 'prologue' }), { type: 'mission:accept', missionId: 'prologue' });

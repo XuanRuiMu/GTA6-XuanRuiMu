@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { mkdirSync, unlinkSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { 解析客户端消息, 协议版本, type 服务端消息 } from '../../shared/protocol/消息协议.js';
+import { 解析客户端消息, 协议版本, 协议兼容, type 服务端消息 } from '../../shared/protocol/消息协议.js';
 import { 世界房间 } from '../world/世界房间.js';
 import { 本地账号桥, type 账号桥, type 会话用户 } from '../persistence/账号桥接.js';
 import { 共享账号桥 } from '../persistence/共享账号桥.js';
@@ -217,7 +217,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'ping') return send(socket, { type: 'pong', clientTime: message.clientTime, serverTime: Date.now() });
         if (message.type === 'hello') {
           if (state.已认证 || state.认证中) return;
-          if (message.协议版本 !== 协议版本) {
+          if (!协议兼容(message.协议版本)) {
             send(socket, { type: 'error', code: 'PROTOCOL_MISMATCH', messageKey: '提示.版本不符' });
             socket.close();
             return;

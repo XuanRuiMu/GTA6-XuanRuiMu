@@ -99,7 +99,7 @@ test('抢劫链_任务进行中禁止传送与上车中断抢劫', () => {
   assert.equal(房间.动作('p1', 'rob:start', 'BianLiDian'), true);
   房间.玩家.get('p1')!.传送冷却到 = 0;
   assert.equal(房间.动作('p1', 'world:teleport', 'haibin'), false);
-  const 车 = 房间.快照('p1').entities.find(实体 => 实体.kind === 'vehicle' && 实体.id === 'car-1');
+  const 车 = (房间 as unknown as { 车辆: Map<string, { id: string; position: { x: number; y: number; z: number } }> }).车辆.get('car-1');
   assert.ok(车);
   房间.玩家.get('p1')!.position = { ...车.position };
   assert.equal(房间.动作('p1', 'enter', 车.id), true);

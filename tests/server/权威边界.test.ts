@@ -50,7 +50,7 @@ test('任务步骤_接取后为零_断线重连不跳过第一步', () => {
 test('任务步骤_推进后存档同步更新', () => {
   const 房间 = 新建房间();
   房间.动作('p1', 'mission:accept', 'ocean-drive-run');
-  const 车 = 房间.快照('p1').entities.find(实体 => 实体.kind === 'vehicle' && 实体.id !== 'boat-1')!;
+  const 车 = (房间 as unknown as { 车辆: Map<string, { id: string; position: { x: number; y: number; z: number } }> }).车辆.get('car-1')!;
   房间.玩家.get('p1')!.position = { ...车.position };
   assert.equal(房间.动作('p1', 'enter', 车.id), true);
   assert.equal(房间.动作('p1', 'mission:complete'), true);

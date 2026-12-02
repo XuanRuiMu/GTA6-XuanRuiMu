@@ -2,7 +2,11 @@ import { 解析目的地 } from '../domain/罪恶都市世界.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
 
 export const 模拟步长 = 1 / 20;
-export const 协议版本 = 9;
+export const 协议版本 = 10;
+export const 兼容协议版本: readonly number[] = Object.freeze([9, 10]);
+export function 协议兼容(版本: unknown): boolean {
+  return typeof 版本 === 'number' && 兼容协议版本.includes(版本);
+}
 export type 客户端消息 =
   | { type: 'hello'; token: string; resumeToken?: string; 协议版本: number }
   | { type: 'join'; name: string }

@@ -17,6 +17,7 @@ export type 战斗冷却存档 = { 上次开火?: number; 换弹结束?: number;
 export interface 玩家存档 {
   version: 1 | 2;
   战斗冷却?: 战斗冷却存档;
+  载具座位?: { 载具id: string; 座位: 'driver' | 'passenger' };
   saveVersion?: number;
   原生任务?: unknown;
   cash: number;
@@ -127,6 +128,8 @@ export interface 网络实体 {
   variant: string;
   seats?: number;
   任务归属?: string;
+  损伤?: Record<string, number>;
+  占用?: string[];
 }
 export interface 房间快照 {
   tick: number;

@@ -2,6 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 import { 世界房间 } from '../../server/world/世界房间.js';
+
+type 载具条目 = { id: string; position: { x: number; y: number; z: number }; heading: number; variant: string; seats?: number };
+function 内部载具(room: 世界房间, id: string): 载具条目 {
+  return (room as unknown as { 车辆: Map<string, 载具条目> }).车辆.get(id)!;
+}
+function 内部载具按变体(room: 世界房间, variant: string): 载具条目 | null {
+  for (const 载具 of (room as unknown as { 车辆: Map<string, 载具条目> }).车辆.values()) if (载具.variant === variant) return 载具;
+  return null;
+}
+
 import { 玩家出生点, 导出玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 城市边界, 约束世界坐标, 解析目的地, 是水域坐标, 水面高度 } from '../../shared/domain/罪恶都市世界.js';
 import { 潜水参数, 水域目的地注册表, 解析水域目的地 } from '../../shared/domain/潜水领域.js';
@@ -70,7 +80,7 @@ test('车辆命令_越界时服务端实体保持共享城市边界', () => {
   player.position = { x: 0, y: 0, z: 0 };
   assert.equal(room.动作('a', 'enter', 'car-1'), true);
   for (let index = 0; index < 50; index++) assert.equal(room.动作('a', 'move', 'forward'), true);
-  const 车辆 = room.快照('a').entities.find(entity => entity.id === 'car-1');
+  const 车辆 = 内部载具(room, 'car-1');
   assert.ok(车辆 && 车辆.position.z <= 城市边界.最大Z);
   assert.deepEqual(room.快照('a').self?.position, 车辆?.position);
 });
@@ -79,7 +89,7 @@ test('快艇_服务端限速且保持水域并支持双座', () => {
   const room = new 世界房间();
   const 甲 = room.加入('a', '甲', null);
   const 乙 = room.加入('b', '乙', null);
-  const 船 = room.快照('a').entities.find(entity => entity.id === 'boat-1');
+  const 船 = 内部载具(room, 'boat-1');
   assert.ok(船 && 船.position.x < -2000);
   甲.position = { ...船.position };
   乙.position = { ...船.position };
@@ -90,7 +100,7 @@ test('快艇_服务端限速且保持水域并支持双座', () => {
   assert.equal(room.提交输入('a', input), true);
   assert.equal(room.提交输入('b', { ...input, sequence: 1, speed: 0 }), true);
   room.推进(0.05);
-  const 后船 = room.快照('a').entities.find(entity => entity.id === 'boat-1');
+  const 后船 = 内部载具(room, 'boat-1');
   assert.ok(后船 && 后船.position.x < -2000);
   assert.ok(Math.abs(后船.position.x - 船.position.x) <= 0.900001);
   assert.equal(room.快照('a').players.find(player => player.id === 'b')?.action, 'vehiclePassenger');
@@ -100,7 +110,8 @@ test('快艇_非法驾驶模式被拒绝且乘客输入不驱动船', () => {
   const room = new 世界房间();
   const 甲 = room.加入('a', '甲', null);
   const 乙 = room.加入('b', '乙', null);
-  const 船 = room.快照('a').entities.find(entity => entity.id === 'boat-1')!;
+  const 船 = 内部载具(room, 'boat-1')!;
+  const 起点x = 船.position.x;
   甲.position = { ...船.position };
   乙.position = { ...船.position };
   assert.equal(room.动作('a', 'enter', 'boat-1'), true);
@@ -110,14 +121,14 @@ test('快艇_非法驾驶模式被拒绝且乘客输入不驱动船', () => {
   assert.equal(room.提交输入('a', input), true);
   assert.equal(room.提交输入('b', { ...input, vehicleMode: 'person', speed: 0 }), true);
   room.推进(0.05);
-  const 后船 = room.快照('a').entities.find(entity => entity.id === 'boat-1')!;
-  assert.ok(Math.abs(后船.position.x - 船.position.x - 0.9) < 1e-6);
+  const 后船 = 内部载具(room, 'boat-1')!;
+  assert.ok(Math.abs(后船.position.x - 起点x - 0.9) < 1e-6);
 });
 
 test('水上离船_进入游泳且保持水面高度', () => {
   const room = new 世界房间();
   const 玩家 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
-  const 船 = room.快照('a').entities.find(entity => entity.id === 'boat-1')!;
+  const 船 = 内部载具(room, 'boat-1')!;
   玩家.position = { ...船.position };
   assert.equal(room.动作('a', 'enter', 'boat-1'), true);
   assert.equal(room.动作('a', 'exit'), true);
@@ -131,7 +142,7 @@ test('水上离船_进入游泳且保持水面高度', () => {
 test('直升机_服务端校验驾驶模式并限制升限和降落', () => {
   const room = new 世界房间();
   const 玩家 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
-  const 飞机 = room.快照('a').entities.find(entity => entity.id === 'heli-1')!;
+  const 飞机 = 内部载具(room, 'heli-1')!;
   玩家.position = { ...飞机.position };
   assert.equal(room.动作('a', 'enter', 'heli-1'), true);
   const input = { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 52, vehicleMode: 'helicopter' as const, vertical: 1 };
@@ -149,7 +160,7 @@ test('直升机_服务端校验驾驶模式并限制升限和降落', () => {
 test('跳伞_仅直升机高空可开启且落地恢复步行', () => {
   const room = new 世界房间();
   const 玩家 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
-  const 飞机 = room.快照('a').entities.find(entity => entity.id === 'heli-1')!;
+  const 飞机 = 内部载具(room, 'heli-1')!;
   玩家.position = { ...飞机.position };
   assert.equal(room.动作('a', 'enter', 'heli-1'), true);
   room.提交输入('a', { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0, vehicleMode: 'helicopter', vertical: 1 });
@@ -169,7 +180,7 @@ test('跳伞_仅直升机高空可开启且落地恢复步行', () => {
 test('飞行修正_松杆归零且四十米边界可开伞', () => {
   const room = new 世界房间();
   const 玩家 = room.加入('a', '甲', null);
-  const 飞机 = room.快照('a').entities.find(entity => entity.id === 'heli-1')!;
+  const 飞机 = 内部载具(room, 'heli-1')!;
   玩家.position = { ...飞机.position };
   assert.equal(room.动作('a', 'enter', 'heli-1'), true);
   assert.equal(玩家.本地模式, 'helicopter');
@@ -190,7 +201,7 @@ test('飞行修正_松杆归零且四十米边界可开伞', () => {
 test('自行车_上车即进入骑行模式且缺模式输入拒绝', () => {
   const room = new 世界房间();
   const 玩家 = room.加入('a', '甲', null);
-  const 自行车 = room.快照('a').entities.find(entity => entity.id === 'bike-1')!;
+  const 自行车 = 内部载具(room, 'bike-1')!;
   玩家.position = { ...自行车.position };
   assert.equal(room.动作('a', 'enter', 'bike-1'), true);
   assert.equal(玩家.本地模式, 'cyclist');
@@ -200,7 +211,7 @@ test('自行车_上车即进入骑行模式且缺模式输入拒绝', () => {
 test('跳伞_断线重连保留空中状态且落地后清除', () => {
   const room = new 世界房间();
   const 玩家 = room.加入('a', '甲', null);
-  const 飞机 = room.快照('a').entities.find(entity => entity.id === 'heli-1')!;
+  const 飞机 = 内部载具(room, 'heli-1')!;
   玩家.position = { ...飞机.position };
   room.动作('a', 'enter', 'heli-1');
   room.提交输入('a', { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0, vehicleMode: 'helicopter' });
@@ -389,7 +400,7 @@ test('潜水_模式切换和通用下车统一清理潜水状态', () => {
   assert.equal(传送玩家.氧气, 潜水参数.最大氧气);
   assert.equal(传送玩家.垂直输入, 0);
   const 上车玩家 = 进入潜水(room, 'b');
-  const 船 = room.快照('b').entities.find(entity => entity.id === 'boat-1')!;
+  const 船 = 内部载具(room, 'boat-1')!;
   上车玩家.position = { ...船.position };
   assert.equal(room.动作('b', 'enter', 'boat-1'), true);
   assert.equal(上车玩家.本地模式, 'boat');
@@ -1207,7 +1218,7 @@ test('任务实体_离开时清理并释放任务飞机', () => {
     现在 += 500;
     room.推进(0.5);
   }
-  const 飞机 = room.快照('a').entities.find(项 => 项.variant === 'plane');
+  const 飞机 = 内部载具按变体(room, 'plane');
   assert.ok(飞机);
   乙.position = { ...飞机!.position };
   assert.equal(room.动作('b', 'enter', 飞机!.id), false, '非任务玩家不能驾驶任务飞机');
@@ -1271,7 +1282,7 @@ test('进入载具_任务飞机实体可登机并计入载具名', () => {
   const 目标 = 取原生目标(room, 'a');
   assert.ok(目标);
   assert.equal(目标.原型, '进入载具');
-  const 飞机 = room.快照('a').entities.find(项 => 项.variant === 'plane');
+  const 飞机 = 内部载具按变体(room, 'plane');
   assert.ok(飞机);
   玩家.position = { ...飞机.position };
   assert.equal(room.动作('a', 'enter', 飞机.id), true);
