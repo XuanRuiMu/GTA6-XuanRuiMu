@@ -1,0 +1,21 @@
+services:
+  lianaiba-postgres:
+    image: postgres:16-alpine
+    container_name: lianaiba-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${GTA6_PG_USER:-lianaiba}
+      POSTGRES_PASSWORD: ${GTA6_PG_PASSWORD:-lianaiba}
+      POSTGRES_DB: ${GTA6_PG_DB:-lianaiba}
+    ports:
+      - "${GTA6_PG_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${GTA6_PG_USER:-lianaiba} -d ${GTA6_PG_DB:-lianaiba}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - gta6-pg-data:/var/lib/postgresql/data
+
+volumes:
+  gta6-pg-data:

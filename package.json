@@ -18,7 +18,9 @@
     "lint": "eslint shared server client scripts tests",
     "smoke": "node scripts/浏览器验收.mjs",
     "smoke:multiplayer": "node scripts/浏览器联机验收.mjs",
-    "smoke:postgres": "node scripts/数据库实库联调.mjs"
+    "smoke:postgres": "node scripts/数据库实库联调.mjs",
+    "门禁": "node scripts/门禁.mjs",
+    "门禁:历史": "node scripts/门禁.mjs --历史"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "latest",
