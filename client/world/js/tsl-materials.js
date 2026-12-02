@@ -998,7 +998,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     const brickShiftVec = vec3(float(1.0).add(brickWarmShift), float(1.0), float(1.0).sub(brickWarmShift));
 
     const streakNoise = mix(float(0.5), noise2D(vec2(uCoord.mul(1.4), vCoord.mul(0.05))), float(1.0).sub(smoothstep(0.5, 1.0, uFw.mul(1.4))));
-    const sootDirt = smoothstep(0.25, 0.78, streakNoise).mul(float(1.0).sub(smoothstep(0.0, 180.0, vCoord))).mul(0.36);
+    const sootDirt = smoothstep(0.25, 0.78, streakNoise).mul(float(1.0).sub(smoothstep(0.0, 180.0, vCoord))).mul(0.24);
 
     const lintelShadow = smoothstep(oneMinusEffY.sub(0.14), oneMinusEffY, cellUV.y).mul(0.58);
     const jambShadow = float(1.0).sub(smoothstep(effHalfX, effHalfX.add(0.08), cellUV.x)).mul(0.42);
@@ -1064,10 +1064,11 @@ function createPreWarBuildingMaterial(opts = {}) {
       .mul(float(1.0).sub(isSillUnderShadow.mul(0.42)))
       .mul(float(1.0).sub(acUnderShadow))
       .add(cityUniforms.uSunColor.mul(isSillTop.mul(0.24)))
+      .add(cStone.mul(0.07))
       .add(canyonGlow);
 
     const pooledDirt = float(1.0).sub(smoothstep(0.0, 0.32, winUV.y)).mul(0.36);
-    const upperGrime = float(0.52).add(sootDirt.mul(0.35)).add(pooledDirt).clamp(0.0, 0.90);
+    const upperGrime = float(0.40).add(sootDirt.mul(0.32)).add(pooledDirt).clamp(0.0, 0.82);
 
     const viewDir = normalize(cameraPosition.sub(positionWorld));
     const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorldGeometry))), 0.0, 1.0), 2.0);
@@ -1382,7 +1383,8 @@ function createTreeMaterial(leafAtlas) {
       .mul(crownAO.mul(0.45).add(0.55))
       .mul(斑驳.mul(0.42).add(0.62));
 
-    const bark = texture(树皮纹理(), bu).rgb.mul(crownAO.mul(0.4).add(0.6));
+    const barkUV = uv().mul(vec2(1.0, 0.55));
+    const bark = texture(树皮纹理(), barkUV).rgb.mul(crownAO.mul(0.4).add(0.6));
 
     return vec4(mix(bark, foliage, isLeaf), alpha);
   })();
