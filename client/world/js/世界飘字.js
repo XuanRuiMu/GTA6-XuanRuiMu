@@ -1,20 +1,25 @@
-let 层 = null;
+const 层表 = { 下方: null, 上方: null };
 
-function 建层() {
+const 层样式 = {
+  下方: { bottom: '13%' },
+  上方: { top: '15%' }
+};
+
+function 建层(位置) {
   const 容器 = document.createElement('div');
-  容器.id = 'world-float-layer';
+  容器.id = 位置 === '上方' ? 'world-float-layer-top' : 'world-float-layer';
   Object.assign(容器.style, {
     position: 'fixed',
     left: '50%',
-    bottom: '24%',
     transform: 'translateX(-50%)',
     display: 'flex',
-    flexDirection: 'column-reverse',
+    flexDirection: 位置 === '上方' ? 'column' : 'column-reverse',
     alignItems: 'center',
     gap: '6px',
     pointerEvents: 'none',
     zIndex: '60',
-    textAlign: 'center'
+    textAlign: 'center',
+    ...层样式[位置]
   });
   document.body.appendChild(容器);
   return 容器;
@@ -23,11 +28,13 @@ function 建层() {
 export function 世界飘字(文本, 选项 = {}) {
   if (typeof 文本 !== 'string' || 文本.trim().length === 0) return null;
   if (typeof document === 'undefined' || !document.body) return null;
-  if (!层 || !层.isConnected) 层 = 建层();
+  const 位置 = 选项.位置 === '上方' ? '上方' : '下方';
+  if (!层表[位置] || !层表[位置].isConnected) 层表[位置] = 建层(位置);
   const 强调 = 选项.强调 === true;
   const 时长 = Number.isFinite(选项.时长毫秒) ? Math.min(6000, Math.max(600, 选项.时长毫秒)) : 2200;
   const 项 = document.createElement('div');
   项.className = 强调 ? 'world-float world-float-strong' : 'world-float';
+  项.dataset.worldFloat = 位置;
   项.textContent = 文本.slice(0, 120);
   Object.assign(项.style, {
     fontSize: 强调 ? '30px' : '19px',
@@ -36,10 +43,15 @@ export function 世界飘字(文本, 选项 = {}) {
     color: 强调 ? '#ffe9a8' : '#f4f8ff',
     textShadow: 强调 ? '0 0 18px rgba(255,196,88,0.85), 0 2px 6px rgba(0,0,0,0.75)' : '0 2px 6px rgba(0,0,0,0.8)',
     whiteSpace: 'nowrap',
+    padding: '5px 14px',
+    borderRadius: '999px',
+    background: 强调 ? 'rgba(28,20,6,0.62)' : 'rgba(8,12,18,0.56)',
+    border: 强调 ? '1px solid rgba(255,206,110,0.4)' : '1px solid rgba(180,200,225,0.16)',
+    backdropFilter: 'blur(2px)',
     opacity: '0',
     transform: 'translateY(10px) scale(0.94)'
   });
-  层.appendChild(项);
+  层表[位置].appendChild(项);
   项.animate(
     [
       { opacity: 0, transform: 'translateY(14px) scale(0.92)' },
@@ -53,5 +65,8 @@ export function 世界飘字(文本, 选项 = {}) {
 }
 
 export function 清空世界飘字() {
-  if (层 && 层.isConnected) 层.replaceChildren();
+  for (const 位置 of Object.keys(层表)) {
+    const 容器 = 层表[位置];
+    if (容器 && 容器.isConnected) 容器.replaceChildren();
+  }
 }

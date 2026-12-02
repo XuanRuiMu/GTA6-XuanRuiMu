@@ -326,3 +326,42 @@ test('随机事件表现_人物用人群模型不再用胶囊白模', () => {
   assert.ok(呈现.组?.getObjectByName('担架'));
   呈现.销毁();
 });
+
+test('随机事件车辆_救护车与警车有形_车轮贴地不悬空', () => {
+  const 呈现 = new 随机事件呈现({ 场景: 假场景(), 取地面高度: () => 0 });
+  呈现.播放('救护车', { x: 0, z: 0 }, 0);
+  const 组 = 呈现.组;
+  assert.ok(组);
+  for (const 部件 of ['救护车车厢', '救护车驾驶室', '救护车前挡', '救护车侧窗', '救护车后窗', '救护车大灯', '救护车红条', '警灯红', '警灯蓝', '担架', '担架腿', '担架抬杆', '担架毯子']) {
+    assert.ok(组.getObjectByName(部件), `救护车缺少部件：${部件}`);
+  }
+  组.updateWorldMatrix(true, true);
+  let 轮数 = 0;
+  组.traverse(对象 => {
+    if (对象.name !== '车轮') return;
+    轮数 += 1;
+    assert.ok(Math.abs(对象.matrixWorld.elements[13] - 0.42) < 1e-6, '车轮中心必须等于半径，整车不许悬空或陷进路面');
+  });
+  assert.equal(轮数, 4, '救护车必须有四条车轮');
+  呈现.结束();
+  呈现.播放('警车追逐', { x: 0, z: 0 }, 0);
+  const 警组 = 呈现.组;
+  assert.ok(警组);
+  for (const 部件 of ['警车车身', '警车驾驶室', '警车车顶', '警车白门', '警车大灯', '警车红灯', '警车蓝灯']) {
+    assert.ok(警组.getObjectByName(部件), `警车缺少部件：${部件}`);
+  }
+  let 警轮 = 0;
+  警组.traverse(对象 => {
+    if (对象.name === '车轮') 警轮 += 1;
+  });
+  assert.equal(警轮, 4, '警车必须有四条车轮');
+  呈现.销毁();
+});
+
+test('随机事件字幕_走屏顶部事件条不压车身', () => {
+  const 飘字文件 = readFileSync(new URL('../../client/world/js/世界飘字.js', import.meta.url), 'utf8');
+  assert.ok(飘字文件.includes("选项.位置 === '上方'"), '飘字必须支持顶部位置');
+  assert.ok(飘字文件.includes("上方: { top:"), '顶部事件条要有独立定位');
+  assert.ok(交互文件.includes("世界飘字(取文本(表现.名称键), { 位置: '上方'"), '事件名必须走顶部事件条');
+  assert.ok(交互文件.includes("世界飘字(取文本(事件.表现.观察键), { 位置: '上方'"), '观察文本必须走顶部事件条');
+});
