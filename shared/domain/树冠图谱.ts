@@ -84,6 +84,7 @@ export function 透明像素平均色(数据: ArrayLike<number>, 尺寸: number)
   return n ? [Math.round(r / n), Math.round(g / n), Math.round(b / n)] : [0, 0, 0];
 }
 
+export const 岛屿树冠色调 = Object.freeze([0.33, 0.45, 0.24] as const);
 export const 岛屿树冠下限 = 0.2;
 export const 岛屿树冠上限 = 0.9;
 export const 岛屿实例色下限 = 0.05;
