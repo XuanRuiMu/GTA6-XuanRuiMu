@@ -3,6 +3,7 @@ import { bryantParkLawn } from './landmarks.js';
 import { polygonContains } from './building-collision.js';
 import { 相机距离, 相机视野, 抖动偏移, 遮挡距离 } from '../../../shared/domain/手感参数.js';
 import { 演出偏移 } from '../../../shared/domain/动画分层.js';
+import { 安装指针锁定 } from './指针视角.js';
 
 
 const CAMERA_PRESETS = [
@@ -59,7 +60,25 @@ class CameraSystem {
     this._desiredLook = new THREE.Vector3();
     this._遮挡起点 = new THREE.Vector3();
 
+    this.pointerLocked = false;
     this.bindPointerControls();
+    this.bindPointerLock();
+  }
+
+  bindPointerLock() {
+    this.指针视角 = 安装指针锁定({
+      画布: this.domElement,
+      取角: () => ({ 偏航: this.orbitYawOffset, 俯仰: this.orbitPitchOffset }),
+      设角: (偏航, 俯仰) => {
+        this.orbitYawOffset = 偏航;
+        this.orbitPitchOffset = 俯仰;
+        this.userOrbitTimer = 4.0;
+      },
+      设锁定: (锁定) => {
+        this.pointerLocked = 锁定;
+        document.body.classList.toggle('pointer-locked', 锁定);
+      }
+    });
   }
 
   bindPointerControls() {
@@ -68,6 +87,7 @@ class CameraSystem {
     canvas.style.touchAction = 'none';
 
     canvas.addEventListener('pointerdown', (e) => {
+      if (this.pointerLocked) return;
       if (e.button !== 0 || pointers.size >= 2) return;
       if (pointers.size && (e.pointerType !== 'touch' || pointers.values().next().value.type !== 'touch')) return;
       e.preventDefault();
