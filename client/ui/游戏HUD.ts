@@ -335,6 +335,7 @@ export class 游戏HUD {
   private readonly 交互键节点 = document.getElementById('interaction-key');
   private readonly 高度读数 = document.getElementById('flight-altitude-value');
   private readonly 篮球得分节点 = document.getElementById('basketball-score');
+  private readonly 篮球总数字点 = document.getElementById('basketball-score-total');
   private readonly 篮球时间节点 = document.getElementById('basketball-time');
   private readonly 世界提示区域 = document.getElementById('world-hint');
   private readonly 世界提示文字 = document.getElementById('world-hint-text');
@@ -698,7 +699,8 @@ export class 游戏HUD {
     this.交互?.classList.toggle('hidden', !状态.interaction || 状态模式 === 'basketball');
     if (this.高度读数) this.高度读数.textContent = 高度读数文本(状态.altitude, this.距离单位);
     this.同步高度单位();
-    if (this.篮球得分节点) this.篮球得分节点.textContent = `${Math.max(0, Math.min(篮球投篮上限, Math.floor(Number(状态.篮球得分) || 0)))} / ${篮球投篮上限}`;
+    if (this.篮球得分节点) this.篮球得分节点.textContent = String(Math.max(0, Math.min(篮球投篮上限, Math.floor(Number(状态.篮球得分) || 0))));
+    if (this.篮球总数字点) this.篮球总数字点.textContent = `/ ${篮球投篮上限}`;
     if (this.篮球时间节点) this.篮球时间节点.textContent = 篮球时间(状态.篮球剩余毫秒);
     this.渲染导航(Number(状态.headingDeg) || 0, { x: Number(状态.positionX) || 0, z: Number(状态.positionZ) || 0 }, 状态模式);
   }
