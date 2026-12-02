@@ -83,3 +83,13 @@ export function 透明像素平均色(数据: ArrayLike<number>, 尺寸: number)
   }
   return n ? [Math.round(r / n), Math.round(g / n), Math.round(b / n)] : [0, 0, 0];
 }
+
+export const 岛屿树冠下限 = 0.2;
+export const 岛屿树冠上限 = 0.9;
+export const 岛屿实例色下限 = 0.05;
+
+export function 岛屿树冠颜色(明暗: number, 实例色: readonly [number, number, number]): [number, number, number] {
+  const 夹 = (值: number) => Math.min(岛屿树冠上限, Math.max(岛屿树冠下限, 值));
+  const 通道 = (i: number) => 夹((Number(明暗) || 0) * Math.max(岛屿实例色下限, Number(实例色[i]) || 0));
+  return [通道(0), 通道(1), 通道(2)];
+}
