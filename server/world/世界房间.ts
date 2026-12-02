@@ -45,6 +45,7 @@ import {
 } from '../../shared/domain/挑战领域.js';
 import { 最近篮筐锚点, 计算篮筐进度, 篮筐命中半径 } from '../../shared/domain/篮筐点位.js';
 import { 建射击靶会话, 射击靶开火, 射击靶结算, 射击靶快照, 射击靶时限毫秒, 靶场中心, type 射击靶会话 } from '../../shared/domain/射击靶领域.js';
+import { 建无人机会话, 推进无人机, 无人机结算, 无人机快照, 无人机时限毫秒, 无人机胜利环数, type 无人机会话, type 无人机输入 } from '../../shared/domain/无人机领域.js';
 import { 解析存档恢复, 恢复说明, type 恢复回执 } from '../../shared/domain/存档恢复.js';
 
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
@@ -134,6 +135,9 @@ export class 世界房间 {
   private readonly 高尔夫会话 = new Map<string, { 局面: 高尔夫局面; 玩法id: 高尔夫玩法; 场地id: string }>();
   private readonly 竞速会话 = new Map<string, { 局面: 竞速局面; 赛道: 赛道定义 }>();
   private readonly 射击靶会话 = new Map<string, 射击靶会话>();
+  private readonly 无人机会话 = new Map<string, 无人机会话>();
+  private readonly 无人机输入表 = new Map<string, 无人机输入>();
+  private readonly 无人机冷却 = new Map<string, number>();
   private readonly 射击靶冷却 = new Map<string, number>();
   private 赛道缓存: 赛道定义[] | null = null;
   private readonly 当日玩法 = new Map<string, { 日期: string; 台球场地: string[]; 台球中断: boolean; 高尔夫球场: string[] }>();
@@ -297,6 +301,8 @@ export class 世界房间 {
     this.清理玩法会话(player, '离开');
     this.玩法.移除(id);
     this.射击靶冷却.delete(id);
+    this.无人机冷却.delete(id);
+    this.无人机输入表.delete(id);
     this.收藏.移除(id);
     this.原生任务修订.delete(id);
     this.已发任务修订.delete(id);
@@ -364,7 +370,14 @@ export class 世界房间 {
     player.character = input.character ?? player.character;
     const 动作集 = Array.isArray(input.actions) ? input.actions : [];
     this.战姿态.set(id, { 蹲伏: 动作集.includes('crouch'), 瞄准: 动作集.includes('aim') });
-    const 坐定玩法 = this.台球会话.has(id) || this.高尔夫会话.has(id);
+    const 坐定玩法 = this.台球会话.has(id) || this.高尔夫会话.has(id) || this.射击靶会话.has(id) || this.无人机会话.has(id);
+    if (this.无人机会话.has(id)) {
+      this.无人机输入表.set(id, {
+        前: Math.max(-1, Math.min(1, input.moveY)),
+        右: Math.max(-1, Math.min(1, input.moveX)),
+        上: input.vertical === undefined ? 0 : Math.max(-1, Math.min(1, input.vertical))
+      });
+    }
     player.移动方向 = 坐定玩法 ? { x: 0, y: 0, z: 0 } : { x: input.moveX, y: 0, z: input.moveY };
     player.垂直输入 = input.vertical === undefined ? 0 : Math.max(-1, Math.min(1, input.vertical));
     const 允许游泳 = input.vehicleMode === 'swim' && (player.本地模式 === 'swim' || 是水域坐标(player.position));
@@ -1652,7 +1665,7 @@ export class 世界房间 {
   }
 
   private 在玩法中(id: string): boolean {
-    return this.台球会话.has(id) || this.高尔夫会话.has(id) || this.竞速会话.has(id) || this.射击靶会话.has(id) || this.玩法.快照(id, this.时钟()) !== null;
+    return this.台球会话.has(id) || this.高尔夫会话.has(id) || this.竞速会话.has(id) || this.射击靶会话.has(id) || this.无人机会话.has(id) || this.玩法.快照(id, this.时钟()) !== null;
   }
 
   private 玩法快照(id: string): Record<string, unknown> | null {
@@ -1665,6 +1678,8 @@ export class 世界房间 {
     if (竞速) return { 类型: '竞速', 玩法id: '竞速', 场地id: 竞速.赛道.场地id, ...竞速快照(竞速.局面, 竞速.赛道, 现在, this.竞速排位(id, 竞速.赛道.id)) };
     const 射击靶 = this.射击靶会话.get(id);
     if (射击靶) return 射击靶快照(射击靶, 现在);
+    const 无人机 = this.无人机会话.get(id);
+    if (无人机) return 无人机快照(无人机, 现在);
     return this.玩法.快照(id, 现在);
   }
 
@@ -1732,6 +1747,13 @@ export class 世界房间 {
       this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id, 场地id: 场地.id, 加入: false } });
       return true;
     }
+    if (定义.规则 === '无人机') {
+      if (现在 < (this.无人机冷却.get(player.id) ?? 0)) return false;
+      this.无人机会话.set(player.id, 建无人机会话(player.id, 场地.id, 场地, 现在));
+      this.无人机输入表.set(player.id, { 前: 0, 右: 0, 上: 0 });
+      this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id: '无人机', 场地id: 场地.id, 环数: 5 } });
+      return true;
+    }
     if (定义.规则 === '射击靶') {
       const 武器 = 武器表[player.weapon];
       if (武器.id === 'fists' || 武器.id === 'grenade') return false;
@@ -1781,7 +1803,7 @@ export class 世界房间 {
   }
 
   private 玩法动作(player: 玩家状态, 参数: number): boolean {
-    if (this.台球会话.has(player.id) || this.高尔夫会话.has(player.id) || this.竞速会话.has(player.id) || this.射击靶会话.has(player.id)) return false;
+    if (this.台球会话.has(player.id) || this.高尔夫会话.has(player.id) || this.竞速会话.has(player.id) || this.射击靶会话.has(player.id) || this.无人机会话.has(player.id)) return false;
     const 结果 = this.玩法.动作(player.id, 参数, this.时钟());
     if (!结果.ok) return false;
     this.events.push({ type: 'play:acted', actorId: player.id, payload: { 回合结果: 结果.回合结果, 得分: 结果.得分, 回合: 结果.回合, 方向: 结果.方向 } });
@@ -1889,6 +1911,37 @@ export class 世界房间 {
     return true;
   }
 
+  private 结算无人机(player: 玩家状态, 放弃: boolean): boolean {
+    const 会话 = this.无人机会话.get(player.id);
+    if (!会话) return false;
+    this.无人机会话.delete(player.id);
+    this.无人机输入表.delete(player.id);
+    const 现在 = this.时钟();
+    if (放弃) {
+      this.无人机冷却.set(player.id, 现在 + 60 * 1000);
+      this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '无人机', 场地id: 会话.场地id } });
+      return true;
+    }
+    const 定义 = 玩法定义表.无人机;
+    const 结算 = 无人机结算(会话, 现在);
+    this.无人机冷却.set(player.id, 现在 + 定义.冷却毫秒);
+    const 专注 = Math.min(定义.专注上限, 结算.环数);
+    player.专注值 = Math.min(专注值上限, player.专注值 + 专注);
+    this.记场次(player, '无人机', 结算.环数);
+    const 挑战 = this.结算挑战与金牌(player, { 玩法id: '无人机', 胜利: 结算.胜利, 得分: 结算.环数 }, 结算.环数);
+    this.events.push({
+      type: 'play:finished',
+      actorId: player.id,
+      payload: {
+        玩法id: '无人机', 得分: 结算.环数, 环数: 结算.环数, 总环数: 结算.总环数, 完成: 结算.完成,
+        胜利: 结算.环数 >= 无人机胜利环数, 用时毫秒: 结算.用时毫秒, 失控: 结算.失控, 专注,
+        挑战现金: 挑战.现金, 挑战专注: 挑战.专注
+      }
+    });
+    this.记录任务动作(player, '小游戏', { 玩法id: '无人机' });
+    return true;
+  }
+
   private 结算射击靶(player: 玩家状态, 放弃: boolean): boolean {
     const 会话 = this.射击靶会话.get(player.id);
     if (!会话) return false;
@@ -1919,6 +1972,7 @@ export class 世界房间 {
   }
 
   private 结算玩法(player: 玩家状态): boolean {
+    if (this.无人机会话.has(player.id)) return this.结算无人机(player, false);
     if (this.射击靶会话.has(player.id)) return this.结算射击靶(player, false);
     if (this.台球会话.has(player.id)) return this.结算台球(player, false);
     if (this.高尔夫会话.has(player.id)) return this.结算高尔夫(player, false);
@@ -2054,6 +2108,7 @@ export class 世界房间 {
   }
 
   private 放弃玩法(player: 玩家状态): boolean {
+    if (this.无人机会话.has(player.id)) return this.结算无人机(player, true);
     if (this.射击靶会话.has(player.id)) return this.结算射击靶(player, true);
     if (this.台球会话.has(player.id)) return this.结算台球(player, true);
     if (this.高尔夫会话.has(player.id)) return this.结算高尔夫(player, true);
@@ -2086,10 +2141,25 @@ export class 世界房间 {
       this.射击靶会话.delete(player.id);
       this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '射击靶', 场地id: 射击靶.场地id, 原因 } });
     }
+    const 无人机 = this.无人机会话.get(player.id);
+    if (无人机) {
+      this.无人机会话.delete(player.id);
+      this.无人机输入表.delete(player.id);
+      this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '无人机', 场地id: 无人机.场地id, 原因 } });
+    }
   }
 
   private 推进玩法会话(): void {
     const 现在 = this.时钟();
+    for (const [id, 会话] of [...this.无人机会话]) {
+      const player = this.玩家.get(id);
+      const 输入 = this.无人机输入表.get(id) ?? { 前: 0, 右: 0, 上: 0 };
+      推进无人机(会话, 输入, 模拟步长, 现在);
+      const 超出时限 = 现在 - 会话.开始毫秒 >= 无人机时限毫秒;
+      if (!会话.失控 && !超出时限 && 会话.已穿.length < 会话.环表.length) continue;
+      if (!player) { this.无人机会话.delete(id); this.无人机输入表.delete(id); continue; }
+      this.结算无人机(player, false);
+    }
     for (const [id, 会话] of [...this.射击靶会话]) {
       if (现在 - 会话.开始毫秒 < 射击靶时限毫秒) continue;
       const player = this.玩家.get(id);

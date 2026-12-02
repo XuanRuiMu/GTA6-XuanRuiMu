@@ -64,6 +64,7 @@ class CameraSystem {
     this._上一朝向 = null;
 
     this.currentPos = new THREE.Vector3(0, 10, 380);
+    this.外部追随 = null;
     this.currentLookAt = new THREE.Vector3(0, 8, 440);
     this.initialized = false;
 
@@ -307,8 +308,21 @@ class CameraSystem {
     this.camera.updateProjectionMatrix();
   }
 
+  设置外部追随(目标) {
+    this.外部追随 = 目标 && Number.isFinite(目标.x) && Number.isFinite(目标.y) && Number.isFinite(目标.z) ? 目标 : null;
+  }
+
   update(dt, elapsed) {
     const entity = this.controllerManager.getActiveEntity();
+    if (this.外部追随) {
+      const 目标 = this.外部追随;
+      const 距离 = 9;
+      const 高 = 3.6;
+      this.camera.position.set(目标.x - Math.sin(目标.朝向) * 距离, 目标.y + 高, 目标.z - Math.cos(目标.朝向) * 距离);
+      this.camera.lookAt(目标.x, 目标.y, 目标.z);
+      this.currentPos.copy(this.camera.position);
+      return;
+    }
     this.时钟 += dt;
     const desiredPos = this._desiredPos;
     const desiredLook = this._desiredLook;

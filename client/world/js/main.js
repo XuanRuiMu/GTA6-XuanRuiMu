@@ -37,6 +37,7 @@ import { 创建街道家具 } from './街道家具.js';
 import { 射击反馈 } from './射击反馈.js';
 import { 任务演出 } from './任务演出.js';
 import { 射击靶呈现 } from './射击靶呈现.js';
+import { 无人机呈现 } from './无人机呈现.js';
 import { 派发每帧 } from './帧回调.js';
 
 
@@ -379,9 +380,12 @@ async function initApp() {
     }
   }
   const 射击靶系统 = new 射击靶呈现({ 场景: scene });
+  const 无人机系统 = new 无人机呈现({ 场景: scene });
   window.addEventListener('leonida:world-snapshot', event => {
     globalThis.__leonidaServerSelfVehicle = event.detail?.self?.vehicleId ?? null;
     射击靶系统.同步(event.detail?.self?.玩法);
+    无人机系统.同步(event.detail?.self?.玩法);
+    cameraSystem.设置外部追随(无人机系统.追随目标());
     同步服务器载具(event.detail?.entities);
     同步任务实体(event.detail?.missionEntities);
   });
