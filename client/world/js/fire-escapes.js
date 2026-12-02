@@ -125,6 +125,10 @@ export function createFireEscapeMaterial() {
     'vEscapeMeta'
   );
 
+  const 楼层数 = round(size.y.sub(1).mul(invStorey)).add(1);
+  const 显示层 = step(attribute('escapeLevel', 'float').add(step(5.5, part)).add(0.5), 楼层数);
+  const vEscapeShow = varying(vertexStage(float(显示层)), 'vEscapeShow');
+
   material.opacityNode = Fn(() => {
     const across = vEscapeCoord.x.toVar();
     const hScaled = vEscapeCoord.y.toVar();
@@ -198,7 +202,7 @@ export function createFireEscapeMaterial() {
         alpha.assign(union(deck, guards).mul(step(0, hScaled)));
       });
 
-    return alpha;
+    return alpha.mul(vEscapeShow);
   })().toVar();
   material.maskNode = material.opacityNode.greaterThan(0);
   material.maskShadowNode = material.opacityNode.greaterThan(0.5);
