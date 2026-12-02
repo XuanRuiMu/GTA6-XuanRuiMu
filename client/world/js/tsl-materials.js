@@ -69,6 +69,7 @@ import {
   streetZ
 } from './city-config.js';
 import { mulberry32 } from './random.js';
+import { 立面参数表, 首层窗台高, 夜光白天系数, 夜光夜间系数, 夜光夜间底数 } from '../../../shared/domain/立面规格.js';
 
 
 const cityUniforms = {
@@ -77,9 +78,19 @@ const cityUniforms = {
   uSkyHorizonColor: uniform(new THREE.Color(0xebd1b5)),
   uSkySunDir: uniform(new THREE.Vector3(-0.66, 0.34, -0.67).normalize()),
   uInteriorGlow: uniform(0.78),
+  uWindowLight: uniform(0.0),
   uRoadWetness: uniform(0.38),
   uCanyonBounce: uniform(0.52)
 };
+
+const 窗光增益 = Fn(() => {
+  const 夜 = smoothstep(float(0.04), float(0.85), cityUniforms.uWindowLight);
+  const 昼间 = cityUniforms.uInteriorGlow.mul(夜光白天系数);
+  const 夜间 = cityUniforms.uWindowLight.mul(夜光夜间系数).add(夜光夜间底数);
+  return mix(昼间, 夜间, 夜);
+});
+
+const 招牌夜光增益 = Fn(() => smoothstep(float(0.05), float(0.8), cityUniforms.uWindowLight).mul(0.9).add(0.1));
 
 
 const hash2D = Fn(([p]) => {
@@ -487,7 +498,8 @@ function facadeCell(windowWidth, floorHeight, boxLocal, cornerPier = 0, footprin
   const isGroundFloor = floor0.mul(float(1.0).sub(step(WALL_KINDS.shop + 0.5, kind)));
   const blank = step(WALL_KINDS.lotLine - 0.5, kind).mul(wall);
   const back = step(WALL_KINDS.rear - 0.5, kind).mul(wall);
-  const baseWall = floor0.sub(isGroundFloor).mul(float(1.0).sub(back)).mul(wall);
+  const 台基 = float(1.0).sub(step(首层窗台高, vCoord));
+  const baseWall = floor0.sub(isGroundFloor).mul(float(1.0).sub(back)).mul(wall).mul(台基);
   let partial = float(0.0);
   let coping = float(0.0);
   if (boxLocal) {
@@ -620,7 +632,7 @@ function createStorefront(facade, seed, local) {
   return {
     mask,
     color: mix(frame, interior.rgb, glazing),
-    emissive: interior.rgb.mul(interior.a).mul(glazing).add(color(0xe0d7bb).mul(signInk).mul(lit).mul(0.12)).mul(cityUniforms.uInteriorGlow),
+    emissive: interior.rgb.mul(interior.a).mul(glazing).add(color(0xe0d7bb).mul(signInk).mul(lit).mul(0.12)).mul(招牌夜光增益()),
     roughness: mix(float(0.58), float(0.14).add(float(1).sub(smoothstep(0.3, 0.9, y)).mul(0.16)), glazing),
     relief: float(1).sub(glazing).mul(0.008).add(handle.mul(0.004))
   };
@@ -671,7 +683,7 @@ function createBuildingEntrance(facade, trim, local, modern = false) {
   return {
     mask,
     color: colorNode,
-    emissive: color(0xffd6a0).mul(glazing).mul(0.09).mul(cityUniforms.uInteriorGlow),
+    emissive: color(0xffd6a0).mul(glazing).mul(0.09).mul(招牌夜光增益()),
     roughness: mix(mix(0.72, 0.43, leaf), 0.16, max(glazing, handle)),
     relief: recess.mul(-0.025).add(leaf.mul(0.009)).sub(panel.mul(0.004)).add(handle.mul(0.012))
   };
@@ -681,10 +693,10 @@ function createCurtainWallMaterial(opts = {}) {
   const {
     glassTint = 0x162c42,
     frameTint = 0x26323e,
-    windowWidth = 2.8,
-    floorHeight = 3.8,
-    mullionThickness = 0.075,
-    spandrelRatio = 0.20,
+    windowWidth = 立面参数表.幕墙.窗宽,
+    floorHeight = 立面参数表.幕墙.层高,
+    mullionThickness = 立面参数表.幕墙.窗框,
+    spandrelRatio = 立面参数表.幕墙.楼板带,
     litProbability = 0.36,
     warmth = 0.62,
     reflectivity = 0.92,
@@ -832,7 +844,7 @@ function createCurtainWallMaterial(opts = {}) {
     const emission = aptRoom.xyz.mul(aptRoom.w)
       .mul(transmission)
       .mul(paneMask)
-      .mul(cityUniforms.uInteriorGlow)
+      .mul(窗光增益())
       .mul(0.72);
     return mix(mix(emission, storefront.emissive, storefront.mask), entrance.emissive, entrance.mask);
   })();
@@ -846,10 +858,10 @@ function createPreWarBuildingMaterial(opts = {}) {
     stoneColor = 0xd8ceb8,
     trimColor = 0x9e937f,
     windowGlassColor = 0x162432,
-    windowWidth = 2.7,
-    floorHeight = 3.8,
-    windowRatioX = 0.50,
-    windowRatioY = 0.58,
+    windowWidth = 立面参数表.战前砖石.窗宽,
+    floorHeight = 立面参数表.战前砖石.层高,
+    windowRatioX = 立面参数表.战前砖石.窗宽比,
+    windowRatioY = 立面参数表.战前砖石.窗高比,
     litProbability = 0.36,
     warmth = 0.82,
     crownGlowHeight = 9999.0,
@@ -857,7 +869,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     seed = 42.0,
     boxLocal = false,
     footprintLocal = false,
-    cornerPier = 1.2 
+    cornerPier = 立面参数表.战前砖石.角柱
   } = opts;
 
   const cacheKey = `${stoneColor}_${trimColor}_${windowWidth}_${floorHeight}_${litProbability}_${warmth}_${crownGlowHeight}_${seed}_${boxLocal}_${footprintLocal}_${cornerPier}`;
@@ -1156,10 +1168,10 @@ function createPreWarBuildingMaterial(opts = {}) {
     const winEmit = aptRoom.xyz.mul(aptRoom.w).mul(0.76)
       .mul(transmission)
       .mul(isWindow)
-      .mul(cityUniforms.uInteriorGlow);
+      .mul(窗光增益());
 
     const crownMask = smoothstep(uCrownGlowHeight, uCrownGlowHeight.add(26.0), vCoord).mul(float(1.0).sub(isRoof.mul(0.5)));
-    const crownFlood = cCrown.mul(crownMask).mul(cityUniforms.uInteriorGlow).mul(0.55);
+    const crownFlood = cCrown.mul(crownMask).mul(cityUniforms.uWindowLight).mul(0.9);
 
     const emission = mix(mix(winEmit, storefront.emissive, storefront.mask), entrance.emissive, entrance.mask);
     return emission.add(crownFlood);

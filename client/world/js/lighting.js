@@ -54,6 +54,7 @@ const TIME_PRESETS = {
     fogColor: 0xdcc5ae,
     fogDensity: 0.00024,
     interiorGlow: 0.48,
+    windowLight: 0.30,
     roadWetness: 0.28,
     envIntensity: 0.54,
     canyonBounce: 0.52,
@@ -78,6 +79,7 @@ const TIME_PRESETS = {
     fogColor: 0xc6dcf2,
     fogDensity: 0.00018,
     interiorGlow: 0.24,
+    windowLight: 0.0,
     roadWetness: 0.08,
     envIntensity: 0.58,
     canyonBounce: 0.58,
@@ -103,6 +105,7 @@ const TIME_PRESETS = {
     fogColor: 0x353c58,
     fogDensity: 0.00032,
     interiorGlow: 1.25,
+    windowLight: 0.72,
     roadWetness: 0.55,
     envIntensity: 0.5,
     canyonBounce: 0.32,
@@ -122,12 +125,13 @@ const TIME_PRESETS = {
     lightIntensity: 0.5, 
     hemiSky: 0x3b3a44, 
     hemiGround: 0x382e36,
-    hemiIntensity: 0.72,
+    hemiIntensity: 0.46,
     skyTop: 0x10131a,
     skyHorizon: 0x3a3029,
     fogColor: 0x1a1816,
     fogDensity: 0.0002, 
-    interiorGlow: 1.55,
+    interiorGlow: 1.62,
+    windowLight: 1.0,
     roadWetness: 0.62,
     envIntensity: 0.30,
     canyonBounce: 0.18,
@@ -142,7 +146,7 @@ const TIME_PRESETS = {
 };
 
 const COLOR_KEYS = ['lightColor', 'hemiSky', 'hemiGround', 'skyTop', 'skyHorizon', 'fogColor', 'glowZenith', 'glowHorizon'];
-const AMOUNT_KEYS = ['hemiIntensity', 'fogDensity', 'interiorGlow', 'roadWetness', 'envIntensity', 'canyonBounce',
+const AMOUNT_KEYS = ['hemiIntensity', 'fogDensity', 'interiorGlow', 'windowLight', 'roadWetness', 'envIntensity', 'canyonBounce',
   'mieCoefficient', 'cloudCoverage', 'cloudDensity', 'nightFactor'];
 
 function lightingState() {
@@ -361,6 +365,7 @@ class LightingSystem {
     cityUniforms.uSkyHorizonColor.value.copy(s.skyHorizon);
     cityUniforms.uSkySunDir.value.copy(s.lightDir);
     cityUniforms.uInteriorGlow.value = s.interiorGlow;
+    cityUniforms.uWindowLight.value = s.windowLight;
     cityUniforms.uRoadWetness.value = s.roadWetness;
     cityUniforms.uCanyonBounce.value = s.canyonBounce;
 

@@ -31,11 +31,13 @@ import {
   createPreWarBuildingMaterial,
   createCurtainWallMaterial,
   createBillboardMaterial,
-  filteredPulse
+  filteredPulse,
+  cityUniforms
 } from './tsl-materials.js';
 import { GEO } from './nyc-geodata.js';
 import { REAL_BUILDINGS } from './building-geodata.js';
 import { createBuildingFootprints } from './building-footprints.js';
+import { 规划屋顶广告块数, 广告离顶高, 水塔底部高度, 屋顶物件落地 } from '../../../shared/domain/屋顶物件.js';
 import { polygonContains, polygonBoxOverlaps } from './building-collision.js';
 import { pavedPlazaRects, parkTreeSites, sidewalkBlocks } from './city-grid.js';
 import { mulberry32 } from './random.js';
@@ -389,46 +391,38 @@ function buildCityBlocks(scene, landmarkColliders = []) {
 
   if (TS) {
     const hash = (a, b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
-    function addBillboards(cx, cz, nx, nz, length, base, top) {
-      if (length < 8 || top - base < 8) return;
-      const ax = -nz, az = nx;
-      const seen = [0.2, 0.5, 0.8].some((t) => [6, 12, 20, 30].some((d) => {
-        const u = (t - 0.5) * length;
-        return inBowtie(cx + nx * d + ax * u, cz + nz * d + az * u);
-      }));
-      if (!seen) return;
-      const n = Math.max(1, Math.ceil((length - 2) / 26));
-      const pw = (length - 2 - (n - 1) * 1.2) / n;
-      for (let i = 0; i < n; i++) {
-        const u = -length * 0.5 + 1 + i * (pw + 1.2) + pw * 0.5;
-        let y = base;
-        for (let tier = 0; y < top - 6; tier++) {
-          const h = Math.min(top - y, 8 + 8 * hash(u + tier, cx));
-          if (h < 6) break;
-          if (hash(cz + tier, u) > 0.12) {
-            broadwayBillboards.push({
-              x: cx + nx * 0.35 + ax * u,
-              y: y + h * 0.5,
-              z: cz + nz * 0.35 + az * u,
-              w: pw,
-              h,
-              rotY: Math.atan2(nx, nz),
-              variant: Math.floor(hash(cx + i, cz + tier) * 6)
-            });
-          }
-          y += h + 1.2;
-        }
-      }
-    }
     for (const b of surveyedBuildings) {
       if (b.maxZ < TS.zN - 40 || b.minZ > TS.zS + 40 || Math.abs(b.cx - TS.x7) > 280) continue;
+      const 屋顶y = b.height + 0.22;
+      if (屋顶y < 9) continue;
       for (const { outer } of b.polygons) {
         for (let i = 0; i < outer.length; i++) {
           const a = outer[i], c = outer[(i + 1) % outer.length];
           const dx = c.x - a.x, dz = c.z - a.z, length = Math.hypot(dx, dz);
           if (length < 8) continue;
-          addBillboards((a.x + c.x) / 2, (a.z + c.z) / 2, dz / length, -dx / length,
-            length, 7.5, Math.min(b.height + 0.22 - 2, 62));
+          const nx = dz / length, nz = -dx / length;
+          const ax = -nz, az = nx;
+          const cx = (a.x + c.x) / 2, cz = (a.z + c.z) / 2;
+          const seen = [0.2, 0.5, 0.8].some((t) => [6, 12, 20, 30].some((d) => {
+            const u = (t - 0.5) * length;
+            return inBowtie(cx + nx * d + ax * u, cz + nz * d + az * u);
+          }));
+          if (!seen) continue;
+          for (const 块 of 规划屋顶广告块数(length, 屋顶y, hash(cx, cz))) {
+            const u = -length * 0.5 + 块.横向中心 * length;
+            broadwayBillboards.push({
+              x: cx - nx * 块.内缩 + ax * u,
+              y: 屋顶y + 块.底距 + 块.高 * 0.5,
+              z: cz - nz * 块.内缩 + az * u,
+              w: 块.宽,
+              h: 块.高,
+              rotY: Math.atan2(nx, nz),
+              variant: Math.floor(hash(cx + i, cz + 块.序号) * 6),
+              屋顶y,
+              底距: 块.底距,
+              内缩: 块.内缩
+            });
+          }
         }
       }
     }
@@ -453,6 +447,26 @@ function buildCityBlocks(scene, landmarkColliders = []) {
       mesh.name = `TimesSquareBillboards_${variant}`;
       group.add(mesh);
       for (const g of geos) g.dispose();
+    }
+    if (broadwayBillboards.length) {
+      const baseMat = new THREE.MeshStandardNodeMaterial({ color: 0x2a2f34, roughness: 0.62, metalness: 0.45 });
+      const baseInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), baseMat, broadwayBillboards.length);
+      baseInst.name = 'TimesSquareBillboardBases';
+      baseInst.castShadow = true;
+      baseInst.receiveShadow = true;
+      broadwayBillboards.forEach((bb, i) => {
+        const 底 = bb.屋顶y;
+        const 底距 = Number.isFinite(bb.底距) ? bb.底距 : 广告离顶高;
+        if (!屋顶物件落地(底, bb.屋顶y)) console.warn('屋顶广告离顶', i, 底, bb.屋顶y);
+        dummy.rotation.set(0, bb.rotY, 0);
+        dummy.position.set(bb.x, 底 + 底距 * 0.5 + 0.25, bb.z);
+        dummy.scale.set(bb.w * 0.94, 0.5, 0.75);
+        dummy.updateMatrix();
+        baseInst.setMatrixAt(i, dummy.matrix);
+      });
+      baseInst.instanceMatrix.needsUpdate = true;
+      baseInst.computeBoundingSphere();
+      group.add(baseInst);
     }
   }
 
@@ -687,6 +701,7 @@ function buildCityBlocks(scene, landmarkColliders = []) {
 
       for (let i = 0; i < blk.waterTowers.length && wtCount < MAX_WATER_TOWERS; i++) {
         const wt = blk.waterTowers[i];
+        if (!屋顶物件落地(水塔底部高度(wt.y), wt.y)) console.warn('屋顶水塔离顶', wtCount, wt.x, wt.z, wt.y);
         dummy.rotation.set(0, wt.ry || 0, 0);
         dummy.scale.set(1, 1, 1);
 
@@ -776,6 +791,12 @@ function buildCityBlocks(scene, landmarkColliders = []) {
     flagRange(shedInst.instanceMatrix, shedCount);
   }
 
+  function 店招夜光系数() {
+    const 窗光 = Number(cityUniforms.uWindowLight && cityUniforms.uWindowLight.value) || 0;
+    const 夜 = Math.min(1, Math.max(0, (窗光 - 0.05) / 0.75));
+    return 0.16 + 0.84 * (夜 * 夜 * (3 - 2 * 夜));
+  }
+
   function smoothFade(d, start, end) {
     const t = Math.min(1, Math.max(0, (end - d) / (end - start)));
     return t * t * (3 - 2 * t);
@@ -832,7 +853,7 @@ function buildCityBlocks(scene, landmarkColliders = []) {
         spot.target.position.set(a.x + outX * 1.85, a.y - 3.8, a.z + outZ * 1.85);
         spot.target.updateMatrixWorld();
         spot.color.copy(storeThemeColors[themeIdx % storeThemeColors.length]);
-        spot.intensity = STORE_SPOT_INTENSITY * fade;
+        spot.intensity = STORE_SPOT_INTENSITY * fade * 店招夜光系数();
       } else {
         spot.intensity = 0;
         spot.position.set(0, -1000, 0);
