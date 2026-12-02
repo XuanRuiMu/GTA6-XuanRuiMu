@@ -246,7 +246,12 @@ class LightingSystem {
     this.sunLight.shadow.mapSize.set(tile, tile);
     this.sunLight.shadow.camera.near = 0.5;
     this.sunLight.shadow.camera.far = 220;
-    this.sunLight.shadow.normalBias = 0.05;
+    this.sunLight.shadow.camera.left = -110;
+    this.sunLight.shadow.camera.right = 110;
+    this.sunLight.shadow.camera.top = 110;
+    this.sunLight.shadow.camera.bottom = -110;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
+    this.sunLight.shadow.normalBias = 0.16;
     const origUpdateMatrices = this.sunLight.shadow.updateMatrices;
     this.sunLight.shadow.updateMatrices = function (light, viewCamera) {
       if (viewCamera === undefined) return;
