@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { 空格子列表 } from '../../../shared/domain/树冠图谱.js';
 import { createTreeMaterial } from './tsl-materials.js';
 import { polygonBoxOverlaps } from './building-collision.js';
 import { mulberry32, hashPos } from './random.js';
@@ -269,6 +270,10 @@ function createLeafAtlas() {
     level0[i + 1] = data[i + 1];
     level0[i + 2] = data[i + 2];
     level0[i + 3] = mask[i + 3];
+  }
+  const 空格子 = 空格子列表(level0, ATLAS_SIZE, 2);
+  if (空格子.length) {
+    console.error('[树冠图谱] 有格子中心透明，卡片会采到空贴图', 空格子.join(','));
   }
   const tex = new THREE.DataTexture(level0, ATLAS_SIZE, ATLAS_SIZE, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.mipmaps = coverageMips(level0, ATLAS_SIZE, 2);
