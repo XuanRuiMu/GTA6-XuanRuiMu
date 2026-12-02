@@ -15,10 +15,26 @@ export function 格子中心透明度(数据: ArrayLike<number>, 尺寸: number,
   return 取像素透明度(数据, 尺寸, 列, 行);
 }
 
-export function 空格子列表(数据: ArrayLike<number>, 尺寸: number, 格数: number): number[] {
+export function 格子覆盖率(数据: ArrayLike<number>, 尺寸: number, 格数: number, 格: number, 阈值 = 0): number {
+  const 边长 = 格子边长(尺寸, 格数);
+  const 列起 = Math.floor((格 % 2) * 边长);
+  const 行起 = Math.floor(Math.floor(格 / 2) * 边长);
+  let 有 = 0, 总 = 0;
+  for (let y = 行起; y < 行起 + 边长; y++) {
+    for (let x = 列起; x < 列起 + 边长; x++) {
+      总++;
+      if (取像素透明度(数据, 尺寸, x, y) > 阈值) 有++;
+    }
+  }
+  return 总 ? 有 / 总 : 0;
+}
+
+export const 格子最低覆盖率 = 0.03;
+
+export function 空格子列表(数据: ArrayLike<number>, 尺寸: number, 格数: number, 最低覆盖率 = 格子最低覆盖率): number[] {
   const 空: number[] = [];
   for (let 格 = 0; 格 < 格数 * 格数; 格++) {
-    if (格子中心透明度(数据, 尺寸, 格数, 格) <= 0) 空.push(格);
+    if (格子覆盖率(数据, 尺寸, 格数, 格) < 最低覆盖率) 空.push(格);
   }
   return 空;
 }

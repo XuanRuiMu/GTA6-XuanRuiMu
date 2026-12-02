@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 格子边长, 格子中心透明度, 空格子列表, 取像素透明度, 膨胀颜色, 透明像素平均色 } from '../../shared/domain/树冠图谱.js';
+import { 格子边长, 格子中心透明度, 空格子列表, 格子覆盖率, 格子最低覆盖率, 取像素透明度, 膨胀颜色, 透明像素平均色 } from '../../shared/domain/树冠图谱.js';
 
 const 造图 = (尺寸: number, 格数: number, 画格: (格: number) => boolean): Uint8Array => {
   const 数据 = new Uint8Array(尺寸 * 尺寸 * 4);
@@ -50,12 +50,32 @@ test('越界取像素被钳到边界，不返回 undefined', () => {
   assert.equal(取像素透明度(数据, 64, 9999, 9999), 255);
 });
 
-test('叶片之间的空隙是透明，属正常情况，不算空格子', () => {
+test('一格中心落在叶片空隙不算空格：判据看整格覆盖率而不是单点', () => {
   const 数据 = 造图(64, 2, () => true);
-  const 中心x = 8, 中心y = 8;
+  const 中心x = 16, 中心y = 16;
   数据[(中心y * 64 + 中心x) * 4 + 3] = 0;
-  assert.equal(取像素透明度(数据, 64, 中心x, 中心y), 0);
-  assert.deepEqual(空格子列表(数据, 64, 2), []);
+  assert.equal(取像素透明度(数据, 64, 中心x, 中心y), 0, '中心确实是透明的');
+  assert.equal(格子中心透明度(数据, 64, 2, 0), 0);
+  assert.ok(格子覆盖率(数据, 64, 2, 0) > 0.99, '整格覆盖率仍然接近满格');
+  assert.deepEqual(空格子列表(数据, 64, 2), [], '不得因此报空格子');
+});
+
+test('整格不透明像素不足三成时才算空格子', () => {
+  const 数据 = 造图(64, 2, () => true);
+  let 清 = 0;
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      数据[(y * 64 + x) * 4 + 3] = 0;
+      清++;
+    }
+  }
+  assert.ok(清 > 0);
+  assert.equal(格子覆盖率(数据, 64, 2, 0), 0, '整格清空后覆盖率必须为 0');
+  assert.deepEqual(空格子列表(数据, 64, 2), [0]);
+});
+
+test('覆盖率阈值是百分之三', () => {
+  assert.equal(格子最低覆盖率, 0.03);
 });
 
 test('膨胀把透明像素的 RGB 换成相邻不透明像素的颜色，alpha 一律不动', () => {
