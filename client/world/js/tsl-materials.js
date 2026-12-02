@@ -786,11 +786,13 @@ function createCurtainWallMaterial(opts = {}) {
     const grime = float(0.56).add(pooledDirt).clamp(0.0, 0.92);
     const glazedBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, grime);
 
-    const glassColor = mix(glazedBase, envReflection, fresnel.mul(uReflectivity).add(0.30))
+    const 反射占比 = fresnel.mul(uReflectivity.mul(0.60)).add(0.13).clamp(0.0, 0.72);
+    const glassColor = mix(glazedBase, envReflection, 反射占比)
       .add(cityUniforms.uSunColor.mul(sunSpec));
 
-    const spandrelDark = cFrame.mul(0.52);
-    const frameBase = mix(cFrame, spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y));
+    const spandrelDark = cFrame.mul(0.30);
+    const 竖框带 = filteredPulse(cellUV.x, mullionThickness.mul(0.5), float(1.0).sub(mullionThickness.mul(0.5)), fw.x);
+    const frameBase = mix(cFrame.mul(0.72), spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y)).mul(mix(float(0.78), float(1.0), 竖框带));
 
     const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
     const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.26));
