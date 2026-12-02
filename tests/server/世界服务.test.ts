@@ -128,6 +128,8 @@ test('服务端_存档恢复动作走网络_非法存档回明确拒绝', async 
   assert.ok(拒绝, '未收到拒绝回执');
   assert.equal(拒绝!.code, 'SAVE_REJECTED');
   assert.equal(拒绝!.action, 'save:load');
+  assert.equal(拒绝!.原因, '现金越界');
+  assert.equal(拒绝!.说明, '存档现金超出允许范围');
   client.ws.close();
   await 关闭服务器(instance);
 });

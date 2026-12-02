@@ -318,7 +318,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
             return;
           }
           玩法日志('warn', '存档恢复拒绝', { 用户: state.id, 原因: 结果.原因 });
-          return send(socket, { type: 'action:rejected', code: 'SAVE_REJECTED', messageKey: '操作失败', action: 'save:load' });
+          return send(socket, { type: 'action:rejected', code: 'SAVE_REJECTED', messageKey: '操作失败', action: 'save:load', 原因: 结果.原因, 说明: 结果.说明 });
         }
         if (message.type === 'basketball:start') return void 执行动作('basketball:start');
         if (message.type === 'basketball:shoot') return void 执行动作('basketball:shoot', message.release);

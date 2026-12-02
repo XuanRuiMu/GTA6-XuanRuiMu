@@ -145,7 +145,7 @@ export interface 房间快照 {
   serverTime: number;
   players: Array<Pick<玩家状态, 'id' | 'displayName' | 'position' | 'heading' | 'health' | 'alive' | 'vehicleId' | 'vehicleSeat' | 'character' | 'weapon' | '本地模式'> & { action: string; actionSpeed: number; actionServerTime: number }>;
   entities: 网络实体[];
-  self?: Omit<Partial<玩家状态>, '物品栏' | '副手' | '本次用手'> & { focus: number; action: string; 抢劫?: unknown; 玩法?: unknown; 姿态?: unknown; 附近警察?: Array<{ x: number; z: number; 类型: '步行' | '拦截点' }>; 物品栏?: { 总件数: number; 已用格: number; 格子上限: number; 单格上限: number; 修订: number; 变化: unknown[] }; 副手?: { 武器id: string; magazine: number; reserve: number } | null; 收藏?: string[]; 挑战完成?: string[]; 金牌?: string[]; 篮筐进度?: unknown };
+  self?: Omit<Partial<玩家状态>, '物品栏' | '副手' | '本次用手'> & { focus: number; action: string; 抢劫?: unknown; 玩法?: unknown; 姿态?: unknown; 附近警察?: Array<{ x: number; z: number; 类型: '步行' | '拦截点' }>; 物品栏?: { 总件数: number; 已用格: number; 格子上限: number; 单格上限: number; 修订: number; 变化: unknown[] }; 副手?: { 武器id: string; magazine: number; reserve: number } | null; 收藏?: string[]; 挑战完成?: string[]; 金牌?: string[]; 篮筐进度?: unknown; 原生任务修订?: number };
   room?: Record<string, unknown>;
   missions?: Array<[string, number, number, number | null]>;
   legacyMissions?: Array<{ id: string; titleKey: string; descriptionKey?: string; reward?: number; minimumLevel?: number; status?: string; steps?: string[]; step?: number; 类型?: string; 章节?: number; 前置?: string[]; 前置满足?: boolean }>;

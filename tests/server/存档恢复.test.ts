@@ -239,3 +239,32 @@ test('读档_拒绝时不推送存档事件', () => {
   assert.equal(结果.ok, false);
   assert.deepEqual(房间.取出事件(玩家编号).filter(项 => 项.type === 'save:loaded'), []);
 });
+
+test('读档_快照只在任务存档变化时下发完整存档', () => {
+  const { 房间 } = 建房();
+  const 首帧 = 房间.快照(玩家编号).self as Record<string, unknown>;
+  assert.equal(Object.hasOwn(首帧, '原生任务存档'), true);
+  const 次帧 = 房间.快照(玩家编号).self as Record<string, unknown>;
+  assert.equal(Object.hasOwn(次帧, '原生任务存档'), false);
+  assert.equal(次帧.原生任务修订, 首帧.原生任务修订);
+  const 恢复 = 房间.恢复存档(玩家编号, 消息(构造内容({ 原生任务存档: 任务存档() })));
+  assert.equal(恢复.ok, true);
+  const 变更帧 = 房间.快照(玩家编号).self as Record<string, unknown>;
+  assert.equal(Object.hasOwn(变更帧, '原生任务存档'), true);
+  assert.ok(Number(变更帧.原生任务修订) > Number(首帧.原生任务修订));
+  const 存档 = 变更帧.原生任务存档 as { 任务: Record<string, { 状态: string }> };
+  assert.equal(存档.任务[首个任务.id].状态, '进行中');
+  房间.快照(玩家编号);
+  const 稳定帧 = 房间.快照(玩家编号).self as Record<string, unknown>;
+  assert.equal(Object.hasOwn(稳定帧, '原生任务存档'), false);
+});
+
+test('读档_快照下发的任务存档能原样通过读档校验', () => {
+  const { 房间, 玩家 } = 建房();
+  const 首帧 = 房间.快照(玩家编号).self as Record<string, unknown>;
+  const 下发 = 首帧.原生任务存档 as Record<string, unknown>;
+  const 内容 = 构造内容({ 原生任务存档: 下发 });
+  const 结果 = 房间.恢复存档(玩家编号, 消息(内容));
+  assert.equal(结果.ok, true);
+  assert.deepEqual(玩家.position, { x: 120.5, y: 1.2, z: -340.25 });
+});

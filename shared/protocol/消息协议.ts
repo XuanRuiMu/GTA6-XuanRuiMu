@@ -64,7 +64,7 @@ export type 服务端消息 =
   | { type: 'welcome'; playerId: string; sessionToken: string; expiresAt: number; tickRate: number; snapshot: unknown; missionCatalog: unknown[]; 协议版本: number }
   | { type: 'snapshot'; tick: number; serverTime: number; self?: unknown; players: unknown[]; entities: unknown[]; room?: Record<string, unknown>; missions?: unknown[]; casino?: unknown; events?: unknown[] }
   | { type: 'event'; event: string; actorId?: string; payload?: Record<string, unknown> }
-  | { type: 'action:rejected'; code: string; messageKey: string; action: string }
+  | { type: 'action:rejected'; code: string; messageKey: string; action: string; 原因?: string; 说明?: string }
   | { type: 'pong'; clientTime: number; serverTime: number }
   | { type: 'error'; code: string; messageKey: string };
 
