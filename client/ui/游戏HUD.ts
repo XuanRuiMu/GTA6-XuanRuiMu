@@ -500,9 +500,10 @@ export class 游戏HUD {
     if (this.高度单位节点.textContent !== 文案) this.高度单位节点.textContent = 文案;
   }
 
-  显示通知(文本: string): void {
+  显示通知(文本: string, 变体: '普通' | '平字' = '普通'): void {
     if (!this.通知区域 || !文本) return;
     this.通知区域.textContent = 文本;
+    this.通知区域.classList.toggle('hud-notice-平字', 变体 === '平字');
     this.通知区域.classList.remove('hidden');
     window.clearTimeout(this.通知计时);
     this.通知计时 = window.setTimeout(() => this.通知区域?.classList.add('hidden'), 2800);
@@ -633,7 +634,7 @@ export class 游戏HUD {
     }
     this.雷达模式图标?.setAttribute('href', `#${雷达场景图标[场景]}`);
     if (通缉 > 0 && this.上次通缉 === 0) this.警察区域?.classList.remove('hidden');
-    if (通缉 === 0 && this.上次通缉 > 0) this.显示通知(取文本('HUD.通缉清除'));
+    if (通缉 === 0 && this.上次通缉 > 0) this.显示通知(取文本('HUD.通缉清除'), '平字');
     this.上次通缉 = 通缉;
     if (this.警察文字) this.警察文字.textContent = 通缉 > 0 ? 取文本('HUD.警察追捕').replace('{星}', String(通缉)) : '';
     this.警察区域?.classList.toggle('hidden', 通缉 === 0);

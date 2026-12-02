@@ -729,6 +729,16 @@ body.hud-minimized .objective-hud { display: none !important; }
 
 .hud-notice.hidden { display: none; }
 
+.hud-notice.hud-notice-平字 {
+  top: 64%;
+  padding: 0;
+  border-right: 0;
+  background: none;
+  color: #fff;
+  font-size: 16px;
+  letter-spacing: .02em;
+}
+
 #pause-panel {
   position: fixed;
   inset: 0;

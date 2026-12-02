@@ -420,6 +420,11 @@ function drawPlayerMarker(ctx, radius) {
   ctx.fill();
 }
 
+function 潜水空底() {
+  const 卡 = globalThis.document?.getElementById?.('minimap-card');
+  return 卡?.dataset?.雷达场景 === 'diving';
+}
+
 function drawRoute(ctx, x0, y0, x1, y1, width) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -836,6 +841,7 @@ class NYCMapSystem {
   }
 
   drawWorld(ctx, v, isMinimap) {
+    if (isMinimap && 潜水空底()) return;
     const L = mapLayers();
     const s = v.s;
     const px = (n) => n / s; 
@@ -1057,7 +1063,8 @@ class NYCMapSystem {
     const 缓存边 = 雷达缓存边(w, h);
     const 已收集 = 已收集收藏集合(globalThis.__leonidaWorld?.收藏列表?.());
     const 收藏签名 = 已收集.size;
-    if (!c || c.canvas.width !== Math.ceil(缓存边 * dpr) || c.version !== version || Math.abs(scale / c.s - 1) > 0.12 ||
+    const 空底 = 潜水空底();
+    if (!c || c.canvas.width !== Math.ceil(缓存边 * dpr) || c.version !== version || c.空底 !== 空底 || Math.abs(scale / c.s - 1) > 0.12 ||
       Math.abs(px - c.cx) > 缓存边 / (2 * c.s) - 覆盖半径 / scale - 8 / scale ||
       Math.abs(pz - c.cz) > 缓存边 / (2 * c.s) - 覆盖半径 / scale - 8 / scale) {
       this.miniDrawn = null;
@@ -1071,6 +1078,7 @@ class NYCMapSystem {
       c.cz = pz;
       c.s = scale;
       c.version = version;
+      c.空底 = 空底;
       c.ctx.setTransform(1, 0, 0, 1, 0, 0);
       c.ctx.fillStyle = MAP.water;
       c.ctx.fillRect(0, 0, c.canvas.width, c.canvas.height);
