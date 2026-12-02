@@ -14,7 +14,8 @@ export const 掩体表: readonly 掩体定义[] = Object.freeze([
   { id: 'cover-helipad-a', x: -305, z: 470, 朝向: 0, 长度: 5, 厚度: 0.6, 高度: '高' }
 ]);
 
-export const 掩体高度值: Readonly<Record<掩体高度, number>> = Object.freeze({ 高: 2.1, 低: 1.05 });
+export const 掩体高度阈值 = Object.freeze({ 低掩体上限: 1.4, 高掩体下限: 2 });
+export const 掩体高度值: Readonly<Record<掩体高度, number>> = Object.freeze({ 高: 2.1, 低: 1.4 });
 export const 直立身高 = 1.8;
 export const 蹲伏身高 = 1.0;
 export const 掩体站位距离 = 1.6;
@@ -83,6 +84,11 @@ export function 掩体挡枪(上下文: 命中上下文): 掩体定义 | null {
   return null;
 }
 
+export function 按高度分档(米: number): 掩体高度 | null {
+  if (!Number.isFinite(米) || 米 < 0.6) return null;
+  return 米 < 掩体高度阈值.低掩体上限 ? '低' : '高';
+}
+
 export function 暴露面积比(蹲伏: boolean): number {
   return 蹲伏 ? 蹲伏身高 / 直立身高 : 1;
 }
@@ -93,12 +99,12 @@ export function 警力配置(星级: number): 警力配置 {
   const 级 = Math.max(0, Math.min(6, Math.floor(Number.isFinite(星级) ? 星级 : 0)));
   const 表: readonly 警力配置[] = [
     { 步行警员: 0, 巡逻车: 0, 空中单位: 0, 拦截点: 0 },
-    { 步行警员: 1, 巡逻车: 0, 空中单位: 0, 拦截点: 0 },
-    { 步行警员: 2, 巡逻车: 1, 空中单位: 0, 拦截点: 0 },
-    { 步行警员: 3, 巡逻车: 2, 空中单位: 0, 拦截点: 0 },
-    { 步行警员: 4, 巡逻车: 3, 空中单位: 0, 拦截点: 1 },
-    { 步行警员: 5, 巡逻车: 4, 空中单位: 1, 拦截点: 1 },
-    { 步行警员: 6, 巡逻车: 5, 空中单位: 1, 拦截点: 2 }
+    { 步行警员: 2, 巡逻车: 2, 空中单位: 0, 拦截点: 0 },
+    { 步行警员: 3, 巡逻车: 3, 空中单位: 0, 拦截点: 0 },
+    { 步行警员: 4, 巡逻车: 4, 空中单位: 1, 拦截点: 1 },
+    { 步行警员: 5, 巡逻车: 5, 空中单位: 2, 拦截点: 2 },
+    { 步行警员: 8, 巡逻车: 8, 空中单位: 3, 拦截点: 3 },
+    { 步行警员: 10, 巡逻车: 10, 空中单位: 3, 拦截点: 4 }
   ];
   return { ...表[级] };
 }

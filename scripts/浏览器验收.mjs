@@ -1,4 +1,6 @@
 import { chromium } from 'playwright';
+import { 清理旧临时配置目录, 杀残留取证浏览器 } from './浏览器收尸.mjs';
+清理旧临时配置目录();
 import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { execSync, spawn } from 'node:child_process';
@@ -84,6 +86,7 @@ try {
   }
 } finally {
   await browser.close();
+  杀残留取证浏览器();
   if (process.platform === 'win32') {
     const pid = 临时服务.length && 临时服务[0].pid ? 临时服务[0].pid : null;
     if (pid) spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });

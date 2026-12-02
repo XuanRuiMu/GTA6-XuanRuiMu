@@ -1,4 +1,6 @@
 import { chromium } from 'playwright';
+import { 清理旧临时配置目录, 杀残留取证浏览器 } from './浏览器收尸.mjs';
+清理旧临时配置目录();
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -201,6 +203,7 @@ async function 尝试一次() {
   } finally {
     结果.浏览器错误 = 浏览器错误;
     await 浏览器.close();
+    杀残留取证浏览器();
     for (const 进程 of Object.values(进程表)) { try { 进程.kill(); } catch {} }
     桥.关闭();
   }

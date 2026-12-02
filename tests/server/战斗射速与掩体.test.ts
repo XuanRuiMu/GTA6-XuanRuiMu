@@ -4,7 +4,7 @@ import { 世界房间 } from '../../server/world/世界房间.js';
 import { 初始玩家存档, 从存档创建玩家, 导出玩家存档, type 领域事件 } from '../../shared/domain/玩家状态.js';
 import { 武器领域 } from '../../shared/domain/武器领域.js';
 import { 武器表, 射击间隔, 切换时长 } from '../../shared/domain/武器定义.js';
-import { 取掩体, 掩体挡枪, 掩体表, 暴露面积比, 警力配置, 掩体高度值, 直立身高, 蹲伏身高 } from '../../shared/domain/战斗领域.js';
+import { 取掩体, 掩体挡枪, 掩体表, 暴露面积比, 警力配置, 掩体高度值, 直立身高, 蹲伏身高, 按高度分档, 掩体高度阈值 } from '../../shared/domain/战斗领域.js';
 import { 通缉领域 } from '../../shared/domain/通缉领域.js';
 import { 计算战斗姿态, 归类持枪, 后坐力进度 } from '../../shared/domain/战斗姿态.js';
 
@@ -147,6 +147,26 @@ test('掩体_掩体外连线不被遮挡', () => {
   const 掩体 = 掩体表[0];
   const 挡 = 掩体挡枪({ 开火者: { x: 掩体.x + 20, y: 0, z: 掩体.z + 20 }, 目标: { x: 掩体.x + 30, y: 0, z: 掩体.z + 20 }, 开火者蹲伏: false, 目标蹲伏: false, 掩体集: [掩体] });
   assert.equal(挡, null);
+});
+
+test('掩体_按高矮分档合上实测阈值_低掩体一点四米_高掩体两米', () => {
+  assert.equal(按高度分档(1), '低');
+  assert.equal(按高度分档(掩体高度阈值.低掩体上限 - 0.01), '低');
+  assert.equal(按高度分档(掩体高度阈值.低掩体上限), '高');
+  assert.equal(按高度分档(掩体高度阈值.高掩体下限 + 0.1), '高');
+  assert.equal(按高度分档(0.2), null);
+  assert.equal(按高度分档(Number.NaN), null);
+  assert.equal(掩体高度值.低, 掩体高度阈值.低掩体上限);
+  assert.ok(掩体高度值.高 >= 掩体高度阈值.高掩体下限);
+});
+
+test('通缉_警力梯度对齐 GTA V 一手资料的四档下限', () => {
+  assert.deepEqual(警力配置(1), { 步行警员: 2, 巡逻车: 2, 空中单位: 0, 拦截点: 0 });
+  assert.deepEqual(警力配置(2), { 步行警员: 3, 巡逻车: 3, 空中单位: 0, 拦截点: 0 });
+  assert.deepEqual(警力配置(3), { 步行警员: 4, 巡逻车: 4, 空中单位: 1, 拦截点: 1 });
+  assert.deepEqual(警力配置(4), { 步行警员: 5, 巡逻车: 5, 空中单位: 2, 拦截点: 2 });
+  assert.ok(警力配置(5).空中单位 >= 2);
+  assert.ok(警力配置(6).步行警员 > 警力配置(5).步行警员);
 });
 
 test('掩体_蹲伏暴露面积明显小于站姿', () => {
@@ -295,7 +315,7 @@ test('警察_档位事件带巡逻车与空中单位', () => {
   房间.推进(0.05);
   const 档位 = 房间.取出事件().filter(项 => 项.type === 'police:tier').at(-1);
   assert.equal(档位?.payload?.巡逻车, 警力配置(6).巡逻车);
-  assert.equal(档位?.payload?.空中单位, 1);
+  assert.equal(档位?.payload?.空中单位, 警力配置(6).空中单位);
 });
 
 test('切换_事件带切换毫秒供客户端做时序', () => {
