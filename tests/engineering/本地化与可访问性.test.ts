@@ -29,7 +29,7 @@ test('本地化_中英键集合完全一致', () => {
 
 test('本地化_代码里引用的每个键都能在locale里找到', async () => {
   const 文件 = [...await 收集('client', '.ts'), ...await 收集('client', '.js')].filter(项 => !项.全.includes('locales'));
-  const 引用 = new Set();
+  const 引用 = new Set<string>();
   for (const 项 of 文件) {
     const 正则 = /(?:取文本|取文本或|绑定文案|t)\(\s*'([^']+)'/g;
     let 匹;
