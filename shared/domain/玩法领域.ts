@@ -48,8 +48,6 @@ export const 玩法定义表: Readonly<Record<玩法编号, 玩法定义>> = Obj
   拳赛: { id: '拳赛', titleKey: '玩法.拳赛', 描述key: '玩法.拳赛.描述', 场地: Object.freeze([建场地('拳赛-地下拳台', -1180, 690, 0, '玩法.地下拳台')]), 回合数: 3, 命中窗口: 0.12, 冷却毫秒: 8 * 60 * 1000, 现金上限: 0, 专注上限: 4, 规则: '回合命中' }
 });
 
-export const 钓鱼鱼种: readonly string[] = Object.freeze(['Stoplight Parrotfish', '未知鱼']);
-
 export type 玩法开始结果 =
   | { ok: true; 玩法: 玩法定义; 场地: 玩法场地; 目标: number; 方向?: '左' | '右' }
   | { ok: false; 原因: '玩法不存在' | '场地不存在' | '已在玩法中' | '冷却中' | '未到场' };
@@ -59,7 +57,7 @@ export type 玩法动作结果 =
   | { ok: false; 原因: '无会话' | '回合已满' | '参数非法' };
 
 export type 玩法结算结果 =
-  | { ok: true; 玩法id: 玩法编号; 得分: number; 胜利: boolean; 现金: number; 专注: number; 金牌: boolean; 鱼获?: string }
+  | { ok: true; 玩法id: 玩法编号; 得分: number; 胜利: boolean; 现金: number; 专注: number; 金牌: boolean }
   | { ok: false; 原因: '无会话' };
 
 interface 玩法会话 {
@@ -126,8 +124,7 @@ export class 玩法领域 {
     if (会话.回合 >= 玩法定义表[会话.玩法id].回合数) return { ok: false, 原因: '回合已满' };
     if (!Number.isFinite(参数) || 参数 < 0 || 参数 > 1) return { ok: false, 原因: '参数非法' };
     const 定义 = 玩法定义表[会话.玩法id];
-    if (定义.规则 === '射击靶' || 定义.规则 === '无人机') return { ok: false, 原因: '参数非法' };
-    if (定义.规则 === '钓鱼') return this.钓鱼动作(会话, 参数);
+    if (定义.规则 === '射击靶' || 定义.规则 === '无人机' || 定义.规则 === '钓鱼') return { ok: false, 原因: '参数非法' };
     会话.回合 += 1;
     const 命中 = Math.abs(参数 - 会话.目标) <= 定义.命中窗口;
     if (命中) 会话.得分 += 1;
@@ -136,19 +133,7 @@ export class 玩法领域 {
     return { ok: true, 回合结果: 命中 ? '命中' : '未中', 得分: 会话.得分, 回合: 会话.回合, 目标: 会话.目标 };
   }
 
-  private 钓鱼动作(会话: 玩法会话, 参数: number): 玩法动作结果 {
-    会话.回合 += 1;
-    if (会话.回合 === 1) return { ok: true, 回合结果: '命中', 得分: 会话.得分, 回合: 会话.回合 };
-    if (会话.回合 === 2) {
-      if (参数 > 0.5) { 会话.得分 += 1; return { ok: true, 回合结果: '命中', 得分: 会话.得分, 回合: 会话.回合 }; }
-      return { ok: true, 回合结果: '脱钩', 得分: 会话.得分, 回合: 会话.回合 };
-    }
-    const 提交方向 = 参数 > 0.5 ? '右' : '左';
-    const 命中 = 提交方向 !== 会话.方向;
-    if (命中) 会话.得分 += 1;
-    会话.方向 = this.抽样() < 0.5 ? '左' : '右';
-    return { ok: true, 回合结果: 命中 ? '命中' : '未中', 得分: 会话.得分, 回合: 会话.回合, 方向: 会话.方向 };
-  }
+
 
   结算(玩家id: string, 现在: number): 玩法结算结果 {
     const 会话 = this.会话.get(玩家id);
@@ -161,8 +146,7 @@ export class 玩法领域 {
     const 金牌 = 定义.id === '竞速' && 得分 >= 3;
     const 现金 = 定义.id === '台球' && 胜利 && 定义.场地.find(场地 => 场地.id === 会话.场地id)!.价格 > 0 ? 定义.现金上限 : 0;
     const 专注 = Math.min(定义.专注上限, 得分);
-    const 鱼获 = 定义.id === '钓鱼' && 得分 >= 2 ? 钓鱼鱼种[Math.floor(this.抽样() * 钓鱼鱼种.length)] : undefined;
-    return { ok: true, 玩法id: 定义.id, 得分, 胜利, 现金, 专注, 金牌, ...(鱼获 ? { 鱼获 } : {}) };
+    return { ok: true, 玩法id: 定义.id, 得分, 胜利, 现金, 专注, 金牌 };
   }
 
   放弃(玩家id: string, 现在: number): boolean {

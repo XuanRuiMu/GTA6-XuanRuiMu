@@ -89,23 +89,15 @@ test('玩法_结算后进入冷却且时间到恢复', () => {
   assert.ok(玩法.开始('p1', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 100 + 冷却毫秒).ok);
 });
 
-test('玩法_钓鱼三回合_试探拉竿与反向收线', () => {
+test('玩法_钓鱼已经是真实钓鱼引擎_时机动作一律拒绝', () => {
   const { 玩法, 推进 } = 建玩法();
   assert.ok(玩法.开始('p1', '钓鱼', 钓点.id, { x: 钓点.x, z: 钓点.z }, 0).ok);
-  const 试探 = 玩法.动作('p1', 0, 推进());
-  assert.ok(试探.ok);
-  if (试探.ok) assert.equal(试探.回合结果, '命中');
-  const 拉竿 = 玩法.动作('p1', 0.9, 推进());
-  assert.ok(拉竿.ok);
-  if (拉竿.ok) assert.equal(拉竿.得分, 1);
-  const 反收 = 玩法.动作('p1', 0.2, 推进());
-  assert.ok(反收.ok);
+  const 结果 = 玩法.动作('p1', 0.9, 推进());
+  assert.equal(结果.ok, false);
+  assert.equal(结果.ok === false && 结果.原因, '参数非法');
   const 结算 = 玩法.结算('p1', 100);
   assert.ok(结算.ok);
-  if (结算.ok) {
-    assert.ok(结算.鱼获 === 'Stoplight Parrotfish' || 结算.鱼获 === '未知鱼');
-    assert.equal(结算.专注, 2);
-  }
+  if (结算.ok) assert.equal(结算.得分, 0);
 });
 
 test('玩法_射击靶已经是真实打靶引擎_时机动作一律拒绝', () => {

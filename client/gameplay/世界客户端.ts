@@ -67,6 +67,7 @@ export type 抢劫快照项 = {
 export type 玩法快照项 = {
   玩法id: string;
   场地id: string;
+  类型?: string;
   回合: number;
   得分: number;
   目标: number;
@@ -136,9 +137,11 @@ export function 规范化玩法快照(value: unknown): 玩法快照项 | null {
   const 场地id = 文本(项.场地id);
   if (!玩法id || !场地id || !Object.hasOwn(玩法定义表, 玩法id)) return null;
   const 目标值 = 数字(项.目标提示, 数字(项.目标, 0.5));
+  const 类型 = 文本(项.类型);
   return {
     玩法id,
     场地id,
+    ...(类型 ? { 类型 } : {}),
     回合: Math.max(0, Math.floor(数字(项.回合))),
     得分: Math.max(0, Math.floor(数字(项.得分))),
     目标: Math.max(0, Math.min(1, 目标值)),

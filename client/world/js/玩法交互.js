@@ -6,7 +6,7 @@ import { 高尔夫界面 } from '../../ui/高尔夫界面.js';
 import { 竞速界面 } from '../../ui/竞速界面.js';
 import { 挑战注册表 } from '../../../shared/domain/挑战领域.js';
 import { 挑战面板, 挑战面板键 } from '../../ui/挑战面板.js';
-import { 台球状态条, 高尔夫状态条, 竞速状态条, 射击靶状态条, 无人机状态条, 挑战状态条, 篮筐状态条, 渲染状态条, 取状态条容器, 注入状态条样式 } from '../../ui/玩法状态条.js';
+import { 台球状态条, 高尔夫状态条, 竞速状态条, 射击靶状态条, 无人机状态条, 钓鱼状态条, 挑战状态条, 篮筐状态条, 渲染状态条, 取状态条容器, 注入状态条样式 } from '../../ui/玩法状态条.js';
 import { 显示结果卡, 格式化毫秒 } from '../../ui/玩法样式.js';
 
 const 场地半径 = 8;
@@ -50,6 +50,15 @@ export function 玩法剩余时间(毫秒) {
   const 总毫秒 = Math.max(0, Math.min(3599999, Math.floor(Number(毫秒) || 0)));
   return `${String(Math.floor(总毫秒 / 60000)).padStart(2, '0')}:${String(Math.floor(总毫秒 / 1000) % 60).padStart(2, '0')}`;
 }
+
+const 实时玩法类型 = new Set(['射击靶', '无人机', '钓鱼']);
+const 实时玩法提示 = {
+  射击靶: { 键: '玩法.射击靶.提示', 文本: '左键开火，F 结束，Q 放弃' },
+  无人机: { 键: '玩法.无人机.提示', 文本: 'WASD 飞行，空格上升，Shift 下降，F 结束，Q 放弃' },
+  钓鱼: { 键: '玩法.钓鱼.提示', 文本: '按住左键收线，F 结束，Q 放弃' }
+};
+const 拉线间隔毫秒 = 420;
+const 拉线力度 = 0.75;
 
 export function 玩法界面类型(快照) {
   if (!快照 || typeof 快照 !== 'object') return null;
@@ -112,6 +121,7 @@ export class 玩法交互 {
     this.原始自身 = null;
     this.原始玩法 = null;
     this.玩法签名 = '';
+    this.上次拉线 = -Infinity;
     this.抢劫 = null;
     this.载具 = '';
     this.最近场地 = null;
@@ -266,17 +276,16 @@ export class 玩法交互 {
       return;
     }
     this.关闭引擎界面();
-    if (this.玩法 && (this.玩法.类型 === '射击靶' || this.玩法.类型 === '无人机')) {
+    if (this.玩法 && 实时玩法类型.has(this.玩法.类型)) {
       this.发布界面(null);
       this.停止蓄力(false);
       if (this.计量条) this.计量条.classList.add('hidden');
       if (this.触屏按钮) this.触屏按钮.hidden = true;
       if (this.出招按钮) this.出招按钮.disabled = true;
-      const 提示键 = this.玩法.类型 === '无人机' ? '玩法.无人机.提示' : '玩法.射击靶.提示';
-      const 提示文本 = this.玩法.类型 === '无人机' ? 'WASD 飞行，空格上升，Shift 下降，F 结束，Q 放弃' : '左键开火，F 结束，Q 放弃';
-      this.设置提示({ 文本: 取文本或(提示键, 提示文本), 按键: 世界交互按键.交互, 优先级: 20 });
+      const 提示 = 实时玩法提示[this.玩法.类型];
+      this.设置提示({ 文本: 取文本或(提示.键, 提示.文本), 按键: 世界交互按键.交互, 优先级: 20 });
       this.提示来源 = '玩法';
-      this.触屏动作 = null;
+      this.触屏动作 = this.玩法.类型 === '钓鱼' ? () => this.拉线() : null;
       this.最近场地 = null;
       return;
     }
@@ -345,6 +354,7 @@ export class 玩法交互 {
     else if (类型 === '竞速') 渲染状态条(容器, 竞速状态条(快照));
     else if (快照 && 快照.类型 === '射击靶') 渲染状态条(容器, 射击靶状态条(快照));
     else if (快照 && 快照.类型 === '无人机') 渲染状态条(容器, 无人机状态条(快照));
+    else if (快照 && 快照.类型 === '钓鱼') 渲染状态条(容器, 钓鱼状态条(快照));
     else if (this.挑战.可见()) {
       const 状态 = this.取客户端()?.挑战状态?.() ?? null;
       const 定义 = 挑战注册表.find(项 => !状态?.挑战完成?.includes(项.id)) ?? 挑战注册表[0] ?? null;
@@ -425,6 +435,22 @@ export class 玩法交互 {
       return;
     }
     if (this.玩法) {
+      if (this.玩法.类型 === '钓鱼') {
+        if (event.code === 世界交互按键.交互 || event.code === 世界交互按键.玩法提交) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          this.拉线();
+        } else if (event.code === 世界交互按键.玩法结算) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          this.结算();
+        } else if (event.code === 世界交互按键.玩法放弃) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          this.放弃();
+        }
+        return;
+      }
       if (this.玩法.类型 === '射击靶' || this.玩法.类型 === '无人机') {
         if (event.code === 世界交互按键.玩法结算) {
           event.preventDefault();
@@ -532,6 +558,14 @@ export class 玩法交互 {
   处理触屏(event) {
     if (event.detail?.来源 !== this.提示来源 || !this.触屏动作) return;
     this.触屏动作();
+  }
+
+  拉线() {
+    if (!this.玩法 || this.玩法.类型 !== '钓鱼') return;
+    const 现在 = performance.now();
+    if (现在 - this.上次拉线 < 拉线间隔毫秒) return;
+    this.上次拉线 = 现在;
+    this.取客户端()?.提交玩法?.(拉线力度);
   }
 
   开始玩法(场地) {

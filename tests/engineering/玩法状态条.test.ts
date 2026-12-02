@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { 台球状态条, 高尔夫状态条, 竞速状态条, 挑战状态条, 篮筐状态条 } from '../../client/ui/玩法状态条.js';
+import { 台球状态条, 高尔夫状态条, 竞速状态条, 钓鱼状态条, 挑战状态条, 篮筐状态条 } from '../../client/ui/玩法状态条.js';
 import { 取文本 } from '../../client/locales/index.js';
 import { 文本 as zh文本 } from '../../client/locales/zh-CN.js';
 import { 文本 as en文本 } from '../../client/locales/en-US.js';
@@ -252,8 +252,37 @@ test('接线_玩法交互按快照类型渲染状态条', () => {
   assert.ok(交互源码.includes('台球状态条(快照)'));
   assert.ok(交互源码.includes('高尔夫状态条(快照)'));
   assert.ok(交互源码.includes('竞速状态条(快照)'));
+  assert.ok(交互源码.includes('射击靶状态条(快照)'));
+  assert.ok(交互源码.includes('无人机状态条(快照)'));
+  assert.ok(交互源码.includes('钓鱼状态条(快照)'));
   assert.ok(交互源码.includes('篮筐状态条'));
   assert.ok(交互源码.includes('挑战状态条'));
+});
+
+test('接线_钓鱼走无面板分支并有限速拉线', () => {
+  assert.ok(交互源码.includes('实时玩法类型'));
+  assert.ok(交互源码.includes('钓鱼:'));
+  assert.ok(交互源码.includes('拉线间隔毫秒'));
+  assert.ok(交互源码.includes('this.拉线()'));
+  assert.ok(交互源码.includes('玩法.钓鱼.提示'));
+});
+
+test('钓鱼状态条_阶段张力距离与鱼获都按档案显示', () => {
+  const 条 = 钓鱼状态条({ 阶段: '咬钩窗口', 张力: 0.42, 距离: 6.5, 剩余毫秒: 240_000, 结果: null, 鱼种: null });
+  assert.ok(条);
+  assert.equal(条.类型, '钓鱼');
+  assert.equal(条.标题, 取文本('玩法.钓鱼'));
+  assert.equal(取值(条, '玩法状态.钓鱼.阶段'), 取文本('玩法状态.钓鱼.阶段.咬钩窗口'));
+  assert.equal(取值(条, '玩法状态.钓鱼.张力'), 取文本('玩法状态.钓鱼.张力值').replace('{n}', '42'));
+  assert.equal(取值(条, '玩法状态.钓鱼.距离'), 取文本('玩法状态.钓鱼.距离值').replace('{n}', '6.5'));
+  assert.equal(条.行.some(项 => 项.标签 === 取文本('玩法状态.钓鱼.鱼种')), false);
+  assert.equal(条.收尾, null);
+  const 钓获 = 钓鱼状态条({ 阶段: '结束', 张力: 0.1, 距离: 0, 剩余毫秒: 0, 结果: '钓获', 鱼种: { 名称key: '鱼.旗鱼', 体重克: 18000 } });
+  assert.equal(取值(钓获, '玩法状态.钓鱼.鱼种'), 取文本('鱼.旗鱼'));
+  assert.equal(钓获?.收尾, '成功');
+  const 断线 = 钓鱼状态条({ 阶段: '结束', 张力: 1.2, 距离: 5, 剩余毫秒: 0, 结果: '断线' });
+  assert.equal(断线?.收尾, '失败');
+  assert.equal(钓鱼状态条(null), null);
 });
 test('台球状态条_上一杆按逐杆明细显示进袋空杆与犯规', () => {
   const 明细 = { 击球序号: 9, 手: '我' as const, 进袋: [{ 号: 3, 球型: '全色' as const, 袋: '上中' as const }], 空杆: false, 犯规: [], 首碰: 3, 换手: false };

@@ -46,6 +46,7 @@ import {
 import { 最近篮筐锚点, 计算篮筐进度, 篮筐命中半径 } from '../../shared/domain/篮筐点位.js';
 import { 建射击靶会话, 射击靶开火, 射击靶结算, 射击靶快照, 射击靶时限毫秒, 靶场中心, type 射击靶会话 } from '../../shared/domain/射击靶领域.js';
 import { 建无人机会话, 推进无人机, 无人机结算, 无人机快照, 无人机时限毫秒, 无人机胜利环数, type 无人机会话, type 无人机输入 } from '../../shared/domain/无人机领域.js';
+import { 建钓鱼会话, 钓鱼脉冲, 钓鱼推进, 钓鱼结算, 钓鱼快照, 钓鱼时限毫秒, type 钓鱼会话 } from '../../shared/domain/钓鱼领域.js';
 import { 解析存档恢复, 恢复说明, type 恢复回执 } from '../../shared/domain/存档恢复.js';
 
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
@@ -138,6 +139,8 @@ export class 世界房间 {
   private readonly 无人机会话 = new Map<string, 无人机会话>();
   private readonly 无人机输入表 = new Map<string, 无人机输入>();
   private readonly 无人机冷却 = new Map<string, number>();
+  private readonly 钓鱼会话 = new Map<string, 钓鱼会话>();
+  private readonly 钓鱼冷却 = new Map<string, number>();
   private readonly 射击靶冷却 = new Map<string, number>();
   private 赛道缓存: 赛道定义[] | null = null;
   private readonly 当日玩法 = new Map<string, { 日期: string; 台球场地: string[]; 台球中断: boolean; 高尔夫球场: string[] }>();
@@ -229,9 +232,12 @@ export class 世界房间 {
     this.events.push({ type: 'dive:surfaced', actorId: player.id, payload: { reason: 原因 } });
   }
 
-   constructor(id = 'leonida-1', 时钟: () => number = Date.now, 抽样: () => number = Math.random, 日志?: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void) {
+   private readonly 抽样: () => number;
+
+  constructor(id = 'leonida-1', 时钟: () => number = Date.now, 抽样: () => number = Math.random, 日志?: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void) {
     this.id = id;
     this.时钟 = 时钟;
+    this.抽样 = 抽样;
     this.日志 = 日志 ?? ((级别, 事件, 细节) => {
       const 尾巴 = 细节 && Object.keys(细节).length > 0 ? ` ${JSON.stringify(细节)}` : '';
       console[级别](`[抢劫] ${事件}${尾巴}`);
@@ -303,6 +309,7 @@ export class 世界房间 {
     this.射击靶冷却.delete(id);
     this.无人机冷却.delete(id);
     this.无人机输入表.delete(id);
+    this.钓鱼冷却.delete(id);
     this.收藏.移除(id);
     this.原生任务修订.delete(id);
     this.已发任务修订.delete(id);
@@ -1665,7 +1672,7 @@ export class 世界房间 {
   }
 
   private 在玩法中(id: string): boolean {
-    return this.台球会话.has(id) || this.高尔夫会话.has(id) || this.竞速会话.has(id) || this.射击靶会话.has(id) || this.无人机会话.has(id) || this.玩法.快照(id, this.时钟()) !== null;
+    return this.台球会话.has(id) || this.高尔夫会话.has(id) || this.竞速会话.has(id) || this.射击靶会话.has(id) || this.无人机会话.has(id) || this.钓鱼会话.has(id) || this.玩法.快照(id, this.时钟()) !== null;
   }
 
   private 玩法快照(id: string): Record<string, unknown> | null {
@@ -1680,6 +1687,8 @@ export class 世界房间 {
     if (射击靶) return 射击靶快照(射击靶, 现在);
     const 无人机 = this.无人机会话.get(id);
     if (无人机) return 无人机快照(无人机, 现在);
+    const 钓鱼 = this.钓鱼会话.get(id);
+    if (钓鱼) return 钓鱼快照(钓鱼, 现在);
     return this.玩法.快照(id, 现在);
   }
 
@@ -1747,6 +1756,12 @@ export class 世界房间 {
       this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id, 场地id: 场地.id, 加入: false } });
       return true;
     }
+    if (定义.规则 === '钓鱼') {
+      if (现在 < (this.钓鱼冷却.get(player.id) ?? 0)) return false;
+      this.钓鱼会话.set(player.id, 建钓鱼会话(player.id, 场地.id, 现在, this.抽样));
+      this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id: '钓鱼', 场地id: 场地.id } });
+      return true;
+    }
     if (定义.规则 === '无人机') {
       if (现在 < (this.无人机冷却.get(player.id) ?? 0)) return false;
       this.无人机会话.set(player.id, 建无人机会话(player.id, 场地.id, 场地, 现在));
@@ -1804,6 +1819,7 @@ export class 世界房间 {
 
   private 玩法动作(player: 玩家状态, 参数: number): boolean {
     if (this.台球会话.has(player.id) || this.高尔夫会话.has(player.id) || this.竞速会话.has(player.id) || this.射击靶会话.has(player.id) || this.无人机会话.has(player.id)) return false;
+    if (this.钓鱼会话.has(player.id)) return this.钓鱼动作(player, 参数);
     const 结果 = this.玩法.动作(player.id, 参数, this.时钟());
     if (!结果.ok) return false;
     this.events.push({ type: 'play:acted', actorId: player.id, payload: { 回合结果: 结果.回合结果, 得分: 结果.得分, 回合: 结果.回合, 方向: 结果.方向 } });
@@ -1971,7 +1987,60 @@ export class 世界房间 {
     return true;
   }
 
+  private 钓鱼动作(player: 玩家状态, 力度: number): boolean {
+    const 会话 = this.钓鱼会话.get(player.id);
+    if (!会话) return false;
+    const 现在 = this.时钟();
+    const 结果 = 钓鱼脉冲(会话, 力度, 现在, this.抽样);
+    if (!结果.ok) return false;
+    this.events.push({ type: 'play:acted', actorId: player.id, payload: { 玩法id: '钓鱼', 阶段: 结果.阶段, 张力: 结果.张力, 距离: 结果.距离, 结果: 结果.结果 } });
+    if (结果.阶段 === '结束') this.结算钓鱼(player, false);
+    return true;
+  }
+
+  private 结算钓鱼(player: 玩家状态, 放弃: boolean): boolean {
+    const 会话 = this.钓鱼会话.get(player.id);
+    if (!会话) return false;
+    this.钓鱼会话.delete(player.id);
+    const 现在 = this.时钟();
+    if (放弃) {
+      this.钓鱼冷却.set(player.id, 现在 + 60 * 1000);
+      this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '钓鱼', 场地id: 会话.场地id } });
+      return true;
+    }
+    const 定义 = 玩法定义表.钓鱼;
+    const 结算 = 钓鱼结算(会话, 现在);
+    this.钓鱼冷却.set(player.id, 现在 + 定义.冷却毫秒);
+    const 钓获 = 结算.结果 === '钓获' && 结算.鱼种 !== null;
+    const 得分 = 钓获 ? 1 : 0;
+    if (钓获) {
+      if (!player.钓鱼图鉴.includes(结算.鱼种!.id)) player.钓鱼图鉴.push(结算.鱼种!.id);
+      const 加入 = 加入物品(player.物品栏, 结算.鱼种!.id, 1);
+      if (加入.ok) {
+        player.物品栏 = 加入.栏;
+        this.events.push({ type: 'item:changed', actorId: player.id, payload: { 变化: 加入.变化 } });
+      }
+    }
+    const 专注 = 钓获 ? 定义.专注上限 : 0;
+    player.专注值 = Math.min(专注值上限, player.专注值 + 专注);
+    this.记场次(player, '钓鱼', 得分);
+    const 挑战 = this.结算挑战与金牌(player, { 玩法id: '钓鱼', 胜利: 钓获, 得分, 钓鱼图鉴: [...player.钓鱼图鉴] }, 钓获 ? player.钓鱼图鉴.length : 0);
+    this.events.push({
+      type: 'play:finished',
+      actorId: player.id,
+      payload: {
+        玩法id: '钓鱼', 得分, 结果: 结算.结果 ?? '脱钩',
+        鱼种: 结算.鱼种 ? { id: 结算.鱼种.id, 名称key: 结算.鱼种.名称key, 体重克: 结算.体重克, 稀有: 结算.鱼种.稀有 } : null,
+        图鉴数: player.钓鱼图鉴.length, 用时毫秒: 结算.用时毫秒, 专注,
+        挑战现金: 挑战.现金, 挑战专注: 挑战.专注
+      }
+    });
+    this.记录任务动作(player, '小游戏', { 玩法id: '钓鱼' });
+    return true;
+  }
+
   private 结算玩法(player: 玩家状态): boolean {
+    if (this.钓鱼会话.has(player.id)) return this.结算钓鱼(player, false);
     if (this.无人机会话.has(player.id)) return this.结算无人机(player, false);
     if (this.射击靶会话.has(player.id)) return this.结算射击靶(player, false);
     if (this.台球会话.has(player.id)) return this.结算台球(player, false);
@@ -1985,7 +2054,6 @@ export class 世界房间 {
     }
     player.专注值 = Math.min(专注值上限, player.专注值 + 结果.专注);
     this.记场次(player, 结果.玩法id, 结果.得分);
-    if (结果.鱼获 && !player.钓鱼图鉴.includes(结果.鱼获)) player.钓鱼图鉴.push(结果.鱼获);
     const 挑战 = this.结算挑战与金牌(player, { 玩法id: 结果.玩法id as 挑战玩法id, 胜利: 结果.胜利, 得分: 结果.得分, 钓鱼图鉴: [...player.钓鱼图鉴] }, 结果.得分);
     this.events.push({ type: 'play:finished', actorId: player.id, payload: { ...结果, 挑战现金: 挑战.现金, 挑战专注: 挑战.专注 } });
     this.记录任务动作(player, '小游戏', { 玩法id: 结果.玩法id });
@@ -2108,6 +2176,7 @@ export class 世界房间 {
   }
 
   private 放弃玩法(player: 玩家状态): boolean {
+    if (this.钓鱼会话.has(player.id)) return this.结算钓鱼(player, true);
     if (this.无人机会话.has(player.id)) return this.结算无人机(player, true);
     if (this.射击靶会话.has(player.id)) return this.结算射击靶(player, true);
     if (this.台球会话.has(player.id)) return this.结算台球(player, true);
@@ -2147,10 +2216,23 @@ export class 世界房间 {
       this.无人机输入表.delete(player.id);
       this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '无人机', 场地id: 无人机.场地id, 原因 } });
     }
+    const 钓鱼 = this.钓鱼会话.get(player.id);
+    if (钓鱼) {
+      this.钓鱼会话.delete(player.id);
+      this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '钓鱼', 场地id: 钓鱼.场地id, 原因 } });
+    }
   }
 
   private 推进玩法会话(): void {
     const 现在 = this.时钟();
+    for (const [id, 会话] of [...this.钓鱼会话]) {
+      const player = this.玩家.get(id);
+      钓鱼推进(会话, 现在);
+      const 超时 = 现在 - 会话.开始毫秒 >= 钓鱼时限毫秒;
+      if (会话.阶段 !== '结束' && !超时) continue;
+      if (!player) { this.钓鱼会话.delete(id); continue; }
+      this.结算钓鱼(player, false);
+    }
     for (const [id, 会话] of [...this.无人机会话]) {
       const player = this.玩家.get(id);
       const 输入 = this.无人机输入表.get(id) ?? { 前: 0, 右: 0, 上: 0 };
