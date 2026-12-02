@@ -601,7 +601,7 @@ export class 游戏HUD {
     this.上次模式 = 状态模式;
     document.body.dataset.gameState = 状态模式;
     this.篮球区域?.classList.toggle('hidden', 状态模式 !== 'basketball');
-    this.玩家状态?.classList.toggle('hidden', 状态模式 === 'basketball' || 状态模式 === 'diving');
+    this.玩家状态?.classList.toggle('hidden', 状态模式 === 'basketball');
     this.潜水区域?.classList.toggle('hidden', 状态模式 !== 'diving');
     const 氧气 = Math.max(0, Math.min(60, Number(状态.氧气) || 0));
     if (this.氧气条) this.氧气条.style.transform = `scaleX(${氧气 / 60})`;
@@ -658,7 +658,7 @@ export class 游戏HUD {
     if (this.护甲条) this.护甲条.style.transform = `scaleX(${护甲 / 100})`;
     this.护甲行?.classList.toggle('hidden', !条可见.护甲);
     if (this.专注条) this.专注条.style.transform = `scaleX(${专注 / 100})`;
-    this.专注行?.classList.toggle('hidden', !条可见.专注);
+    this.专注行?.classList.toggle('hidden', !条可见.专注 || 状态模式 === 'diving');
     document.body.classList.toggle('player-injured', 血量 < 40);
     const 武器视图 = 武器显示条件(状态);
     if (this.弹药节点) {

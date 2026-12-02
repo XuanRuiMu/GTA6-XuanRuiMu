@@ -449,6 +449,35 @@ function drawRoute(ctx, x0, y0, x1, y1, width) {
   ctx.stroke();
 }
 
+function drawPolice(ctx, 列表, toX, toY, w, h) {
+  for (const 项 of 列表) {
+    const x = toX(项.x);
+    const y = toY(项.z);
+    if (Math.abs(x) > w * 0.5 || Math.abs(y) > h * 0.5) continue;
+    ctx.beginPath();
+    if (项.类型 === '拦截点') {
+      ctx.fillStyle = '#ff2f45';
+      ctx.strokeStyle = 'rgba(255, 255, 255, .9)';
+      ctx.lineWidth = 1.4;
+      const 半径 = 5.4;
+      ctx.moveTo(x, y - 半径);
+      ctx.lineTo(x + 半径, y);
+      ctx.lineTo(x, y + 半径);
+      ctx.lineTo(x - 半径, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      continue;
+    }
+    ctx.fillStyle = 'rgba(20, 10, 14, .85)';
+    ctx.arc(x, y, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff2f45';
+    ctx.arc(x, y, 2.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function drawWaypoint(ctx, x, y, r) {
   ctx.save();
   ctx.translate(x, y);
@@ -1120,6 +1149,9 @@ class NYCMapSystem {
       const 缩放 = Math.max(Math.abs(wx) / (w / 2 - 雷达边缘余量), Math.abs(wy) / (h / 2 - 雷达边缘余量), 1);
       drawWaypoint(ctx, wx / 缩放, wy / 缩放, 4.5);
     }
+
+    const 附近警察 = globalThis.__leonidaWorld?.附近警察?.();
+    if (Array.isArray(附近警察) && 附近警察.length) drawPolice(ctx, 附近警察, toX, toY, w, h);
 
     for (const lm of NYC_LANDMARKS) {
       const lx = toX(lm.x);

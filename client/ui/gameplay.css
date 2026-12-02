@@ -198,7 +198,37 @@ body.touch-enabled #world-hint-key { display: none; }
 }
 
 .phone-shorts { display: grid; gap: 10px; }
-.phone-shorts-stage { position: relative; margin: 0; border-radius: 12px; overflow: hidden; background: rgba(0, 0, 0, .35); }
+.phone-shorts-stage { position: relative; margin: 0; border-radius: 12px; overflow: hidden; background: rgba(0, 0, 0, .35); height: 56vh; max-height: 380px; min-height: 240px; }
+.phone-shorts-stage figcaption { background: none; position: static; padding: 10px 0 0; }
+.phone-shorts-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 58px;
+  height: 58px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .24);
+  border: 2px solid rgba(255, 255, 255, .55);
+  pointer-events: none;
+}
+.phone-shorts-play::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-38%, -50%);
+  border-left: 16px solid rgba(255, 255, 255, .92);
+  border-top: 10px solid transparent;
+  border-bottom: 10px solid transparent;
+}
+.phone-shorts-account { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.phone-shorts-avatar { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #ff5fa2, #7aa8ff); }
+.phone-shorts-counts { display: flex; gap: 16px; font-size: 12.5px; opacity: .88; }
+.phone-shorts-nav { display: flex; align-items: center; justify-content: space-around; gap: 12px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .1); }
+.phone-shorts-nav button { min-height: 40px !important; padding: 0 !important; border: 0; background: none !important; color: #eaf6f4; font-size: 22px; flex: 1 1 0; }
+.phone-shorts-nav .phone-shorts-nav-play { color: #fff; }
+.phone-shorts-nav .phone-shorts-nav-like { font-size: 20px; }
 .phone-shorts-image { display: block; width: 100%; aspect-ratio: 16 / 10; max-height: 46vh; object-fit: cover; }
 .phone-shorts-stage figcaption { position: absolute; inset: auto 0 0 0; display: grid; gap: 4px; padding: 10px; background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .78)); }
 .phone-shorts-title { margin: 0; font-size: 14px; }

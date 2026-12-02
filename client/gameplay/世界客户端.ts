@@ -1,4 +1,5 @@
 import { 取文本 } from '../locales/index.js';
+import { 规范附近警察, type 警察点位 } from './附近警察.js';
 import { 读取登录凭据 } from '../ui/账号数据.js';
 import { 坐标文本, 游戏HUD, 游戏状态模式 } from '../ui/游戏HUD.js';
 import { 米转英尺, 弧度转罗盘朝向 } from '../../shared/domain/导航参数.js';
@@ -463,6 +464,9 @@ export class 世界客户端 {
   抢劫状态(): 抢劫快照项 | null { return 规范化抢劫快照(this.快照?.self?.抢劫); }
   玩法状态(): 玩法快照项 | null { return 规范化玩法快照(this.快照?.self?.玩法); }
   商店状态(): Record<string, 商店快照项> { return 规范化商店快照(this.快照?.room?.商店); }
+  附近警察(): 警察点位[] {
+    return 规范附近警察(this.快照?.self?.附近警察);
+  }
   收藏列表(): string[] { return Array.isArray(this.快照?.self?.收藏) ? this.快照.self.收藏.map(String).filter(编号 => 编号.length > 0 && 编号.length <= 64) : []; }
   完成度(): 完成度明细 | null { return 规范化完成度(this.快照?.room?.完成度); }
   篮筐进度(): 篮筐进度 | null { return 规范化篮筐进度(this.快照?.self?.篮筐进度); }

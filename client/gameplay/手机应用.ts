@@ -82,16 +82,18 @@ export class 手机焦点 {
 }
 
 export type 铃声存储 = { 读取(键: string): string | null; 保存(键: string, 值: string): void };
+export type 手机手柄动作 = 'up' | 'down' | 'confirm' | 'back' | '标签左' | '标签右';
+
 export class 手机手柄 {
-  private 上帧 = [false, false, false, false];
-  private readonly 待处理: Array<'up' | 'down' | 'confirm' | 'back'> = [];
-  更新(按键: readonly boolean[]): 'up' | 'down' | 'confirm' | 'back' | null {
-    const 当前 = [按键[12] === true, 按键[13] === true, 按键[0] === true, 按键[1] === true];
-    for (const [序号, 动作] of (['up', 'down', 'confirm', 'back'] as const).entries()) if (当前[序号] && !this.上帧[序号]) this.待处理.push(动作);
+  private 上帧 = [false, false, false, false, false, false];
+  private readonly 待处理: 手机手柄动作[] = [];
+  更新(按键: readonly boolean[]): 手机手柄动作 | null {
+    const 当前 = [按键[12] === true, 按键[13] === true, 按键[0] === true, 按键[1] === true, 按键[4] === true, 按键[5] === true];
+    for (const [序号, 动作] of (['up', 'down', 'confirm', 'back', '标签左', '标签右'] as const).entries()) if (当前[序号] && !this.上帧[序号]) this.待处理.push(动作);
     this.上帧 = 当前;
     return this.待处理.shift() ?? null;
   }
-  重置(): void { this.上帧 = [false, false, false, false]; this.待处理.length = 0; }
+  重置(): void { this.上帧 = [false, false, false, false, false, false]; this.待处理.length = 0; }
 }
 
 export const 铃声列表 = ['dawn', 'pulse', 'static'] as const;

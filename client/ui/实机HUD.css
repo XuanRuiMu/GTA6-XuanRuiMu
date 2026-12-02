@@ -617,7 +617,6 @@ body[data-game-state='basketball'] .quick-slots,
 body[data-game-state='basketball'] #hud-ammo,
 body[data-game-state='basketball'] #weapon-silhouette,
 body[data-game-state='basketball'] .objective-hud { display: none !important; }
-body[data-game-state='diving'] .player-status { display: none; }
 body:has(#auth-screen:not(.hidden)) .player-status,
 body:has(#auth-screen:not(.hidden)) .wanted-hud,
 body:has(#auth-screen:not(.hidden)) .compass-strip,

@@ -260,6 +260,19 @@ export class 手机系统 {
     const 列表 = this.取世界客户端()?.任务列表?.();
     return Array.isArray(列表) ? 列表.filter(有效任务项) : [];
   }
+  切换标签(方向: number): void {
+    const 应用: 手机应用编号[] = this.注册表.列表().map(项 => 项.编号);
+    if (!应用.length) return;
+    const 当前 = this.页面栈.当前().应用;
+    const 位置 = 应用.indexOf(当前);
+    const 下一个 = 位置 === -1 ? 0 : (位置 + 方向 + 应用.length) % 应用.length;
+    const 编号 = 应用[下一个];
+    if (编号 === 'home') return;
+    this.页面栈.重置();
+    this.页面栈.打开(编号);
+    this.渲染();
+  }
+
   private readonly 手柄循环 = () => {
     if (!this.可见()) { this.手柄.重置(); return; }
     const 按键 = navigator.getGamepads?.()[0]?.buttons.map(按钮 => 按钮.pressed) || [];
@@ -268,7 +281,9 @@ export class 手机系统 {
     if (动作 === 'down') this.焦点.下();
     if (动作 === 'confirm') this.焦点.确认();
     if (动作 === 'back') this.返回();
-    if (动作 && 动作 !== 'back') this.应用焦点();
+    if (动作 === '标签左') this.切换标签(-1);
+    if (动作 === '标签右') this.切换标签(1);
+    if (动作 && 动作 !== 'back' && 动作 !== '标签左' && 动作 !== '标签右') this.应用焦点();
     this.手柄帧 = requestAnimationFrame(this.手柄循环);
   };
 
@@ -1474,8 +1489,24 @@ export class 手机系统 {
     正文.className = 'phone-shorts-text';
     const 来源 = document.createElement('small');
     来源.className = 'phone-shorts-source';
-    字幕.append(标题, 正文, 来源);
-    舞台.append(图, 字幕);
+    字幕.append(标题, 正文);
+    const 账号行 = document.createElement('div');
+    账号行.className = 'phone-shorts-account';
+    const 头像 = document.createElement('span');
+    头像.className = 'phone-shorts-avatar';
+    头像.setAttribute('aria-hidden', 'true');
+    账号行.append(头像, 来源);
+    const 计数行 = document.createElement('div');
+    计数行.className = 'phone-shorts-counts';
+    const 赞数 = document.createElement('span');
+    赞数.className = 'phone-shorts-like-count';
+    const 评数 = document.createElement('span');
+    评数.className = 'phone-shorts-comment-count';
+    计数行.append(赞数, 评数);
+    const 播放遮罩 = document.createElement('span');
+    播放遮罩.className = 'phone-shorts-play';
+    播放遮罩.setAttribute('aria-hidden', 'true');
+    舞台.append(图, 播放遮罩, 字幕);
     const 轨道 = document.createElement('div');
     轨道.className = 'phone-shorts-track';
     轨道.setAttribute('role', 'meter');
@@ -1546,6 +1577,28 @@ export class 手机系统 {
     互动.append(点赞, 评论输入, 发送, 评论列表);
     const 素材标题 = document.createElement('p');
     素材标题.textContent = 取文本('手机.短视频.素材');
+    const 底部导航 = document.createElement('nav');
+    底部导航.className = 'phone-shorts-nav';
+    底部导航.setAttribute('aria-label', 取文本('界面.短视频播放器'));
+    const 首页键 = document.createElement('button');
+    首页键.type = 'button';
+    首页键.className = 'phone-shorts-nav-home';
+    首页键.textContent = '⌂';
+    首页键.setAttribute('aria-label', 取文本('返回'));
+    首页键.addEventListener('click', () => { this.页面栈.重置(); this.渲染(); });
+    const 中键 = document.createElement('button');
+    中键.type = 'button';
+    中键.className = 'phone-shorts-nav-play';
+    中键.textContent = '▶';
+    中键.setAttribute('aria-label', 取文本('手机.短视频.暂停'));
+    中键.addEventListener('click', () => 暂停.click());
+    const 心键 = document.createElement('button');
+    心键.type = 'button';
+    心键.className = 'phone-shorts-nav-like';
+    心键.textContent = '♡';
+    心键.setAttribute('aria-label', 取文本('手机.短视频.点赞'));
+    心键.addEventListener('click', () => 点赞.click());
+    底部导航.append(首页键, 中键, 心键);
     const 列表 = document.createElement('ul');
     列表.className = 'phone-shorts-materials';
     for (const [索引, 条目] of 图文条目.entries()) {
@@ -1558,7 +1611,7 @@ export class 手机系统 {
       项.appendChild(按钮);
       列表.appendChild(项);
     }
-    区块.append(标记, 说明, 来源说明, 舞台, 轨道, 元, 控制, 互动, 素材标题, 列表);
+    区块.append(舞台, 账号行, 计数行, 轨道, 元, 控制, 互动, 素材标题, 列表, 底部导航, 标记, 说明, 来源说明);
     body.appendChild(区块);
     this.刷新短视频互动();
     this.更新短视频舞台();
@@ -1579,6 +1632,10 @@ export class 手机系统 {
     const 记录 = this.短视频互动记录(播放器.帧序号());
     const 按钮 = document.querySelector<HTMLButtonElement>('#phone-content .phone-shorts-like');
     if (按钮) 按钮.setAttribute('aria-pressed', String(记录.点赞));
+    const 赞数节点 = document.querySelector<HTMLElement>('#phone-content .phone-shorts-like-count');
+    if (赞数节点) 赞数节点.textContent = `♡ ${记录.点赞 ? 1 : 0}`;
+    const 评数节点 = document.querySelector<HTMLElement>('#phone-content .phone-shorts-comment-count');
+    if (评数节点) 评数节点.textContent = `💬 ${记录.评论.length}`;
     const 列表 = document.querySelector<HTMLUListElement>('#phone-content .phone-shorts-comments');
     if (!列表) return;
     列表.replaceChildren(...记录.评论.map(文本 => {
