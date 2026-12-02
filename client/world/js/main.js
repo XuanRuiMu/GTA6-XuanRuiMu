@@ -30,7 +30,6 @@ import { 篮球场地 } from '../../../shared/domain/篮球场地.js';
 import { 抢劫交互 } from './抢劫交互.js';
 import { 玩法交互 } from './玩法交互.js';
 import { 室内入口 } from './室内入口.js';
-import { 创建街区预热 } from './街区预热.js';
 import { 射击反馈 } from './射击反馈.js';
 import { 任务演出 } from './任务演出.js';
 
@@ -761,7 +760,6 @@ async function initApp() {
         audioSystem.ready = true;
         audioSystem.应用设置?.();
         globalThis.dispatchEvent(new CustomEvent('leonida:world-ready'));
-        创建街区预热(renderer, scene).开始();
       });
     }
 
