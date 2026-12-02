@@ -13,7 +13,7 @@ import { 原生任务领域, type 世界观测, type 触发区, type 目标状�
 import { 按任务取绑定 } from '../../shared/domain/任务地点绑定.js';
 import { 按编号取锚点, 按类型取锚点 } from '../../shared/domain/地点注册表.js';
 import { 原生任务表 } from '../../shared/domain/任务数据.js';
-import type { 原型参数, 原型标识 } from '../../shared/domain/任务数据.js';
+import type { 原生任务定义, 原型参数, 原型标识 } from '../../shared/domain/任务数据.js';
 import { 动物领域 } from '../../shared/domain/动物领域.js';
 import { 取掩体, 掩体挡枪, 警力配置, type 掩体裁剪 } from '../../shared/domain/战斗领域.js';
 import { 模拟步长 } from '../../shared/protocol/消息协议.js';
@@ -1865,7 +1865,7 @@ export class 世界房间 {
       最佳圈毫秒: 最佳, 圈数: 完成圈数
     }, 最佳);
     this.events.push({ type: 'play:finished', actorId: player.id, payload: { 玩法id: '竞速', 场地id: 赛道.场地id, ...结算, 专注, 金牌: 挑战.金牌, 挑战现金: 挑战.现金 } });
-    this.记录任务动作(player, '小游戏', { 玩法id: '竞速' });
+    this.记录任务动作(player, '小游戏', { 玩法id: '竞速', 完赛: 结算.完赛, 名次: 结算.完赛 ? 1 : null });
     return true;
   }
 
@@ -2221,6 +2221,7 @@ export class 世界房间 {
       新.支付 = new Set(已有.支付);
       新.支付累计 = 已有.支付累计;
       新.改装 = new Set(已有.改装);
+      新.已拾取 = new Set(已有.已拾取);
     }
     this.任务临时.set(playerId, 新);
     return 新;
@@ -2246,6 +2247,7 @@ export class 世界房间 {
         this.待发任务物品.delete(player.id);
       } else if (结果.当前步骤 !== undefined && 结果.当前步骤 !== 快照.当前步骤) {
         this.清理任务实体(player.id, 任务id);
+        this.交接下一步物品(player.id, 定义, 快照.当前步骤, 结果.当前步骤);
       }
       this.同步原生任务(player, 领域);
       if (结果.判定 === '达成') {
@@ -2281,6 +2283,30 @@ export class 世界房间 {
       this.events.push({ type: 'mission:failed', actorId: player.id, payload: { missionId: 任务id, reason: 结果.失败原因 ?? '条件', 检查点: 失败视图?.检查点 ?? 0, 失败次数: 失败视图?.失败次数 ?? 0, 可跳过: 失败视图?.可跳过 ?? false, 奖励折扣: 失败视图?.奖励折扣 ?? 1 } });
       this.日志('warn', '原生任务失败', { 玩家: player.id, 任务: 任务id, 原因: 结果.失败原因 ?? '条件' });
     }
+  }
+
+  private 交接下一步物品(playerId: string, 定义: 原生任务定义, 上一步: number, 下一步序号: number): void {
+    const 下一步 = 定义.步骤[下一步序号 - 1];
+    if (下一步?.原型 !== '送达' || !下一步.参数.物品) return;
+    const 物品 = 下一步.参数.物品;
+    const 有来源 = 定义.步骤.slice(0, 下一步序号 - 1).some(步 =>
+      (步.原型 === '拾取' && 步.参数.物品 === 物品) ||
+      (步.原型 === '改装' && ((步.参数.对象 ?? '') === 物品 || 物品.includes(步.参数.对象 ?? ''))))
+    ;
+    if (!有来源) {
+      this.取任务临时(playerId, `${定义.id}:${下一步序号}`).已拾取.add(物品);
+      this.日志('info', '原生任务送达物品在手', { 玩家: playerId, 任务: 定义.id, 步骤: 下一步序号, 物品 });
+      return;
+    }
+    const 上一步定义 = 定义.步骤[上一步 - 1];
+    const 上一步交出 = 上一步定义?.原型 === '拾取'
+      ? 上一步定义.参数.物品 === 物品
+      : 上一步定义?.原型 === '改装'
+        ? (上一步定义.参数.对象 ?? '') === 物品 || 物品.includes(上一步定义.参数.对象 ?? '')
+        : false;
+    if (!上一步交出) return;
+    this.取任务临时(playerId, `${定义.id}:${下一步序号}`).已拾取.add(物品);
+    this.日志('info', '原生任务物品交接', { 玩家: playerId, 任务: 定义.id, 步骤: 下一步序号, 物品 });
   }
 
   private 构造世界观测(player: 玩家状态, 任务id: string, 步骤序号: number, 原型: 原型标识, 参数: 原型参数): 世界观测 {
@@ -2586,7 +2612,7 @@ export class 世界房间 {
     return true;
   }
 
-  private 记录任务动作(player: 玩家状态, 类别: '交互' | '支付' | '拾取' | '小游戏', 来源?: { 门店id?: string; 花费?: number; 玩法id?: string }): void {
+  private 记录任务动作(player: 玩家状态, 类别: '交互' | '支付' | '拾取' | '小游戏', 来源?: { 门店id?: string; 花费?: number; 玩法id?: string; 完赛?: boolean; 名次?: number | null }): void {
     const 领域 = this.原生任务.get(player.id);
     const 快照 = 领域?.快照();
     if (!领域 || !快照) return;
@@ -2594,14 +2620,16 @@ export class 世界房间 {
     const 步骤 = 定义?.步骤[快照.当前步骤 - 1];
     if (!步骤) return;
     const 锚点 = this.按步骤锚点(快照.任务, 快照.当前步骤);
-    if (!锚点 || Math.hypot(player.position.x - 锚点.x, player.position.z - 锚点.z) > 锚点.半径 + 6) return;
+    const 在锚点附近 = Boolean(锚点) && Math.hypot(player.position.x - 锚点!.x, player.position.z - 锚点!.z) <= 锚点!.半径 + 6;
+    const 在玩法场地附近 = 类别 === '小游戏' && typeof 来源?.玩法id === 'string' && this.在玩法场地旁(player, 来源.玩法id);
+    if (!在锚点附近 && !在玩法场地附近) return;
     const 状态 = this.取任务临时(player.id, `${快照.任务}:${快照.当前步骤}`);
     const 参数 = 步骤.参数;
     if (类别 === '交互') {
       if (步骤.原型 === '交互') 状态.交互.push({ 对象: 参数.对象 ?? '', 成功: true });
       else if (步骤.原型 === '对话') 状态.对话.push({ 对象: 参数.对象 ?? '', 完成: true });
       else if (步骤.原型 === '拾取') 状态.已拾取.add(参数.物品 ?? '');
-      else if (步骤.原型 === '制伏') 状态.目标状态[参数.目标 ?? ''] = 参数.方式 === '击杀' ? '死亡' : '被控制';
+      else if (步骤.原型 === '制伏') 状态.目标状态[参数.目标 ?? ''] = 参数.方式 === '击杀' ? '死亡' : 参数.方式 === '击倒' ? '倒地' : 参数.方式 === '摧毁' ? '摧毁' : '被控制';
       else if (步骤.原型 === '拍照') 状态.拍照 += 1;
       else if (步骤.原型 === '放置') 状态.放置 += 1;
       else if (步骤.原型 === '侦察') 状态.侦察 += 1;
@@ -2616,7 +2644,17 @@ export class 世界房间 {
       if (步骤.原型 === '拾取') 状态.已拾取.add(参数.物品 ?? '');
       return;
     }
-    if (步骤.原型 === '小游戏' && 来源?.玩法id && 参数.玩法 === 来源.玩法id) 状态.小游戏 = true;
+    if (步骤.原型 === '小游戏' && 来源?.玩法id && (参数.玩法 === 来源.玩法id || 参数.赛事 === 来源.玩法id)) 状态.小游戏 = true;
+    if (步骤.原型 === '竞速' && 来源?.玩法id === '竞速') {
+      状态.竞速完成 = 来源.完赛 !== false;
+      状态.竞速名次 = Number.isFinite(来源.名次) ? Number(来源.名次) : null;
+    }
+  }
+
+  private 在玩法场地旁(player: 玩家状态, 玩法id: string): boolean {
+    const 定义 = Object.hasOwn(玩法定义表, 玩法id) ? 玩法定义表[玩法id as 玩法编号] : null;
+    if (!定义) return false;
+    return 定义.场地.some(场地 => Math.hypot(player.position.x - 场地.x, player.position.z - 场地.z) <= 8);
   }
 
   private 当前载具名(player: 玩家状态): string | null {

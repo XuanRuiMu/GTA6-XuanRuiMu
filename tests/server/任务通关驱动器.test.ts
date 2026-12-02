@@ -1,0 +1,152 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { 世界房间 } from '../../server/world/世界房间.js';
+import { 原生任务表 } from '../../shared/domain/任务数据.js';
+import { 驱动任务, 解析步骤序号, 归类卡住原因, 自动原型集合, 步骤锚点, 玩法场地 } from '../../scripts/任务通关驱动器.js';
+
+const 玩家编号 = '通关';
+
+function 建房() {
+  const 现在 = { 值: 4_000_000 };
+  const 房间 = new 世界房间('驱动器测试房', () => 现在.值, () => 0.5, () => {});
+  const 玩家 = 房间.加入(玩家编号, '测试者', { cash: 1_000_000, bank: 1_000_000 });
+  const 前置存档 = (排除: string) => {
+    const 任务: Record<string, Record<string, unknown>> = {};
+    for (const 定义 of 原生任务表) {
+      if (定义.id === 排除) continue;
+      任务[定义.id] = { 状态: '已完成', 步骤: 定义.步骤.length, 检查点: 定义.步骤.length, 步骤开始: 现在.值, 任务开始: 现在.值, 失败次数: 0, 死亡次数: 0, 失败原因: null, 已领奖: false, 跳过次数: 0 };
+    }
+    return { 版本: 1, 活动任务: null, 任务, 已错过: [] };
+  };
+  return { 现在, 房间, 玩家, 前置存档 };
+}
+
+function 取任务(id: string) {
+  return 原生任务表.find(定义 => 定义.id === id)!;
+}
+
+test('驱动器_解析步骤序号只认标准键', () => {
+  assert.equal(解析步骤序号('任务.原生.prologue.步骤.3'), 3);
+  assert.equal(解析步骤序号('任务.原生.prologue.步骤.12'), 12);
+  assert.equal(解析步骤序号('任务.原生.prologue.选项.1.2'), null);
+  assert.equal(解析步骤序号(''), null);
+  assert.equal(解析步骤序号(null), null);
+});
+
+test('驱动器_归类卡住原因区分缺锚点与需人工', () => {
+  assert.equal(归类卡住原因({ 有锚点: false, 原型: '到达', 动作拒绝: false, 有载具: true, 判定: '无变化' }), '缺锚点');
+  assert.equal(归类卡住原因({ 有锚点: true, 原型: '进入载具', 动作拒绝: true, 有载具: false, 判定: '无变化' }), '缺载具');
+  assert.equal(归类卡住原因({ 有锚点: true, 原型: '抢劫', 动作拒绝: false, 有载具: true, 判定: '未达成' }), '需人工');
+  assert.equal(归类卡住原因({ 有锚点: true, 原型: '到达', 动作拒绝: true, 有载具: true, 判定: '未达成' }), '服务端拒绝');
+  assert.equal(归类卡住原因({ 有锚点: true, 原型: '到达', 动作拒绝: false, 有载具: true, 判定: '未达成' }), '条件不满足');
+});
+
+test('驱动器_自动原型集合包含常见原型且不含抢劫', () => {
+  assert.equal(自动原型集合.has('到达'), true);
+  assert.equal(自动原型集合.has('清场'), true);
+  assert.equal(自动原型集合.has('抢劫' as never), false);
+  assert.equal(自动原型集合.has('抢劫'), false);
+});
+
+test('驱动器_步骤锚点对已绑定步骤给坐标', () => {
+  const 锚点 = 步骤锚点('prologue', 1);
+  assert.ok(锚点);
+  assert.ok(Number.isFinite(锚点!.x) && Number.isFinite(锚点!.z));
+  assert.equal(步骤锚点('不存在的任务', 1), null);
+});
+
+test('驱动器_玩法场地按锚点选最近的一个', () => {
+  const 近 = 玩法场地('台球', { x: 520, z: 660 });
+  const 远 = 玩法场地('台球', { x: -620, z: 320 });
+  assert.ok(近 && 远);
+  assert.equal(近!.id, '台球-对赌-2');
+  assert.equal(远!.id, '台球-单人-1');
+  assert.equal(玩法场地('不存在的玩法', null), null);
+});
+
+test('驱动器_过场与到达能自动推进到下一步', () => {
+  const { 房间, 玩家, 现在, 前置存档 } = 建房();
+  
+  const 任务 = 取任务('sunset');
+  玩家.原生任务存档 = 前置存档(任务.id);
+  const 记录 = 驱动任务(房间, 任务, { 现在, 每步尝试次数: 1 });
+  assert.ok(记录.完成步骤 >= 1, `一条都没推过：${记录.明细}`);
+  assert.equal(记录.步骤[0]?.达成, true);
+});
+
+test('驱动器_卡住时停在具体步骤并给出原因', () => {
+  const { 房间, 玩家, 现在, 前置存档 } = 建房();
+  
+  const 任务 = 取任务('comingHome');
+  玩家.原生任务存档 = 前置存档(任务.id);
+  const 记录 = 驱动任务(房间, 任务, { 现在, 每步尝试次数: 1 });
+  assert.equal(记录.状态, '卡住');
+  assert.ok(记录.卡在步骤 !== null);
+  assert.ok(记录.原因);
+  assert.equal(记录.步骤.at(-1)?.达成, false);
+});
+
+test('驱动器_放弃后任务状态干净且能重新接取', () => {
+  const { 房间, 玩家, 现在, 前置存档 } = 建房();
+  
+  const 任务 = 取任务('comingHome');
+  玩家.原生任务存档 = 前置存档(任务.id);
+  驱动任务(房间, 任务, { 现在, 每步尝试次数: 1 });
+  assert.equal(房间.快照(玩家编号).objectives?.length ?? 0, 0);
+  assert.equal(Number(玩家.missionProgress[任务.id] ?? 0), 0);
+  assert.equal(房间.动作(玩家编号, 'mission:accept', 任务.id), true);
+});
+
+test('驱动器_完成后奖励只发一次', () => {
+  const { 房间, 玩家, 现在, 前置存档 } = 建房();
+  
+  const 任务 = 取任务('prologue');
+  玩家.原生任务存档 = 前置存档(任务.id);
+  const 现金前 = 玩家.cash;
+  驱动任务(房间, 任务, { 现在, 每步尝试次数: 2 });
+  const 现金后 = 玩家.cash;
+  房间.动作(玩家编号, 'mission:accept', 任务.id);
+  驱动任务(房间, 任务, { 现在, 每步尝试次数: 2 });
+  assert.equal(玩家.cash, 现金后, `现金从 ${现金前} 变成 ${现金后} 后又变了`);
+  assert.equal(玩家.missionProgress[任务.id], 2);
+});
+
+test('驱动器_清场步骤要么打完要么给出原因', () => {
+  const { 房间, 玩家, 现在, 前置存档 } = 建房();
+  
+  const 任务 = 取任务('swamped');
+  玩家.原生任务存档 = 前置存档(任务.id);
+  const 记录 = 驱动任务(房间, 任务, { 现在, 每步尝试次数: 1 });
+  assert.ok(记录.状态 === '通关' || Boolean(记录.原因), '卡住必须给原因');
+});
+
+test('驱动器_送达步骤在物品到手后能完成', () => {
+  const { 房间, 玩家, 现在, 前置存档 } = 建房();
+  
+  const 任务 = 取任务('heavyLifting');
+  玩家.原生任务存档 = 前置存档(任务.id);
+  const 记录 = 驱动任务(房间, 任务, { 现在, 每步尝试次数: 2 });
+  const 送达步骤 = 记录.步骤.find(步 => 步.原型 === '送达');
+  assert.ok(送达步骤, '没走到送达步骤');
+  assert.equal(送达步骤!.达成, true, `送达没达成：${送达步骤!.明细}`);
+});
+
+test('驱动器_同一条任务的已拾取物品跨步骤保留', () => {
+  const { 房间, 玩家, 现在, 前置存档 } = 建房();
+  
+  const 任务 = 取任务('heavyLifting');
+  玩家.原生任务存档 = 前置存档(任务.id);
+  const 记录 = 驱动任务(房间, 任务, { 现在, 每步尝试次数: 2 });
+  assert.ok(记录.步骤.filter(步 => 步.达成).length >= 2);
+});
+
+test('驱动器_报告统计口径自洽', () => {
+  const { 房间, 玩家, 现在, 前置存档 } = 建房();
+  
+  const 任务 = 取任务('prologue');
+  玩家.原生任务存档 = 前置存档(任务.id);
+  const 记录 = 驱动任务(房间, 任务, { 现在, 每步尝试次数: 2 });
+  assert.equal(记录.步骤数, 任务.步骤.length);
+  assert.ok(记录.完成步骤 <= 记录.步骤数);
+  assert.equal(记录.步骤.every(步 => 步.达成) , 记录.状态 === '通关');
+});
