@@ -66,6 +66,7 @@ const MAP_DAY = {
   highway: '#e8b64c',
   bridge: '#d8a63f',
   route: '#17c9ba',
+  route当前: '#ef5ba6',
   search: '#12a9bd',
   labelMajor: '#39493d',
   labelMinor: '#5c6e5f',
@@ -97,6 +98,7 @@ const MAP_NIGHT = {
   highway: '#c99a3f',
   bridge: '#b98d3d',
   route: '#25e0cf',
+  route当前: '#ff77b8',
   search: '#48c8dc',
   labelMajor: '#d9e6e1',
   labelMinor: '#9db4ac',
@@ -128,6 +130,7 @@ const MAP_ATLAS = {
   highway: '#e0b64f',
   bridge: '#d3a94c',
   route: '#1fd2c0',
+  route当前: '#f070b4',
   search: '#54d8ea',
   labelMajor: '#e9eaff',
   labelMinor: '#b9bce0',
@@ -427,6 +430,15 @@ function drawRoute(ctx, x0, y0, x1, y1, width) {
   ctx.strokeStyle = MAP.halo;
   ctx.lineWidth = width + 3;
   ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y0);
+  ctx.strokeStyle = MAP.route当前 || MAP.route;
+  ctx.lineWidth = width;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x1, y0);
+  ctx.lineTo(x1, y1);
   ctx.strokeStyle = MAP.route;
   ctx.lineWidth = width;
   ctx.stroke();

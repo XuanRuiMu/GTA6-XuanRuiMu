@@ -1179,6 +1179,10 @@ export class 手机系统 {
       按钮.setAttribute('role', 'radio');
       按钮.setAttribute('aria-checked', String(已选));
       按钮.className = 'phone-radio';
+      const 圆点 = document.createElement('span');
+      圆点.className = 'phone-radio-dot';
+      圆点.setAttribute('aria-hidden', 'true');
+      按钮.appendChild(圆点);
     }
     创建按钮(取文本('手机.铃声试听'), () => this.试听铃声());
     创建按钮(取文本('手机.来电'), () => this.渲染来电(body));

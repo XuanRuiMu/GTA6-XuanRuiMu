@@ -111,15 +111,61 @@
   padding: 2px 0;
 }
 
-.settings-panel input[type="checkbox"] {
-  width: 22px;
-  height: 22px;
-  accent-color: #e570ac;
+.settings-panel label:focus-within {
+  background: #f2f4f7;
+  color: #0a0d12;
+  border-radius: 4px;
 }
+.settings-panel label:focus-within .settings-value,
+.settings-panel label:focus-within .settings-hint {
+  color: #0a0d12;
+}
+.settings-panel input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 23px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .22);
+  transition: background .18s ease;
+  cursor: pointer;
+}
+.settings-panel input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  top: 2.5px;
+  left: 2.5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .18s ease;
+}
+.settings-panel input[type="checkbox"]:checked { background: #e570ac; }
+.settings-panel input[type="checkbox"]:checked::after { transform: translateX(21px); }
 
 .settings-panel input[type="range"] {
   width: 240px;
   accent-color: #e570ac;
+}
+.settings-panel input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 19px;
+  border-radius: 1px;
+  background: #e570ac;
+  border: 0;
+}
+.settings-panel input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 19px;
+  border-radius: 1px;
+  background: #e570ac;
+  border: 0;
 }
 
 .settings-panel select {
