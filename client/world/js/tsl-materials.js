@@ -240,8 +240,8 @@ const canyonSkyAONode = Fn(() => {
   const inPark = inParkX.mul(inParkZ);
 
   const heightOpenness = smoothstep(0.0, 68.0, wp.y);
-  const streetCrevice = smoothstep(0.0, 7.5, wp.y).mul(0.22).add(0.78);
-  const canyonAO = mix(float(0.44), float(1.0), heightOpenness).mul(streetCrevice);
+  const streetCrevice = smoothstep(0.0, 6.0, wp.y).mul(0.10).add(0.90);
+  const canyonAO = mix(float(0.64), float(1.0), heightOpenness).mul(streetCrevice);
   return mix(canyonAO, float(1.0), inPark);
 });
 
@@ -714,6 +714,8 @@ function createCurtainWallMaterial(opts = {}) {
     metalness: 0.72,
     roughness: 0.12
   });
+  mat.name = '立面-幕墙';
+  mat.userData.立面风格 = '幕墙';
 
   const cGlass = uniform(new THREE.Color(glassTint));
   const cFrame = uniform(new THREE.Color(frameTint));
@@ -791,7 +793,7 @@ function createCurtainWallMaterial(opts = {}) {
     const frameBase = mix(cFrame, spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y));
 
     const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
-    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.16));
+    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.26));
 
     const roofNoise = noise2D(positionWorld.xz.mul(0.35));
     const roofColor = mix(color(0x202429), color(0x3b4149), roofNoise);
@@ -881,6 +883,8 @@ function createPreWarBuildingMaterial(opts = {}) {
     metalness: 0.06,
     roughness: 0.76
   });
+  mat.name = '立面-战前砖石';
+  mat.userData.立面风格 = '战前砖石';
 
   const cStone = uniform(new THREE.Color(stoneColor));
   const cTrim = uniform(new THREE.Color(trimColor));
@@ -1005,7 +1009,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     const corniceShadow = smoothstep(0.76, 0.86, cornicePhase).mul(0.32).mul(front);
 
     const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
-    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.22));
+    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.34));
 
     const signW = max(min(wallW.sub(3.0), 18.0), 0.1);
     const signH = max(min(min(min(wallH.mul(0.3), signW.mul(0.42)), 6.5), exposedHeight.sub(1.8)), 0.1);
