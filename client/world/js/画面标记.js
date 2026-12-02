@@ -15,20 +15,31 @@ export function 取画面标记(点列, 位置, 选项 = {}) {
   const 半径 = Number.isFinite(选项.半径) ? 选项.半径 : 画面标记半径;
   if (!Array.isArray(点列) || !位置) return [];
   const 结果 = [];
+  const 已占位 = new Set();
   for (const 点 of 点列) {
     if (!点 || !Number.isFinite(点.x) || !Number.isFinite(点.z)) continue;
     const 距离 = Math.hypot(点.x - 位置.x, 点.z - 位置.z);
     if (距离 > 半径) continue;
+    const 占位 = `${Math.round(点.x)}:${Math.round(点.z)}`;
+    if (已占位.has(占位)) continue;
+    已占位.add(占位);
     结果.push({ x: 点.x, z: 点.z, 类别: 点.类别, id: 点.id, 距离 });
   }
   结果.sort((甲, 乙) => 甲.距离 - 乙.距离);
   return 结果.slice(0, 上限);
 }
 
+const 屏幕边距 = 0.06;
+
 export function 投影到屏幕(坐标, 相机, 宽, 高) {
   if (!相机 || !coordinate有效(坐标)) return null;
-  const 向量 = new THREE.Vector3(坐标.x, 坐标.y, 坐标.z).project(相机);
-  if (!Number.isFinite(向量.x) || !Number.isFinite(向量.y) || 向量.z > 1 || 向量.z < -1) return null;
+  if (!相机.matrixWorldInverse) return null;
+  const 世界点 = new THREE.Vector3(坐标.x, 坐标.y, 坐标.z);
+  const 相机点 = 世界点.clone().applyMatrix4(相机.matrixWorldInverse);
+  if (相机点.z >= -0.2) return null;
+  const 向量 = 世界点.project(相机);
+  if (!Number.isFinite(向量.x) || !Number.isFinite(向量.y)) return null;
+  if (Math.abs(向量.x) > 1 + 屏幕边距 || Math.abs(向量.y) > 1 + 屏幕边距) return null;
   return { x: (向量.x * 0.5 + 0.5) * 宽, y: (-向量.y * 0.5 + 0.5) * 高, z: 向量.z };
 }
 
