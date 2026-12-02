@@ -1874,4 +1874,5 @@ export const 文本 = {
   '设置.手柄.已绑定': '{动作} bound to {键}',
   '设置.手柄.恢复默认': 'Reset gamepad bindings',
   '设置.手柄.已恢复': 'Gamepad bindings reset',
+  '玩法.篮筐': 'Hoop',
 } as const;

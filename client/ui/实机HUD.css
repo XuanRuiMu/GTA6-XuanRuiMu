@@ -1214,7 +1214,7 @@ body.hud-minimized .objective-hud { display: none !important; }
 .mission-log-section { margin: 6px 0 0; color: #8fffd7; font: 700 11px/1.3 'Barlow Condensed', Impact, sans-serif; letter-spacing: .18em; }
 .mission-log-steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .mission-log-step { position: relative; padding-left: 20px; color: rgba(247, 242, 251, .84); font-size: 12.5px; line-height: 1.45; }
-.mission-log-step::before { content: '○'; position: absolute; left: 0; color: rgba(247, 242, 251, .38); }
+.mission-log-step::before { content: '○'; position: absolute; left: 0; color: rgba(247, 242, 251, .66); }
 .mission-log-step.done { color: rgba(247, 242, 251, .48); }
 .mission-log-step.done::before { content: '✓'; color: #8fffd7; }
 .mission-log-step.current { color: #fff; font-weight: 700; }
@@ -1262,18 +1262,18 @@ body.hud-minimized .objective-hud { display: none !important; }
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: #ff4d94;
+  background: #c81e55;
   border: 1.5px solid rgba(255, 214, 232, .92);
   box-shadow: 0 0 0 3px rgba(10, 12, 18, .45), 0 2px 8px rgba(0, 0, 0, .55);
   color: #fff;
   font: 700 13px/1 'Barlow Condensed', Impact, sans-serif;
 }
 .world-marker-dot[data-已收集='true'] { background: rgba(120, 128, 140, .72); border-color: rgba(214, 220, 228, .75); }
-.world-marker-dot[data-类别='商店'] { background: #ff4d94; }
-.world-marker-dot[data-类别='玩法'] { background: #ff6fae; }
-.world-marker-dot[data-类别='收藏'] { background: #ff4d94; }
-.world-marker-dot[data-类别='发现'] { background: #ff7ab8; }
-.world-marker-dot[data-类别='任务'] { background: #ff3d86; }
+.world-marker-dot[data-类别='商店'] { background: #c81e55; }
+.world-marker-dot[data-类别='玩法'] { background: #bf2159; }
+.world-marker-dot[data-类别='收藏'] { background: #b81c50; }
+.world-marker-dot[data-类别='发现'] { background: #a81a4a; }
+.world-marker-dot[data-类别='任务'] { background: #c0184f; }
 .world-marker-label {
   padding: 1px 6px;
   border-radius: 7px;
