@@ -69,7 +69,7 @@ import {
   streetZ
 } from './city-config.js';
 import { mulberry32 } from './random.js';
-import { 立面参数表, 首层窗台高, 夜光白天系数, 夜光夜间系数, 夜光夜间底数 } from '../../../shared/domain/立面规格.js';
+import { 立面参数表, 首层窗台高, 夜光白天系数, 夜光夜间系数, 夜光夜间底数, 远景窗块启用距离, 远景窗块满额距离 } from '../../../shared/domain/立面规格.js';
 
 
 const cityUniforms = {
@@ -739,10 +739,12 @@ function createCurtainWallMaterial(opts = {}) {
     vec2(0.0),
     vec2(1.0)
   );
-  const 远块尺度 = max(float(1.0), max(fw.x, fw.y).mul(9.0));
+  const 距相机 = length(positionWorld.sub(cameraPosition)).toVar();
+  const 远块尺度 = exp2(floor(log2(max(float(1.0), max(fw.x, fw.y).mul(9.0))).add(0.9999)));
   const 远块 = filteredPulse(fract(cellUV.x.div(远块尺度)), 0.24, 0.76, fw.x.div(远块尺度))
     .mul(filteredPulse(fract(cellUV.y.div(远块尺度.mul(0.75))), 0.22, 0.78, fw.y.div(远块尺度.mul(0.75))));
-  const 远化 = smoothstep(float(0.06), float(0.16), max(fw.x, fw.y));
+  const 远化 = smoothstep(float(0.06), float(0.16), max(fw.x, fw.y))
+    .mul(smoothstep(float(远景窗块启用距离), float(远景窗块满额距离), 距相机));
   const isGlassPane = mix(
     filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x)
       .mul(filteredPulse(cellUV.y, spandrelRatio + 0.015, 1.0 - mullionThickness * 0.5, fw.y)),

@@ -87,8 +87,15 @@ export function 窗格导数(窗宽: number, 距离: number, 视场角 = 水平�
   return 1 / Math.max(0.0001, 窗格像素宽(窗宽, 距离, 视场角, 像素宽));
 }
 
+export const 远景窗块启用距离 = 150;
+export const 远景窗块满额距离 = 220;
+
 export function 远景窗块程度(窗宽: number, 距离: number): number {
   return 平滑阈值(0.06, 0.16, 窗格导数(窗宽, 距离));
+}
+
+export function 远景窗块启用(距离: number): number {
+  return 平滑阈值(远景窗块启用距离, 远景窗块满额距离, Math.max(0, Number(距离) || 0));
 }
 
 export function 远景窗块像素(窗宽: number, 距离: number): number {
