@@ -1,3 +1,5 @@
+import { 安装车辆手感 } from './车辆手感.js';
+
 function vehicleContact(a, b, contact) {
   const dx = a.x - b.x, dz = a.z - b.z;
   let depth = Infinity, nx = 0, nz = 0, reference = a, side = 0;
@@ -154,5 +156,7 @@ function 载具冲击速度(entity, nx, nz) {
   const 值 = -((sin * speed + (entity.vx || 0)) * nx + (cos * speed + (entity.vz || 0)) * nz);
   return 值 === 0 ? 0 : 值;
 }
+
+安装车辆手感();
 
 export { vehicleContact, resolveVehicleContact, sweptVehicleContact, 载具冲击速度 };
