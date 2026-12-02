@@ -30,7 +30,6 @@ export class 角色资源实例 {
     this.waveUntil = 0;
     this.waveArm = null;
     this.waveForearm = null;
-    this.requested = '';
     this.追加的 = [];
     this.兜底动画 = '';
   }
@@ -54,7 +53,6 @@ export class 角色资源实例 {
     this.追加的 = 追加程序化动作(this.actions, model, 片段 => this.mixer.clipAction(片段));
     this.root.visible = true;
     this.current = '';
-    this.requested = '';
     this.兜底动画 = '';
     置零手臂(this);
     this.播放('idle');
@@ -64,10 +62,9 @@ export class 角色资源实例 {
     if (!this.mixer) return;
     const 期望 = 当前动作播放(清洗动作(name));
     const 播放名 = 决定回退(期望, this.actions);
-    if (this.requested === 播放名 && this.current === 播放名) return;
-    this.requested = 播放名;
+    if (this.current === 播放名) return;
     const next = this.actions.get(播放名);
-    if (!next) { this.requested = ''; return; }
+    if (!next) return;
     const previous = this.actions.get(this.current);
     if (previous && previous !== next) previous.fadeOut(0.16);
     next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(0.16).play();
@@ -75,7 +72,6 @@ export class 角色资源实例 {
     else next.setLoop(THREE.LoopOnce, 1);
     next.clampWhenFinished = true;
     this.current = 播放名;
-    this.requested = '';
   }
 
   挥手() {

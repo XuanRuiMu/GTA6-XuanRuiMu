@@ -30,6 +30,7 @@ import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBea
 import { bryantParkLawn } from './landmarks.js';
 import { polygonContact } from './building-collision.js';
 import { 读取人物资源, 准备人物模型 } from './character-assets.js';
+import { 取动画步长 } from './程序化动作.js';
 import { 追加程序化动作, 程序化循环 } from './程序化动作.js';
 import { 读取车辆模型 } from './vehicle-assets.js';
 import { 当前动作播放, 清洗动作 } from '../../../shared/domain/角色动作.js';
@@ -189,6 +190,7 @@ class ThirdPersonControllerManager {
   constructor(scene, colliders = []) {
     this.scene = scene;
     this.colliders = colliders;
+    this.室内碰撞 = null;
     this._colliderCells = null; 
     this.activeMode = 'person'; 
 
@@ -317,6 +319,14 @@ class ThirdPersonControllerManager {
     this._touchKeys = {};
     this._gamepadKeys = {};
     for (const action of Object.keys(this.keys)) this.keys[action] = false;
+  }
+
+  设置室内碰撞(参数) {
+    this.室内碰撞 = 参数 && typeof 参数.限制 === 'function' && Number.isFinite(参数.地面Y) ? 参数 : null;
+  }
+
+  清除室内碰撞() {
+    this.室内碰撞 = null;
   }
 
   setMode(mode) {
@@ -500,6 +510,7 @@ class ThirdPersonControllerManager {
 
   findTeleportPosition(x, z, heading, altitude) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    if (this.室内碰撞) return this.室内碰撞.限制(x, z, 0.48);
     const heli = this.activeMode === 'helicopter';
     const radius = heli ? 4.5 : this.activeMode === 'person' ? 0.48 : 0.65;
     const sinH = Math.sin(heading), cosH = Math.cos(heading);
@@ -600,7 +611,7 @@ class ThirdPersonControllerManager {
       const 动作表 = new Map();
       for (const clip of gltf.animations) 动作表.set(clip.name.toLowerCase(), mixer.clipAction(clip));
       追加程序化动作(动作表, 模型, 片段 => mixer.clipAction(片段));
-       const 状态 = { 容器: 人物容器, mixer, 动作表, 当前: '', 请求: '', 手臂: 模型.getObjectByName('UpperArm_R'), 前臂: 模型.getObjectByName('LowerArm_R'), 挥手截止: 0 };
+       const 状态 = { 容器: 人物容器, mixer, 动作表, 当前: '', 手臂: 模型.getObjectByName('UpperArm_R'), 前臂: 模型.getObjectByName('LowerArm_R'), 挥手截止: 0 };
        状态.播放 = (名称) => {
          const 期望 = 当前动作播放(清洗动作(名称));
          let 播放名 = 期望;
@@ -609,10 +620,9 @@ class ThirdPersonControllerManager {
            else if (播放名 === 'jump' || 播放名 === 'hit') 播放名 = 状态.动作表.has('idle') ? 'idle' : 状态.动作表.keys().next().value;
            else 播放名 = ['sprint', 'run', 'walk'].find(候选 => 状态.动作表.has(候选)) ?? 状态.动作表.keys().next().value;
          }
-         if (状态.请求 === 播放名 && 状态.当前 === 播放名) return;
-         状态.请求 = 播放名;
+         if (状态.当前 === 播放名) return;
          const next = 状态.动作表.get(播放名);
-         if (!next) { 状态.请求 = ''; return; }
+         if (!next) return;
         const previous = 状态.动作表.get(状态.当前);
         if (previous && previous !== next) previous.fadeOut(0.16);
         next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(0.16).play();
@@ -620,7 +630,6 @@ class ThirdPersonControllerManager {
         else next.setLoop(THREE.LoopOnce, 1);
         next.clampWhenFinished = true;
         状态.当前 = 播放名;
-        状态.请求 = '';
       };
       实体.真实人物 = 状态;
       人物容器.visible = this.activeMode === 'person';
@@ -1045,6 +1054,7 @@ class ThirdPersonControllerManager {
   }
 
   getGroundHeight(x, z, mode = 'person') {
+    if (this.室内碰撞 && mode === 'person') return this.室内碰撞.地面Y;
     const cp = CENTRAL_PARK_BOUNDS;
     if (x > cp.minX && x < cp.maxX && z > cp.minZ && z < cp.maxZ) {
       return 1.24;
@@ -1104,6 +1114,12 @@ class ThirdPersonControllerManager {
   }
 
   resolveHorizontalCollision(pos, radius, carEntity = null, entity = carEntity) {
+    if (this.室内碰撞) {
+      const 结果 = this.室内碰撞.限制(pos.x, pos.z, radius);
+      pos.x = 结果.x;
+      pos.z = 结果.z;
+      return;
+    }
     const mode = entity?.type || this.activeMode;
     const heli = mode === 'helicopter';
     const m = heli ? 6000 : 0;
@@ -1190,6 +1206,9 @@ class ThirdPersonControllerManager {
   }
 
   poseCharacters(dt, focusPos = null) {
+    const 现在 = performance.now();
+    const 动画步长 = 取动画步长(现在, this.动画时刻);
+    this.动画时刻 = 现在;
     const focus = focusPos || this.getActiveEntity()?.position;
     const maxDistSq = 320 * 320;
 
@@ -1205,7 +1224,7 @@ class ThirdPersonControllerManager {
           p.真实人物.容器.visible = this.activeMode === 'person';
           const 服务端动作 = globalThis.__leonidaLatestPlayers?.find(player => player.id === globalThis.__leonidaSelfId)?.action;
           p.真实人物.播放(typeof 服务端动作 === 'string' && 服务端动作 ? 服务端动作 : p.jumping || p.verticalVel > 0.1 ? 'jump' : Math.abs(p.speed) > 6 ? 'sprint' : Math.abs(p.speed) > 1.5 ? 'run' : Math.abs(p.speed) > 0.05 ? 'walk' : 'idle');
-          p.真实人物.mixer.update(dt);
+          p.真实人物.mixer.update(动画步长);
           if (p.真实人物.挥手截止 > performance.now()) {
             const t = performance.now() * 0.012;
             if (p.真实人物.手臂) p.真实人物.手臂.rotation.z = -1.22 + Math.sin(t) * 0.18;
@@ -1220,7 +1239,7 @@ class ThirdPersonControllerManager {
           const sScale = Math.max(0.45, 1 - Math.max(0, jumpAir) * 0.35);
           p.shadow.scale.set(sScale, sScale, 1);
         }
-        p.rig.update(dt, p.position.x, p.position.z, p.heading, personGround, this, jumpAir);
+        p.rig.update(动画步长, p.position.x, p.position.z, p.heading, personGround, this, jumpAir);
         p.crowd.begin();
         p.crowd.add(p.rig, 0);
         p.crowd.end();

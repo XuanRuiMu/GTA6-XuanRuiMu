@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { 角色资源实例 } from '../../client/gameplay/角色资源实例.js';
-import { 追加程序化动作, 程序化动作清单, 程序化动作定义, 动作姿态, 是程序化动作 } from '../../client/world/js/程序化动作.js';
+import { 追加程序化动作, 程序化动作清单, 程序化动作定义, 动作姿态, 是程序化动作, 取动画步长, 动画最大步长 } from '../../client/world/js/程序化动作.js';
 import { 动作清单 } from '../../shared/domain/角色动作.js';
 
 type 姿态项 = [string, string, number];
@@ -26,7 +26,6 @@ function 创建播放夹具(已有 = ['idle', 'walk', 'run']) {
   实例.mixer = { update() { return this; } } as unknown as import('three/webgpu').AnimationMixer;
   实例.actions = new Map(已有.map(名称 => [名称, 动作(名称)]));
   实例.current = '';
-  实例.requested = '';
   实例.waveUntil = 0;
   实例.waveArm = null;
   实例.waveForearm = null;
@@ -136,4 +135,23 @@ test('程序化动作_补齐步行与跑步循环且节奏快于走路', () => {
   const 走路摆腿 = Math.abs(动作姿态('walk', 0).find((项: 姿态项) => 项[0] === 'UpperLeg_L')?.[2] ?? 0);
   const 跑步摆腿 = Math.abs(动作姿态('run', 0).find((项: 姿态项) => 项[0] === 'UpperLeg_L')?.[2] ?? 0);
   assert.ok(跑步摆腿 > 走路摆腿, '跑步摆幅应大于步行');
+});
+
+
+test('动画步长_按墙钟差推进并夹在上限内', () => {
+  assert.equal(取动画步长(1000, 900), 0.1);
+  assert.equal(取动画步长(1500, 1000), 0.5);
+  assert.equal(取动画步长(9000, 1000), 动画最大步长);
+  assert.equal(取动画步长(1000, 1000), 0);
+  assert.equal(取动画步长(900, 1000), 0);
+  assert.equal(取动画步长(Number.NaN, 1000), 0);
+  assert.equal(取动画步长(1000, undefined as unknown as number), 0);
+});
+
+test('动画步长_远慢于物理步长时不再按帧率减速', () => {
+  const 物理上限 = 0.05;
+  const 实际帧间隔 = 0.38;
+  const 一帧动画 = 取动画步长(1380, 1000);
+  assert.equal(一帧动画, 实际帧间隔);
+  assert.ok(一帧动画 > 物理上限 * 7, '慢帧下动画应接近真实时间，而不是被 50ms 上限拖慢');
 });

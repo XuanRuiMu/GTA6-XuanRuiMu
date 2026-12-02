@@ -9,7 +9,6 @@ function 创建播放夹具() {
   实例.mixer = { update() { return this; } } as unknown as import('three/webgpu').AnimationMixer;
   实例.actions = new Map([['idle', 动作('idle')], ['walk', 动作('walk')], ['run', 动作('run')]]);
   实例.current = '';
-  实例.requested = '';
   实例.waveUntil = 0;
   实例.waveArm = null;
   实例.waveForearm = null;
