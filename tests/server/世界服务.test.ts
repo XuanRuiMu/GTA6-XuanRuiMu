@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { 创建应用 } from '../../server/网络/世界服务.js';
 import { 本地账号桥 } from '../../server/persistence/账号桥接.js';
 import WebSocket from 'ws';
+import { 协议版本 } from '../../shared/protocol/消息协议.js';
 
 const 用户甲 = '11111111-1111-4111-8111-111111111111';
 const 用户乙 = '22222222-2222-4222-8222-222222222222';
@@ -95,6 +96,7 @@ test('服务端_令牌接入与快照广播', async () => {
   assert.equal(welcome.type, 'welcome', JSON.stringify(welcome));
   assert.equal(welcome.playerId, 用户甲);
   assert.equal(typeof welcome.sessionToken, 'string');
+  assert.equal(welcome.协议版本, 协议版本);
   assert.equal(Object.hasOwn(welcome.snapshot.self, 'lastInputSequence'), false);
   client.ws.send(JSON.stringify({ type: 'input', sequence: 1, clientTime: 0, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: [] }));
   await new Promise(ok => setTimeout(ok, 180));

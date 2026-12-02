@@ -1,5 +1,7 @@
-import { 约束世界坐标, 是可行走陆地, 是水域坐标, 玩家出生坐标, 解析目的地, 水面高度 } from './罪恶都市世界.js';
+import { 约束世界坐标, 是可行走陆地, 是水域坐标, 玩家出生坐标, 解析目的地, 水面高度, 目的地注册表 } from './罪恶都市世界.js';
 import { 发现注册表 } from './潜水领域.js';
+import { 商店表 } from './商店实体.js';
+import { 玩法定义表 } from './玩法领域.js';
 import type { 设施类型 } from './任务数据.js';
 
 export type 派生规则编号 = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8';
@@ -12,7 +14,7 @@ export type 地点锚点 = {
   半径: number;
   派生规则: readonly 派生规则编号[];
   派生依据: string;
-  来源: '当前街区派生的可玩数据';
+  来源: '当前街区派生的可玩数据' | '既有注册表';
   室内: boolean;
   需要几何: boolean;
   来源注册表: string | null;
@@ -210,6 +212,78 @@ for (const 设施 of 全部设施类型) {
       来源注册表: 现有来源声明[设施] ?? null
     }));
   }
+}
+
+const 既有类型表: Readonly<Record<string, 设施类型>> = Object.freeze({
+  'bianli-dian': '便利店',
+  dangpu: '古董店',
+  'zhubao-dian': '珠宝店',
+  xiaoyinhang: '银行',
+  dajinku: '银行',
+  helipad: '停机坪',
+  jichang: '机场',
+  matou: '码头',
+  haibin: '街区',
+  shizhongxin: '街区',
+  gongyuan: '街区',
+  jiaowai: '街区',
+  gwb: '西桥'
+});
+
+const 既有来源表: Readonly<Record<string, string>> = Object.freeze({
+  'bianli-dian': '商店表',
+  dangpu: '商店表',
+  'zhubao-dian': '商店表',
+  xiaoyinhang: '商店表',
+  dajinku: '商店表',
+  helipad: '目的地注册表',
+  jichang: '目的地注册表',
+  matou: '目的地注册表',
+  haibin: '目的地注册表',
+  shizhongxin: '目的地注册表',
+  gongyuan: '目的地注册表',
+  jiaowai: '目的地注册表',
+  gwb: 'city-config:OUTER_BRIDGES.gwb'
+});
+
+const 既有坐标表 = new Map<string, { x: number; z: number; 设施类型: 设施类型; 来源注册表: string; 依据: string }>();
+for (const 商店 of Object.values(商店表)) {
+  const 类型 = 既有类型表[商店.id];
+  if (类型) 既有坐标表.set(商店.id, { x: 商店.x, z: 商店.z, 设施类型: 类型, 来源注册表: 既有来源表[商店.id] ?? '商店表', 依据: '商店表登记坐标' });
+}
+for (const 点 of 目的地注册表) {
+  const 类型 = 既有类型表[点.id];
+  if (类型) 既有坐标表.set(点.id, { x: 点.x, z: 点.z, 设施类型: 类型, 来源注册表: 既有来源表[点.id] ?? '目的地注册表', 依据: '目的地注册表登记坐标' });
+}
+for (const 点 of 发现注册表) {
+  if (!既有坐标表.has(点.id)) 既有坐标表.set(点.id, { x: 点.x, z: 点.z, 设施类型: '水域', 来源注册表: '发现注册表', 依据: '潜水发现点坐标' });
+}
+for (const 定义 of Object.values(玩法定义表)) {
+  for (const 场 of 定义.场地) {
+    if (既有坐标表.has(场.id)) continue;
+    既有坐标表.set(场.id, { x: 场.x, z: 场.z, 设施类型: 定义.id === '钓鱼' ? '钓点' : '活动场地', 来源注册表: '玩法定义表', 依据: `${定义.id}场地坐标` });
+  }
+}
+既有坐标表.set('gwb', { x: -3202.25, z: -10716.55, 设施类型: '西桥', 来源注册表: 'city-config:OUTER_BRIDGES.gwb', 依据: '纽约地标双塔中点桥面' });
+
+const 已登记编号 = new Set(锚点表.map((锚点) => 锚点.id));
+for (const [编号, 坐标] of 既有坐标表) {
+  if (已登记编号.has(编号)) continue;
+  const 规格 = 类型规格表[坐标.设施类型];
+  锚点表.push(Object.freeze({
+    id: 编号,
+    设施类型: 坐标.设施类型,
+    x: 坐标.x,
+    z: 坐标.z,
+    半径: 规格.半径 > 0 ? 规格.半径 : 12,
+    派生规则: [],
+    派生依据: 坐标.依据,
+    来源: '既有注册表' as const,
+    室内: 规格.室内,
+    需要几何: false,
+    来源注册表: 坐标.来源注册表
+  }));
+  已登记编号.add(编号);
 }
 
 export const 地点锚点表: readonly 地点锚点[] = Object.freeze(锚点表);

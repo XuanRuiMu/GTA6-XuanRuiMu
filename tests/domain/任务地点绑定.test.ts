@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 原生任务表, 设施类型表 } from '../../shared/domain/任务数据.js';
 import type { 设施类型 } from '../../shared/domain/任务数据.js';
-import { 全部设施类型 } from '../../shared/domain/地点注册表.js';
+import { 全部设施类型, 按编号取锚点 } from '../../shared/domain/地点注册表.js';
 import {
   单锚点任务上限,
   绑定表,
@@ -234,6 +234,14 @@ test('统计_空锚点不含已使用编号', () => {
   const 已用 = new Set(绑定表.map((绑定) => 绑定.锚点id));
   for (const 编号 of 统计.空锚点) assert.equal(已用.has(编号), false, `${编号} 已使用却算空`);
   assert.equal(统计.空锚点.length, 统计.候选锚点数 - 已用.size);
+});
+
+test('绑定表_每条锚点都能被按编号取锚点解析', () => {
+  for (const 绑定 of 绑定表) {
+    const 锚点 = 按编号取锚点(绑定.锚点id);
+    assert.ok(锚点, `${绑定.任务id}#${绑定.步骤序号} 的锚点 ${绑定.锚点id} 不可解析`);
+    assert.equal(Number.isFinite(锚点!.x) && Number.isFinite(锚点!.z), true);
+  }
 });
 
 test('统计_候选锚点数与全部候选编号一致', () => {

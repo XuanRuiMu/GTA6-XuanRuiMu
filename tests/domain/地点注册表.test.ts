@@ -7,14 +7,26 @@ import { 发现注册表 } from '../../shared/domain/潜水领域.js';
 import { 水面高度 } from '../../shared/domain/罪恶都市世界.js';
 
 const 岸边类型 = new Set(['码头', '船厂', '海岸警卫队基地']);
+const 派生锚点 = 地点锚点表.filter((锚点) => 锚点.来源 === '当前街区派生的可玩数据');
+const 既有锚点 = 地点锚点表.filter((锚点) => 锚点.来源 === '既有注册表');
 
 function 距离(甲: { x: number; z: number }, 乙: { x: number; z: number }): number {
   return Math.hypot(甲.x - 乙.x, 甲.z - 乙.z);
 }
 
-test('地点锚点表_总数_等于一百零五', () => {
-  assert.equal(地点锚点总数, 105);
-  assert.equal(地点锚点表.length, 105);
+test('地点锚点表_派生一百零五条加既有注册表七十五条', () => {
+  assert.equal(派生锚点.length, 105);
+  assert.equal(既有锚点.length, 75);
+  assert.equal(地点锚点总数, 180);
+  assert.equal(地点锚点表.length, 180);
+});
+
+test('既有锚点_都带来源注册表且坐标可用', () => {
+  for (const 锚点 of 既有锚点) {
+    assert.equal(typeof 锚点.来源注册表, 'string', `${锚点.id} 缺少来源注册表`);
+    assert.equal(Number.isFinite(锚点.x) && Number.isFinite(锚点.z), true, `${锚点.id} 坐标无效`);
+    assert.equal(锚点.半径 > 0, true, `${锚点.id} 半径非正`);
+  }
 });
 
 test('全部设施类型_与任务数据的设施类型表完全对齐', () => {
@@ -43,19 +55,19 @@ test('锚点编号_全表唯一', () => {
 });
 
 test('锚点编号_符合驼峰拼音加两位序号', () => {
-  for (const 锚点 of 地点锚点表) {
+  for (const 锚点 of 派生锚点) {
     assert.match(锚点.id, /^[a-z][a-zA-Z]*\d{2}$/, `${锚点.id} 不符合驼峰拼音加两位序号`);
   }
 });
 
 test('锚点编号_前缀与设施类型规格一致', () => {
-  for (const 锚点 of 地点锚点表) {
+  for (const 锚点 of 派生锚点) {
     assert.equal(锚点.id.startsWith(类型规格表[锚点.设施类型].前缀), true, `${锚点.id} 前缀不匹配`);
   }
 });
 
 test('锚点坐标_在约束世界坐标后保持不变', () => {
-  for (const 锚点 of 地点锚点表) {
+  for (const 锚点 of 派生锚点) {
     const 约束 = 约束世界坐标({ x: 锚点.x, z: 锚点.z });
     assert.equal(约束.x, 锚点.x, `${锚点.id} 的 x 不在陆地约束内`);
     assert.equal(约束.z, 锚点.z, `${锚点.id} 的 z 不在陆地约束内`);
@@ -63,36 +75,36 @@ test('锚点坐标_在约束世界坐标后保持不变', () => {
 });
 
 test('锚点坐标_都在城市边界内', () => {
-  for (const 锚点 of 地点锚点表) {
+  for (const 锚点 of 派生锚点) {
     assert.equal(锚点.x >= 城市边界.最小X && 锚点.x <= 城市边界.最大X, true, `${锚点.id} 越界`);
     assert.equal(锚点.z >= 城市边界.最小Z && 锚点.z <= 城市边界.最大Z, true, `${锚点.id} 越界`);
   }
 });
 
-test('全部锚点_都落在可行走陆地', () => {
-  for (const 锚点 of 地点锚点表) {
+test('派生锚点_都落在可行走陆地', () => {
+  for (const 锚点 of 派生锚点) {
     assert.equal(是可行走陆地({ x: 锚点.x, z: 锚点.z }), true, `${锚点.id} 不在可行走陆地`);
   }
 });
 
 test('非岸边类型_锚点不在水域', () => {
-  for (const 锚点 of 地点锚点表) {
+  for (const 锚点 of 派生锚点) {
     if (岸边类型.has(锚点.设施类型)) continue;
     assert.equal(是水域坐标({ x: 锚点.x, y: 水面高度, z: 锚点.z }), false, `${锚点.id} 落在水里`);
   }
 });
 
 test('岸边类型_锚点贴岸且不超过三十米', () => {
-  for (const 锚点 of 地点锚点表) {
+  for (const 锚点 of 派生锚点) {
     if (!岸边类型.has(锚点.设施类型)) continue;
     const 最近 = Math.min(...发现注册表.map((点) => 距离(锚点, 点)));
     assert.equal(最近 <= 30, true, `${锚点.id} 离岸线太远：${最近.toFixed(1)}`);
   }
 });
 
-test('同类锚点_间距不小于二十四米', () => {
+test('同类派生锚点_间距不小于二十四米', () => {
   for (const 类型 of 设施类型表) {
-    const 列表 = 按类型取锚点(类型);
+    const 列表 = 按类型取锚点(类型).filter((锚点) => 锚点.来源 === '当前街区派生的可玩数据');
     for (let 甲 = 0; 甲 < 列表.length; 甲++) {
       for (let 乙 = 甲 + 1; 乙 < 列表.length; 乙++) {
         assert.equal(距离(列表[甲], 列表[乙]) >= 24, true, `${列表[甲].id} 与 ${列表[乙].id} 过近`);
@@ -101,31 +113,32 @@ test('同类锚点_间距不小于二十四米', () => {
   }
 });
 
-test('不同类锚点_间距不小于十米', () => {
-  for (let 甲 = 0; 甲 < 地点锚点表.length; 甲++) {
-    for (let 乙 = 甲 + 1; 乙 < 地点锚点表.length; 乙++) {
-      const 前 = 地点锚点表[甲];
-      const 后 = 地点锚点表[乙];
+test('不同类派生锚点_间距不小于十米', () => {
+  for (let 甲 = 0; 甲 < 派生锚点.length; 甲++) {
+    for (let 乙 = 甲 + 1; 乙 < 派生锚点.length; 乙++) {
+      const 前 = 派生锚点[甲];
+      const 后 = 派生锚点[乙];
       assert.equal(距离(前, 后) >= 10, true, `${前.id} 与 ${后.id} 过近`);
     }
   }
 });
 
-test('每个锚点_都带派生规则编号', () => {
-  for (const 锚点 of 地点锚点表) {
+test('每个派生锚点_都带派生规则编号', () => {
+  for (const 锚点 of 派生锚点) {
     assert.equal(锚点.派生规则.length >= 1, true, `${锚点.id} 没有派生规则`);
     for (const 规则 of 锚点.派生规则) assert.match(规则, /^R[1-8]$/, `${锚点.id} 的规则 ${规则} 不在 R1-R8`);
   }
 });
 
-test('每个锚点_都带派生依据文字', () => {
-  for (const 锚点 of 地点锚点表) {
+test('每个派生锚点_都带派生依据文字', () => {
+  for (const 锚点 of 派生锚点) {
     assert.equal(锚点.派生依据.length >= 10, true, `${锚点.id} 的派生依据过短`);
   }
 });
 
-test('每个锚点_来源字段统一', () => {
-  for (const 锚点 of 地点锚点表) assert.equal(锚点.来源, '当前街区派生的可玩数据');
+test('每个派生锚点_来源字段统一', () => {
+  for (const 锚点 of 派生锚点) assert.equal(锚点.来源, '当前街区派生的可玩数据');
+  for (const 锚点 of 既有锚点) assert.equal(锚点.来源, '既有注册表');
 });
 
 test('每个锚点_半径为正数且室内与需要几何为布尔', () => {
@@ -136,9 +149,10 @@ test('每个锚点_半径为正数且室内与需要几何为布尔', () => {
   }
 });
 
-test('按类型取锚点_数量与类型规格一致', () => {
+test('按类型取锚点_派生数量与类型规格一致', () => {
   for (const 类型 of 全部设施类型) {
-    assert.equal(按类型取锚点(类型).length, 类型规格表[类型].新增数, `${类型} 的锚点数与规格不一致`);
+    const 派生 = 按类型取锚点(类型).filter((锚点) => 锚点.来源 === '当前街区派生的可玩数据');
+    assert.equal(派生.length, 类型规格表[类型].新增数, `${类型} 的派生锚点数与规格不一致`);
   }
 });
 
@@ -169,13 +183,14 @@ test('最近锚点_超出最大距离返回空', () => {
   assert.equal(最近锚点('住宅', Number.NaN, 0), null);
 });
 
-test('不足类型_补齐数量正确', () => {
-  assert.equal(按类型取锚点('便利店').length, 1);
-  assert.equal(按类型取锚点('停机坪').length, 1);
-  assert.equal(按类型取锚点('机场').length, 1);
-  assert.equal(按类型取锚点('珠宝店').length, 2);
-  assert.equal(按类型取锚点('码头').length, 5);
-  assert.equal(按类型取锚点('银行').length, 1);
+test('不足类型_派生补齐数量正确', () => {
+  const 派生数 = (类型: Parameters<typeof 按类型取锚点>[0]) => 按类型取锚点(类型).filter((锚点) => 锚点.来源 === '当前街区派生的可玩数据').length;
+  assert.equal(派生数('便利店'), 1);
+  assert.equal(派生数('停机坪'), 1);
+  assert.equal(派生数('机场'), 1);
+  assert.equal(派生数('珠宝店'), 2);
+  assert.equal(派生数('码头'), 5);
+  assert.equal(派生数('银行'), 1);
 });
 
 test('已有类型_来源声明指向现有注册表', () => {

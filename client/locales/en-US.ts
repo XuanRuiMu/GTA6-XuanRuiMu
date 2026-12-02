@@ -163,6 +163,8 @@ export const 文本 = {
   '提示.受伤': 'INJURED',
   '提示.任务完成': 'MISSION PASSED',
   '提示.任务开始': 'MISSION STARTED',
+  '任务.抉择提示': 'This mission needs a choice - open the mission panel and pick one',
+  '提示.版本不符': 'Client is out of date, refresh the page',
   '提示.现金变动': 'CASH UPDATED',
   '提示.好友邀请': 'FRIEND INVITE',
   '提示.邀请已发送': 'INVITE SENT',

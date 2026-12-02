@@ -16,6 +16,7 @@ import type { 抢劫阶段 } from '../../shared/domain/抢劫领域.js';
 import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
 import { 潜水按键, 世界交互按键 } from '../world/js/按键配置.js';
 import { 渲染任务界面, 任务目标文本, 任务导航点, type 任务界面项 } from '../ui/任务界面.js';
+import { 协议版本 } from '../../shared/protocol/消息协议.js';
 
 const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
 const 武器目录 = [...武器顺序];
@@ -82,6 +83,7 @@ type 世界快照 = {
   entities: Array<Record<string, unknown>>;
   room?: Record<string, unknown>;
   missions?: unknown[];
+  legacyMissions?: unknown[];
   missionEntities?: Array<{ id: string; kind: string; 类型?: string; x?: number; y?: number; z?: number; 存活?: boolean }>;
   objectives?: Array<{ x?: number; z?: number; radius?: number; 半径?: number; 任务id?: string; 原型?: string; 参数?: Record<string, unknown>; 步骤描述?: string; 步骤key?: string; 选项?: string[] } | null>;
   casino?: unknown;
@@ -160,6 +162,15 @@ export function 规范化完成度(value: unknown): 完成度明细 | null {
   return 结果;
 }
 
+export function 合并任务列表(原生列表: readonly 任务快照项[], 自拟原始: unknown): 任务快照项[] {
+  const 自拟列表 = (Array.isArray(自拟原始) ? 自拟原始 : []).map((项: unknown) => 规范化任务快照(项)).filter((项): 项 is 任务快照项 => 项 !== null);
+  return [...原生列表, ...自拟列表];
+}
+
+export function 任务进度签名(列表: readonly 任务快照项[]): string {
+  return JSON.stringify(列表.map(任务 => [任务.id, 任务.状态, 任务.已完成步骤, 任务.剩余秒 === null ? null : Math.ceil(任务.剩余秒)]));
+}
+
 export function 构造原生任务快照项(目录: 原生任务目录项, 进度: [string, number, number, number | null] | null, 状态表: ReadonlyMap<string, number>): 任务快照项 {
   const 码 = 进度?.[1] ?? 0;
   const 状态 = 原生状态名称[码] ?? '未解锁';
@@ -172,7 +183,7 @@ export function 构造原生任务快照项(目录: 原生任务目录项, 进�
     titleKey,
     descriptionKey: `${titleKey}.描述`,
     名称: 取文本(titleKey),
-    英文原名: '',
+    英文原名: 取文本(`${titleKey}.描述`),
     章节: 目录.章节,
     章内顺序: 目录.章内顺序,
     状态,
@@ -365,7 +376,7 @@ export class 世界客户端 {
     const 任务 = this.任务快照列表.find(项 => 项.状态 === '进行中' && 项.原生);
     if (!任务) return;
     if (任务.原型 === '过场') this.任务继续();
-    else if (任务.原型 === '抉择') { const 选项 = 任务.选项[0]; if (选项) this.任务抉择(选项); }
+    else if (任务.原型 === '抉择') this.闪烁提示(取文本('任务.抉择提示'));
     else this.任务互动();
   };
   private readonly 处理潜水键 = (event: Event) => {
@@ -553,6 +564,12 @@ export class 世界客户端 {
         return;
       }
       if (message.type === 'welcome') {
+        if (数字(message.协议版本) !== 协议版本) {
+          this.设置状态(取文本('提示.版本不符'));
+          window.dispatchEvent(new CustomEvent('leonida:protocol-mismatch', { detail: { 客户端: 协议版本, 服务端: 数字(message.协议版本) } }));
+          socket.close();
+          return;
+        }
         this.会话令牌 = 文本(message.sessionToken);
         this.任务目录 = 规范化任务目录(message.missionCatalog);
         this.设置状态(取文本('在线'));
@@ -642,8 +659,9 @@ export class 世界客户端 {
     const 进度列表 = (Array.isArray(snapshot.missions) ? snapshot.missions : []) as Array<[string, number, number, number | null]>;
     const 进度表 = new Map<string, [string, number, number, number | null]>(进度列表.filter(项 => Array.isArray(项) && typeof 项[0] === 'string').map(项 => [项[0], 项]));
     const 状态表 = new Map(this.任务目录.map(项 => [项.id, 进度表.get(项.id)?.[1] ?? 0]));
-    this.任务快照列表 = this.任务目录.map(项 => 构造原生任务快照项(项, 进度表.get(项.id) ?? null, 状态表));
-    const 任务签名 = JSON.stringify(this.任务快照列表.map(任务 => [任务.id, 任务.状态, 任务.已完成步骤, 任务.剩余秒]));
+    const 原生列表 = this.任务目录.map(项 => 构造原生任务快照项(项, 进度表.get(项.id) ?? null, 状态表));
+    this.任务快照列表 = 合并任务列表(原生列表, snapshot.legacyMissions);
+    const 任务签名 = 任务进度签名(this.任务快照列表);
     if (任务签名 !== this.任务签名) {
       this.任务签名 = 任务签名;
       window.dispatchEvent(new CustomEvent('leonida:missions', { detail: this.任务列表() }));

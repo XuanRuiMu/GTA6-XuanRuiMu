@@ -243,7 +243,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
             state.已认证 = true;
             state.认证中 = false;
             void 设置在线(user.id, true);
-            return send(socket, { type: 'welcome', playerId: user.id, sessionToken, expiresAt, tickRate: 20, missionCatalog: room.任务目录快照(), snapshot: room.快照(user.id) });
+            return send(socket, { type: 'welcome', playerId: user.id, sessionToken, expiresAt, tickRate: 20, 协议版本, missionCatalog: room.任务目录快照(), snapshot: room.快照(user.id) });
           } catch {
             state.认证中 = false;
             throw new Error('AUTH_JOIN_FAILED');

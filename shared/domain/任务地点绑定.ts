@@ -1,6 +1,6 @@
 import { 原生任务表 } from './任务数据.js';
 import type { 设施类型, 原型标识 } from './任务数据.js';
-import { 全部设施类型, 按类型取锚点 } from './地点注册表.js';
+import { 全部设施类型, 按编号取锚点, 按类型取锚点 } from './地点注册表.js';
 import { 商店表 } from './商店实体.js';
 import { 目的地注册表 } from './罪恶都市世界.js';
 import { 发现注册表 } from './潜水领域.js';
@@ -55,7 +55,7 @@ for (const 类型 of 全部设施类型) {
   const 现有 = 现有编号池[类型] ?? [];
   for (const 编号 of 现有) 编号来源[编号] = 编号 === 'gwb' ? 'city-config:OUTER_BRIDGES' : 现有来源标记(编号);
   const 锚点 = 按类型取锚点(类型).map((点) => 点.id);
-  for (const 编号 of 锚点) 编号来源[编号] = '地点注册表';
+  for (const 编号 of 锚点) if (!编号来源[编号]) 编号来源[编号] = 编号 === 'gwb' ? 'city-config:OUTER_BRIDGES' : '地点注册表';
   const 合并 = [...new Set([...现有, ...锚点])];
   if (!合并.length) throw new Error(`设施类型 ${类型} 没有候选锚点`);
   候选池.set(类型, Object.freeze(合并));
@@ -140,6 +140,7 @@ export function 生成全部绑定(): readonly 步骤绑定[] {
         占用登记(占用, 编号, 任务.id);
       }
       if (已有 === undefined) 首锚点.set(类型, 编号);
+      if (!按编号取锚点(编号)) throw new Error(`任务绑定锚点不可解析：${任务.id}#${序号} ${编号}`);
       绑定.push({ 任务id: 任务.id, 步骤序号: 序号, 原型: 步骤.原型, 设施类型: 类型, 锚点id: 编号 });
     });
   }
@@ -148,13 +149,16 @@ export function 生成全部绑定(): readonly 步骤绑定[] {
 
 const 任务表索引 = new Map(原生任务表.map((任务) => [任务.id, 任务]));
 
-export const 绑定表: readonly 步骤绑定[] = Object.freeze(固化绑定表.map(([任务id, 步骤序号, 设施类型, 锚点id]) => ({
-  任务id,
-  步骤序号,
-  原型: 任务表索引.get(任务id)!.步骤[步骤序号 - 1]!.原型,
-  设施类型,
-  锚点id
-})));
+export const 绑定表: readonly 步骤绑定[] = Object.freeze(固化绑定表.map(([任务id, 步骤序号, 设施类型, 锚点id]) => {
+  if (!按编号取锚点(锚点id)) throw new Error(`任务绑定锚点不可解析：${任务id}#${步骤序号} ${锚点id}`);
+  return {
+    任务id,
+    步骤序号,
+    原型: 任务表索引.get(任务id)!.步骤[步骤序号 - 1]!.原型,
+    设施类型,
+    锚点id
+  };
+}));
 
 const 任务索引 = new Map<string, Map<number, string>>();
 const 反查索引 = new Map<string, string[]>();

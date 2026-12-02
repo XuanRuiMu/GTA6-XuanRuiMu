@@ -132,7 +132,7 @@ export function 渲染任务界面(容器: HTMLElement, 列表: readonly 任务�
       const 头 = 元素('div', 'mission-head');
       头.append(元素('span', 'mission-title', 任务.名称), 元素('span', `mission-badge ${状态样式(任务)}`, 状态名称(任务)));
 
-      const 描述 = 元素('p', 'mission-desc', 任务.原生 ? 任务.英文原名 : 取文本(任务.descriptionKey));
+      const 描述 = 元素('p', 'mission-desc', 取文本(任务.descriptionKey));
       const 元信息 = 元素('div', 'mission-meta');
       元信息.append(元素('span', '', 任务进度文本(任务)), 元素('span', '', 任务奖励文本(任务)));
       if (任务.剩余秒 !== null) 元信息.appendChild(元素('span', 'mission-timer', 任务剩余时间文本(任务)));
@@ -164,7 +164,7 @@ export function 渲染任务界面(容器: HTMLElement, 列表: readonly 任务�
         操作.appendChild(按钮);
       }
       if (任务.原生 && 任务.状态 === '进行中') {
-        if (['交互', '对话', '拾取', '支付', '改装'].includes(任务.原型)) {
+        if (['交互', '对话', '拾取', '支付', '改装', '侦察', '拍照', '放置', '护送', '跟随', '制伏'].includes(任务.原型)) {
           const 按钮 = document.createElement('button');
           按钮.type = 'button';
           按钮.className = 'mission-action interact';

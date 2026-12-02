@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 规范化任务快照, 规范化任务目录, 构造原生任务快照项, type 原生任务目录项 } from '../../client/gameplay/世界客户端.js';
+import { 规范化任务快照, 规范化任务目录, 构造原生任务快照项, 合并任务列表, 任务进度签名, type 原生任务目录项 } from '../../client/gameplay/世界客户端.js';
 import {
   按章节分组, 可放弃任务, 可接取任务, 任务导航点, 任务奖励文本, 任务目标文本, 任务剩余时间文本, 任务进度文本, 状态名称, 状态样式, 章节名称, type 任务界面项,
 } from '../../client/ui/任务界面.js';
@@ -255,4 +255,29 @@ test('协议v6_未知类型仍然拒绝', () => {
 test('协议v6_单人任务交互与过场确认消息', () => {
   assert.deepEqual(解析({ type: 'mission:interact' }), { type: 'mission:interact' });
   assert.deepEqual(解析({ type: 'mission:confirm' }), { type: 'mission:confirm' });
+});
+
+test('原生任务_描述键有文本且不再留空描述', () => {
+  const 项 = 原生项();
+  assert.equal(项.descriptionKey, '任务.原生.prologue.描述');
+  assert.equal(typeof 项.英文原名, 'string');
+  assert.ok(项.英文原名.length > 0, '原生任务描述不能为空');
+  assert.equal(项.英文原名, 中文表['任务.原生.prologue.描述']);
+});
+
+test('任务列表_原生任务与自拟任务合并后都在列表里', () => {
+  const 列表 = 合并任务列表([原生项()], [旧项(), { id: '' }, null]);
+  assert.equal(列表.length, 2);
+  assert.equal(列表[0].id, 'prologue');
+  assert.equal(列表[1].id, 'heist-pawn');
+  assert.equal(合并任务列表([原生项()], null).length, 1);
+});
+
+test('任务进度签名_限时秒按整秒归一避免每帧重渲染', () => {
+  const 甲 = { ...原生项(), 剩余秒: 12.1 };
+  const 乙 = { ...原生项(), 剩余秒: 12.9 };
+  const 丙 = { ...原生项(), 剩余秒: 13.1 };
+  assert.equal(任务进度签名([甲]), 任务进度签名([乙]));
+  assert.notEqual(任务进度签名([甲]), 任务进度签名([丙]));
+  assert.equal(任务进度签名([{ ...原生项(), 剩余秒: null }]).includes('null'), true);
 });

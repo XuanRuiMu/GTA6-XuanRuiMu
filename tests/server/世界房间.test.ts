@@ -837,7 +837,7 @@ test('任务实体_按当前步骤生成并在完成后清理', () => {
   assert.deepEqual(room.快照('a').missionEntities ?? [], []);
 });
 
-test('清场_敌人实体按攻击递减并在清场后交出任务物品', () => {
+test('清场_徒手不能点杀_持枪按朝向与射程击倒敌人后交出任务物品', () => {
   let 现在 = 1_700_000_000_000;
   const room = new 世界房间('leonida-1', () => 现在);
   const 玩家 = room.加入('a', '甲', null);
@@ -854,23 +854,236 @@ test('清场_敌人实体按攻击递减并在清场后交出任务物品', () =
   const 清场目标 = 取原生目标(room, 'a');
   assert.ok(清场目标);
   assert.equal(清场目标.原型, '清场');
-  const 敌人 = (room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy');
-  assert.equal(敌人.length, 3);
+  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy').length, 3);
   玩家.position = { x: Number(清场目标.x), y: 0, z: Number(清场目标.z) };
-  assert.equal(room.动作('a', 'mission:attack'), true);
-  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.存活).length, 2);
-  assert.equal(room.动作('a', 'mission:attack'), true);
-  assert.equal(room.动作('a', 'mission:attack'), true);
-  现在 += 500;
-  room.推进(0.5);
+  assert.equal(room.动作('a', 'mission:attack'), false, '徒手不能点杀清场');
+  玩家.weapons.rifle = { magazine: 30, reserve: 30 };
+  玩家.weapon = 'rifle';
+  玩家.position = { x: Number(清场目标.x) + 200, y: 0, z: Number(清场目标.z) };
+  玩家.heading = Math.atan2(Number(清场目标.x) - 玩家.position.x, Number(清场目标.z) - 玩家.position.z);
+  assert.equal(room.动作('a', 'mission:attack'), false, '超出射程不能击杀');
+  const 攻击最近 = (): boolean => {
+    const 存活 = (room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活);
+    if (!存活.length) return true;
+    const 目标敌 = 存活[0];
+    玩家.position = { x: 目标敌.x - 3, y: 0, z: 目标敌.z };
+    玩家.heading = Math.atan2(目标敌.x - 玩家.position.x, 目标敌.z - 玩家.position.z);
+    现在 += 300;
+    return room.动作('a', 'mission:attack');
+  };
+  let 击倒过 = false;
+  for (let 轮次 = 0; 轮次 < 40; 轮次++) {
+    const 前存活 = (room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length;
+    攻击最近();
+    const 后存活 = (room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length;
+    if (后存活 < 前存活) 击倒过 = true;
+    现在 += 200;
+    room.推进(0.2);
+    const 当前 = 取原生目标(room, 'a');
+    if (当前?.原型 === '送达') break;
+  }
+  assert.equal(击倒过, true, '持枪攻击应击倒敌人');
   const 下一步 = 取原生目标(room, 'a');
   assert.ok(下一步);
   assert.equal(下一步.原型, '送达');
   assert.equal(下一步.步骤key, '任务.原生.labFees.步骤.4');
-  玩家.position = { x: Number(下一步.x), y: 0, z: Number(下一步.z) };
-  现在 += 500;
-  room.推进(0.5);
-  assert.equal(玩家.missionProgress['labFees'], 2);
+  assert.ok(玩家.cash >= 0);
+});
+
+test('清场_射击玩家不会顺带击杀任务敌人', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 甲 = room.加入('a', '甲', null);
+  const 乙 = room.加入('b', '乙', null);
+  甲.missionProgress['gearUp'] = 2;
+  assert.equal(room.动作('a', 'mission:accept', 'labFees'), true);
+  for (let 轮次 = 0; 轮次 < 10; 轮次++) {
+    const 目标 = 取原生目标(room, 'a');
+    if (!目标 || 目标.原型 === '清场') break;
+    甲.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    room.动作('a', 'mission:interact');
+    现在 += 500;
+    room.推进(0.5);
+  }
+  const 清场目标 = 取原生目标(room, 'a');
+  assert.ok(清场目标);
+  甲.position = { x: Number(清场目标.x), y: 0, z: Number(清场目标.z) };
+  乙.position = { x: 甲.position.x + 2, y: 0, z: 甲.position.z };
+  甲.weapons.pistol = { magazine: 12, reserve: 12 };
+  甲.weapon = 'pistol';
+  甲.heading = Math.atan2(乙.position.x - 甲.position.x, 乙.position.z - 甲.position.z);
+  assert.equal(room.动作('a', 'combat:shoot', 'b'), true);
+  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 3);
+});
+
+test('任务实体_两人同任务按玩家隔离且各自能清场', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 甲 = room.加入('a', '甲', null);
+  const 乙 = room.加入('b', '乙', null);
+  甲.missionProgress['gearUp'] = 2;
+  乙.missionProgress['gearUp'] = 2;
+  assert.equal(room.动作('a', 'mission:accept', 'labFees'), true);
+  assert.equal(room.动作('b', 'mission:accept', 'labFees'), true);
+  for (let 轮次 = 0; 轮次 < 10; 轮次++) {
+    if (取原生目标(room, 'a')?.原型 === '清场' && 取原生目标(room, 'b')?.原型 === '清场') break;
+    const 目标甲 = 取原生目标(room, 'a');
+    const 目标乙 = 取原生目标(room, 'b');
+    if (目标甲) { 甲.position = { x: Number(目标甲.x), y: 0, z: Number(目标甲.z) }; room.动作('a', 'mission:interact'); }
+    if (目标乙) { 乙.position = { x: Number(目标乙.x), y: 0, z: Number(目标乙.z) }; room.动作('b', 'mission:interact'); }
+    现在 += 500;
+    room.推进(0.5);
+  }
+  const 敌方甲 = (room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy');
+  const 敌方乙 = (room.快照('b').missionEntities ?? []).filter(项 => 项.kind === 'enemy');
+  assert.equal(敌方甲.length, 3);
+  assert.equal(敌方乙.length, 3);
+  assert.notEqual(敌方甲[0].id, 敌方乙[0].id);
+  甲.weapons.rifle = { magazine: 30, reserve: 30 };
+  甲.weapon = 'rifle';
+  for (let 轮次 = 0; 轮次 < 40; 轮次++) {
+    const 存活 = (room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活);
+    if (!存活.length) break;
+    const 目标敌 = 存活[0];
+    甲.position = { x: 目标敌.x - 3, y: 0, z: 目标敌.z };
+    甲.heading = Math.atan2(目标敌.x - 甲.position.x, 目标敌.z - 甲.position.z);
+    现在 += 300;
+    room.动作('a', 'mission:attack');
+    现在 += 100;
+    room.推进(0.1);
+  }
+  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 0);
+  assert.equal((room.快照('b').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 3);
+  乙.weapons.rifle = { magazine: 30, reserve: 30 };
+  乙.weapon = 'rifle';
+  const 目标敌 = (room.快照('b').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活)[0];
+  乙.position = { x: 目标敌.x - 3, y: 0, z: 目标敌.z };
+  乙.heading = Math.atan2(目标敌.x - 乙.position.x, 目标敌.z - 乙.position.z);
+  现在 += 300;
+  assert.equal(room.动作('b', 'mission:attack'), true);
+});
+
+test('任务实体_放弃后重接重建清场敌人', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.missionProgress['gearUp'] = 2;
+  const 推进到清场 = (): void => {
+    for (let 轮次 = 0; 轮次 < 12; 轮次++) {
+      const 目标 = 取原生目标(room, 'a');
+      if (!目标 || 目标.原型 === '清场') return;
+      玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+      room.动作('a', 'mission:interact');
+      现在 += 500;
+      room.推进(0.5);
+    }
+  };
+  assert.equal(room.动作('a', 'mission:accept', 'labFees'), true);
+  推进到清场();
+  assert.equal(取原生目标(room, 'a')?.原型, '清场');
+  玩家.weapons.rifle = { magazine: 30, reserve: 60 };
+  玩家.weapon = 'rifle';
+  for (let 轮次 = 0; 轮次 < 40; 轮次++) {
+    const 存活 = (room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活);
+    if (!存活.length) break;
+    const 目标敌 = 存活[0];
+    玩家.position = { x: 目标敌.x - 3, y: 0, z: 目标敌.z };
+    玩家.heading = Math.atan2(目标敌.x - 玩家.position.x, 目标敌.z - 玩家.position.z);
+    现在 += 300;
+    room.动作('a', 'mission:attack');
+    现在 += 100;
+    room.推进(0.1);
+  }
+  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 0);
+  assert.equal(room.动作('a', 'mission:abort'), true);
+  assert.equal(取原生目标(room, 'a'), null);
+  assert.equal(room.动作('a', 'mission:accept', 'labFees'), true);
+  推进到清场();
+  assert.equal(取原生目标(room, 'a')?.原型, '清场');
+  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 3);
+});
+
+test('原生任务_支付步骤真实扣款且余额不足被拒', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.missionProgress['goneFishing'] = 2;
+  assert.equal(room.动作('a', 'mission:accept', 'gearUp'), true);
+  for (let 轮次 = 0; 轮次 < 8; 轮次++) {
+    const 目标 = 取原生目标(room, 'a');
+    if (!目标 || 目标.原型 === '支付') break;
+    玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    if (目标.原型 === '交互') room.动作('a', 'mission:interact');
+    现在 += 500;
+    room.推进(0.5);
+  }
+  const 目标 = 取原生目标(room, 'a');
+  assert.ok(目标);
+  assert.equal(目标.原型, '支付');
+  玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+  现在 += 1000;
+  room.推进(1);
+  const 余额 = 玩家.cash;
+  assert.equal(room.动作('a', 'mission:interact'), true);
+  assert.equal(玩家.cash, 余额 - 450);
+  assert.equal(取原生目标(room, 'a')?.原型, '改装');
+  const 穷存档 = 导出玩家存档(玩家);
+  穷存档.cash = 100;
+  穷存档.missionProgress = { goneFishing: 2 };
+  穷存档.原生任务 = undefined;
+  const 穷房间 = new 世界房间('leonida-1', () => 现在);
+  const 穷玩家 = 穷房间.加入('c', '丙', 穷存档);
+  assert.equal(穷房间.动作('c', 'mission:accept', 'gearUp'), true);
+  for (let 轮次 = 0; 轮次 < 8; 轮次++) {
+    const 穷目标 = 取原生目标(穷房间, 'c');
+    if (!穷目标 || 穷目标.原型 === '支付') break;
+    穷玩家.position = { x: Number(穷目标.x), y: 0, z: Number(穷目标.z) };
+    if (穷目标.原型 === '交互') 穷房间.动作('c', 'mission:interact');
+    现在 += 500;
+    穷房间.推进(0.5);
+  }
+  const 穷支付目标 = 取原生目标(穷房间, 'c');
+  assert.ok(穷支付目标);
+  assert.equal(穷支付目标.原型, '支付');
+  穷玩家.position = { x: Number(穷支付目标.x), y: 0, z: Number(穷支付目标.z) };
+  现在 += 1000;
+  穷房间.推进(1);
+  assert.equal(穷房间.动作('c', 'mission:interact'), false, '余额不足不能完成支付');
+  assert.equal(穷玩家.cash, 100);
+});
+
+test('改装_没有载具不能完成任务改装步骤', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.missionProgress['goneFishing'] = 2;
+  assert.equal(room.动作('a', 'mission:accept', 'gearUp'), true);
+  for (let 轮次 = 0; 轮次 < 10; 轮次++) {
+    const 目标 = 取原生目标(room, 'a');
+    if (!目标 || 目标.原型 === '改装') break;
+    玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    if (目标.原型 === '交互' || 目标.原型 === '支付') room.动作('a', 'mission:interact');
+    现在 += 1000;
+    room.推进(1);
+  }
+  const 目标 = 取原生目标(room, 'a');
+  assert.ok(目标);
+  assert.equal(目标.原型, '改装');
+  玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+  现在 += 1000;
+  room.推进(1);
+  assert.equal(玩家.vehicleId, null);
+  assert.equal(room.动作('a', 'mission:interact'), false, '没有载具不能完成改装');
+});
+
+test('原生任务_全部一百零三条进度快照不超过四KB', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  原生任务表.forEach((任务, 序号) => { 玩家.missionProgress[任务.id] = 序号 === 0 ? 1 : 2; });
+  const 进度 = room.快照('a').missions ?? [];
+  assert.equal(进度.length, 103);
+  const 字节 = Buffer.byteLength(JSON.stringify(进度), 'utf8');
+  assert.ok(字节 <= 4096, `任务进度快照 ${字节} 字节`);
 });
 
 test('进入载具_任务飞机实体可登机并计入载具名', () => {

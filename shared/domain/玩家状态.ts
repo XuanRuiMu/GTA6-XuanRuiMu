@@ -116,6 +116,7 @@ export interface 网络实体 {
   heading: number;
   variant: string;
   seats?: number;
+  任务归属?: string;
 }
 export interface 房间快照 {
   tick: number;
