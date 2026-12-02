@@ -31,6 +31,7 @@ import { 篮球场地 } from '../../../shared/domain/篮球场地.js';
 import { 抢劫交互 } from './抢劫交互.js';
 import { 玩法交互 } from './玩法交互.js';
 import { 室内入口 } from './室内入口.js';
+import { 创建街道家具 } from './街道家具.js';
 import { 射击反馈 } from './射击反馈.js';
 import { 任务演出 } from './任务演出.js';
 
@@ -136,6 +137,7 @@ async function initApp() {
 
   await showLoadingStage(取文本('加载.街景'), 'streetDetails');
   const streetDetails = buildStreetDetails(scene, allColliders);
+  const 街道家具系统 = 创建街道家具({ 场景: scene, 人行道表: cityGrid.sidewalks });
   markInit('streetDetails');
   await showLoadingStage(取文本('加载.交通行人'), 'traffic');
   const trafficSystem = createTrafficSystem(scene, cityGrid.sidewalks, [
@@ -173,7 +175,8 @@ async function initApp() {
   const 室内系统 = new 室内入口({ 场景: scene, 控制器: controllerManager, 相机: cameraSystem });
   globalThis.__game.worldInteractions = { 抢劫: 抢劫交互系统, 玩法: 玩法交互系统 };
   globalThis.__game.室内 = 室内系统;
-  window.addEventListener('pagehide', () => { 抢劫交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 射击反馈系统.销毁(); 任务演出系统.销毁(); }, { once: true });
+  globalThis.__game.街道家具 = 街道家具系统;
+  window.addEventListener('pagehide', () => { 抢劫交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 街道家具系统.销毁(); 射击反馈系统.销毁(); 任务演出系统.销毁(); }, { once: true });
   globalThis.dispatchEvent(new CustomEvent('leonida:ready'));
   window.addEventListener('pagehide', (event) => { if (!event.persisted) audioSystem.dispose(); });
   markInit('controllers');
@@ -702,6 +705,7 @@ async function initApp() {
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     controllerManager.poseCharacters(dt, cameraSystem.initialized ? cameraSystem.currentPos : null);
     室内系统.每帧(dt);
+    街道家具系统.每帧(dt, cameraSystem.currentPos, lightingSystem.activePresetId === 'midnight' || lightingSystem.activePresetId === 'twilight');
     audioSystem.设置室内(室内系统.在室内());
     射击反馈系统.每帧(dt);
     任务演出系统.每帧(dt);
