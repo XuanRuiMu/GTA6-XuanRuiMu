@@ -11,11 +11,21 @@ export type 街边物件类型 =
   | '停车计时器'
   | '立牌'
   | '花箱'
+  | '遮阳篷'
+  | '霓虹招牌'
   | '井盖'
   | '地贴'
   | '围挡';
 
-export type 街边物件 = { 类型: 街边物件类型; x: number; z: number; 朝向: number; 种子: number };
+export type 街边物件 = { 类型: 街边物件类型; x: number; z: number; 朝向: number; 种子: number; 挂高?: number };
+
+export type 建筑矩形 = { minX: number; maxX: number; minZ: number; maxZ: number; 高: number };
+
+export type 立面依附 = { 朝向: number; 挂高: number; 距墙: number };
+
+export const 立面贴附距离 = 2.6;
+export const 首层高下限 = 2.7;
+export const 首层高上限 = 4.1;
 
 export type 停车位 = { x: number; z: number; 朝向: number; 色号: number };
 
@@ -73,9 +83,36 @@ const 权重表: readonly [街边物件类型, number][] = [
   ['花箱', 2]
 ];
 
+export function 查询立面(x: number, z: number, 建筑表: readonly 建筑矩形[]): 立面依附 | null {
+  let 最优: 立面依附 | null = null;
+  for (const 楼 of 建筑表) {
+    if (!(楼.高 > 0) || !Number.isFinite(楼.高)) continue;
+    const 距东 = x - 楼.maxX;
+    const 距西 = 楼.minX - x;
+    const 距南 = z - 楼.maxZ;
+    const 距北 = 楼.minZ - z;
+    const 外侧 = Math.max(距东, 距西, 距南, 距北);
+    if (外侧 < 0) return null;
+    if (外侧 > 立面贴附距离) continue;
+    const 挂高 = Math.min(首层高上限, Math.max(首层高下限, 楼.高 * 0.3));
+    const 依附 = 外侧 === 距东
+      ? { 朝向: Math.PI / 2, 挂高, 距墙: 距东 }
+      : 外侧 === 距西
+        ? { 朝向: -Math.PI / 2, 挂高, 距墙: 距西 }
+        : 外侧 === 距南
+          ? { 朝向: 0, 挂高, 距墙: 距南 }
+          : { 朝向: Math.PI, 挂高, 距墙: 距北 };
+    if (!最优 || 依附.距墙 < 最优.距墙) 最优 = 依附;
+  }
+  return 最优;
+}
+
 export function 选物件类型(掷点: number, 商业权重: number): 街边物件类型 {
   const 权重: [街边物件类型, number][] = 权重表.map(([类型, 权]) => [类型, 权]);
-  权重.push(['立牌', 4.6 * Math.max(0, 商业权重)]);
+  const 商业 = Math.max(0, 商业权重);
+  权重.push(['立牌', 1.8 * 商业]);
+  权重.push(['遮阳篷', 3.4 * 商业]);
+  权重.push(['霓虹招牌', 4.2 * 商业]);
   let 总和 = 0;
   for (const [, 权] of 权重) 总和 += 权;
   let 落点 = Math.max(0, Math.min(0.999999, 掷点)) * 总和;
@@ -86,7 +123,13 @@ export function 选物件类型(掷点: number, 商业权重: number): 街边物
   return 权重[0][0];
 }
 
-export function 规划人行道物件(矩形: 人行道矩形, 密度: number, 种子: number, 上限 = 街边单块上限): 街边物件[] {
+export function 规划人行道物件(
+  矩形: 人行道矩形,
+  密度: number,
+  种子: number,
+  上限 = 街边单块上限,
+  建筑表: readonly 建筑矩形[] = []
+): 街边物件[] {
   const 宽 = 矩形.maxX - 矩形.minX;
   const 深 = 矩形.maxZ - 矩形.minZ;
   const 横向 = 宽 >= 深;
@@ -113,6 +156,13 @@ export function 规划人行道物件(矩形: 人行道矩形, 密度: number, �
       const x = 横向 ? 座 : 边偏移[边] + 法向抖动;
       const z = 横向 ? 边偏移[边] + 法向抖动 : 座;
       if (x < 矩形.minX + 0.4 || x > 矩形.maxX - 0.4 || z < 矩形.minZ + 0.4 || z > 矩形.maxZ - 0.4) continue;
+      if (类型 === '遮阳篷' || 类型 === '霓虹招牌') {
+        const 依附 = 查询立面(x, z, 建筑表);
+        if (!依附) continue;
+        结果.push({ 类型, x, z, 朝向: 依附.朝向, 种子: 种子值, 挂高: 依附.挂高 });
+        if (结果.length >= 上限) return 结果;
+        continue;
+      }
       结果.push({ 类型, x, z, 朝向: 确定性哈希(种子值, 5) * Math.PI * 2, 种子: 种子值 });
       if (结果.length >= 上限) return 结果;
     }
