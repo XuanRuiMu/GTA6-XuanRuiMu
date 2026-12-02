@@ -68,25 +68,30 @@ const 地图源码 = readFileSync(`${项目根}client/world/js/nyc-map.js`, 'utf
 const 手柄源码 = readFileSync(`${项目根}client/world/js/gamepad-controls.js`, 'utf8');
 const 样式 = readFileSync(`${项目根}client/ui/实机HUD.css`, 'utf8');
 
-test('暂停标签_七项顺序页面与翻译齐全', () => {
-  assert.deepEqual(暂停标签定义.map(定义 => 定义.编号), ['地图', '任务', '简报', '统计', '设置', '游戏', '联机']);
+test('暂停标签_八项顺序页面与翻译齐全', () => {
+  assert.deepEqual(暂停标签定义.map(定义 => 定义.编号), ['地图', '任务', '简报', '统计', '存档', '设置', '游戏', '联机']);
   for (const 定义 of 暂停标签定义) {
-    assert.ok(页面.includes(`id="${定义.按钮id}"`), `页面缺少按钮：${定义.按钮id}`);
-    assert.ok(页面.includes(`id="${定义.页面id}"`), `页面缺少容器：${定义.页面id}`);
-    assert.ok(页面.includes(`aria-controls="${定义.页面id}"`), `按钮缺少 aria-controls：${定义.按钮id}`);
-    assert.ok(页面.includes(`aria-labelledby="${定义.按钮id}"`), `页面缺少 aria-labelledby：${定义.页面id}`);
+    if (!('动态' in 定义 && 定义.动态)) {
+      assert.ok(页面.includes(`id="${定义.按钮id}"`), `页面缺少按钮：${定义.按钮id}`);
+      assert.ok(页面.includes(`id="${定义.页面id}"`), `页面缺少容器：${定义.页面id}`);
+      assert.ok(页面.includes(`aria-controls="${定义.页面id}"`), `按钮缺少 aria-controls：${定义.按钮id}`);
+      assert.ok(页面.includes(`aria-labelledby="${定义.按钮id}"`), `页面缺少 aria-labelledby：${定义.页面id}`);
+    } else {
+      assert.ok(暂停源码.includes(`'${定义.按钮id}'`), `动态页签未在源码里创建：${定义.按钮id}`);
+      assert.ok(暂停源码.includes(`'${定义.页面id}'`), `动态页面未在源码里创建：${定义.页面id}`);
+    }
     assert.notEqual(中文表[定义.标题键], undefined, `缺少中文：${定义.标题键}`);
     assert.notEqual(英文表[定义.标题键], undefined, `缺少英文：${定义.标题键}`);
   }
   assert.ok(页面.includes('id="pause-tabs" class="pause-tabs" role="tablist"'));
-  for (const 编号 of ['地图', '任务', '简报', '统计', '设置', '游戏', '联机']) assert.ok(页面.includes(`data-暂停标签="${编号}"`), 编号);
+  for (const 编号 of ['地图', '任务', '简报', '统计', '存档', '设置', '游戏', '联机']) assert.ok(页面.includes(`data-暂停标签="${编号}"`) || 编号 === '存档', 编号);
 });
 
 test('暂停标签_方向键循环与HomeEnd边界', () => {
   assert.equal(下一个暂停标签('地图', 1), '任务');
   assert.equal(下一个暂停标签('联机', 1), '地图');
   assert.equal(下一个暂停标签('地图', -1), '联机');
-  assert.equal(下一个暂停标签('统计', 2), '游戏');
+  assert.equal(下一个暂停标签('统计', 2), '设置');
   assert.equal(下一个暂停标签('未知', 1), '任务');
   assert.equal(下一个暂停标签('统计', 0), '统计');
   assert.equal(下一个暂停标签('统计', '坏值'), '统计');

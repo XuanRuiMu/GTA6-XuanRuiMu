@@ -1,5 +1,7 @@
-import { 取文本, 当前语言 } from '../locales/index.js';
+import { 取文本, 当前语言, 订阅语言变更 } from '../locales/index.js';
 import { 创建点击节流 } from './设置与引导.js';
+import { 存档界面 } from './存档界面.js';
+import { 安装自动存档, 建本地存储, 建世界适配器, type 自动存档句柄 } from '../gameplay/存档.js';
 import { 渲染任务列表, 渲染任务详情, 渲染任务简报, type 任务日志动作 } from './任务日志界面.js';
 import type { 完成度明细, 任务快照项 } from '../gameplay/世界客户端.js';
 
@@ -8,6 +10,7 @@ export const 暂停标签定义 = Object.freeze([
   Object.freeze({ 编号: '任务', 按钮id: 'pause-missions', 页面id: 'pause-page-任务', 标题键: '暂停.任务' }),
   Object.freeze({ 编号: '简报', 按钮id: 'pause-brief', 页面id: 'pause-page-简报', 标题键: '暂停.简报' }),
   Object.freeze({ 编号: '统计', 按钮id: 'pause-stats', 页面id: 'pause-page-统计', 标题键: '暂停.统计' }),
+  Object.freeze({ 编号: '存档', 按钮id: 'pause-save', 页面id: 'pause-page-存档', 标题键: '暂停.存档', 动态: true }),
   Object.freeze({ 编号: '设置', 按钮id: 'pause-settings', 页面id: 'pause-page-设置', 标题键: '设置' }),
   Object.freeze({ 编号: '游戏', 按钮id: 'pause-game', 页面id: 'pause-page-游戏', 标题键: '暂停.游戏' }),
   Object.freeze({ 编号: '联机', 按钮id: 'pause-online', 页面id: 'pause-page-联机', 标题键: '暂停.联机' })
@@ -91,6 +94,10 @@ export class 暂停菜单 {
   private readonly 页面表 = new Map<暂停标签编号, HTMLElement>();
   private 当前标签: 暂停标签编号 = '地图';
   private 选中任务id = '';
+  private 存档页: 存档界面 | null = null;
+  private 离开待确认 = false;
+  private 自动存档: 自动存档句柄 | null = null;
+  private 取消语言订阅: (() => void) | null = null;
   private readonly 重启节流 = 创建点击节流(300);
   private readonly 点击标签 = (event: Event) => {
     const 按钮 = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
@@ -145,6 +152,7 @@ export class 暂停菜单 {
     const 偏移 = 方向 === '左' || 方向 === '上' ? -1 : 方向 === '右' || 方向 === '下' ? 1 : 0;
     if (!偏移) return;
     if (this.面板?.classList.contains('hidden') !== false) return;
+    if (this.当前标签 === '存档' && this.存档页?.移动焦点(方向 ?? '') === true) return;
     this.选择标签(下一个暂停标签(this.当前标签, 偏移), true);
   };
   private readonly 手柄确认 = () => {
@@ -156,6 +164,7 @@ export class 暂停菜单 {
 
   启动(): void {
     this.面板 = document.getElementById('pause-panel');
+    this.确保存档页();
     for (const 定义 of 暂停标签定义) {
       const 按钮 = document.getElementById(定义.按钮id) as HTMLButtonElement | null;
       const 页面 = document.getElementById(定义.页面id) as HTMLElement | null;
@@ -174,6 +183,15 @@ export class 暂停菜单 {
     window.addEventListener('leonida:waypoint', this.航点更新);
     window.addEventListener('leonida:pause-nav', this.手柄导航 as EventListener);
     window.addEventListener('leonida:pause-confirm', this.手柄确认);
+    this.取消语言订阅 = 订阅语言变更(() => {
+      this.存档页?.刷新();
+      this.刷新离开按钮();
+    });
+    try {
+      this.自动存档 = 安装自动存档({ 存储: 建本地存储(), 世界: 建世界适配器() });
+    } catch {
+      this.自动存档 = null;
+    }
   }
 
   停止(): void {
@@ -186,6 +204,10 @@ export class 暂停菜单 {
     window.removeEventListener('leonida:waypoint', this.航点更新);
     window.removeEventListener('leonida:pause-nav', this.手柄导航 as EventListener);
     window.removeEventListener('leonida:pause-confirm', this.手柄确认);
+    this.取消语言订阅?.();
+    this.取消语言订阅 = null;
+    this.自动存档?.停止();
+    this.自动存档 = null;
   }
 
   选择标签(编号: 暂停标签编号, 聚焦: boolean): void {
@@ -210,10 +232,115 @@ export class 暂停菜单 {
     if (编号 === '任务') { this.渲染任务日志(); return; }
     if (编号 === '简报') { this.渲染简报页(); return; }
     if (编号 === '统计') { this.渲染统计(); return; }
+    if (编号 === '存档') { this.存档页?.刷新(); return; }
     if (编号 === '联机') {
       this.渲染联机();
       void this.刷新好友();
     }
+  }
+
+  private 确保存档页(): void {
+    const 面板 = this.面板;
+    if (!面板) return;
+    this.注入存档样式();
+    const 标签栏 = 面板.querySelector('#pause-tabs');
+    const 主体 = 面板.querySelector('.pause-body');
+    if (!面板.querySelector('#pause-save') && 标签栏) {
+      const 按钮 = document.createElement('button');
+      按钮.id = 'pause-save';
+      按钮.className = 'pause-tab';
+      按钮.type = 'button';
+      按钮.setAttribute('role', 'tab');
+      按钮.setAttribute('aria-selected', 'false');
+      按钮.setAttribute('aria-controls', 'pause-page-存档');
+      按钮.dataset.暂停标签 = '存档';
+      按钮.dataset.i18n = '暂停.存档';
+      按钮.textContent = 取文本('暂停.存档');
+      const 统计 = 标签栏.querySelector('#pause-stats');
+      if (统计) 统计.insertAdjacentElement('afterend', 按钮);
+      else 标签栏.appendChild(按钮);
+    }
+    if (!面板.querySelector('#pause-page-存档') && 主体) {
+      const 页面 = document.createElement('section');
+      页面.id = 'pause-page-存档';
+      页面.className = 'pause-page';
+      页面.setAttribute('role', 'tabpanel');
+      页面.setAttribute('aria-labelledby', 'pause-save');
+      页面.tabIndex = 0;
+      页面.hidden = true;
+      const 标题 = document.createElement('h3');
+      标题.dataset.i18n = '暂停.存档';
+      标题.textContent = 取文本('暂停.存档');
+      const 容器 = document.createElement('div');
+      容器.id = 'pause-save-slots';
+      页面.append(标题, 容器);
+      const 统计页 = 主体.querySelector('#pause-page-统计');
+      if (统计页) 统计页.insertAdjacentElement('afterend', 页面);
+      else 主体.appendChild(页面);
+    }
+    const 容器 = 面板.querySelector<HTMLElement>('#pause-save-slots');
+    if (容器 && !this.存档页) {
+      this.存档页 = new 存档界面();
+      this.存档页.挂载(容器);
+    }
+    this.确保离开按钮(面板);
+  }
+
+  private 确保离开按钮(面板: HTMLElement): void {
+    const 页 = 面板.querySelector<HTMLElement>('#pause-page-游戏');
+    if (!页 || 页.querySelector('#pause-exit')) return;
+    const 按钮 = document.createElement('button');
+    按钮.id = 'pause-exit';
+    按钮.type = 'button';
+    按钮.addEventListener('click', () => {
+      if (!this.离开待确认) {
+        this.离开待确认 = true;
+        this.刷新离开按钮();
+        return;
+      }
+      this.离开待确认 = false;
+      this.刷新离开按钮();
+      const 登出 = document.getElementById('pause-logout');
+      登出?.click();
+    });
+    const 登出 = 页.querySelector('#pause-logout');
+    if (登出) 登出.insertAdjacentElement('beforebegin', 按钮);
+    else 页.appendChild(按钮);
+    this.刷新离开按钮();
+  }
+
+  刷新离开按钮(): void {
+    const 按钮 = document.getElementById('pause-exit');
+    if (!按钮) return;
+    const 键 = this.离开待确认 ? '暂停.离开确认' : '暂停.离开';
+    按钮.dataset.i18n = 键;
+    按钮.textContent = 取文本(键);
+    按钮.classList.toggle('pause-danger', this.离开待确认);
+  }
+
+  private 注入存档样式(): void {
+    if (document.getElementById('pause-save-style')) return;
+    const 样式 = document.createElement('style');
+    样式.id = 'pause-save-style';
+    样式.textContent = `
+      .save-panel { display: grid; gap: 12px; }
+      .save-slot { display: grid; gap: 8px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .05); }
+      .save-slot header { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+      .save-slot header strong { color: #ffffff; font-size: 16px; letter-spacing: .04em; }
+      .save-slot header span { color: #b9c8d6; font-size: 12px; }
+      .save-summary { margin: 0; color: #e6eef5; font-size: 14px; line-height: 1.4; }
+      .save-summary.save-empty { color: #b9c8d6; font-style: italic; }
+      .save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+      .save-btn { min-height: 44px; min-width: 108px; padding: 0 16px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 10px; background: rgba(255, 255, 255, .1); color: #ffffff; font: 700 14px/1 'Barlow Condensed', Impact, sans-serif; letter-spacing: .06em; cursor: pointer; }
+      .save-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .18); }
+      .save-btn:focus-visible { outline: 3px solid #62e6e2; outline-offset: 2px; }
+      .save-btn:disabled { opacity: .4; cursor: not-allowed; }
+      .save-btn-save { background: #a81f63; border-color: #c81e55; }
+      .save-btn-danger { background: rgba(255, 90, 120, .18); border-color: rgba(255, 120, 140, .5); }
+      .save-feedback { margin: 0; min-height: 22px; color: #b8ffd9; font-size: 13px; }
+      .pause-danger { background: rgba(200, 30, 85, .28); border-color: rgba(255, 120, 140, .6); }
+    `;
+    document.head?.appendChild?.(样式);
   }
 
   private 绑定按钮(): void {
