@@ -5,6 +5,9 @@ import { 读取登录凭据 } from './账号数据.js';
 import { 键位提示, 手柄提示, 触屏提示 } from '../world/js/按键配置.js';
 import { 绑定输入安全清理, 读取失焦释放, 保存失焦释放 } from '../world/js/输入设置.js';
 import { 读取雷达形状, 读取距离单位, 保存雷达形状, 保存距离单位, 派发显示设置 } from './游戏HUD.js';
+import { 读取手柄参数, 保存手柄参数, 手柄参数范围, type 手柄参数 } from './手柄参数.js';
+import { 读取手柄映射, 保存手柄映射, 恢复默认映射, 尝试绑定, 按键名, 手柄动作列表, 手柄按键名 } from './手柄映射.js';
+import { 读取震动设置, 保存震动设置, type 震动设置 } from './手柄震动.js';
 
 function 读取开关(key: string, fallback = true): boolean {
   try { const value = localStorage.getItem(key); return value === null ? fallback : value === '1'; } catch { return fallback; }
@@ -612,7 +615,147 @@ export class 设置与引导 {
     const 释放开关 = this.开关('settings-release-blur', 取文本('设置.失焦释放'), 读取失焦释放(), checked => 保存失焦释放(checked));
     this.绑定文案(释放开关, '设置.失焦释放');
     this.渲染手柄状态();
-    return [说明, 键位标题, this.创建提示表(键位提示), 手柄头, this.创建提示表(手柄提示), 触屏标题, this.创建提示表(触屏提示), 释放开关];
+    return [说明, 键位标题, this.创建提示表(键位提示), 手柄头, this.创建提示表(手柄提示), ...this.创建手柄内容(), 触屏标题, this.创建提示表(触屏提示), 释放开关];
+  }
+
+  private 创建手柄内容(): HTMLElement[] {
+    const 标题 = document.createElement('h3');
+    this.绑定文案(标题, '设置.手柄.游玩参数');
+    const 说明 = document.createElement('p');
+    说明.className = 'settings-note';
+    this.绑定文案(说明, '设置.手柄.参数说明');
+    const 内容: HTMLElement[] = [标题, 说明];
+    const 参数 = 读取手柄参数();
+    const 数值行 = (键: keyof 手柄参数, 文案键: string, 小数位: number): HTMLLabelElement => {
+      const 范围 = 手柄参数范围[键];
+      const 输入 = document.createElement('input');
+      输入.id = `settings-gamepad-${键}`;
+      输入.type = 'range';
+      输入.min = String(范围.最小);
+      输入.max = String(范围.最大);
+      输入.step = String(范围.步长);
+      输入.value = String(参数[键]);
+      const 输出 = document.createElement('output');
+      输出.className = 'settings-value';
+      输出.htmlFor = 输入.id;
+      输出.textContent = Number(参数[键]).toFixed(小数位);
+      输入.addEventListener('input', () => {
+        参数[键] = Number(输入.value);
+        输出.textContent = Number(输入.value).toFixed(小数位);
+        const 下一个: 手柄参数 = { ...读取手柄参数(), [键]: Number(输入.value) };
+        保存手柄参数(下一个);
+      });
+      const 容器 = document.createElement('span');
+      容器.className = 'settings-slider';
+      容器.append(输入, 输出);
+      const 行 = 标签('', 容器);
+      this.绑定文案(行, 文案键);
+      this.绑定文案(输入, 文案键, 'aria-label');
+      return 行;
+    };
+    内容.push(数值行('摇杆死区', '设置.手柄.摇杆死区', 2));
+    内容.push(数值行('扳机死区', '设置.手柄.扳机死区', 2));
+    内容.push(数值行('视角灵敏度', '设置.手柄.视角灵敏度', 2));
+    内容.push(数值行('瞄准灵敏度', '设置.手柄.瞄准灵敏度', 2));
+    内容.push(数值行('响应指数', '设置.手柄.响应曲线', 1));
+
+    const 震动 = 读取震动设置();
+    const 震动开关 = this.开关('settings-gamepad-rumble', 取文本('设置.手柄.震动'), 震动.启用, checked => {
+      保存震动设置({ ...读取震动设置(), 启用: checked });
+    });
+    this.绑定文案(震动开关, '设置.手柄.震动');
+    内容.push(震动开关);
+    const 震动强度输入 = document.createElement('input');
+    震动强度输入.id = 'settings-gamepad-rumble-scale';
+    震动强度输入.type = 'range';
+    震动强度输入.min = '0';
+    震动强度输入.max = '2';
+    震动强度输入.step = '0.1';
+    震动强度输入.value = String(震动.强度倍率);
+    const 震动强度输出 = document.createElement('output');
+    震动强度输出.className = 'settings-value';
+    震动强度输出.htmlFor = 震动强度输入.id;
+    震动强度输出.textContent = Number(震动.强度倍率).toFixed(1);
+    震动强度输入.addEventListener('input', () => {
+      const 下一个: 震动设置 = { ...读取震动设置(), 强度倍率: Number(震动强度输入.value) };
+      震动强度输出.textContent = Number(震动强度输入.value).toFixed(1);
+      保存震动设置(下一个);
+    });
+    const 震动强度容器 = document.createElement('span');
+    震动强度容器.className = 'settings-slider';
+    震动强度容器.append(震动强度输入, 震动强度输出);
+    const 震动强度行 = 标签('', 震动强度容器);
+    this.绑定文案(震动强度行, '设置.手柄.震动强度');
+    this.绑定文案(震动强度输入, '设置.手柄.震动强度', 'aria-label');
+    内容.push(震动强度行);
+
+    const 映射标题 = document.createElement('h3');
+    this.绑定文案(映射标题, '设置.手柄.映射');
+    内容.push(映射标题);
+    const 提示 = document.createElement('p');
+    提示.className = 'settings-note';
+    提示.setAttribute('role', 'status');
+    内容.push(提示);
+    内容.push(this.创建映射表(提示));
+
+    const 恢复 = document.createElement('button');
+    恢复.type = 'button';
+    恢复.id = 'settings-gamepad-reset';
+    this.绑定文案(恢复, '设置.手柄.恢复默认');
+    恢复.addEventListener('click', () => {
+      保存手柄映射(恢复默认映射());
+      提示.textContent = 取文本('设置.手柄.已恢复');
+      const 页面 = document.getElementById('设置页-控制');
+      if (页面) {
+        const 表 = 页面.querySelector('.settings-gamepad-map');
+        表?.replaceWith(this.创建映射表(提示));
+      }
+    });
+    内容.push(恢复);
+    return 内容;
+  }
+
+  private 创建映射表(提示: HTMLElement): HTMLTableElement {
+    const 表 = document.createElement('table');
+    表.className = 'settings-table settings-gamepad-map';
+    const body = document.createElement('tbody');
+    const 重建 = () => {
+      表.replaceWith(this.创建映射表(提示));
+    };
+    for (const 动作 of 手柄动作列表) {
+      const 行 = document.createElement('tr');
+      const 名称 = document.createElement('th');
+      名称.scope = 'row';
+      名称.textContent = 动作;
+      const 单元 = document.createElement('td');
+      const 选择 = document.createElement('select');
+      选择.id = `settings-gamepad-bind-${动作}`;
+      选择.setAttribute('aria-label', 动作);
+      for (const 键 of Object.keys(手柄按键名).map(Number).sort((甲, 乙) => 甲 - 乙)) {
+        const 选项 = document.createElement('option');
+        选项.value = String(键);
+        选项.textContent = 按键名(键);
+        if (读取手柄映射()[动作] === 键) 选项.selected = true;
+        选择.appendChild(选项);
+      }
+      选择.addEventListener('change', () => {
+        const 当前 = 读取手柄映射();
+        const 结果 = 尝试绑定(当前, 动作, Number(选择.value));
+        if (!结果.成功) {
+          提示.textContent = 取文本('设置.手柄.映射冲突').replace('{动作}', 结果.冲突动作 ?? '');
+          选择.value = String(当前[动作]);
+          return;
+        }
+        保存手柄映射(结果.映射);
+        提示.textContent = 取文本('设置.手柄.已绑定').replace('{动作}', 动作).replace('{键}', 按键名(Number(选择.value)));
+        重建();
+      });
+      单元.appendChild(选择);
+      行.append(名称, 单元);
+      body.appendChild(行);
+    }
+    表.appendChild(body);
+    return 表;
   }
 
   private 创建提示表(列表: ReadonlyArray<{ 动作键: string; 键位: ReadonlyArray<string> }>): HTMLTableElement {

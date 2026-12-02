@@ -11,6 +11,9 @@ import { 填充界面, 取文本 } from './locales/index.js';
 import './world/js/main.js';
 import { 安装投掷弧线 } from './world/js/投掷弧线.js';
 import { 安装画面标记 } from './world/js/画面标记.js';
+import { 安装手柄震动 } from './ui/手柄震动.js';
+import { 安装输入设备切换 } from './ui/输入提示.js';
+import { 读取手柄映射 } from './ui/手柄映射.js';
 
 const 世界 = new 世界客户端();
 const 手机 = new 手机系统();
@@ -19,6 +22,13 @@ let 世界已停止 = false;
 window.__leonidaWorld = 世界;
 window.__leonidaPhone = 手机;
 let 远端角色: 多人角色 | null = null;
+安装手柄震动(() => {
+  const pads = navigator.getGamepads?.() ?? [];
+  for (const pad of pads) if (pad?.connected && pad.vibrationActuator) return pad.vibrationActuator;
+  return null;
+});
+安装输入设备切换({ 取映射: () => 读取手柄映射() });
+
 window.addEventListener('leonida:world-ready', () => {
   const scene = window.__game?.scene;
   if (scene && !远端角色) { 远端角色 = new 多人角色(scene); window.__leonidaRemotePlayers = 远端角色; }

@@ -1,6 +1,7 @@
 import { isTypingInField } from './city-config.js';
+import { 读取手柄参数, 摇杆向量, 扳机值, 死区映射 } from '../../ui/手柄参数.js';
+import { 读取手柄映射 } from '../../ui/手柄映射.js';
 
-const DEAD_ZONE = 0.15;
 const BUTTON_COUNT = 17;
 const 面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'entry-screen', 'auth-screen', 'death-screen'];
 
@@ -15,21 +16,18 @@ function axis(value) {
   return Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
 }
 
-function steeringAxis(value) {
-  const v = axis(value);
-  return Math.sign(v) * Math.max(0, (Math.abs(v) - DEAD_ZONE) / (1 - DEAD_ZONE));
+function steeringAxis(value, 参数) {
+  return 死区映射(axis(value), 参数.摇杆死区);
 }
 
-function stick(pad, offset) {
-  const x = axis(pad.axes?.[offset]), y = axis(pad.axes?.[offset + 1]);
-  const distance = Math.hypot(x, y);
-  const strength = Math.max(0, (Math.min(distance, 1) - DEAD_ZONE) / (1 - DEAD_ZONE));
-  return distance ? { x: x / distance * strength, y: y / distance * strength } : { x: 0, y: 0 };
+function stick(pad, offset, 参数) {
+  return 摇杆向量(axis(pad.axes?.[offset]), axis(pad.axes?.[offset + 1]), 参数);
 }
 
-function buttonValue(pad, index) {
+function buttonValue(pad, index, 参数) {
   const button = pad.buttons?.[index];
-  return Number.isFinite(button?.value) ? Math.max(0, Math.min(1, button.value)) : button?.pressed ? 1 : 0;
+  const 原值 = Number.isFinite(button?.value) ? Math.max(0, Math.min(1, button.value)) : button?.pressed ? 1 : 0;
+  return 扳机值(原值, 参数 ? 参数.扳机死区 : 0);
 }
 
 function buttons(pad) {
@@ -52,6 +50,9 @@ class GamepadControls {
     this.focused = typeof document.hasFocus !== 'function' || document.hasFocus();
     this.冻结 = 有打开面板();
     this.连接键 = '';
+    this.参数 = 读取手柄参数();
+    this.映射 = 读取手柄映射();
+    this.上次映射读秒 = 0;
 
     window.addEventListener('blur', () => {
       this.focused = false;
@@ -129,6 +130,14 @@ class GamepadControls {
     this.reset();
   }
 
+  刷新设置(现在) {
+    this.参数 = 读取手柄参数();
+    if (!(现在 - this.上次映射读秒 < 1000)) {
+      this.上次映射读秒 = 现在;
+      this.映射 = 读取手柄映射();
+    }
+  }
+
   update(dt) {
     const pad = this.readPad();
     const connected = Boolean(pad);
@@ -176,10 +185,21 @@ class GamepadControls {
       this.suppressedButtons = pressed.slice();
       this.syncButtons = false;
     }
+    this.刷新设置(typeof performance !== 'undefined' ? performance.now() : Date.now());
     for (let i = 0; i < BUTTON_COUNT; i++) if (!pressed[i]) this.suppressedButtons[i] = false;
     const edge = (i) => pressed[i] && !this.previousButtons[i] && !this.suppressedButtons[i];
     const held = (i) => pressed[i] && !this.suppressedButtons[i];
-    const toggleMap = edge(8), togglePause = edge(9), closeMap = edge(1), interact = edge(2);
+    const 映射 = this.映射;
+    const 动作边沿 = (动作) => {
+      const 键 = 映射[动作];
+      return Number.isInteger(键) ? edge(键) : false;
+    };
+    const 动作按住 = (动作) => {
+      const 键 = 映射[动作];
+      return Number.isInteger(键) ? held(键) : false;
+    };
+    if (edge(0) || edge(1) || edge(2)) window.dispatchEvent(new Event('leonida:gamepad-input'));
+    const toggleMap = 动作边沿('地图'), togglePause = edge(9), closeMap = edge(1), interact = 动作边沿('上车');
     const cycleMode = Number(Boolean(edge(5))) - Number(Boolean(edge(4)));
     const cycleCamera = edge(3), recenter = edge(11);
     this.previousButtons = pressed;
@@ -221,23 +241,26 @@ class GamepadControls {
 
     const mode = this.controller.activeMode;
     const driving = mode === 'car' || mode === 'cyclist' || mode === 'boat';
-    const movement = driving ? { x: steeringAxis(pad.axes?.[0]), y: 0 } : stick(pad, 0);
-    const look = stick(pad, 2);
+    const movement = driving ? { x: steeringAxis(pad.axes?.[0], this.参数), y: 0 } : stick(pad, 0, this.参数);
+    const look = stick(pad, 2, this.参数);
     let drive = -movement.y;
     let vertical = 0;
+    const 扳机 = (序号) => buttonValue(pad, 序号, this.参数);
     if (driving) {
-      drive = buttonValue(pad, 7) - buttonValue(pad, 6);
+      drive = 扳机(7) - 扳机(6);
     } else if (mode === 'helicopter') {
-      vertical = buttonValue(pad, 7) - buttonValue(pad, 6);
+      vertical = 扳机(7) - 扳机(6);
     }
     this.controller.setGamepadInput('forward', Math.max(0, drive));
     this.controller.setGamepadInput('backward', Math.max(0, -drive));
     this.controller.setGamepadInput('left', Math.max(0, -movement.x));
     this.controller.setGamepadInput('right', Math.max(0, movement.x));
-    this.controller.setGamepadInput('up', mode === 'person' ? Number(Boolean(held(0))) : Math.max(0, vertical));
+    this.controller.setGamepadInput('up', mode === 'person' ? Number(Boolean(动作按住('跳跃'))) : Math.max(0, vertical));
     this.controller.setGamepadInput('down', Math.max(0, -vertical));
     const zoom = Number(Boolean(held(13))) - Number(Boolean(held(12)));
-    this.camera.applyGamepadInput(look.x, look.y, zoom, Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0);
+    const 瞄准中 = Boolean(this.controller.正在瞄准?.());
+    const 灵敏度 = 瞄准中 ? this.参数.瞄准灵敏度 : this.参数.视角灵敏度;
+    this.camera.applyGamepadInput(look.x * 灵敏度, look.y * 灵敏度, zoom, Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0);
   }
 }
 

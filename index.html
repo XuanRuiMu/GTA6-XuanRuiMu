@@ -249,7 +249,7 @@
     <div id="hud-ammo" class="hidden"><span id="hud-ammo-mag"></span><span id="hud-ammo-sep" aria-hidden="true"> / </span><span id="hud-ammo-reserve"></span></div>
     <svg id="weapon-silhouette" viewBox="0 0 120 44" aria-hidden="true" class="hidden"><path d="M8 16h58l12 5h28v8H78l-5 8H56l-4-10H42l-4 16H23l-3-3 4-17H8Z"/></svg>
     <div id="hud-weapon-name" class="hud-weapon-name hidden"></div>
-    <div id="hud-throw" class="hud-throw hidden"><svg class="icon" aria-hidden="true"><use href="#i-grenade"/></svg><span id="hud-throw-text"></span></div>
+    <div id="hud-throw" class="hud-throw hidden"><svg class="icon" aria-hidden="true"><use href="#i-grenade"/></svg><span id="hud-throw-text" data-提示动作="投掷"></span></div>
     <div id="hud-police" class="hud-police hidden"><svg class="icon" aria-hidden="true"><use href="#i-badge"/></svg><span id="hud-police-text"></span></div>
   </div>
   <section id="objective-hud" class="objective-hud hidden" aria-live="polite" aria-label="任务目标" data-i18n-aria="目标.当前">
@@ -335,7 +335,7 @@
       <div id="dive-dots" class="dive-dots"></div>
     </div>
     <div class="dive-oxygen"><span data-i18n="潜水.氧气">氧气</span><div class="dive-track"><span id="dive-oxygen-fill"></span></div><span id="dive-oxygen-value">60</span></div>
-    <div class="dive-hints"><span><kbd data-i18n="潜水.下潜键">R</kbd><span data-i18n="潜水.下潜">下潜</span></span><span><kbd data-i18n="潜水.上浮键">X</kbd><span data-i18n="潜水.上浮">上浮</span></span></div>
+    <div class="dive-hints"><span><kbd data-提示动作="下潜" data-i18n="潜水.下潜键">R</kbd><span data-i18n="潜水.下潜">下潜</span></span><span><kbd data-提示动作="上浮" data-i18n="潜水.上浮键">X</kbd><span data-i18n="潜水.上浮">上浮</span></span></div>
   </section>
   <div id="player-coordinates" class="player-coordinates" aria-label="Player coordinates" data-i18n-aria="界面.坐标">X 0.0 · Y 0.0 · Z 0.0</div>
   <section id="basketball-hud" class="basketball-hud hidden" aria-label="篮球计分" data-i18n-aria="篮球.计分">

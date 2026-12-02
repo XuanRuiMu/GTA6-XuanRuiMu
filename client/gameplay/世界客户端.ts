@@ -512,6 +512,11 @@ export class 世界客户端 {
   抢劫状态(): 抢劫快照项 | null { return 规范化抢劫快照(this.快照?.self?.抢劫); }
   玩法状态(): 玩法快照项 | null { return 规范化玩法快照(this.快照?.self?.玩法); }
   商店状态(): Record<string, 商店快照项> { return 规范化商店快照(this.快照?.room?.商店); }
+  正在瞄准(): boolean {
+    const 姿态 = this.快照?.self?.姿态 as { 瞄准?: unknown } | undefined;
+    return 姿态?.瞄准 === true;
+  }
+
   附近警察(): 警察点位[] {
     return 规范附近警察(this.快照?.self?.附近警察);
   }
