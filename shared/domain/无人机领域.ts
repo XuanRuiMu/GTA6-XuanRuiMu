@@ -33,7 +33,7 @@ export type 无人机结算结果 = {
 
 export const 无人机环半径 = 3;
 export const 无人机环数 = 5;
-export const 无人机限高 = 120;
+export const 无人机限高 = 140;
 export const 无人机最低高 = 1.2;
 export const 无人机活动半径 = 140;
 export const 无人机最大速度 = 18;
