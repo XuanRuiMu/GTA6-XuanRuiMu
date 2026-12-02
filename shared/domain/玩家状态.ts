@@ -133,7 +133,7 @@ export interface 房间快照 {
   serverTime: number;
   players: Array<Pick<玩家状态, 'id' | 'displayName' | 'position' | 'heading' | 'health' | 'alive' | 'vehicleId' | 'vehicleSeat' | 'character' | 'weapon' | '本地模式'> & { action: string; actionSpeed: number; actionServerTime: number }>;
   entities: 网络实体[];
-  self?: Partial<玩家状态> & { focus: number; action: string; 抢劫?: unknown; 玩法?: unknown; 姿态?: unknown; 收藏?: string[]; 挑战完成?: string[]; 金牌?: string[]; 篮筐进度?: unknown };
+  self?: Partial<玩家状态> & { focus: number; action: string; 抢劫?: unknown; 玩法?: unknown; 姿态?: unknown; 附近警察?: Array<{ x: number; z: number; 类型: '步行' | '拦截点' }>; 收藏?: string[]; 挑战完成?: string[]; 金牌?: string[]; 篮筐进度?: unknown };
   room?: Record<string, unknown>;
   missions?: Array<[string, number, number, number | null]>;
   legacyMissions?: Array<{ id: string; titleKey: string; descriptionKey?: string; reward?: number; minimumLevel?: number; status?: string; steps?: string[]; step?: number; 类型?: string; 章节?: number; 前置?: string[]; 前置满足?: boolean }>;

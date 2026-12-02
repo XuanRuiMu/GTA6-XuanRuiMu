@@ -433,3 +433,28 @@ test('警察_不在射界内的警员打不到', () => {
   甲.heading = 0;
   assert.equal(房间.射击('a'), false);
 });
+
+test('警察_快照下发附近警察坐标且只含半径内且数量受限', () => {
+  const 房间 = new 世界房间('战斗房十', () => 1_700_000_000_000);
+  const 甲 = 房间.加入('a', '甲', null);
+  甲.wantedLevel = 6;
+  房间.推进(0.05);
+  const 自己 = 房间.快照('a').self as { 附近警察?: Array<{ x: number; z: number; 类型: string }> };
+  const 列表 = 自己.附近警察 ?? [];
+  assert.ok(列表.length > 0);
+  assert.ok(列表.length <= 12);
+  for (const 项 of 列表) {
+    assert.ok(Number.isFinite(项.x) && Number.isFinite(项.z));
+    assert.ok(['步行', '拦截点'].includes(项.类型));
+    assert.ok(Math.hypot(项.x - 甲.position.x, 项.z - 甲.position.z) <= 160.5);
+  }
+  const 六星数量 = 列表.filter(项 => 项.类型 === '步行').length;
+  assert.ok(六星数量 >= 4 && 六星数量 <= 12);
+});
+
+test('警察_零星级时不下发附近警察', () => {
+  const 房间 = new 世界房间('战斗房十一', () => 1_700_000_000_000);
+  房间.加入('a', '甲', null);
+  const 自己 = 房间.快照('a').self as { 附近警察?: unknown[] };
+  assert.deepEqual(自己.附近警察 ?? [], []);
+});

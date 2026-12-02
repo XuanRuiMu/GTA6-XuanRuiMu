@@ -88,6 +88,8 @@ export interface 邀请记录 { id: string; fromId: string; toId: string; expire
 export class 世界房间 {
   readonly id: string;
   static readonly 警员生命 = 100;
+  static readonly 警察可见半径 = 160;
+  static readonly 警察可见上限 = 12;
 
   readonly 玩家 = new Map<string, 玩家状态>();
   private readonly 时钟: () => number;
@@ -566,7 +568,7 @@ export class 世界房间 {
       serverTime: this.time,
       players: [...this.玩家.values()].map(player => ({ id: player.id, displayName: player.displayName, position: { ...player.position }, heading: player.heading, health: player.health, alive: player.alive, vehicleId: player.vehicleId, vehicleSeat: player.vehicleSeat, character: player.character, weapon: player.weapon, 本地模式: player.本地模式, action: this.角色动作.get(player.id)?.动作 ?? 'idle', actionSpeed: this.角色动作.get(player.id)?.speed ?? 0, actionServerTime: Date.now() })),
       entities: [...this.车辆.values()].map(vehicle => ({ ...vehicle, position: { ...vehicle.position } })).concat([...this.警察.values()].flatMap((警组, ownerIndex) => [...警组.values()].map((警察, policeIndex) => ({ id: `police-${ownerIndex}-${policeIndex}`, kind: 'ped' as const, position: { ...警察.position }, heading: 警察.heading, variant: 'police' })))).concat([...this.店铺警卫.entries()].flatMap(([shopId, 警卫列表]) => 警卫列表.map((警卫, 序号) => ({ id: `guard-${shopId}-${序号}`, kind: 'ped' as const, position: { x: 警卫.x, y: 0, z: 警卫.z }, heading: 0, variant: 'security' })))),
-      self: 自己 ? { id: 自己.id, displayName: 自己.displayName, position: { ...自己.position }, heading: 自己.heading, health: 自己.health, armor: 自己.armor, alive: 自己.alive, vehicleId: 自己.vehicleId, vehicleSeat: 自己.vehicleSeat, cash: 自己.cash, casinoChips: this.筹码.get(自己.id) ?? 0, bank: 自己.bank, weapon: 自己.weapon, weapons: structuredClone(自己.weapons), wantedLevel: 自己.wantedLevel, wantedHeat: 自己.wantedHeat, missionProgress: { ...自己.missionProgress }, character: 自己.character, 本地模式: 自己.本地模式, action: this.角色动作.get(自己.id)?.动作 ?? 'idle', 氧气: 自己.氧气, 水下发现: [...自己.水下发现], 篮球得分: 自己.篮球得分, 篮球剩余毫秒: 自己.篮球剩余毫秒, 篮球投篮数: 自己.篮球投篮数, 篮球目标: 自己.篮球目标, 篮球进行中: 自己.篮球进行中, 篮球冷却到: 自己.篮球冷却到, focus: 自己.专注值, 抢劫: this.抢劫.快照(自己.id, this.时钟()), 玩法: this.玩法快照(自己.id), 姿态: { 蹲伏: this.战姿态.get(自己.id)?.蹲伏 === true, 瞄准: this.战姿态.get(自己.id)?.瞄准 === true, 掩体: this.取掩体快照(自己.id) }, 收藏: [...自己.收藏条目], 挑战完成: [...自己.挑战状态.挑战完成], 金牌: [...自己.挑战状态.金牌], 篮筐进度: 计算篮筐进度(自己.篮筐完成表) } : undefined,
+      self: 自己 ? { id: 自己.id, displayName: 自己.displayName, position: { ...自己.position }, heading: 自己.heading, health: 自己.health, armor: 自己.armor, alive: 自己.alive, vehicleId: 自己.vehicleId, vehicleSeat: 自己.vehicleSeat, cash: 自己.cash, casinoChips: this.筹码.get(自己.id) ?? 0, bank: 自己.bank, weapon: 自己.weapon, weapons: structuredClone(自己.weapons), wantedLevel: 自己.wantedLevel, wantedHeat: 自己.wantedHeat, missionProgress: { ...自己.missionProgress }, character: 自己.character, 本地模式: 自己.本地模式, action: this.角色动作.get(自己.id)?.动作 ?? 'idle', 氧气: 自己.氧气, 水下发现: [...自己.水下发现], 篮球得分: 自己.篮球得分, 篮球剩余毫秒: 自己.篮球剩余毫秒, 篮球投篮数: 自己.篮球投篮数, 篮球目标: 自己.篮球目标, 篮球进行中: 自己.篮球进行中, 篮球冷却到: 自己.篮球冷却到, focus: 自己.专注值, 抢劫: this.抢劫.快照(自己.id, this.时钟()), 玩法: this.玩法快照(自己.id), 姿态: { 蹲伏: this.战姿态.get(自己.id)?.蹲伏 === true, 瞄准: this.战姿态.get(自己.id)?.瞄准 === true, 掩体: this.取掩体快照(自己.id) }, 附近警察: this.附近警察(自己), 收藏: [...自己.收藏条目], 挑战完成: [...自己.挑战状态.挑战完成], 金牌: [...自己.挑战状态.金牌], 篮筐进度: 计算篮筐进度(自己.篮筐完成表) } : undefined,
       room: { id: this.id, maxPlayers: 世界房间.容量, 动物: this.动物.快照(), 商店库存: this.商店库存.快照(forId), invites: [...this.邀请.values()].filter(invite => !forId || invite.toId === forId || invite.fromId === forId), 商店: this.商店快照(), ...(自己 ? { 完成度: this.完成度(自己) } : {}) },
       missions: forId ? this.任务进度快照(forId) : [],
       legacyMissions: forId ? this.旧任务快照(forId) : [],
@@ -848,6 +850,28 @@ export class 世界房间 {
   警力状态(id: string): ReturnType<typeof 警力配置> | null {
     const 玩家 = this.玩家.get(id);
     return 玩家 ? 警力配置(玩家.wantedLevel) : null;
+  }
+
+  附近警察(玩家: 玩家状态): Array<{ x: number; z: number; 类型: '步行' | '拦截点' }> {
+    const 半径 = 世界房间.警察可见半径;
+    const 结果: Array<{ x: number; z: number; 类型: '步行' | '拦截点'; 距离: number }> = [];
+    const 警组 = this.警察.get(玩家.id);
+    if (警组) {
+      for (const 警 of 警组.values()) {
+        const 距离 = Math.hypot(警.position.x - 玩家.position.x, 警.position.z - 玩家.position.z);
+        if (距离 > 半径) continue;
+        结果.push({ x: Math.round(警.position.x * 10) / 10, z: Math.round(警.position.z * 10) / 10, 类型: '步行', 距离 });
+      }
+    }
+    const 记录 = this.警力记录.get(玩家.id);
+    if (记录 && 记录.拦截点 > 0) {
+      const 角度 = Math.atan2(玩家.position.x, 玩家.position.z);
+      const 点 = this.边界({ x: 玩家.position.x + Math.sin(角度) * 90, y: 0, z: 玩家.position.z + Math.cos(角度) * 90 });
+      const 距离 = Math.hypot(点.x - 玩家.position.x, 点.z - 玩家.position.z);
+      if (距离 <= 半径) 结果.push({ x: Math.round(点.x * 10) / 10, z: Math.round(点.z * 10) / 10, 类型: '拦截点', 距离 });
+    }
+    结果.sort((甲, 乙) => 甲.距离 - 乙.距离);
+    return 结果.slice(0, 世界房间.警察可见上限).map(({ x, z, 类型 }) => ({ x, z, 类型 }));
   }
 
   private 取掩体快照(id: string): Record<string, unknown> | null {
