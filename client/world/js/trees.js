@@ -229,8 +229,9 @@ function createLeafAtlas() {
       }
     };
     const leafRGB = (t) => {
-      const r = Math.min(255, Math.round(255 * R(0.6, 0.9) * (0.8 + 0.2 * t)));
-      return [r, Math.round(255 * rng())];
+      const 亮 = 0.82 + 0.3 * t;
+      const 夹 = (v) => Math.max(0, Math.min(255, Math.round(v)));
+      return [夹((44 + R(-7, 7)) * 亮), 夹((106 + R(-11, 11)) * 亮), 夹((36 + R(-6, 6)) * 亮)];
     };
     const rgb = (r, g, bl = 0) => `rgb(${r}, ${g}, ${bl})`;
 
@@ -238,26 +239,26 @@ function createLeafAtlas() {
       if (q.type === 'twig') stroke(q.pts, q.w0, q.w1, rgb(110, 128, 255));
       else if (q.type === 'stalk') stroke(q.pts || [q.a, q.b], q.w, q.w * 0.7, rgb(120, 128, 150));
       else if (q.type === 'oval') {
-        const [r, g] = leafRGB(q.t);
+        const [r, g, bl] = leafRGB(q.t);
         const f = frame(q.p, q.a, q.len, q.len * q.wid);
-        fill((c) => ovalPath(c, f, q.skew || 0), rgb(r, g));
+        fill((c) => ovalPath(c, f, q.skew || 0), rgb(r, g, bl));
         if (q.len * s > 9) {
           col.beginPath();
           halfPath(col, f, q.skew || 0);
-          col.fillStyle = rgb(Math.round(r * 0.84), g);
+          col.fillStyle = rgb(Math.round(r * 0.84), g, bl);
           col.fill();
         }
       } else if (q.type === 'palmate') {
-        const [r, g] = leafRGB(q.t);
+        const [r, g, bl] = leafRGB(q.t);
         const L = q.len;
         const cP = [q.p[0] + Math.sin(q.a) * L * 0.22, q.p[1] + Math.cos(q.a) * L * 0.22];
         const lobes = [[0, 0.78, 0.36], [0.85, 0.62, 0.34], [-0.85, 0.62, 0.34], [1.65, 0.34, 0.36], [-1.65, 0.34, 0.36]];
         lobes.forEach(([da, ll, ww], li) => {
           const f = frame(cP, q.a + da + R(-0.08, 0.08), L * ll, L * ll * ww);
           const shade = li === 0 ? 1 : (da > 0 ? 0.88 : 0.95);
-          fill((c) => ovalPath(c, f), rgb(Math.round(r * shade), g));
+          fill((c) => ovalPath(c, f), rgb(Math.round(r * shade), g, Math.round(bl * shade)));
         });
-        fill((c) => c.arc(X(cP), Y(cP), L * 0.24 * s, 0, Math.PI * 2), rgb(Math.round(r * 0.96), g));
+        fill((c) => c.arc(X(cP), Y(cP), L * 0.24 * s, 0, Math.PI * 2), rgb(Math.round(r * 0.96), g, bl));
       }
     }
   });
