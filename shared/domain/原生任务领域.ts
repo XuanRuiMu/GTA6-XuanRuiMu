@@ -408,7 +408,11 @@ export class 原生任务领域 {
     const 错过 = new Set<string>();
     for (const id of 存档.已错过 ?? []) if (this.任务表.has(id)) 错过.add(id);
     const 活动 = 存档.活动任务;
-    const 恢复活动 = 活动 !== null && 临时.get(活动)?.状态 === '进行中' ? 活动 : null;
+    const 进行中 = [...临时.entries()].filter(([, 项]) => 项.状态 === '进行中').map(([id]) => id);
+    if (进行中.length > 1) return false;
+    if (进行中.length === 1 && 进行中[0] !== 活动) return false;
+    if (进行中.length === 0 && 活动 !== null) return false;
+    const 恢复活动 = 进行中[0] ?? null;
     this.记录.clear();
     for (const [id, 项] of 临时) this.记录.set(id, 项);
     this.已错过.clear();
