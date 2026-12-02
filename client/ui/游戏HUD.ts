@@ -152,7 +152,7 @@ export function 武器名称(武器: unknown): string {
 }
 
 export type 武器显示输入 = { weapon?: unknown; weapons?: Record<string, 武器槽 | undefined>; 抢劫?: { 阶段?: unknown } | null };
-export type 武器显示结果 = { 显示弹药: boolean; 弹药: string; 显示武器名: boolean; 武器名称: string; 显示投掷: boolean; 投掷文字: string; 显示持物: boolean; 持物文字: string };
+export type 武器显示结果 = { 显示弹药: boolean; 弹药: string; 弹匣: number; 备弹: number; 显示武器名: boolean; 武器名称: string; 显示投掷: boolean; 投掷文字: string; 显示持物: boolean; 持物文字: string };
 
 export function 武器显示条件(状态: 武器显示输入 = {}): 武器显示结果 {
   const 武器槽 = 状态.weapons?.[String(状态.weapon || 'fists')];
@@ -162,6 +162,8 @@ export function 武器显示条件(状态: 武器显示输入 = {}): 武器显�
   return {
     显示弹药,
     弹药: 弹药文本(武器槽),
+    弹匣: 显示弹药 ? 弹药分段(武器槽).弹匣 : 0,
+    备弹: 显示弹药 ? 弹药分段(武器槽).备弹 : 0,
     显示武器名: 显示弹药,
     武器名称: 显示弹药 ? 武器名称(状态.weapon) : '',
     显示投掷: 投掷,
@@ -190,6 +192,26 @@ export function 通缉星列表(等级: unknown): SVGSVGElement[] {
     svg.appendChild(path);
     return svg;
   });
+}
+
+export function 生命护甲分段(血量: unknown, 护甲: unknown): { 生命宽: number; 护甲宽: number } {
+  const 血 = Math.max(0, Math.min(100, Number(血量) || 0));
+  const 甲 = Math.max(0, Math.min(100, Number(护甲) || 0));
+  const 总 = Math.max(100, 血 + 甲);
+  return { 生命宽: 血 / 总 * 100, 护甲宽: 甲 / 总 * 100 };
+}
+
+export function 罗盘应显示(状态模式: 游戏模式, 通缉: unknown): boolean {
+  if (状态模式 === 'flying' || 状态模式 === 'driving') return true;
+  return (Number(通缉) || 0) > 0;
+}
+
+export function 弹药分段(武器槽?: 武器槽): { 弹匣: number; 备弹: number } {
+  if (!武器槽 || typeof 武器槽 !== 'object') return { 弹匣: 0, 备弹: 0 };
+  return {
+    弹匣: Math.max(0, Math.floor(Number(武器槽.magazine) || 0)),
+    备弹: Math.max(0, Math.floor(Number(武器槽.reserve) || 0))
+  };
 }
 
 export function 弹药文本(武器槽?: 武器槽): string {
@@ -276,9 +298,10 @@ export class 游戏HUD {
   private readonly 护甲条 = document.getElementById('player-armor-fill');
   private readonly 专注条 = document.getElementById('player-focus-fill');
   private readonly 生命行 = document.querySelector<HTMLElement>('.status-row[data-status="health"]');
-  private readonly 护甲行 = document.querySelector<HTMLElement>('.status-row[data-status="armor"]');
   private readonly 专注行 = document.querySelector<HTMLElement>('.status-row[data-status="focus"]');
   private readonly 弹药节点 = document.getElementById('hud-ammo');
+  private readonly 弹匣节点 = document.getElementById('hud-ammo-mag');
+  private readonly 备弹节点 = document.getElementById('hud-ammo-reserve');
   private readonly 武器节点 = document.getElementById('weapon-silhouette');
   private readonly 武器名称节点 = document.getElementById('hud-weapon-name');
   private readonly 投掷区域 = document.getElementById('hud-throw');
@@ -523,6 +546,17 @@ export class 游戏HUD {
   显示字幕(说话人: string, 正文: string, 持续毫秒 = 0, 来源 = '任务'): void {
     if (!this.字幕行 || !正文) return;
     if (!字幕可见(this.字幕设置, 来源)) { this.字幕行.classList.add('hidden'); return; }
+    const 新行 = this.构造字幕行(说话人, 正文);
+    const 上一行 = this.字幕行.classList.contains('hidden') ? null : this.字幕行.querySelector<HTMLElement>('.subtitle-line-row:last-child');
+    this.字幕行.replaceChildren(...(上一行 ? [上一行, 新行] : [新行]));
+    this.字幕行.classList.remove('hidden');
+    window.clearTimeout(this.字幕计时);
+    if (持续毫秒 > 0) this.字幕计时 = window.setTimeout(() => this.字幕行?.classList.add('hidden'), 持续毫秒);
+  }
+
+  private 构造字幕行(说话人: string, 正文: string): HTMLElement {
+    const 行 = document.createElement('span');
+    行.className = 'subtitle-line-row';
     const 文本 = document.createElement('span');
     文本.className = 'subtitle-text';
     文本.textContent = 正文;
@@ -530,13 +564,11 @@ export class 游戏HUD {
       const 名 = document.createElement('span');
       名.className = 'subtitle-speaker';
       名.textContent = `${说话人}:`;
-      this.字幕行.replaceChildren(名, 文本);
+      行.append(名, 文本);
     } else {
-      this.字幕行.replaceChildren(文本);
+      行.append(文本);
     }
-    this.字幕行.classList.remove('hidden');
-    window.clearTimeout(this.字幕计时);
-    if (持续毫秒 > 0) this.字幕计时 = window.setTimeout(() => this.字幕行?.classList.add('hidden'), 持续毫秒);
+    return 行;
   }
 
   应用字幕设置(): void {
@@ -603,22 +635,27 @@ export class 游戏HUD {
     }
     this.星星容器?.classList.toggle('hidden', 通缉 === 0);
     this.快捷容器?.classList.toggle('hidden', 通缉 === 0);
-    const 罗盘可见 = 飞行 || 通缉 > 0;
+    const 罗盘可见 = 罗盘应显示(状态模式, 通缉);
     this.罗盘?.classList.toggle('hidden', !罗盘可见);
     if (罗盘可见) this.渲染罗盘(Number(状态.headingDeg) || 0, 状态);
     this.高度带?.classList.toggle('hidden', !飞行);
     const 血量 = Math.max(0, Math.min(100, Number(状态.health) || 0));
     const 护甲 = Math.max(0, Math.min(100, Number(状态.armor) || 0));
     const 专注 = Math.max(0, Math.min(100, Number(状态.focus) || 0));
-    if (this.生命条) this.生命条.style.transform = `scaleX(${血量 / 100})`;
+    const 分段 = 生命护甲分段(血量, 护甲);
+    if (this.生命条) this.生命条.style.width = `${分段.生命宽}%`;
+    if (this.护甲条) this.护甲条.style.width = `${分段.护甲宽}%`;
     this.生命行?.classList.toggle('hidden', 血量 >= 100 && 护甲 <= 0);
-    if (this.护甲条) this.护甲条.style.transform = `scaleX(${护甲 / 100})`;
-    this.护甲行?.classList.toggle('hidden', 护甲 <= 0);
     if (this.专注条) this.专注条.style.transform = `scaleX(${专注 / 100})`;
     this.专注行?.classList.toggle('hidden', 专注 <= 0);
     document.body.classList.toggle('player-injured', 血量 < 40);
     const 武器视图 = 武器显示条件(状态);
-    if (this.弹药节点) { this.弹药节点.textContent = 武器视图.弹药; this.弹药节点.classList.toggle('hidden', !武器视图.显示弹药); }
+    if (this.弹药节点) {
+      if (this.弹匣节点) this.弹匣节点.textContent = String(武器视图.弹匣);
+      if (this.备弹节点) this.备弹节点.textContent = String(武器视图.备弹);
+      this.弹药节点.setAttribute('aria-label', 武器视图.弹药);
+      this.弹药节点.classList.toggle('hidden', !武器视图.显示弹药);
+    }
     this.武器节点?.classList.toggle('hidden', !武器视图.显示弹药);
     if (this.武器名称节点) {
       this.武器名称节点.textContent = 武器视图.武器名称;

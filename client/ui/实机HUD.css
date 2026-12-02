@@ -233,8 +233,16 @@ body > .hud-bottom-left {
   transform-origin: left;
   transition: transform .25s;
 }
-.status-row[data-status='health'] .status-track > span { background: #f2a7cd; }
-.status-row[data-status='armor'] .status-track > span { background: #8fb7ec; }
+.status-track-split { display: flex; }
+.status-track-split > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  transform: none;
+  transition: width .25s;
+}
+.status-row[data-status='health'] .status-track > span { background: #e2493b; }
+.status-track-split > #player-armor-fill { background: #c464b4; }
 .status-row[data-status='focus'] .status-track > span { background: #a89de9; }
 .objective-hud {
   position: fixed;
@@ -292,8 +300,8 @@ body > .hud-bottom-left {
 .quick-slots { display: flex; gap: 7px; }
 .quick-slots.hidden { display: none; }
 .quick-slot {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -301,14 +309,21 @@ body > .hud-bottom-left {
   border: 1px solid rgba(255, 226, 230, .8);
   color: #fff;
 }
-.quick-slot .icon { width: 12px; height: 12px; fill: currentColor; stroke: none; }
+.quick-slots { gap: 6px; }
+.quick-slot .icon { width: 14px; height: 14px; fill: currentColor; stroke: none; }
 #hud-ammo {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
   font: 800 27px/1 'Barlow Condensed', Impact, sans-serif;
-  letter-spacing: 7px;
   padding-right: 7px;
+  font-variant-numeric: tabular-nums;
 }
+#hud-ammo-mag { font-size: 27px; }
+#hud-ammo-sep { font-size: 18px; opacity: .82; }
+#hud-ammo-reserve { font-size: 17px; opacity: .9; }
 #hud-ammo.hidden { display: none; }
-#weapon-silhouette { width: 74px; height: 28px; fill: rgba(238, 240, 243, .85); }
+#weapon-silhouette { width: 62px; height: 34px; fill: rgba(238, 240, 243, .85); }
 #weapon-silhouette.hidden { display: none; }
 .compass-strip {
   position: fixed;
@@ -495,6 +510,9 @@ body.wanted-active .compass-strip .compass-waypoint { top: 16px; }
   text-shadow: 0 0 4px rgba(0, 0, 0, .9), 1.5px 1.5px 0 rgba(0, 0, 0, .85), -1.5px 1.5px 0 rgba(0, 0, 0, .85), 0 2.5px 6px rgba(0, 0, 0, .9);
 }
 .subtitle-line.hidden { display: none; }
+.subtitle-line-row { display: block; }
+.subtitle-line-row:not(:first-child) { margin-top: 6px; }
+.subtitle-line:has(.subtitle-line-row:not(:first-child)) { text-align: left; padding-left: 0; padding-right: .9em; }
 .subtitle-speaker { color: #59d1e8; margin-right: 10px; }
 .subtitle-task { color: #ffd75e; }
 .pause-panel button, #phone-close, .settings-panel button, .social-panel .friend-row {
