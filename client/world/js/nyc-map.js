@@ -38,7 +38,6 @@ const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 const MIN_ZOOM = 0.015; 
 const MAX_ZOOM = 3.0; 
 const GRID_BEARING = (GEO.frame && GEO.frame.bearingDeg) || 29.02;
-const 类别颜色表 = Object.fromEntries(地图类别定义.map(类别 => [类别.编号, 类别.颜色]));
 
 const MAP_DAY = {
   water: '#a9c2cc',
@@ -447,6 +446,65 @@ function drawRoute(ctx, x0, y0, x1, y1, width) {
   ctx.strokeStyle = MAP.route;
   ctx.lineWidth = width;
   ctx.stroke();
+}
+
+function drawPoiBadge(ctx, x, y, 类别, 已收集, 半径 = 5.4) {
+  const 粉底 = 已收集 ? 'rgba(120, 128, 140, 0.72)' : '#ff4d94';
+  ctx.beginPath();
+  ctx.arc(x, y, 半径 + 1.4, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(10, 12, 18, 0.72)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x, y, 半径, 0, Math.PI * 2);
+  ctx.fillStyle = 粉底;
+  ctx.fill();
+  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = 已收集 ? 'rgba(214, 220, 228, 0.75)' : 'rgba(255, 214, 232, 0.92)';
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.lineWidth = 1.3;
+  ctx.lineCap = 'round';
+  const 小 = 半径 * 0.52;
+  if (类别 === '任务') {
+    ctx.beginPath();
+    ctx.moveTo(x - 小 * 0.35, y + 小);
+    ctx.lineTo(x - 小 * 0.35, y - 小);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 小 * 0.35, y - 小);
+    ctx.lineTo(x + 小 * 0.9, y - 小 * 0.35);
+    ctx.lineTo(x - 小 * 0.35, y + 小 * 0.28);
+    ctx.closePath();
+    ctx.fill();
+  } else if (类别 === '商店') {
+    ctx.beginPath();
+    ctx.arc(x, y, 小 * 0.82, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 小 * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (类别 === '玩法') {
+    ctx.beginPath();
+    ctx.arc(x, y, 小 * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 粉底;
+    ctx.beginPath();
+    ctx.arc(x + 小 * 0.55, y - 小 * 0.55, 小 * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (类别 === '收藏') {
+    ctx.beginPath();
+    ctx.moveTo(x, y - 小);
+    ctx.lineTo(x + 小 * 0.8, y);
+    ctx.lineTo(x, y + 小);
+    ctx.lineTo(x - 小 * 0.8, y);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(x, y, 小 * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function drawPolice(ctx, 列表, toX, toY, w, h) {
@@ -1150,6 +1208,18 @@ class NYCMapSystem {
       drawWaypoint(ctx, wx / 缩放, wy / 缩放, 4.5);
     }
 
+    const 兴趣点 = this.兴趣点缓存;
+    if (Array.isArray(兴趣点) && 兴趣点.length) {
+      const 已收集 = 已收集收藏集合(globalThis.__leonidaWorld?.收藏列表?.());
+      for (const 点 of 兴趣点) {
+        if (!兴趣点可见(this.地图筛选, 点.类别)) continue;
+        const x = toX(点.x);
+        const y = toY(点.z);
+        if (Math.abs(x) > w * 0.47 || Math.abs(y) > h * 0.47) continue;
+        drawPoiBadge(ctx, x, y, 点.类别, 兴趣点已收集(点, 已收集), 4.2);
+      }
+    }
+
     const 附近警察 = globalThis.__leonidaWorld?.附近警察?.();
     if (Array.isArray(附近警察) && 附近警察.length) drawPolice(ctx, 附近警察, toX, toY, w, h);
 
@@ -1271,29 +1341,10 @@ class NYCMapSystem {
       const y = v.toY(点.z);
       if (Math.abs(x) > w * 0.5 - 4 || Math.abs(y) > h * 0.5 - 4) continue;
       if (兴趣点已收集(点, 已收集)) {
-        ctx.beginPath();
-        ctx.arc(x, y, 3.6, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(8, 12, 18, 0.55)';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(x, y, 2.6, 0, Math.PI * 2);
-        ctx.lineWidth = 1.1;
-        ctx.strokeStyle = 'rgba(148, 160, 172, 0.9)';
-        ctx.stroke();
+        drawPoiBadge(ctx, x, y, 点.类别, true);
         continue;
       }
-      const 颜色 = 类别颜色表[点.类别] || 'rgba(255, 255, 255, 0.8)';
-      ctx.beginPath();
-      ctx.arc(x, y, 4.4, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(8, 12, 18, 0.55)';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(x, y, 3.1, 0, Math.PI * 2);
-      ctx.fillStyle = 颜色;
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
-      ctx.stroke();
+      drawPoiBadge(ctx, x, y, 点.类别, false);
     }
   }
 
