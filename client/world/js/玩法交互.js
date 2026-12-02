@@ -4,7 +4,9 @@ import { 取文本或 } from './抢劫交互.js';
 import { 台球界面 } from '../../ui/台球界面.js';
 import { 高尔夫界面 } from '../../ui/高尔夫界面.js';
 import { 竞速界面 } from '../../ui/竞速界面.js';
+import { 挑战注册表 } from '../../../shared/domain/挑战领域.js';
 import { 挑战面板, 挑战面板键 } from '../../ui/挑战面板.js';
+import { 台球状态条, 高尔夫状态条, 竞速状态条, 挑战状态条, 篮筐状态条, 渲染状态条, 取状态条容器, 注入状态条样式 } from '../../ui/玩法状态条.js';
 import { 显示结果卡, 格式化毫秒 } from '../../ui/玩法样式.js';
 
 const 场地半径 = 8;
@@ -124,6 +126,8 @@ export class 玩法交互 {
     this.高尔夫 = new 高尔夫界面({ 击球: (角度, 力度, 杆) => this.取客户端()?.发送动作?.('play:shot', { angle: 角度, power: 力度, club: 杆 }) });
     this.竞速 = new 竞速界面();
     this.挑战 = new 挑战面板();
+    注入状态条样式();
+    this.状态条容器 = 取状态条容器();
     this.挑战挂载();
     this.界面类型 = null;
     this.触屏按钮 = document.getElementById('play-charge-touch');
@@ -252,6 +256,7 @@ export class 玩法交互 {
     this.同步原始玩法();
     const 可交互 = this.界面可交互();
     const 类型 = this.原始玩法 ? 玩法界面类型(this.原始玩法) : null;
+    this.更新状态条(类型, this.原始玩法);
     if (类型) {
       this.进入引擎界面(类型, this.原始玩法);
       this.设置提示(null);
@@ -316,6 +321,21 @@ export class 玩法交互 {
     if (!原始) return;
     const 状态 = { 挑战完成: Array.isArray(原始.挑战完成) ? 原始.挑战完成 : [], 金牌: Array.isArray(原始.金牌) ? 原始.金牌 : [], 奖励已发: [] };
     this.挑战.设置(状态, 客户端?.篮筐进度?.() ?? null);
+  }
+
+  更新状态条(类型, 快照) {
+    const 容器 = this.状态条容器 || 取状态条容器();
+    this.状态条容器 = 容器;
+    if (类型 === '台球') 渲染状态条(容器, 台球状态条(快照));
+    else if (类型 === '高尔夫') 渲染状态条(容器, 高尔夫状态条(快照));
+    else if (类型 === '竞速') 渲染状态条(容器, 竞速状态条(快照));
+    else if (this.挑战.可见()) {
+      const 状态 = this.取客户端()?.挑战状态?.() ?? null;
+      const 定义 = 挑战注册表.find(项 => !状态?.挑战完成?.includes(项.id)) ?? 挑战注册表[0] ?? null;
+      渲染状态条(容器, 挑战状态条(定义, Boolean(定义 && 状态?.挑战完成?.includes(定义.id)), null));
+    }
+    else if (this.控制器?.activeMode === 'basketball') 渲染状态条(容器, 篮筐状态条(this.取客户端()?.篮筐进度?.() ?? null));
+    else 渲染状态条(容器, null);
   }
 
   进入引擎界面(类型, 快照) {
