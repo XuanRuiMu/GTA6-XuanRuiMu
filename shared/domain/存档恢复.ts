@@ -1,0 +1,210 @@
+import { 最大现金 } from './玩家状态.js';
+import { 校验和, 存档版本 } from './存档.js';
+import { 城市边界 } from './罪恶都市世界.js';
+import { 武器表, 是武器编号, type 武器编号 } from './武器定义.js';
+import { 收藏注册表 } from './收藏领域.js';
+
+export type 恢复位置 = { x: number; y: number; z: number };
+export type 恢复武器 = { 武器id: 武器编号; magazine: number; reserve: number };
+
+export type 存档恢复请求 = {
+  位置: 恢复位置;
+  朝向: number;
+  现金: number;
+  银行: number | null;
+  武器: 恢复武器[];
+  当前武器: 武器编号 | null;
+  收藏: string[];
+  载具: string | null;
+  原生任务存档: Record<string, unknown>;
+};
+
+export type 存档恢复原因 =
+  | '格式'
+  | '缺少版本'
+  | '版本过新'
+  | '版本过旧'
+  | '缺少内容'
+  | '校验不符'
+  | '缺少位置'
+  | '位置越界'
+  | '缺少朝向'
+  | '缺少现金'
+  | '现金越界'
+  | '银行越界'
+  | '缺少武器'
+  | '武器越界'
+  | '缺少收藏'
+  | '收藏越界'
+  | '缺少任务存档'
+  | '任务存档越界'
+  | '载具越界';
+
+export type 存档恢复结果 =
+  | { 成功: true; 请求: 存档恢复请求 }
+  | { 成功: false; 原因: 存档恢复原因 };
+
+export type 恢复回执 = {
+  恢复: string[];
+  降级: string[];
+  现金: number;
+  银行: number;
+  武器: number;
+  收藏: number;
+  位置: 恢复位置;
+  载具: string | null;
+  任务: { 进行中: string | null; 已完成: number };
+};
+
+export const 恢复武器备弹上限 = 100000;
+export const 恢复收藏上限 = 500;
+
+const 已收编号 = new Set(收藏注册表.map(条目 => 条目.id));
+
+function 有限数(值: unknown): 值 is number {
+  return typeof 值 === 'number' && Number.isFinite(值);
+}
+
+function 整数在(值: unknown, 最小: number, 最大: number): boolean {
+  return typeof 值 === 'number' && Number.isSafeInteger(值) && 值 >= 最小 && 值 <= 最大;
+}
+
+function 是对象(值: unknown): 值 is Record<string, unknown> {
+  return Boolean(值) && typeof 值 === 'object' && !Array.isArray(值);
+}
+
+export function 归一朝向(值: number): number {
+  if (值 >= -Math.PI && 值 <= Math.PI) return 值;
+  const 圆周 = Math.PI * 2;
+  const 余数 = ((值 % 圆周) + 圆周) % 圆周;
+  return 余数 > Math.PI ? 余数 - 圆周 : 余数;
+}
+
+export function 恢复说明(原因: 存档恢复原因): string {
+  if (原因 === '缺少版本') return '存档缺少版本号';
+  if (原因 === '版本过新') return '存档来自更新的版本，无法读取';
+  if (原因 === '版本过旧') return '存档版本过旧，无法迁移';
+  if (原因 === '缺少内容') return '存档缺少内容';
+  if (原因 === '校验不符') return '存档校验不通过';
+  if (原因 === '缺少位置') return '存档缺少有效的角色位置';
+  if (原因 === '位置越界') return '存档位置超出世界范围';
+  if (原因 === '缺少朝向') return '存档缺少有效的角色朝向';
+  if (原因 === '缺少现金') return '存档缺少有效的现金数量';
+  if (原因 === '现金越界') return '存档现金超出允许范围';
+  if (原因 === '银行越界') return '存档银行存款超出允许范围';
+  if (原因 === '缺少武器') return '存档缺少武器数据';
+  if (原因 === '武器越界') return '存档武器数据不合法';
+  if (原因 === '缺少收藏') return '存档缺少收藏列表';
+  if (原因 === '收藏越界') return '存档收藏列表不合法';
+  if (原因 === '缺少任务存档') return '存档缺少任务进度';
+  if (原因 === '任务存档越界') return '存档任务进度不合法';
+  if (原因 === '载具越界') return '存档载具编号不合法';
+  return '存档格式不正确';
+}
+
+function 解析武器映射(源: unknown): 恢复武器[] | null {
+  if (!是对象(源)) return null;
+  const 列表: 恢复武器[] = [];
+  for (const [编号, 值] of Object.entries(源)) {
+    if (!是武器编号(编号) || !是对象(值)) return null;
+    const 定义 = 武器表[编号];
+    const magazine = 值.magazine ?? 0;
+    const reserve = 值.reserve ?? 0;
+    if (!整数在(magazine, 0, Math.max(1, 定义.magazine))) return null;
+    if (!整数在(reserve, 0, 恢复武器备弹上限)) return null;
+    列表.push({ 武器id: 编号, magazine: magazine as number, reserve: reserve as number });
+  }
+  return 列表;
+}
+
+function 解析武器列表(源: unknown): 恢复武器[] | null {
+  if (!Array.isArray(源) || 源.length > 32) return null;
+  const 列表: 恢复武器[] = [];
+  for (const 项 of 源) {
+    if (!是对象(项)) return null;
+    const 编号 = 项.物品;
+    const 数量 = 项.数量;
+    if (!是武器编号(编号)) return null;
+    if (!整数在(数量, 0, 恢复武器备弹上限)) return null;
+    const 已有 = 列表.find(武器 => 武器.武器id === 编号);
+    if (已有) 已有.reserve = Math.min(恢复武器备弹上限, 已有.reserve + (数量 as number));
+    else 列表.push({ 武器id: 编号, magazine: 0, reserve: 数量 as number });
+  }
+  return 列表;
+}
+
+export function 解析存档恢复(消息: unknown): 存档恢复结果 {
+  if (!是对象(消息)) return { 成功: false, 原因: '格式' };
+  if (!有限数(消息.版本)) return { 成功: false, 原因: '缺少版本' };
+  if (消息.版本 > 存档版本) return { 成功: false, 原因: '版本过新' };
+  if (消息.版本 < 存档版本) return { 成功: false, 原因: '版本过旧' };
+  const 内容 = 消息.内容;
+  if (!是对象(内容)) return { 成功: false, 原因: '缺少内容' };
+  if (typeof 消息.校验 !== 'string' || 消息.校验 !== 校验和(JSON.stringify(内容))) return { 成功: false, 原因: '校验不符' };
+
+  const 位置源 = 内容.位置;
+  if (!是对象(位置源)) return { 成功: false, 原因: '缺少位置' };
+  const { x, y, z } = 位置源;
+  if (!有限数(x) || !有限数(y) || !有限数(z)) return { 成功: false, 原因: '缺少位置' };
+  if (x < 城市边界.最小X || x > 城市边界.最大X || z < 城市边界.最小Z || z > 城市边界.最大Z || y < 城市边界.最低高度 || y > 城市边界.最高高度) return { 成功: false, 原因: '位置越界' };
+
+  if (!有限数(内容.朝向)) return { 成功: false, 原因: '缺少朝向' };
+
+  const 现金 = 内容.现金;
+  if (!有限数(现金)) return { 成功: false, 原因: '缺少现金' };
+  if (!整数在(现金, 0, 最大现金)) return { 成功: false, 原因: '现金越界' };
+
+  const 银行源 = 内容.银行;
+  let 银行: number | null = null;
+  if (银行源 !== undefined && 银行源 !== null) {
+    if (!整数在(银行源, 0, 最大现金)) return { 成功: false, 原因: '银行越界' };
+    银行 = 银行源 as number;
+  }
+
+  const 武器 = 内容.武器 !== undefined ? 解析武器映射(内容.武器) : 解析武器列表(内容.物品栏);
+  if (!武器) return { 成功: false, 原因: 内容.武器 !== undefined || Array.isArray(内容.物品栏) ? '武器越界' : '缺少武器' };
+
+  let 当前武器: 武器编号 | null = null;
+  if (内容.当前武器 !== undefined && 内容.当前武器 !== null) {
+    if (!是武器编号(内容.当前武器) || !武器.some(项 => 项.武器id === 内容.当前武器)) return { 成功: false, 原因: '武器越界' };
+    当前武器 = 内容.当前武器;
+  }
+
+  if (!Array.isArray(内容.收藏)) return { 成功: false, 原因: '缺少收藏' };
+  if (内容.收藏.length > 恢复收藏上限) return { 成功: false, 原因: '收藏越界' };
+  const 收藏: string[] = [];
+  for (const 条目 of 内容.收藏) {
+    if (typeof 条目 !== 'string' || 条目.length === 0 || 条目.length > 64) return { 成功: false, 原因: '收藏越界' };
+    if (!已收编号.has(条目)) return { 成功: false, 原因: '收藏越界' };
+    if (!收藏.includes(条目)) 收藏.push(条目);
+  }
+
+  const 任务存档 = 内容.原生任务存档;
+  if (!是对象(任务存档)) return { 成功: false, 原因: '缺少任务存档' };
+  if (任务存档.版本 !== 1) return { 成功: false, 原因: '任务存档越界' };
+  if (!是对象(任务存档.任务)) return { 成功: false, 原因: '任务存档越界' };
+  if (!Array.isArray(任务存档.已错过)) return { 成功: false, 原因: '任务存档越界' };
+  const 活动任务 = 任务存档.活动任务;
+  if (活动任务 !== null && 活动任务 !== undefined && typeof 活动任务 !== 'string') return { 成功: false, 原因: '任务存档越界' };
+
+  let 载具: string | null = null;
+  if (内容.载具 !== undefined && 内容.载具 !== null) {
+    if (typeof 内容.载具 !== 'string' || 内容.载具.length > 64) return { 成功: false, 原因: '载具越界' };
+    if (内容.载具.length > 0) 载具 = 内容.载具;
+  }
+
+  return {
+    成功: true,
+    请求: {
+      位置: { x, y, z },
+      朝向: 归一朝向(内容.朝向),
+      现金: 现金 as number,
+      银行,
+      武器,
+      当前武器,
+      收藏,
+      载具,
+      原生任务存档: JSON.parse(JSON.stringify(任务存档)) as Record<string, unknown>
+    }
+  };
+}

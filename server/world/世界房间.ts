@@ -1,4 +1,4 @@
-import type { 玩家输入, 玩家状态, 玩家存档, 领域事件, 网络实体, 房间快照, 向量 } from '../../shared/domain/玩家状态.js';
+import type { 玩家输入, 玩家状态, 玩家存档, 领域事件, 网络实体, 房间快照, 向量, 武器槽 } from '../../shared/domain/玩家状态.js';
 import { 从存档创建玩家, 导出玩家存档, 初始玩家存档, 最大筹码, 最大现金 } from '../../shared/domain/玩家状态.js';
 import { 应用撞击, 规范化损伤, 空损伤, 是车损区域, 损伤等级, 汇总损伤 } from '../../shared/domain/车辆损伤.js';
 import { 空物品栏, 加入物品, 取出物品, 物品栏快照, 总件数, 取数量, type 物品栏 as 物品栏类型, type 物品变化 } from '../../shared/domain/物品栏.js';
@@ -44,6 +44,7 @@ import {
   type 挑战判定输入, type 挑战玩法id
 } from '../../shared/domain/挑战领域.js';
 import { 最近篮筐锚点, 计算篮筐进度, 篮筐命中半径 } from '../../shared/domain/篮筐点位.js';
+import { 解析存档恢复, 恢复说明, type 恢复回执 } from '../../shared/domain/存档恢复.js';
 
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
 
@@ -581,6 +582,93 @@ export class 世界房间 {
     if (!player) return null;
     player.存档修订 = Math.min(1e15, player.存档修订 + 1);
     return 导出玩家存档(player);
+  }
+
+  恢复存档(id: string, 消息: unknown): { ok: true; 回执: 恢复回执 } | { ok: false; 原因: string; 说明: string } {
+    const player = this.玩家.get(id);
+    if (!player) return { ok: false, 原因: '无玩家', 说明: '玩家不在房间里' };
+    const 解析 = 解析存档恢复(消息);
+    if (!解析.成功) {
+      this.日志('warn', '存档恢复拒绝', { 玩家: id, 原因: 解析.原因 });
+      return { ok: false, 原因: 解析.原因, 说明: 恢复说明(解析.原因) };
+    }
+    if (this.玩法快照(id) || this.抢劫.快照(id, this.时钟())) {
+      this.日志('warn', '存档恢复拒绝', { 玩家: id, 原因: '进行中玩法' });
+      return { ok: false, 原因: '进行中玩法', 说明: '正在进行玩法或抢劫，结束后才能读档' };
+    }
+    const 候选 = this.建原生任务领域();
+    if (!候选.反序列化(解析.请求.原生任务存档 as unknown as 任务存档)) {
+      this.日志('warn', '存档恢复拒绝', { 玩家: id, 原因: '任务存档不合法' });
+      return { ok: false, 原因: '任务存档不合法', 说明: '存档任务进度与服务端任务表对不上' };
+    }
+    const 请求 = 解析.请求;
+    const 降级: string[] = [];
+    let 载具: string | null = null;
+    if (请求.载具) {
+      const 实体 = this.车辆.get(请求.载具);
+      const 被占用 = [...this.玩家.values()].some(其他 => 其他.id !== id && 其他.vehicleId === 请求.载具);
+      if (!实体) 降级.push('载具: 存档里的载具不存在，按步行恢复');
+      else if (被占用) 降级.push('载具: 存档里的载具已被其他玩家占用，按步行恢复');
+      else if ((实体.variant === 'boat') !== 是水域坐标(请求.位置)) 降级.push('载具: 载具类型与存档位置不匹配，按步行恢复');
+      else 载具 = 请求.载具;
+    }
+    const 武器: Partial<Record<武器编号, 武器槽>> = { fists: { magazine: 0, reserve: 0 } };
+    for (const 项 of 请求.武器) 武器[项.武器id] = { magazine: 项.magazine, reserve: 项.reserve };
+    const 当前武器 = 请求.当前武器 ?? (Object.keys(武器).find(编号 => 编号 !== 'fists') ?? 'fists') as 武器编号;
+    if (player.vehicleId) {
+      if (player.vehicleSeat === 'driver') this.交接待位乘客(player);
+      player.vehicleId = null;
+    }
+    this.清理潜水(player);
+    player.position = { ...请求.位置 };
+    player.heading = 请求.朝向;
+    player.cash = 请求.现金;
+    if (请求.银行 !== null) player.bank = 请求.银行;
+    player.weapons = 武器;
+    player.weapon = 当前武器;
+    player.收藏条目 = [...请求.收藏];
+    this.收藏.移除(id);
+    this.收藏.恢复收集(id, player.收藏条目);
+    player.vehicleId = 载具;
+    player.vehicleSeat = 'driver';
+    if (载具) {
+      const 实体 = this.车辆.get(载具)!;
+      实体.position = 实体.variant === 'boat' ? 约束水域坐标({ ...player.position }) : this.边界({ ...player.position });
+      实体.heading = 请求.朝向;
+    }
+    player.本地模式 = 载具 ? this.座位模式(this.车辆.get(载具)!, 'driver') : 是水域坐标(player.position) ? 'swim' : 'person';
+    player.移动剩余 = 0;
+    player.移动速度 = 0;
+    player.移动方向 = { x: 0, y: 0, z: 0 };
+    player.垂直输入 = 0;
+    player.垂直速度 = 0;
+    player.氧气 = 潜水参数.最大氧气;
+    player.alive = true;
+    player.篮球进行中 = false;
+    player.篮球剩余毫秒 = 0;
+    this.原生任务.set(id, 候选);
+    this.同步任务进度表(player, 候选);
+    this.同步原生任务(player, 候选);
+    this.清理任务实体(id);
+    this.待发任务物品.delete(id);
+    this.任务临时.delete(id);
+    this.潜水.移除(id);
+    this.潜水.恢复(id, this.潜水参与者(player), player.水下发现, false, 潜水参数.最大氧气);
+    player.存档修订 = Math.min(1e15, player.存档修订 + 1);
+    const 回执: 恢复回执 = {
+      恢复: ['位置', '朝向', '现金', ...(请求.银行 !== null ? ['银行存款'] : []), '武器', '收藏', '任务进度', ...(载具 ? ['载具'] : [])],
+      降级,
+      现金: player.cash,
+      银行: player.bank,
+      武器: Object.keys(武器).length,
+      收藏: player.收藏条目.length,
+      位置: { ...player.position },
+      载具,
+      任务: { 进行中: 候选.当前任务(), 已完成: 候选.列表().filter(视图 => 视图.状态 === '已完成').length }
+    };
+    this.events.push({ type: 'save:loaded', actorId: id, payload: { ...回执 } });
+    this.日志('info', '存档恢复', { 玩家: id, 现金: 回执.现金, 武器: 回执.武器, 收藏: 回执.收藏, 任务: 回执.任务.进行中, 降级: 回执.降级.length });
+    return { ok: true, 回执 };
   }
 
   快照(forId?: string): 房间快照 {
@@ -2137,9 +2225,7 @@ export class 世界房间 {
     return true;
   }
 
-  private 恢复原生任务(id: string): 原生任务领域 {
-    const 已有 = this.原生任务.get(id);
-    if (已有) return 已有;
+  private 建原生任务领域(): 原生任务领域 {
     const 领域: 原生任务领域 = new 原生任务领域({
       时钟: this.时钟,
       坐标表: () => {
@@ -2147,6 +2233,13 @@ export class 世界房间 {
         return 快照 ? this.按步骤锚点(快照.任务, 快照.当前步骤) : null;
       }
     });
+    return 领域;
+  }
+
+  private 恢复原生任务(id: string): 原生任务领域 {
+    const 已有 = this.原生任务.get(id);
+    if (已有) return 已有;
+    const 领域 = this.建原生任务领域();
     const player = this.玩家.get(id);
     if (player) {
       const 存档 = player.原生任务存档;

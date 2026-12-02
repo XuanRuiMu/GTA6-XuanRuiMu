@@ -168,7 +168,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const 账号接口 = 创建账号应用({ 验证令牌: 桥.验证, 查资料: 桥.查资料, 查好友: 桥.查好友, 保存签名: 桥.保存签名, 读存档: 桥.读取存档, ...options.账号接口 });
   app.use(账号接口.app);
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/world', maxPayload: 16 * 1024 });
+  const wss = new WebSocketServer({ server, path: '/world', maxPayload: 64 * 1024 });
   const room = options.房间 ?? new 世界房间();
   room.离线存档保存 = (id, save) => { 入队(async () => { await 桥.保存存档(id, save); }); };
   const sockets = new Map<WebSocket, 连接状态>();
@@ -311,6 +311,15 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'casino:play') return void 执行动作('casino:play', message.gameId, message.bet ?? 100, message.roundId);
         if (message.type === 'shop:buy') return void 执行动作('shop:buy', message.itemId);
         if (message.type === 'animal:interact') return void 执行动作('animal:interact', message.animalId, message.interaction === 'praise' ? 1 : message.interaction === 'feed' ? 2 : 0);
+        if (message.type === 'save:load') {
+          const 结果 = room.恢复存档(state.id, message);
+          if (结果.ok) {
+            持久化(state.id);
+            return;
+          }
+          玩法日志('warn', '存档恢复拒绝', { 用户: state.id, 原因: 结果.原因 });
+          return send(socket, { type: 'action:rejected', code: 'SAVE_REJECTED', messageKey: '操作失败', action: 'save:load' });
+        }
         if (message.type === 'basketball:start') return void 执行动作('basketball:start');
         if (message.type === 'basketball:shoot') return void 执行动作('basketball:shoot', message.release);
         if (message.type === 'player:interact') return void 执行动作('player:interact', message.targetId, message.action);

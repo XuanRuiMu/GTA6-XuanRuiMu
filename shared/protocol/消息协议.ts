@@ -2,8 +2,8 @@ import { 解析目的地 } from '../domain/罪恶都市世界.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
 
 export const 模拟步长 = 1 / 20;
-export const 协议版本 = 11;
-export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11]);
+export const 协议版本 = 12;
+export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12]);
 export function 协议兼容(版本: unknown): boolean {
   return typeof 版本 === 'number' && 兼容协议版本.includes(版本);
 }
@@ -55,6 +55,7 @@ export type 客户端消息 =
   | { type: 'room:invite'; targetId: string }
   | { type: 'room:accept'; inviteId: string }
   | { type: 'player:interact'; targetId: string; action: 'wave' | 'team:invite' | 'team:accept' }
+  | { type: 'save:load'; 版本: number; 校验: string; 内容: unknown }
   | { type: 'basketball:start' }
   | { type: 'basketball:shoot'; release: number }
   | { type: 'ping'; clientTime: number };
@@ -76,12 +77,13 @@ function 是数量(value: unknown): value is number {
 }
 
 export function 解析客户端消息(raw: unknown): 客户端消息 | null {
-  if (typeof raw !== 'string' || raw.length > 8192) return null;
+  if (typeof raw !== 'string' || raw.length > 65536) return null;
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return null; }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const data = value as Record<string, unknown>;
   if (typeof data.type !== 'string') return null;
+  if (data.type !== 'save:load' && raw.length > 8192) return null;
   if (data.type === 'hello') {
     if (!是字符串(data.token, 4096)) return null;
     if (data.resumeToken !== undefined && !是字符串(data.resumeToken, 256)) return null;
@@ -152,6 +154,12 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   }
   if (data.type === 'room:invite' || data.type === 'room:accept') return 是字符串(data.targetId ?? data.inviteId, 128) ? data.type === 'room:invite' ? { type: 'room:invite', targetId: data.targetId as string } : { type: 'room:accept', inviteId: data.inviteId as string } : null;
   if (data.type === 'player:interact') return 是字符串(data.targetId, 64) && ['wave', 'team:invite', 'team:accept'].includes(String(data.action)) ? { type: 'player:interact', targetId: data.targetId as string, action: data.action as 'wave' | 'team:invite' | 'team:accept' } : null;
+  if (data.type === 'save:load') {
+    if (typeof data.版本 !== 'number' || !Number.isFinite(data.版本)) return null;
+    if (typeof data.校验 !== 'string' || data.校验.length > 16) return null;
+    if (!data.内容 || typeof data.内容 !== 'object' || Array.isArray(data.内容)) return null;
+    return { type: 'save:load', 版本: data.版本, 校验: data.校验, 内容: data.内容 };
+  }
   if (data.type === 'basketball:start') return { type: 'basketball:start' };
   if (data.type === 'basketball:shoot') return typeof data.release === 'number' && Number.isFinite(data.release) && data.release >= 0 && data.release <= 1 ? { type: 'basketball:shoot', release: data.release } : null;
   if (data.type === 'ping') return typeof data.clientTime === 'number' && Number.isFinite(data.clientTime) ? { type: 'ping', clientTime: data.clientTime } : null;

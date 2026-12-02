@@ -4,6 +4,7 @@ import { 创建应用 } from '../../server/网络/世界服务.js';
 import { 本地账号桥 } from '../../server/persistence/账号桥接.js';
 import WebSocket from 'ws';
 import { 协议版本 } from '../../shared/protocol/消息协议.js';
+import { 校验和 } from '../../shared/domain/存档.js';
 
 const 用户甲 = '11111111-1111-4111-8111-111111111111';
 const 用户乙 = '22222222-2222-4222-8222-222222222222';
@@ -86,6 +87,48 @@ test('服务端_父应用账号路由_资料好友与签名按令牌身份工作
   assert.equal(signature.status, 200);
   const anonymous = await fetch(`http://127.0.0.1:${port}/api/账号/存档`);
   assert.equal(anonymous.status, 401);
+  await 关闭服务器(instance);
+});
+
+test('服务端_存档恢复动作走网络_成功后快照带已恢复回执', async () => {
+  const { instance, port } = await 启动();
+  const client = await 连接(port, token());
+  const welcome = await client.next();
+  assert.equal(welcome.type, 'welcome', JSON.stringify(welcome));
+  const 内容 = { 位置: { x: 120.5, y: 1.2, z: -340.25 }, 朝向: 0.5, 现金: 7777, 银行: 500, 武器: { fists: { magazine: 0, reserve: 0 }, pistol: { magazine: 3, reserve: 9 } }, 收藏: ['收藏卡-01'], 载具: '', 原生任务存档: { 版本: 1, 活动任务: null, 任务: {}, 已错过: [] } };
+  client.ws.send(JSON.stringify({ type: 'save:load', 版本: 1, 校验: 校验和(JSON.stringify(内容)), 内容 }));
+  let 命中: 消息 | null = null;
+  for (let 次数 = 0; 次数 < 40 && !命中; 次数++) {
+    const 消息体 = await client.next();
+    if (消息体.type === 'snapshot' && (消息体.events ?? []).some((项: 消息) => 项.type === 'save:loaded')) 命中 = 消息体;
+  }
+  assert.ok(命中, '未收到 save:loaded 事件');
+  const 事件 = (命中!.events as 消息[]).find(项 => 项.type === 'save:loaded')!;
+  assert.equal(事件.payload.现金, 7777);
+  assert.deepEqual(事件.payload.恢复, ['位置', '朝向', '现金', '银行存款', '武器', '收藏', '任务进度']);
+  assert.equal(命中!.self.cash, 7777);
+  assert.deepEqual(命中!.self.weapons.pistol, { magazine: 3, reserve: 9 });
+  assert.equal(命中!.self.收藏[0], '收藏卡-01');
+  client.ws.close();
+  await 关闭服务器(instance);
+});
+
+test('服务端_存档恢复动作走网络_非法存档回明确拒绝', async () => {
+  const { instance, port } = await 启动();
+  const client = await 连接(port, token());
+  const welcome = await client.next();
+  assert.equal(welcome.type, 'welcome', JSON.stringify(welcome));
+  const 内容 = { 位置: { x: 120.5, y: 1.2, z: -340.25 }, 朝向: 0, 现金: 2_000_000_000, 武器: { fists: { magazine: 0, reserve: 0 } }, 收藏: [], 原生任务存档: { 版本: 1, 活动任务: null, 任务: {}, 已错过: [] } };
+  client.ws.send(JSON.stringify({ type: 'save:load', 版本: 1, 校验: 校验和(JSON.stringify(内容)), 内容 }));
+  let 拒绝: 消息 | null = null;
+  for (let 次数 = 0; 次数 < 40 && !拒绝; 次数++) {
+    const 消息体 = await client.next();
+    if (消息体.type === 'action:rejected') 拒绝 = 消息体;
+  }
+  assert.ok(拒绝, '未收到拒绝回执');
+  assert.equal(拒绝!.code, 'SAVE_REJECTED');
+  assert.equal(拒绝!.action, 'save:load');
+  client.ws.close();
   await 关闭服务器(instance);
 });
 
