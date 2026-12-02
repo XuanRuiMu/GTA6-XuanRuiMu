@@ -6,6 +6,7 @@ import { 多人角色 } from './gameplay/多人角色.js';
 import { 设置与引导 } from './ui/设置与引导.js';
 import { 暂停菜单 } from './ui/暂停菜单.js';
 import { 任务失败界面 } from './ui/任务失败界面.js';
+import { 经济交互 } from './gameplay/经济交互.js';
 import { 填充界面, 取文本 } from './locales/index.js';
 import './world/js/main.js';
 
@@ -34,6 +35,9 @@ const 暂停界面 = new 暂停菜单();
 暂停界面.启动();
 const 失败界面 = new 任务失败界面();
 失败界面.启动();
+const 经济入口 = new 经济交互();
+经济入口.启动();
+(window as unknown as { __经济入口?: 经济交互 }).__经济入口 = 经济入口;
 const 设置引导 = new 设置与引导();
 设置引导.启动();
 let 暂停来源: 'menu' | 'phone' | 'map' | 'pause' | null = null;
@@ -86,7 +90,7 @@ const 启动 = () => {
   document.getElementById('btn-phone')?.addEventListener('click', () => window.dispatchEvent(new Event('leonida:phone')));
   document.getElementById('pause-map')?.addEventListener('click', () => { 切换暂停(false); window.dispatchEvent(new Event('leonida:map-request')); });
   document.getElementById('phone-close')?.addEventListener('click', () => window.dispatchEvent(new Event('leonida:menu-close')));
-  document.getElementById('respawn-button')?.addEventListener('click', () => window.__leonidaWorld?.发送动作('respawn'));
+  document.getElementById('respawn-button')?.addEventListener('click', () => window.__leonidaWorld?.发送动作('player:respawn'));
   document.getElementById('social-close')?.addEventListener('click', () => { document.getElementById('social-panel')?.classList.add('hidden'); window.dispatchEvent(new Event('leonida:map-close')); });
 };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', 启动, { once: true }); else 启动();

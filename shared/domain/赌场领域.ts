@@ -1,6 +1,8 @@
 export type 赌场游戏 = 'blackjack' | 'roulette' | 'slots';
 export type 赌场结果 = { gameId: 赌场游戏; won: boolean; delta: number; balance: number; outcome: string; roundId: string };
-const 限额: Record<赌场游戏, { minimum: number; maximum: number }> = { blackjack: { minimum: 10, maximum: 5000 }, roulette: { minimum: 10, maximum: 5000 }, slots: { minimum: 10, maximum: 1000 } };
+export const 赌桌限额: Readonly<Record<赌场游戏, { minimum: number; maximum: number }>> = Object.freeze({ blackjack: Object.freeze({ minimum: 10, maximum: 5000 }), roulette: Object.freeze({ minimum: 10, maximum: 5000 }), slots: Object.freeze({ minimum: 10, maximum: 1000 }) });
+export const 赌场锚点 = Object.freeze({ x: 4, z: 480, 半径: 60 });
+const 限额 = 赌桌限额;
 
 export class 赌场领域 {
   private 序号 = 0;

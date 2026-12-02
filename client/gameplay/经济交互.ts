@@ -1,0 +1,295 @@
+import { 取文本 } from '../locales/index.js';
+import { 商店表, 商店顺序, 店内距离, type 商店定义 } from '../../shared/domain/商店实体.js';
+import { 经济界面, 在赌场门口, 面板交互键, 买价文本 } from '../ui/经济界面.js';
+import { 赌场锚点 } from '../../shared/domain/赌场领域.js';
+
+export const 商店交互余量 = 8;
+export const 动物交互半径 = 4;
+
+export type 动物目标 = { id: string; x: number; z: number; 可抚摸: boolean; 名称键: string };
+
+type 世界接口 = {
+  现金?: () => number;
+  筹码?: () => number;
+  拥有武器?: () => string[];
+  购买物品?: (物品id: string) => void;
+  卖出物品?: (物品id: string) => void;
+  买入筹码?: (金额: number) => void;
+  兑换筹码?: (金额: number) => void;
+  开始赌桌?: (游戏id: string, 下注: number) => void;
+  动物列表?: () => 动物目标[];
+  动物互动?: (动物id: string, 互动: string) => void;
+  商店状态?: () => Record<string, unknown>;
+};
+
+type 窗口扩展 = { __leonidaWorld?: 世界接口; __game?: { controllerManager?: { getActiveEntity?: () => { position?: { x?: number; y?: number; z?: number } } | null; activeMode?: string } } };
+
+export type 经济入口 = { 类型: '商店'; 商店: 商店定义 } | { 类型: '赌场' } | { 类型: '动物'; 动物: 动物目标 } | null;
+
+export function 最近可交易商店(位置: { x: number; z: number } | null): { 商店: 商店定义; 距离: number } | null {
+  if (!位置) return null;
+  let 最近: { 商店: 商店定义; 距离: number } | null = null;
+  for (const 编号 of 商店顺序) {
+    const 商店 = 商店表[编号];
+    const 距离 = 店内距离(商店, 位置);
+    if (距离 > 商店.radius + 商店交互余量) continue;
+    if (!最近 || 距离 < 最近.距离) 最近 = { 商店, 距离 };
+  }
+  return 最近;
+}
+
+export function 最近可互动动物(位置: { x: number; z: number } | null, 动物: readonly 动物目标[]): 动物目标 | null {
+  if (!位置) return null;
+  let 最近: { 动物: 动物目标; 距离: number } | null = null;
+  for (const 项 of 动物) {
+    const 距离 = Math.hypot(位置.x - 项.x, 位置.z - 项.z);
+    if (距离 > 动物交互半径) continue;
+    if (!最近 || 距离 < 最近.距离) 最近 = { 动物: 项, 距离 };
+  }
+  return 最近?.动物 ?? null;
+}
+
+export function 入口提示文本(入口: 经济入口, 商店名 = ''): string {
+  if (!入口) return '';
+  if (入口.类型 === '商店') return 取文本('经济.提示.商店').replace('{名称}', 商店名 || 入口.商店.id);
+  if (入口.类型 === '赌场') return 取文本('经济.提示.赌场');
+  return 取文本('经济.提示.动物').replace('{动作}', 取文本(入口.动物.可抚摸 ? '经济.抚摸' : '经济.表扬'));
+}
+
+export function 赌场距离(位置: { x: number; z: number } | null): number {
+  if (!位置) return Number.POSITIVE_INFINITY;
+  return Math.hypot(位置.x - 赌场锚点.x, 位置.z - 赌场锚点.z);
+}
+
+export function 动物距离(位置: { x: number; z: number } | null, 动物: 动物目标 | null): number {
+  if (!位置 || !动物) return Number.POSITIVE_INFINITY;
+  return Math.hypot(位置.x - 动物.x, 位置.z - 动物.z);
+}
+
+export function 动物互动动作(动物: 动物目标): 'pet' | 'praise' {
+  return 动物.可抚摸 ? 'pet' : 'praise';
+}
+
+export function 拒绝原因键(动作: unknown): string {
+  if (动作 === 'shop:buy') return '经济.原因.交易被拒';
+  if (动作 === 'shop:sell') return '经济.原因.卖出被拒';
+  if (动作 === 'casino:buy' || 动作 === 'casino:cashout') return '经济.原因.兑换被拒';
+  if (动作 === 'casino:play') return '经济.原因.赌桌被拒';
+  if (动作 === 'animal:interact') return '经济.动物.失败';
+  return '经济.原因.操作被拒';
+}
+
+export class 经济交互 {
+  private readonly 界面 = new 经济界面();
+  private 入口: 经济入口 = null;
+  private 位置: { x: number; z: number } | null = null;
+  private 定时器 = 0;
+  private 上次刷新 = '';
+  private readonly 按键 = (event: KeyboardEvent) => {
+    if (event.code === 'Escape' && this.界面.可见()) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.关闭();
+      return;
+    }
+    if (event.code !== 面板交互键 || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+    if (this.界面.可见()) return;
+    if (!this.可用入口()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    this.打开();
+  };
+  private readonly 拒绝监听 = (event: Event) => {
+    const 详情 = (event as CustomEvent<{ action?: unknown }>).detail;
+    const 动作 = typeof 详情?.action === 'string' ? 详情.action : '';
+    const 键 = 拒绝原因键(动作);
+    this.界面.提示(取文本(键));
+  };
+  private readonly 快照监听 = () => {
+    if (this.界面.可见()) this.刷新面板();
+  };
+  private readonly 世界事件 = (event: Event) => {
+    const 事件 = (event as CustomEvent<{ type?: string; payload?: Record<string, unknown> }>).detail;
+    const 类型 = 事件?.type;
+    if (!类型) return;
+    if (类型 === 'economy:cashChanged' || 类型 === 'economy:bankChanged') {
+      if (this.界面.可见()) this.刷新面板();
+      return;
+    }
+    if (类型 === 'casino:result') {
+      const 数据 = 事件.payload ?? {};
+      const 结果键 = 数据.won === true ? '经济.结果.赢' : '经济.结果.输';
+      this.界面.提示(`${取文本(结果键)} ${买价文本(Math.abs(Number(数据.delta) || 0))}`);
+      this.刷新面板();
+      return;
+    }
+    if (类型 === 'casino:error') {
+      this.界面.提示(取文本('经济.原因.赌桌被拒'));
+      return;
+    }
+    if (类型 === 'animal:interacted') {
+      this.界面.提示(取文本('经济.动物.成功').replace('{专注}', String(Math.max(0, Math.floor(Number(事件.payload?.focusReward) || 0)))));
+      return;
+    }
+    if (类型 === 'animal:interaction:failed') this.界面.提示(取文本('经济.动物.失败'));
+  };
+
+  启动(): void {
+    this.界面.启动();
+    window.addEventListener('keydown', this.按键, true);
+    window.addEventListener('leonida:world-snapshot', this.快照监听);
+    window.addEventListener('leonida:world-event', this.世界事件);
+    window.addEventListener('leonida:action-rejected', this.拒绝监听);
+    this.定时器 = window.setInterval(() => this.刷新入口(), 200);
+    this.刷新入口();
+  }
+
+  销毁(): void {
+    window.clearInterval(this.定时器);
+    window.removeEventListener('keydown', this.按键, true);
+    window.removeEventListener('leonida:world-snapshot', this.快照监听);
+    window.removeEventListener('leonida:world-event', this.世界事件);
+    window.removeEventListener('leonida:action-rejected', this.拒绝监听);
+  }
+
+  当前入口(): 经济入口 {
+    return this.入口;
+  }
+
+  界面可见(): boolean {
+    return this.界面.可见();
+  }
+
+  打开(): void {
+    const 入口 = this.入口;
+    if (!入口) return;
+    if (入口.类型 === '商店') {
+      this.界面.打开商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有() }, this.商店动作());
+    } else if (入口.类型 === '赌场') {
+      this.界面.打开赌场({ 现金: this.现金(), 筹码: this.筹码() }, this.赌场动作());
+    } else {
+      const 动作 = 动物互动动作(入口.动物);
+      this.世界()?.动物互动?.(入口.动物.id, 动作);
+      return;
+    }
+    window.dispatchEvent(new Event('leonida:menu-open'));
+  }
+
+  关闭(): void {
+    if (!this.界面.可见()) return;
+    this.界面.关闭();
+    window.dispatchEvent(new Event('leonida:menu-close'));
+  }
+
+  刷新入口(): void {
+    const 位置 = this.读取位置();
+    this.位置 = 位置;
+    const 商店 = 最近可交易商店(位置);
+    const 动物 = 最近可互动动物(位置, this.动物列表());
+    const 候选: Array<{ 距离: number; 入口: 经济入口 }> = [];
+    if (商店) 候选.push({ 距离: 商店.距离, 入口: { 类型: '商店', 商店: 商店.商店 } });
+    if (位置 && 在赌场门口(位置)) 候选.push({ 距离: 赌场距离(位置), 入口: { 类型: '赌场' } });
+    if (动物) 候选.push({ 距离: 动物距离(位置, 动物), 入口: { 类型: '动物', 动物 } });
+    候选.sort((左, 右) => 左.距离 - 右.距离);
+    this.入口 = 候选[0]?.入口 ?? null;
+    const 文本 = this.入口 && !this.界面.可见() ? 入口提示文本(this.入口, 商店 ? 取文本(商店.商店.titleKey) : '') : '';
+    if (文本 === this.上次刷新) return;
+    this.上次刷新 = 文本;
+    const 节点 = document.getElementById('economy-hint');
+    if (!节点) return;
+    节点.textContent = 文本;
+    节点.classList.toggle('hidden', !文本);
+  }
+
+  private 可用入口(): 经济入口 {
+    if (document.body.classList.contains('game-paused') || document.body.classList.contains('phone-open')) return null;
+    for (const 编号 of ['entry-screen', 'auth-screen']) {
+      const 节点 = document.getElementById(编号);
+      if (节点 && !节点.classList.contains('hidden')) return null;
+    }
+    for (const 编号 of ['phone-system', 'fullmap-modal', 'settings-panel', 'tutorial-panel', 'social-panel', 'pause-panel', 'death-screen', 'mission-failed']) {
+      const 节点 = document.getElementById(编号);
+      if (节点 && !节点.classList.contains('hidden')) return null;
+    }
+    return this.入口;
+  }
+
+  private 刷新面板(): void {
+    const 入口 = this.入口;
+    if (!入口) return;
+    if (入口.类型 === '商店') this.界面.刷新商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有() }, this.商店动作());
+    else if (入口.类型 === '赌场') this.界面.刷新赌场({ 现金: this.现金(), 筹码: this.筹码() }, this.赌场动作());
+  }
+
+  private 商店动作() {
+    return {
+      买入: (物品id: string) => {
+        const 世界 = this.世界();
+        if (!世界?.购买物品) return;
+        世界.购买物品(物品id);
+        window.setTimeout(() => this.刷新面板(), 180);
+      },
+      卖出: (物品id: string) => {
+        const 世界 = this.世界();
+        if (!世界?.卖出物品) return;
+        世界.卖出物品(物品id);
+        window.setTimeout(() => this.刷新面板(), 180);
+      },
+      关闭: () => this.关闭()
+    };
+  }
+
+  private 赌场动作() {
+    return {
+      买入筹码: (金额: number) => {
+        const 世界 = this.世界();
+        if (!世界?.买入筹码) return;
+        世界.买入筹码(金额);
+        window.setTimeout(() => this.刷新面板(), 180);
+      },
+      兑换筹码: (金额: number) => {
+        const 世界 = this.世界();
+        if (!世界?.兑换筹码) return;
+        世界.兑换筹码(金额);
+        window.setTimeout(() => this.刷新面板(), 180);
+      },
+      开局: (游戏id: string, 下注: number) => {
+        const 世界 = this.世界();
+        if (!世界?.开始赌桌) return;
+        世界.开始赌桌(游戏id, 下注);
+        window.setTimeout(() => this.刷新面板(), 240);
+      },
+      关闭: () => this.关闭()
+    };
+  }
+
+  private 世界(): 世界接口 | null {
+    return (window as unknown as 窗口扩展).__leonidaWorld ?? null;
+  }
+
+  private 现金(): number {
+    return Math.max(0, Math.floor(Number(this.世界()?.现金?.()) || 0));
+  }
+
+  private 筹码(): number {
+    return Math.max(0, Math.floor(Number(this.世界()?.筹码?.()) || 0));
+  }
+
+  private 已持有(): string[] {
+    const 列表 = this.世界()?.拥有武器?.();
+    return Array.isArray(列表) ? 列表 : [];
+  }
+
+  private 动物列表(): 动物目标[] {
+    const 列表 = this.世界()?.动物列表?.();
+    return Array.isArray(列表) ? 列表 : [];
+  }
+
+  private 读取位置(): { x: number; z: number } | null {
+    const 实体 = (window as unknown as 窗口扩展).__game?.controllerManager?.getActiveEntity?.();
+    const 位置 = 实体?.position;
+    if (!位置 || !Number.isFinite(位置.x) || !Number.isFinite(位置.z)) return this.位置;
+    return { x: Number(位置.x), z: Number(位置.z) };
+  }
+}
