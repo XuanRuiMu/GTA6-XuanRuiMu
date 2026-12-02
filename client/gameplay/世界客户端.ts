@@ -535,6 +535,17 @@ export class 世界客户端 {
       return [{ id, x, z, 可抚摸: 记录?.可抚摸 === true, 名称键: 文本(记录?.名称键, '经济.动物.猫') }];
     });
   }
+  商店货架(商店id: string): Array<{ id: string; 剩余: number; 限购: number | null; 已购: number }> {
+    const 库存 = (this.快照?.room as { 商店库存?: Record<string, unknown> } | undefined)?.商店库存;
+    const 列表 = 库存 && typeof 库存 === 'object' ? 库存[商店id] : null;
+    if (!Array.isArray(列表)) return [];
+    return 列表.flatMap((项: unknown) => {
+      const 记录 = 项 as { id?: unknown; 剩余?: unknown; 限购?: unknown; 已购?: unknown };
+      const id = 文本(记录?.id);
+      if (!id) return [];
+      return [{ id, 剩余: Math.max(0, Math.floor(数字(记录?.剩余))), 限购: 记录?.限购 === null || 记录?.限购 === undefined ? null : Math.max(0, Math.floor(数字(记录?.限购))), 已购: Math.max(0, Math.floor(数字(记录?.已购))) }];
+    });
+  }
   动物互动(动物id: string, 互动: string): boolean {
     if (typeof 动物id !== 'string' || !动物id || !['pet', 'feed', 'praise'].includes(互动)) return false;
     return this.发送请求('animal:interact', { animalId: 动物id, interaction: 互动 });

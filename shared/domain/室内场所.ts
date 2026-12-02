@@ -323,10 +323,10 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
     锚点: { x: -1851, z: -2980 },
     楼序: 9446,
     楼高: 36,
-    来源: '商店表 bianli-dian 锚点 + building-geodata 楼序 9446 最近外墙'
+    来源: '商店表 BianLiDian 锚点 + building-geodata 楼序 9446 最近外墙'
   }),
-  'shang-dian-dangpu': 建场所({
-    id: 'shang-dian-dangpu',
+  'shang-dian-DangPu': 建场所({
+    id: 'shang-dian-DangPu',
     类别: '商店',
     布局: '当铺',
     名称键: '商店.当铺',
@@ -334,7 +334,7 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
     锚点: { x: -6, z: 486 },
     楼序: 20774,
     楼高: 43,
-    来源: '商店表 dangpu 锚点 + building-geodata 楼序 20774 最近外墙'
+    来源: '商店表 DangPu 锚点 + building-geodata 楼序 20774 最近外墙'
   }),
   'shang-dian-zhubao': 建场所({
     id: 'shang-dian-zhubao',
@@ -345,7 +345,7 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
     锚点: { x: 155.2, z: 455 },
     楼序: 27040,
     楼高: 14,
-    来源: '商店表 zhubao-dian 锚点 + building-geodata 楼序 27040 最近外墙'
+    来源: '商店表 ZhuBaoDian 锚点 + building-geodata 楼序 27040 最近外墙'
   }),
   'shang-dian-yinhang': 建场所({
     id: 'shang-dian-yinhang',
@@ -356,7 +356,7 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
     锚点: { x: -296, z: 477 },
     楼序: 20673,
     楼高: 87,
-    来源: '商店表 xiaoyinhang 锚点 + building-geodata 楼序 20673 最近外墙'
+    来源: '商店表 XiaoYinHang 锚点 + building-geodata 楼序 20673 最近外墙'
   }),
   'shang-dian-jinku': 建场所({
     id: 'shang-dian-jinku',
@@ -367,7 +367,7 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
     锚点: { x: -851, z: -5660 },
     楼序: 3389,
     楼高: 20,
-    来源: '商店表 dajinku 锚点 + building-geodata 楼序 3389 最近外墙'
+    来源: '商店表 DaJinKu 锚点 + building-geodata 楼序 3389 最近外墙'
   }),
   'zhu-zhai-gongyu': 建场所({
     id: 'zhu-zhai-gongyu',

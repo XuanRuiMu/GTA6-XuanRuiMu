@@ -31,7 +31,7 @@ test('任务链_抢劫目标与通缉清零目标可被识别', () => {
   const 定义 = 任务定义表['heist-bank'];
   const 抢劫目标 = 定义.objectives.filter(目标 => 目标.type === '抢劫');
   assert.equal(抢劫目标.length, 3);
-  assert.ok(抢劫目标.every(目标 => 目标.type === '抢劫' && 目标.shopId === 'xiaoyinhang'));
+  assert.ok(抢劫目标.every(目标 => 目标.type === '抢劫' && 目标.shopId === 'XiaoYinHang'));
   const 通缉清零 = 定义.objectives.filter(目标 => 目标.type === '通缉清零');
   assert.equal(通缉清零.length, 1);
 });

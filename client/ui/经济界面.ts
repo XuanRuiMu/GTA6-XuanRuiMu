@@ -86,7 +86,8 @@ export function 在赌场门口(位置: { x: number; z: number } | null | undefi
   return Math.hypot(位置.x - 赌场锚点.x, 位置.z - 赌场锚点.z) <= 赌场锚点.半径;
 }
 
-export type 商店界面数据 = { 店名: string; 现金: number; 已持有: readonly string[] };
+export type 货架项 = { id: string; 剩余: number; 限购: number | null; 已购: number };
+export type 商店界面数据 = { 店名: string; 现金: number; 已持有: readonly string[]; 货架?: readonly 货架项[] };
 export type 赌场界面数据 = { 现金: number; 筹码: number };
 export type 商店动作 = { 买入: (物品id: string) => void; 卖出: (物品id: string) => void; 关闭: () => void };
 export type 赌场动作 = { 买入筹码: (金额: number) => void; 兑换筹码: (金额: number) => void; 开局: (游戏id: string, 下注: number) => void; 关闭: () => void };
@@ -220,23 +221,29 @@ export class 经济界面 {
     }
     const 列表 = 建元素('div', 'economy-list');
     列表.setAttribute('role', 'list');
-    const 进度 = this.商店标签 === '买入' ? 买入顺序 : 卖出顺序;
+    const 货架 = this.商店标签 === '买入' && 数据.货架 && 数据.货架.length > 0 ? 数据.货架 : null;
+    const 进度 = this.商店标签 === '买入' ? (货架 ? 买入顺序.filter(物品id => 货架.some(项 => 项.id === 物品id)) : 买入顺序) : 卖出顺序;
     for (const 物品id of 进度) {
       const 物品 = (this.商店标签 === '买入' ? 商店目录[物品id] : 收购目录[物品id]);
       if (!物品) continue;
       const 价格 = this.商店标签 === '买入' ? (商店目录[物品id]?.price ?? 0) : (收购目录[物品id]?.回收价 ?? 0);
       const 判定 = this.商店标签 === '买入' ? 购买判定(数据.现金, 物品id, 数据.已持有) : 卖出判定(数据.现金, 物品id, 数据.已持有);
+      const 货架项 = 货架?.find(项 => 项.id === 物品id) ?? null;
+      const 售罄 = 货架项 !== null && 货架项.剩余 <= 0;
+      const 达限 = 货架项 !== null && 货架项.限购 !== null && 货架项.已购 >= 货架项.限购;
       const 行 = 建元素('div', 'economy-row');
       行.setAttribute('role', 'listitem');
       const 名称 = 建元素('span', 'economy-name', 物品名称(物品id));
-      const 标记 = 建元素('span', 'economy-tag', 数据.已持有.includes(物品id) ? 取文本('经济.持有中') : 取文本('经济.未持有'));
+      const 标记 = 建元素('span', 'economy-tag', 售罄 ? 取文本('经济.售罄') : 达限 ? 取文本('经济.已达限购') : 数据.已持有.includes(物品id) ? 取文本('经济.持有中') : 取文本('经济.未持有'));
       const 价签 = 建元素('span', 'economy-price', `${this.商店标签 === '买入' ? '' : '+'}${买价文本(价格)}`);
       const 按钮 = 建按钮('economy-action', 取文本(`经济.${this.商店标签}`), () => {
         if (this.商店标签 === '买入') 动作.买入(物品id);
         else 动作.卖出(物品id);
       });
-      按钮.disabled = !判定.可做;
+      按钮.disabled = !判定.可做 || 售罄 || 达限;
       if (!判定.可做 && 判定.原因键) 按钮.title = 取文本(判定.原因键);
+      if (售罄) 按钮.title = 取文本('经济.售罄');
+      else if (达限) 按钮.title = 取文本('经济.已达限购');
       行.append(名称, 标记, 价签, 按钮);
       列表.appendChild(行);
     }

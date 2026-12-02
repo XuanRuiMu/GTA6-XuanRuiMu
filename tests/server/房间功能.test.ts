@@ -9,15 +9,15 @@ test('房间_动作白名单_控制金钱任务与动物', () => {
   const player = room.加入('a', '甲', null);
   room.玩家.get('a')!.position = { x: 4, y: 0, z: 480 };
   player.position = { x: -1851, y: 0, z: -2980 };
-  room.动作('a', 'shop:buy', 'pistol');
-  assert.equal(player.weapons.pistol?.magazine, 12);
-  assert.equal(player.cash, 0);
+  assert.equal(room.动作('a', 'shop:buy', 'food'), true);
+  assert.equal(player.cash, 475);
+  assert.equal(room.动作('a', 'shop:buy', 'pistol'), false);
   room.动作('a', 'mission:accept', 'welcome-vice-city');
   assert.equal(player.missionProgress['welcome-vice-city'], 1);
   assert.equal(room.动作('a', 'casino:buy', 100), false);
   room.动作('a', 'casino:cashout', 0);
-  room.动作('a', 'shop:buy', 'pistol');
-  assert.equal(player.cash, 0);
+  room.动作('a', 'shop:buy', 'food');
+  assert.equal(player.cash, 450);
   assert.equal(room.动作('a', 'animal:interact', 'cat-1'), false);
   assert.equal(room.动作('a', 'room:invite', 'b'), false);
 });
@@ -100,7 +100,7 @@ test('房间_快照最小化_事件仅发送给相关玩家', () => {
   room.加入('b', '乙', null);
   for (const player of room.玩家.values()) player.position = { x: 0, y: 0, z: 0 };
   room.玩家.get('a')!.position = { x: -1851, y: 0, z: -2980 };
-  room.动作('a', 'shop:buy', 'pistol');
+  room.动作('a', 'shop:buy', 'food');
   const self = room.快照('a').self;
   assert.ok(self);
   for (const key of ['lastInputSequence', 'lastFireAt', 'reloadUntil']) assert.equal(Object.hasOwn(self, key), false);
@@ -108,7 +108,7 @@ test('房间_快照最小化_事件仅发送给相关玩家', () => {
   assert.equal(self.focus, 0);
   const events = room.取出事件('b');
   assert.equal(events.some(event => event.type === 'economy:cashChanged'), false);
-  assert.equal(player.weapons.pistol !== undefined, true);
+  assert.equal(player.cash, 475);
 });
 
 test('房间_邀请五分钟限频_超过上限拒绝', () => {

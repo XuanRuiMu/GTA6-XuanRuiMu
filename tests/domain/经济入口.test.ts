@@ -9,8 +9,8 @@ import { 商店表 } from '../../shared/domain/商店实体.js';
 import { 商店目录, 收购目录 } from '../../shared/domain/经济领域.js';
 import { 赌场锚点, 赌桌限额 } from '../../shared/domain/赌场领域.js';
 
-const 便利店 = 商店表['bianli-dian'];
-const 当铺距离 = (位置: { x: number; z: number }) => Math.hypot(位置.x - 商店表['dangpu'].x, 位置.z - 商店表['dangpu'].z);
+const 便利店 = 商店表['BianLiDian'];
+const 当铺距离 = (位置: { x: number; z: number }) => Math.hypot(位置.x - 商店表['DangPu'].x, 位置.z - 商店表['DangPu'].z);
 const 当铺 = Object.values(商店表).find(商店 => 商店.type === '当铺')!;
 
 test('经济_价格文本按千分位显示', () => {
@@ -104,10 +104,10 @@ test('经济_赌场门口按共享锚点与半径判定', () => {
 
 test('经济_商店入口按半径加余量找最近店', () => {
   const 门口 = 最近可交易商店({ x: 便利店.x, z: 便利店.z });
-  assert.equal(门口?.商店.id, 'bianli-dian');
+  assert.equal(门口?.商店.id, 'BianLiDian');
   assert.equal(门口?.距离, 0);
   const 边缘 = 最近可交易商店({ x: 便利店.x + 便利店.radius + 商店交互余量 - 1, z: 便利店.z });
-  assert.equal(边缘?.商店.id, 'bianli-dian');
+  assert.equal(边缘?.商店.id, 'BianLiDian');
   assert.equal(最近可交易商店({ x: 便利店.x + 便利店.radius + 商店交互余量 + 40, z: 便利店.z + 400 }), null);
   assert.equal(最近可交易商店(null), null);
 });
@@ -127,7 +127,7 @@ test('经济_赌场与动物距离用于入口优先级', () => {
 });
 
 test('经济_市中心赌场距离大于当铺距离_门口优先商店', () => {
-  const 当铺 = 商店表['dangpu'];
+  const 当铺 = 商店表['DangPu'];
   const 市中心 = { x: 赌场锚点.x, z: 赌场锚点.z };
   assert.ok(在赌场门口(市中心));
   assert.ok(当铺距离(市中心) > 赌场距离(市中心));

@@ -6,9 +6,9 @@ import { 商店表 } from '../../shared/domain/商店实体.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 
-const 便利店 = 商店表['bianli-dian'];
-const 当铺 = 商店表['dangpu'];
-const 珠宝店 = 商店表['zhubao-dian'];
+const 便利店 = 商店表['BianLiDian'];
+const 当铺 = 商店表['DangPu'];
+const 珠宝店 = 商店表['ZhuBaoDian'];
 
 function 持枪存档(现金: number = 1000) {
   return { ...初始玩家存档(), cash: 现金, weapons: { fists: { magazine: 0, reserve: 0 }, pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' as const };
@@ -35,7 +35,7 @@ test('抢劫链_便利店全流程服务端判定并自动完成抢劫任务', (
   assert.equal(玩家.missionProgress['welcome-vice-city'], 2);
   房间.玩家.get('p1')!.position = { x: 便利店.x, y: 0, z: 便利店.z };
   assert.equal(房间.动作('p1', 'mission:accept', 'heist-shop'), true);
-  assert.equal(房间.动作('p1', 'rob:start', 'bianli-dian'), true);
+  assert.equal(房间.动作('p1', 'rob:start', 'BianLiDian'), true);
   assert.equal(玩家.wantedLevel, 2);
   assert.equal(房间.动作('p1', 'rob:phase', 'cashier'), false);
   推进时间(便利店.收银.收银毫秒);
@@ -57,28 +57,28 @@ test('抢劫链_便利店全流程服务端判定并自动完成抢劫任务', (
   assert.ok(事件.some(条目 => 条目.type === 'rob:started'));
   assert.ok(事件.some(条目 => 条目.type === 'rob:escaped'));
   assert.ok(事件.some(条目 => 条目.type === 'mission:completed' && 条目.payload?.missionId === 'heist-shop'));
-  assert.equal(房间.动作('p1', 'rob:start', 'bianli-dian'), false);
+  assert.equal(房间.动作('p1', 'rob:start', 'BianLiDian'), false);
   const 商店快照 = 房间.快照('p1').room?.商店 as Record<string, { 状态: string }> | undefined;
-  assert.equal(商店快照?.['bianli-dian']?.状态, '关门补货');
+  assert.equal(商店快照?.['BianLiDian']?.状态, '关门补货');
   推进时间(便利店.补货毫秒 + 1);
   房间.推进(0.05);
   const 恢复后快照 = 房间.快照('p1').room?.商店 as Record<string, { 状态: string }> | undefined;
-  assert.equal(恢复后快照?.['bianli-dian']?.状态, '营业');
+  assert.equal(恢复后快照?.['BianLiDian']?.状态, '营业');
   房间.玩家.get('p1')!.position = { x: 便利店.x, y: 0, z: 便利店.z };
-  assert.equal(房间.动作('p1', 'rob:start', 'bianli-dian'), true);
+  assert.equal(房间.动作('p1', 'rob:start', 'BianLiDian'), true);
 });
 
 test('抢劫链_无持械或不在门口或无会话动作被拒绝', () => {
   const { 房间 } = 新建房间();
   const 空手 = 房间.加入('p1', '甲', null);
   房间.玩家.get('p1')!.position = { x: 便利店.x, y: 0, z: 便利店.z };
-  assert.equal(房间.动作('p1', 'rob:start', 'bianli-dian'), false);
+  assert.equal(房间.动作('p1', 'rob:start', 'BianLiDian'), false);
   assert.equal(房间.动作('p1', 'rob:phase', 'cashier'), false);
   房间.加入('p2', '乙', 持枪存档());
   房间.玩家.get('p2')!.position = { x: 便利店.x + 100, y: 0, z: 便利店.z };
-  assert.equal(房间.动作('p2', 'rob:start', 'bianli-dian'), false);
+  assert.equal(房间.动作('p2', 'rob:start', 'BianLiDian'), false);
   房间.玩家.get('p2')!.position = { x: 便利店.x, y: 0, z: 便利店.z };
-  assert.equal(房间.动作('p2', 'rob:start', 'bianli-dian'), true);
+  assert.equal(房间.动作('p2', 'rob:start', 'BianLiDian'), true);
   assert.equal(房间.动作('p2', 'rob:phase', 'box'), false);
   assert.equal(房间.动作('p2', 'rob:phase', 'cashier'), false);
   assert.equal(空手.cash, 500);
@@ -96,7 +96,7 @@ test('抢劫链_任务进行中禁止传送与上车中断抢劫', () => {
   const 玩家 = 房间.加入('p1', '甲', 持枪存档());
   房间.玩家.get('p1')!.position = { x: 便利店.x, y: 0, z: 便利店.z };
   assert.equal(房间.动作('p1', 'mission:accept', 'welcome-vice-city'), true);
-  assert.equal(房间.动作('p1', 'rob:start', 'bianli-dian'), true);
+  assert.equal(房间.动作('p1', 'rob:start', 'BianLiDian'), true);
   房间.玩家.get('p1')!.传送冷却到 = 0;
   assert.equal(房间.动作('p1', 'world:teleport', 'haibin'), false);
   const 车 = 房间.快照('p1').entities.find(实体 => 实体.kind === 'vehicle' && 实体.id === 'car-1');
@@ -148,22 +148,22 @@ test('抢劫链_离开房间中断抢劫并触发补货', () => {
   const { 房间 } = 新建房间();
   房间.加入('p1', '甲', 持枪存档());
   房间.玩家.get('p1')!.position = { x: 便利店.x, y: 0, z: 便利店.z };
-  assert.equal(房间.动作('p1', 'rob:start', 'bianli-dian'), true);
+  assert.equal(房间.动作('p1', 'rob:start', 'BianLiDian'), true);
   房间.加入('p2', '乙', null);
   房间.离开('p1');
   const 商店 = 房间.快照('p2').room?.商店 as Record<string, { 状态: string }> | undefined;
-  assert.equal(商店?.['bianli-dian']?.状态, '关门补货');
+  assert.equal(商店?.['BianLiDian']?.状态, '关门补货');
 });
 
 test('抢劫链_控场冻结警卫并延后警察到场', () => {
   const { 房间, 推进时间 } = 新建房间();
   房间.加入('p1', '甲', 持枪存档());
   房间.玩家.get('p1')!.position = { x: 珠宝店.x, y: 0, z: 珠宝店.z };
-  assert.equal(房间.动作('p1', 'rob:start', 'zhubao-dian'), true);
+  assert.equal(房间.动作('p1', 'rob:start', 'ZhuBaoDian'), true);
   assert.equal(房间.动作('p1', 'rob:phase', 'control'), true);
   const 控场事件 = 房间.取出事件().find(条目 => 条目.type === 'shop:calmed');
   assert.equal(控场事件?.payload?.人质, Math.min(6, 珠宝店.店员数 + 珠宝店.路人数));
-  const 取警卫 = () => 房间.快照('p1').entities.find(实体 => 实体.id === 'guard-zhubao-dian-0')!.position;
+  const 取警卫 = () => 房间.快照('p1').entities.find(实体 => 实体.id === 'guard-ZhuBaoDian-0')!.position;
   const 起点 = { x: 取警卫().x, z: 取警卫().z };
   房间.推进(0.05);
   assert.equal(房间.快照('p1').entities.some(实体 => 实体.variant === 'police'), false);
@@ -180,14 +180,14 @@ test('抢劫链_控场冻结警卫并延后警察到场', () => {
   assert.ok(房间.取出事件().some(条目 => 条目.type === 'shop:fled'));
   assert.ok(Math.hypot(取警卫().x - 起点.x, 取警卫().z - 起点.z) > 0.05);
   const 商店快照 = 房间.快照('p1').room?.商店 as Record<string, { 警卫?: string }> | undefined;
-  assert.equal(商店快照?.['zhubao-dian']?.警卫, '追击');
+  assert.equal(商店快照?.['ZhuBaoDian']?.警卫, '追击');
 });
 
 test('抢劫链_监控连续错过窗口判负且店铺关门', () => {
   const { 房间, 推进时间 } = 新建房间();
   const 玩家 = 房间.加入('p1', '甲', 持枪存档());
   房间.玩家.get('p1')!.position = { x: 珠宝店.x, y: 0, z: 珠宝店.z };
-  assert.equal(房间.动作('p1', 'rob:start', 'zhubao-dian'), true);
+  assert.equal(房间.动作('p1', 'rob:start', 'ZhuBaoDian'), true);
   推进时间(珠宝店.收银.收银毫秒);
   assert.equal(房间.动作('p1', 'rob:phase', 'cashier'), true);
   推进时间(珠宝店.监控毫秒 + 1200 + 1);
@@ -201,7 +201,7 @@ test('抢劫链_监控连续错过窗口判负且店铺关门', () => {
   assert.ok(事件.some(条目 => 条目.type === 'rob:cutscene' && 条目.payload?.节点 === '失败'));
   assert.equal(房间.快照('p1').self?.抢劫, null);
   const 商店快照 = 房间.快照('p1').room?.商店 as Record<string, { 状态: string }> | undefined;
-  assert.equal(商店快照?.['zhubao-dian']?.状态, '关门补货');
+  assert.equal(商店快照?.['ZhuBaoDian']?.状态, '关门补货');
   assert.equal(玩家.alive, true);
 });
 
@@ -209,7 +209,7 @@ test('抢劫链_保险箱超时判负并短封锁', () => {
   const { 房间, 推进时间 } = 新建房间();
   房间.加入('p1', '甲', 持枪存档());
   房间.玩家.get('p1')!.position = { x: 当铺.x, y: 0, z: 当铺.z };
-  assert.equal(房间.动作('p1', 'rob:start', 'dangpu'), true);
+  assert.equal(房间.动作('p1', 'rob:start', 'DangPu'), true);
   推进时间(当铺.收银.收银毫秒);
   assert.equal(房间.动作('p1', 'rob:phase', 'cashier'), true);
   推进时间(当铺.监控毫秒);
@@ -219,14 +219,14 @@ test('抢劫链_保险箱超时判负并短封锁', () => {
   assert.ok(房间.取出事件().some(条目 => 条目.type === 'rob:failed' && 条目.payload?.reason === '超时'));
   assert.equal(房间.快照('p1').self?.抢劫, null);
   const 商店快照 = 房间.快照('p1').room?.商店 as Record<string, { 状态: string }> | undefined;
-  assert.equal(商店快照?.['dangpu']?.状态, '关门补货');
+  assert.equal(商店快照?.['DangPu']?.状态, '关门补货');
 });
 
 test('抢劫链_伪造破解输入被拒且不推进阶段', () => {
   const { 房间, 推进时间 } = 新建房间();
   房间.加入('p1', '甲', 持枪存档());
   房间.玩家.get('p1')!.position = { x: 当铺.x, y: 0, z: 当铺.z };
-  assert.equal(房间.动作('p1', 'rob:start', 'dangpu'), true);
+  assert.equal(房间.动作('p1', 'rob:start', 'DangPu'), true);
   assert.equal(房间.动作('p1', 'rob:phase', 'box:500'), false);
   assert.equal(房间.动作('p1', 'rob:phase', 'box:2000'), false);
   assert.equal(房间.动作('p1', 'rob:phase', 'hack'), false);
@@ -255,7 +255,7 @@ test('抢劫链_过场事件覆盖开始保险箱逃亡完成', () => {
   const { 房间, 推进时间 } = 新建房间();
   房间.加入('p1', '甲', 持枪存档());
   房间.玩家.get('p1')!.position = { x: 当铺.x, y: 0, z: 当铺.z };
-  assert.equal(房间.动作('p1', 'rob:start', 'dangpu'), true);
+  assert.equal(房间.动作('p1', 'rob:start', 'DangPu'), true);
   推进时间(当铺.收银.收银毫秒);
   assert.equal(房间.动作('p1', 'rob:phase', 'cashier'), true);
   推进时间(当铺.监控毫秒);
@@ -283,7 +283,7 @@ test('抢劫链_当铺逃亡真实步行越过半径后脱身并推送完成过�
   存档.health = 100;
   房间.加入('p1', '甲', 存档);
   房间.玩家.get('p1')!.position = { x: 当铺.x, y: 0, z: 当铺.z };
-  assert.equal(房间.动作('p1', 'rob:start', 'dangpu'), true);
+  assert.equal(房间.动作('p1', 'rob:start', 'DangPu'), true);
   推进时间(当铺.收银.收银毫秒);
   assert.equal(房间.动作('p1', 'rob:phase', 'cashier'), true);
   推进时间(当铺.监控毫秒);
@@ -326,7 +326,7 @@ test('抢劫链_当铺逃亡真实步行越过半径后脱身并推送完成过�
   const 事件 = 房间.取出事件('p1');
   assert.ok(事件.some(条目 => 条目.type === 'rob:escaped'));
   assert.ok(事件.some(条目 => 条目.type === 'rob:cutscene' && 条目.payload?.节点 === '完成'));
-  const 商店 = (房间.快照('p1').room?.商店 as Record<string, { 状态: string; 恢复毫秒: number }>)['dangpu']!;
+  const 商店 = (房间.快照('p1').room?.商店 as Record<string, { 状态: string; 恢复毫秒: number }>)['DangPu']!;
   assert.equal(商店.状态, '关门补货');
   assert.ok(商店.恢复毫秒 - 现在() >= 当铺.补货毫秒 - 1, `恢复毫秒 ${商店.恢复毫秒}`);
 });

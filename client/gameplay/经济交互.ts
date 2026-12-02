@@ -18,6 +18,7 @@ type 世界接口 = {
   兑换筹码?: (金额: number) => void;
   开始赌桌?: (游戏id: string, 下注: number) => void;
   动物列表?: () => 动物目标[];
+  商店货架?: (商店id: string) => Array<{ id: string; 剩余: number; 限购: number | null; 已购: number }>;
   动物互动?: (动物id: string, 互动: string) => void;
   商店状态?: () => Record<string, unknown>;
 };
@@ -165,7 +166,7 @@ export class 经济交互 {
     const 入口 = this.入口;
     if (!入口) return;
     if (入口.类型 === '商店') {
-      this.界面.打开商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有() }, this.商店动作());
+      this.界面.打开商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有(), 货架: this.货架(入口.商店.id) }, this.商店动作());
     } else if (入口.类型 === '赌场') {
       this.界面.打开赌场({ 现金: this.现金(), 筹码: this.筹码() }, this.赌场动作());
     } else {
@@ -187,10 +188,11 @@ export class 经济交互 {
     this.位置 = 位置;
     const 商店 = 最近可交易商店(位置);
     const 动物 = 最近可互动动物(位置, this.动物列表());
-    const 候选: Array<{ 距离: number; 入口: 经济入口 }> = [];
+    let 候选: Array<{ 距离: number; 入口: 经济入口 }> = [];
     if (商店) 候选.push({ 距离: 商店.距离, 入口: { 类型: '商店', 商店: 商店.商店 } });
     if (位置 && 在赌场门口(位置)) 候选.push({ 距离: 赌场距离(位置), 入口: { 类型: '赌场' } });
     if (动物) 候选.push({ 距离: 动物距离(位置, 动物), 入口: { 类型: '动物', 动物 } });
+    if (商店) 候选 = 候选.filter(项 => 项.入口?.类型 !== '赌场');
     候选.sort((左, 右) => 左.距离 - 右.距离);
     this.入口 = 候选[0]?.入口 ?? null;
     const 文本 = this.入口 && !this.界面.可见() ? 入口提示文本(this.入口, 商店 ? 取文本(商店.商店.titleKey) : '') : '';
@@ -218,7 +220,7 @@ export class 经济交互 {
   private 刷新面板(): void {
     const 入口 = this.入口;
     if (!入口) return;
-    if (入口.类型 === '商店') this.界面.刷新商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有() }, this.商店动作());
+    if (入口.类型 === '商店') this.界面.刷新商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有(), 货架: this.货架(入口.商店.id) }, this.商店动作());
     else if (入口.类型 === '赌场') this.界面.刷新赌场({ 现金: this.现金(), 筹码: this.筹码() }, this.赌场动作());
   }
 
@@ -278,6 +280,11 @@ export class 经济交互 {
 
   private 已持有(): string[] {
     const 列表 = this.世界()?.拥有武器?.();
+    return Array.isArray(列表) ? 列表 : [];
+  }
+
+  private 货架(商店id: string): Array<{ id: string; 剩余: number; 限购: number | null; 已购: number }> {
+    const 列表 = this.世界()?.商店货架?.(商店id);
     return Array.isArray(列表) ? 列表 : [];
   }
 

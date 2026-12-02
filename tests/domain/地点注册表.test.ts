@@ -194,9 +194,9 @@ test('不足类型_派生补齐数量正确', () => {
 });
 
 test('已有类型_来源声明指向现有注册表', () => {
-  assert.equal(现有来源声明['古董店'], '商店表:dangpu');
-  assert.equal(现有来源声明['咖啡店'], '商店表:bianli-dian');
-  assert.equal(现有来源声明['折扣店'], '商店表:bianli-dian');
+  assert.equal(现有来源声明['古董店'], '商店表:DangPu');
+  assert.equal(现有来源声明['咖啡店'], '商店表:BianLiDian');
+  assert.equal(现有来源声明['折扣店'], '商店表:BianLiDian');
   assert.equal(现有来源声明['市区道路'], 'city-config:ALL_AVENUES+ALL_STREETS');
   assert.equal(现有来源声明['水域'], '潜水领域:发现注册表');
   assert.equal(现有来源声明['活动场地'], '玩法领域:玩法定义表');
@@ -207,10 +207,10 @@ test('已有类型_来源声明指向现有注册表', () => {
 });
 
 test('不足类型锚点_来源注册表指向被补齐的现有注册表', () => {
-  assert.equal(按类型取锚点('便利店')[0].来源注册表, '商店表:bianli-dian');
-  assert.equal(按类型取锚点('珠宝店')[0].来源注册表, '商店表:zhubao-dian');
+  assert.equal(按类型取锚点('便利店')[0].来源注册表, '商店表:BianLiDian');
+  assert.equal(按类型取锚点('珠宝店')[0].来源注册表, '商店表:ZhuBaoDian');
   assert.equal(按类型取锚点('码头')[0].来源注册表, '目的地注册表:matou');
-  assert.equal(按类型取锚点('银行')[0].来源注册表, '商店表:xiaoyinhang+商店表:dajinku');
+  assert.equal(按类型取锚点('银行')[0].来源注册表, '商店表:XiaoYinHang+商店表:DaJinKu');
 });
 
 test('需新建类型锚点_来源注册表为空', () => {

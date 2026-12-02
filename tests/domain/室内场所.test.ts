@@ -42,7 +42,7 @@ import {
 } from '../../shared/domain/临街店铺室内.js';
 import type { 建筑视图, 占用查询 } from '../../shared/domain/临街店铺室内.js';
 
-const 商店编号 = ['shang-dian-bianli', 'shang-dian-dangpu', 'shang-dian-zhubao', 'shang-dian-yinhang', 'shang-dian-jinku'];
+const 商店编号 = ['shang-dian-bianli', 'shang-dian-DangPu', 'shang-dian-zhubao', 'shang-dian-yinhang', 'shang-dian-jinku'];
 const 住宅编号 = ['zhu-zhai-gongyu', 'zhu-zhai-dudong', 'zhu-zhai-motel'];
 const 任务编号 = ['ren-wu-cangku', 'ren-wu-lvsuo', 'ren-wu-jiudian'];
 

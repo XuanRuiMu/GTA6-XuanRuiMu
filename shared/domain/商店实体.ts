@@ -23,6 +23,12 @@ export interface 保险箱定义 {
   收入上限: number;
 }
 
+export interface 商店货架 {
+  商品: readonly string[];
+  库存: Readonly<Record<string, number>>;
+  限购: Readonly<Record<string, number>>;
+}
+
 export interface 商店定义 {
   id: string;
   type: 商店类型;
@@ -42,6 +48,7 @@ export interface 商店定义 {
   基础通缉: number;
   犯罪: 犯罪类型;
   补货毫秒: number;
+  货架: 商店货架;
   来源: '当前街区块派生的可玩数据';
 }
 
@@ -51,8 +58,8 @@ function 建店(定义: Omit<商店定义, 'x' | 'z' | '来源'> & { x: number; 
 }
 
 export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
-  'bianli-dian': 建店({
-    id: 'bianli-dian',
+  'BianLiDian': 建店({
+    id: 'BianLiDian',
     type: '便利店',
     titleKey: '商店.便利店',
     x: -1851,
@@ -69,10 +76,11 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 120,
     基础通缉: 1,
     犯罪: 'rob_store',
-    补货毫秒: 10 * 60 * 1000
+      货架: { 商品: ['food', 'armor', 'pistolAmmo'], 库存: { food: 12, armor: 4, pistolAmmo: 20 }, 限购: { food: 3, armor: 1, pistolAmmo: 5 } },
+  补货毫秒: 10 * 60 * 1000
   }),
-  'dangpu': 建店({
-    id: 'dangpu',
+  'DangPu': 建店({
+    id: 'DangPu',
     type: '当铺',
     titleKey: '商店.当铺',
     x: -6,
@@ -89,10 +97,11 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 500,
     基础通缉: 1,
     犯罪: 'rob_store',
-    补货毫秒: 10 * 60 * 1000
+      货架: { 商品: ['pistol', 'shotgun', 'grenade', 'pistolAmmo', 'armor'], 库存: { pistol: 3, shotgun: 2, grenade: 4, pistolAmmo: 10, armor: 2 }, 限购: { grenade: 2, shotgun: 1, armor: 1 } },
+  补货毫秒: 10 * 60 * 1000
   }),
-  'zhubao-dian': 建店({
-    id: 'zhubao-dian',
+  'ZhuBaoDian': 建店({
+    id: 'ZhuBaoDian',
     type: '珠宝店',
     titleKey: '商店.珠宝店',
     x: 155.2,
@@ -109,10 +118,11 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 1400,
     基础通缉: 2,
     犯罪: 'jewelry_robbery',
-    补货毫秒: 15 * 60 * 1000
+      货架: { 商品: [], 库存: {}, 限购: {} },
+  补货毫秒: 15 * 60 * 1000
   }),
-  'xiaoyinhang': 建店({
-    id: 'xiaoyinhang',
+  'XiaoYinHang': 建店({
+    id: 'XiaoYinHang',
     type: '小银行',
     titleKey: '商店.小银行',
     x: -296,
@@ -129,10 +139,11 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 3000,
     基础通缉: 2,
     犯罪: 'bank_robbery',
-    补货毫秒: 20 * 60 * 1000
+      货架: { 商品: [], 库存: {}, 限购: {} },
+  补货毫秒: 20 * 60 * 1000
   }),
-  'dajinku': 建店({
-    id: 'dajinku',
+  'DaJinKu': 建店({
+    id: 'DaJinKu',
     type: '大金库',
     titleKey: '商店.大金库',
     x: -851,
@@ -149,11 +160,12 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 6000,
     基础通缉: 3,
     犯罪: 'vault_robbery',
-    补货毫秒: 30 * 60 * 1000
+      货架: { 商品: [], 库存: {}, 限购: {} },
+  补货毫秒: 30 * 60 * 1000
   })
 });
 
-export const 商店顺序: readonly string[] = Object.freeze(['bianli-dian', 'dangpu', 'zhubao-dian', 'xiaoyinhang', 'dajinku']);
+export const 商店顺序: readonly string[] = Object.freeze(['BianLiDian', 'DangPu', 'ZhuBaoDian', 'XiaoYinHang', 'DaJinKu']);
 
 export function 商店(id: unknown): 商店定义 | null {
   return typeof id === 'string' && Object.hasOwn(商店表, id) ? 商店表[id] : null;
@@ -174,4 +186,76 @@ export function 在保险箱旁(定义: 商店定义, 坐标: { x: number; z: nu
 export function 收入区间(下限: number, 上限: number, 抽样: () => number): number {
   if (!Number.isFinite(下限) || !Number.isFinite(上限) || 下限 > 上限) return Math.max(0, Math.floor(下限) || 0);
   return Math.min(上限, 下限 + Math.floor(抽样() * (上限 - 下限 + 1)));
+}
+
+export type 货架条目 = { id: string; 剩余: number; 限购: number | null; 已购: number; 可购买: boolean };
+
+export class 商店库存领域 {
+  private readonly 库存 = new Map<string, Map<string, number>>();
+  private readonly 已购 = new Map<string, Map<string, Map<string, number>>>();
+
+  private 货架(id: string): Map<string, number> | null {
+    const 定义 = 商店(id);
+    if (!定义) return null;
+    let 现有 = this.库存.get(id);
+    if (!现有) {
+      现有 = new Map(Object.entries(定义.货架.库存));
+      this.库存.set(id, 现有);
+    }
+    return 现有;
+  }
+
+  private 玩家记录(玩家id: string): Map<string, Map<string, number>> {
+    let 记录 = this.已购.get(玩家id);
+    if (!记录) { 记录 = new Map(); this.已购.set(玩家id, 记录); }
+    return 记录;
+  }
+
+  private 已购数(玩家id: string, 商店id: string, 物品id: string): number {
+    return this.玩家记录(玩家id).get(商店id)?.get(物品id) ?? 0;
+  }
+
+  可购买(商店id: string, 玩家id: string, 物品id: string): { ok: boolean; reason?: '不在货架' | '缺货' | '超过限购' } {
+    const 定义 = 商店(商店id);
+    const 库存 = this.货架(商店id);
+    if (!定义 || !库存) return { ok: false, reason: '不在货架' };
+    if (!定义.货架.商品.includes(物品id) || !库存.has(物品id)) return { ok: false, reason: '不在货架' };
+    if ((库存.get(物品id) ?? 0) <= 0) return { ok: false, reason: '缺货' };
+    const 上限 = 定义.货架.限购[物品id];
+    if (typeof 上限 === 'number' && this.已购数(玩家id, 商店id, 物品id) >= 上限) return { ok: false, reason: '超过限购' };
+    return { ok: true };
+  }
+
+  结算(商店id: string, 玩家id: string, 物品id: string): boolean {
+    if (!this.可购买(商店id, 玩家id, 物品id).ok) return false;
+    const 库存 = this.货架(商店id)!;
+    库存.set(物品id, (库存.get(物品id) ?? 0) - 1);
+    const 记录 = this.玩家记录(玩家id);
+    const 店记录 = 记录.get(商店id) ?? new Map<string, number>();
+    店记录.set(物品id, (店记录.get(物品id) ?? 0) + 1);
+    记录.set(商店id, 店记录);
+    return true;
+  }
+
+  条目(商店id: string, 玩家id: string): 货架条目[] {
+    const 定义 = 商店(商店id);
+    const 库存 = this.货架(商店id);
+    if (!定义 || !库存) return [];
+    return 定义.货架.商品.flatMap(id => {
+      const 剩余 = 库存.get(id);
+      if (剩余 === undefined) return [];
+      const 限购 = 定义.货架.限购[id] ?? null;
+      const 已购 = this.已购数(玩家id, 商店id, id);
+      return [{ id, 剩余, 限购, 已购, 可购买: 剩余 > 0 && (限购 === null || 已购 < 限购) }];
+    });
+  }
+
+  快照(玩家id?: string): Record<string, 货架条目[]> {
+    const 结果: Record<string, 货架条目[]> = {};
+    for (const id of 商店顺序) {
+      const 条目 = this.条目(id, 玩家id ?? '');
+      if (条目.length > 0) 结果[id] = 条目;
+    }
+    return 结果;
+  }
 }

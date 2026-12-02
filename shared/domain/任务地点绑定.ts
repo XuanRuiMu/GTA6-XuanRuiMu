@@ -30,15 +30,15 @@ export type 绑定统计结果 = {
 };
 
 const 现有编号池: Readonly<Partial<Record<设施类型, readonly string[]>>> = Object.freeze({
-  便利店: ['bianli-dian'],
-  古董店: ['dangpu'],
-  咖啡店: ['bianli-dian'],
-  折扣店: ['bianli-dian'],
+  便利店: ['BianLiDian'],
+  古董店: ['DangPu'],
+  咖啡店: ['BianLiDian'],
+  折扣店: ['BianLiDian'],
   停机坪: ['helipad'],
   机场: ['jichang'],
-  珠宝店: ['zhubao-dian'],
+  珠宝店: ['ZhuBaoDian'],
   码头: ['matou'],
-  银行: ['xiaoyinhang', 'dajinku'],
+  银行: ['XiaoYinHang', 'DaJinKu'],
   市区道路: ['haibin', 'shizhongxin', 'helipad', 'gongyuan', 'matou', 'jiaowai', 'jichang'],
   街区: ['haibin', 'shizhongxin', 'helipad', 'gongyuan', 'matou', 'jiaowai', 'jichang'],
   街道: ['haibin', 'shizhongxin', 'helipad', 'gongyuan', 'matou', 'jiaowai', 'jichang'],
