@@ -37,6 +37,36 @@ export function 创建材质守护({ 场景, 容器, 记录 = console }) {
     }
   };
 
+  const 取节点原型 = () => {
+    let 原型 = Object.getPrototypeOf(vec4(1, 0, 1, 1));
+    let 最高 = null;
+    while (原型) {
+      if (typeof 原型.build === 'function') 最高 = 原型;
+      原型 = Object.getPrototypeOf(原型);
+    }
+    return 最高;
+  };
+  const 节点原型 = 取节点原型();
+  const 原build = 节点原型 && 节点原型.build;
+  if (节点原型) {
+    节点原型.build = function 守护构建(builder, 输出) {
+      try {
+        return 原build.call(this, builder, 输出);
+      } catch (错) {
+        const 名称 = (this.constructor && this.constructor.name) || this.type || '(未知节点)';
+        const 材质 = builder && builder.material;
+        const 材质名 = (材质 && (材质.name || 材质.type)) || '(未知材质)';
+        const 键 = '节点:' + 名称 + ':' + 材质名;
+        if (!失败.has(键)) {
+          失败.set(键, { 名称, 字段: [this.type || '-'], 对象: 材质名 + '｜' + String(错 && 错.message).slice(0, 100) });
+          原error('[材质守护] 节点构建失败', 名称, this.type || '-', '材质=' + 材质名, String(错 && 错.message).slice(0, 140));
+          刷新标记();
+        }
+        throw 错;
+      }
+    };
+  }
+
   const 品红材质 = new THREE.MeshBasicNodeMaterial({ color: 品红 });
   品红材质.name = '材质构建失败';
 
@@ -110,6 +140,7 @@ export function 创建材质守护({ 场景, 容器, 记录 = console }) {
       clearInterval(句柄);
       console.error = 原error;
       THREE.NodeMaterial.prototype.setupOutput = 原setupOutput;
+      if (节点原型 && 原build) 节点原型.build = 原build;
       标记.remove();
     },
     状态() {
