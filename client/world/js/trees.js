@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { 空格子列表, 膨胀颜色, 透明像素平均色 } from '../../../shared/domain/树冠图谱.js';
+import { 空格子列表, 膨胀颜色, 透明像素平均色, 格子覆盖率 } from '../../../shared/domain/树冠图谱.js';
 import { createTreeMaterial } from './tsl-materials.js';
 import { polygonBoxOverlaps } from './building-collision.js';
 import { mulberry32, hashPos } from './random.js';
@@ -277,8 +277,9 @@ function createLeafAtlas() {
   if (空均色[0] > 140 && 空均色[1] > 100) {
     console.error('[树冠图谱] 透明区域仍偏暖色，远景 mip 会糊成暖白团', 空均色.join(','));
   }
+  const 覆盖率 = [0, 1, 2, 3].map((格) => +格子覆盖率(level0, ATLAS_SIZE, 2, 格).toFixed(4));
   if (空格子.length) {
-    console.error('[树冠图谱] 有格子中心透明，卡片会采到空贴图', 空格子.join(','));
+    console.error('[树冠图谱] 有格子几乎没有不透明像素，卡片会采到空贴图', 空格子.join(','), '四格覆盖率', 覆盖率.join('/'));
   }
   const tex = new THREE.DataTexture(level0, ATLAS_SIZE, ATLAS_SIZE, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.mipmaps = coverageMips(level0, ATLAS_SIZE, 2);
