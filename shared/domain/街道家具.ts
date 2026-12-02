@@ -26,6 +26,8 @@ export type 立面依附 = { 朝向: number; 挂高: number; 距墙: number; x: 
 export const 立面贴附距离 = 2.6;
 export const 立面搜索距离 = 9;
 export const 立面出挑 = 0.42;
+export const 人行道退让 = 1.25;
+export const 人行道退让上限 = 1.9;
 export const 首层高下限 = 2.7;
 export const 首层高上限 = 4.1;
 
@@ -160,10 +162,26 @@ export function 规划人行道物件(
       const x = 横向 ? 座 : 边偏移[边] + 法向抖动;
       const z = 横向 ? 边偏移[边] + 法向抖动 : 座;
       if (x < 矩形.minX + 0.4 || x > 矩形.maxX - 0.4 || z < 矩形.minZ + 0.4 || z > 矩形.maxZ - 0.4) continue;
+      const 依附 = 建筑表.length ? 查询立面(x, z, 建筑表) : null;
+      if (建筑表.length && !依附) continue;
       if (类型 === '遮阳篷' || 类型 === '霓虹招牌') {
-        const 依附 = 查询立面(x, z, 建筑表);
         if (!依附) continue;
         结果.push({ 类型, x: 依附.x, z: 依附.z, 朝向: 依附.朝向, 种子: 种子值, 挂高: 依附.挂高 });
+        if (结果.length >= 上限) return 结果;
+        continue;
+      }
+      if (依附) {
+        const 退让 = 人行道退让 + 确定性哈希(种子值, 6) * (人行道退让上限 - 人行道退让);
+        const 沿墙 = 确定性哈希(种子值, 7) * Math.PI * 2;
+        const 法向X = Math.sin(依附.朝向);
+        const 法向Z = Math.cos(依附.朝向);
+        结果.push({
+          类型,
+          x: 依附.x - 法向X * 立面出挑 + 法向X * 退让,
+          z: 依附.z - 法向Z * 立面出挑 + 法向Z * 退让,
+          朝向: 类型 === '长椅' || 类型 === '围挡' || 类型 === '报刊箱' || 类型 === '地贴' ? 依附.朝向 : 沿墙,
+          种子: 种子值
+        });
         if (结果.length >= 上限) return 结果;
         continue;
       }

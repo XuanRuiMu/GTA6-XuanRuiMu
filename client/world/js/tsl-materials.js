@@ -1355,14 +1355,17 @@ function createTreeMaterial(leafAtlas) {
   mat.alphaTest = 0.5;
 
   mat.colorNode = Fn(() => {
-    const tint = aData.xyz;
-    const base = tint.mul(leaf.r.mul(1.4));
-    const warm = smoothstep(0.62, 1.0, leaf.g).mul(0.55);
-    const cool = smoothstep(0.38, 0.0, leaf.g).mul(0.45);
-    const leafCol = mix(mix(base, base.mul(vec3(1.25, 1.08, 0.5)), warm), base.mul(vec3(0.8, 0.92, 1.05)), cool);
-    const foliage = mix(leafCol, color(0x4a3b2c), leaf.b).mul(crownAO.mul(0.45).add(0.55));
+    const rawTint = aData.xyz;
+    const tint = mix(vec3(0.34), rawTint, 0.28).mul(vec3(0.26, 0.35, 0.2));
+    const base = tint.mul(leaf.r.mul(0.6));
+    const warm = smoothstep(0.62, 1.0, leaf.g).mul(0.2);
+    const cool = smoothstep(0.38, 0.0, leaf.g).mul(0.3);
+    const leafCol = mix(mix(base, base.mul(vec3(1.14, 1.02, 0.62)), warm), base.mul(vec3(0.78, 0.9, 1.05)), cool);
+    const 斑驳 = fract(sin(dot(floor(uv().mul(26.0)), vec2(12.9898, 78.233))).mul(43758.5453));
+    const foliage = mix(leafCol, color(0x3b2f22), leaf.b)
+      .mul(crownAO.mul(0.45).add(0.55))
+      .mul(斑驳.mul(0.3).add(0.58));
 
-    const bu = uv();
     const bark = texture(树皮纹理(), bu).rgb.mul(crownAO.mul(0.4).add(0.6));
 
     return vec4(mix(bark, foliage, isLeaf), alpha);
@@ -1374,7 +1377,7 @@ function createTreeMaterial(leafAtlas) {
 
   mat.aoNode = canyonSkyAONode().mul(crownAO.mul(0.75).add(0.25));
 
-  mat.translucencyNode = aData.xyz.mul(vec3(1.0, 1.2, 0.45)).mul(leaf.r.mul(1.5)).mul(crownAO.mul(0.8).add(0.2)).mul(isLeaf);
+  mat.translucencyNode = aData.xyz.mul(vec3(0.22, 0.3, 0.2)).mul(leaf.r.mul(0.5)).mul(crownAO.mul(0.8).add(0.2)).mul(isLeaf);
 
   return mat;
 }

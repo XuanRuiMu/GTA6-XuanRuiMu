@@ -17,6 +17,8 @@ import {
   立面贴附距离,
   立面出挑,
   立面搜索距离,
+  人行道退让,
+  人行道退让上限,
   首层高下限,
   首层高上限
 } from '../../shared/domain/街道家具.js';
@@ -135,6 +137,23 @@ test('有立面时遮阳篷与霓虹只出现在贴墙位置', () => {
   }
   const 落地 = 物件.filter((项) => 项.类型 !== '遮阳篷' && 项.类型 !== '霓虹招牌');
   assert.ok(落地.length > 20, '落地形态不能被招牌挤掉');
+});
+
+test('有建筑表时落地家具一律贴在墙外人行道带内', () => {
+  const 楼 = [];
+  for (let x = -180; x <= 180; x += 26) 楼.push({ minX: x, maxX: x + 20, minZ: 18, maxZ: 60, 高: 16 });
+  const 物件 = 规划人行道物件({ minX: -200, maxX: 200, minZ: 10, maxZ: 26 }, 1, 909, 240, 楼);
+  const 落地 = 物件.filter((项) => 项.类型 !== '遮阳篷' && 项.类型 !== '霓虹招牌');
+  assert.ok(落地.length > 20, `落地家具太少 ${落地.length}`);
+  for (const 项 of 落地) {
+    const 外墙距 = Math.min(...楼.map((b) => {
+      const dx = Math.max(b.minX - 项.x, 项.x - b.maxX, 0);
+      const dz = Math.max(b.minZ - 项.z, 项.z - b.maxZ, 0);
+      return Math.hypot(dx, dz);
+    }));
+    assert.ok(外墙距 >= 人行道退让 - 0.01, `离墙太近 ${外墙距}`);
+    assert.ok(外墙距 <= 人行道退让上限 + 0.01, `离墙太远，会落到车道上 ${外墙距}`);
+  }
 });
 
 test('零商业权重时不出现依赖立面的形态', () => {
