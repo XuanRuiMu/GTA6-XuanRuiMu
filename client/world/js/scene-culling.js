@@ -323,18 +323,20 @@ function setupSceneCulling(scene, roots, shadow = null) {
   scene.traverse((o) => {
     if (!o.isMesh || !o.castShadow) return;
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-    const 球 = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+    if (o.isInstancedMesh && !o.boundingSphere) o.computeBoundingSphere();
+    const 球 = (o.isInstancedMesh && o.boundingSphere ? o.boundingSphere : o.geometry.boundingSphere).clone().applyMatrix4(o.matrixWorld);
     const 判距 = 球.radius < SHADOW_DETAIL_SIZE ? Math.min(投影半径, SHADOW_DETAIL_RADIUS) + 球.radius : 投影半径 + 球.radius;
-    投影列表.push({ mesh: o, x: 球.center.x, z: 球.center.z, 半径平方: 判距 * 判距, 在范围内: true });
+    投影列表.push({ mesh: o, 实例球: Boolean(o.isInstancedMesh && o.boundingSphere), x: 球.center.x, z: 球.center.z, 半径平方: 判距 * 判距, 在范围内: true });
   });
 
   state.投影列表 = 投影列表;
+  state.投影半径 = 投影半径;
   state.切片起点 = 0;
   state.帧计数 = 0;
   state.culled = culled;
 }
 
-const state = { culled: [], 投影列表: [], 切片起点: 0, 帧计数: 0 };
+const state = { culled: [], 投影列表: [], 投影半径: 275, 切片起点: 0, 帧计数: 0 };
 
 function updateSceneCulling(cameraPosition) {
   const { x, y, z } = cameraPosition;
@@ -353,6 +355,13 @@ function updateSceneCulling(cameraPosition) {
   state.切片起点 = 切片.下一帧起点;
   for (let i = 切片.起点; i < 切片.终点; i++) {
     const 项 = 列表[i];
+    if (项.实例球 && 项.mesh.boundingSphere) {
+      const 球 = 项.mesh.boundingSphere;
+      项.x = 球.center.x + 项.mesh.matrixWorld.elements[12];
+      项.z = 球.center.z + 项.mesh.matrixWorld.elements[14];
+      const 判距 = 球.radius < SHADOW_DETAIL_SIZE ? Math.min(state.投影半径, SHADOW_DETAIL_RADIUS) + 球.radius : state.投影半径 + 球.radius;
+      项.半径平方 = 判距 * 判距;
+    }
     const dx = 项.x - x;
     const dz = 项.z - z;
     const 新值 = 剔除判定(dx * dx + dz * dz, 项.半径平方, 项.在范围内);
