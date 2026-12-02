@@ -770,7 +770,7 @@ function createCurtainWallMaterial(opts = {}) {
     const nPane = normalize(normalWorldGeometry.add(vec3(pillowBowX, pillowBowY, pillowBowX.negate())));
     const reflectDir = reflect(viewDir.negate(), nPane);
 
-    const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, nPane))), 0.0, 1.0), 2.1);
+    const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, nPane))), 0.0, 1.0), 3.2);
     const reflectElev = clamp(reflectDir.y.mul(0.65).add(0.38), 0.0, 1.0);
 
     const refAzimuth = uCoord.mul(0.045).add(reflectDir.x.mul(3.8)).add(reflectDir.z.mul(3.8));
@@ -795,7 +795,7 @@ function createCurtainWallMaterial(opts = {}) {
     const grime = float(0.56).add(pooledDirt).clamp(0.0, 0.92);
     const glazedBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, grime);
 
-    const 反射占比 = fresnel.mul(uReflectivity.mul(0.38)).add(0.05).clamp(0.0, 0.46);
+    const 反射占比 = fresnel.mul(uReflectivity.mul(0.38)).add(0.05).clamp(0.0, 0.32);
     const glassColor = mix(glazedBase, envReflection, 反射占比)
       .add(cityUniforms.uSunColor.mul(sunSpec));
 
@@ -810,8 +810,14 @@ function createCurtainWallMaterial(opts = {}) {
     const roofColor = mix(color(0x202429), color(0x3b4149), roofNoise);
 
     const facadeCol = mix(frameBase, glassColor, isGlassPane.mul(float(1.0).sub(isMechFloor))).add(canyonGlow);
+    const 裙房带 = float(1.0).sub(smoothstep(3.7, 4.2, vCoord));
+    const 裙房缝 = smoothstep(3.9, 4.0, vCoord).mul(float(1.0).sub(smoothstep(4.0, 4.08, vCoord)));
+    const 裙房石 = mix(color(0x2b2c30), color(0x3c3e43), noise2D(vec2(uCoord.mul(0.7), vCoord.mul(2.2))))
+      .mul(float(1.0).sub(裙房缝.mul(0.55)))
+      .add(cityUniforms.uSunColor.mul(float(0.02)));
+    const 带裙房 = mix(facadeCol, 裙房石, 裙房带);
     const mechCol = mix(cFrame.mul(0.36), cFrame.mul(0.76), louverStripes);
-    const finalWall = mix(facadeCol, mechCol, isMechFloor.mul(float(1.0).sub(isRoof)));
+    const finalWall = mix(带裙房, mechCol, isMechFloor.mul(float(1.0).sub(isRoof)));
 
     const withCap = mix(finalWall, mix(cFrame, color(0xc9ced3), 0.45), coping);
 
