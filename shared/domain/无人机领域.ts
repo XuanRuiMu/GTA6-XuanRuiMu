@@ -33,7 +33,7 @@ export type 无人机结算结果 = {
 
 export const 无人机环半径 = 3;
 export const 无人机环数 = 5;
-export const 无人机限高 = 80;
+export const 无人机限高 = 120;
 export const 无人机最低高 = 1.2;
 export const 无人机活动半径 = 140;
 export const 无人机最大速度 = 18;
@@ -41,31 +41,33 @@ export const 无人机加速度 = 14;
 export const 无人机阻尼 = 1.6;
 export const 无人机时限毫秒 = 120 * 1000;
 export const 无人机胜利环数 = 3;
+export const 无人机机体半径 = 0.6;
+export const 无人机环净空 = 6;
 
-export function 建无人机赛道(场地id: string, 中心: { x: number; z: number }): 无人机环[] {
+export type 楼顶高度探测 = (x: number, z: number, 半径: number) => number;
+
+export function 建无人机赛道(场地id: string, 中心: { x: number; z: number }, 楼顶高度?: 楼顶高度探测): 无人机环[] {
   const 表: 无人机环[] = [];
+  let 上一高度 = 0;
   for (let 序号 = 0; 序号 < 无人机环数; 序号++) {
     const 角 = (序号 / 无人机环数) * Math.PI * 2;
     const 半径 = 60;
-    表.push(Object.freeze({
-      id: `${场地id}-环-${序号 + 1}`,
-      序号,
-      x: 中心.x + Math.sin(角) * 半径,
-      y: 14 + 序号 * 7,
-      z: 中心.z + Math.cos(角) * 半径,
-      朝向: 角 + Math.PI,
-      半径: 无人机环半径
-    }));
+    const x = 中心.x + Math.sin(角) * 半径;
+    const z = 中心.z + Math.cos(角) * 半径;
+    const 楼顶 = 楼顶高度 ? 楼顶高度(x, z, 无人机机体半径) : 0;
+    const 高度 = Math.min(无人机限高 - 4, Math.max(14 + 序号 * 7, 上一高度 + 7, 楼顶 + 无人机环净空));
+    上一高度 = 高度;
+    表.push(Object.freeze({ id: `${场地id}-环-${序号 + 1}`, 序号, x, y: 高度, z, 朝向: 角 + Math.PI, 半径: 无人机环半径 }));
   }
   return 表;
 }
 
-export function 建无人机会话(玩家id: string, 场地id: string, 中心: { x: number; z: number }, 现在: number): 无人机会话 {
+export function 建无人机会话(玩家id: string, 场地id: string, 中心: { x: number; z: number }, 现在: number, 楼顶高度?: 楼顶高度探测): 无人机会话 {
   return {
     玩家id,
     场地id,
     中心: { ...中心 },
-    环表: 建无人机赛道(场地id, 中心),
+    环表: 建无人机赛道(场地id, 中心, 楼顶高度),
     位置: { x: 中心.x, y: 6, z: 中心.z },
     速度: { x: 0, y: 0, z: 0 },
     已穿: [],
@@ -143,6 +145,14 @@ export function 推进无人机(会话: 无人机会话, 输入: 无人机输入
     return;
   }
   穿环判定(会话, 旧位置);
+}
+
+export function 判定撞楼(会话: 无人机会话, 楼顶高度: (x: number, z: number, 半径: number) => number): boolean {
+  if (会话.失控) return false;
+  const 顶 = 楼顶高度(会话.位置.x, 会话.位置.z, 无人机机体半径);
+  if (!(顶 > 0) || 会话.位置.y >= 顶) return false;
+  会话.失控 = '撞楼';
+  return true;
 }
 
 export function 无人机结算(会话: 无人机会话, 现在: number): 无人机结算结果 {

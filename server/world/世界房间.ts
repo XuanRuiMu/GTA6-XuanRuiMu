@@ -45,7 +45,8 @@ import {
 } from '../../shared/domain/挑战领域.js';
 import { 最近篮筐锚点, 计算篮筐进度, 篮筐命中半径 } from '../../shared/domain/篮筐点位.js';
 import { 建射击靶会话, 射击靶开火, 射击靶结算, 射击靶快照, 射击靶时限毫秒, 靶场中心, type 射击靶会话 } from '../../shared/domain/射击靶领域.js';
-import { 建无人机会话, 推进无人机, 无人机结算, 无人机快照, 无人机时限毫秒, 无人机胜利环数, type 无人机会话, type 无人机输入 } from '../../shared/domain/无人机领域.js';
+import { 建无人机会话, 推进无人机, 无人机结算, 无人机快照, 无人机时限毫秒, 无人机胜利环数, 判定撞楼, type 无人机会话, type 无人机输入 } from '../../shared/domain/无人机领域.js';
+import { 取楼顶高度 } from './城市高度.js';
 import { 建钓鱼会话, 钓鱼脉冲, 钓鱼推进, 钓鱼结算, 钓鱼快照, 钓鱼时限毫秒, type 钓鱼会话 } from '../../shared/domain/钓鱼领域.js';
 import { 解析存档恢复, 恢复说明, type 恢复回执 } from '../../shared/domain/存档恢复.js';
 
@@ -233,11 +234,13 @@ export class 世界房间 {
   }
 
    private readonly 抽样: () => number;
+  private readonly 楼顶高度探测: (x: number, z: number, 半径: number) => number;
 
-  constructor(id = 'leonida-1', 时钟: () => number = Date.now, 抽样: () => number = Math.random, 日志?: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void) {
+  constructor(id = 'leonida-1', 时钟: () => number = Date.now, 抽样: () => number = Math.random, 日志?: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void, 楼顶高度探测: (x: number, z: number, 半径: number) => number = 取楼顶高度) {
     this.id = id;
     this.时钟 = 时钟;
     this.抽样 = 抽样;
+    this.楼顶高度探测 = 楼顶高度探测;
     this.日志 = 日志 ?? ((级别, 事件, 细节) => {
       const 尾巴 = 细节 && Object.keys(细节).length > 0 ? ` ${JSON.stringify(细节)}` : '';
       console[级别](`[抢劫] ${事件}${尾巴}`);
@@ -1764,7 +1767,7 @@ export class 世界房间 {
     }
     if (定义.规则 === '无人机') {
       if (现在 < (this.无人机冷却.get(player.id) ?? 0)) return false;
-      this.无人机会话.set(player.id, 建无人机会话(player.id, 场地.id, 场地, 现在));
+      this.无人机会话.set(player.id, 建无人机会话(player.id, 场地.id, 场地, 现在, this.楼顶高度探测));
       this.无人机输入表.set(player.id, { 前: 0, 右: 0, 上: 0 });
       this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id: '无人机', 场地id: 场地.id, 环数: 5 } });
       return true;
@@ -1941,16 +1944,18 @@ export class 世界房间 {
     const 定义 = 玩法定义表.无人机;
     const 结算 = 无人机结算(会话, 现在);
     this.无人机冷却.set(player.id, 现在 + 定义.冷却毫秒);
-    const 专注 = Math.min(定义.专注上限, 结算.环数);
+    const 得分 = 结算.失控 ? 0 : 结算.环数;
+    const 胜利 = !结算.失控 && 结算.环数 >= 无人机胜利环数;
+    const 专注 = Math.min(定义.专注上限, 得分);
     player.专注值 = Math.min(专注值上限, player.专注值 + 专注);
-    this.记场次(player, '无人机', 结算.环数);
-    const 挑战 = this.结算挑战与金牌(player, { 玩法id: '无人机', 胜利: 结算.胜利, 得分: 结算.环数 }, 结算.环数);
+    this.记场次(player, '无人机', 得分);
+    const 挑战 = this.结算挑战与金牌(player, { 玩法id: '无人机', 胜利, 得分 }, 得分);
     this.events.push({
       type: 'play:finished',
       actorId: player.id,
       payload: {
-        玩法id: '无人机', 得分: 结算.环数, 环数: 结算.环数, 总环数: 结算.总环数, 完成: 结算.完成,
-        胜利: 结算.环数 >= 无人机胜利环数, 用时毫秒: 结算.用时毫秒, 失控: 结算.失控, 专注,
+        玩法id: '无人机', 得分, 环数: 结算.环数, 总环数: 结算.总环数, 完成: 结算.完成,
+        胜利, 用时毫秒: 结算.用时毫秒, 失控: 结算.失控, 专注,
         挑战现金: 挑战.现金, 挑战专注: 挑战.专注
       }
     });
@@ -2237,6 +2242,7 @@ export class 世界房间 {
       const player = this.玩家.get(id);
       const 输入 = this.无人机输入表.get(id) ?? { 前: 0, 右: 0, 上: 0 };
       推进无人机(会话, 输入, 模拟步长, 现在);
+      判定撞楼(会话, this.楼顶高度探测);
       const 超出时限 = 现在 - 会话.开始毫秒 >= 无人机时限毫秒;
       if (!会话.失控 && !超出时限 && 会话.已穿.length < 会话.环表.length) continue;
       if (!player) { this.无人机会话.delete(id); this.无人机输入表.delete(id); continue; }
