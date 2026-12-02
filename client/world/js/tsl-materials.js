@@ -560,7 +560,9 @@ function createStorefront(facade, seed, local) {
   const glazing = glass.mul(float(1).sub(handle));
   const paint = mix(mix(color(0x263831), color(0x463b30), step(0.38, choice)), color(0x242a32), step(0.72, choice));
   const signWidth = min(width.mul(0.82), 5.5);
-  const signUV = vec2(x.sub(width.mul(0.5)).div(signWidth).add(0.5), y.sub(2.96).div(0.6));
+  const 翻字 = float(1.0).sub(facadeAlongZ).mul(step(0.0, facadeWorldNormal.x));
+  const signU = mix(x.sub(width.mul(0.5)).div(signWidth).add(0.5), float(0.5).sub(x.sub(width.mul(0.5)).div(signWidth)), 翻字);
+  const signUV = vec2(signU, y.sub(2.96).div(0.6));
   const signLod = log2(max(fw.x.mul(512).div(signWidth), fw.y.mul(64 / 0.6)));
   const signMask = band(signUV.x, 0, 1, fw.x.div(signWidth))
     .mul(band(signUV.y, 0, 1, fw.y.div(0.6))).mul(float(1).sub(smoothstep(4, 6, signLod)));
