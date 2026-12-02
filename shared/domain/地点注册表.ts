@@ -1,4 +1,4 @@
-import { 约束世界坐标, 是可行走陆地, 玩家出生坐标, 解析目的地 } from './罪恶都市世界.js';
+import { 约束世界坐标, 是可行走陆地, 是水域坐标, 玩家出生坐标, 解析目的地, 水面高度 } from './罪恶都市世界.js';
 import { 发现注册表 } from './潜水领域.js';
 import type { 设施类型 } from './任务数据.js';
 
@@ -146,6 +146,7 @@ function 路网点(设施: 设施类型, 序号: number): { x: number; z: number
     const 偏移 = 4 + ((序号 + 尝试) % 4) * 3;
     const 点 = 约束世界坐标({ x: 基点.x + 方向[0] * 偏移, z: 基点.z + 方向[1] * 偏移 });
     if (!是可行走陆地(点)) continue;
+    if (是水域坐标({ x: 点.x, y: 水面高度, z: 点.z })) continue;
     if (已落坐标.has(坐标键(点.x, 点.z))) continue;
     if (!间距合法(设施, 点.x, 点.z)) continue;
     已用路口.add(路口);
@@ -160,6 +161,7 @@ function 岸边点(设施: 设施类型, _序号: number): { x: number; z: numbe
   岸边游标 += 1;
   const 点 = 约束世界坐标({ x: 潜点.x, z: 潜点.z });
   if (!是可行走陆地(点)) return null;
+  if (是水域坐标({ x: 点.x, y: 水面高度, z: 点.z })) return null;
   if (已落坐标.has(坐标键(点.x, 点.z))) return null;
   if (!间距合法(设施, 点.x, 点.z)) return null;
   return { x: 点.x, z: 点.z };
@@ -177,6 +179,7 @@ function 机场场点(设施: 设施类型, 序号: number): { x: number; z: num
   if (!偏移) return null;
   const 点 = 约束世界坐标({ x: 机场.x + 偏移[0], z: 机场.z + 偏移[1] });
   if (!是可行走陆地(点)) return null;
+  if (是水域坐标({ x: 点.x, y: 水面高度, z: 点.z })) return null;
   if (已落坐标.has(坐标键(点.x, 点.z))) return null;
   if (!间距合法(设施, 点.x, 点.z)) return null;
   return { x: 点.x, z: 点.z };
