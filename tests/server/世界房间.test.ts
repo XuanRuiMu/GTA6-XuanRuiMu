@@ -1,0 +1,526 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
+import { 世界房间 } from '../../server/world/世界房间.js';
+import { 玩家出生点, 导出玩家存档 } from '../../shared/domain/玩家状态.js';
+import { 城市边界, 约束世界坐标, 解析目的地 } from '../../shared/domain/罪恶都市世界.js';
+import { 潜水参数 } from '../../shared/domain/潜水领域.js';
+
+function 进入潜水(room: 世界房间, id: string) {
+  const 玩家 = room.加入(id, '甲', null);
+  玩家.position = { x: -2110, y: -2.2, z: -5600 };
+  玩家.本地模式 = 'swim';
+  assert.equal(room.动作(id, 'dive:enter'), true);
+  const 输入 = { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0, vehicleMode: 'diving' as const, vertical: -1 };
+  assert.equal(room.提交输入(id, 输入), true);
+  return 玩家;
+}
+
+test('出生点_按账号分散且位置随存档恢复', () => {
+  const 甲 = new 世界房间().加入('a', '甲', null);
+  const 乙 = new 世界房间().加入('b', '乙', null);
+  assert.deepEqual(甲.position, 玩家出生点('a'));
+  assert.deepEqual(乙.position, 玩家出生点('b'));
+  assert.notDeepEqual(甲.position, 乙.position);
+  甲.position = { x: 35, y: 0, z: -55 };
+  const restored = new 世界房间().加入('a', '甲', 导出玩家存档(甲));
+  assert.deepEqual(restored.position, { x: 35, y: 0, z: -55 });
+});
+
+test('世界边界_传送白名单和服务端坐标清洗一致', () => {
+  const room = new 世界房间();
+  const player = room.加入('a', '甲', null);
+  player.position = { x: 0, y: 0, z: 0 };
+  assert.equal(room.动作('a', 'world:teleport', 'haibin'), true);
+  const 目的地 = 解析目的地('haibin');
+  assert.deepEqual(room.快照('a').self?.position, { x: 目的地?.x, y: 0, z: 目的地?.z });
+  assert.equal(room.动作('a', 'world:teleport', 'empire'), false);
+  assert.deepEqual(room.快照('a').self?.position, { x: 目的地?.x, y: 0, z: 目的地?.z });
+});
+
+test('角色动作_服务端计算并广播且客户端不能伪造载具驾驶', () => {
+  const room = new 世界房间();
+  room.加入('a', '甲', null);
+  room.加入('b', '乙', null);
+  const input = { sequence: 1, clientTime: 1, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: ['vehicleDrive'], speed: 8, vehicleMode: 'car' as const };
+  assert.equal(room.提交输入('a', input), true);
+  assert.equal(room.快照('b').players.find(player => player.id === 'a')?.action, 'walk');
+  room.玩家.get('a')!.vehicleId = 'car-1';
+  assert.equal(room.提交输入('a', { ...input, sequence: 2, actions: [] }), true);
+  assert.equal(room.快照('b').players.find(player => player.id === 'a')?.action, 'vehicleDrive');
+});
+
+test('移动模式_无载具时按步行权威推进且步态不信任客户端速度', () => {
+  const room = new 世界房间();
+  const player = room.加入('a', '甲', null);
+  player.position = { x: 0, y: 0, z: 0 };
+  const input = { sequence: 1, clientTime: 1, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 52, vehicleMode: 'helicopter' as const };
+  assert.equal(room.提交输入('a', input), true);
+  assert.equal(room.快照('a').players[0]?.action, 'walk');
+  room.推进(0.05);
+  assert.ok(Math.abs(player.position.x - 0.075) < 1e-9);
+  assert.equal(player.本地模式, 'person');
+  assert.equal(room.快照('a').players[0]?.action, 'walk');
+});
+
+test('车辆命令_越界时服务端实体保持共享城市边界', () => {
+  const room = new 世界房间();
+  const player = room.加入('a', '甲', null);
+  player.position = { x: 0, y: 0, z: 0 };
+  assert.equal(room.动作('a', 'enter', 'car-1'), true);
+  for (let index = 0; index < 50; index++) assert.equal(room.动作('a', 'move', 'forward'), true);
+  const 车辆 = room.快照('a').entities.find(entity => entity.id === 'car-1');
+  assert.ok(车辆 && 车辆.position.z <= 城市边界.最大Z);
+  assert.deepEqual(room.快照('a').self?.position, 车辆?.position);
+});
+
+test('快艇_服务端限速且保持水域并支持双座', () => {
+  const room = new 世界房间();
+  const 甲 = room.加入('a', '甲', null);
+  const 乙 = room.加入('b', '乙', null);
+  const 船 = room.快照('a').entities.find(entity => entity.id === 'boat-1');
+  assert.ok(船 && 船.position.x < -2000);
+  甲.position = { ...船.position };
+  乙.position = { ...船.position };
+  assert.equal(room.动作('a', 'enter', 'boat-1'), true);
+  assert.equal(room.动作('b', 'enter', 'boat-1'), false);
+  assert.equal(room.动作('b', 'enter', 'boat-1', 1), true);
+  const input = { sequence: 1, clientTime: 1, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 52, vehicleMode: 'boat' as const };
+  assert.equal(room.提交输入('a', input), true);
+  assert.equal(room.提交输入('b', { ...input, sequence: 1, speed: 0 }), true);
+  room.推进(0.05);
+  const 后船 = room.快照('a').entities.find(entity => entity.id === 'boat-1');
+  assert.ok(后船 && 后船.position.x < -2000);
+  assert.ok(Math.abs(后船.position.x - 船.position.x) <= 0.900001);
+  assert.equal(room.快照('a').players.find(player => player.id === 'b')?.action, 'vehiclePassenger');
+});
+
+test('快艇_非法驾驶模式被拒绝且乘客输入不驱动船', () => {
+  const room = new 世界房间();
+  const 甲 = room.加入('a', '甲', null);
+  const 乙 = room.加入('b', '乙', null);
+  const 船 = room.快照('a').entities.find(entity => entity.id === 'boat-1')!;
+  甲.position = { ...船.position };
+  乙.position = { ...船.position };
+  assert.equal(room.动作('a', 'enter', 'boat-1'), true);
+  assert.equal(room.动作('b', 'enter', 'boat-1', 1), true);
+  const input = { sequence: 1, clientTime: 1, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 18, vehicleMode: 'boat' as const };
+  assert.equal(room.提交输入('a', { ...input, vehicleMode: 'person' }), false);
+  assert.equal(room.提交输入('a', input), true);
+  assert.equal(room.提交输入('b', { ...input, vehicleMode: 'person', speed: 0 }), true);
+  room.推进(0.05);
+  const 后船 = room.快照('a').entities.find(entity => entity.id === 'boat-1')!;
+  assert.ok(Math.abs(后船.position.x - 船.position.x - 0.9) < 1e-6);
+});
+
+test('水上离船_进入游泳且保持水面高度', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
+  const 船 = room.快照('a').entities.find(entity => entity.id === 'boat-1')!;
+  玩家.position = { ...船.position };
+  assert.equal(room.动作('a', 'enter', 'boat-1'), true);
+  assert.equal(room.动作('a', 'exit'), true);
+  assert.equal(room.快照('a').self?.本地模式, 'swim');
+  assert.equal(玩家.position.y, -2.2);
+  assert.equal(room.提交输入('a', { sequence: 1, clientTime: 1, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: ['swim'], speed: 1.5, vehicleMode: 'swim' }), true);
+  room.推进(0.05);
+  assert.equal(玩家.position.y, -2.2);
+});
+
+test('直升机_服务端校验驾驶模式并限制升限和降落', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
+  const 飞机 = room.快照('a').entities.find(entity => entity.id === 'heli-1')!;
+  玩家.position = { ...飞机.position };
+  assert.equal(room.动作('a', 'enter', 'heli-1'), true);
+  const input = { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 52, vehicleMode: 'helicopter' as const, vertical: 1 };
+  assert.equal(room.提交输入('a', { ...input, vehicleMode: 'car' }), false);
+  assert.equal(room.提交输入('a', input), true);
+  room.推进(0.05);
+  assert.ok(玩家.position.y > 0 && 玩家.position.y <= 0.8);
+  for (let index = 0; index < 100; index++) {
+    room.提交输入('a', { ...input, sequence: index + 2 });
+    room.推进(0.05);
+  }
+  assert.ok(玩家.position.y <= 380);
+});
+
+test('跳伞_仅直升机高空可开启且落地恢复步行', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
+  const 飞机 = room.快照('a').entities.find(entity => entity.id === 'heli-1')!;
+  玩家.position = { ...飞机.position };
+  assert.equal(room.动作('a', 'enter', 'heli-1'), true);
+  room.提交输入('a', { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0, vehicleMode: 'helicopter', vertical: 1 });
+  assert.equal(room.动作('a', 'vehicle:parachute'), false);
+  for (let index = 0; index < 60; index++) {
+    room.提交输入('a', { sequence: index + 2, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0, vehicleMode: 'helicopter', vertical: 1 });
+    room.推进(0.05);
+  }
+  room.推进(0.05);
+  assert.equal(room.动作('a', 'vehicle:parachute'), true);
+  assert.equal(room.快照('a').self?.本地模式, 'parachute');
+  for (let index = 0; index < 300; index++) room.推进(0.05);
+  assert.equal(room.快照('a').self?.本地模式, 'person');
+  assert.equal(玩家.position.y, 0);
+});
+
+test('飞行修正_松杆归零且四十米边界可开伞', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  const 飞机 = room.快照('a').entities.find(entity => entity.id === 'heli-1')!;
+  玩家.position = { ...飞机.position };
+  assert.equal(room.动作('a', 'enter', 'heli-1'), true);
+  assert.equal(玩家.本地模式, 'helicopter');
+  const input = { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0, vehicleMode: 'helicopter' as const, vertical: 1 };
+  assert.equal(room.提交输入('a', input), true);
+  room.推进(0.05);
+  assert.ok(玩家.垂直速度! > 0);
+  assert.equal(room.提交输入('a', { ...input, sequence: 2, vertical: undefined }), true);
+  assert.equal(玩家.垂直输入, 0);
+  room.推进(0.05);
+  assert.equal(玩家.垂直速度, 0);
+  const 实体表 = (room as unknown as { 车辆: Map<string, { position: { x: number; y: number; z: number } }> }).车辆;
+  实体表.get('heli-1')!.position.y = 40.01;
+  玩家.position.y = 40.01;
+  assert.equal(room.动作('a', 'vehicle:parachute'), true);
+});
+
+test('自行车_上车即进入骑行模式且缺模式输入拒绝', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  const 自行车 = room.快照('a').entities.find(entity => entity.id === 'bike-1')!;
+  玩家.position = { ...自行车.position };
+  assert.equal(room.动作('a', 'enter', 'bike-1'), true);
+  assert.equal(玩家.本地模式, 'cyclist');
+  assert.equal(room.提交输入('a', { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0 }), false);
+});
+
+test('跳伞_断线重连保留空中状态且落地后清除', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  const 飞机 = room.快照('a').entities.find(entity => entity.id === 'heli-1')!;
+  玩家.position = { ...飞机.position };
+  room.动作('a', 'enter', 'heli-1');
+  room.提交输入('a', { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0, vehicleMode: 'helicopter' });
+  const 实体表 = (room as unknown as { 车辆: Map<string, { position: { x: number; y: number; z: number } }> }).车辆;
+  实体表.get('heli-1')!.position.y = 50;
+  玩家.position.y = 50;
+  assert.equal(room.动作('a', 'vehicle:parachute'), true);
+  const 存档 = room.存档('a');
+  room.离开('a');
+  const 重连 = room.加入('a', '甲', 存档);
+  assert.equal(重连.本地模式, 'parachute');
+  for (let index = 0; index < 300; index++) room.推进(0.05);
+  assert.equal(重连.本地模式, 'person');
+  assert.equal(重连.垂直速度, 0);
+});
+
+test('存档_位置超出城市边界_读档后约束到共享边界', () => {
+  const room = new 世界房间();
+  const player = room.加入('a', '甲', null);
+  player.position = { x: 99999, y: -3, z: -99999 };
+  const save = room.存档('a');
+  assert.ok(save?.位置 && save.位置.x > 90000 && save.位置.z < -90000);
+  const restored = new 世界房间().加入('a', '甲', save);
+  assert.deepEqual(restored.position, 约束世界坐标(save?.位置));
+});;
+
+test('房间_同一车辆不能两人同时占用', () => {
+  const room = new 世界房间();
+  room.加入('a', '甲', null);
+  room.加入('b', '乙', null);
+  for (const player of room.玩家.values()) player.position = { x: 0, y: 0, z: 0 };
+  assert.equal(room.动作('a', 'enter', 'car-1'), true);
+  assert.equal(room.动作('b', 'enter', 'car-1'), false);
+  assert.equal(room.动作('b', 'enter', 'car-1', 1), true);
+  assert.equal(room.快照('b').players.find(player => player.id === 'b')?.vehicleSeat, 'passenger');
+});
+
+test('房间_重复输入被拒绝_移动动作不重复执行', () => {
+  const room = new 世界房间();
+  room.加入('a', '甲', null);
+  room.玩家.get('a')!.position = { x: 0, y: 0, z: 0 };
+  const input = { sequence: 1, clientTime: 1, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: [] };
+  assert.equal(room.提交输入('a', input), true);
+  assert.equal(room.提交输入('a', input), false);
+  assert.equal(room.动作('a', 'move', 'right'), true);
+  room.推进(0.05);
+  assert.ok(Math.abs((room.快照().players[0]?.position.x ?? 0) - 0.275) < 1e-9);
+});
+
+test('协议_非法输入被拒绝', () => {
+  assert.equal(解析客户端消息('{'), null);
+  assert.equal(解析客户端消息(JSON.stringify({ type: 'input', sequence: 0, clientTime: 0, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [] })), null);
+  assert.equal(解析客户端消息(JSON.stringify({ type: 'input', sequence: 1, clientTime: 0, moveX: 99, moveY: 0, lookX: 0, lookY: 0, actions: [] })), null);
+});
+
+test('战斗_开火由服务端增加通缉和犯罪档案', () => {
+  const room = new 世界房间();
+  const player = room.加入('a', '甲', { cash: 500, weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
+  assert.equal(room.动作('a', 'fire', false), true);
+  assert.equal(player.wantedLevel, 1);
+  assert.equal(player.crimeRecord.shot_fired, 1);
+  const 重连 = new 世界房间().加入('a', '甲', room.存档('a'));
+  assert.equal(重连.crimeRecord.shot_fired, 1);
+});
+
+test('战斗_命中由服务端距离和方向判定且死亡拒绝操作', () => {
+  const room = new 世界房间();
+  const 甲 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
+  const 乙 = room.加入('b', '乙', null);
+  甲.position = { x: 0, y: 0, z: 0 };
+  乙.position = { x: 0, y: 0, z: 10 };
+  甲.heading = 0;
+  assert.equal(room.射击('a', 'b'), true);
+  assert.equal(乙.health, 75);
+  assert.equal(room.射击('a', 'b'), false);
+  乙.health = 20;
+  room.推进(0.25);
+  assert.equal(room.射击('a', 'b'), true);
+  assert.equal(乙.alive, false);
+  assert.equal(room.动作('b', 'mission:accept'), false);
+  assert.equal(room.动作('b', 'respawn'), true);
+  assert.equal(乙.alive, true);
+  assert.equal(乙.health, 100);
+});
+
+test('通缉_近距离警察抓捕且客户端不能自行清除', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
+  玩家.wantedLevel = 3;
+  玩家.wantedHeat = 50;
+  玩家.position = { x: 0, y: 0, z: 0 };
+  玩家.health = 10;
+  玩家.wantedLevel = 6;
+  玩家.wantedHeat = 100;
+   (room as unknown as { 通缉: Map<string, { state: string; searchCenter: unknown; searchRadius: number }> }).通缉.get('a')!.searchCenter = { ...玩家.position };
+   (room as unknown as { 通缉: Map<string, { state: string; searchRadius: number }> }).通缉.get('a')!.searchRadius = 100;
+   (room as unknown as { 通缉: Map<string, { state: string }> }).通缉.get('a')!.state = 'searching';
+  room.动作('a', 'fire', false);
+  for (let index = 0; index < 600; index++) room.推进(0.05);
+  assert.equal(room.快照('a').self?.alive, false);
+  assert.equal(room.动作('a', 'respawn'), true);
+  assert.equal(玩家.wantedLevel, 0);
+});
+
+test('警察_通缉后增援并攻击且死亡不掉未知费用', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', { cash: 500, weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
+  assert.equal(room.动作('a', 'fire', false), true);
+  room.推进(0.05);
+  assert.ok(room.快照('a').entities.some(entity => entity.kind === 'ped' && entity.variant === 'police'));
+  for (let index = 0; index < 1000; index++) room.推进(0.05);
+  assert.equal(玩家.alive, false);
+  assert.equal(room.存档('a')?.cash, 500);
+});
+
+test('战斗_无目标声明时按服务端朝向选择最近命中', () => {
+  const room = new 世界房间();
+  const 甲 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
+  const 乙 = room.加入('b', '乙', null);
+  const 丙 = room.加入('c', '丙', null);
+  甲.position = { x: 0, y: 0, z: 0 };
+  乙.position = { x: 0, y: 0, z: 8 };
+  丙.position = { x: 30, y: 0, z: 0 };
+  甲.heading = 0;
+  assert.equal(room.射击('a'), true);
+  assert.equal(乙.health, 75);
+  assert.equal(丙.health, 100);
+});
+
+test('武器轮盘_只循环已拥有武器且拒绝越界步进', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 }, rifle: { magazine: 30, reserve: 30 } }, currentWeapon: 'pistol' });
+  assert.equal(room.动作('a', 'weapon:cycle', 1), true);
+  assert.equal(玩家.weapon, 'rifle');
+  assert.equal(room.动作('a', 'weapon:cycle', 1), true);
+  assert.equal(玩家.weapon, 'fists');
+  assert.equal(room.动作('a', 'weapon:cycle', 99), false);
+});
+
+test('潜水_从游泳进入下潜并可上浮回到水面', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.position = { x: -2110, y: -2.2, z: -5600 };
+  玩家.本地模式 = 'swim';
+  assert.equal(room.动作('a', 'dive:enter'), true);
+  assert.equal(room.快照('a').self?.本地模式, 'diving');
+  assert.equal(玩家.position.y, -4.8);
+  assert.equal(room.提交输入('a', { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 2, vehicleMode: 'diving', vertical: -1 }), true);
+  room.推进(0.05);
+  const 第一次高度 = 玩家.position.y;
+  assert.ok(第一次高度 < 玩家.position.y + Number.EPSILON ? false : true);
+  assert.ok(第一次高度 < -4.8);
+  assert.ok(Math.abs(第一次高度 - (-4.8 - 潜水参数.下潜速度 * 0.05)) < 1e-9);
+  assert.equal(room.快照('a').self?.氧气, 潜水参数.最大氧气 - 潜水参数.氧气消耗每秒 * 0.05);
+  room.推进(0.05);
+  const 第二次高度 = 玩家.position.y;
+  assert.ok(第二次高度 < 第一次高度);
+  assert.ok(Math.abs(第二次高度 - 第一次高度 + 潜水参数.下潜速度 * 0.05) < 1e-9);
+  assert.equal(room.动作('a', 'dive:exit'), true);
+  assert.equal(room.快照('a').self?.本地模式, 'swim');
+  assert.equal(玩家.position.y, -2.2);
+});
+
+test('潜水_氧气耗尽自动离队水面并广播事件', () => {
+  const room = new 世界房间();
+  const 玩家 = 进入潜水(room, 'a');
+  room.取出事件('a');
+  for (let index = 0; index < 60; index++) room.推进(1);
+  assert.equal(玩家.氧气, 0);
+  assert.equal(玩家.本地模式, 'swim');
+  assert.equal(玩家.position.y, -2.2);
+  assert.equal(玩家.垂直输入, 0);
+  assert.equal(玩家.alive, true);
+  const 事件 = room.取出事件('a');
+  assert.ok(事件.some(event => event.type === 'dive:surfaced' && event.actorId === 'a' && event.payload?.reason === 'oxygen'));
+  assert.equal(room.存档('a')?.本地模式, undefined);
+  assert.equal(room.存档('a')?.氧气, 潜水参数.最大氧气);
+});
+
+test('潜水_模式切换和通用下车统一清理潜水状态', () => {
+  const room = new 世界房间();
+  const 传送玩家 = 进入潜水(room, 'a');
+  assert.equal(room.动作('a', 'world:teleport', 'haibin'), true);
+  assert.equal(传送玩家.本地模式, 'person');
+  assert.equal(传送玩家.氧气, 潜水参数.最大氧气);
+  assert.equal(传送玩家.垂直输入, 0);
+  const 上车玩家 = 进入潜水(room, 'b');
+  const 船 = room.快照('b').entities.find(entity => entity.id === 'boat-1')!;
+  上车玩家.position = { ...船.position };
+  assert.equal(room.动作('b', 'enter', 'boat-1'), true);
+  assert.equal(上车玩家.本地模式, 'boat');
+  assert.equal(上车玩家.氧气, 潜水参数.最大氧气);
+  const 下车玩家 = 进入潜水(room, 'c');
+  assert.equal(room.动作('c', 'exit'), true);
+  assert.equal(下车玩家.本地模式, 'swim');
+  assert.equal(下车玩家.position.y, -2.2);
+  assert.equal(下车玩家.氧气, 潜水参数.最大氧气);
+});
+
+test('潜水_死亡清理模式氧气并重连不漂移', () => {
+  const room = new 世界房间();
+  const 玩家 = 进入潜水(room, 'a');
+  const 原位置 = { ...玩家.position };
+  const 原现金 = 玩家.cash;
+  玩家.health = 1;
+  room.射击('a', 'a');
+  assert.equal(玩家.alive, true);
+  (room as unknown as { 死亡(id: string, 原因: 'player'): void }).死亡('a', 'player');
+  assert.equal(玩家.alive, false);
+  assert.equal(玩家.本地模式, 'swim');
+  assert.equal(玩家.position.y, -2.2);
+  assert.equal(玩家.氧气, 潜水参数.最大氧气);
+  assert.equal(玩家.垂直输入, 0);
+  room.离开('a');
+  const 重连 = room.加入('a', '甲', room.存档('a'));
+  assert.deepEqual(重连.position, { x: 原位置.x, y: -2.2, z: 原位置.z });
+  assert.equal(重连.本地模式, 'person');
+  assert.equal(重连.氧气, 潜水参数.最大氧气);
+  assert.equal(重连.cash, 原现金);
+});
+
+test('潜水_快照包含发现和公开潜水模式_奖励只入账一次', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  const 点 = { x: -2097, y: -6, z: -7050 };
+  玩家.position = { ...点 };
+  玩家.本地模式 = 'swim';
+  assert.equal(room.动作('a', 'dive:enter'), true);
+  const 原现金 = 玩家.cash;
+  assert.equal(room.动作('a', 'dive:discover', '水下发现-01'), true);
+  assert.equal(玩家.cash, 原现金 + 潜水参数.发现奖励);
+  assert.equal(room.动作('a', 'dive:discover', '水下发现-01'), false);
+  assert.equal(玩家.cash, 原现金 + 潜水参数.发现奖励);
+  const 快照 = room.快照('a');
+  assert.deepEqual(快照.self?.水下发现, ['水下发现-01']);
+  assert.equal(快照.players.find(player => player.id === 'a')?.本地模式, 'diving');
+});
+
+test('潜水发现_仅登记服务端附近点位并去重', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  const 点 = { x: -2097, y: -6, z: -7050 };
+  玩家.position = { ...点 };
+  玩家.本地模式 = 'swim';
+  assert.equal(room.动作('a', 'dive:enter'), true);
+  assert.equal(room.动作('a', 'dive:discover', '水下发现-01'), true);
+  assert.equal(room.动作('a', 'dive:discover', '水下发现-01'), false);
+  assert.deepEqual(room.存档('a')?.水下发现, ['水下发现-01']);
+  const restored = new 世界房间().加入('a', '甲', room.存档('a'));
+  assert.deepEqual(restored.水下发现, ['水下发现-01']);
+});
+
+test('潜水_岸边可下水且内陆拒绝', () => {
+  const room = new 世界房间();
+  const 岸边 = room.加入('a', '甲', null);
+  岸边.position = 约束世界坐标({ x: 999999, y: 0, z: -1204.3 });
+  岸边.本地模式 = 'person';
+  assert.equal(room.动作('a', 'dive:enter'), true);
+  assert.equal(岸边.本地模式, 'diving');
+  assert.ok(岸边.position.y < -2.2);
+  const 内陆 = room.加入('b', '乙', null);
+  const 市中心 = 解析目的地('shizhongxin')!;
+  内陆.position = { x: 市中心.x, y: 0, z: 市中心.z };
+  内陆.本地模式 = 'person';
+  assert.equal(room.动作('b', 'dive:enter'), false);
+  assert.equal(内陆.本地模式, 'person');
+});
+
+test('房间_容量为32_第33位加入被拒绝', () => {
+  const room = new 世界房间();
+  for (let index = 0; index < 32; index++) room.加入(`p${index}`, `玩家${index}`, null);
+  assert.throws(() => room.加入('overflow', '溢出', null), /ROOM_FULL/);
+  assert.equal(room.玩家.size, 32);
+});
+
+test('房间_最后连接离开释放成员_会话十分钟内可恢复', () => {
+  const room = new 世界房间();
+  room.加入('a', '甲', null, 'session-a');
+  room.玩家.get('a')!.position = { x: 0, y: 0, z: 0 };
+  room.动作('a', 'enter', 'car-1');
+  room.离开('a');
+  assert.equal(room.玩家.has('a'), false);
+  assert.equal(room.有会话('session-a', 'a'), true);
+  assert.equal(room.有会话('session-a', 'b'), false);
+  room.加入('a', '甲', room.存档('a'), 'session-b');
+  assert.equal(room.快照('a').players.length, 1);
+});
+
+test('房间_离开释放车辆_另一玩家可进入', () => {
+  const room = new 世界房间();
+  room.加入('a', '甲', null);
+  room.加入('b', '乙', null);
+  for (const player of room.玩家.values()) player.position = { x: 0, y: 0, z: 0 };
+  room.动作('a', 'enter', 'car-1');
+  room.离开('a');
+  assert.equal(room.动作('b', 'enter', 'car-1'), true);
+});
+
+test('房间_赌局重复roundId不重复扣注_不同局正常结算', () => {
+  const save = { version: 1 as const, cash: 1000, casinoChips: 1000, bank: 0, health: 100, armor: 0, wantedLevel: 0, wantedHeat: 0, weapons: {}, currentWeapon: 'fists' as const, missionProgress: {}, character: 'lucia' as const };
+  const room = new 世界房间();
+  room.加入('a', '甲', save);
+  room.玩家.get('a')!.position = { x: 4, y: 0, z: 480 };
+  assert.equal(room.动作('a', 'casino:play', 'blackjack', 100, 'round-a'), true);
+  const balance = room.存档('a')?.casinoChips;
+  const events = room.取出事件('a').filter(event => event.type === 'casino:result');
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.payload?.roundId, 'round-a');
+  assert.equal(room.动作('a', 'casino:play', 'blackjack', 100, 'round-a'), false);
+  assert.equal(room.存档('a')?.casinoChips, balance);
+  assert.equal(room.动作('a', 'casino:play', 'blackjack', 100, 'round-b'), true);
+  assert.notEqual(room.存档('a')?.casinoChips, balance);
+});
+
+test('房间_赌局非法roundId拒绝且无轮次标识兼容旧客户端', () => {
+  const room = new 世界房间();
+  const save = { version: 1 as const, cash: 1000, casinoChips: 1000, bank: 0, health: 100, armor: 0, wantedLevel: 0, wantedHeat: 0, weapons: {}, currentWeapon: 'fists' as const, missionProgress: {}, character: 'lucia' as const };
+  room.加入('a', '甲', save);
+  room.玩家.get('a')!.position = { x: 4, y: 0, z: 480 };
+  assert.equal(room.动作('a', 'casino:play', 'blackjack', 100, ''), false);
+  assert.equal(room.动作('a', 'casino:play', 'blackjack', 100, 'x'.repeat(129)), false);
+  assert.equal(room.动作('a', 'casino:play', 'blackjack', 100), true);
+  assert.equal(room.动作('a', 'casino:play', 'blackjack', 100), true);
+});

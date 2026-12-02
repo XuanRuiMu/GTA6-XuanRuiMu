@@ -1,0 +1,371 @@
+import 'dotenv/config';
+import express from 'express';
+import type { Response } from 'express';
+import http from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { join } from 'node:path';
+import { mkdirSync, unlinkSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { 解析客户端消息, 协议版本, type 服务端消息 } from '../../shared/protocol/消息协议.js';
+import { 世界房间 } from '../world/世界房间.js';
+import { 本地账号桥, type 账号桥, type 会话用户 } from '../persistence/账号桥接.js';
+import { 共享账号桥 } from '../persistence/共享账号桥.js';
+import { 创建账号应用, type 账号接口依赖 } from './账号接口.js';
+
+const 语音合成超时毫秒 = 15000;
+const 语音合成最大输出字节 = 1024 * 1024;
+const 语音限流每分钟次数 = 10;
+const 语音限流窗口毫秒 = 60000;
+const 语音限流清理间隔毫秒 = 60000;
+const 语音缓存条数上限 = 50;
+const 语音缓存字节上限 = 20 * 1024 * 1024;
+const 语音文本最大长度 = 200;
+const 语音音色最大长度 = 64;
+const 语音日志文本长度 = 50;
+const 默认音色 = 'zh-CN-XiaoxiaoNeural';
+
+interface 连接状态 { id?: string; 已认证: boolean; 认证中: boolean; 会话令牌?: string }
+const 玩法日志 = (级别: 'info' | 'warn' | 'error', 事件: string, 细节: Record<string, unknown> = {}) => console[级别](`[世界] ${事件} ${JSON.stringify(细节)}`);
+
+export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 账号接口?: Partial<账号接口依赖>; 语音合成?: (文本: string, 音色: string) => Promise<Buffer>; 语音限流上限?: number } = {}) {
+  const app = express();
+  const 账号模式 = process.env.GTA6_ACCOUNT_MODE ?? (process.env.GTA6_DATABASE_URL || process.env.DATABASE_URL ? 'shared' : 'local');
+  if (!['shared', 'local'].includes(账号模式)) throw new Error('GTA6_ACCOUNT_MODE_INVALID');
+  const 桥 = options.桥 ?? (账号模式 === 'shared' ? 共享账号桥({ 日志: 玩法日志 }) : 本地账号桥());
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '16kb' }));
+  app.get('/readyz', (_req, res) => res.status(200).json({ status: 'ok', version: 协议版本 }));
+  app.get('/health', (_req, res) => res.status(200).json({ status: 'ok' }));
+  const 语音目录 = join(process.cwd(), '临时文件', '语音');
+  mkdirSync(语音目录, { recursive: true });
+  const 音色白名单 = new Set(['zh-CN-XiaoxiaoNeural', 'zh-CN-YunxiNeural', 'zh-CN-YunjianNeural', 'zh-CN-XiaoyiNeural', 'en-US-AriaNeural', 'en-US-GuyNeural', 'ja-JP-NanamiNeural', 'ko-SunHiNeural']);
+  const 记录语音日志 = (级别: 'info' | 'warn' | 'error', 事件: string, 细节: Record<string, unknown>): void => {
+    console[级别](`[语音] ${事件} ${JSON.stringify(细节)}`);
+  };
+  const 截短日志文本 = (原文: string): string => 原文.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').slice(0, 语音日志文本长度);
+  const 语音错误响应 = (res: Response, 状态码: number, code: string, messageKey: string): void => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(状态码).json({ cheng_gong: false, shu_ju: null, code, message: messageKey, messageKey });
+  };
+  const 语音限流上限 = options.语音限流上限 !== undefined && Number.isInteger(options.语音限流上限) && options.语音限流上限 > 0 ? options.语音限流上限 : 语音限流每分钟次数;
+  const 语音限流窗口 = new Map<string, { 开始: number; 次数: number }>();
+  const 占用语音配额 = (限流键: string): boolean => {
+    const 当前时间 = Date.now();
+    const 已有记录 = 语音限流窗口.get(限流键);
+    if (!已有记录 || 当前时间 - 已有记录.开始 >= 语音限流窗口毫秒) {
+      语音限流窗口.set(限流键, { 开始: 当前时间, 次数: 1 });
+      return false;
+    }
+    if (已有记录.次数 >= 语音限流上限) return true;
+    已有记录.次数 += 1;
+    return false;
+  };
+  const 限流清理定时器 = setInterval(() => {
+    const 当前时间 = Date.now();
+    for (const [限流键, 已有记录] of 语音限流窗口) if (当前时间 - 已有记录.开始 >= 语音限流窗口毫秒) 语音限流窗口.delete(限流键);
+  }, 语音限流清理间隔毫秒);
+  限流清理定时器.unref();
+  const 语音缓存 = new Map<string, Buffer>();
+  let 语音缓存字节 = 0;
+  const 语音缓存键 = (音色: string, 文本: string): string => `${音色}\u0000${文本}`;
+  const 读取语音缓存 = (键: string): Buffer | undefined => {
+    const 已有音频 = 语音缓存.get(键);
+    if (已有音频 === undefined) return undefined;
+    语音缓存.delete(键);
+    语音缓存.set(键, 已有音频);
+    return 已有音频;
+  };
+  const 写入语音缓存 = (键: string, 音频: Buffer): void => {
+    if (音频.byteLength > 语音缓存字节上限) return;
+    const 已有音频 = 语音缓存.get(键);
+    if (已有音频) {
+      语音缓存.delete(键);
+      语音缓存字节 -= 已有音频.byteLength;
+    }
+    while (语音缓存.size >= 语音缓存条数上限 || 语音缓存字节 + 音频.byteLength > 语音缓存字节上限) {
+      const 最旧键 = 语音缓存.keys().next().value;
+      if (最旧键 === undefined) break;
+      const 最旧音频 = 语音缓存.get(最旧键);
+      if (最旧音频 === undefined) break;
+      语音缓存.delete(最旧键);
+      语音缓存字节 -= 最旧音频.byteLength;
+    }
+    语音缓存.set(键, 音频);
+    语音缓存字节 += 音频.byteLength;
+  };
+  const 默认合成语音 = (文本: string, 音色: string): Promise<Buffer> => new Promise<Buffer>((resolve, reject) => {
+    const 文件 = join(语音目录, `${randomUUID().replaceAll('-', '')}.mp3`);
+    const 脚本 = `import asyncio,edge_tts;async def m():c=edge_tts.Communicate(${JSON.stringify(文本)},${JSON.stringify(音色)});await c.save(${JSON.stringify(文件)});asyncio.run(m())`;
+    execFile('python', ['-c', 脚本], { timeout: 语音合成超时毫秒, maxBuffer: 语音合成最大输出字节 }, 错误 => {
+      if (错误) { try { unlinkSync(文件); } catch {} reject(new Error('TTS_FAILED')); return; }
+      readFile(文件).then(音频 => { try { unlinkSync(文件); } catch {} resolve(音频); }, () => { try { unlinkSync(文件); } catch {} reject(new Error('TTS_FAILED')); });
+    });
+  });
+  const 合成语音 = options.语音合成 ?? 默认合成语音;
+  app.use('/api', async (req, res, next) => {
+    let 路径: string;
+    try { 路径 = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch { return next(); }
+    if (req.method !== 'GET' || 路径 !== '/语音/合成') return next();
+    const 文本 = String(req.query.text || '').slice(0, 语音文本最大长度);
+    const 请求音色 = String(req.query.voice || 默认音色).slice(0, 语音音色最大长度);
+    const 授权头 = req.headers.authorization;
+    const 令牌值 = typeof 授权头 === 'string' && 授权头.startsWith('Bearer ') ? 授权头.slice(7) : '';
+    let 用户: 会话用户 | null = null;
+    try { 用户 = 令牌值 ? await 桥.验证(令牌值) : null; } catch {
+      记录语音日志('error', '语音鉴权异常', { 音色: 请求音色 });
+      语音错误响应(res, 503, 'DEPENDENCY_UNAVAILABLE', '网络错误');
+      return;
+    }
+    const 限流键 = 用户 ? 用户.id : `ip:${req.ip ?? 'unknown'}`;
+    if (占用语音配额(限流键)) {
+      记录语音日志('warn', '语音合成限流', { 限流键, 音色: 请求音色 });
+      语音错误响应(res, 429, 'RATE_LIMITED', '操作频繁');
+      return;
+    }
+    if (!用户) {
+      记录语音日志('warn', '语音合成鉴权失败', { 有令牌: 令牌值.length > 0, 来源: req.ip ?? 'unknown' });
+      语音错误响应(res, 401, 'AUTHENTICATION_REQUIRED', '认证失败');
+      return;
+    }
+    if (!文本) { res.status(400).json({ cheng_gong: false, code: 'EMPTY_TEXT' }); return; }
+    const 音色 = 音色白名单.has(请求音色) ? 请求音色 : 默认音色;
+    const 缓存键 = 语音缓存键(音色, 文本);
+    const 已缓存音频 = 读取语音缓存(缓存键);
+    if (已缓存音频) {
+      记录语音日志('info', '语音缓存命中', { 音色, 文本: 截短日志文本(文本), 字节: 已缓存音频.byteLength });
+      res.setHeader('Cache-Control', 'no-store');
+      res.type('audio/mpeg').send(已缓存音频);
+      return;
+    }
+    let 音频: Buffer;
+    try { 音频 = await 合成语音(文本, 音色); } catch {
+      记录语音日志('error', '语音合成失败', { 音色, 文本: 截短日志文本(文本), 用户: 用户.id });
+      语音错误响应(res, 502, 'TTS_FAILED', '网络错误');
+      return;
+    }
+    if (!Buffer.isBuffer(音频)) {
+      记录语音日志('error', '语音合成输出非法', { 音色, 文本: 截短日志文本(文本), 用户: 用户.id });
+      语音错误响应(res, 502, 'TTS_FAILED', '网络错误');
+      return;
+    }
+    写入语音缓存(缓存键, 音频);
+    记录语音日志('info', '语音合成成功', { 音色, 文本: 截短日志文本(文本), 字节: 音频.byteLength, 用户: 用户.id });
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('audio/mpeg').send(音频);
+  });
+  const 共享认证地址 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3000';
+  app.use('/api/认证', async (req, res) => {
+    try {
+      const upstream = await fetch(new URL(req.originalUrl, 共享认证地址), { method: req.method, headers: { ...(req.headers['content-type'] ? { 'content-type': req.headers['content-type'] } : {}), ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}) }, ...(req.method === 'GET' || req.method === 'HEAD' ? {} : { body: JSON.stringify(req.body) }) });
+      res.status(upstream.status);
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json');
+      res.send(Buffer.from(await upstream.arrayBuffer()));
+    } catch { res.status(503).json({ cheng_gong: false, shu_ju: null, code: 'AUTH_UPSTREAM_UNAVAILABLE', messageKey: '网络错误' }); }
+  });
+  const 账号接口 = 创建账号应用({ 验证令牌: 桥.验证, 查资料: 桥.查资料, 查好友: 桥.查好友, 保存签名: 桥.保存签名, 读存档: 桥.读取存档, ...options.账号接口 });
+  app.use(账号接口.app);
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ server, path: '/world', maxPayload: 16 * 1024 });
+  const room = options.房间 ?? new 世界房间();
+  room.离线存档保存 = (id, save) => { 入队(async () => { await 桥.保存存档(id, save); }); };
+  const sockets = new Map<WebSocket, 连接状态>();
+  const 连接数 = new Map<string, number>();
+  let 已关闭 = false;
+  let 关闭Promise: Promise<void> | null = null;
+  const 清理任务 = new Set<Promise<void>>();
+  const send = (socket: WebSocket, message: 服务端消息) => !已关闭 && socket.readyState === socket.OPEN && socket.send(JSON.stringify(message));
+  const flush = () => {
+    if (已关闭) return;
+    for (const [socket, state] of sockets) {
+      if (state.id) {
+        const events = room.取出事件(state.id);
+        send(socket, { type: 'snapshot', ...room.快照(state.id), events });
+      }
+    }
+  };
+  let 持久化队列: Promise<void> = Promise.resolve();
+  const 入队 = (任务: () => Promise<void>) => {
+    持久化队列 = 持久化队列.then(任务).catch(错误 => { 玩法日志('error', '存档失败', { 原因: 错误 instanceof Error ? 错误.message : '未知错误' }); });
+  };
+  const 持久化 = (id: string) => {
+    const save = room.存档(id);
+    if (save) 入队(async () => { await 桥.保存存档(id, save); });
+  };
+  const 设置在线 = async (id: string, online: boolean) => {
+    if (!桥.设置在线) return;
+    try {
+      await 桥.设置在线(id, online);
+    } catch (错误) {
+      玩法日志('warn', '在线状态写入失败', { 原因: 错误 instanceof Error ? 错误.message : '未知错误', 在线: online });
+    }
+  };
+  const interval = setInterval(() => { room.推进(); flush(); }, 50);
+  const 存档定时器 = setInterval(() => { for (const state of sockets.values()) if (state.id) 持久化(state.id); }, 1000);
+  存档定时器.unref();
+  interval.unref();
+  wss.on('connection', socket => {
+    const state: 连接状态 = { 已认证: false, 认证中: false };
+    sockets.set(socket, state);
+    socket.on('message', async raw => {
+      if (已关闭) return;
+      try {
+        const message = 解析客户端消息(raw.toString());
+        if (!message) return send(socket, { type: 'error', code: 'BAD_MESSAGE', messageKey: '认证失败' });
+        if (message.type === 'ping') return send(socket, { type: 'pong', clientTime: message.clientTime, serverTime: Date.now() });
+        if (message.type === 'hello') {
+          if (state.已认证 || state.认证中) return;
+          state.认证中 = true;
+          try {
+            const user = await 桥.验证(message.token);
+            if (!user) {
+              state.认证中 = false;
+              return send(socket, { type: 'error', code: 'AUTH_FAILED', messageKey: '认证失败' });
+            }
+            const 已有连接 = [...sockets.entries()].some(([other, otherState]) => other !== socket && other.readyState === other.OPEN && otherState.id === user.id);
+            const resumed = message.resumeToken ? room.有会话(message.resumeToken, user.id) : false;
+            const sessionToken = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
+            const expiresAt = Date.now() + 10 * 60 * 1000;
+            const save = resumed || 已有连接 ? null : await 桥.读取存档(user.id);
+            if (已关闭 || socket.readyState !== socket.OPEN) return;
+            room.加入(user.id, user.name, save, sessionToken);
+            for (const [旧连接, 旧状态] of [...sockets.entries()]) {
+              if (旧连接 === socket || 旧状态.id !== user.id) continue;
+              旧状态.id = undefined;
+              旧状态.会话令牌 = undefined;
+              send(旧连接, { type: 'error', code: 'SESSION_REPLACED', messageKey: '认证失败' });
+              旧连接.close(1000, 'SESSION_REPLACED');
+            }
+            state.id = user.id;
+            state.会话令牌 = sessionToken;
+            state.已认证 = true;
+            state.认证中 = false;
+            void 设置在线(user.id, true);
+            return send(socket, { type: 'welcome', playerId: user.id, sessionToken, expiresAt, tickRate: 20, snapshot: room.快照(user.id) });
+          } catch {
+            state.认证中 = false;
+            throw new Error('AUTH_JOIN_FAILED');
+          }
+        }
+        if (!state.已认证 || !state.id) return send(socket, { type: 'error', code: 'NOT_AUTHENTICATED', messageKey: '认证失败' });
+        if (message.type === 'join' || message.type === 'session:resume') return;
+        if (message.type === 'input') {
+          if (!room.提交输入(state.id, message)) {
+            玩法日志('warn', '输入拒绝', { 用户: state.id, 序号: message.sequence });
+            send(socket, { type: 'action:rejected', code: 'INPUT_REJECTED', messageKey: '操作失败', action: 'input' });
+          }
+          return;
+        }
+        const 执行动作 = (动作: string, ...参数: Array<string | number | boolean | undefined>): boolean => {
+          const 成功 = room.动作(state.id!, 动作, ...参数);
+          if (!成功) {
+            玩法日志('warn', '动作拒绝', { 用户: state.id, 动作 });
+            send(socket, { type: 'action:rejected', code: 'ACTION_REJECTED', messageKey: '操作失败', action: 动作 });
+          }
+          return 成功;
+        };
+        if (message.type === 'weapon:equip') return void 执行动作('equip', message.weaponId);
+        if (message.type === 'weapon:reload') return void 执行动作('reload');
+        if (message.type === 'weapon:fire') return void 执行动作('fire', message.held);
+        if (message.type === 'weapon:cycle') return void 执行动作('weapon:cycle', message.direction);
+        if (message.type === 'combat:shoot') return void 执行动作('combat:shoot', message.targetId);
+        if (message.type === 'player:respawn') return void 执行动作('respawn');
+        if (message.type === 'vehicle:enter') return void 执行动作('enter', message.vehicleId, message.seat === 'passenger' ? 1 : 0);
+        if (message.type === 'vehicle:exit') return void 执行动作('exit');
+        if (message.type === 'vehicle:parachute') return void 执行动作('vehicle:parachute');
+        if (message.type === 'dive:enter') return void 执行动作('dive:enter');
+        if (message.type === 'dive:exit') return void 执行动作('dive:exit');
+        if (message.type === 'dive:discover') return void 执行动作('dive:discover', message.pointId);
+        if (message.type === 'world:teleport') return void 执行动作('world:teleport', message.destination);
+        if (message.type === 'mission:accept') return void 执行动作('mission:accept', message.missionId ?? 'welcome-vice-city');
+        if (message.type === 'mission:complete') return void 执行动作('mission:complete');
+        if (message.type === 'mission:abort') return void 执行动作('mission:abort');
+        if (message.type === 'rob:start') return void 执行动作('rob:start', message.shopId);
+        if (message.type === 'rob:phase') return void 执行动作('rob:phase', message.phase);
+        if (message.type === 'shop:sell') return void 执行动作('shop:sell', message.itemId);
+        if (message.type === 'bank:deposit') return void 执行动作('bank:deposit', message.amount);
+        if (message.type === 'bank:withdraw') return void 执行动作('bank:withdraw', message.amount);
+        if (message.type === 'play:start') return void 执行动作('play:start', `${message.gameId}|${message.venueId}`);
+        if (message.type === 'play:act') return void 执行动作('play:act', message.value);
+        if (message.type === 'play:finish') return void 执行动作('play:finish');
+        if (message.type === 'play:abort') return void 执行动作('play:abort');
+        if (message.type === 'collect:take') return void 执行动作('collect:take', message.item);
+        if (message.type === 'event:trigger') return void 执行动作('event:trigger');
+        if (message.type === 'casino:buy') return void 执行动作('casino:buy', message.amount);
+        if (message.type === 'casino:cashout') return void 执行动作('casino:cashout', message.amount);
+        if (message.type === 'casino:play') return void 执行动作('casino:play', message.gameId, message.bet ?? 100, message.roundId);
+        if (message.type === 'shop:buy') return void 执行动作('shop:buy', message.itemId);
+        if (message.type === 'animal:interact') return void 执行动作('animal:interact', message.animalId, message.interaction === 'praise' ? 1 : message.interaction === 'feed' ? 2 : 0);
+        if (message.type === 'basketball:start') return void 执行动作('basketball:start');
+        if (message.type === 'basketball:shoot') return void 执行动作('basketball:shoot', message.release);
+        if (message.type === 'player:interact') return void 执行动作('player:interact', message.targetId, message.action);
+        if (message.type === 'room:invite') {
+          const id = state.id;
+          void (async () => {
+            try {
+              const 是好友 = await 桥.是好友(id, message.targetId);
+              if (已关闭 || socket.readyState !== socket.OPEN) return;
+              if (!是好友) {
+                send(socket, { type: 'action:rejected', code: 'INVITE_REJECTED', messageKey: '操作失败', action: 'room:invite' });
+                return;
+              }
+              执行动作('invite', message.targetId);
+            } catch (错误) {
+              玩法日志('error', '邀请处理失败', { 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+              if (!已关闭 && socket.readyState === socket.OPEN) send(socket, { type: 'action:rejected', code: 'INVITE_REJECTED', messageKey: '操作失败', action: 'room:invite' });
+            }
+          })();
+          return;
+        }
+        if (message.type === 'room:accept') return void 执行动作('accept', message.inviteId);
+      } catch (错误) {
+        玩法日志('error', '消息处理失败', { 原因: 错误 instanceof Error ? 错误.message : '未知错误', 用户: state.id ?? null });
+        send(socket, { type: 'error', code: 'SERVER_ERROR', messageKey: '网络错误' });
+      }
+    });
+    const 清理 = () => {
+      sockets.delete(socket);
+      const id = state.id;
+      state.id = undefined;
+      if (!id) return;
+      连接数.set(id, Math.max(0, (连接数.get(id) ?? 1) - 1));
+      if (连接数.get(id) !== 0) return;
+      连接数.delete(id);
+      持久化(id);
+      const 完成 = 持久化队列.then(async () => {
+        if ([...连接数.keys()].includes(id)) return;
+        room.离开(id);
+        await 设置在线(id, false);
+      });
+      清理任务.add(完成);
+      void 完成.finally(() => 清理任务.delete(完成));
+    };
+    socket.on('close', 清理);
+    const 错误清理 = () => { if (sockets.has(socket)) 清理(); };
+    socket.on('error', 错误清理);
+  });
+  const 关闭 = () => {
+    if (关闭Promise) return 关闭Promise;
+    已关闭 = true;
+    关闭Promise = (async () => {
+      clearInterval(interval);
+      clearInterval(存档定时器);
+      for (const socket of sockets.keys()) socket.terminate();
+      await Promise.all([new Promise<void>(resolve => wss.close(() => resolve())), new Promise<void>(resolve => server.close(() => resolve()))]);
+        await 持久化队列;
+        await Promise.allSettled([...清理任务]);
+        await Promise.all([...连接数.keys()].map(id => 设置在线(id, false)));
+      await 桥.关闭();
+    })();
+    return 关闭Promise;
+  };
+  return { app, server, wss, room, 桥, 关闭 };
+}
+
+if (process.argv[1]?.replace(/\\/g, '/').endsWith('server/网络/世界服务.ts')) {
+  const { server } = 创建应用();
+  const port = Number(process.env.PORT || 8787);
+  server.listen(port, '0.0.0.0', () => console.log(`leonida world on :${port}`));
+}

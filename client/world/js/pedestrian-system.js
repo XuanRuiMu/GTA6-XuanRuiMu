@@ -1,0 +1,1120 @@
+import { blockAt } from './city-config.js';
+import { createPedestrianRoutes } from './pedestrian-routes.js';
+import { PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './pedestrians.js';
+import { Ragdoll, RAGDOLL_POINTS, moverLocal } from './ragdoll.js';
+import { prand } from './random.js';
+
+const NUM_PEDS = 480; 
+const PED_BASE = 340;
+const PED_RADIUS = 320;
+const NEAR_RADIUS = 350;
+const PED_SPAWN_DISTANCE = 150;
+const PED_AVOID_INTERVAL = 0.12;
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+const HOTSPOTS = [
+  [-532, 0, -630, -402, 140, 3.2], 
+  [-357, 556, -288, 726, 150, 2.2], 
+  [-760, 700, -700, 860, 140, 1.9], 
+  [311, -67, 311, -67, 200, 1.9], 
+  [-310, 82, -83, 82, 140, 1.5], 
+  [0, -560, 0, -1180, 90, 1.8], 
+  [-300, -560, -130, -640, 140, 1.6], 
+  [-860, -1375, -860, -1375, 160, 1.4], 
+  [-1135, 0, 470, 0, 45, 1.3], 
+  [-860, 641, 155, 641, 45, 1.3], 
+  [180, 1990, 300, 2210, 170, 1.9], 
+  [29, 1566, 29, 1566, 170, 1.3], 
+  [-20, 2870, -20, 2870, 170, 1.4], 
+  [345, 3300, 305, 3950, 90, 1.7], 
+  [-100, 3550, 400, 3700, 220, 1.3], 
+  [-100, 4080, 1050, 4225, 60, 1.4], 
+  [650, 4250, 650, 4250, 220, 1.5], 
+  [300, 5300, 300, 5300, 200, 1.3], 
+  [-204, 5255, -204, 5255, 180, 1.3], 
+  [265, 5753, 265, 5753, 220, 1.4], 
+  [-900, -6723, 470, -6723, 50, 1.5] 
+];
+function crowdDensity(x, z) {
+  let level = z < -5300 ? 0.7 : z < -1300 ? 0.75 : z > 750 ? 0.95 : 1.15; 
+  if (x < -1250 || x > 900) level *= 0.85; 
+  let boost = 0;
+  for (const [x0, z0, x1, z1, reach, weight] of HOTSPOTS) {
+    const sx = x1 - x0, sz = z1 - z0;
+    const t = sx || sz ? clamp(((x - x0) * sx + (z - z0) * sz) / (sx * sx + sz * sz), 0, 1) : 0;
+    const dx = x - x0 - sx * t, dz = z - z0 - sz * t;
+    const u = 1 - (dx * dx + dz * dz) / (reach * reach);
+    if (u > 0) boost = Math.max(boost, (weight - 1) * u * u);
+  }
+  return level * (1 + boost);
+}
+const roadBusyness = (e) => (e.axis === 'ave' || e.general ? 1.3 : e.half >= 7 ? 1.15 : 0.8);
+
+const KNOCK_SPEED = 1.8;
+const LIE_MIN = 1.2, LIE_MAX = 6, LIE_LIMIT = 14;
+const RAGDOLL_RANGE = 160; 
+
+function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCross, walkOn, visible, nearView, movers = [] }) {
+  let clock = 0;
+  let focusX = 0, focusZ = 140;
+  let hasView = false;
+  let pedRange = 0;
+  let densityScale = 1;
+  let pedCursor = 0;
+  let mode = '';
+  let frame = 0;
+
+  for (const n of network.nodes) {
+    n.walkers = []; 
+    n.curb = []; 
+  }
+
+  const pedCrowd = new PersonCrowd(NUM_PEDS);
+  const peds = [];
+  for (let i = 0; i < NUM_PEDS; i++) {
+    const female = prand(i, 1) < 0.48;
+    const hairRoll = prand(i, 2);
+    peds.push({
+      placed: false,
+      crossesStreets: i % 6 === 0, 
+      x: 0,
+      z: 0,
+      ax: 0, 
+      az: 0,
+      ux: 0,
+      uz: 1,
+      len: 1,
+      t: 0,
+      dir: 1,
+      node: null, 
+      side: 0,
+      coord: 0,
+      line: 0, 
+      waiting: false,
+      walkDelay: 0.2 + prand(i, 8) * 1.3,
+      walkAt: -1,
+      speed: 1.22 + (i % 5) * 0.1 + prand(i, 3) * 0.08, 
+      v: 0, 
+      pause: 0,
+      route: null,
+      nextRoute: null,
+      nextLeg: 0,
+      goalX: 0,
+      goalZ: 0,
+      goalTime: 0,
+      restTime: 0,
+      socialTime: 0,
+      conversation: null,
+      avoidUntil: 0,
+      avoidCheck: 0,
+      avoidSpeed: 0,
+      avoidT: 0,
+      resumeDir: 0,
+      shift: 0, 
+      shiftTarget: 0,
+      blocked: 0, 
+      steerAt: 0, 
+      steerRoom: Infinity, 
+      steerCap: Infinity,
+      busy: 1, 
+      index: i,
+      type: 'pedestrian',
+      fall: null, 
+      ragdoll: null,
+      rig: new PersonRig({
+        seed: i * 1.6180339 + 0.13,
+        female,
+        scale: (female ? 0.91 : 0.97) + prand(i, 4) * 0.1,
+        girth: 0.9 + prand(i, 5) * 0.24,
+        hair: female ? (hairRoll < 0.68 ? 1 : 0.3 + hairRoll * 0.25) : hairRoll < 0.08 ? 1 : hairRoll * 0.35,
+        armSwing: 0.75 + prand(i, 6) * 0.5,
+        stride: 0.94 + prand(i, 7) * 0.12
+      })
+    });
+  }
+
+  const KERB = 1.6; 
+  const pedRoutes = createPedestrianRoutes(network, blockAt);
+  const track = { ax: 0, az: 0, ux: 0, uz: 1, len: 1, node: null, side: 0, line: 0, route: null };
+
+  function sidewalkTrack(e) {
+    const choices = pedRoutes.along(e);
+    if (!choices.length) return false;
+    const route = choices[Math.floor(Math.random() * choices.length)];
+    Object.assign(track, route, { route });
+    return true;
+  }
+
+  function crosswalkTrack(n) {
+    const choices = pedRoutes.across(n);
+    if (!choices.length) return false;
+    const route = choices[Math.floor(Math.random() * choices.length)];
+    Object.assign(track, route, { route });
+    return true;
+  }
+
+  const QUEUE_GAP = 0.62; 
+  const curbNodes = [];
+  const curbProgress = (p) => (p.dir > 0 ? p.t : p.len - p.t); 
+  function nextCrossingLeg(p) {
+    const route = p.nextRoute;
+    if (!route) return null;
+    for (let i = p.nextLeg; i < route.length; i++) {
+      if (route[i].track.node) return route[i];
+    }
+    return null;
+  }
+  function atCurb(p) {
+    const crossing = p.node ? null : nextCrossingLeg(p);
+    const n = p.node || crossing?.track.node;
+    if (!n || p.fall || (p.node && curbProgress(p) > KERB + 0.5) || p._curbNode === n) return;
+    if (!n.curb.length) curbNodes.push(n);
+    n.curb.push(p);
+    p._curbNode = n;
+  }
+  function gatherCurbs() {
+    for (const n of curbNodes) {
+      for (let i = 0; i < n.curb.length; i++) n.curb[i]._curbNode = null;
+      n.curb.length = 0;
+    }
+    curbNodes.length = 0;
+    for (let i = 0; i < peds.length; i++) {
+      const p = peds[i];
+      if (p.placed) atCurb(p);
+    }
+  }
+
+  const spawnWeights = [];
+  const edgePeak = new Map();
+  let spawnTotal = 0, spawnCount = -1, spawnFirst = null, spawnLast = null;
+  let pedTarget = PED_BASE; 
+  function refreshSpawnWeights() {
+    if (nearEdges.length !== spawnCount || nearEdges[0] !== spawnFirst || nearEdges[nearEdges.length - 1] !== spawnLast) {
+      spawnCount = nearEdges.length;
+      spawnFirst = nearEdges[0];
+      spawnLast = nearEdges[nearEdges.length - 1];
+      spawnWeights.length = 0;
+      spawnTotal = 0;
+      let sidewalk = 0;
+      for (const e of nearEdges) {
+        const s = (focusX - e.sx) * e.dx + (focusZ - e.sz) * e.dz;
+        const ox = e.sx + e.dx * s - focusX, oz = e.sz + e.dz * s - focusZ;
+        const half = Math.sqrt(Math.max(0, NEAR_RADIUS * NEAR_RADIUS - ox * ox - oz * oz));
+        const s0 = Math.max(0, s - half), s1 = Math.min(e.len, s + half);
+        let peak = 0;
+        const samples = Math.max(1, Math.ceil((s1 - s0) / 40));
+        for (let k = 0; k <= samples; k++) {
+          const sk = s0 + ((s1 - s0) * k) / samples;
+          peak = Math.max(peak, crowdDensity(e.sx + e.dx * sk, e.sz + e.dz * sk));
+        }
+        edgePeak.set(e, peak);
+        spawnTotal += Math.max(0, s1 - s0) * pedRoutes.share(e) * peak * roadBusyness(e);
+        spawnWeights.push(spawnTotal);
+        sidewalk += Math.max(0, s1 - s0) * pedRoutes.share(e);
+      }
+      pedTarget = Math.round(PED_BASE * densityScale * clamp(spawnTotal / Math.max(sidewalk, 1) / 1.2, 0.65, NUM_PEDS / PED_BASE));
+    }
+  }
+  function spawnEdge() {
+    refreshSpawnWeights();
+    const r = Math.random() * spawnTotal;
+    let lo = 0, hi = spawnWeights.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (spawnWeights[mid] < r) lo = mid + 1;
+      else hi = mid;
+    }
+    return nearEdges[lo];
+  }
+  const densityAccepts = (e, x, z) => Math.random() * (edgePeak.get(e) || 1) <= crowdDensity(x, z);
+  function crowdAt(x, z, r) {
+    let count = 0;
+    const cx = gridCol(x), cz = gridRow(z);
+    for (let gz = Math.max(0, cz - 1); gz <= Math.min(GRID_N - 1, cz + 1); gz++) {
+      for (let gx = Math.max(0, cx - 1); gx <= Math.min(GRID_N - 1, cx + 1); gx++) {
+        for (let k = gridHead[gz * GRID_N + gx]; k >= 0; k = gridNext[k]) {
+          const q = peds[k];
+          if ((q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < r * r) count++;
+        }
+      }
+    }
+    return count;
+  }
+
+  function spawnPed(p, rMin, rMax, protectView) {
+    const rMinSq = rMin * rMin, rMaxSq = rMax * rMax, gapSq = QUEUE_GAP * QUEUE_GAP;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const crosswalk = p.crossesStreets && nearSignals.length > 0 && attempt < 5;
+      const edge = crosswalk || !nearEdges.length ? null : spawnEdge();
+      const ok = crosswalk
+        ? crosswalkTrack(nearSignals[Math.floor(Math.random() * nearSignals.length)])
+        : !!edge && sidewalkTrack(edge);
+      if (!ok) continue;
+      const along = (focusX - track.ax) * track.ux + (focusZ - track.az) * track.uz;
+      const minT = Math.max(0, along - rMax), maxT = Math.min(track.len, along + rMax);
+      if (minT > maxT) continue;
+      const t = crosswalk ? (Math.random() < 0.5 ? Math.random() * KERB : track.len - Math.random() * KERB) : minT + Math.random() * (maxT - minT);
+      const x = track.ax + track.ux * t;
+      const z = track.az + track.uz * t;
+      const dx = x - focusX, dz = z - focusZ;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < rMinSq || d2 > rMaxSq || (protectView && nearView(x, z, 2, PED_SPAWN_DISTANCE))) continue;
+      if (player.active && (x - player.x) * (x - player.x) + (z - player.z) * (z - player.z) < 100) continue;
+      if (!crosswalk && (!densityAccepts(edge, x, z) || crowdAt(x, z, 4) >= 2)) continue;
+      if (crosswalk) {
+        let crowded = false;
+        const curb = track.node.curb;
+        for (let i = 0; i < curb.length; i++) {
+          const q = curb[i];
+          if ((q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < gapSq) { crowded = true; break; }
+        }
+        if (crowded) continue;
+      }
+      if (p.conversation) endConversation(p.conversation);
+      Object.assign(p, track);
+      p.t = t;
+      p.dir = t < track.len * 0.5 ? 1 : -1;
+      p.x = x;
+      p.z = z;
+      p.v = crosswalk ? 0 : p.speed;
+      p.pause = 0;
+      p.waiting = false;
+      p.walkAt = -1;
+      p.avoidUntil = 0;
+      p.resumeDir = 0;
+      p.shift = p.shiftTarget = 0;
+      p.blocked = 0;
+      p.steerAt = 0;
+      p.steerRoom = p.steerCap = Infinity;
+      p.fall = null;
+      p.avoidCheck = clock + Math.random() * PED_AVOID_INTERVAL;
+      p.nextRoute = null;
+      p.nextLeg = 0;
+      p.goalTime = 0;
+      p.busy = crowdDensity(x, z);
+      p.restTime = clock + (25 + Math.random() * 45) / p.busy;
+      p.socialTime = clock + 5 + Math.random() * 15;
+      p._curbNode = null;
+      p.rig.placed = false; 
+      p.placed = true;
+      gridAdd(p); 
+      if (crosswalk) atCurb(p);
+      return true;
+    }
+    return false;
+  }
+
+  const PED_ACCEL = 1.3; 
+  const PED_BRAKE = 1.6; 
+  const TURN_TIME = 0.85; 
+  const PED_ESCAPE_SPEED = 5;
+  const PED_ESCAPE_ACCEL = 9;
+  const PED_ESCAPE_BRAKE = 6;
+  const PED_LOOKAHEAD = 1.5;
+
+  function escapeRoom(p, dir) {
+    let room = dir > 0 ? p.len - p.t : p.t;
+    const s = dir > 0 ? p.t : p.len - p.t;
+    if (p.node && s <= KERB + 1e-6 && !mayCross(p)) room = Math.min(room, Math.max(0, KERB - s));
+    for (const q of peds) {
+      if (q === p || !q.placed) continue;
+      const dx = q.x - p.x, dz = q.z - p.z;
+      const forward = (dx * p.ux + dz * p.uz) * dir;
+      if (forward <= 0 || forward > Math.min(room + QUEUE_GAP, 6)) continue;
+      const side = dx * p.uz - dz * p.ux;
+      if (Math.abs(side) < QUEUE_GAP) room = Math.min(room, Math.max(0, forward - Math.sqrt(QUEUE_GAP * QUEUE_GAP - side * side)));
+    }
+    return room;
+  }
+
+  function playerContactTime(p, speed, room, emergency = true) {
+    const dir = speed < 0 ? -1 : speed > 0 ? 1 : p.dir;
+    let v = dir === p.dir ? p.v * p.dir : 0;
+    let moved = 0;
+    const dx = p.x - player.x, dz = p.z - player.z;
+    let x = dx * player.fz - dz * player.fx, z = dx * player.fx + dz * player.fz;
+    const ux = p.ux * player.fz - p.uz * player.fx, uz = p.ux * player.fx + p.uz * player.fz;
+    const vx = player.vx * player.fz - player.vz * player.fx, vz = player.vx * player.fx + player.vz * player.fz;
+    const halfW = player.halfW + 0.45;
+    const halfL = player.halfL + 0.45;
+    const acceleration = emergency ? PED_ESCAPE_ACCEL : PED_ACCEL;
+    const braking = emergency ? PED_ESCAPE_BRAKE : 2 * PED_BRAKE;
+    const step = 0.25;
+    for (let time = 0; time < PED_LOOKAHEAD; time += step) {
+      const rate = Math.abs(speed) > Math.abs(v) ? acceleration : braking;
+      const nextV = v + clamp(speed - v, -rate * step, rate * step);
+      const distance = Math.min(room - moved, Math.abs((v + nextV) * 0.5 * step));
+      moved += distance;
+      const sx = ux * dir * distance - vx * step;
+      const sz = uz * dir * distance - vz * step;
+      let enter = 0, exit = 1;
+      for (let axis = 0; axis < 2; axis++) {
+        const pos = axis ? z : x, delta = axis ? sz : sx;
+        const extent = axis ? halfL : halfW;
+        if (Math.abs(delta) < 1e-6) {
+          if (Math.abs(pos) > extent) { exit = -1; break; }
+        } else {
+          const a = (-extent - pos) / delta, b = (extent - pos) / delta;
+          enter = Math.max(enter, Math.min(a, b));
+          exit = Math.min(exit, Math.max(a, b));
+        }
+      }
+      if (enter <= exit) return time + enter * step;
+      x += sx; z += sz; v = nextV;
+    }
+    return Infinity;
+  }
+
+  function turnPed(p, dir) {
+    p.walkAt = -1;
+    p.dir = dir;
+    p.v = 0;
+    p.nextRoute = null;
+    p.nextLeg = 0;
+    p.waiting = false;
+  }
+
+  function avoidPlayer(p) {
+    if (p.resumeDir && (clock >= p.avoidUntil || !pedRange)) {
+      if (p.dir !== p.resumeDir) {
+        turnPed(p, p.resumeDir);
+        p.pause = TURN_TIME;
+      }
+      p.resumeDir = 0;
+      p.avoidCheck = 0;
+    }
+    if (!pedRange) { p.avoidUntil = 0; return; }
+    const dx = p.x - player.x, dz = p.z - player.z;
+    if (dx * dx + dz * dz > pedRange * pedRange || clock < p.avoidCheck) return;
+    p.avoidCheck = clock + PED_AVOID_INTERVAL;
+    if (clock >= p.avoidUntil && player.vx * player.vx + player.vz * player.vz < SLOW_PLAYER * SLOW_PLAYER) return;
+    const ahead = p.dir > 0 ? p.len - p.t : p.t;
+    const normalSpeed = p.pause > 0 || p.conversation || p.waiting ? 0 : p.speed;
+    const normalRoom = p.node && curbProgress(p) <= KERB + 1e-6 && !mayCross(p) ? Math.max(0, KERB - curbProgress(p)) : ahead;
+    const avoiding = clock < p.avoidUntil;
+    const escapeAhead = Math.max(0, Math.min(ahead, (p.avoidT - p.t) * p.dir));
+    if (playerContactTime(p, p.dir * normalSpeed, normalRoom, false) === Infinity
+      && (!avoiding || playerContactTime(p, p.dir * p.avoidSpeed, escapeAhead) === Infinity)) return;
+
+    const forward = escapeRoom(p, p.dir);
+    const stop = playerContactTime(p, 0, forward);
+    const inRoad = p.node && p.t > 2 && p.t < p.len - 2;
+    let dir = p.dir, speed = 0, room = forward;
+    if ((inRoad && player.vx * player.vx + player.vz * player.vz > 1) || stop !== Infinity) {
+      speed = PED_ESCAPE_SPEED;
+      let best = playerContactTime(p, dir * speed, forward);
+      if (p.node || p.route?.edge) {
+        const back = escapeRoom(p, -dir);
+        const retreat = playerContactTime(p, -dir * speed, back);
+        if (retreat > best + (avoiding ? 0.2 : 0)
+          || (!avoiding && retreat === Infinity && inRoad && ahead > p.len * 0.5)) {
+          dir = -dir; room = back; best = retreat;
+        }
+      }
+      if (stop > best) { dir = p.dir; speed = 0; room = forward; }
+    }
+    if (p.conversation) endConversation(p.conversation);
+    if (!p.resumeDir) p.resumeDir = p.dir;
+    if (dir !== p.dir) turnPed(p, dir);
+    p.pause = 0;
+    p.avoidSpeed = speed;
+    p.avoidT = p.t + dir * room;
+    p.avoidUntil = clock + 0.6;
+    p.restTime = Math.max(p.restTime, clock + 5);
+    p.socialTime = Math.max(p.socialTime, clock + 5);
+  }
+
+  const GRID = 5;
+  const GRID_N = 150; 
+  const gridHead = new Int32Array(GRID_N * GRID_N); 
+  const gridNext = new Int32Array(NUM_PEDS); 
+  let gridX0 = 0, gridZ0 = 0; 
+  const gridCol = (x) => Math.floor((x - gridX0) / GRID);
+  const gridRow = (z) => Math.floor((z - gridZ0) / GRID);
+  function gridAdd(p) {
+    const cx = gridCol(p.x), cz = gridRow(p.z);
+    if (cx < 0 || cz < 0 || cx >= GRID_N || cz >= GRID_N) return;
+    const c = cz * GRID_N + cx;
+    gridNext[p.index] = gridHead[c];
+    gridHead[c] = p.index;
+  }
+  function rebuildGrid() {
+    gridX0 = focusX - GRID_N * GRID * 0.5;
+    gridZ0 = focusZ - GRID_N * GRID * 0.5;
+    gridHead.fill(-1);
+    for (let i = 0; i < peds.length; i++) if (peds[i].placed) gridAdd(peds[i]);
+  }
+
+  const BODY = QUEUE_GAP; 
+  const SHIFT_RATE = 0.75; 
+  const LINE_SHIFT = 1.3; 
+  const STRIPE_SHIFT = 0.8; 
+  const ROUND_CAR = 3.8; 
+  const SLOW_PLAYER = 1.5; 
+  const BLOCKED_TURN = 3; 
+  const MAX_NEAR = 48;
+  const nearL0 = new Float64Array(MAX_NEAR), nearL1 = new Float64Array(MAX_NEAR);
+  const nearF0 = new Float64Array(MAX_NEAR), nearF1 = new Float64Array(MAX_NEAR);
+  let nearCount = 0;
+  const probe = { ax: 0, az: 0, ux: 0, uz: 1, t: 0, x: 0, z: 0 };
+  let steerRoom = Infinity, steerCap = Infinity;
+
+  function laneFree(l, f0, f1, skip) {
+    for (let k = 0; k < nearCount; k++) {
+      if (k === skip || nearF1[k] < f0 || nearF0[k] > f1) continue;
+      const lo = nearL0[k], hi = nearL1[k];
+      if (l > lo && l < hi) return false;
+      if (nearF0[k] < 0.8 && nearF1[k] > -0.6 && Math.min(0, l) < hi && Math.max(0, l) > lo) return false;
+    }
+    return true;
+  }
+
+  function shiftFits(p, shift, ahead, wide) {
+    const limit = p.node ? (wide ? ROUND_CAR : STRIPE_SHIFT) : wide ? 2.6 : LINE_SHIFT;
+    if (Math.abs(shift) > limit) return false;
+    if (p.node) return true;
+    probe.ax = p.ax; probe.az = p.az; probe.ux = p.ux; probe.uz = p.uz;
+    probe.t = clamp(p.t + p.dir * ahead, 0, p.len);
+    probe.x = p.ax + p.ux * probe.t + p.uz * p.shift;
+    probe.z = p.az + p.uz * probe.t - p.ux * p.shift;
+    return pedRoutes.canDodge(probe, shift);
+  }
+
+  function sameQueue(p, q) {
+    if (!q._curbNode || q._curbNode !== p._curbNode) return false;
+    const a = p.node ? null : nextCrossingLeg(p), b = q.node ? null : nextCrossingLeg(q);
+    const ta = p.node ? p : a?.track, tb = q.node ? q : b?.track;
+    return !!ta && !!tb && ta.side === tb.side && (p.node ? p.dir : a.dir) === (q.node ? q.dir : b.dir);
+  }
+
+  function steer(p, dt, ahead) {
+    steerRoom = steerCap = Infinity;
+    const fx = p.ux * p.dir, fz = p.uz * p.dir, rx = -fz, rz = fx;
+    const look = Math.min(GRID, 3 + p.speed * 1.4); 
+    nearCount = 0;
+    let block = -1, blockF = Infinity, blockV = 0, blockKind = 0, blockFacing = false;
+    const cx = gridCol(p.x), cz = gridRow(p.z);
+    for (let gz = Math.max(0, cz - 1); gz <= Math.min(GRID_N - 1, cz + 1); gz++) {
+      for (let gx = Math.max(0, cx - 1); gx <= Math.min(GRID_N - 1, cx + 1); gx++) {
+        for (let k = gridHead[gz * GRID_N + gx]; k >= 0 && nearCount < MAX_NEAR; k = gridNext[k]) {
+          const q = peds[k];
+          if (q === p) continue;
+          const ox = q.x - p.x, oz = q.z - p.z;
+          const f = ox * fx + oz * fz;
+          if (f < -1.2 || f > look) continue;
+          const l = ox * rx + oz * rz;
+          if (l > 2.8 || l < -2.8) continue;
+          const i = nearCount++;
+          nearL0[i] = l - BODY; nearL1[i] = l + BODY; nearF0[i] = f - 0.3; nearF1[i] = f + 0.3;
+          if (f > 0 && l > -BODY && l < BODY && f < blockF) {
+            block = i; blockF = f;
+            const heading = q.dir * (q.ux * fx + q.uz * fz);
+            blockV = q.v * heading;
+            blockFacing = heading < -0.5 && !(q.pause > 0) && !q.conversation && !q.waiting;
+            blockKind = q.v >= 0.3 ? 0 : sameQueue(p, q) ? 1 : q.waiting || (q.node && curbProgress(q) <= KERB + 0.5) ? 3 : 0;
+          }
+        }
+      }
+    }
+    if (player.active && nearCount < MAX_NEAR && (mode === 'person' || player.vx * player.vx + player.vz * player.vz < SLOW_PLAYER * SLOW_PLAYER)) {
+      const ox = player.x - p.x, oz = player.z - p.z;
+      const f = ox * fx + oz * fz, l = ox * rx + oz * rz;
+      const hfx = player.fx * player.halfL, hfz = player.fz * player.halfL;
+      const hrx = -player.fz * player.halfW, hrz = player.fx * player.halfW;
+      const ef = Math.abs(hfx * fx + hfz * fz) + Math.abs(hrx * fx + hrz * fz);
+      const el = Math.abs(hfx * rx + hfz * rz) + Math.abs(hrx * rx + hrz * rz) + 0.35;
+      if (f + ef > -1.2 && f - ef < look && Math.abs(l) < el + 2.8) {
+        const i = nearCount++;
+        nearL0[i] = l - el; nearL1[i] = l + el; nearF0[i] = f - ef - 0.3; nearF1[i] = f + ef + 0.3;
+        const face = f - ef + 0.3; 
+        if (f + ef > 0 && l > -el && l < el && face < blockF) {
+          block = i; blockF = Math.max(0.3, face); blockKind = 2; blockFacing = false;
+          blockV = player.vx * fx + player.vz * fz;
+        }
+      }
+    }
+
+    if (block < 0) {
+      p.blocked = 0;
+      if (p.shiftTarget !== 0 && (ahead < 2.5 || laneFree(p.shift * p.dir, -0.6, 2.5, -1))) p.shiftTarget = 0;
+      return;
+    }
+    const oncoming = blockKind === 0 && (blockV < -0.3 || blockFacing);
+    if (blockKind === 1 || (blockKind === 0 && blockV > p.speed * 0.8)) {
+      p.blocked = 0;
+      steerRoom = Math.max(0, blockF - QUEUE_GAP);
+      if (blockKind === 0) steerCap = blockV;
+      return;
+    }
+    const lo = nearL0[block], hi = nearL1[block], centre = (lo + hi) * 0.5;
+    let target = (p.shiftTarget - p.shift) * -p.dir; 
+    if (!((target <= lo || target >= hi) && laneFree(target, 0, blockF + 1.2, block))) {
+      target = NaN;
+      if (oncoming) {
+        const want = centre < 0.05 ? (centre + BODY) * 0.5 + 0.05 : (centre - BODY) * 0.5 - 0.05;
+        if (clock >= p.steerAt) {
+          p.steerAt = clock + 0.4;
+          let step = 0;
+          for (const part of [1, 0.6, 0.3]) {
+            if (shiftFits(p, p.shift - p.dir * want * part, Math.min(blockF, 2), false)) { step = want * part; break; }
+          }
+          p.shiftTarget = p.shift - p.dir * step;
+        }
+        p.blocked = 0;
+        const clearIn = Math.max(0.05, (BODY - Math.abs(centre)) / (2 * SHIFT_RATE));
+        steerCap = Math.max(p.speed * 0.3, (blockF - 0.3) / clearIn + blockV);
+        return;
+      }
+      const right = hi + 0.05, left = lo - 0.05;
+      if (clock >= p.steerAt) {
+        p.steerAt = clock + 0.4;
+        const wide = blockKind === 2 && mode !== 'person';
+        for (const l of right < -left - 0.3 ? [right, left] : [left, right]) {
+          const shift = p.shift - p.dir * l;
+          if (laneFree(l, 0, blockF + 1.2, block) && shiftFits(p, shift, Math.min(blockF, 2), wide)) {
+            target = l;
+            p.shiftTarget = shift;
+            break;
+          }
+        }
+      }
+      if (target !== target && blockKind === 3) {
+        const limit = p.node ? STRIPE_SHIFT : LINE_SHIFT * 0.5;
+        p.shiftTarget = clamp(p.shift - p.dir * right, -limit, limit);
+        steerCap = p.speed * 0.5;
+        p.blocked = 0;
+        return;
+      }
+    }
+    if (target === target) {
+      p.blocked = 0;
+      const exit = target > 0 ? hi : -lo;
+      const clearIn = exit / (oncoming ? 2 * SHIFT_RATE : SHIFT_RATE);
+      steerCap = Math.max(0, (blockF - 0.45) / Math.max(clearIn, 0.05) + blockV);
+      return;
+    }
+    steerRoom = Math.max(0, blockF - 0.75);
+    if (blockV > 0.2) {
+      p.blocked = 0;
+      steerCap = blockV;
+      return;
+    }
+    p.blocked += dt;
+    const canTurn = !p.node ? !!p.route?.edge : curbProgress(p) <= KERB + 0.2;
+    if (p.blocked > BLOCKED_TURN && canTurn) {
+      p.blocked = 0;
+      p.shiftTarget = 0;
+      turnPed(p, -p.dir);
+      p.pause = TURN_TIME;
+      steerRoom = 0;
+    }
+  }
+
+  function queuePenalty(path) {
+    for (let i = 0; i < path.length; i++) {
+      const track = path[i].track;
+      if (!track.node) continue;
+      let queued = 0;
+      for (const q of track.node.curb) {
+        const leg = q.node ? null : nextCrossingLeg(q);
+        if (!q.node && !leg) continue;
+        if ((q.node ? q.side : leg.track.side) === track.side && (q.node ? q.dir : leg.dir) === path[i].dir) queued++;
+      }
+      return queued > 4 ? (queued - 4) * 0.6 : 0;
+    }
+    return 0;
+  }
+
+  function playerComing(p) {
+    if (!pedRange) return false;
+    const vx = player.vx, vz = player.vz;
+    if (vx * vx + vz * vz < 4) return false;
+    const denom = vx * p.uz - vz * p.ux;
+    if (Math.abs(denom) < 1e-6) return false;
+    const ox = p.ax - player.x, oz = p.az - player.z;
+    const time = (ox * p.uz - oz * p.ux) / denom; 
+    const along = (ox * vz - vx * oz) / denom; 
+    return time > -0.5 && time < 4 && along > -player.halfL - 1 && along < p.len + player.halfL + 1;
+  }
+
+  const walkedNodes = [];
+  function walk(p, dt) {
+    const avoiding = clock < p.avoidUntil;
+    const brake = avoiding ? PED_ESCAPE_BRAKE : PED_BRAKE;
+    if (p.pause > 0) p.pause = Math.max(0, p.pause - dt);
+    const ahead = p.dir > 0 ? p.len - p.t : p.t;
+    const gdx = p.x - p.goalX, gdz = p.z - p.goalZ;
+    if (clock >= p.goalTime || gdx * gdx + gdz * gdz < 625) {
+      p.busy = crowdDensity(p.x, p.z);
+      p.goalTime = clock + 120 + Math.random() * 180;
+      let found = false;
+      if (p.busy > 1.4 && Math.random() > 1.2 / p.busy) {
+        for (let k = 0; k < 4 && !found; k++) {
+          p.goalX = p.x + (Math.random() - 0.5) * 240;
+          p.goalZ = p.z + (Math.random() - 0.5) * 240;
+          found = Math.random() * p.busy <= crowdDensity(p.goalX, p.goalZ);
+        }
+      }
+      const destination = found || !nearEdges.length ? null : spawnEdge();
+      for (let k = 0; destination && k < 4; k++) {
+        const s = Math.random() * destination.len;
+        p.goalX = destination.sx + destination.dx * s;
+        p.goalZ = destination.sz + destination.dz * s;
+        if (densityAccepts(destination, p.goalX, p.goalZ)) break;
+      }
+      if (!found && !destination) { p.goalX = p.x; p.goalZ = p.z; }
+    }
+    if (!p.nextRoute && p.route && ahead < 4) {
+      p.nextRoute = pedRoutes.next(p.route, p.dir, p.goalX, p.goalZ, queuePenalty);
+      p.nextLeg = 0;
+      if (!p.node && p.nextRoute) atCurb(p);
+    }
+    if (!p.node && p.route?.edge && p.t > 6 && p.t < p.len - 6 && clock >= p.restTime && p.shift === 0 && p.shiftTarget === 0
+      && crowdAt(p.x, p.z, 1.2) <= 1) {
+      p.busy = crowdDensity(p.x, p.z);
+      p.pause = (1.5 + Math.random() * 3) * Math.sqrt(p.busy);
+      p.restTime = clock + (35 + Math.random() * 55) / p.busy;
+    }
+    let vMax = avoiding ? p.avoidSpeed : p.pause > 0 || p.conversation ? 0 : p.speed * clamp(1.12 - 0.1 * p.busy, 0.72, 1);
+    if (!p.nextRoute) vMax = Math.min(vMax, Math.sqrt(2 * brake * ahead));
+    let room = Infinity;
+    if (!p.node && p.nextRoute) {
+      const crossing = nextCrossingLeg(p);
+      if (crossing) {
+        const entranceX = crossing.track.ax + (crossing.dir < 0 ? crossing.track.ux * crossing.track.len : 0);
+        const entranceZ = crossing.track.az + (crossing.dir < 0 ? crossing.track.uz * crossing.track.len : 0);
+        let leader = null, nearestSq = Infinity;
+        for (const q of crossing.track.node.curb) {
+          const next = q.node ? null : nextCrossingLeg(q);
+          const queued = q.node ? q : next?.track;
+          if (!queued || queued.node !== crossing.track.node || queued.side !== crossing.track.side || (q.node ? q.dir : next.dir) !== crossing.dir || Math.abs(queued.line - crossing.track.line) > 0.55) continue;
+          const edx = q.x - entranceX, edz = q.z - entranceZ;
+          const distSq = edx * edx + edz * edz;
+          if (!q.node && distSq < nearestSq) { leader = q; nearestSq = distSq; }
+          if (q === p) continue;
+          const dx = q.x - p.x, dz = q.z - p.z;
+          const forward = (dx * p.ux + dz * p.uz) * p.dir;
+          const lateral2 = Math.max(0, dx * dx + dz * dz - forward * forward);
+          if (forward >= 0 && lateral2 < QUEUE_GAP * QUEUE_GAP) {
+            room = Math.min(room, Math.max(0, forward - Math.sqrt(QUEUE_GAP * QUEUE_GAP - lateral2)));
+          }
+        }
+        if (leader && leader !== p) {
+          const yieldToLine = (line) => {
+            const side = (p.x - line.ax) * line.uz - (p.z - line.az) * line.ux;
+            const toward = (p.ux * line.uz - p.uz * line.ux) * p.dir;
+            if (side * toward < 0) room = Math.min(room, Math.max(0, (Math.abs(side) - QUEUE_GAP - 0.01) / Math.abs(toward)));
+          };
+          yieldToLine(leader);
+          for (let i = leader.nextLeg; i < leader.nextRoute.length; i++) {
+            yieldToLine(leader.nextRoute[i].track);
+            if (leader.nextRoute[i].track.node) break;
+          }
+        }
+      }
+    }
+    let canCross = true;
+    if (p.node) {
+      const s = curbProgress(p);
+      if (s <= KERB + 1e-6) {
+        const walk = walkOn(p.side);
+        if (!walk) p.walkAt = -1;
+        else if (p.walkAt < 0) p.walkAt = clock + p.walkDelay;
+        canCross = walk && (avoiding || clock >= p.walkAt) && mayCross(p) && !playerComing(p);
+      }
+      room = s <= KERB + 1e-6 && !canCross ? Math.max(0, KERB - s) : Infinity;
+      for (const q of p.node.curb) {
+        if (q === p || q.node !== p.node || q.side !== p.side || q.dir !== p.dir || Math.abs(q.line - p.line) > 0.55) continue;
+        const gap = curbProgress(q) - s;
+        if (gap > 0) room = Math.min(room, Math.max(0, gap - QUEUE_GAP));
+      }
+    }
+    if (avoiding) room = Math.min(room, Math.max(0, (p.avoidT - p.t) * p.dir));
+    if (!avoiding && vMax > 0 && !(p.node && curbProgress(p) <= KERB + 0.5)) {
+      const fdx = p.x - focusX, fdz = p.z - focusZ;
+      if (fdx * fdx + fdz * fdz < 4900 || (frame + p.index) % 3 === 0) {
+        steer(p, dt, ahead);
+        p.steerRoom = steerRoom;
+        p.steerCap = steerCap;
+      } else {
+        p.steerRoom = Math.max(0, p.steerRoom - p.v * dt);
+      }
+      room = Math.min(room, p.steerRoom);
+      vMax = Math.min(vMax, p.steerCap);
+    } else {
+      p.steerRoom = p.steerCap = Infinity;
+      if (vMax === 0) p.blocked = 0;
+    }
+    vMax = Math.min(vMax, Math.sqrt(2 * brake * room));
+    p.v += clamp(vMax - p.v, -(avoiding ? brake : 2 * brake) * dt, (avoiding ? PED_ESCAPE_ACCEL : PED_ACCEL) * dt);
+    const movement = Math.min(p.v * dt, room);
+    if (p.v * dt > room) p.v = 0;
+    let t = p.t + p.dir * movement;
+    const reachesCurb = !!p.node && curbProgress(p) <= KERB + 1e-6 && (p.dir > 0 ? t : p.len - t) >= KERB - 1e-6;
+    p.waiting = reachesCurb && !canCross;
+    if (p.waiting) {
+      t = p.dir > 0 ? Math.min(t, KERB) : Math.max(t, p.len - KERB);
+      p.v = 0;
+    }
+    if (p.dir > 0 ? t >= p.len : t <= 0) {
+      t = p.dir > 0 ? p.len : 0;
+      if (p.nextRoute) {
+        p.avoidUntil = 0;
+        p.resumeDir = 0;
+        p.avoidCheck = 0;
+        const leg = p.nextRoute[p.nextLeg++];
+        if (p.shift !== 0) {
+          p.shift *= p.uz * leg.track.uz + p.ux * leg.track.ux;
+          p.shiftTarget = p.shift;
+        }
+        Object.assign(p, leg.track);
+        p.route = leg.track;
+        p.walkAt = -1;
+        p.dir = leg.dir;
+        t = p.dir > 0 ? 0 : p.len;
+        p.t = t;
+        if (p.node) atCurb(p); 
+        if (p.nextLeg === p.nextRoute.length) p.nextRoute = null;
+      } else if (!avoiding) {
+        p.dir = -p.dir;
+        p.walkAt = -1;
+        p.v = 0;
+        p.pause = TURN_TIME;
+      }
+    }
+    p.t = t;
+    const shiftStep = (p.v > 0.2 ? SHIFT_RATE : 0.4) * dt;
+    p.shift += clamp(p.shiftTarget - p.shift, -shiftStep, shiftStep);
+    p.x = p.ax + p.ux * t + p.uz * p.shift;
+    p.z = p.az + p.uz * t - p.ux * p.shift;
+    if (p.node && ((t > KERB && t < p.len - KERB) || (p.waiting && walkOn(p.side)))) {
+      p.coord = p.side >= 2 ? p.x : p.z;
+      if (!p.node.walkers.length) walkedNodes.push(p.node);
+      p.node.walkers.push(p);
+    }
+  }
+
+  function endConversation(conversation) {
+    conversation.a.conversation = null;
+    conversation.a.socialTime = clock + 30 + Math.random() * 60;
+    conversation.b.conversation = null;
+    conversation.b.socialTime = clock + 30 + Math.random() * 60;
+    conversation.remaining = 0;
+  }
+
+  const meetingCells = new Map();
+  const usedMeetingCells = [];
+  const meetingCellPool = [];
+  const meetingKey = (ix, iz) => ((ix + 16384) << 15) | ((iz + 16384) & 0x7fff);
+  let nextMeeting = 0;
+  function meet(dt) {
+    for (let i = 0; i < peds.length; i++) {
+      const p = peds[i];
+      const conversation = p.conversation;
+      if (!conversation || conversation.a !== p) continue;
+      conversation.remaining -= dt;
+      if (conversation.remaining <= 0) endConversation(conversation);
+    }
+    if (clock < nextMeeting) return;
+    nextMeeting = clock + 1;
+    for (let i = 0; i < usedMeetingCells.length; i++) {
+      const list = usedMeetingCells[i];
+      list.length = 0;
+      meetingCellPool.push(list);
+    }
+    usedMeetingCells.length = 0;
+    meetingCells.clear();
+    for (let i = 0; i < peds.length; i++) {
+      const p = peds[i];
+      if (!p.placed || p.fall || p.node || !p.route?.edge || p.conversation || clock < p.socialTime || p.t < 6 || p.t > p.len - 6) continue;
+      const ix = Math.floor(p.x * 0.5), iz = Math.floor(p.z * 0.5);
+      let partner = null;
+      for (let dx = -1; dx <= 1 && !partner; dx++) {
+        for (let dz = -1; dz <= 1 && !partner; dz++) {
+          const list = meetingCells.get(meetingKey(ix + dx, iz + dz));
+          if (!list) continue;
+          for (let k = 0; k < list.length; k++) {
+            const q = list[k];
+            if (q.conversation || p.route.block !== q.route.block) continue;
+            const mdx = p.x - q.x, mdz = p.z - q.z;
+            const distSq = mdx * mdx + mdz * mdz;
+            if (distSq < 0.5625 || distSq > 4 || Math.random() > 0.15) continue;
+            partner = q;
+            break;
+          }
+        }
+      }
+      if (partner) {
+        p.conversation = partner.conversation = { a: p, b: partner, remaining: 6 + Math.random() * 6 };
+        p.v = partner.v = 0;
+      } else {
+        const key = meetingKey(ix, iz);
+        let list = meetingCells.get(key);
+        if (!list) {
+          list = meetingCellPool.pop() || [];
+          meetingCells.set(key, list);
+          usedMeetingCells.push(list);
+        }
+        list.push(p);
+      }
+    }
+  }
+
+  const SIDEWALK_Y = 0.22;
+  const CROSSWALK_Y = 0.012;
+  function pedGround(p, x, z) {
+    if (!p.node) return SIDEWALK_Y;
+    const t = (x - p.ax) * p.ux + (z - p.az) * p.uz;
+    return t > 2 && t < p.len - 2 ? CROSSWALK_Y : SIDEWALK_Y;
+  }
+
+  function renderPed(p, dt) {
+    const draw = !hasView || visible(p.x, p.z, 7);
+    const dx = p.x - focusX, dz = p.z - focusZ;
+    const distSq = dx * dx + dz * dz;
+    if (!draw && distSq > 2500) {
+      p.rig.placed = false;
+      return;
+    }
+    const partner = p.conversation && (p.conversation.a === p ? p.conversation.b : p.conversation.a);
+    let fx = p.ux * p.dir, fz = p.uz * p.dir;
+    const ahead = p.dir > 0 ? p.len - p.t : p.t, leg = p.nextRoute?.[p.nextLeg];
+    if (leg && ahead < 1 && p.v >= 0.3) {
+      const nx = leg.track.ux * leg.dir, nz = leg.track.uz * leg.dir;
+      if (fx * nx + fz * nz >= -0.9) {
+        const w = 0.5 * (1 - ahead);
+        fx += (nx - fx) * w;
+        fz += (nz - fz) * w;
+      }
+    }
+    const passing = p.shiftTarget - p.shift;
+    if (p.v > 0.3 && Math.abs(passing) > 0.02) {
+      const lateral = Math.sign(passing) * SHIFT_RATE / p.v;
+      fx += p.uz * lateral;
+      fz -= p.ux * lateral;
+    }
+    const heading = partner ? Math.atan2(partner.x - p.x, partner.z - p.z) : Math.atan2(fx, fz);
+    p.rig.update(dt, p.x, p.z, heading, pedGround, p, 0, draw);
+    if (!draw) return;
+    pedCrowd.add(p.rig, Math.sqrt(distSq));
+  }
+
+  function update(dt, elapsed, x, z, jump, view, activeMode) {
+    clock = elapsed;
+    focusX = x;
+    focusZ = z;
+    hasView = view;
+    mode = activeMode;
+    frame++;
+    pedRange = player.active && (activeMode === 'car' || activeMode === 'cyclist') && player.entity.position.y > -1
+      ? Math.sqrt(player.vx * player.vx + player.vz * player.vz) * PED_LOOKAHEAD + player.halfL + 6 : 0;
+    rebuildGrid();
+
+    for (const n of walkedNodes) n.walkers.length = 0;
+    walkedNodes.length = 0;
+    let pedBudget = jump ? NUM_PEDS : 6;
+    const keepRadius = jump ? NEAR_RADIUS : PED_RADIUS;
+    const keepRadiusSq = keepRadius * keepRadius;
+    refreshSpawnWeights();
+    for (let scanned = 0; scanned < NUM_PEDS && pedBudget > 0; scanned++) {
+      const p = peds[pedCursor];
+      pedCursor = (pedCursor + 1) % NUM_PEDS;
+      if (p.index >= pedTarget) {
+        if (p.placed) {
+          const dx = p.x - focusX, dz = p.z - focusZ;
+          if (jump || dx * dx + dz * dz > PED_SPAWN_DISTANCE * PED_SPAWN_DISTANCE || (hasView && !visible(p.x, p.z, 7))) {
+            if (p.conversation) endConversation(p.conversation);
+            p.placed = false;
+            p.rig.placed = false;
+          }
+        }
+        continue;
+      }
+      if (p.placed) {
+        const dx = p.x - focusX, dz = p.z - focusZ;
+        if (dx * dx + dz * dz <= keepRadiusSq) continue;
+      }
+      pedBudget--;
+      spawnPed(p, jump ? 0 : 60, jump ? NEAR_RADIUS : 280, !jump);
+    }
+    fallen.length = 0;
+    for (let i = 0; i < NUM_PEDS; i++) {
+      const p = peds[i];
+      if (!p.placed) continue;
+      if (p.fall) fallen.push(p);
+      else avoidPlayer(p);
+    }
+    for (let m = 0; m < movers.length; m++) movers[m].dt = dt;
+    meet(dt);
+    gatherCurbs();
+    pedCrowd.begin();
+    for (let i = 0; i < NUM_PEDS; i++) {
+      const p = peds[i];
+      if (!p.placed) continue;
+      if (p.fall) {
+        updateFall(p, dt);
+        continue;
+      }
+      walk(p, dt);
+      const hit = movers.length ? struck(p) : null;
+      if (hit) {
+        knockDown(p, hit);
+        updateFall(p, dt);
+        continue;
+      }
+      renderPed(p, dt);
+    }
+    pedCrowd.end();
+  }
+
+  let world = {
+    ground: (x, z) => (blockAt(x, z) ? SIDEWALK_Y : 0),
+    colliders: null,
+    contact: () => false
+  };
+  const fallen = []; 
+  const _points = new Float64Array(17 * 3);
+  const _bind = new Float64Array(17 * 3);
+  const _local = { x: 0, y: 0, z: 0 };
+  const worldGround = (owner, x, z) => world.ground(x, z);
+  let onHit = null; 
+
+  function struck(p) {
+    const rig = p.rig;
+    if (!rig.placed) return null;
+    let posed = false;
+    for (let m = 0; m < movers.length; m++) {
+      const mv = movers[m];
+      if (!mv.knocks) continue;
+      const dx = p.x - mv.x, dz = p.z - mv.z, reach = mv.shape.reach + 0.6;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      moverLocal(mv, 1, p.x, 1, p.z, _local);
+      const shape = mv.shape;
+      if (Math.abs(_local.x) > shape.xHalf + 0.9 || _local.z > shape.zFront + 0.9 || _local.z < shape.zRear - 0.9) continue;
+      const rvx = mv.vx + mv.yawRate * dz - rig.vx, rvz = mv.vz - mv.yawRate * dx - rig.vz;
+      if (rvx * rvx + rvz * rvz < KNOCK_SPEED * KNOCK_SPEED) continue;
+      if (!posed) {
+        if (hasView && !visible(p.x, p.z, 7)) {
+          if (p.fall) return null;
+          rig.solve();
+        }
+        rig.ragdollPoints(_points);
+        posed = true;
+      }
+      for (let k = 0; k < 17; k++) {
+        moverLocal(mv, 1, _points[k * 3], _points[k * 3 + 1], _points[k * 3 + 2], _local);
+        if (mv.shape.inside(_local.x, _local.y, _local.z, k === RAGDOLL_POINTS.HEAD ? 0.1 : 0.06)) return mv;
+      }
+    }
+    return null;
+  }
+
+  function knockDown(p, mover) {
+    if (p.conversation) endConversation(p.conversation);
+    const rig = p.rig;
+    const ragdoll = p.ragdoll || (p.ragdoll = new Ragdoll());
+    if (!p.fall || p.fall.mode !== 'tumble') {
+      rig.ragdollPoints(_points);
+      const vx = p.fall ? 0 : rig.vx, vz = p.fall ? 0 : rig.vz;
+      ragdoll.start(_points, rig.ragdollBind(_bind), rig.s, vx, 0, vz);
+      ragdoll.kick(mover.vx - vx, mover.vz - vz, Math.hypot(mover.vx - vx, mover.vz - vz));
+    }
+    ragdoll.wake();
+    const f = p.fall || (p.fall = p.fallState || (p.fallState = { mode: '', time: 0, lie: 0, start: 0, x: 0, z: 0, yaw: 0, ground: 0, rise: null, pose: null }));
+    f.mode = 'tumble';
+    f.time = 0;
+    f.lie = 0;
+    p.v = 0;
+    p.pause = 0;
+    p.waiting = false;
+    p.walkAt = -1;
+    p.shift = p.shiftTarget = 0;
+    if (onHit) onHit(p, mover);
+  }
+
+  function updateFall(p, dt) {
+    if (p.fall.mode !== 'tumble' && movers.length) {
+      const hit = struck(p);
+      if (hit) knockDown(p, hit);
+    }
+    const f = p.fall, rig = p.rig, ragdoll = p.ragdoll;
+    const dx = p.x - focusX, dz = p.z - focusZ;
+    const distSq = dx * dx + dz * dz;
+    const draw = !hasView || visible(p.x, p.z, 7);
+    f.time += dt;
+    if (f.mode === 'tumble') {
+      if (distSq < RAGDOLL_RANGE * RAGDOLL_RANGE) ragdoll.step(dt, world, movers);
+      p.x = ragdoll.pelvisX;
+      p.z = ragdoll.pelvisZ;
+      if (draw) rig.fromRagdoll(ragdoll.x);
+      f.lie = ragdoll.asleep ? f.lie + dt : 0;
+      const wait = Math.min(LIE_MAX, LIE_MIN + ragdoll.impact * 0.22);
+      if ((f.lie > wait || f.time > LIE_LIMIT) && !ragdoll.contact.includes(2) && !ragdoll.covered(movers)) startRise(p);
+    } else if (f.mode === 'rise') {
+      const t = clock - f.start;
+      const rise = f.rise;
+      if (t >= rise.duration) {
+        const ahead = rise.forward * rig.s;
+        p.x = f.x + Math.sin(f.yaw) * ahead;
+        p.z = f.z + Math.cos(f.yaw) * ahead;
+        f.mode = 'return';
+        f.time = 0;
+        rig.update(dt, p.x, p.z, f.yaw, worldGround, p, 0, draw);
+      } else {
+        rig.rise(t, f.x, f.z, f.yaw, f.ground, rise);
+        if (t < RISE_BLEND) rig.blendPose(f.pose, 1 - smoothstep(t / RISE_BLEND));
+      }
+    } else {
+      const t = clamp((p.x - p.ax) * p.ux + (p.z - p.az) * p.uz, 0, p.len);
+      const tx = p.ax + p.ux * t, tz = p.az + p.uz * t;
+      const ox = tx - p.x, oz = tz - p.z;
+      const d = Math.sqrt(ox * ox + oz * oz);
+      const step = Math.min(d, p.speed * 0.8 * Math.min(1, f.time / 0.6) * dt);
+      if (d < 0.05 || f.time > 20) {
+        p.x = tx;
+        p.z = tz;
+        p.t = t;
+        p.fall = null;
+        p.v = 0;
+        p.pause = 0.4;
+        p.avoidUntil = 0;
+        p.resumeDir = 0;
+        p.blocked = 0;
+      } else {
+        p.x += (ox / d) * step;
+        p.z += (oz / d) * step;
+      }
+      rig.update(dt, p.x, p.z, d > 0.05 ? Math.atan2(ox, oz) : Math.atan2(p.ux * p.dir, p.uz * p.dir), p.fall ? worldGround : pedGround, p, 0, draw);
+    }
+    if (draw) pedCrowd.add(rig, Math.sqrt(distSq));
+  }
+
+  function startRise(p) {
+    const f = p.fall, rig = p.rig, ragdoll = p.ragdoll;
+    rig.fromRagdoll(ragdoll.x);
+    f.pose = f.pose || new Float32Array(rig.pose.length);
+    f.pose.set(rig.pose);
+    const prone = ragdoll.prone;
+    const n = RAGDOLL_POINTS.NECK * 3;
+    f.x = ragdoll.pelvisX;
+    f.z = ragdoll.pelvisZ;
+    const hx = ragdoll.x[n] - f.x, hz = ragdoll.x[n + 2] - f.z;
+    f.yaw = prone ? Math.atan2(hx, hz) : Math.atan2(-hx, -hz);
+    f.ground = world.ground(f.x, f.z);
+    f.rise = prone ? PRONE_RISE : SUPINE_RISE;
+    f.mode = 'rise';
+    f.start = clock;
+    f.time = 0;
+  }
+
+  const smoothstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+  return {
+    peds, meshes: pedCrowd.meshes, update, fallen,
+    setWorld(w) { world = w; },
+    setDensity(value) { densityScale = Math.max(0.1, Math.min(2, Number(value) || 1)); },
+    setHitListener(listener) { onHit = listener; }
+  };
+}
+
+export { createPedestrianSystem };

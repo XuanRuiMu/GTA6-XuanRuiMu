@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>GRAND THEFT AUTO VI</title>
+  <link rel="preload" href="./images/login-cover.jpg" as="image" />
+  <link rel="preload" href="./images/login-wechat-button.png" as="image" />
+  <link rel="preload" href="./images/login-qq-button.png" as="image" />
+  <link rel="icon" href="data:," /><link rel="stylesheet" href="./SlopNewYork/css/style.css" /><link rel="stylesheet" href="./client/ui/app.css" /><link rel="stylesheet" href="./client/ui/gameplay.css" /><link rel="stylesheet" href="./client/ui/实机HUD.css" /><link rel="stylesheet" href="./client/ui/设置与引导.css" /><link rel="stylesheet" href="./client/ui/入口.css" />
+  <meta name="description" content="Open-world action experience set in Vice City and the state of Leonida." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/gh/mrdoob/three.js@8b92052852735b67cfa8393f78e707b3f07a0eec/build/three.webgpu.js",
+        "three/webgpu": "https://cdn.jsdelivr.net/gh/mrdoob/three.js@8b92052852735b67cfa8393f78e707b3f07a0eec/build/three.webgpu.js",
+        "three/tsl": "https://cdn.jsdelivr.net/gh/mrdoob/three.js@8b92052852735b67cfa8393f78e707b3f07a0eec/build/three.tsl.js",
+        "three/addons/": "https://cdn.jsdelivr.net/gh/mrdoob/three.js@8b92052852735b67cfa8393f78e707b3f07a0eec/examples/jsm/"
+      }
+    }
+  </script>
+  <link rel="modulepreload" href="./client/world/js/nyc-geodata.js" />
+  <link rel="modulepreload" href="./client/world/js/city-config.js" />
+  <link rel="modulepreload" href="./client/world/js/polygon.js" />
+  <link rel="modulepreload" href="./client/world/js/random.js" />
+  <link rel="modulepreload" href="./client/world/js/batching.js" />
+  <link rel="modulepreload" href="./client/world/js/tsl-materials.js" />
+  <link rel="modulepreload" href="./client/world/js/trees.js" />
+  <link rel="modulepreload" href="./client/world/js/tree-placements.js" />
+  <link rel="modulepreload" href="./client/world/js/tree-geodata.js" />
+  <link rel="modulepreload" href="./client/world/js/vehicles.js" />
+  <link rel="modulepreload" href="./client/world/js/cars.js" />
+  <link rel="modulepreload" href="./client/world/js/bus.js" />
+  <link rel="modulepreload" href="./client/world/js/helicopter.js" />
+  <link rel="modulepreload" href="./client/world/js/vehicle-lights.js" />
+  <link rel="modulepreload" href="./client/world/js/vehicle-physics.js" />
+  <link rel="modulepreload" href="./client/world/js/pedestrians.js" />
+  <link rel="modulepreload" href="./client/world/js/ragdoll.js" />
+  <link rel="modulepreload" href="./client/world/js/lighting.js" />
+  <link rel="modulepreload" href="./client/world/js/city-grid.js" />
+  <link rel="modulepreload" href="./client/world/js/boroughs.js" />
+  <link rel="modulepreload" href="./client/world/js/buildings.js" />
+  <link rel="modulepreload" href="./client/world/js/building-details.js" />
+  <link rel="modulepreload" href="./client/world/js/building-geodata.js" />
+  <link rel="modulepreload" href="./client/world/js/building-footprints.js" />
+  <link rel="modulepreload" href="./client/world/js/building-collision.js" />
+  <link rel="modulepreload" href="./client/world/js/fire-escapes.js" />
+  <link rel="modulepreload" href="./client/world/js/landmarks.js" />
+  <link rel="modulepreload" href="./client/world/js/street-details.js" />
+  <link rel="modulepreload" href="./client/world/js/street-props.js" />
+  <link rel="modulepreload" href="./client/world/js/subway-geodata.js" />
+  <link rel="modulepreload" href="./client/world/js/subway-entrances.js" />
+  <link rel="modulepreload" href="./client/world/js/road-network.js" />
+  <link rel="modulepreload" href="./client/world/js/road-paint.js" />
+  <link rel="modulepreload" href="./client/world/js/traffic.js" />
+  <link rel="modulepreload" href="./client/world/js/pedestrian-system.js" />
+  <link rel="modulepreload" href="./client/world/js/pedestrian-routes.js" />
+  <link rel="modulepreload" href="./client/world/js/controllers.js" />
+  <link rel="modulepreload" href="./client/world/js/touch-controls.js" />
+  <link rel="modulepreload" href="./client/world/js/gamepad-controls.js" />
+  <link rel="modulepreload" href="./client/world/js/cameras.js" />
+  <link rel="modulepreload" href="./client/world/js/nyc-map.js" />
+  <link rel="modulepreload" href="./client/world/js/scene-culling.js" />
+  <link rel="modulepreload" href="./client/world/js/post-processing.js" />
+  <link rel="modulepreload" href="./client/world/js/audio-synthesis.js" />
+  <link rel="modulepreload" href="./client/world/js/audio-events.js" />
+  <link rel="modulepreload" href="./client/world/js/audio-sources.js" />
+  <link rel="modulepreload" href="./client/world/js/audio-acoustics.js" />
+  <link rel="modulepreload" href="./client/world/js/audio-system.js" />
+  <link rel="modulepreload" href="./client/world/js/main.js" />
+  
+  <link rel="stylesheet" href="./client/ui/潜水HUD.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&amp;family=Overpass:wght@600;700&amp;display=swap" />
+  
+</head>
+<body>
+  <svg class="icon-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.4" r="2"/><path d="M12.3 8.2 10.8 13.8M10.8 13.8 9.2 17.2 7.2 20.5M10.8 13.8l2.4 3 1.6 3.8M12.3 8.6 9.6 10.2l-.8 2.6M12.3 8.6l2.1 2.4 2.4.8"/></symbol>
+      <symbol id="i-car" viewBox="0 0 24 24"><path d="M9.6 4.8V3.4a.6.6 0 0 1 .6-.6h3.6a.6.6 0 0 1 .6.6v1.4"/><path d="m5.2 10.5 1.4-4.1A2.2 2.2 0 0 1 8.7 4.8h6.6a2.2 2.2 0 0 1 2.1 1.6l1.4 4.1"/><rect x="3" y="10.5" width="18" height="6.5" rx="2"/><path d="M6 17v2.6M18 17v2.6M6.6 13.8h1.6M15.8 13.8h1.6"/></symbol>
+      <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="3.6"/><circle cx="18.5" cy="16.5" r="3.6"/><path d="M5.5 16.5 9.3 9.6h6.3M11.6 16.5 9.3 9.6M11.6 16.5l4-6.9M5.5 16.5h6.1M15.6 9.6l2.9 6.9M15.6 9.6 14.8 7h2.4M8 8.4h2.8"/></symbol>
+      <symbol id="i-heli" viewBox="0 0 24 24"><path d="M3.5 4h15M11 4v3.2"/><path d="M6 12.2a5 5 0 0 1 5-5h1.6a4.4 4.4 0 0 1 4.4 4.4V15H8.8A2.8 2.8 0 0 1 6 12.2z"/><path d="M17 11h4.2M21.2 8.8v4.4M7 19h10.5M9.5 15v4M15 15v4"/></symbol>
+      <symbol id="i-golden" viewBox="0 0 24 24"><path d="M3 17.5h18M7 17.5a5 5 0 0 1 10 0M12 5v3M5.6 9.6l2 1.6M18.4 9.6l-2 1.6M7.5 21h9"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5 7 7M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5"/></symbol>
+      <symbol id="i-twilight" viewBox="0 0 24 24"><path d="M3 15.5h18M7.5 19h9M8 15.5a4 4 0 0 1 8 0M17.5 4v3.2M15.9 5.6h3.2M7 7.4v1.8M6.1 8.3h1.8"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21.2s-6.6-5.7-6.6-11.2a6.6 6.6 0 0 1 13.2 0c0 5.5-6.6 11.2-6.6 11.2z"/><circle cx="12" cy="10" r="2.4"/></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.6v13l5.5-2.1 6 2.1 5.5-2.1v-13L15 6.6 9 4.5zM9 4.5v13M15 6.6v13"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3.5 3.5l17 17M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.4 3.2M6.6 6.6A15.6 15.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.6 0 3.1-.4 4.4-1.1M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="m11 4-5 4H3v8h3l5 4V4ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-4.6A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01" stroke-width="3"/></symbol>
+      <symbol id="i-sound-off" viewBox="0 0 24 24"><path d="m11 4-5 4H3v8h3l5 4V4ZM16 9l6 6M22 9l-6 6"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+      <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M14.5 6.5 9 12l5.5 5.5"/></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><rect x="2.8" y="6.5" width="12.4" height="11" rx="2.4"/><path d="m15.2 10.4 6-3.4v10l-6-3.4"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5.5 12h13"/></symbol>
+      <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.4"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><path d="M12 2.5v3.1M12 18.4v3.1M2.5 12h3.1M18.4 12h3.1"/></symbol>
+      <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m20 20-4.6-4.6"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.2S3.4 14.9 3.4 8.9a4.9 4.9 0 0 1 8.6-3.2A4.9 4.9 0 0 1 20.6 8.9c0 6-8.6 11.3-8.6 11.3Z"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2 19.4 6v5.6c0 4.9-3.2 8-7.4 9.6-4.2-1.6-7.4-4.7-7.4-9.6V6Z"/></symbol>
+      <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/><path d="M12 1.8v3.4M12 18.8v3.4M1.8 12h3.4M18.8 12h3.4"/></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><path d="M4.5 8.5h15V20h-15z"/><path d="M9 8.5V6a3 3 0 0 1 6 0v2.5"/><path d="M9 12.2h6"/></symbol>
+      <symbol id="i-dumbbell" viewBox="0 0 24 24"><path d="M6.5 8.5v7M3.5 10v4M17.5 8.5v7M20.5 10v4M6.5 12h11"/></symbol>
+      <symbol id="i-gem" viewBox="0 0 24 24"><path d="m9 3.5-5 6 8 11 8-11-5-6z"/><path d="M4 9.5h16M9 3.5 12 20.5 15 3.5"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6.5 3.5v17M6.5 4.5h11l-2.4 4 2.4 4h-11"/></symbol>
+      <symbol id="i-grenade" viewBox="0 0 24 24"><circle cx="12" cy="14.5" r="6"/><path d="M9.5 8.6V6.4h5v2.2M12 6.4V3.5h3.4"/></symbol>
+      <symbol id="i-badge" viewBox="0 0 24 24"><path d="m12 3.4 6.4 3v5c0 4.6-2.9 7.4-6.4 8.8-3.5-1.4-6.4-4.2-6.4-8.8v-5z"/><path d="m12 8.6.9 2.1 2.3.2-1.8 1.5.6 2.2-2-1.2-2 1.2.6-2.2-1.8-1.5 2.3-.2z"/></symbol>
+      <symbol id="i-box" viewBox="0 0 24 24"><path d="M3.5 7.5 12 3.6l8.5 3.9v9L12 20.4l-8.5-3.9z"/><path d="M3.5 7.5 12 11.4l8.5-3.9M12 11.4v9"/></symbol>
+      <symbol id="i-radar-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-radar-square" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></symbol>
+    </defs>
+  </svg>
+
+  <div id="loading-overlay" role="status" aria-live="polite">
+    <div class="loader">
+      <span class="mta-bullet loader-bullet" aria-hidden="true">VC</span>
+      <div class="loader-title">LEONIDA</div>
+      <div class="loader-track" aria-hidden="true"><span id="loading-progress" class="loader-fill"></span></div>
+      <div id="loading-status" data-i18n="加载.城市">Loading city code and data...</div>
+    </div>
+  </div>
+
+  <main id="canvas-container" aria-label="3D Interactive LEONIDA Viewport"></main>
+
+  <div class="hud hud-bottom-left">
+    <div id="hud-location" class="location hidden" aria-live="off"></div>
+    <div id="nav-banner" class="nav-banner hidden">
+      <span class="nav-icon" aria-hidden="true"><svg id="nav-arrow" viewBox="0 0 24 24"><path d="M12 20V5M12 5l-4.6 4.6M12 5l4.6 4.6"/></svg></span>
+      <span class="nav-text"><strong id="nav-maneuver"></strong><span id="nav-distance"></span></span>
+    </div>
+    <aside id="minimap-card" class="panel radar radar-square" aria-label="Live Leonida street radar" data-i18n-aria="界面.雷达" title="Open the full Leonida map [M]" data-i18n-title="地图.打开全图">
+      <canvas id="minimap-canvas"></canvas>
+      <span id="minimap-distance" class="radar-distance hidden"></span>
+      <span class="radar-north" aria-hidden="true">N</span>
+      <span id="radar-mode" class="radar-mode" aria-hidden="true"><svg class="icon"><use href="#i-walk"/></svg><span id="radar-mode-text"></span></span>
+      <div id="radar-altitude" class="radar-altitude hidden" aria-hidden="true">
+        <span class="radar-alt-ticks"></span>
+        <span class="radar-alt-read">▲ <span id="flight-altitude-value">0</span> <span id="flight-altitude-unit" data-i18n="仪表.高度单位">英尺</span></span>
+      </div>
+    </aside>
+  </div>
+
+  <div class="hud hud-bottom-center">
+    <p id="subtitle-line" class="subtitle-line hidden" role="status" aria-live="polite"></p>
+  </div>
+
+  <div id="compass-strip" class="compass-strip hidden" aria-hidden="true">
+    <span class="compass-track"></span>
+    <span class="compass-arrow">▲</span>
+    <span class="compass-letters" id="compass-letters"></span>
+    <span class="compass-waypoint hidden" id="compass-waypoint"><svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span id="compass-waypoint-distance"></span></span>
+  </div>
+
+  <section id="touch-controls" aria-label="Touch controls" data-i18n-aria="界面.触屏" hidden>
+    <div class="touch-movement">
+      <div id="touch-stick" role="group" aria-label="Movement joystick: drag up or down to move, left or right to turn" data-i18n-aria="界面.摇杆">
+        <span class="touch-stick-axis" aria-hidden="true"></span>
+        <span id="touch-stick-knob" aria-hidden="true"></span>
+      </div>
+      <span class="touch-caption" data-i18n="触控.移动转向">Move &amp; steer</span>
+    </div>
+    <p class="touch-look-hint" data-i18n="触控.视角提示">Drag to look · Pinch to zoom</p>
+    <div class="touch-actions" role="group" aria-label="Hold to perform an action" data-i18n-aria="界面.长按动作">
+      <button class="touch-action" data-touch-action="up" type="button" aria-label="Jump" data-i18n-aria="触控.跳跃" aria-pressed="false" hidden>
+        <span aria-hidden="true">↑</span><span data-touch-label="up">Jump</span>
+      </button>
+      <button class="touch-action" data-touch-action="down" type="button" aria-label="Descend" data-i18n-aria="触控.下降" aria-pressed="false" hidden>
+        <span aria-hidden="true">↓</span><span data-touch-label="down">Descend</span>
+      </button>
+      <button id="world-action-touch" class="touch-action world-action-touch" type="button" hidden></button>
+      <button id="play-charge-touch" class="touch-action play-charge-touch" type="button" hidden></button>
+    </div>
+  </section>
+
+  <section id="entry-screen" aria-label="Game entry" data-i18n-aria="界面.入口">
+    <div class="entry-stage">
+      <img class="entry-cover" src="./images/login-cover.jpg" alt="GRAND THEFT AUTO VI" />
+      <div class="entry-actions">
+        <button id="entry-wechat" class="entry-wechat" type="button" data-i18n-aria="入口.微信"><img class="entry-button-art" src="./images/login-wechat-button.png" alt="" draggable="false" /><span class="visually-hidden" data-i18n="入口.微信">与微信好友玩</span></button>
+        <button id="entry-qq" class="entry-qq" type="button" data-i18n-aria="入口.QQ"><img class="entry-button-art" src="./images/login-qq-button.png" alt="" draggable="false" /><span class="visually-hidden" data-i18n="入口.QQ">与QQ好友玩</span></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="auth-screen" class="hidden" aria-label="Account" data-i18n-aria="界面.账号">
+    <div class="auth-visual" aria-hidden="true"><span>VICE CITY</span><strong>YOUR STORY<br />STARTS HERE.</strong></div>
+    <div class="auth-card">
+      <button id="auth-back" class="auth-back" type="button" aria-label="Back" data-i18n-aria="返回">←</button>
+      <div class="auth-brand">GRAND THEFT AUTO VI</div>
+      <div id="auth-tabs" role="tablist">
+        <button id="login-tab" class="active" type="button" data-i18n="登录">SIGN IN</button>
+        <button id="register-tab" type="button" data-i18n="注册">CREATE ACCOUNT</button>
+      </div>
+      <form id="login-form" class="auth-form">
+        <div class="phone-fields"><select id="login-country" aria-label="Country code" data-i18n-aria="界面.区号"></select><input id="login-phone" type="tel" data-i18n-ph="手机号" placeholder="PHONE NUMBER" autocomplete="username" required /></div>
+        <input id="login-password" type="password" data-i18n-ph="密码" placeholder="PASSWORD" autocomplete="current-password" required />
+        <div class="auth-options"><label><input id="remember-account" type="checkbox" /> <span data-i18n="登录.记住账号">记住账号</span></label><label><input id="remember-password" type="checkbox" /> <span data-i18n="登录.记住密码">记住密码</span></label><label><input id="auto-login" type="checkbox" /> <span data-i18n="登录.自动登录">自动登录</span></label></div>
+        <button id="login-submit" type="submit" data-i18n="进入">ENTER VICE CITY</button>
+        <div class="auth-links"><button id="forgot-password" type="button" data-i18n="登录.找回密码">找回密码</button></div>
+        <div class="character-select" role="group" aria-label="Character" data-i18n-aria="界面.角色">
+          <button id="character-lucia" class="active" type="button">LUCIA</button>
+          <button id="character-jason" type="button">JASON</button>
+        </div>
+      </form>
+      <form id="register-form" class="auth-form hidden">
+        <div class="phone-fields"><select id="register-country" aria-label="Country code" data-i18n-aria="界面.区号"></select><input id="register-phone" type="tel" data-i18n-ph="手机号" placeholder="PHONE NUMBER" autocomplete="tel" required /></div>
+        <input id="register-name" type="text" data-i18n-ph="注册.用户名" placeholder="USERNAME" autocomplete="nickname" required />
+        <input id="register-password" type="password" data-i18n-ph="密码" placeholder="PASSWORD" autocomplete="new-password" required />
+        <div class="code-fields"><input id="register-code" type="text" data-i18n-ph="注册.验证码" placeholder="VERIFICATION CODE" required /><button id="send-code" type="button" data-i18n="注册.发送验证码">SEND CODE</button></div>
+        <input id="register-birth" type="date" required />
+        <label><input id="register-overseas" type="checkbox" /> <span data-i18n="注册.境外手机号">境外手机号注册</span></label>
+        <label><input id="register-consent" type="checkbox" required /> <span data-i18n="注册.同意条款">I AGREE TO THE TERMS</span></label>
+        <button type="submit" data-i18n="注册.创建">CREATE ACCOUNT</button>
+      </form>
+      <form id="reset-form" class="auth-form hidden">
+        <div class="phone-fields"><select id="reset-country" aria-label="Country code" data-i18n-aria="界面.区号"></select><input id="reset-phone" type="tel" data-i18n-ph="手机号" placeholder="PHONE NUMBER" required /></div>
+        <div class="code-fields"><input id="reset-code" type="text" data-i18n-ph="重置.验证码" placeholder="VERIFICATION CODE" required /><button id="reset-send-code" type="button" data-i18n="重置.发送验证码">SEND CODE</button></div>
+        <input id="reset-password" type="password" data-i18n-ph="重置.新密码" placeholder="NEW PASSWORD" autocomplete="new-password" required />
+        <input id="reset-confirm" type="password" data-i18n-ph="重置.确认密码" placeholder="CONFIRM PASSWORD" autocomplete="new-password" required />
+        <button type="submit" data-i18n="重置.重置密码">RESET PASSWORD</button>
+      </form>
+      <div id="auth-message" role="status"></div>
+    </div>
+  </section>
+
+  <div id="player-status" class="player-status" aria-label="Player status" data-i18n-aria="界面.玩家状态">
+    <div class="status-row" data-status="health"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-heart"/></svg></span><div class="status-track"><span id="player-health-fill"></span></div></div>
+    <div class="status-row hidden" data-status="armor"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-shield"/></svg></span><div class="status-track"><span id="player-armor-fill"></span></div></div>
+    <div class="status-row hidden" data-status="focus"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-focus"/></svg></span><div class="status-track"><span id="player-focus-fill"></span></div></div>
+  </div>
+  <div id="wanted-hud" class="wanted-hud" aria-label="Money, wanted level and weapon" data-i18n-aria="界面.金钱通缉武器">
+    <div id="hud-money">$0</div>
+    <div id="wanted-stars" class="wanted-stars hidden"></div>
+  <div id="wanted-quick" class="quick-slots hidden" aria-hidden="true">
+      <span class="quick-slot"><svg class="icon"><use href="#i-walk"/></svg></span>
+      <span class="quick-slot"><svg class="icon"><use href="#i-chat"/></svg></span>
+      <span class="quick-slot"><svg class="icon"><use href="#i-car"/></svg></span>
+    </div>
+    <div id="hud-ammo" class="hidden"></div>
+    <svg id="weapon-silhouette" viewBox="0 0 120 44" aria-hidden="true" class="hidden"><path d="M8 16h58l12 5h28v8H78l-5 8H56l-4-10H42l-4 16H23l-3-3 4-17H8Z"/></svg>
+    <div id="hud-weapon-name" class="hud-weapon-name hidden"></div>
+    <div id="hud-throw" class="hud-throw hidden"><svg class="icon" aria-hidden="true"><use href="#i-grenade"/></svg><span id="hud-throw-text"></span></div>
+    <div id="hud-police" class="hud-police hidden"><svg class="icon" aria-hidden="true"><use href="#i-badge"/></svg><span id="hud-police-text"></span></div>
+  </div>
+  <div id="hud-carry" class="hud-carry hidden"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg><span id="hud-carry-text"></span></div>
+  <div id="hud-notice" class="hud-notice hidden" role="status" aria-live="polite"></div>
+  <section id="weapon-wheel" class="weapon-wheel hidden" role="dialog" aria-label="武器轮盘" data-i18n-aria="战斗.轮盘">
+    <div id="weapon-wheel-grid"></div>
+  </section>
+  <div id="interaction-hints" class="interaction-hints hidden"><span id="interaction-text"></span><kbd id="interaction-key"></kbd></div>
+  <div id="world-hint" class="world-hint hidden" role="status" aria-live="polite">
+    <span id="world-hint-text"></span>
+    <kbd id="world-hint-key" class="hidden"></kbd>
+  </div>
+  <div id="store-status" class="store-status hidden" role="status" aria-live="polite"></div>
+  <section id="robbery-hud" class="robbery-hud hidden" aria-label="Robbery">
+    <header class="robbery-head"><strong id="robbery-shop"></strong><span id="robbery-phase"></span></header>
+    <div id="robbery-timer" class="robbery-timer"></div>
+    <p id="robbery-help" class="robbery-help"></p>
+    <button id="robbery-action" class="robbery-action" type="button">
+      <kbd>E</kbd><span id="robbery-action-text"></span>
+    </button>
+  </section>
+  <section id="heist-panel" class="heist-panel hidden" aria-label="Heist actions" data-i18n-aria="抢劫.小游戏">
+    <div class="heist-control">
+      <button id="heist-control" class="heist-control-button" type="button"><kbd>F</kbd><span id="heist-control-text"></span></button>
+      <span id="heist-control-state" class="heist-control-state" role="status"></span>
+    </div>
+    <div id="heist-hack" class="heist-hack hidden" aria-label="Cameras" data-i18n-aria="抢劫.监控">
+      <div id="heist-cams" class="heist-cams" aria-hidden="true"></div>
+      <div id="heist-rhythm" class="heist-rhythm" aria-hidden="true"><span id="heist-rhythm-fill"></span></div>
+      <p id="heist-hack-text" class="heist-line"></p>
+      <p id="heist-hack-miss" class="heist-miss"></p>
+    </div>
+    <div id="heist-box" class="heist-box hidden" aria-label="Safe" data-i18n-aria="抢劫.保险箱">
+      <div id="heist-dial" class="heist-dial" aria-hidden="true"><span id="heist-dial-target" class="heist-dial-target"></span><i id="heist-dial-needle" class="heist-dial-needle"></i></div>
+      <p id="heist-box-text" class="heist-line"></p>
+      <div id="heist-box-stages" class="heist-box-stages" aria-hidden="true"></div>
+      <p id="heist-box-miss" class="heist-miss"></p>
+    </div>
+  </section>
+  <div id="heist-cinematic" class="heist-cinematic hidden" role="status" aria-live="polite">
+    <div class="heist-cinematic-bars" aria-hidden="true"></div>
+    <div class="heist-cinematic-caption">
+      <span id="heist-cinematic-title" class="heist-cinematic-title"></span>
+      <p id="heist-subtitle" class="heist-cinematic-subtitle"></p>
+    </div>
+  </div>
+  <section id="play-hud" class="play-hud hidden" aria-label="Minigame">
+    <header class="play-head"><strong id="play-title"></strong><span id="play-venue"></span></header>
+    <div class="play-stats">
+      <span><span id="play-round-label"></span><b id="play-round"></b></span>
+      <span><span id="play-score-label"></span><b id="play-score"></b></span>
+      <time id="play-time"></time>
+    </div>
+    <div id="play-meter" class="play-meter hidden" role="meter" aria-label="Minigame aim" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="play-target" class="play-target"></div>
+      <div id="play-charge" class="play-charge"></div>
+    </div>
+    <div class="play-actions">
+      <button id="play-strike" type="button"><kbd>Space</kbd><span id="play-strike-label"></span></button>
+      <button id="play-finish" type="button"><kbd>F</kbd><span id="play-finish-label"></span></button>
+      <button id="play-abort" type="button"><kbd>Q</kbd><span id="play-abort-label"></span></button>
+    </div>
+  </section>
+  <section id="diving-hud" class="diving-hud hidden" aria-label="潜水" data-i18n-aria="潜水.标题">
+    <section id="dive-discoveries" class="dive-discoveries" aria-label="发现清单" data-i18n-aria="潜水.发现清单">
+      <button id="dive-discovery-toggle" class="dive-discoveries-title" type="button" aria-expanded="true" aria-controls="dive-discovery-list">
+        <span class="dive-discoveries-name" data-i18n="潜水.发现清单">发现清单</span>
+        <span id="dive-discovery-count" class="dive-discoveries-count">0/33</span>
+      </button>
+      <ol id="dive-discovery-list" class="dive-discoveries-list"></ol>
+    </section>
+    <div class="dive-map panel">
+      <span class="dive-north">N</span>
+      <div id="dive-dots" class="dive-dots"></div>
+    </div>
+    <div class="dive-oxygen"><span data-i18n="潜水.氧气">氧气</span><div class="dive-track"><span id="dive-oxygen-fill"></span></div><span id="dive-oxygen-value">60</span></div>
+    <div class="dive-hints"><span><kbd data-i18n="潜水.下潜键">R</kbd><span data-i18n="潜水.下潜">下潜</span></span><span><kbd data-i18n="潜水.上浮键">X</kbd><span data-i18n="潜水.上浮">上浮</span></span></div>
+  </section>
+  <div id="player-coordinates" class="player-coordinates" aria-label="Player coordinates" data-i18n-aria="界面.坐标">X 0.0 · Y 0.0 · Z 0.0</div>
+  <section id="basketball-hud" class="basketball-hud hidden" aria-label="篮球计分" data-i18n-aria="篮球.计分">
+    <div class="basketball-score-panel"><span class="basketball-label" data-i18n="篮球.得分">得分</span><strong id="basketball-score">0 / 5</strong></div>
+    <time id="basketball-time">00:21.301</time>
+    <div id="shot-meter" class="shot-meter hidden" role="meter" aria-label="投篮蓄力" data-i18n-aria="篮球.蓄力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="shot-target" class="shot-target"></div>
+      <div id="shot-charge" class="shot-charge"></div>
+    </div>
+  </section>
+  <div id="damage-vignette" aria-hidden="true"></div>
+  <div id="underwater-filter" aria-hidden="true"></div>
+  <section id="death-screen" class="death-screen hidden" role="dialog" aria-modal="true" aria-label="死亡" data-i18n-aria="战斗.死亡">
+    <div class="death-card">
+      <p data-i18n="战斗.死亡标题">WASTED</p>
+      <h2 data-i18n="战斗.死亡">你已死亡</h2>
+      <span id="death-reason"></span>
+      <button id="respawn-button" type="button" data-i18n="战斗.复活">在医院复活</button>
+    </div>
+  </section>
+  <section id="game-screen" aria-label="Game" data-i18n-aria="界面.游戏">
+    <div id="hud-status" class="visually-hidden" data-i18n="在线" aria-live="polite" data-装饰播报>ONLINE</div>
+    <div id="hud-players" class="visually-hidden" aria-live="polite" data-装饰播报></div>
+    <div id="game-toast" class="hidden" role="status" aria-live="polite"></div>
+  </section>
+
+  <aside id="social-panel" class="social-panel hidden" aria-label="Friends and missions" data-i18n-aria="界面.好友任务">
+    <button id="social-close" type="button" aria-label="Close" data-i18n-aria="手机.关闭">×</button>
+    <h2 data-i18n="好友">FRIENDS</h2>
+    <div id="friend-list"></div>
+    <h2 data-i18n="游戏.任务">MISSIONS</h2>
+    <div id="mission-list" data-i18n="任务.暂无任务">NO ACTIVE MISSIONS</div>
+  </aside>
+
+  <aside id="pause-panel" class="pause-panel hidden" aria-label="Game menu" data-i18n-aria="界面.游戏菜单" role="dialog" aria-modal="true">
+    <header class="pause-header">
+      <div class="pause-brand">
+        <strong data-i18n="标题">GRAND THEFT AUTO VI</strong>
+        <span data-i18n="暂停.标志">LEONIDA</span>
+      </div>
+      <div class="pause-profile">
+        <div class="pause-profile-text">
+          <span id="pause-character">LUCIA</span>
+          <span id="pause-clock">--:--</span>
+          <strong id="pause-cash">$0</strong>
+        </div>
+        <span class="pause-avatar" aria-hidden="true"><svg class="icon"><use href="#i-walk"/></svg></span>
+        <button id="pause-close" class="pause-close" type="button" aria-label="Close menu" data-i18n-aria="暂停.关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+    </header>
+    <div id="pause-tabs" class="pause-tabs" role="tablist" aria-label="Game menu" data-i18n-aria="界面.游戏菜单">
+      <button id="pause-map" class="pause-tab" type="button" role="tab" aria-selected="true" aria-controls="pause-page-地图" data-暂停标签="地图" data-i18n="暂停.地图">MAP</button>
+      <button id="pause-brief" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-简报" data-暂停标签="简报" data-i18n="暂停.简报">BRIEF</button>
+      <button id="pause-stats" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-统计" data-暂停标签="统计" data-i18n="暂停.统计">STATS</button>
+      <button id="pause-settings" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-设置" data-暂停标签="设置" data-i18n="设置">SETTINGS</button>
+      <button id="pause-game" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-游戏" data-暂停标签="游戏" data-i18n="暂停.游戏">GAME</button>
+      <button id="pause-online" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-联机" data-暂停标签="联机" data-i18n="暂停.联机">ONLINE</button>
+    </div>
+    <div class="pause-body">
+      <section id="pause-page-地图" class="pause-page" role="tabpanel" aria-labelledby="pause-map" tabindex="0">
+        <p id="pause-waypoint" class="pause-note"></p>
+        <p class="pause-note" data-i18n="暂停.地图说明">按 M 或点击下方按钮打开全州地图；在地图上点击即可设置导航点。</p>
+        <button id="pause-open-map" class="pause-primary" type="button" data-i18n="暂停.打开大地图">打开大地图</button>
+      </section>
+      <section id="pause-page-简报" class="pause-page" role="tabpanel" aria-labelledby="pause-brief" tabindex="0" hidden>
+        <h3 data-i18n="暂停.简报">任务简报</h3>
+        <div id="pause-mission-list" class="pause-list"></div>
+      </section>
+      <section id="pause-page-统计" class="pause-page" role="tabpanel" aria-labelledby="pause-stats" tabindex="0" hidden>
+        <h3 data-i18n="暂停.统计">统计</h3>
+        <div id="pause-stats-grid" class="pause-stats"></div>
+      </section>
+      <section id="pause-page-设置" class="pause-page" role="tabpanel" aria-labelledby="pause-settings" tabindex="0" hidden>
+        <p class="pause-note" data-i18n="设置.控制说明">键鼠与手柄共用一套操作，触屏自动显示摇杆</p>
+        <button id="pause-open-settings" class="pause-primary" type="button" data-i18n="设置">设置</button>
+      </section>
+      <section id="pause-page-游戏" class="pause-page" role="tabpanel" aria-labelledby="pause-game" tabindex="0" hidden>
+        <h3 data-i18n="暂停.游戏">游戏</h3>
+        <button id="pause-resume" class="pause-primary" type="button" data-i18n="暂停.返回游戏">返回游戏</button>
+        <button id="pause-restart" type="button" data-i18n="暂停.重启世界">重启世界连接</button>
+        <button id="pause-guide" type="button" data-i18n="暂停.重新引导">重新观看引导</button>
+        <button id="pause-logout" type="button" data-i18n="退出">退出登录</button>
+      </section>
+      <section id="pause-page-联机" class="pause-page" role="tabpanel" aria-labelledby="pause-online" tabindex="0" hidden>
+        <h3 data-i18n="暂停.联机">联机</h3>
+        <div class="pause-online-row"><span data-i18n="暂停.在线玩家">在线玩家</span><strong id="pause-players">0</strong></div>
+        <div class="pause-online-row"><span data-i18n="暂停.队伍状态">队伍状态</span><strong id="pause-crew"></strong></div>
+        <div id="pause-friend-list" class="pause-list"></div>
+        <div class="pause-actions">
+          <button id="pause-refresh-friends" type="button" data-i18n="暂停.刷新好友">刷新好友</button>
+          <button id="pause-invite" type="button" data-i18n="暂停.邀请组队">邀请附近玩家</button>
+          <button id="pause-friends" type="button" data-i18n="暂停.打开好友面板">打开好友与任务面板</button>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <section id="phone-system" class="phone-system hidden" aria-label="Phone" data-i18n-aria="界面.手机">
+    <div class="phone-shell">
+      <div class="phone-status"><span id="phone-time">--:--</span><span id="phone-signal" data-i18n="手机.离线">OFFLINE</span><span id="phone-battery">--%</span><span id="phone-money">$0</span></div>
+      <div class="phone-hardware" aria-hidden="true"><span class="phone-speaker"></span><span class="phone-camera"></span></div>
+      <h2 id="phone-title" data-i18n="手机.手机品牌">iFruit</h2>
+      <div id="phone-content"></div>
+      <div id="phone-track-status" role="status"></div>
+      <button id="phone-close" type="button" data-i18n="手机.关闭">CLOSE</button>
+    </div>
+  </section>
+
+  <style>
+    .atm-hint { position: fixed; z-index: 15; left: 50%; bottom: clamp(96px, 14vh, 160px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(600px, calc(100vw - 32px)); padding: 10px 16px; border: 1px solid rgba(98, 230, 226, .4); border-left: 3px solid #62e6e2; border-radius: 10px; background: rgba(7, 18, 27, .92); color: #fff; font: 700 18px/1.25 'Barlow Condensed', Impact, sans-serif; letter-spacing: .03em; box-shadow: 0 12px 34px rgba(0, 0, 0, .45); cursor: pointer; }
+    .atm-hint:hover { background: rgba(12, 34, 44, .96); }
+    .atm-panel { position: fixed; z-index: 46; inset: 0; display: grid; place-items: center; background: rgba(2, 8, 13, .66); backdrop-filter: blur(5px); }
+    .atm-card { display: grid; gap: 12px; width: min(420px, calc(100vw - 28px)); max-height: min(720px, calc(100dvh - 28px)); overflow: auto; padding: 22px; border-radius: 20px; background: linear-gradient(160deg, #0f2b22, #071018 70%); border: 1px solid rgba(98, 230, 226, .35); box-shadow: 0 30px 90px rgba(0, 0, 0, .7); color: #eaf6f4; }
+    .atm-card h2 { margin: 0; font-size: 26px; letter-spacing: .04em; color: #fff; }
+    .atm-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .atm-card button { min-height: 44px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .1); color: #fff; font-weight: 800; letter-spacing: .04em; cursor: pointer; }
+    .atm-card button.atm-submit { background: #a81f63; }
+    .atm-card button:disabled { opacity: .45; cursor: not-allowed; }
+    .atm-card dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
+    .atm-card dt { color: #9fc3bd; font-size: 13px; }
+    .atm-card dd { margin: 0; text-align: right; font-weight: 800; }
+    .atm-card label { display: grid; gap: 6px; font-size: 13px; color: #9fc3bd; }
+    .atm-card input { min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(0, 0, 0, .35); color: #fff; font-size: 18px; }
+    .atm-tiers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .atm-tiers button { min-height: 38px; font-size: 13px; }
+    .atm-status { margin: 0; min-height: 22px; font-size: 13px; color: #b8ffd9; }
+    .atm-note { margin: 0; font-size: 11px; color: rgba(234, 246, 244, .62); }
+    .phone-shorts { display: grid; gap: 10px; }
+    .phone-shorts-stage { margin: 0; display: grid; gap: 8px; }
+    .phone-shorts-stage img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 12px; background: rgba(255, 255, 255, .06); }
+    .phone-shorts-stage h3 { margin: 0; font-size: 16px; color: #fff; }
+    .phone-shorts-stage p { margin: 0; font-size: 12px; color: #cfe3e0; }
+    .phone-shorts-stage small { color: #8fb9b3; font-size: 11px; }
+    .phone-shorts-track { display: block; height: 6px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .14); }
+    .phone-shorts-fill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #62e6e2, #ff5aa5); }
+    .phone-shorts-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #9fc3bd; }
+    .phone-shorts-controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .phone-shorts-controls button { min-height: 40px; text-align: center; }
+    .phone-shorts-materials { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+    .phone-shorts-materials li { font-size: 12px; color: #b7cdc9; }
+    .phone-shorts-materials li.active { color: #fff; font-weight: 800; }
+  </style>
+  <button id="atm-hint" class="atm-hint hidden" type="button" aria-live="polite"></button>
+  <section id="atm-panel" class="atm-panel hidden" role="dialog" aria-modal="true" aria-label="ATM" data-i18n-aria="界面.取款机"></section>
+
+  <section id="fullmap-modal" class="fullmap-modal hidden" role="dialog" aria-modal="true" aria-label="Full Leonida Interactive Street Map" data-i18n-aria="界面.全图">
+    <div id="fullmap-canvas-wrap" class="fullmap-canvas-wrap">
+      <canvas id="fullmap-canvas"></canvas>
+      <canvas id="fullmap-poi-layer" class="fullmap-poi-layer" aria-hidden="true"></canvas>
+      <div id="fullmap-poi-tip" class="fullmap-poi-tip hidden" role="status"></div>
+    </div>
+
+    <div class="fullmap-header">
+      <div class="fullmap-brand">GRAND THEFT AUTO VI</div>
+      <label class="panel fullmap-search-wrap">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="fullmap-search" class="fullmap-search" type="text" placeholder="搜索雷奥奈达的街道与地标…" data-i18n-ph="地图.搜索" aria-label="Search street or landmark" data-i18n-aria="界面.搜索地标" autocomplete="off" spellcheck="false" />
+      </label>
+      <div class="panel fullmap-player"><span id="fullmap-player-info">LUCIA</span></div>
+      <button id="close-fullmap-btn" class="panel tool-btn fullmap-close" type="button" title="Close map [M / Esc]" data-i18n-title="地图.关闭提示">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><kbd>Esc</kbd>
+      </button>
+    </div>
+
+    <div class="map-controls">
+      <div class="panel map-compass" title="True north · Vice City's coastal grid follows the causeway" data-i18n-title="地图.指北提示">
+        <svg viewBox="0 0 44 44" aria-hidden="true">
+          <g id="map-compass-needle">
+            <path d="M22 9.5 25.6 22h-7.2z" fill="#f05a4f"/>
+            <path d="M22 34.5 25.6 22h-7.2z" fill="rgba(255,255,255,0.72)"/>
+            <text x="22" y="8" text-anchor="middle">N</text>
+          </g>
+        </svg>
+      </div>
+      <div class="panel map-zoom">
+        <button id="map-zoom-in" class="icon-btn" type="button" title="Zoom in" data-i18n-title="地图.放大" aria-label="Zoom in" data-i18n-aria="地图.放大"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <button id="map-zoom-out" class="icon-btn" type="button" title="Zoom out" data-i18n-title="地图.缩小" aria-label="Zoom out" data-i18n-aria="地图.缩小"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+      </div>
+      <div class="panel map-zoom">
+        <button id="map-center-player" class="icon-btn" type="button" title="Street view around you" data-i18n-title="地图.回到玩家" aria-label="Center on player" data-i18n-aria="地图.回到玩家"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button>
+        <button id="map-view-all" class="icon-btn" type="button" title="All of Vice City" data-i18n-title="地图.全城视野" aria-label="Fit all of Vice City" data-i18n-aria="地图.全城视野"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+      </div>
+    </div>
+
+    <div class="fullmap-filters panel" role="group" aria-label="Categories" data-i18n-aria="地图.筛选">
+      <span class="fullmap-filters-title" data-i18n="地图.筛选">分类筛选</span>
+      <div id="fullmap-filter-list" class="fullmap-filter-list"></div>
+      <div class="fullmap-filter-actions">
+        <button id="fullmap-filter-all" class="filter-action" type="button" data-i18n="地图.全部">全部</button>
+        <button id="fullmap-filter-none" class="filter-action" type="button" data-i18n="地图.清空">清空</button>
+      </div>
+      <span class="fullmap-filter-hint" data-i18n="地图.筛选说明">点击图标设置导航点</span>
+    </div>
+
+    <div class="fullmap-footer">
+      <div class="panel fullmap-status">
+        <span id="map-coordinates" class="map-coordinates">X 0.0 · Z 0.0</span>
+        <span id="fullmap-hover-info" data-i18n="地图.桌面提示">Click anywhere to teleport &amp; set your GPS route · Drag to pan · Scroll to zoom</span>
+      </div>
+    </div>
+
+    <div class="panel fullmap-legend">
+      <span class="legend-item"><span class="legend-swatch player-swatch"></span><span data-i18n="地图.你">You</span></span>
+      <span class="legend-item"><span class="legend-swatch landmark-swatch"></span><span data-i18n="地图.地标">Landmark</span></span>
+      <span class="legend-item"><span class="legend-swatch gps-swatch"></span><span data-i18n="地图.导航线">GPS route</span></span>
+      <span class="legend-item"><span class="legend-swatch bridge-swatch"></span><span data-i18n="地图.桥梁">Bridge / Hwy</span></span>
+      <span class="legend-item" data-图例类别="商店"><span class="legend-swatch shop-swatch"></span><span data-i18n="地图.类别.商店">商店</span></span>
+      <span class="legend-item" data-图例类别="玩法"><span class="legend-swatch activity-swatch"></span><span data-i18n="地图.类别.玩法">玩法</span></span>
+      <span class="legend-item" data-图例类别="收藏"><span class="legend-swatch collect-swatch"></span><span data-i18n="地图.类别.收藏">收藏</span></span>
+      <span class="legend-item" data-图例类别="发现"><span class="legend-swatch discover-swatch"></span><span data-i18n="地图.类别.发现">发现</span></span>
+      <span class="legend-item" data-图例类别="任务"><span class="legend-swatch mission-swatch"></span><span data-i18n="地图.类别.任务">任务</span></span>
+    </div>
+  </section>
+
+<script type="module" src="./client/app.ts"></script></body>
+</html>
+
+

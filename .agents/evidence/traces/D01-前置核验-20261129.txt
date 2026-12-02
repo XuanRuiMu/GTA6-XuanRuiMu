@@ -1,0 +1,9 @@
+D01城市替换前置核验 时间=2026-11-29T18:38:15.2810283+08:00
+client/world/js与SlopNewYork/js共同文件=51 已分叉=49
+仅client存在=character-assets.js,real-pedestrians.js,vehicle-assets.js,vice-city-names.js
+仅SlopNewYork存在=
+关键发现：运行时主入口 client/app.ts 导入 client/world/js/main.js；client/world/js/* 未从 SlopNewYork/js/* 运行时引用。
+index.html 仅从 SlopNewYork 引用 ./SlopNewYork/css/style.css。
+package.json test:slop 仅执行 SlopNewYork/tests/*.test.cjs。
+city-config.js 中纽约街道表与 vice-city-names.js 改名表并存；原始 nyc-geodata.js 仍为曼哈顿真实数据。
+结论：SlopNewYork 是来源代码库，不是当前运行城市。当前运行城市是 client/world/js 下已改名的分叉副本，D01 目标应为消灭纽约残留并统一坐标/地名，而非把来源库重新覆盖回去。

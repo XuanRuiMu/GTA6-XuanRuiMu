@@ -1,0 +1,389 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { 创建应用 } from '../../server/网络/世界服务.js';
+import { 本地账号桥 } from '../../server/persistence/账号桥接.js';
+import WebSocket from 'ws';
+
+const 用户甲 = '11111111-1111-4111-8111-111111111111';
+const 用户乙 = '22222222-2222-4222-8222-222222222222';
+type 消息 = Record<string, any>;
+
+async function 取玩家(instance: { room: { 玩家: Map<string, { position: { x: number; y: number; z: number } }> } }, id: string) {
+  for (let 次数 = 0; 次数 < 100; 次数++) {
+    const 玩家 = instance.room.玩家.get(id);
+    if (玩家) return 玩家;
+    await new Promise(完成 => setTimeout(完成, 20));
+  }
+  throw new Error('玩家未加入房间');
+}
+
+function token(): string {
+  const previous = process.env.GTA6_JWT_SECRET;
+  process.env.GTA6_JWT_SECRET ??= 'test-secret';
+  try { return 本地账号桥().sign(用户甲, '测试玩家'); } finally { if (previous === undefined) delete process.env.GTA6_JWT_SECRET; }
+}
+
+function 连接(port: number, tokenValue: string): Promise<{ ws: WebSocket; messages: 消息[]; next: () => Promise<消息> }> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/world`);
+    const messages: 消息[] = [];
+    const next = () => new Promise<消息>((ok, fail) => {
+      const timer = setTimeout(() => fail(new Error('timeout')), 2000);
+      const poll = () => { const item = messages.shift(); if (item) { clearTimeout(timer); ok(item); } else setTimeout(poll, 20); };
+      poll();
+    });
+    ws.on('message', raw => messages.push(JSON.parse(String(raw))));
+    ws.on('open', () => { ws.send(JSON.stringify({ type: 'hello', token: tokenValue })); resolve({ ws, messages, next }); });
+    ws.on('error', reject);
+  });
+}
+
+async function 启动(准备?: (桥: ReturnType<typeof 本地账号桥>) => void) {
+  const previous = process.env.GTA6_JWT_SECRET;
+  const previousPath = process.env.GTA6_SQLITE_PATH;
+  const previousMode = process.env.GTA6_ACCOUNT_MODE;
+  process.env.GTA6_JWT_SECRET = 'test-secret';
+  process.env.GTA6_SQLITE_PATH = ':memory:';
+  process.env.GTA6_ACCOUNT_MODE = 'local';
+  const bridge = 本地账号桥();
+  准备?.(bridge);
+  const instance = 创建应用({ 桥: bridge });
+  await new Promise<void>(ok => instance.server.listen(0, '127.0.0.1', ok));
+  if (previous === undefined) delete process.env.GTA6_JWT_SECRET; else process.env.GTA6_JWT_SECRET = previous;
+  if (previousPath === undefined) delete process.env.GTA6_SQLITE_PATH; else process.env.GTA6_SQLITE_PATH = previousPath;
+  if (previousMode === undefined) delete process.env.GTA6_ACCOUNT_MODE; else process.env.GTA6_ACCOUNT_MODE = previousMode;
+  return { instance, port: (instance.server.address() as { port: number }).port };
+}
+
+async function 关闭服务器(instance: ReturnType<typeof 创建应用>): Promise<void> {
+  instance.关闭();
+  await new Promise<void>(ok => instance.server.close(() => ok()));
+}
+
+test('服务端_父应用账号路由_资料好友与签名按令牌身份工作', async () => {
+  const { instance, port } = await 启动(bridge => {
+    bridge.验证(bridge.sign(用户甲, '甲'));
+    bridge.验证(bridge.sign(用户乙, '乙'));
+    bridge.加好友(用户甲, 用户乙);
+  });
+  const value = token();
+  const 请求 = async (path: string, method = 'GET', body?: unknown) => {
+    const response = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { authorization: `Bearer ${value}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    return { status: response.status, body: await response.json() as Record<string, any> };
+  };
+  const profile = await 请求('/api/账号/资料');
+  assert.equal(profile.status, 200);
+  assert.equal(profile.body.shu_ju.id, 用户甲);
+  const friends = await 请求('/api/好友/列表');
+  assert.equal(friends.status, 200);
+  assert.equal(friends.body.shu_ju.lie_biao[0].id, 用户乙);
+  assert.equal(friends.body.shu_ju.lie_biao[0].isFriend, true);
+  const card = await 请求(`/api/资料/名片/${用户乙}`);
+  assert.equal(card.status, 200);
+  assert.equal(card.body.shu_ju.isFriend, true);
+  const signature = await 请求('/api/账号/签名', 'PUT', { signature: '新签名' });
+  assert.equal(signature.status, 200);
+  const anonymous = await fetch(`http://127.0.0.1:${port}/api/账号/存档`);
+  assert.equal(anonymous.status, 401);
+  await 关闭服务器(instance);
+});
+
+test('服务端_令牌接入与快照广播', async () => {
+  const { instance, port } = await 启动();
+  const client = await 连接(port, token());
+  const welcome = await client.next();
+  assert.equal(welcome.type, 'welcome', JSON.stringify(welcome));
+  assert.equal(welcome.playerId, 用户甲);
+  assert.equal(typeof welcome.sessionToken, 'string');
+  assert.equal(Object.hasOwn(welcome.snapshot.self, 'lastInputSequence'), false);
+  client.ws.send(JSON.stringify({ type: 'input', sequence: 1, clientTime: 0, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: [] }));
+  await new Promise(ok => setTimeout(ok, 180));
+  let snapshot: 消息 = await client.next();
+  while (snapshot.type !== 'snapshot') snapshot = await client.next();
+  assert.equal(snapshot.type, 'snapshot', JSON.stringify(snapshot));
+  assert.equal(snapshot.players.length, 1);
+  client.ws.close();
+  await 关闭服务器(instance);
+});
+
+test('服务端_无效令牌返回认证失败', async () => {
+  const { instance, port } = await 启动();
+  const client = await 连接(port, 'bad-token');
+  const response = await client.next();
+  assert.equal(response.type, 'error');
+  assert.equal(response.code, 'AUTH_FAILED');
+  client.ws.close();
+  await 关闭服务器(instance);
+});
+
+test('服务端_玩法消息由权威状态消费并持久化', async () => {
+  const { instance, port } = await 启动();
+  const client = await 连接(port, token());
+  await client.next();
+  (await 取玩家(instance, 用户甲)).position = { x: -1851, y: 0, z: -2980 };
+  client.ws.send(JSON.stringify({ type: 'bank:deposit', amount: 100 }));
+  client.ws.send(JSON.stringify({ type: 'mission:accept', missionId: 'welcome-vice-city' }));
+  await new Promise(ok => setTimeout(ok, 1300));
+  let snapshot: 消息 = await client.next();
+  while (snapshot.type !== 'snapshot') snapshot = await client.next();
+  assert.equal(snapshot.self.cash, 400, JSON.stringify(snapshot));
+  assert.equal(snapshot.self.bank, 100);
+  assert.equal(snapshot.self.missionProgress['welcome-vice-city'], 1);
+  const save = await instance.桥.读取存档(用户甲);
+  assert.equal((save as { cash: number }).cash, 400);
+  assert.equal((save as { missionProgress: Record<string, number> }).missionProgress['welcome-vice-city'], 1);
+  client.ws.close();
+  await 关闭服务器(instance);
+});
+
+test('服务端_陌生人邀请被好友权限拒绝', async () => {
+  const { instance, port } = await 启动();
+  const 甲 = await 连接(port, token());
+  const 乙令牌 = (() => { const previous = process.env.GTA6_JWT_SECRET; process.env.GTA6_JWT_SECRET = 'test-secret'; try { return 本地账号桥().sign(用户乙, '乙'); } finally { if (previous === undefined) delete process.env.GTA6_JWT_SECRET; } })();
+  const 乙 = await 连接(port, 乙令牌);
+  await 甲.next();
+  await 乙.next();
+  甲.ws.send(JSON.stringify({ type: 'room:invite', targetId: 用户乙 }));
+  await new Promise(ok => setTimeout(ok, 120));
+  assert.equal(instance.room.邀请.size, 0);
+  甲.ws.close(); 乙.ws.close();
+  甲.ws.terminate(); 乙.ws.terminate();
+  await 关闭服务器(instance);
+});
+
+test('服务端_同账号双连接替换旧会话_最后连接断线释放房间', async () => {
+  const { instance, port } = await 启动();
+  const value = token();
+  const first = await 连接(port, value);
+  const firstWelcome = await first.next();
+  first.ws.send(JSON.stringify({ type: 'mission:accept', missionId: 'welcome-vice-city' }));
+  await new Promise(ok => setTimeout(ok, 150));
+  const second = await 连接(port, value);
+  const secondWelcome = await second.next();
+  assert.equal(secondWelcome.playerId, 用户甲);
+  assert.equal(secondWelcome.snapshot.self.missionProgress['welcome-vice-city'], 1);
+  assert.equal(secondWelcome.snapshot.self.vehicleId, null);
+  await new Promise(ok => setTimeout(ok, 100));
+  assert.equal([...instance.room.玩家.keys()].filter(id => id === 用户甲).length, 1);
+  second.ws.close();
+  await new Promise(ok => setTimeout(ok, 100));
+  assert.equal(instance.room.玩家.has(用户甲), false);
+  assert.equal(instance.room.有会话(firstWelcome.sessionToken, 用户甲), true);
+  first.ws.close();
+  await 关闭服务器(instance);
+});
+
+test('服务端_恢复令牌重新加入_重复hello不会重复载档', async () => {
+  const { instance, port } = await 启动();
+  const first = await 连接(port, token());
+  const welcome = await first.next();
+  (await 取玩家(instance, 用户甲)).position = { x: -1851, y: 0, z: -2980 };
+  first.ws.send(JSON.stringify({ type: 'bank:deposit', amount: 100 }));
+  await new Promise(ok => setTimeout(ok, 100));
+  first.ws.send(JSON.stringify({ type: 'hello', token: token() }));
+  await new Promise(ok => setTimeout(ok, 100));
+  assert.equal(instance.room.玩家.get(用户甲)?.cash, 400);
+  first.ws.close();
+  await new Promise(ok => setTimeout(ok, 100));
+  const resumed = await 连接(port, token());
+  resumed.ws.send(JSON.stringify({ type: 'hello', token: token(), resumeToken: welcome.sessionToken }));
+  const response = await resumed.next();
+  assert.equal(response.type, 'welcome');
+  assert.equal(response.snapshot.self.bank, 100);
+  resumed.ws.close();
+  await 关闭服务器(instance);
+});
+
+test('服务端_断线保存未完成时恢复令牌仍保留内存状态', async () => {
+  let 测试桥: ReturnType<typeof 本地账号桥>;
+  const { instance, port } = await 启动(bridge => {
+    测试桥 = bridge;
+    bridge.保存存档 = async () => { await new Promise(resolve => setTimeout(resolve, 300)); };
+  });
+  try {
+    const 令牌 = 测试桥!.sign(用户甲, '测试玩家');
+    const first = await 连接(port, 令牌);
+    const welcome = await first.next();
+    const player = instance.room.玩家.get(用户甲)!;
+    player.cash = 1250;
+    player.position = { x: 35, y: 0, z: -55 };
+    first.ws.close();
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(instance.room.玩家.has(用户甲), true);
+    const resumed = await 连接(port, 令牌);
+    resumed.ws.send(JSON.stringify({ type: 'hello', token: 令牌, resumeToken: welcome.sessionToken }));
+    const response = await resumed.next();
+    assert.equal(response.type, 'welcome');
+    assert.equal(response.snapshot.self.cash, 1250);
+    assert.deepEqual(response.snapshot.self.position, { x: 35, y: 0, z: -55 });
+    resumed.ws.close();
+  } finally {
+    await 关闭服务器(instance);
+  }
+});
+
+test('服务端_经济事件只发送给资产所有者', async () => {
+  const { instance, port } = await 启动();
+  const 甲 = await 连接(port, token());
+  const 乙令牌 = (() => { const previous = process.env.GTA6_JWT_SECRET; process.env.GTA6_JWT_SECRET = 'test-secret'; try { return 本地账号桥().sign(用户乙, '乙'); } finally { if (previous === undefined) delete process.env.GTA6_JWT_SECRET; } })();
+  const 乙 = await 连接(port, 乙令牌);
+  await 甲.next();
+  await 乙.next();
+  甲.ws.send(JSON.stringify({ type: 'bank:deposit', amount: 100 }));
+  let leaked = false;
+  for (let index = 0; index < 3; index++) {
+    const message = await 乙.next();
+    leaked ||= (message.events ?? []).some((event: 消息) => event.type === 'economy:cashChanged' && event.actorId === 用户甲);
+  }
+  assert.equal(leaked, false);
+  甲.ws.close(); 乙.ws.close();
+  甲.ws.terminate(); 乙.ws.terminate();
+  await 关闭服务器(instance);
+});
+
+test('服务端_任务完成按权威步骤发奖_重复完成不重复奖励', async () => {
+  const { instance, port } = await 启动();
+  const client = await 连接(port, token());
+  await client.next();
+  client.ws.send(JSON.stringify({ type: 'mission:accept', missionId: 'welcome-vice-city' }));
+  client.ws.send(JSON.stringify({ type: 'mission:complete' }));
+  client.ws.send(JSON.stringify({ type: 'mission:complete' }));
+  client.ws.send(JSON.stringify({ type: 'world:teleport', destination: 'haibin' }));
+  client.ws.send(JSON.stringify({ type: 'mission:complete' }));
+  instance.room.玩家.get(用户甲)!.position = { x: -1853, y: 0, z: -2991 };
+  client.ws.send(JSON.stringify({ type: 'mission:complete' }));
+  await new Promise(ok => setTimeout(ok, 1300));
+  const save = await instance.桥.读取存档(用户甲) as { cash: number; missionProgress: Record<string, number> };
+  assert.equal(save.cash, 1250);
+  assert.equal(save.missionProgress['welcome-vice-city'], 2);
+  client.ws.close();
+  await 关闭服务器(instance);
+});
+test('服务端_最后连接断开后在线状态置离线', async () => {
+  const { instance, port } = await 启动();
+  const client = await 连接(port, token());
+  await client.next();
+  assert.equal((await instance.桥.查资料(用户甲, 用户甲))?.online, true);
+  client.ws.close();
+  await new Promise(ok => setTimeout(ok, 150));
+  assert.equal((await instance.桥.查资料(用户甲, 用户甲))?.online, false);
+  await 关闭服务器(instance);
+});
+
+test('服务端_同账号多连接_最后连接断开才置离线', async () => {
+  const { instance, port } = await 启动();
+  const value = token();
+  const first = await 连接(port, value);
+  await first.next();
+  const second = await 连接(port, value);
+  await second.next();
+  first.ws.close();
+  await new Promise(ok => setTimeout(ok, 100));
+  assert.equal((await instance.桥.查资料(用户甲, 用户甲))?.online, true);
+  second.ws.close();
+  await new Promise(ok => setTimeout(ok, 150));
+  assert.equal((await instance.桥.查资料(用户甲, 用户甲))?.online, false);
+  await 关闭服务器(instance);
+});
+
+test('服务端_赌局roundId端到端去重_同结果不重复结算', async () => {
+  const { instance, port } = await 启动(bridge => {
+    bridge.验证(bridge.sign(用户甲, '甲'));
+  });
+  const client = await 连接(port, token());
+  await client.next();
+  const 网络消息: 消息[] = [];
+  const 收集 = (message: 消息) => {
+    网络消息.push(message);
+    client.messages.push(message);
+  };
+  client.ws.removeAllListeners('message');
+  client.ws.on('message', raw => 收集(JSON.parse(String(raw))));
+  assert.equal(instance.room.玩家.has(用户甲), true, JSON.stringify(client.messages));
+  instance.room.玩家.get(用户甲)!.position = { x: 4, y: 0, z: 480 };
+  const 已有筹码 = instance.room.快照(用户甲).casino as { chips: number };
+  assert.equal(instance.room.动作(用户甲, 'casino:buy', 500), true, `筹码=${已有筹码.chips} 现金=${instance.room.玩家.get(用户甲)?.cash}`);
+  instance.room.取出事件(用户甲);
+  client.ws.send(JSON.stringify({ type: 'casino:play', gameId: 'blackjack', bet: 100, roundId: 'network-round' }));
+  await new Promise(ok => setTimeout(ok, 100));
+  const 首次余额 = instance.room.快照(用户甲).self?.casinoChips;
+  assert.ok((首次余额 ?? 0) > 0, JSON.stringify(client.messages));
+  client.ws.send(JSON.stringify({ type: 'casino:play', gameId: 'blackjack', bet: 100, roundId: 'network-round' }));
+  await new Promise(ok => setTimeout(ok, 100));
+  assert.equal(instance.room.快照(用户甲).self?.casinoChips, 首次余额, `首次=${首次余额} 当前=${instance.room.快照(用户甲).self?.casinoChips} 消息=${JSON.stringify(client.messages)}`);
+  const 快照消息 = 网络消息.filter(message => message.type === 'snapshot' && (message.events ?? []).some((event: 消息) => event.type === 'casino:result'));
+  const 网络结果 = 快照消息.flatMap(message => message.events.filter((event: 消息) => event.type === 'casino:result'));
+  assert.equal(网络结果.length, 2, JSON.stringify(网络消息));
+  assert.deepEqual(网络结果[0]?.payload, 网络结果[1]?.payload);
+  client.ws.close();
+  await 关闭服务器(instance);
+});
+
+test('服务端_异步关闭等待存档和离线写入再关闭桥', async () => {
+  const previousSecret = process.env.GTA6_JWT_SECRET;
+  process.env.GTA6_JWT_SECRET = 'test-secret';
+  let 已关闭 = false;
+  let 保存完成 = false;
+  let 离线完成 = false;
+  let 异步关闭完成 = false;
+  const 桥 = {
+    验证: async () => ({ id: 用户甲, name: '甲' }),
+    读取存档: async () => null,
+    保存存档: async () => {
+      await new Promise(ok => setTimeout(ok, 80));
+      保存完成 = true;
+    },
+    查资料: async () => null,
+    查好友: async () => [],
+    保存签名: async () => undefined,
+    是好友: async () => false,
+    设置在线: async (_id: string, online: boolean) => {
+      if (!online) {
+        await new Promise(ok => setTimeout(ok, 50));
+        离线完成 = true;
+      }
+    },
+    关闭: async () => { await new Promise(ok => setTimeout(ok, 40)); 已关闭 = true; 异步关闭完成 = true; },
+  } as const;
+  const instance = 创建应用({ 桥 });
+  await new Promise<void>(ok => instance.server.listen(0, '127.0.0.1', ok));
+  const port = (instance.server.address() as { port: number }).port;
+  if (previousSecret === undefined) delete process.env.GTA6_JWT_SECRET; else process.env.GTA6_JWT_SECRET = previousSecret;
+  const client = await 连接(port, token());
+  await client.next();
+  instance.room.动作(用户甲, 'bank:deposit', 100);
+  const 关闭完成 = instance.关闭();
+  assert.equal(已关闭, false);
+  await 关闭完成;
+  client.ws.terminate();
+  assert.equal(保存完成, true);
+  assert.equal(离线完成, true);
+  assert.equal(已关闭, true);
+  assert.equal(异步关闭完成, true);
+});
+
+test('服务端_好友邀请送达另一在线玩家', async () => {
+  const { instance, port } = await 启动(bridge => {
+    bridge.验证(bridge.sign(用户甲, '甲'));
+    bridge.验证(bridge.sign(用户乙, '乙'));
+    bridge.加好友(用户甲, 用户乙);
+  });
+  const 甲令牌 = token();
+  const 乙令牌 = (() => { const previous = process.env.GTA6_JWT_SECRET; process.env.GTA6_JWT_SECRET = 'test-secret'; try { return 本地账号桥().sign(用户乙, '乙'); } finally { if (previous === undefined) delete process.env.GTA6_JWT_SECRET; else process.env.GTA6_JWT_SECRET = previous; } })();
+  await instance.桥.验证(甲令牌);
+  await instance.桥.验证(乙令牌);
+  const 甲 = await 连接(port, 甲令牌);
+  const 乙 = await 连接(port, 乙令牌);
+  await 甲.next();
+  await 乙.next();
+  assert.equal(await instance.桥.是好友(用户甲, 用户乙), true);
+  甲.ws.send(JSON.stringify({ type: 'room:invite', targetId: 用户乙 }));
+  await new Promise(ok => setTimeout(ok, 120));
+  assert.equal(instance.room.邀请.size, 1);
+  assert.equal(instance.room.快照(用户乙).room?.invites instanceof Array, true);
+  assert.deepEqual((instance.room.快照(用户乙).room?.invites as Array<{ toId: string }>).map(item => item.toId), [用户乙]);
+  甲.ws.close(); 乙.ws.close();
+  甲.ws.terminate(); 乙.ws.terminate();
+  assert.deepEqual((instance.room.快照(用户甲).room?.invites as Array<{ toId: string }>).map(item => item.toId), [用户乙]);
+  await 关闭服务器(instance);
+});

@@ -1,0 +1,133 @@
+import * as THREE from 'three/webgpu';
+import { 角色资源实例 } from './角色资源实例.js';
+import { 清洗动作 } from '../../shared/domain/角色动作.js';
+
+const 最大角色数 = 31;
+const 可见距离 = 220;
+const 颜色 = { lucia: 0xf45a9d, jason: 0x62d6d1 };
+type 玩家 = { id: string; displayName?: unknown; position?: { x?: number; y?: number; z?: number }; heading?: number; character?: unknown; vehicleId?: unknown; vehicleSeat?: unknown; alive?: boolean; action?: unknown; actionSpeed?: unknown };
+type 角色 = { group: THREE.Group; body: THREE.Mesh; head: THREE.Mesh; label: THREE.Sprite; target: THREE.Vector3; heading: number; character: string; labelTexture: THREE.CanvasTexture; 资源: 角色资源实例; 速度: number; 已加载: boolean };
+
+export class 多人角色 {
+  private readonly 场景: THREE.Scene;
+  private readonly 角色池: 角色[] = [];
+  private readonly 角色映射 = new Map<string, 角色>();
+  private readonly 使用中 = new Set<number>();
+  private readonly 几何 = new THREE.CapsuleGeometry(0.34, 0.8, 3, 6);
+  private readonly 头部几何 = new THREE.SphereGeometry(0.23, 8, 6);
+  private readonly 相机位置 = new THREE.Vector3();
+  private readonly 目标向量 = new THREE.Vector3();
+private readonly 挥手 = (event: Event) => {
+    const id = (event as CustomEvent<string>).detail;
+    const role = this.角色映射.get(id);
+    role?.资源.挥手();
+  };
+   constructor(场景: THREE.Scene) {
+    this.场景 = 场景;
+    window.addEventListener('leonida:remote-wave', this.挥手);
+    for (let index = 0; index < 最大角色数; index++) {
+      const group = new THREE.Group();
+      const 资源 = new 角色资源实例();
+      const material = new THREE.MeshStandardNodeMaterial({ color: 颜色.lucia, roughness: 0.72 });
+      const body = new THREE.Mesh(this.几何, material);
+      body.position.y = 0.85;
+      const head = new THREE.Mesh(this.头部几何, new THREE.MeshStandardNodeMaterial({ color: 0xd9a47c, roughness: 0.85 }));
+      head.position.y = 1.62;
+      const labelTexture = this.创建标签('PLAYER');
+      const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthTest: false }));
+      label.position.y = 2.15;
+      label.scale.set(2.8, 0.7, 1);
+      group.add(body, head, label, 资源.root);
+      group.visible = false;
+      场景.add(group);
+      this.角色池.push({ group, body, head, label, labelTexture, 资源, 速度: 0, 已加载: false, target: new THREE.Vector3(), heading: 0, character: 'lucia' });
+    }
+  }
+  更新(玩家列表: unknown[], 自己ID: string, 相机: THREE.Camera, dt: number): void {
+    const 有效 = new Set<string>();
+    相机.getWorldPosition(this.相机位置);
+    for (const raw of 玩家列表) {
+      if (!raw || typeof raw !== 'object') continue;
+      const player = raw as 玩家;
+      if (typeof player.id !== 'string' || player.id === 自己ID || !player.position || player.vehicleId && player.vehicleSeat !== 'passenger') continue;
+      有效.add(player.id);
+      const 目标 = this.目标向量.set(Number(player.position.x) || 0, Number(player.position.y) || 0, Number(player.position.z) || 0);
+      if (player.alive === false || 目标.distanceToSquared(this.相机位置) >= 可见距离 * 可见距离) {
+        const 现有 = this.角色映射.get(player.id);
+        if (现有) 现有.group.visible = false;
+        continue;
+      }
+      const role = this.取得角色(player.id, player.displayName, player.character);
+      role.target.copy(目标);
+      role.heading = Number(player.heading) || 0;
+      role.group.visible = role.已加载;
+      const dx = role.target.x - role.group.position.x, dz = role.target.z - role.group.position.z;
+      role.速度 = Math.min(8, Math.hypot(dx, dz) / Math.max(dt, 1 / 60));
+      role.资源.更新(dt, role.速度, typeof player.action === 'string' ? 清洗动作(player.action) : '');
+    }
+    for (const [id, role] of this.角色映射) if (!有效.has(id)) { role.group.visible = false; this.角色映射.delete(id); this.使用中.delete(this.角色池.indexOf(role)); }
+    const 插值 = 1 - Math.exp(-Math.max(0, dt) * 12);
+    for (const role of this.角色映射.values()) {
+      role.group.position.lerp(role.target, 插值);
+      role.group.rotation.y = role.heading;
+    }
+  }
+  清空(): void { for (const role of this.角色映射.values()) role.group.visible = false; this.角色映射.clear(); this.使用中.clear(); }
+  释放(): void { window.removeEventListener('leonida:remote-wave', this.挥手); for (const role of this.角色池) { role.labelTexture.dispose(); (role.label.material as THREE.Material).dispose(); (role.body.material as THREE.Material).dispose(); (role.head.material as THREE.Material).dispose(); role.资源.mixer?.stopAllAction(); role.资源.root.clear(); this.场景.remove(role.group); } this.几何.dispose(); this.头部几何.dispose(); }
+  private 取得角色(id: string, name: unknown, character: unknown): 角色 {
+    const existing = this.角色映射.get(id);
+    if (existing) return existing;
+    let index = this.角色池.findIndex((_, itemIndex) => !this.使用中.has(itemIndex));
+    if (index < 0) {
+      let 最远: { id: string; distance: number } | null = null;
+      for (const [现有ID, 现有角色] of this.角色映射) {
+        const 距离 = 现有角色.group.position.distanceToSquared(this.相机位置);
+        if (!最远 || 距离 > 最远.distance) 最远 = { id: 现有ID, distance: 距离 };
+      }
+      if (最远) index = this.角色池.indexOf(this.角色映射.get(最远.id)!);
+    }
+    if (index < 0) {
+      this.角色映射.set(id, this.角色池[0]);
+      return this.角色池[0];
+    }
+    const 被替换 = [...this.角色映射.entries()].find(([, item]) => item === this.角色池[index]);
+    if (被替换) { this.角色映射.delete(被替换[0]); this.角色池[index].group.visible = false; }
+    const role = this.角色池[index];
+    this.使用中.add(index);
+    const 类型 = character === 'jason' ? 'jason' : 'lucia';
+    role.character = 类型;
+    (role.body.material as THREE.MeshStandardNodeMaterial).color.setHex(颜色[类型]);
+    role.资源.设置(类型).then(() => {
+      let 贴图数 = 0;
+      let 网格数 = 0;
+      role.资源.root.traverse(node => {
+        const 网格 = node as THREE.Mesh;
+        if (!网格.isMesh || (网格 as THREE.SkinnedMesh).isSkinnedMesh && !网格.material) return;
+        网格数++;
+        const 材质列表: THREE.Material[] = (Array.isArray(网格.material) ? 网格.material : [网格.material]) as THREE.Material[];
+        for (const item of 材质列表) if ((item as THREE.MeshStandardMaterial).map) 贴图数++;
+      });
+      if (!贴图数) console.warn('[人物] 远端角色模型没有贴图', 网格数);
+      role.body.visible = false;
+      role.head.visible = false;
+      role.已加载 = true;
+      role.group.visible = true;
+    }).catch(error => {
+      console.error('[人物] 远端角色资源不可用', error);
+      role.body.visible = false;
+      role.head.visible = false;
+    });
+    this.设置标签(role, typeof name === 'string' ? name.slice(0, 24) : 'PLAYER');
+    role.group.position.copy(role.target);
+      this.角色映射.set(id, role);
+    return role;
+  }
+  private 创建标签(text: string): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 128;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'rgba(4,12,20,.82)'; context.fillRect(0, 20, 512, 88);
+    context.fillStyle = '#ffffff'; context.font = '700 42px Arial'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillText(text, 256, 64, 480);
+    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture;
+  }
+  private 设置标签(role: 角色, text: string): void { role.labelTexture.dispose(); role.labelTexture = this.创建标签(text); (role.label.material as THREE.SpriteMaterial).map = role.labelTexture; (role.label.material as THREE.SpriteMaterial).needsUpdate = true; }
+}

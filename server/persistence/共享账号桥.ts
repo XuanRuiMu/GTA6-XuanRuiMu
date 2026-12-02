@@ -1,0 +1,106 @@
+import { createRequire } from 'node:module';
+import type { Pool, PoolClient } from 'pg';
+import type { 账号桥, 会话用户 } from './账号桥接.js';
+import type { 账号资料 } from '../网络/账号接口.js';
+import { 初始玩家存档 } from '../../shared/domain/玩家状态.js';
+
+const require = createRequire(import.meta.url);
+const { verify } = require('jsonwebtoken') as typeof import('jsonwebtoken');
+
+function 文本(value: unknown, 长度 = 50): string {
+  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, 长度) : '';
+}
+
+export function 默认账号日志(级别: 'info' | 'warn' | 'error', 事件: string, 细节: Record<string, unknown> = {}): void {
+  console[级别](`[账号] ${事件} ${JSON.stringify(细节)}`);
+}
+
+export function 共享账号桥(options: { 连接串?: string; 用户表?: string; 好友表?: string; 日志?: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void } = {}): 账号桥 & { 设置在线(id: string, online: boolean): Promise<void>; 结束(): Promise<void> } {
+  const 日志 = options.日志 ?? 默认账号日志;
+  const 连接串 = options.连接串 ?? process.env.GTA6_DATABASE_URL ?? process.env.DATABASE_URL ?? '';
+  if (!连接串) throw new Error('GTA6_DATABASE_URL_REQUIRED');
+  const 用户表 = options.用户表 ?? process.env.GTA6_ACCOUNT_TABLE ?? '用户';
+  const 好友表 = options.好友表 ?? process.env.GTA6_FRIEND_TABLE ?? '好友申请';
+  if (!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(用户表) || !/^[\p{L}_][\p{L}\p{N}_]*$/u.test(好友表)) throw new Error('GTA6_TABLE_NAME_INVALID');
+  const 密钥 = process.env.GTA6_JWT_SECRET ?? process.env.JWT_SECRET ?? '';
+  if (!密钥) throw new Error('GTA6_JWT_SECRET_REQUIRED');
+  const { Pool: 连接池 } = require('pg') as typeof import('pg');
+  const pool: Pool = new 连接池({ connectionString: 连接串, max: 10, idleTimeoutMillis: 30000 });
+  let 已结束 = false;
+  const 结束 = async () => { if (已结束) return; 已结束 = true; await pool.end(); };
+  const query = async <T extends Record<string, unknown>>(sql: string, values: unknown[] = []): Promise<T[]> => {
+    const result = await pool.query(sql, values);
+    return result.rows as T[];
+  };
+  const 运行 = async (client: PoolClient, sql: string, values: unknown[] = []): Promise<Record<string, unknown>[]> => {
+    const result = await client.query(sql, values);
+    return result.rows as Record<string, unknown>[];
+  };
+  const 好友存在 = async (a: string, b: string): Promise<boolean> => {
+    if (a === b) return true;
+    const rows = await query(`SELECT 1 AS ok FROM "${好友表}" WHERE "状态" = 'accepted' AND (("申请者ID" = $1 AND "接收者ID" = $2) OR ("申请者ID" = $2 AND "接收者ID" = $1)) LIMIT 1`, [a, b]);
+    return rows.length > 0;
+  };
+  const 资料 = async (client: PoolClient | null, id: string, viewer: string): Promise<账号资料 | null> => {
+    const 执行 = client ? (sql: string, values: unknown[]) => 运行(client, sql, values) : query;
+    const rows: Record<string, unknown>[] = await 执行(`SELECT "ID", "用户名", "昵称", "签名", "签名可见性", "签名白名单" FROM "${用户表}" WHERE "ID" = $1 LIMIT 1`, [id]);
+    const row = rows[0];
+    if (!row) return null;
+    const 朋友 = id === viewer || await 好友存在(id, viewer);
+    const 可见性 = row['签名可见性'];
+    const 白名单 = Array.isArray(row['签名白名单']) ? row['签名白名单'].map(String) : [];
+    const 可读 = 可见性 === 'gong_kai' || (可见性 === 'jin_hao_you' && 朋友) || (可见性 === 'jin_bu_fen_ren' && 白名单.includes(viewer)) || id === viewer;
+    const 名称 = 文本(row['昵称']) || 文本(row['用户名']) || id;
+    return { id: 文本(row['ID']) || id, name: 名称, yong_hu_ming: 文本(row['用户名']) || null, signature: 可读 ? 文本(row['签名'], 500) || null : null, isSelf: 文本(row['ID']) === viewer, isFriend: 朋友 };
+  };
+  return {
+    async 验证(token): Promise<会话用户 | null> {
+      if (!token || token.length > 4096) return null;
+      try {
+        const claims = verify(token, 密钥, { algorithms: ['HS256'] }) as { sub?: unknown; 用户ID?: unknown; tokenType?: unknown; exp?: unknown };
+        if (claims.tokenType !== 'access' || typeof claims.exp !== 'number' || claims.exp * 1000 <= Date.now()) return null;
+        const id = typeof claims.sub === 'string' ? claims.sub : typeof claims.用户ID === 'string' ? claims.用户ID : '';
+        if (!id || id.length > 64) return null;
+        const rows = await query<Record<string, unknown>>(`SELECT "用户名", "昵称" FROM "${用户表}" WHERE "ID" = $1 LIMIT 1`, [id]);
+        if (!rows[0]) return null;
+        return { id, name: 文本(rows[0]['昵称']) || 文本(rows[0]['用户名']) || id };
+      } catch { return null; }
+    },
+    async 读取存档(id): Promise<unknown> {
+      const rows = await query<{ 数据: unknown }>('SELECT 数据 FROM "GTA6玩家存档" WHERE 用户ID = $1 LIMIT 1', [id]);
+      return rows[0]?.数据 ?? null;
+    },
+    async 保存存档(id, save): Promise<void> {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const rows = await 运行(client, 'SELECT 数据, 更新时间 FROM "GTA6玩家存档" WHERE 用户ID = $1 FOR UPDATE', [id]) as Array<{ 数据: unknown; 更新时间: Date }>;
+        const 当前修订 = rows[0]?.数据 && typeof rows[0].数据 === 'object' ? Number((rows[0].数据 as { saveVersion?: unknown }).saveVersion ?? 0) : 0;
+        const 快照修订 = Number((save as typeof save & { saveVersion?: unknown }).saveVersion ?? 0);
+        if (当前修订 > 快照修订) {
+          日志('warn', '存档被旧修订覆盖保护', { 用户: id, 当前修订, 快照修订 });
+          await client.query('COMMIT');
+          return;
+        }
+        const 数据 = JSON.stringify({ ...初始玩家存档(), ...save, version: 1, saveVersion: Math.max(当前修订, 快照修订) + 1 });
+        await client.query(`INSERT INTO "GTA6玩家存档"(用户ID, 数据, 更新时间) VALUES($1, $2::jsonb, NOW())
+          ON CONFLICT(用户ID) DO UPDATE SET 数据 = excluded.数据, 更新时间 = excluded.更新时间`, [id, 数据]);
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+    },
+    async 查资料(id, viewer) { return 资料(null, id, viewer); },
+    async 查好友(id) {
+      const rows = await query<{ 好友ID: string }>(`SELECT DISTINCT CASE WHEN "申请者ID"::text = $1 THEN "接收者ID" ELSE "申请者ID" END::text AS "好友ID" FROM "${好友表}" WHERE "状态" = 'accepted' AND ("申请者ID"::text = $1 OR "接收者ID"::text = $1) ORDER BY "好友ID" LIMIT 200`, [id]);
+      return (await Promise.all(rows.map(row => 资料(null, row.好友ID, id)))).filter((item): item is 账号资料 => item !== null);
+    },
+    async 保存签名(id, signature) { await query(`UPDATE "${用户表}" SET "签名" = $1, "更新时间" = NOW() WHERE "ID" = $2`, [signature || null, id]); },
+    async 是好友(a, b) { return 好友存在(a, b); },
+    async 设置在线(id, online) { await query(`INSERT INTO "GTA6在线状态"(用户ID, 在线, 更新时间) VALUES($1, $2, NOW()) ON CONFLICT(用户ID) DO UPDATE SET 在线 = excluded.在线, 更新时间 = excluded.更新时间`, [id, online]); },
+    关闭() { void 结束(); },
+    async 结束() { await 结束(); },
+  };
+}
+
+export function 账号桥依赖(桥: 账号桥) {
+  return { 验证令牌: 桥.验证, 查资料: 桥.查资料, 查好友: 桥.查好友, 保存签名: 桥.保存签名, 读存档: 桥.读取存档 };
+}

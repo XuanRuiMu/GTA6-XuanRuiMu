@@ -1,0 +1,751 @@
+import { 取文本 } from '../locales/index.js';
+import { 读取登录凭据 } from '../ui/账号数据.js';
+import { 坐标文本, 游戏HUD, 游戏状态模式 } from '../ui/游戏HUD.js';
+import { 米转英尺, 弧度转罗盘朝向 } from '../../shared/domain/导航参数.js';
+import { 任务定义表, type 任务类型 } from '../../shared/domain/任务领域.js';
+import { 存取参数 } from '../../shared/domain/经济领域.js';
+import { 赌场默认游戏, 商店默认商品, 宠物默认编号, 宠物默认互动 } from '../../shared/domain/互动动作.js';
+import { 篮球系统 } from './篮球系统.js';
+import { 发现注册表, 潜水参数 } from '../../shared/domain/潜水领域.js';
+import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
+import { 武器顺序, 武器表 } from '../../shared/domain/武器定义.js';
+import { 商店表 } from '../../shared/domain/商店实体.js';
+import { 玩法定义表 } from '../../shared/domain/玩法领域.js';
+import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
+import type { 抢劫阶段 } from '../../shared/domain/抢劫领域.js';
+import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
+import { 潜水按键 } from '../world/js/按键配置.js';
+
+const 传送地点 = new Set(目的地注册表.map(目的地 => 目的地.id));
+const 武器目录 = [...武器顺序];
+
+type 玩家资料 = { id: string; name: string; signature?: string; character?: 'lucia' | 'jason'; online?: boolean };
+export type 任务快照项 = {
+  id: string;
+  titleKey: string;
+  descriptionKey: string;
+  reward: number;
+  status: string;
+  steps: string[];
+  step: number;
+  类型: 任务类型;
+  章节: number;
+  前置: string[];
+  前置满足: boolean;
+};
+export type 抢劫快照项 = {
+  商店id: string;
+  阶段: 抢劫阶段;
+  收银剩余毫秒: number;
+  监控剩余数: number;
+  监控剩余毫秒: number;
+  保险箱剩余毫秒: number;
+};
+export type 玩法快照项 = {
+  玩法id: string;
+  场地id: string;
+  回合: number;
+  得分: number;
+  目标: number;
+  剩余毫秒: number;
+};
+export type 商店快照项 = { 状态: 商店营业状态; 恢复毫秒: number };
+export type 完成度明细 = {
+  主线: number;
+  可选: number;
+  收藏: number;
+  发现: number;
+  挑战: number;
+  金牌: number;
+  总: number;
+};
+type 世界快照 = {
+  tick: number;
+  serverTime: number;
+  self?: Record<string, unknown>;
+  players: Array<Record<string, unknown>>;
+  entities: Array<Record<string, unknown>>;
+  room?: Record<string, unknown>;
+  missions?: unknown[];
+  objectives?: Array<{ x?: number; z?: number; radius?: number } | null>;
+  casino?: unknown;
+  events?: Array<{ type: string; actorId?: string; payload?: Record<string, unknown> }>;
+};
+type 网络实体 = 世界快照['entities'][number];
+type 世界事件 = { type: string; actorId?: string; payload?: Record<string, unknown> };
+type 游戏接口 = {
+  controllerManager?: { keys: Record<string, boolean>; activeMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving'; getActiveEntity(): { heading: number; speed?: number; position?: { x: number; y: number; z: number } }; setMode?(mode: string): void; teleportActiveTo?(x: number, z: number, heading?: number, y?: number): void; 设置服务器载具?(vehicleId: string | null, seat?: string, mode?: string): void; 设置服务器游泳?(游泳: boolean): void; 设置服务器跳伞?(跳伞: boolean): void; 设置服务器潜水?(潜水: boolean): void; 同步服务器高度?(y: number): void; 同步服务器位置?(position: { x: number; y: number; z: number }, heading?: number): void; 服务器载具移动输入?(): { 横: number; 纵: number; 速度: number } | null };
+};
+const 数字 = (value: unknown, fallback = 0) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+const 文本 = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback;
+const 取文本或 = (键: string, 备用 = ''): string => {
+  const 值 = 取文本(键);
+  return 值 === 键 ? 备用 : 值;
+};
+const 抢劫阶段集合 = new Set<抢劫阶段>(['收银', '监控', '保险箱', '赃物', '逃亡']);
+const 商店营业集合 = new Set<商店营业状态>(['营业', '警报', '关门补货']);
+
+export function 规范化抢劫快照(value: unknown): 抢劫快照项 | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const 项 = value as Record<string, unknown>;
+  const 商店id = 文本(项.商店id);
+  const 阶段原文 = 文本(项.阶段) as 抢劫阶段;
+  if (!商店id || !抢劫阶段集合.has(阶段原文)) return null;
+  return {
+    商店id,
+    阶段: 阶段原文,
+    收银剩余毫秒: Math.max(0, 数字(项.收银剩余毫秒)),
+    监控剩余数: Math.max(0, Math.floor(数字(项.监控剩余数))),
+    监控剩余毫秒: Math.max(0, 数字(项.监控剩余毫秒)),
+    保险箱剩余毫秒: Math.max(0, 数字(项.保险箱剩余毫秒))
+  };
+}
+
+export function 规范化玩法快照(value: unknown): 玩法快照项 | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const 项 = value as Record<string, unknown>;
+  const 玩法id = 文本(项.玩法id);
+  const 场地id = 文本(项.场地id);
+  if (!玩法id || !场地id || !Object.hasOwn(玩法定义表, 玩法id)) return null;
+  const 目标值 = 数字(项.目标提示, 数字(项.目标, 0.5));
+  return {
+    玩法id,
+    场地id,
+    回合: Math.max(0, Math.floor(数字(项.回合))),
+    得分: Math.max(0, Math.floor(数字(项.得分))),
+    目标: Math.max(0, Math.min(1, 目标值)),
+    剩余毫秒: Math.max(0, 数字(项.剩余毫秒))
+  };
+}
+
+export function 规范化商店快照(value: unknown): Record<string, 商店快照项> {
+  const 结果: Record<string, 商店快照项> = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return 结果;
+  for (const [编号, 记录] of Object.entries(value as Record<string, unknown>)) {
+    if (!Object.hasOwn(商店表, 编号) || !记录 || typeof 记录 !== 'object' || Array.isArray(记录)) continue;
+    const 项 = 记录 as Record<string, unknown>;
+    const 状态原文 = 文本(项.状态) as 商店营业状态;
+    if (!商店营业集合.has(状态原文)) continue;
+    结果[编号] = { 状态: 状态原文, 恢复毫秒: Math.max(0, 数字(项.恢复毫秒)) };
+  }
+  return 结果;
+}
+
+export function 规范化完成度(value: unknown): 完成度明细 | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const 项 = value as Record<string, unknown>;
+  const 键 = ['主线', '可选', '收藏', '发现', '挑战', '金牌', '总'] as const;
+  const 结果 = {} as 完成度明细;
+  for (const 名称 of 键) {
+    const 数值 = 项[名称];
+    if (typeof 数值 !== 'number' || !Number.isFinite(数值)) return null;
+    结果[名称] = Math.max(0, Math.min(1, 数值));
+  }
+  return 结果;
+}
+
+export function 规范化任务快照(value: unknown): 任务快照项 | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const 项 = value as Record<string, unknown>;
+  const id = 文本(项.id);
+  if (!id) return null;
+  const 定义 = 任务定义表[id];
+  const 类型原文 = 文本(项.类型);
+  const 类型: 任务类型 = 类型原文 === '主线' || 类型原文 === '陌生人' || 类型原文 === '抢劫' ? 类型原文 : 定义?.类型 ?? '主线';
+  const 章节数 = 数字(项.章节, Number.NaN);
+  const 章节 = Number.isSafeInteger(章节数) && 章节数 >= 0 ? 章节数 : 定义?.章节 ?? 0;
+  const 前置 = Array.isArray(项.前置) ? 项.前置.map(String).filter(编号 => 编号.length > 0) : [...(定义?.前置 ?? [])];
+  const 步骤 = Array.isArray(项.steps) ? 项.steps.map(String) : [...(定义?.steps ?? [])];
+  const 步数 = 数字(项.step);
+  return {
+    id,
+    titleKey: 文本(项.titleKey, 定义?.titleKey ?? '任务.自由探索'),
+    descriptionKey: 文本(项.descriptionKey, 定义?.descriptionKey ?? ''),
+    reward: Math.max(0, Math.floor(数字(项.reward, 定义?.reward ?? 0))),
+    status: 文本(项.status, 'available'),
+    steps: 步骤,
+    step: Number.isSafeInteger(步数) && 步数 >= 0 ? Math.min(步数, 步骤.length) : 0,
+    类型,
+    章节,
+    前置,
+    前置满足: typeof 项.前置满足 === 'boolean' ? 项.前置满足 : 前置.length === 0
+  };
+}
+
+function 元素<T extends HTMLElement = HTMLElement>(id: string): T | null { return document.getElementById(id) as T | null; }
+function 读取令牌(): string { return 读取登录凭据()?.token || ''; }
+async function 请求(url: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<Record<string, unknown>> {
+  const token = 读取令牌();
+  const response = await fetch(url, { method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (!response.ok) throw new Error(文本(data.messageKey || data.message, `HTTP_${response.status}`));
+  return data;
+}
+function 列表数据(data: Record<string, unknown>): unknown[] {
+  const 数据 = data.shu_ju && typeof data.shu_ju === 'object' ? data.shu_ju as Record<string, unknown> : data;
+  for (const key of ['列表', 'lie_biao', 'items', 'friends', 'data']) if (Array.isArray(数据[key])) return 数据[key] as unknown[];
+  return [];
+}
+function 规范化好友(item: unknown): 玩家资料 {
+  const raw = item && typeof item === 'object' ? item as Record<string, unknown> : {};
+  const 用户 = raw.yong_hu && typeof raw.yong_hu === 'object' ? raw.yong_hu as Record<string, unknown> : raw;
+  const profile = raw.profile && typeof raw.profile === 'object' ? raw.profile as Record<string, unknown> : 用户;
+  return { id: 文本(用户.id || 用户.yong_hu_id || raw.friendId), name: 文本(profile.yong_hu_ming || profile.name || 用户.yong_hu_ming || 用户.name || 用户.id, 'PLAYER'), signature: 文本(profile.qian_ming || profile.signature), online: raw.online === true || 用户.online === true };
+}
+
+export class 世界客户端 {
+  private socket: WebSocket | null = null;
+  private 序列 = 0;
+  private 快照: 世界快照 | null = null;
+  private 任务快照列表: 任务快照项[] = [];
+  private 任务签名 = '';
+  private 好友: 玩家资料[] = [];
+  private 重连计时: number | null = null;
+  private 已暂停 = false;
+  private 已启动 = false;
+  private 已注销 = false;
+  private 会话令牌 = '';
+  private 最近位置 = { x: 0, y: 0, z: 0 };
+  private 本地模式 = 'person';
+  private 最近任务目标: { x: number; z: number } | null = null;
+  private readonly 瞬时动作 = new Map<string, number>();
+  private 启动定时器 = 0;
+  private readonly 处理传送 = (event: Event) => {
+    const destination = (event as CustomEvent<string>).detail;
+    if (传送地点.has(destination)) this.发送('world:teleport', { destination });
+  };
+  private readonly 出生同步监听 = () => { if (!this.已同步出生) this.同步出生位置(); };
+  private 同步出生位置(): void {
+    if (this.已同步出生) return;
+    const position = this.快照?.self?.position as { x?: number; z?: number } | undefined;
+    if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
+    const manager = window.__game?.controllerManager;
+    if (!manager?.setMode || !manager.teleportActiveTo) return;
+    try {
+      manager.setMode('person');
+      manager.teleportActiveTo(Number(position.x), Number(position.z), 0);
+    } catch (error) {
+      console.error('出生同步失败', error instanceof Error ? error.message : '未知错误');
+      return;
+    }
+    this.已同步出生 = true;
+    window.dispatchEvent(new Event('leonida:player-ready'));
+  }
+  private readonly 输入定时器 = () => { if (!this.已注销) this.发送输入(); };
+  private 已同步出生 = false;
+  private readonly HUD = new 游戏HUD();
+  private readonly 篮球 = new 篮球系统((type, payload) => this.发送(type, payload), value => this.闪烁提示(value));
+  private readonly 处理模式 = (event: Event) => {
+    const detail = (event as CustomEvent<string>).detail;
+    if (['person', 'car', 'cyclist', 'helicopter', 'diving', 'basketball'].includes(detail)) this.本地模式 = detail;
+    if (detail === 'basketball') this.篮球.激活模式();
+    else this.篮球.退出模式();
+  };
+  private readonly 处理位置 = (event: Event) => {
+    const detail = (event as CustomEvent<Record<string, unknown>>).detail || {};
+    this.最近位置 = { x: 数字(detail.x), y: 数字(detail.y), z: 数字(detail.z) };
+    const 面向弧度 = Number(detail.heading);
+    if (Number.isFinite(面向弧度)) this.朝向度 = 弧度转罗盘朝向(面向弧度);
+    const coordinate = 元素('player-coordinates');
+    if (coordinate) coordinate.textContent = 坐标文本(this.最近位置.x, this.最近位置.y, this.最近位置.z);
+  };
+  private readonly 处理事件 = (event: Event) => {
+    const detail = (event as CustomEvent<Record<string, unknown>>).detail || {};
+    this.发送(detail.targetId ? 'combat:shoot' : 'weapon:fire', detail.targetId ? { targetId: String(detail.targetId) } : { held: detail.held === true });
+  };
+  private readonly 处理轮盘 = () => this.切换轮盘();
+  private readonly 处理装填 = () => this.发送('weapon:reload');
+  private readonly 处理角色动作 = (event: Event) => {
+    const 动作 = (event as CustomEvent<string>).detail;
+    if (['jump', 'wave', 'crouch', 'aim', 'swim', 'climb', 'exitSwim'].includes(动作)) this.瞬时动作.set(动作, performance.now() + 180);
+  };
+  private readonly 处理上车 = () => {
+    const 当前车辆 = this.快照?.self?.vehicleId;
+    if (当前车辆) this.发送('vehicle:exit');
+    else {
+      const position = this.快照?.self?.position as { x: number; z: number } | undefined;
+      if (!position) return;
+      const nearby = (this.快照?.entities || []).filter((entity: 网络实体) => {
+        if (entity.kind !== 'vehicle' || !entity.position) return false;
+        const 坐标 = entity.position as { x?: unknown; z?: unknown };
+        return Math.hypot(数字(坐标.x) - position.x, 数字(坐标.z) - position.z) < 4;
+      }).sort((甲: 网络实体, 乙: 网络实体) => Math.hypot(数字((甲.position as { x: number }).x) - position.x, 数字((甲.position as { z: number }).z) - position.z) - Math.hypot(数字((乙.position as { x: number }).x) - position.x, 数字((乙.position as { z: number }).z) - position.z));
+      const 已有司机 = (this.快照?.players || []).some(player => player.vehicleId === nearby[0]?.id && player.vehicleSeat === 'driver');
+      if (nearby[0]) this.发送('vehicle:enter', { vehicleId: nearby[0].id, seat: 已有司机 ? 'passenger' : 'driver' });
+    }
+  };
+  private readonly 处理跳伞 = () => {
+    if (this.快照?.self?.本地模式 === 'helicopter') this.发送('vehicle:parachute');
+  };
+  private readonly 处理潜水键 = (event: Event) => {
+    const 键 = (event as KeyboardEvent).code;
+    if (event.type !== 'keydown') return;
+    if (this.已暂停 || this.已注销) return;
+    const 模式 = this.快照?.self?.本地模式;
+    if (键 === 潜水按键.出入水 && (模式 === 'swim' || 模式 === 'person')) { this.本地模式 = 'diving'; this.发送('dive:enter'); return; }
+    if (键 === 潜水按键.出入水 && 模式 === 'diving') { this.本地模式 = 'swim'; this.发送('dive:exit'); return; }
+  };
+  private 已上报发现 = new Set<string>();
+  private readonly 上报发现 = () => {
+    if (this.快照?.self?.本地模式 !== 'diving') return;
+    const 位置 = this.快照?.self?.position as { x?: number; y?: number; z?: number } | undefined;
+    if (!位置) return;
+    const 已发现 = new Set(Array.isArray(this.快照.self.水下发现) ? this.快照.self.水下发现.map(String) : []);
+    for (const 点 of 发现注册表) {
+      if (已发现.has(点.id) || this.已上报发现.has(点.id)) continue;
+      const 距离 = Math.hypot((位置.x ?? 0) - 点.x, (位置.y ?? 0) - 点.y, (位置.z ?? 0) - 点.z);
+      if (距离 <= 潜水参数.发现半径) { this.已上报发现.add(点.id); this.发送('dive:discover', { pointId: 点.id }); }
+    }
+  };
+  private readonly 处理接取 = () => this.发送('mission:accept');
+  private readonly 处理赌场 = () => this.发送('casino:play', { gameId: 赌场默认游戏 });
+  private readonly 处理购买 = () => this.发送('shop:buy', { itemId: 商店默认商品 });
+  private readonly 处理猫互动 = () => this.发送('animal:interact', { animalId: 宠物默认编号, interaction: 宠物默认互动 });
+  private 最近玩家 = '';
+  private 邀请者 = '';
+  private 朝向度 = 0;
+  组队状态: 'none' | 'invited' | 'formed' = 'none';
+  private readonly 处理玩家动作 = (event: Event) => {
+    const action = (event as CustomEvent<string>).detail;
+    if (action === 'team:accept' && this.邀请者) this.发送('player:interact', { targetId: this.邀请者, action });
+    else if (this.最近玩家) this.发送('player:interact', { targetId: this.最近玩家, action });
+  };
+  接受任务(missionId: string): void { this.发送('mission:accept', { missionId }); }
+  发送动作(动作: string, 参数?: Record<string, unknown>): void { this.发送(动作, 参数); }
+  任务列表(): 任务快照项[] { return this.任务快照列表.map(任务 => ({ ...任务, steps: [...任务.steps], 前置: [...任务.前置] })); }
+  抢劫状态(): 抢劫快照项 | null { return 规范化抢劫快照(this.快照?.self?.抢劫); }
+  玩法状态(): 玩法快照项 | null { return 规范化玩法快照(this.快照?.self?.玩法); }
+  商店状态(): Record<string, 商店快照项> { return 规范化商店快照(this.快照?.room?.商店); }
+  收藏列表(): string[] { return Array.isArray(this.快照?.self?.收藏) ? this.快照.self.收藏.map(String).filter(编号 => 编号.length > 0 && 编号.length <= 64) : []; }
+  完成度(): 完成度明细 | null { return 规范化完成度(this.快照?.room?.完成度); }
+  玩家武器(): string { return 文本(this.快照?.self?.weapon, 'fists'); }
+  载具编号(): string { return 文本(this.快照?.self?.vehicleId); }
+  提示(文本内容: string): void { this.闪烁提示(文本内容); }
+  开始抢劫(商店id: string): boolean {
+    if (typeof 商店id !== 'string' || !Object.hasOwn(商店表, 商店id)) return false;
+    return this.发送请求('rob:start', { shopId: 商店id });
+  }
+  提交抢劫阶段(阶段: 'cashier' | 'hack' | 'box' | 'loot'): boolean {
+    if (阶段 !== 'cashier' && 阶段 !== 'hack' && 阶段 !== 'box' && 阶段 !== 'loot') return false;
+    return this.发送请求('rob:phase', { phase: 阶段 });
+  }
+  开始玩法(玩法id: string, 场地id: string): boolean {
+    if (typeof 玩法id !== 'string' || typeof 场地id !== 'string') return false;
+    const 定义 = 玩法定义表[玩法id as keyof typeof 玩法定义表];
+    if (!定义 || !定义.场地.some(场地 => 场地.id === 场地id)) return false;
+    return this.发送请求('play:start', { gameId: 玩法id, venueId: 场地id });
+  }
+  提交玩法(value: number): boolean {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) return false;
+    return this.发送请求('play:act', { value });
+  }
+  结算玩法(): boolean { return this.发送请求('play:finish', {}); }
+  放弃玩法(): boolean { return this.发送请求('play:abort', {}); }
+  收集条目(条目id: string): boolean {
+    if (typeof 条目id !== 'string' || !收藏注册表.some(条目 => 条目.id === 条目id)) return false;
+    return this.发送请求('collect:take', { item: 条目id });
+  }
+  private 发送请求(type: string, payload: Record<string, unknown>): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.发送(type, payload);
+    return true;
+  }
+  银行存款(金额: number): boolean { return this.发送银行('bank:deposit', 金额); }
+  银行取款(金额: number): boolean { return this.发送银行('bank:withdraw', 金额); }
+  private 发送银行(动作: 'bank:deposit' | 'bank:withdraw', 金额: number): boolean {
+    if (!Number.isSafeInteger(金额) || 金额 <= 0 || 金额 > 存取参数.单笔上限) return false;
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.发送(动作, { amount: 金额 });
+    return true;
+  }
+  合成语音(文本: string, 音色: string, 位置: { x: number; y: number; z: number }): void {
+    const 系统 = (window as unknown as { __game?: { audioSystem?: { context?: AudioContext; listener?: { x: number; y: number; z: number }; 音量?: { people: number }; ready?: boolean; enabled?: boolean } } }).__game?.audioSystem;
+    const 上下文 = 系统?.context;
+    if (!上下文 || !系统?.ready || !系统.enabled || !系统.listener) return;
+    const 听点 = 系统.listener;
+    const 令牌 = 读取令牌();
+    const 地址 = `/api/语音/合成?text=${encodeURIComponent(文本.slice(0, 200))}&voice=${encodeURIComponent(音色.slice(0, 64))}`;
+    fetch(地址, { headers: { ...(令牌 ? { authorization: `Bearer ${令牌}` } : {}) }, signal: AbortSignal.timeout(15000) })
+      .then(response => response.ok ? response.arrayBuffer() : Promise.reject())
+      .then(buffer => 上下文.decodeAudioData(buffer))
+      .then(buffer => {
+        const 源 = 上下文.createBufferSource();
+        源.buffer = buffer;
+        const 增益 = 上下文.createGain();
+        const 距离 = Math.hypot(位置.x - 听点.x, 位置.y - 听点.y, 位置.z - 听点.z);
+        const 衰减 = Math.max(0, 1 - 距离 / 30);
+        增益.gain.value = (系统.音量?.people ?? 1) * 衰减 * 衰减;
+        源.connect(增益).connect(上下文.destination);
+        源.start();
+        this.HUD.显示字幕('', 文本, Math.min(9000, 2600 + 文本.length * 70));
+      })
+      .catch(() => {});
+  }
+  启动(): void {
+    if (this.已启动) return;
+    this.已启动 = true;
+    this.已注销 = false;
+    window.addEventListener('leonida:fire', this.处理事件);
+    window.addEventListener('leonida:weapon-wheel', this.处理轮盘);
+    window.addEventListener('leonida:reload', this.处理装填);
+    window.addEventListener('leonida:character-action', this.处理角色动作);
+    window.addEventListener('leonida:vehicle', this.处理上车);
+    window.addEventListener('leonida:parachute', this.处理跳伞);
+    window.addEventListener('leonida:mission', this.处理接取);
+    window.addEventListener('leonida:casino', this.处理赌场);
+    window.addEventListener('leonida:shop', this.处理购买);
+    window.addEventListener('leonida:animal', this.处理猫互动);
+    window.addEventListener('leonida:location', this.处理位置);
+    window.addEventListener('leonida:player-action', this.处理玩家动作);
+    window.addEventListener('leonida:mode', this.处理模式);
+    window.addEventListener('leonida:local-character-ready', this.出生同步监听);
+    window.addEventListener('leonida:teleport-request', this.处理传送);
+    window.addEventListener('keydown', this.处理潜水键);
+    window.addEventListener('beforeunload', () => { this.已注销 = true; this.socket?.close(); });
+    this.连接();
+    this.启动定时器 = window.setInterval(this.输入定时器, 50);
+  }
+  停止(): void {
+    this.已注销 = true;
+    if (this.重连计时 !== null) window.clearTimeout(this.重连计时);
+    window.removeEventListener('leonida:fire', this.处理事件);
+    window.removeEventListener('leonida:weapon-wheel', this.处理轮盘);
+    window.removeEventListener('leonida:reload', this.处理装填);
+    window.removeEventListener('leonida:character-action', this.处理角色动作);
+    window.removeEventListener('leonida:vehicle', this.处理上车);
+    window.removeEventListener('leonida:parachute', this.处理跳伞);
+    window.removeEventListener('leonida:mission', this.处理接取);
+    window.removeEventListener('leonida:casino', this.处理赌场);
+    window.removeEventListener('leonida:shop', this.处理购买);
+    window.removeEventListener('leonida:animal', this.处理猫互动);
+    window.removeEventListener('leonida:location', this.处理位置);
+    window.removeEventListener('leonida:player-action', this.处理玩家动作);
+    window.removeEventListener('leonida:mode', this.处理模式);
+    this.socket?.close();
+    this.已启动 = false;
+    if (this.启动定时器) window.clearInterval(this.启动定时器);
+    window.removeEventListener('leonida:local-character-ready', this.出生同步监听);
+    window.removeEventListener('leonida:teleport-request', this.处理传送);
+    window.removeEventListener('keydown', this.处理潜水键);
+    this.快照 = null;
+    this.任务快照列表 = [];
+    this.任务签名 = '';
+    this.已同步出生 = false;
+  }
+  发送(type: string, payload: Record<string, unknown> = {}): void { if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type, ...payload })); }
+  async 加载好友(): Promise<void> {
+    try { this.好友 = 列表数据(await 请求('/api/好友/列表')).map(规范化好友); } catch { this.好友 = []; }
+    this.渲染好友();
+  }
+  private 连接(): void {
+    if (this.已注销 || !读取令牌()) return;
+    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/world`);
+    this.socket = socket;
+    socket.onopen = () => { this.设置状态(取文本('等待连接')); socket.send(JSON.stringify({ type: 'hello', token: 读取令牌(), ...(this.会话令牌 ? { resumeToken: this.会话令牌 } : {}) })); };
+    socket.onmessage = event => {
+      let message: Record<string, unknown>;
+      try { message = JSON.parse(String(event.data)) as Record<string, unknown>; } catch { return; }
+      if (message.type === 'error') { this.设置状态(取文本(message.code === 'AUTH_FAILED' ? '认证失败' : '离线')); return; }
+      if (message.type === 'action:rejected') {
+        this.闪烁提示(取文本(文本(message.messageKey, '操作失败')));
+        window.dispatchEvent(new CustomEvent('leonida:action-rejected', { detail: message }));
+        return;
+      }
+      if (message.type === 'welcome') {
+        this.会话令牌 = 文本(message.sessionToken);
+        this.设置状态(取文本('在线'));
+        if (message.snapshot && typeof message.snapshot === 'object') { this.应用快照(message.snapshot as 世界快照); this.同步出生位置(); }
+        void this.加载好友();
+        if (localStorage.getItem('leonida.resume') === '1') { localStorage.removeItem('leonida.resume'); this.发送('session:resume'); }
+        return;
+      }
+      if (message.type === 'snapshot') { this.应用快照(message as unknown as 世界快照); this.同步出生位置(); return; }
+      if (message.type === 'event') this.处理世界事件(message as unknown as 世界事件);
+    };
+    socket.onclose = () => {
+      if (this.已注销) return;
+      this.设置状态(取文本('离线'));
+      window.dispatchEvent(new Event('leonida:offline'));
+      this.重连计时 = window.setTimeout(() => this.连接(), 1500);
+    };
+    socket.onerror = () => this.设置状态(取文本('离线'));
+  }
+  private 设置状态(value: string): void { const target = 元素('hud-status'); if (target) target.textContent = value; }
+  private 切换轮盘(): void {
+    const 面板 = 元素('weapon-wheel');
+    if (!面板) return;
+    if (!面板.classList.contains('hidden')) { 面板.classList.add('hidden'); return; }
+    const 列表 = 元素('weapon-wheel-grid');
+    if (!列表) return;
+    const 拥有武器 = this.快照?.self?.weapons as Record<string, unknown> | undefined;
+    列表.replaceChildren(...武器顺序.map((编号) => {
+      const 按钮 = document.createElement('button');
+      按钮.type = 'button';
+      按钮.textContent = 取文本(武器表[编号].nameKey);
+      按钮.disabled = !拥有武器?.[编号];
+      按钮.setAttribute('aria-selected', String(this.快照?.self?.weapon === 编号));
+      按钮.addEventListener('focus', () => 列表.querySelectorAll('button').forEach(项 => 项.setAttribute('aria-selected', String(项 === 按钮))));
+      按钮.addEventListener('click', () => { 面板.classList.add('hidden'); this.发送('weapon:equip', { weaponId: 编号 }); });
+      return 按钮;
+    }));
+    面板.classList.remove('hidden');
+    列表.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+  }
+  private 发送输入(): void {
+    if (this.已暂停 || !this.快照?.self) return;
+    const game = window.__game as 游戏接口 | undefined;
+    const keys = game?.controllerManager?.keys || {};
+    const profile = localStorage.getItem('leonida.profile');
+    let character: 'lucia' | 'jason' = 'lucia';
+    try { character = profile && (JSON.parse(profile) as { character?: string }).character === 'jason' ? 'jason' : 'lucia'; } catch { character = 'lucia'; }
+    const 模式 = this.快照?.self?.vehicleId ? this.本地模式 : this.快照?.self?.本地模式 === 'diving' ? 'diving' : this.快照?.self?.本地模式 === 'parachute' ? 'parachute' : 'person';
+    let 移动X = Number(!!keys.right) - Number(!!keys.left);
+    let 移动Y = Number(!!keys.forward) - Number(!!keys.backward);
+    let 速度 = Math.abs(Number(game?.controllerManager?.getActiveEntity()?.speed) || 0);
+    const 载具输入 = game?.controllerManager?.服务器载具移动输入?.();
+    if (载具输入) {
+      移动X = 载具输入.横;
+      移动Y = 载具输入.纵;
+      速度 = 载具输入.速度;
+    }
+    const 现在 = performance.now();
+    for (const [动作, 到期] of this.瞬时动作) if (到期 <= 现在) this.瞬时动作.delete(动作);
+    const 动作 = [...this.瞬时动作.keys()];
+    if (keys.up && 模式 !== 'diving') 动作.push('jump');
+    const 游泳 = this.快照?.self?.本地模式 === 'swim';
+    if (游泳) 动作.push('swim');
+    const 跳伞 = this.快照?.self?.本地模式 === 'parachute';
+    const 潜水 = 模式 === 'diving';
+    const 垂直 = this.快照?.self?.本地模式 === 'helicopter' ? Number(!!keys.up) - Number(!!keys.down) : 潜水 ? Number(!!keys.diveUp) - Number(!!keys.diveDown) : 0;
+    if (潜水) { 动作.splice(0, 动作.length); this.上报发现(); }
+    this.发送('input', { sequence: ++this.序列, clientTime: Date.now(), moveX: 移动X, moveY: 移动Y, lookX: 0, lookY: 0, actions: [...new Set(动作)].slice(0, 8), speed: 速度, vehicleMode: 跳伞 ? 'parachute' : 游泳 ? 'swim' : 模式, ...(垂直 ? { vertical: 垂直 } : {}), character });
+  }
+ 设置暂停(paused: boolean): void { this.已暂停 = paused; if (paused) this.篮球.退出模式(); }
+  private 应用快照(snapshot: 世界快照): void {
+    this.快照 = snapshot;
+    this.任务快照列表 = Array.isArray(snapshot.missions) ? snapshot.missions.map(规范化任务快照).filter((任务): 任务 is 任务快照项 => 任务 !== null) : [];
+    const 任务签名 = JSON.stringify(this.任务快照列表);
+    if (任务签名 !== this.任务签名) {
+      this.任务签名 = 任务签名;
+      window.dispatchEvent(new CustomEvent('leonida:missions', { detail: this.任务列表() }));
+    }
+    (window as { __leonidaWeaponCatalog?: string[] }).__leonidaWeaponCatalog = 武器目录;
+    window.dispatchEvent(new CustomEvent('leonida:world-snapshot', { detail: { entities: snapshot.entities, self: snapshot.self, room: snapshot.room } }));
+    window.__leonidaLatestPlayers = snapshot.players;
+    window.__leonidaSelfId = 文本(snapshot.self?.id);
+    const self = snapshot.self || {};
+    const 当前任务 = this.任务快照列表.find(任务 => 任务.status === 'active');
+    const 目标序号 = Math.max(0, Math.floor(当前任务?.step ?? 0));
+    const 目标 = Array.isArray(snapshot.objectives) ? snapshot.objectives[目标序号] : null;
+    this.最近任务目标 = 目标 && typeof 目标 === 'object' && Number.isFinite(目标.x) && Number.isFinite(目标.z) ? { x: Number(目标.x), z: Number(目标.z) } : null;
+    const 地图 = window.__game?.mapSystem as { waypoint?: { x: number; z: number; name: string } | null } | undefined;
+    if (地图) 地图.waypoint = this.最近任务目标 ? { ...this.最近任务目标, name: this.任务目标名称(当前任务, 目标序号) } : null;
+    if (!this.已同步出生) return;
+    const 管理 = window.__game?.controllerManager;
+    const 当前自己 = this.快照.self || {};
+    if (当前自己.vehicleId !== undefined) {
+      const 载具类型 = (this.快照?.entities || []).find(entity => entity.id === 当前自己.vehicleId)?.variant;
+      const 模式 = 当前自己.vehicleId && 当前自己.vehicleSeat !== 'passenger' ? 载具类型 === 'boat' ? 'boat' : 载具类型 === 'helicopter' ? 'helicopter' : 载具类型 === 'bicycle' ? 'cyclist' : 'car' : 'person';
+      if (this.本地模式 !== 模式) this.本地模式 = 模式;
+      管理?.设置服务器载具?.(typeof 当前自己.vehicleId === 'string' ? 当前自己.vehicleId : null, 当前自己.vehicleSeat === 'passenger' ? 'passenger' : 'driver', this.本地模式);
+    }
+    管理?.设置服务器游泳?.(当前自己.本地模式 === 'swim');
+    管理?.设置服务器跳伞?.(当前自己.本地模式 === 'parachute');
+    管理?.设置服务器潜水?.(当前自己.本地模式 === 'diving');
+    if (当前自己.本地模式 === 'diving') 管理?.同步服务器高度?.(Number((当前自己.position as { y?: number } | undefined)?.y ?? -4.8));
+    const position = self.position as { x?: number; y?: number; z?: number } | undefined;
+    this.最近玩家 = 最近玩家(snapshot.players, 文本(self.id), position);
+    const 活动模式 = 游戏状态模式(self, this.本地模式);
+    if (position && Number.isFinite(position.x) && Number.isFinite(position.z)) 管理?.同步服务器位置?.({ x: Number(position.x), y: 数字(position.y), z: Number(position.z) }, 数字(self.heading));
+    const selfX = 数字(position?.x);
+    const selfZ = 数字(position?.z);
+    const money = 元素('hud-money'); if (money) money.textContent = `$${Math.round(数字(self.cash)).toLocaleString('en-US')}`;
+    const 手机金额 = 元素('phone-money'); if (手机金额) 手机金额.textContent = `$${Math.round(数字(self.cash)).toLocaleString('en-US')}`;
+    (window as { __leonidaSelfCash?: number }).__leonidaSelfCash = Math.round(数字(self.cash));
+    const 资产 = { cash: Math.round(数字(self.cash)), bank: Math.round(数字(self.bank)) };
+    (window as { __leonidaSelfAssets?: { cash: number; bank: number } }).__leonidaSelfAssets = 资产;
+    window.dispatchEvent(new CustomEvent('leonida:assets', { detail: 资产 }));
+    const count = 元素('hud-players'); if (count) count.textContent = 取文本('游戏.玩家数').replace('{n}', String(snapshot.players.length));
+    for (const event of snapshot.events || []) this.处理世界事件(event);
+    this.HUD.更新({ ...self, altitude: 米转英尺(this.最近位置.y), headingDeg: this.朝向度, positionX: selfX, positionZ: selfZ, interaction: this.最近玩家 ? 取文本('交互.靠近玩家') : self.vehicleId ? 取文本('交互.离开载具') : 取文本('交互.进入载具'), interactionKey: this.最近玩家 ? '' : 'E' }, 活动模式);
+    this.篮球.更新状态({ 篮球得分: 数字(self.篮球得分), 篮球剩余毫秒: 数字(self.篮球剩余毫秒), 篮球投篮数: 数字(self.篮球投篮数), 篮球目标: 数字(self.篮球目标), 篮球进行中: self.篮球进行中 === true, 篮球冷却到: 数字(self.篮球冷却到) });
+    this.渲染任务(snapshot);
+  }
+  private 渲染任务(snapshot: 世界快照): void {
+    const container = 元素('mission-list');
+    if (!container) return;
+    const missions = this.任务列表();
+    const progress = snapshot.self?.missionProgress;
+    const activeId = progress && typeof progress === 'object'
+      ? Object.entries(progress as Record<string, unknown>).find(([, value]) => 数字(value) > 0 && 数字(value) < 2)?.[0] ?? ''
+      : '';
+
+    if (!missions.length) {
+      container.replaceChildren();
+      const empty = document.createElement('div');
+      empty.className = 'mission-empty';
+      empty.textContent = 取文本('任务.暂无任务');
+      container.appendChild(empty);
+      this.HUD.设置任务目标('');
+      return;
+    }
+    const activeMission = missions.find(mission => mission.status === 'active' || (activeId && mission.id === activeId));
+    const activeStep = activeMission && activeMission.steps.length
+      ? activeMission.steps[Math.min(activeMission.step, activeMission.steps.length - 1)] ?? ''
+      : '';
+    this.HUD.设置任务目标(activeMission && activeStep ? 取文本(`任务.步骤.${activeStep}`) : '');
+
+    container.replaceChildren(...missions.map(mission => {
+      const { id, status, steps } = mission;
+      const isActive = status === 'active' || id === activeId;
+      const 总步数 = Math.max(1, steps.length);
+      const 当前步 = status === 'completed' ? 总步数 : status === 'active' ? Math.min(总步数, Math.max(0, mission.step) + 1) : 0;
+      const 当前目标索引 = status === 'active' ? Math.min(Math.max(0, mission.step), steps.length - 1) : 0;
+      const currentStep = status === 'active' ? steps[当前目标索引] ?? '' : '';
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `mission-entry${isActive ? ' active' : ''}${status === 'completed' ? ' completed' : ''}`;
+      card.dataset.missionId = id;
+      card.disabled = status === 'completed' || (status !== 'active' && !mission.前置满足);
+
+      const head = document.createElement('div');
+      head.className = 'mission-head';
+      const title = document.createElement('span');
+      title.className = 'mission-title';
+      title.textContent = 取文本(mission.titleKey);
+      const badges = document.createElement('span');
+      badges.style.display = 'inline-flex';
+      badges.style.gap = '6px';
+      const typeBadge = document.createElement('span');
+      typeBadge.className = 'mission-badge';
+      typeBadge.textContent = 取文本(mission.类型 === '主线' ? '任务.类型.主线' : mission.类型 === '陌生人' ? '任务.类型.陌生人' : '任务.类型.抢劫');
+      const badge = document.createElement('span');
+      badge.className = `mission-badge ${status}`;
+      badge.textContent = 取文本(status === 'active' ? '任务.进行中' : status === 'completed' ? '任务.已完成' : '任务.接取');
+      badges.append(typeBadge, badge);
+      head.append(title, badges);
+
+      const desc = document.createElement('p');
+      desc.className = 'mission-desc';
+      desc.textContent = 取文本(mission.descriptionKey);
+
+      const meta = document.createElement('div');
+      meta.className = 'mission-meta';
+      const chapterEl = document.createElement('span');
+      chapterEl.textContent = mission.章节 > 0 ? 取文本('任务.章节').replace('{章节}', String(mission.章节)) : '';
+      chapterEl.classList.toggle('hidden', mission.章节 <= 0);
+      const rewardEl = document.createElement('span');
+      rewardEl.textContent = `${取文本('任务.奖励')} $${mission.reward.toLocaleString('en-US')}`;
+      const stepEl = document.createElement('span');
+      stepEl.textContent = 取文本('任务.目标进度').replace('{当前}', String(当前步)).replace('{总数}', String(总步数));
+      meta.append(chapterEl, rewardEl, stepEl);
+
+      card.append(head, desc, meta);
+
+      if (currentStep) {
+        const objective = document.createElement('div');
+        objective.className = 'mission-objective';
+        objective.textContent = `${取文本('任务.当前目标')}：${取文本(`任务.步骤.${currentStep}`)}`;
+        card.appendChild(objective);
+      }
+
+      if (status !== 'active' && status !== 'completed' && mission.前置.length) {
+        const 前置提示 = document.createElement('div');
+        前置提示.className = 'mission-objective';
+        前置提示.textContent = `${取文本('任务.前置')}：${this.前置任务名称(mission.前置)}${mission.前置满足 ? '' : ` · ${取文本('任务.前置未满足')}`}`;
+        if (!mission.前置满足) 前置提示.style.color = '#ff6b6b';
+        card.appendChild(前置提示);
+      }
+
+      if (status !== 'active' && status !== 'completed' && mission.前置满足) {
+        card.addEventListener('click', () => this.发送('mission:accept', { missionId: id }));
+      }
+      return card;
+    }));
+  }
+  private 处理世界事件(event: 世界事件): void {
+    window.dispatchEvent(new CustomEvent('leonida:world-event', { detail: event }));
+    if (event.type === 'room:error') { this.设置状态(取文本('认证失败')); return; }
+    if (event.type === 'player:died') { this.显示死亡(event.payload?.reason === 'police' ? 取文本('战斗.被捕') : 取文本('战斗.玩家')); return; }
+    if (event.type === 'player:respawned') { this.隐藏死亡(); return; }
+    if (event.type === 'player:damaged') this.闪烁提示(取文本('提示.受伤'));
+    else if (event.type === 'mission:completed' || event.type === 'mission:started') this.闪烁提示(取文本(event.type === 'mission:completed' ? '提示.任务完成' : '提示.任务开始'));
+    else if (event.type === 'economy:cashChanged') this.闪烁提示(取文本('提示.现金变动'));
+    else if (event.type === 'room:invite') this.闪烁提示(取文本('提示.好友邀请'));
+    else if (event.type === 'player:wave') { this.闪烁提示(取文本('提示.玩家挥手')); window.dispatchEvent(new CustomEvent('leonida:remote-wave', { detail: event.actorId })); }
+    else if (event.type === 'team:invited') { this.组队状态 = 'invited'; this.邀请者 = 文本(event.actorId, this.邀请者); this.闪烁提示(取文本('提示.组队邀请').replace('{name}', 文本(event.payload?.name, 'PLAYER'))); this.最近玩家 = 文本(event.actorId, this.最近玩家); }
+    else if (event.type === 'team:formed') { this.组队状态 = 'formed'; this.闪烁提示(取文本('提示.组队成功')); }
+    else if (event.type === 'basketball:hoop') {
+      const payload = event.payload || {};
+      this.闪烁提示([取文本('篮球.篮筐进度').replace('{进度}', String(Math.max(0, Math.floor(数字(payload.篮筐进度))))).replace('{总数}', String(Math.max(1, Math.floor(数字(payload.篮筐总数, 100))))), payload.增益生效 === true ? 取文本('篮球.专注增益') : ''].filter(Boolean).join(' · '));
+    }
+    else if (event.type === 'rob:progress') {
+      const payload = event.payload || {};
+      const 事件名 = 文本(payload.事件);
+      const 收入 = Math.max(0, Math.floor(数字(payload.收入)));
+      if (事件名 === '收银完成') this.闪烁提示(取文本('抢劫.收银完成').replace('{金额}', String(收入)).replace('{amount}', String(收入)));
+      else if (事件名 === '保险箱完成') this.闪烁提示(取文本('抢劫.保险箱完成').replace('{金额}', String(收入)).replace('{amount}', String(收入)));
+      else if (事件名 === '监控完成') this.闪烁提示(取文本('抢劫.监控完成'));
+      else if (事件名 === '赃物到手') this.闪烁提示(取文本('抢劫.赃物'));
+      else if (事件名 === '脱身') this.闪烁提示(取文本('抢劫.已脱身'));
+    }
+    else if (event.type === 'rob:escaped') this.闪烁提示(取文本('抢劫.已脱身'));
+    else if (event.type === 'collection:found') {
+      const 条目id = 文本(event.payload?.条目id);
+      const 条目 = 收藏注册表.find(候选 => 候选.id === 条目id);
+      const 名称 = 条目 ? 取文本或(条目.titleKey, 条目.id) : 条目id;
+      this.闪烁提示(`${取文本或('收藏.已收集', '已收集')} · ${名称}`);
+    }
+    else if (event.type === 'play:finished') this.闪烁提示(`${取文本或('玩法.结算', '结算')} ${Math.max(0, Math.floor(数字(event.payload?.得分)))}`);
+    else if (event.type === 'play:aborted') this.闪烁提示(取文本或('玩法.放弃', '放弃'));
+  }
+  private 闪烁提示(value: string): void {
+    const toast = 元素('game-toast');
+    if (!toast) return;
+    toast.textContent = value;
+    toast.classList.remove('hidden');
+    window.setTimeout(() => toast.classList.add('hidden'), 2400);
+  }
+  private 显示死亡(原因: string): void {
+    const 原因节点 = document.getElementById('death-reason');
+    if (原因节点) 原因节点.textContent = 原因;
+    document.getElementById('death-screen')?.classList.remove('hidden');
+  }
+  private 隐藏死亡(): void { document.getElementById('death-screen')?.classList.add('hidden'); }
+  private 任务目标名称(任务: 任务快照项 | undefined, 序号: number): string {
+    const 步骤 = 任务?.steps[序号];
+    return typeof 步骤 === 'string' ? 取文本(`任务.步骤.${步骤}`) : '';
+  }
+  private 前置任务名称(前置: readonly string[]): string {
+    return 前置.map(编号 => 取文本(任务定义表[编号]?.titleKey ?? 编号)).join(', ');
+  }
+  private 渲染好友(): void {
+    const container = 元素('friend-list');
+    if (!container) return;
+    container.replaceChildren(...this.好友.map(friend => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'friend-row';
+      const name = document.createElement('span'); name.textContent = friend.name;
+      const status = document.createElement('span'); status.textContent = friend.online ? 取文本('在线') : 取文本('离线');
+      row.append(name, status);
+      row.addEventListener('click', () => this.发送('room:invite', { targetId: friend.id }));
+      return row;
+    }));
+    if (!this.好友.length) { const empty = document.createElement('p'); empty.textContent = 取文本('好友.暂无'); container.appendChild(empty); }
+  }
+}
+function 最近玩家(players: Array<Record<string, unknown>>, selfId: string, position?: { x?: number; z?: number }): string {
+  if (!position) return '';
+  let nearest = '';
+  let distance = 4;
+  for (const player of players) {
+    if (player.id === selfId || typeof player.id !== 'string' || player.vehicleId) continue;
+    const point = player.position as { x?: number; z?: number } | undefined;
+    if (!point) continue;
+    const d = Math.hypot((point.x ?? 0) - (position.x ?? 0), (point.z ?? 0) - (position.z ?? 0));
+    if (d <= distance) { distance = d; nearest = player.id; }
+  }
+  return nearest;
+}

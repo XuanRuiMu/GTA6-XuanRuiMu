@@ -1,0 +1,140 @@
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as 骨骼克隆 } from 'three/addons/utils/SkeletonUtils.js';
+
+const 加载器 = new GLTFLoader();
+const 缓存 = new Map();
+
+export const 人物资源 = Object.freeze({
+  jason: Object.freeze({ 地址: '/models/Jason.glb', 名称: 'Jason (GTA VI)', 作者: 'mukaloko73', 许可: 'CC BY-NC 4.0', 来源: 'https://sketchfab.com/3d-models/jason-gta-vi-43ae0a8fe4df424eaf9c920e67b74b00' }),
+  lucia: Object.freeze({ 地址: '/models/Lucia.glb', 名称: 'GTA 6 Lucia', 作者: 'Uususykoolaid', 许可: 'CC BY 4.0', 来源: 'https://sketchfab.com/3d-models/gta-6-lucia-0779acd8ff374ed989be27fb2e3aaccc' })
+});
+
+export const 人群资源 = Object.freeze({
+  jason: Object.freeze({ 地址: '/models/CasualMan.glb', 名称: 'Casual Man', 作者: 'vinish.dev', 许可: 'CC BY 4.0', 来源: 'https://vinish.dev/free-3d-models/people' }),
+  lucia: Object.freeze({ 地址: '/models/CasualWoman.glb', 名称: 'Casual Woman', 作者: 'vinish.dev', 许可: 'CC BY 4.0', 来源: 'https://vinish.dev/free-3d-models/people' })
+});
+
+let 动作源 = null;
+
+async function 读动作源() {
+  if (动作源) return 动作源;
+  const gltf = await 加载器.loadAsync(人群资源.lucia.地址);
+  const 网格 = gltf.scene.getObjectByProperty('isSkinnedMesh', true);
+  if (!网格?.skeleton) throw new Error('ANIM_SOURCE_INVALID');
+  动作源 = { gltf, 高度: 量高度(gltf.scene) };
+  return 动作源;
+}
+
+function 量高度(场景) {
+  return new THREE.Box3().setFromObject(场景).getSize(new THREE.Vector3()).y;
+}
+
+function 主网格(场景) {
+  return 场景.getObjectByProperty('isSkinnedMesh', true);
+}
+
+export function 动画名称(名称列表, 期望) {
+  return 名称列表.find(名称 => 名称.toLowerCase() === 期望) ?? 名称列表[0] ?? '';
+}
+
+export function 准备人物模型(源模型, 身高 = 1.75) {
+  const 模型 = 骨骼克隆(源模型);
+  模型.updateMatrixWorld(true);
+  const 包围 = new THREE.Box3().setFromObject(模型);
+  const 尺寸 = 包围.getSize(new THREE.Vector3());
+  if (!Number.isFinite(尺寸.y) || 尺寸.y <= 0) throw new Error('MODEL_EMPTY');
+  const 比例 = 身高 / 尺寸.y;
+  模型.scale.setScalar(比例);
+  模型.position.set(-(包围.min.x + 包围.max.x) * 0.5 * 比例, -包围.min.y * 比例, -(包围.min.z + 包围.max.z) * 0.5 * 比例);
+  const 容器 = new THREE.Group();
+  容器.add(模型);
+  模型.traverse(节点 => {
+    if (/weapon/i.test(节点.name || '') && (节点.isMesh || 节点.children?.some(子 => 子.isMesh))) 节点.visible = false;
+    if (!节点.isMesh) return;
+    节点.castShadow = true;
+    节点.receiveShadow = true;
+    节点.frustumCulled = true;
+  });
+  return 容器;
+}
+
+function 骨骼深度(骨) {
+  let 深度 = 0;
+  let 当前 = 骨;
+  while (当前) { 深度++; 当前 = 当前.parent; }
+  return 深度;
+}
+
+function 生成重定向片段(源网格, 源片段, 试衣网格, 名称, 帧率 = 30) {
+  const 源骨架 = 源网格.skeleton;
+  const 目标骨架 = 试衣网格.skeleton;
+  源骨架.pose();
+  源网格.updateMatrixWorld(true);
+  目标骨架.pose();
+  试衣网格.updateMatrixWorld(true);
+  const 源骨表 = new Map(源骨架.bones.map(骨 => [骨.name, 骨]));
+  const 映射对 = 目标骨架.bones.filter(骨 => 源骨表.has(骨.name)).sort((a, b) => 骨骼深度(a) - 骨骼深度(b));
+  const 源静止世界 = new Map();
+  const 目标静止世界 = new Map();
+  for (const [名, 骨] of 源骨表) 源静止世界.set(名, 骨.getWorldQuaternion(new THREE.Quaternion()));
+  for (const 骨 of 映射对) 目标静止世界.set(骨.name, 骨.getWorldQuaternion(new THREE.Quaternion()));
+  const 时长 = Math.max(0.1, 源片段.duration);
+  const 帧数 = Math.max(2, Math.round(时长 * 帧率) + 1);
+  const 步长 = 时长 / (帧数 - 1);
+  const mixer = new THREE.AnimationMixer(源网格);
+  mixer.clipAction(源片段).play();
+  const 四元帧 = new Map(映射对.map(骨 => [骨.name, { times: new Float32Array(帧数), values: new Float32Array(帧数 * 4) }]));
+  const 临时四元A = new THREE.Quaternion();
+  const 临时四元B = new THREE.Quaternion();
+  for (let 帧 = 0; 帧 < 帧数; 帧++) {
+    mixer.setTime(帧 * 步长);
+    源网格.updateMatrixWorld(true);
+    for (const 骨 of 映射对) {
+      const 源骨 = 源骨表.get(骨.name);
+      const 增量 = 源骨.getWorldQuaternion(临时四元A).multiply(源静止世界.get(骨.name).clone().invert());
+      const 期望世界 = 增量.multiply(目标静止世界.get(骨.name));
+      const 父世界 = 骨.parent ? 骨.parent.getWorldQuaternion(临时四元B) : 临时四元B.identity();
+      骨.quaternion.copy(父世界.invert().multiply(期望世界).normalize());
+      骨.updateWorldMatrix(false, false);
+      const 帧0 = 四元帧.get(骨.name);
+      帧0.times[帧] = 帧 * 步长;
+      骨.quaternion.toArray(帧0.values, 帧 * 4);
+    }
+  }
+  const 轨道 = [];
+  for (const [名, 帧0] of 四元帧) 轨道.push(new THREE.QuaternionKeyframeTrack(`${名}.quaternion`, Array.from(帧0.times), Array.from(帧0.values)));
+  源骨架.pose();
+  目标骨架.pose();
+  return new THREE.AnimationClip(名称, 时长, 轨道);
+}
+
+export async function 读取人物资源(角色) {
+  const 资源 = 人物资源[角色 === 'jason' ? 'jason' : 'lucia'];
+  if (!缓存.has(资源.地址)) {
+    缓存.set(资源.地址, (async () => {
+      const gltf = await 加载器.loadAsync(资源.地址);
+      let 片段 = [];
+      try {
+        const 源 = await 读动作源();
+        const 试衣 = 骨骼克隆(gltf.scene);
+        const 试衣网格 = 主网格(试衣);
+        const 源网格 = 主网格(源.gltf.scene);
+        if (!试衣网格?.skeleton || !源网格?.skeleton) throw new Error('SKIN_MISSING');
+        for (const clip of 源.gltf.animations) 片段.push(生成重定向片段(源网格, clip, 试衣网格, clip.name));
+        试衣网格.skeleton.pose();
+      } catch (错误) { console.warn('[人物] 动画重定向失败', 错误); }
+      if (片段.length) gltf.animations = 片段;
+      return { gltf, 资源 };
+    })());
+  }
+  return 缓存.get(资源.地址);
+}
+
+export async function 读取人群资源(角色) {
+  const 资源 = 人群资源[角色 === 'jason' ? 'jason' : 'lucia'];
+  if (!缓存.has(资源.地址)) {
+    缓存.set(资源.地址, 加载器.loadAsync(资源.地址).then(gltf => ({ gltf, 资源 })));
+  }
+  return 缓存.get(资源.地址);
+}

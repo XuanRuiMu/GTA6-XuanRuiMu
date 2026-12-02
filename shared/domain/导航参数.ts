@@ -1,0 +1,15 @@
+export const 罗盘可见半幅度 = 58;
+export const 导航到达半径米 = 8;
+export const 左右转阈值度 = 28;
+export const 掉头阈值度 = 150;
+export const 雷达基础缩放 = 0.32;
+export const 雷达最小缩放 = 0.05;
+export const 雷达缩放基础高度米 = 25;
+export const 雷达缩放衰减米 = 180;
+export const 雷达缩放平滑系数 = 0.08;
+export const 雷达覆盖余量 = 12;
+export const 雷达边缘余量 = 11;
+export const 英尺每米 = 3.28084;
+export const 米转英尺 = (米: number): number => Number.isFinite(米) ? Math.max(0, 米) * 英尺每米 : 0;
+export const 弧度转罗盘朝向 = (弧度: number): number => Number.isFinite(弧度) ? ((180 - 弧度 * 180 / Math.PI) % 360 + 360) % 360 : 0;
+export const 雷达缓存边 = (宽: number, 高: number): number => Math.ceil(Math.hypot(宽, 高) + 雷达覆盖余量 * 2);

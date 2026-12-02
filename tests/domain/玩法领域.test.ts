@@ -1,0 +1,160 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { 玩法领域, 玩法定义表, 计算完成度 } from '../../shared/domain/玩法领域.js';
+
+const 台球场 = 玩法定义表.台球.场地[0];
+const 台球赌场 = 玩法定义表.台球.场地.find(场地 => 场地.价格 > 0)!;
+const 钓点 = 玩法定义表.钓鱼.场地[0];
+
+function 建玩法() {
+  let 现在 = 100000;
+  const 玩法 = new 玩法领域(() => 0.5);
+  return { 玩法, 推进(毫秒 = 250) { 现在 += 毫秒; return 现在; }, 现在: () => 现在 };
+}
+
+test('玩法_开始需要场地存在且到场', () => {
+  const { 玩法 } = 建玩法();
+  assert.equal(玩法.开始('p1', '不存在的玩法', 台球场.id, { x: 台球场.x, z: 台球场.z }, 1000).ok, false);
+  assert.equal(玩法.开始('p1', '台球', '不存在的场地', { x: 台球场.x, z: 台球场.z }, 1000).ok, false);
+  assert.equal(玩法.开始('p1', '台球', 台球场.id, { x: 0, z: 0 }, 1000).ok, false);
+  const 结果 = 玩法.开始('p1', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 1000);
+  assert.ok(结果.ok);
+  if (结果.ok) assert.equal(结果.目标, 0.5);
+  assert.equal(玩法.开始('p1', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 1000).ok, false);
+});
+
+test('玩法_回合命中窗口与得分', () => {
+  const { 玩法, 推进 } = 建玩法();
+  assert.ok(玩法.开始('p1', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 0).ok);
+  const 命中 = 玩法.动作('p1', 0.5, 推进());
+  assert.ok(命中.ok);
+  if (命中.ok) {
+    assert.equal(命中.回合结果, '命中');
+    assert.equal(命中.得分, 1);
+    assert.equal(命中.回合, 1);
+  }
+  const 未中 = 玩法.动作('p1', 0.95, 推进());
+  assert.ok(未中.ok);
+  if (未中.ok) assert.equal(未中.得分, 1);
+  assert.equal(玩法.动作('p1', 1.5, 推进()).ok, false);
+  assert.equal(玩法.动作('p1', -0.1, 推进()).ok, false);
+});
+
+test('玩法_动作节流拒绝高频提交', () => {
+  const { 玩法 } = 建玩法();
+  assert.ok(玩法.开始('p1', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 0).ok);
+  assert.ok(玩法.动作('p1', 0.5, 5000).ok);
+  assert.equal(玩法.动作('p1', 0.5, 5050).ok, false);
+  assert.ok(玩法.动作('p1', 0.5, 5300).ok);
+});
+
+test('玩法_回合数用尽后动作被拒绝', () => {
+  const { 玩法, 推进 } = 建玩法();
+  assert.ok(玩法.开始('p1', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 0).ok);
+  for (let 索引 = 0; 索引 < 3; 索引++) assert.ok(玩法.动作('p1', 0.5, 推进()).ok);
+  assert.equal(玩法.动作('p1', 0.5, 推进()).ok, false);
+});
+
+test('玩法_台球对赌胜利给现金与专注_单人不给现金', () => {
+  const 赌局 = 建玩法();
+  assert.ok(赌局.玩法.开始('p1', '台球', 台球赌场.id, { x: 台球赌场.x, z: 台球赌场.z }, 0).ok);
+  赌局.玩法.动作('p1', 0.5, 赌局.推进());
+  赌局.玩法.动作('p1', 0.5, 赌局.推进());
+  赌局.玩法.动作('p1', 0.5, 赌局.推进());
+  const 结算 = 赌局.玩法.结算('p1', 100);
+  assert.ok(结算.ok);
+  if (结算.ok) {
+    assert.equal(结算.胜利, true);
+    assert.equal(结算.现金, 20);
+    assert.equal(结算.专注, 3);
+    assert.equal(结算.玩法id, '台球');
+  }
+  const 单人 = 建玩法();
+  assert.ok(单人.玩法.开始('p2', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 0).ok);
+  单人.玩法.动作('p2', 0.5, 单人.推进());
+  单人.玩法.动作('p2', 0.5, 单人.推进());
+  单人.玩法.动作('p2', 0.5, 单人.推进());
+  const 单人结算 = 单人.玩法.结算('p2', 100);
+  assert.ok(单人结算.ok);
+  if (单人结算.ok) assert.equal(单人结算.现金, 0);
+});
+
+test('玩法_结算后进入冷却且时间到恢复', () => {
+  const { 玩法 } = 建玩法();
+  assert.ok(玩法.开始('p1', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 0).ok);
+  玩法.结算('p1', 100);
+  assert.equal(玩法.开始('p1', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 101).ok, false);
+  const 冷却毫秒 = 玩法定义表.台球.冷却毫秒;
+  assert.ok(玩法.开始('p1', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 100 + 冷却毫秒).ok);
+});
+
+test('玩法_钓鱼三回合_试探拉竿与反向收线', () => {
+  const { 玩法, 推进 } = 建玩法();
+  assert.ok(玩法.开始('p1', '钓鱼', 钓点.id, { x: 钓点.x, z: 钓点.z }, 0).ok);
+  const 试探 = 玩法.动作('p1', 0, 推进());
+  assert.ok(试探.ok);
+  if (试探.ok) assert.equal(试探.回合结果, '命中');
+  const 拉竿 = 玩法.动作('p1', 0.9, 推进());
+  assert.ok(拉竿.ok);
+  if (拉竿.ok) assert.equal(拉竿.得分, 1);
+  const 反收 = 玩法.动作('p1', 0.2, 推进());
+  assert.ok(反收.ok);
+  const 结算 = 玩法.结算('p1', 100);
+  assert.ok(结算.ok);
+  if (结算.ok) {
+    assert.ok(结算.鱼获 === 'Stoplight Parrotfish' || 结算.鱼获 === '未知鱼');
+    assert.equal(结算.专注, 2);
+  }
+});
+
+test('玩法_射击靶高分给金牌', () => {
+  const { 玩法, 推进 } = 建玩法();
+  const 靶场 = 玩法定义表.射击靶.场地[0];
+  assert.ok(玩法.开始('p1', '射击靶', 靶场.id, { x: 靶场.x, z: 靶场.z }, 0).ok);
+  for (let 索引 = 0; 索引 < 6; 索引++) 玩法.动作('p1', 0.5, 推进());
+  const 结算 = 玩法.结算('p1', 100);
+  assert.ok(结算.ok);
+  if (结算.ok) {
+    assert.equal(结算.得分, 6);
+    assert.equal(结算.金牌, true);
+  }
+});
+
+test('玩法_会话超时后动作无效', () => {
+  const { 玩法 } = 建玩法();
+  assert.ok(玩法.开始('p1', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 0).ok);
+  assert.equal(玩法.动作('p1', 0.5, 16 * 60 * 1000).ok, false);
+  assert.equal(玩法.快照('p1', 16 * 60 * 1000), null);
+});
+
+test('玩法_快照只给近似提示不给精确目标', () => {
+  const { 玩法 } = 建玩法();
+  assert.ok(玩法.开始('p1', '台球', 台球场.id, { x: 台球场.x, z: 台球场.z }, 1000).ok);
+  const 快照 = 玩法.快照('p1', 2000);
+  assert.ok(快照);
+  if (快照) {
+    assert.equal(快照.玩法id, '台球');
+    assert.equal(快照.回合, 0);
+    assert.ok(快照.目标提示 >= 0 && 快照.目标提示 <= 1);
+    assert.ok(Math.abs(快照.目标提示 - 0.5) <= 0.2);
+    assert.equal(快照.剩余毫秒, 15 * 60 * 1000 - 1000);
+  }
+});
+
+test('完成度_分类比例与总进度', () => {
+  const 明细 = 计算完成度({ 主线完成: 3, 主线总数: 5, 可选完成: 1, 可选总数: 5, 收藏完成: 0, 收藏总数: 0, 发现完成: 11, 发现总数: 33, 挑战完成: 2, 挑战总数: 8, 金牌完成: 1, 金牌总数: 2 });
+  assert.equal(明细.主线, 3 / 5);
+  assert.equal(明细.可选, 1 / 5);
+  assert.equal(明细.收藏, 0);
+  assert.equal(明细.发现, 11 / 33);
+  assert.equal(明细.挑战, 2 / 8);
+  assert.equal(明细.金牌, 1 / 2);
+  assert.ok(明细.总 > 0 && 明细.总 < 1);
+});
+
+test('完成度_超量输入被夹取且不产生负数', () => {
+  const 明细 = 计算完成度({ 主线完成: 9, 主线总数: 5, 可选完成: -3, 可选总数: 5, 收藏完成: 0, 收藏总数: 0, 发现完成: 40, 发现总数: 33, 挑战完成: 0, 挑战总数: 8, 金牌完成: 0, 金牌总数: 2 });
+  assert.equal(明细.主线, 1);
+  assert.equal(明细.可选, 0);
+  assert.equal(明细.发现, 1);
+});

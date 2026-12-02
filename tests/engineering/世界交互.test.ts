@@ -1,0 +1,220 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { 商店表 } from '../../shared/domain/商店实体.js';
+import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
+import { 玩法定义表 } from '../../shared/domain/玩法领域.js';
+import { 查找最近商店, 查找最近收藏, 商店状态文案, 抢劫倒计时, 抢劫动作可用, 构建抢劫面板 } from '../../client/world/js/抢劫交互.js';
+import { 保险箱指针, 构建抢劫小游戏, 过场状态 } from '../../client/world/js/抢劫交互.js';
+import { 文本 as zh文本 } from '../../client/locales/zh-CN.js';
+import { 文本 as en文本 } from '../../client/locales/en-US.js';
+import { 查找最近玩法场地, 玩法回合文本, 玩法剩余时间, 构建玩法面板 } from '../../client/world/js/玩法交互.js';
+import { 手机应用注册表, 统计项目, 完成度百分比 } from '../../client/gameplay/手机应用.js';
+import { 规范化抢劫快照, 规范化玩法快照, 规范化商店快照, 规范化完成度 } from '../../client/gameplay/世界客户端.js';
+
+const 页面 = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const 主文件 = readFileSync(new URL('../../client/world/js/main.js', import.meta.url), 'utf8');
+const 客户端 = readFileSync(new URL('../../client/gameplay/世界客户端.ts', import.meta.url), 'utf8');
+const 抢劫文件 = readFileSync(new URL('../../client/world/js/抢劫交互.js', import.meta.url), 'utf8');
+const 手机 = readFileSync(new URL('../../client/gameplay/手机系统.ts', import.meta.url), 'utf8');
+const 样式 = readFileSync(new URL('../../client/ui/gameplay.css', import.meta.url), 'utf8');
+const 按键 = readFileSync(new URL('../../client/world/js/按键配置.js', import.meta.url), 'utf8');
+
+const 便利店 = 商店表['bianli-dian'];
+const 当铺 = 商店表['dangpu'];
+
+test('世界交互_最近商店只认半径一点八倍内的营业状态', () => {
+  const 最近 = 查找最近商店({ x: 便利店.x, z: 便利店.z }, {});
+  assert.ok(最近);
+  assert.equal(最近.商店.id, 'bianli-dian');
+  assert.equal(最近.状态, '营业');
+  const 关门 = 查找最近商店({ x: 便利店.x, z: 便利店.z }, { 'bianli-dian': { 状态: '关门补货', 恢复毫秒: 12500 } });
+  assert.equal(关门?.状态, '关门补货');
+  assert.match(商店状态文案({ 'bianli-dian': { 状态: '关门补货', 恢复毫秒: 12500 } }, 'bianli-dian', 0), /13s/);
+  const 现在 = 1700000000000;
+  assert.match(商店状态文案({ 'bianli-dian': { 状态: '关门补货', 恢复毫秒: 现在 + 12500 } }, 'bianli-dian', 现在), /13s/);
+  assert.equal(查找最近商店({ x: 便利店.x + 100, z: 便利店.z }, {}), null);
+});
+
+test('世界交互_抢劫倒计时按阶段取毫秒并换算秒', () => {
+  assert.match(抢劫倒计时({ 商店id: 'bianli-dian', 阶段: '收银', 收银剩余毫秒: 4200, 监控剩余数: 0, 监控剩余毫秒: 0, 保险箱剩余毫秒: 0 }), /5/);
+  const 监控 = 抢劫倒计时({ 商店id: 'zhubao-dian', 阶段: '监控', 收银剩余毫秒: 0, 监控剩余数: 2, 监控剩余毫秒: 3900, 保险箱剩余毫秒: 0 });
+  assert.match(监控, /2/);
+  assert.match(监控, /4/);
+  assert.match(抢劫倒计时({ 商店id: 'dangpu', 阶段: '保险箱', 收银剩余毫秒: 0, 监控剩余数: 0, 监控剩余毫秒: 0, 保险箱剩余毫秒: 7800 }), /8/);
+});
+
+test('世界交互_抢劫动作需要阶段计时与站位同时满足', () => {
+  const 收银快照 = { 商店id: 'bianli-dian', 阶段: '收银' as const, 收银剩余毫秒: 0, 监控剩余数: 0, 监控剩余毫秒: 0, 保险箱剩余毫秒: 0 };
+  assert.equal(抢劫动作可用(收银快照, 便利店, { x: 便利店.收银.x, z: 便利店.收银.z }), true);
+  assert.equal(抢劫动作可用(收银快照, 便利店, { x: 便利店.收银.x + 20, z: 便利店.收银.z }), false);
+  assert.equal(抢劫动作可用({ ...收银快照, 收银剩余毫秒: 1 }, 便利店, { x: 便利店.收银.x, z: 便利店.收银.z }), false);
+  const 保险箱快照 = { 商店id: 'dangpu', 阶段: '保险箱' as const, 收银剩余毫秒: 0, 监控剩余数: 0, 监控剩余毫秒: 0, 保险箱剩余毫秒: 0 };
+  assert.equal(抢劫动作可用(保险箱快照, 当铺, { x: 当铺.保险箱!.x, z: 当铺.保险箱!.z }), false);
+  assert.equal(抢劫动作可用({ ...保险箱快照, 保险箱剩余毫秒: 5000 }, 当铺, { x: 当铺.保险箱!.x, z: 当铺.保险箱!.z }), true);
+  assert.equal(抢劫动作可用({ ...保险箱快照, 保险箱剩余毫秒: 5000 }, 当铺, { x: 当铺.x, z: 当铺.z }), false);
+  const 监控快照 = { 商店id: 'bianli-dian', 阶段: '监控' as const, 收银剩余毫秒: 0, 监控剩余数: 1, 监控剩余毫秒: 0, 监控窗口剩余毫秒: 800, 保险箱剩余毫秒: 0 };
+  assert.equal(抢劫动作可用(监控快照, 便利店, { x: 便利店.x, z: 便利店.z }), true);
+  assert.equal(抢劫动作可用({ ...监控快照, 监控窗口剩余毫秒: 0 }, 便利店, { x: 便利店.x, z: 便利店.z }), true);
+  assert.equal(抢劫动作可用(监控快照, 便利店, { x: 便利店.x + 40, z: 便利店.z }), false);
+});
+
+test('世界交互_抢劫面板只显示当前阶段动作且逃亡不可执行', () => {
+  const 面板 = 构建抢劫面板({ 商店id: 'bianli-dian', 阶段: '收银', 收银剩余毫秒: 0, 监控剩余数: 1, 监控剩余毫秒: 0, 保险箱剩余毫秒: 0 }, { x: 便利店.收银.x, z: 便利店.收银.z });
+  assert.ok(面板);
+  assert.equal(面板.可执行, true);
+  assert.equal(面板.动作, '收银台');
+  const 逃亡 = 构建抢劫面板({ 商店id: 'bianli-dian', 阶段: '逃亡', 收银剩余毫秒: 0, 监控剩余数: 0, 监控剩余毫秒: 0, 保险箱剩余毫秒: 0 }, { x: 便利店.x, z: 便利店.z });
+  assert.ok(逃亡);
+  assert.equal(逃亡.可执行, false);
+  assert.equal(逃亡.动作, '');
+  assert.notEqual(逃亡.提示, '');
+});
+
+test('世界交互_收藏只在四米内提示且跳过已收集', () => {
+  const 条目 = 收藏注册表[0];
+  const 最近 = 查找最近收藏({ x: 条目.x, z: 条目.z }, new Set());
+  assert.ok(最近);
+  assert.equal(最近.条目.id, 条目.id);
+  assert.equal(查找最近收藏({ x: 条目.x, z: 条目.z }, new Set([条目.id])), null);
+  assert.equal(查找最近收藏({ x: 条目.x + 10, z: 条目.z }, new Set()), null);
+});
+
+test('世界交互_最近玩法场地按八米半径选择最近场地', () => {
+  const 场地 = 玩法定义表.台球.场地[0];
+  const 最近 = 查找最近玩法场地({ x: 场地.x, z: 场地.z });
+  assert.ok(最近);
+  assert.equal(最近.场地.id, 场地.id);
+  assert.equal(查找最近玩法场地({ x: 场地.x + 50, z: 场地.z }), null);
+  assert.equal(玩法回合文本(0, 3), '1/3');
+  assert.equal(玩法回合文本(2, 3), '3/3');
+  assert.equal(玩法回合文本(3, 3), '3/3');
+  assert.equal(玩法剩余时间(65000), '01:05');
+});
+
+test('世界交互_玩法面板显示回合得分与目标并可禁用提交', () => {
+  const 场地 = 玩法定义表.台球.场地[0];
+  const 面板 = 构建玩法面板({ 玩法id: '台球', 场地id: 场地.id, 回合: 0, 得分: 0, 目标: 0.42, 剩余毫秒: 65000 });
+  assert.ok(面板);
+  assert.equal(面板.可提交, true);
+  assert.equal(面板.回合, '1/3');
+  assert.equal(面板.时间, '01:05');
+  assert.ok(Math.abs(面板.目标 - 0.42) < 0.0001);
+  const 已满 = 构建玩法面板({ 玩法id: '台球', 场地id: 场地.id, 回合: 3, 得分: 2, 目标: 0.5, 剩余毫秒: 1000 });
+  assert.equal(已满?.可提交, false);
+});
+
+test('世界交互_快照规范化拒绝非法阶段并裁剪完成度', () => {
+  assert.equal(规范化抢劫快照(null), null);
+  assert.equal(规范化抢劫快照({ 商店id: 'bianli-dian', 阶段: '不存在' }), null);
+  const 抢劫 = 规范化抢劫快照({ 商店id: 'bianli-dian', 阶段: '收银', 收银剩余毫秒: -1, 监控剩余数: 2.9, 监控剩余毫秒: 'x', 保险箱剩余毫秒: 5 });
+  assert.equal(抢劫?.收银剩余毫秒, 0);
+  assert.equal(抢劫?.监控剩余数, 2);
+  assert.equal(抢劫?.监控剩余毫秒, 0);
+  assert.equal(规范化玩法快照({ 玩法id: '台球', 场地id: 玩法定义表.台球.场地[0].id, 回合: 1, 得分: 2, 目标: 2, 剩余毫秒: 10 })?.目标, 1);
+  assert.equal(规范化玩法快照({ 玩法id: '台球', 场地id: 玩法定义表.台球.场地[0].id, 回合: 1, 得分: 2, 目标提示: 0.37, 剩余毫秒: 10 })?.目标, 0.37);
+  assert.deepEqual(规范化商店快照({ 'bianli-dian': { 状态: '警报', 恢复毫秒: 10 }, 'bad': { 状态: '营业' } }), { 'bianli-dian': { 状态: '警报', 恢复毫秒: 10 } });
+  const 完成度 = 规范化完成度({ 主线: 1.4, 可选: -1, 收藏: 0.5, 发现: 0, 挑战: 0, 金牌: 0, 总: 0.25 });
+  assert.equal(完成度?.主线, 1);
+  assert.equal(完成度?.可选, 0);
+  assert.equal(规范化完成度({ 主线: 1 }), null);
+});
+
+test('统计应用_注册表包含统计且百分比四舍五入裁剪', () => {
+  const 注册表 = new 手机应用注册表();
+  assert.equal(注册表.获取('stats')?.标题键, '统计.标题');
+  assert.equal(统计项目.length, 6);
+  assert.equal(完成度百分比(0), 0);
+  assert.equal(完成度百分比(0.126), 13);
+  assert.equal(完成度百分比(2), 100);
+  assert.equal(完成度百分比(-1), 0);
+  assert.equal(完成度百分比(Number.NaN), 0);
+});
+
+test('世界交互_页面样式挂载与发送封装齐全', () => {
+  for (const 标记 of ['id="world-hint"', 'id="store-status"', 'id="robbery-hud"', 'id="play-hud"', 'id="world-action-touch"', 'id="play-charge-touch"', 'id="play-target"', 'id="play-charge"']) assert.equal(页面.includes(标记), true, 标记);
+  assert.equal(主文件.includes('new 抢劫交互'), true);
+  assert.equal(主文件.includes('new 玩法交互'), true);
+  for (const 片段 of ["'rob:start'", "'rob:phase'", "'play:start'", "'play:act'", "'play:finish'", "'play:abort'", "'collect:take'", '完成度()']) assert.equal(客户端.includes(片段), true, 片段);
+  for (const 占位 of ['{sec}', '{shop}', '{count}']) assert.equal(抢劫文件.includes(占位), true, 占位);
+  assert.equal(客户端.includes('{amount}'), true);
+  assert.equal(手机.includes('渲染统计'), true);
+  assert.equal(手机.includes('更新统计页面'), true);
+  for (const 选择器 of ['.world-hint', '.robbery-hud', '.play-hud', '.phone-stats', '.phone-stat-fill']) assert.equal(样式.includes(选择器), true, 选择器);
+  for (const 键 of ['KeyE', 'Space', 'KeyF', 'KeyQ', '世界交互按键']) assert.equal(按键.includes(键), true, 键);
+});
+
+test('世界交互_保险箱指针按三角波来回扫动', () => {
+  assert.equal(保险箱指针(0, 4000, 0), 0);
+  assert.equal(保险箱指针(0, 4000, 1000), 0.5);
+  assert.equal(保险箱指针(0, 4000, 2000), 1);
+  assert.equal(保险箱指针(0, 4000, 3000), 0.5);
+  assert.equal(保险箱指针(0, 4000, 4000), 0);
+  assert.equal(保险箱指针(0.5, 4000, 0), 1);
+  assert.ok(Math.abs(保险箱指针(0.25, 8000, 1000) - 0.75) < 1e-9);
+  assert.equal(保险箱指针(0.2, 0, 100), 0);
+  assert.equal(保险箱指针('x', 'y', 'z'), 0);
+});
+
+test('世界交互_抢劫小游戏面板给出控场监控可用状态', () => {
+  const 监控快照 = { 商店id: 'dangpu', 阶段: '监控', 收银剩余毫秒: 0, 监控剩余数: 1, 监控剩余毫秒: 0, 保险箱剩余毫秒: 0, 控场剩余毫秒: 0, 控场冷却毫秒: 0, 控场人质数: 0, 监控台号: 0, 监控台数: 1, 监控窗口毫秒: 1200, 监控窗口剩余毫秒: 0, 监控窗口开启毫秒: 3000, 监控失误: 1, 监控失误上限: 3 };
+  const 数据 = 构建抢劫小游戏(监控快照, 当铺, { x: 当铺.x, z: 当铺.z });
+  assert.ok(数据);
+  assert.equal(数据.控场.可用, true);
+  assert.equal(数据.控场.生效, false);
+  assert.ok(数据.控场.文案.length > 0);
+  assert.ok(数据.监控);
+  assert.equal(数据.监控.台号, 1);
+  assert.equal(数据.监控.台数, 1);
+  assert.equal(数据.监控.可切断, false);
+  assert.equal(数据.监控.失误, 1);
+  assert.equal(数据.监控.失误上限, 3);
+  assert.ok(数据.监控.文案.includes('3'));
+  assert.equal(数据.保险箱, null);
+  const 控场中 = 构建抢劫小游戏({ ...监控快照, 控场剩余毫秒: 8000, 控场人质数: 6 }, 当铺, { x: 当铺.x, z: 当铺.z });
+  assert.equal(控场中?.控场.生效, true);
+  assert.equal(控场中?.控场.可用, false);
+  assert.equal(控场中?.控场.人质数, 6);
+  assert.equal(构建抢劫小游戏(null, 当铺, { x: 0, z: 0 }), null);
+});
+
+test('世界交互_保险箱小游戏带出阶段指针与容差目标', () => {
+  const 快照 = { 商店id: 'dangpu', 阶段: '保险箱', 收银剩余毫秒: 0, 监控剩余数: 0, 监控剩余毫秒: 0, 保险箱剩余毫秒: 6000, 保险箱阶段: 1, 保险箱阶段数: 2, 保险箱目标提示: 0.44, 保险箱指针: 0.5, 保险箱相位: 0.25, 保险箱周期毫秒: 4000, 保险箱失误: 2, 保险箱失误上限: 3, 控场剩余毫秒: 0, 控场冷却毫秒: 0 };
+  const 数据 = 构建抢劫小游戏(快照, 当铺, { x: 当铺.保险箱!.x, z: 当铺.保险箱!.z });
+  assert.ok(数据?.保险箱);
+  assert.equal(数据.保险箱.阶段, 2);
+  assert.equal(数据.保险箱.阶段数, 2);
+  assert.equal(数据.保险箱.目标, 0.44);
+  assert.equal(数据.保险箱.指针, 0.5);
+  assert.equal(数据.保险箱.失误, 2);
+  assert.equal(数据.保险箱.可提交, true);
+  assert.equal(数据.保险箱.周期毫秒, 4000);
+  const 站远 = 构建抢劫小游戏(快照, 当铺, { x: 当铺.x, z: 当铺.z });
+  assert.equal(站远?.保险箱?.可提交, false);
+  const 超时 = 构建抢劫小游戏({ ...快照, 保险箱剩余毫秒: 0 }, 当铺, { x: 当铺.保险箱!.x, z: 当铺.保险箱!.z });
+  assert.equal(超时?.保险箱?.可提交, false);
+  assert.equal(超时?.保险箱?.剩余毫秒, 0);
+  assert.equal(抢劫动作可用(快照, 当铺, { x: 当铺.保险箱!.x, z: 当铺.保险箱!.z }), true);
+});
+
+test('世界交互_过场状态按节点给出字幕键与机位', () => {
+  assert.deepEqual(过场状态({ type: 'rob:cutscene', actorId: 'p1', payload: { 节点: '开始', shopId: 'dangpu' } }, 1000), { 节点: '开始', 字幕键: '过场.开始', 机位: 'action', 时长毫秒: 3200, 结束毫秒: 4200 });
+  assert.equal(过场状态({ type: 'rob:cutscene', payload: { 节点: '完成' } }, 0)?.机位, 'drone');
+  assert.equal(过场状态({ type: 'rob:cutscene', payload: { 节点: '完成' } }, 0)?.字幕键, '过场.完成');
+  assert.equal(过场状态({ type: 'rob:cutscene', payload: { 节点: '保险箱' } }, 0)?.机位, 'pov');
+  assert.equal(过场状态({ type: 'rob:cutscene', payload: { 节点: '逃亡' } }, 0)?.机位, 'action');
+  assert.equal(过场状态({ type: 'rob:cutscene', payload: { 节点: '失败' } }, 0)?.机位, 'chase');
+  assert.equal(过场状态({ type: 'rob:cutscene', payload: { 节点: '不存在' } }, 0), null);
+  assert.equal(过场状态({ type: 'rob:progress' }, 0), null);
+  assert.equal(过场状态(null, 0), null);
+});
+
+test('世界交互_抢劫小游戏与字幕层挂载齐全且文案齐全', () => {
+  for (const 标记 of ['id="heist-panel"', 'id="heist-control"', 'id="heist-cams"', 'id="heist-rhythm-fill"', 'id="heist-dial-needle"', 'id="heist-dial-target"', 'id="heist-box-stages"', 'id="heist-cinematic"', 'id="heist-subtitle"']) assert.equal(页面.includes(标记), true, 标记);
+  for (const 选择器 of ['.heist-panel', '.heist-cam', '.heist-rhythm', '.heist-dial', '.heist-cinematic-subtitle']) assert.equal(样式.includes(选择器), true, 选择器);
+  for (const 片段 of ["'rob:cutscene'", "'control'", '发送动作', 'cameraSystem', 'box:']) assert.equal(抢劫文件.includes(片段), true, 片段);
+  for (const 键 of ['抢劫.控场', '抢劫.控场生效', '抢劫.控场冷却', '抢劫.监控窗口', '抢劫.监控等待', '抢劫.监控提示', '抢劫.保险箱站位', '抢劫.保险箱超时', '抢劫.保险箱阶段', '抢劫.保险箱提示', '抢劫.保险箱进度', '抢劫.失误计数', '抢劫.小游戏', '过场.标题', '过场.开始', '过场.保险箱', '过场.逃亡', '过场.完成', '过场.失败']) {
+    assert.notEqual(zh文本[键 as keyof typeof zh文本], undefined, 键);
+    assert.notEqual(en文本[键 as keyof typeof en文本], undefined, 键);
+  }
+});

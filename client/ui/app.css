@@ -1,0 +1,39 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1117; color: #eee; font-family: Overpass, system-ui, sans-serif; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+.hidden { display: none !important; }
+#app { width: 100%; height: 100%; position: relative; }
+#auth-screen { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 35%, #223441 0%, #0b1117 68%); z-index: 30; }
+.auth-card { width: min(460px, 92vw); padding: 32px; background: rgba(8, 16, 23, .92); border: 1px solid rgba(240, 190, 105, .4); box-shadow: 0 20px 80px rgba(0, 0, 0, .5); }
+.brand { color: #f0be69; letter-spacing: .12em; font-size: 22px; font-weight: 700; margin-bottom: 24px; text-align: center; }
+#auth-tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+#auth-tabs button { flex: 1; padding: 10px 8px; background: transparent; border: 1px solid #44525b; color: #a8b3ba; }
+#auth-tabs button.active { color: #101820; background: #f0be69; border-color: #f0be69; }
+.auth-form { display: grid; gap: 12px; }
+.auth-form input { width: 100%; padding: 13px 12px; border: 1px solid #3e4d58; background: #121e28; color: #eee; }
+.auth-form label { font-size: 12px; color: #b5c0c7; display: flex; gap: 8px; align-items: center; }
+.auth-form label input { width: auto; }
+.auth-form button { padding: 13px; background: #f0be69; color: #101820; border: 0; font-weight: 700; }
+#auth-message { min-height: 18px; color: #f08f8f; margin-top: 14px; font-size: 13px; text-align: center; }
+#game-screen { width: 100%; height: 100%; position: relative; }
+#canvas-container { position: absolute; inset: 0; }
+#hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; text-shadow: 0 2px 4px #000; }
+#hud-brand { position: absolute; top: 18px; left: 22px; color: #f0be69; letter-spacing: .12em; font-size: 16px; font-weight: 700; }
+#hud-right { position: absolute; right: 24px; top: 18px; display: flex; flex-direction: column; align-items: flex-end; color: #f0be69; font-weight: 700; font-size: 22px; }
+#hud-time { font-size: 14px; color: #dce3e8; }
+#hud-status { position: absolute; top: 48px; left: 22px; color: #7bda99; font-size: 11px; }
+#hud-location { position: absolute; left: 22px; bottom: 72px; font-size: 18px; }
+#hud-health, #hud-weapon, #hud-mode, #hud-players { position: absolute; bottom: 22px; font-size: 12px; color: #dce3e8; }
+#hud-health { left: 22px; }
+#hud-weapon { left: 50%; transform: translateX(-50%); }
+#hud-mode { right: 24px; bottom: 22px; }
+#hud-players { right: 24px; bottom: 46px; color: #a9b7c0; }
+#touch-controls { display: none; position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+body.touch-enabled #touch-controls { display: block; }
+#touch-controls[hidden] { display: none !important; }
+#touch-stick { position: absolute; left: 24px; bottom: 34px; width: 112px; height: 112px; border: 1px solid rgba(255,255,255,.35); border-radius: 50%; background: rgba(10, 16, 23, .28); pointer-events: auto; }
+#touch-stick-knob { position: absolute; width: 42px; height: 42px; left: 35px; top: 35px; border-radius: 50%; background: rgba(240,190,105,.65); }
+#touch-buttons { position: absolute; right: 22px; bottom: 34px; display: flex; gap: 8px; }
+#touch-buttons button { width: 64px; height: 64px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(10, 16, 23, .45); color: #f0be69; pointer-events: auto; }
+@media (pointer: coarse) { #touch-controls { display: block; } #hud-brand { font-size: 12px; top: 12px; left: 12px; } #hud-right { top: 12px; right: 12px; font-size: 18px; } #hud-status { top: 42px; left: 12px; } #hud-health { left: 12px; bottom: 20px; } #hud-mode { right: 12px; bottom: 20px; } #hud-players { right: 12px; bottom: 44px; } }

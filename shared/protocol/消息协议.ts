@@ -1,0 +1,144 @@
+import { 解析目的地 } from '../domain/罪恶都市世界.js';
+
+export const 模拟步长 = 1 / 20;
+export const 协议版本 = 5;
+export type 客户端消息 =
+  | { type: 'hello'; token: string; resumeToken?: string }
+  | { type: 'join'; name: string }
+  | { type: 'session:resume' }
+  | { type: 'input'; sequence: number; clientTime: number; moveX: number; moveY: number; lookX: number; lookY: number; actions: string[]; character?: 'lucia' | 'jason'; speed?: number; vehicleMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute'; vertical?: number }
+  | { type: 'weapon:equip'; weaponId: string }
+  | { type: 'weapon:reload' }
+  | { type: 'weapon:fire'; held: boolean }
+  | { type: 'weapon:cycle'; direction: 1 | -1 }
+  | { type: 'combat:shoot'; targetId: string }
+  | { type: 'player:respawn' }
+  | { type: 'vehicle:enter'; vehicleId: string; seat?: 'driver' | 'passenger' }
+  | { type: 'vehicle:exit' }
+  | { type: 'vehicle:parachute' }
+  | { type: 'dive:enter' }
+  | { type: 'dive:exit' }
+  | { type: 'dive:discover'; pointId: string }
+  | { type: 'world:teleport'; destination: string }
+  | { type: 'mission:accept'; missionId?: string }
+  | { type: 'mission:complete' }
+  | { type: 'mission:abort' }
+  | { type: 'rob:start'; shopId: string }
+  | { type: 'rob:phase'; phase: 'cashier' | 'hack' | 'loot' | 'control' | `box:${number}` }
+  | { type: 'play:start'; gameId: string; venueId: string }
+  | { type: 'play:act'; value: number }
+  | { type: 'play:finish' }
+  | { type: 'play:abort' }
+  | { type: 'collect:take'; item: string }
+  | { type: 'event:trigger' }
+  | { type: 'shop:buy'; itemId: string }
+  | { type: 'shop:sell'; itemId: string }
+  | { type: 'bank:deposit'; amount: number }
+  | { type: 'bank:withdraw'; amount: number }
+  | { type: 'casino:buy'; amount: number }
+  | { type: 'casino:cashout'; amount: number }
+  | { type: 'casino:play'; gameId: 'blackjack' | 'roulette' | 'slots' | 'wheel'; bet?: number; roundId?: string }
+  | { type: 'animal:interact'; animalId: string; interaction: 'pet' | 'feed' | 'praise' }
+  | { type: 'room:invite'; targetId: string }
+  | { type: 'room:accept'; inviteId: string }
+  | { type: 'player:interact'; targetId: string; action: 'wave' | 'team:invite' | 'team:accept' }
+  | { type: 'basketball:start' }
+  | { type: 'basketball:shoot'; release: number }
+  | { type: 'ping'; clientTime: number };
+
+export type 服务端消息 =
+  | { type: 'welcome'; playerId: string; sessionToken: string; expiresAt: number; tickRate: number; snapshot: unknown }
+  | { type: 'snapshot'; tick: number; serverTime: number; self?: unknown; players: unknown[]; entities: unknown[]; room?: Record<string, unknown>; missions?: unknown[]; casino?: unknown; events?: unknown[] }
+  | { type: 'event'; event: string; actorId?: string; payload?: Record<string, unknown> }
+  | { type: 'action:rejected'; code: string; messageKey: string; action: string }
+  | { type: 'pong'; clientTime: number; serverTime: number }
+  | { type: 'error'; code: string; messageKey: string };
+
+function 是字符串(value: unknown, 最大长度: number): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 最大长度;
+}
+
+function 是数量(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 1000000000;
+}
+
+export function 解析客户端消息(raw: unknown): 客户端消息 | null {
+  if (typeof raw !== 'string' || raw.length > 8192) return null;
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { return null; }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const data = value as Record<string, unknown>;
+  if (typeof data.type !== 'string') return null;
+  if (data.type === 'hello') {
+    if (!是字符串(data.token, 4096)) return null;
+    if (data.resumeToken !== undefined && !是字符串(data.resumeToken, 256)) return null;
+    return { type: 'hello', token: data.token, ...(data.resumeToken === undefined ? {} : { resumeToken: data.resumeToken }) };
+  }
+  if (data.type === 'join') return 是字符串(data.name, 50) ? { type: 'join', name: data.name } : null;
+  if (data.type === 'session:resume') return { type: 'session:resume' };
+  if (data.type === 'input') return 解析输入(data);
+  if (data.type === 'weapon:equip') return 是字符串(data.weaponId, 32) ? { type: 'weapon:equip', weaponId: data.weaponId } : null;
+  if (data.type === 'weapon:reload') return { type: 'weapon:reload' };
+  if (data.type === 'weapon:fire') return typeof data.held === 'boolean' ? { type: 'weapon:fire', held: data.held } : null;
+  if (data.type === 'weapon:cycle') return data.direction === 1 || data.direction === -1 ? { type: 'weapon:cycle', direction: data.direction } : null;
+  if (data.type === 'combat:shoot') return 是字符串(data.targetId, 64) ? { type: 'combat:shoot', targetId: data.targetId } : null;
+  if (data.type === 'player:respawn') return { type: 'player:respawn' };
+  if (data.type === 'vehicle:enter') return 是字符串(data.vehicleId, 64) && (data.seat === undefined || data.seat === 'driver' || data.seat === 'passenger') ? { type: 'vehicle:enter', vehicleId: data.vehicleId, ...(data.seat === undefined ? {} : { seat: data.seat }) } : null;
+  if (data.type === 'vehicle:exit') return { type: 'vehicle:exit' };
+  if (data.type === 'vehicle:parachute') return { type: 'vehicle:parachute' };
+  if (data.type === 'dive:enter') return { type: 'dive:enter' };
+  if (data.type === 'dive:exit') return { type: 'dive:exit' };
+  if (data.type === 'dive:discover') return 是字符串(data.pointId, 64) ? { type: 'dive:discover', pointId: data.pointId } : null;
+  if (data.type === 'world:teleport') return 解析目的地(data.destination) ? { type: 'world:teleport', destination: data.destination as string } : null;
+  if (data.type === 'mission:accept') return data.missionId === undefined || 是字符串(data.missionId, 32) ? { type: 'mission:accept', ...(data.missionId === undefined ? {} : { missionId: data.missionId }) } : null;
+  if (data.type === 'mission:complete') return Object.keys(data).every(key => key === 'type') ? { type: 'mission:complete' } : null;
+  if (data.type === 'mission:abort') return { type: 'mission:abort' };
+  if (data.type === 'rob:start') return 是字符串(data.shopId, 32) ? { type: 'rob:start', shopId: data.shopId } : null;
+  if (data.type === 'rob:phase') {
+    const 阶段 = data.phase;
+    if (typeof 阶段 !== 'string' || 阶段.length === 0 || 阶段.length > 16) return null;
+    if (阶段 === 'cashier' || 阶段 === 'hack' || 阶段 === 'loot' || 阶段 === 'control') return { type: 'rob:phase', phase: 阶段 };
+    const 转盘 = /^box:(0|[1-9]\d{0,2}|1000)$/.exec(阶段);
+    return 转盘 ? { type: 'rob:phase', phase: `box:${Number(转盘[1])}` as `box:${number}` } : null;
+  }
+  if (data.type === 'play:start') return 是字符串(data.gameId, 32) && 是字符串(data.venueId, 64) ? { type: 'play:start', gameId: data.gameId, venueId: data.venueId } : null;
+  if (data.type === 'play:act') return typeof data.value === 'number' && Number.isFinite(data.value) && data.value >= 0 && data.value <= 1 ? { type: 'play:act', value: data.value } : null;
+  if (data.type === 'play:finish') return Object.keys(data).every(key => key === 'type') ? { type: 'play:finish' } : null;
+  if (data.type === 'play:abort') return { type: 'play:abort' };
+  if (data.type === 'collect:take') return 是字符串(data.item, 64) ? { type: 'collect:take', item: data.item } : null;
+  if (data.type === 'event:trigger') return Object.keys(data).every(key => key === 'type') ? { type: 'event:trigger' } : null;
+  if (data.type === 'shop:sell') return 是字符串(data.itemId, 32) ? { type: 'shop:sell', itemId: data.itemId } : null;
+  if (data.type === 'bank:deposit') return 是数量(data.amount) && data.amount > 0 ? { type: 'bank:deposit', amount: data.amount } : null;
+  if (data.type === 'bank:withdraw') return 是数量(data.amount) && data.amount > 0 ? { type: 'bank:withdraw', amount: data.amount } : null;
+  if (data.type === 'casino:buy') return 是数量(data.amount) ? { type: 'casino:buy', amount: data.amount } : null;
+  if (data.type === 'casino:cashout') return 是数量(data.amount) ? { type: 'casino:cashout', amount: data.amount } : null;
+  if (data.type === 'casino:play') {
+    if (data.gameId !== 'blackjack' && data.gameId !== 'roulette' && data.gameId !== 'slots' && data.gameId !== 'wheel') return null;
+    if (data.bet !== undefined && !是数量(data.bet)) return null;
+    if (data.roundId !== undefined && !是字符串(data.roundId, 128)) return null;
+    return { type: 'casino:play', gameId: data.gameId, ...(data.bet === undefined ? {} : { bet: data.bet }), ...(data.roundId === undefined ? {} : { roundId: data.roundId }) };
+  }
+  if (data.type === 'shop:buy') return 是字符串(data.itemId, 32) ? { type: 'shop:buy', itemId: data.itemId } : null;
+  if (data.type === 'animal:interact') {
+    if (!是字符串(data.animalId, 64) || (data.interaction !== 'pet' && data.interaction !== 'feed' && data.interaction !== 'praise')) return null;
+    return { type: 'animal:interact', animalId: data.animalId, interaction: data.interaction };
+  }
+  if (data.type === 'room:invite' || data.type === 'room:accept') return 是字符串(data.targetId ?? data.inviteId, 128) ? data.type === 'room:invite' ? { type: 'room:invite', targetId: data.targetId as string } : { type: 'room:accept', inviteId: data.inviteId as string } : null;
+  if (data.type === 'player:interact') return 是字符串(data.targetId, 64) && ['wave', 'team:invite', 'team:accept'].includes(String(data.action)) ? { type: 'player:interact', targetId: data.targetId as string, action: data.action as 'wave' | 'team:invite' | 'team:accept' } : null;
+  if (data.type === 'basketball:start') return { type: 'basketball:start' };
+  if (data.type === 'basketball:shoot') return typeof data.release === 'number' && Number.isFinite(data.release) && data.release >= 0 && data.release <= 1 ? { type: 'basketball:shoot', release: data.release } : null;
+  if (data.type === 'ping') return typeof data.clientTime === 'number' && Number.isFinite(data.clientTime) ? { type: 'ping', clientTime: data.clientTime } : null;
+  return null;
+}
+
+function 解析输入(data: Record<string, unknown>): 客户端消息 | null {
+  if (!Number.isSafeInteger(data.sequence) || (data.sequence as number) < 1 || !Number.isFinite(data.clientTime)) return null;
+  const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1;
+  if (!number(data.moveX) || !number(data.moveY) || !number(data.lookX) || !number(data.lookY)) return null;
+  if (!Array.isArray(data.actions) || data.actions.length > 8 || !data.actions.every(action => typeof action === 'string' && action.length <= 32)) return null;
+  if (data.character !== undefined && data.character !== 'lucia' && data.character !== 'jason') return null;
+  if (data.speed !== undefined && (typeof data.speed !== 'number' || !Number.isFinite(data.speed) || data.speed < 0 || data.speed > 52)) return null;
+  if (data.vehicleMode !== undefined && !['person', 'car', 'cyclist', 'helicopter', 'boat', 'swim', 'diving', 'parachute'].includes(String(data.vehicleMode))) return null;
+  if (data.vertical !== undefined && (typeof data.vertical !== 'number' || !Number.isFinite(data.vertical) || Math.abs(data.vertical) > 1)) return null;
+  return { type: 'input', sequence: data.sequence as number, clientTime: data.clientTime as number, moveX: data.moveX as number, moveY: data.moveY as number, lookX: data.lookX as number, lookY: data.lookY as number, actions: [...new Set(data.actions as string[])], ...(data.character === undefined ? {} : { character: data.character }), ...(typeof data.speed === 'number' ? { speed: data.speed as number } : {}), ...(typeof data.vehicleMode === 'string' ? { vehicleMode: data.vehicleMode as 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute' } : {}), ...(typeof data.vertical === 'number' ? { vertical: data.vertical } : {}) };
+}

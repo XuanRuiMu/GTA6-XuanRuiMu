@@ -1,0 +1,32 @@
+== FP-A 100筐进度系统 机器验收 2026-11-28 ==
+
+[1] node node_modules/typescript/bin/tsc --noEmit
+exit=0
+
+[2] node scripts/运行测试.mjs（尾部）
+✔ 账号桥_设置在线_资料与好友读取一致 (2.8899ms)
+ℹ tests 105
+ℹ suites 0
+ℹ pass 105
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6255.1947
+
+[3] node node_modules/eslint/bin/eslint.js shared server client scripts tests
+exit=0
+
+[4] 新增测试文件测试名清单（运行结果）
+✔ 篮筐进度_常量与注册表_数据驱动不造假点位 (0.6953ms)
+✔ 篮筐进度_快照self含focus数值 (1.0092ms)
+✔ 篮筐进度_同筐重复命中只记一次_专注只加一次 (1.8932ms)
+✔ 篮筐进度_注册表外命中不记进度 (0.3084ms)
+✔ 篮筐进度_速率限制_滚动三十分钟窗口最多五次增益 (0.5175ms)
+✔ 篮筐进度_速率限制_窗口过期后恢复增益 (0.3454ms)
+✔ 篮筐进度_持久化_存档往返后进度专注与去重保持 (0.3075ms)
+✔ 篮筐进度_旧存档缺新字段_按默认值兼容 (0.2265ms)
+✔ 篮筐进度_存档字段注入非法数据_被清洗 (0.2555ms)
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0

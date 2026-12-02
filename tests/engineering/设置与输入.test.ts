@@ -1,0 +1,212 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const 存储 = new Map<string, string>();
+const 存储接口 = {
+  getItem: (key: string) => 存储.get(key) ?? null,
+  setItem: (key: string, value: string) => { 存储.set(key, value); },
+  removeItem: (key: string) => { 存储.delete(key); },
+  clear: () => 存储.clear()
+};
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: 存储接口 });
+Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: () => null, setItem() {}, removeItem() {}, clear() {} } });
+Object.defineProperty(globalThis, 'window', { configurable: true, value: { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} } });
+Object.defineProperty(globalThis, 'matchMedia', { configurable: true, value: () => ({ matches: false, addEventListener() {} }) });
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { hardwareConcurrency: 8, getGamepads: () => [] } });
+
+const {
+  设置标签定义, 版本号, 文字缩放档位, 文字缩放索引, 规范化文字缩放,
+  创建点击节流, 解析账号名称, 计算应关闭面板, 应放行武器轮盘Tab, 应用文字缩放, 应用对比度
+} = await import('../../client/ui/设置与引导.js');
+const { 键位提示, 手柄提示, 触屏提示 } = await import('../../client/world/js/按键配置.js');
+const { 发现点提示文本 } = await import('../../client/ui/游戏HUD.js');
+const 中文模块 = await import('../../client/locales/zh-CN.js');
+const 英文模块 = await import('../../client/locales/en-US.js');
+const 中文 = 中文模块.文本;
+const 英文 = 英文模块.文本;
+const 中文表: Record<string, string> = 中文;
+const 英文表: Record<string, string> = 英文;
+const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
+
+test('设置标签_八组齐全且顺序与翻译键正确', () => {
+  assert.deepEqual(设置标签定义.map(定义 => 定义.编号), ['显示', '画面', '音量', '控制', '游戏', '无障碍', '账号', '关于']);
+  for (const 定义 of 设置标签定义) {
+    assert.notEqual(中文表[定义.标题键], undefined, `缺少中文：${定义.标题键}`);
+    assert.notEqual(英文表[定义.标题键], undefined, `缺少英文：${定义.标题键}`);
+    assert.notEqual(中文表[定义.标题键], 定义.标题键);
+    assert.notEqual(英文表[定义.标题键], 定义.标题键);
+  }
+  assert.equal(版本号, '0.1.0');
+});
+
+test('文字缩放_十档夹紧非法值并索引正确', () => {
+  assert.equal(文字缩放档位.length, 10);
+  assert.equal(文字缩放档位[0], 0.8);
+  assert.equal(文字缩放档位[文字缩放档位.length - 1], 1.4);
+  assert.equal(规范化文字缩放(0.1), 0.8);
+  assert.equal(规范化文字缩放(99), 1.4);
+  assert.equal(规范化文字缩放('1.2'), 1.2);
+  assert.equal(规范化文字缩放(Number.NaN), 1);
+  assert.equal(规范化文字缩放('坏值'), 1);
+  assert.equal(文字缩放索引(0.8), 0);
+  assert.equal(文字缩放索引(1.4), 9);
+});
+
+test('文字缩放与对比度_真实写入根变量和body类', () => {
+  const 属性 = new Map<string, string>();
+  const 类 = new Set<string>();
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      documentElement: { style: { setProperty: (键: string, 值: string) => 属性.set(键, 值), fontSize: '' } },
+      body: { classList: { toggle: (名: string, 开启: boolean) => { if (开启) 类.add(名); else 类.delete(名); } } },
+      querySelectorAll: () => []
+    }
+  });
+  应用文字缩放(1);
+  assert.equal(属性.get('--ui-scale'), '1');
+  assert.equal((document.documentElement.style as { fontSize: string }).fontSize, '16px');
+  应用文字缩放(9);
+  assert.equal(属性.get('--ui-scale'), '1.4');
+  应用对比度(true);
+  assert.ok(类.has('高对比度'));
+  应用对比度(false);
+  assert.ok(!类.has('高对比度'));
+});
+
+test('点击节流_三百毫秒内重复破坏操作被拒', () => {
+  let 当前 = 0;
+  const 可执行 = 创建点击节流(300, () => 当前);
+  assert.equal(可执行(), true);
+  当前 = 299;
+  assert.equal(可执行(), false);
+  当前 = 300;
+  assert.equal(可执行(), true);
+  当前 = 450;
+  assert.equal(可执行(), false);
+  当前 = 600;
+  assert.equal(可执行(), true);
+});
+
+test('账号名称_从令牌载荷读取名称并在失败时回落', () => {
+  const 载荷 = Buffer.from(JSON.stringify({ name: '露西亚', sub: 'user-1' }), 'utf8').toString('base64url');
+  assert.equal(解析账号名称(`头部.${载荷}.签名`), '露西亚');
+  const 仅编号 = Buffer.from(JSON.stringify({ name: '', sub: 'user-2' }), 'utf8').toString('base64url');
+  assert.equal(解析账号名称(`头部.${仅编号}.签名`), 'user-2');
+  assert.equal(解析账号名称('坏令牌'), '');
+  assert.equal(解析账号名称(''), '');
+  assert.equal(解析账号名称(`头部.${Buffer.from('{坏').toString('base64url')}.签名`), '');
+});
+
+test('面板关闭顺序_设置优先于手机地图暂停', () => {
+  assert.equal(计算应关闭面板({}), null);
+  assert.equal(计算应关闭面板({ 'settings-panel': true, 'phone-system': true }), 'settings-panel');
+  assert.equal(计算应关闭面板({ 'phone-system': true, 'fullmap-modal': true }), 'phone-system');
+  assert.equal(计算应关闭面板({ 'fullmap-modal': true, 'pause-panel': true }), 'fullmap-modal');
+  assert.equal(计算应关闭面板({ 'weapon-wheel': true, 'pause-panel': true }), 'weapon-wheel');
+  assert.equal(计算应关闭面板({ 'pause-panel': true }), 'pause-panel');
+  assert.equal(计算应关闭面板({ 'death-screen': true }), 'death-screen');
+  assert.equal(计算应关闭面板({ 'entry-screen': true }), null);
+});
+
+test('武器轮盘_只有轮盘在最上层时Tab交给游戏关闭', () => {
+  assert.equal(应放行武器轮盘Tab({}), false);
+  assert.equal(应放行武器轮盘Tab({ 'weapon-wheel': true }), true);
+  assert.equal(应放行武器轮盘Tab({ 'weapon-wheel': true, 'pause-panel': true }), true);
+  assert.equal(应放行武器轮盘Tab({ 'weapon-wheel': true, 'phone-system': true }), false);
+  assert.equal(应放行武器轮盘Tab({ 'weapon-wheel': true, 'settings-panel': true }), false);
+  assert.equal(应放行武器轮盘Tab({ 'weapon-wheel': true, 'tutorial-panel': true }), false);
+  assert.equal(应放行武器轮盘Tab({ 'weapon-wheel': true, 'death-screen': true }), true);
+});
+
+test('输入提示表_覆盖要求动作且翻译齐全', () => {
+  assert.deepEqual(键位提示.map(项 => 项.动作键), ['设置.移动', '设置.视角', '设置.跳跃', '设置.下蹲', '设置.冲刺', '设置.交互', '设置.武器', '设置.手机', '设置.地图', '设置.暂停']);
+  for (const 键 of ['设置.移动', '设置.视角', '设置.跳跃', '设置.交互', '设置.暂停']) assert.ok(手柄提示.some(项 => 项.动作键 === 键), `手柄缺少：${键}`);
+  for (const 键 of ['设置.移动', '设置.视角', '设置.跳跃']) assert.ok(触屏提示.some(项 => 项.动作键 === 键), `触屏缺少：${键}`);
+  for (const 表 of [键位提示, 手柄提示, 触屏提示]) {
+    for (const 项 of 表) {
+      assert.notEqual(中文表[项.动作键], undefined, `缺少中文：${项.动作键}`);
+      assert.notEqual(英文表[项.动作键], undefined, `缺少英文：${项.动作键}`);
+      assert.ok(项.键位.length > 0);
+    }
+  }
+});
+
+test('潜水发现点提示_两种语言的占位符都被替换', () => {
+  存储.set('leonida.language', 'zh-CN');
+  const 中文提示 = 发现点提示文本('spot-1', 12.6);
+  assert.ok(中文提示.includes('spot-1'));
+  assert.ok(中文提示.includes('13'));
+  assert.ok(!中文提示.includes('{编号}'));
+  assert.ok(!中文提示.includes('{距离}'));
+  存储.set('leonida.language', 'en-US');
+  const 英文提示 = 发现点提示文本('spot-1', 12.6);
+  assert.ok(英文提示.includes('spot-1'));
+  assert.ok(英文提示.includes('13'));
+  assert.ok(!英文提示.includes('{id}'));
+  assert.ok(!英文提示.includes('{distance}'));
+  存储.delete('leonida.language');
+});
+
+test('设置与输入源码_触屏判定收紧且冻结与失焦清理齐全', () => {
+  const 界面样式 = readFileSync(`${项目根}client/ui/app.css`, 'utf8');
+  const 主样式 = readFileSync(`${项目根}client/styles/css/style.css`, 'utf8');
+  const 设置样式 = readFileSync(`${项目根}client/ui/设置与引导.css`, 'utf8');
+  const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
+  const 触屏源码 = readFileSync(`${项目根}client/world/js/touch-controls.js`, 'utf8');
+  const 手柄源码 = readFileSync(`${项目根}client/world/js/gamepad-controls.js`, 'utf8');
+  const 游戏HUD源码 = readFileSync(`${项目根}client/ui/游戏HUD.ts`, 'utf8');
+  const 页面 = readFileSync(`${项目根}index.html`, 'utf8');
+  assert.ok(!界面样式.includes('any-pointer'));
+  assert.ok(界面样式.includes('pointer: coarse'));
+  assert.ok(界面样式.includes('body.touch-enabled #touch-controls'));
+  assert.ok(触屏源码.includes('leonida:input-freeze'));
+  assert.ok(触屏源码.includes('pagehide'));
+  assert.ok(触屏源码.includes('this.冻结'));
+  assert.ok(触屏源码.includes('有打开面板'));
+  assert.ok(手柄源码.includes('gamepadconnected'));
+  assert.ok(手柄源码.includes('gamepaddisconnected'));
+  assert.ok(手柄源码.includes('leonida:gamepad-state'));
+  assert.ok(手柄源码.includes('leonida:input-freeze'));
+  assert.ok(手柄源码.includes('leonida:pause-request'));
+  assert.ok(手柄源码.includes('leonida:back-request'));
+  assert.ok(手柄源码.includes('leonida:gamepad-interact'));
+  assert.ok(手柄源码.includes('有打开面板'));
+  assert.ok(手柄源码.includes('edge(2)'));
+  assert.ok(手柄源码.includes('edge(9)'));
+  assert.ok(游戏HUD源码.includes('leonida:gamepad-interact'));
+  assert.ok(设置源码.includes("'tablist'"));
+  assert.ok(设置源码.includes("'aria-selected'"));
+  assert.ok(设置源码.includes('data-设置标签'));
+  assert.ok(设置源码.includes('leonida:input-freeze'));
+  assert.ok(设置源码.includes('leonida:back-request'));
+  assert.ok(设置源码.includes('entry-screen'));
+  assert.ok(设置源码.includes('death-screen'));
+  assert.ok(设置源码.includes('MutationObserver'));
+  assert.ok(设置源码.includes('#play-abort, #pause-logout, #settings-logout'));
+  assert.ok(设置源码.includes('创建点击节流(300)'));
+  assert.ok(主样式.includes('--ui-scale'));
+  assert.ok(主样式.includes('zoom: var(--ui-scale'));
+  assert.ok(主样式.includes('高对比度'));
+  assert.ok(设置样式.includes(':focus-visible'));
+  assert.ok(设置样式.includes('.settings-page[hidden]'));
+  assert.ok(页面.includes('data-装饰播报'));
+});
+
+test('设置源码_所有取文本键在两种语言中都存在', () => {
+  const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
+  const 按键源码 = readFileSync(`${项目根}client/world/js/按键配置.js`, 'utf8');
+  const 键集 = new Set<string>();
+  for (const 结果 of 设置源码.matchAll(/取文本\('([^']+)'\)/g)) 键集.add(结果[1]);
+  for (const 结果 of 按键源码.matchAll(/动作键: '([^']+)'/g)) 键集.add(结果[1]);
+  for (const 结果 of 设置源码.matchAll(/标题键: '([^']+)'/g)) 键集.add(结果[1]);
+  assert.ok(键集.size >= 25);
+  for (const 键 of 键集) {
+    assert.notEqual(中文表[键], undefined, `缺少中文：${键}`);
+    assert.notEqual(英文表[键], undefined, `缺少英文：${键}`);
+    if (['设置.', '画质.', '引导.', '时间.'].some(前缀 => 键.startsWith(前缀))) assert.notEqual(中文表[键], 键, `中文未翻译：${键}`);
+    assert.notEqual(英文表[键], 键, `英文未翻译：${键}`);
+  }
+});

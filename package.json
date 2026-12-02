@@ -1,0 +1,48 @@
+{
+  "name": "leonida-world",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/运行测试.mjs",
+    "test:slop": "node --test SlopNewYork/tests/*.test.cjs",
+    "start": "node --import tsx server/网络/世界服务.ts",
+    "serve": "npm run build && node --import tsx server/网络/世界服务.ts",
+    "dev:all": "node scripts/启动开发环境.mjs",
+    "lint": "eslint shared server client scripts tests",
+    "smoke": "node scripts/浏览器验收.mjs",
+    "smoke:multiplayer": "node scripts/浏览器联机验收.mjs",
+    "smoke:postgres": "node scripts/数据库实库联调.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "latest",
+    "dotenv": "latest",
+    "express": "latest",
+    "jsonwebtoken": "latest",
+    "libphonenumber-js": "1.13.17",
+    "pg": "latest",
+    "ws": "latest"
+  },
+  "devDependencies": {
+    "@types/express": "latest",
+    "@types/jsonwebtoken": "latest",
+    "@types/node": "latest",
+    "@types/pg": "latest",
+    "@types/three": "latest",
+    "@types/ws": "latest",
+    "eslint": "latest",
+    "playwright": "latest",
+    "three": "github:mrdoob/three.js#8b92052852735b67cfa8393f78e707b3f07a0eec",
+    "tsx": "latest",
+    "typescript": "latest",
+    "typescript-eslint": "latest",
+    "vite": "latest",
+    "vitest": "latest"
+  }
+}

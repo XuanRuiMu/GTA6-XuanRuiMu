@@ -1,0 +1,716 @@
+import { 取文本 } from '../locales/index.js';
+import { 篮球投篮上限 } from '../../shared/domain/篮球场地.js';
+import { 罗盘可见半幅度, 导航到达半径米, 左右转阈值度, 掉头阈值度 } from '../../shared/domain/导航参数.js';
+import { 发现注册表, 潜水参数 } from '../../shared/domain/潜水领域.js';
+
+export type 游戏模式 = 'explore' | 'driving' | 'wanted' | 'flying' | 'diving' | 'basketball';
+type 武器槽 = { magazine?: unknown; reserve?: unknown };
+export type 航点 = { x: number; z: number; name?: string };
+type 界面状态 = {
+  wantedLevel?: unknown;
+  weapons?: Record<string, 武器槽 | undefined>;
+  weapon?: string;
+  health?: unknown;
+  armor?: unknown;
+  focus?: unknown;
+  altitude?: unknown;
+  headingDeg?: unknown;
+  positionX?: unknown;
+  positionZ?: unknown;
+  interaction?: string;
+  interactionKey?: string;
+  篮球得分?: unknown;
+  篮球剩余毫秒?: unknown;
+  氧气?: unknown;
+  水下发现?: unknown;
+  抢劫?: { 阶段?: unknown } | null;
+};
+const 雷达场景键: Record<雷达场景, string> = { 步行: 'walk', 载具: 'driving', 飞行: 'flying', 水下: 'diving' };
+const 雷达场景图标: Record<雷达场景, string> = { 步行: 'i-walk', 载具: 'i-car', 飞行: 'i-heli', 水下: 'i-eye' };
+const 星星路径 = 'M12 2.6 14.86 8.4 21.2 9.32 16.6 13.83 17.7 20.15 12 17.15 6.3 20.15 7.4 13.83 2.8 9.32 9.14 8.4Z';
+const 罗盘分度: Array<{ 角度: number; 字母: string }> = [
+  { 角度: 0, 字母: 'N' },
+  { 角度: 45, 字母: '' },
+  { 角度: 90, 字母: 'E' },
+  { 角度: 135, 字母: '' },
+  { 角度: 180, 字母: 'S' },
+  { 角度: 225, 字母: '' },
+  { 角度: 270, 字母: 'W' },
+  { 角度: 315, 字母: '' }
+];
+const 罗盘可见半幅 = 罗盘可见半幅度;
+const 转向路径: Record<string, string> = {
+  straight: 'M12 20V5M12 5l-4.6 4.6M12 5l4.6 4.6',
+  uturn: 'M7 20v-8a5 5 0 0 1 10 0v4.5M17 16.5l-3.4-3.4M17 16.5l3.4-3.4'
+};
+const 转向旋转: Record<string, number> = { straight: 0, left: -90, right: 90, uturn: 0 };
+const 转向文案键: Record<string, string> = { straight: '导航.直行', left: '导航.左转', right: '导航.右转', uturn: '导航.掉头' };
+const 角度归一 = (角度: number): number => ((角度 % 360) + 360) % 360;
+const 偏差角 = (目标: number, 当前: number): number => {
+  const 差 = 角度归一(目标 - 当前);
+  return 差 > 180 ? 差 - 360 : 差;
+};
+const 取文本或 = (键: string, 备用 = ''): string => {
+  const 值 = 取文本(键);
+  return 值 === 键 ? 备用 : 值;
+};
+type 世界提示 = { 来源: string; 文本: string; 按键?: string; 优先级?: number };
+type 世界提示事件 = { 来源?: string; 提示?: 世界提示 | null };
+type 抢劫界面数据 = { 商店: string; 阶段: string; 倒计时: string; 动作: string; 可执行: boolean; 提示: string };
+type 玩法界面数据 = { 标题: string; 场地: string; 回合: string; 得分: string; 时间: string; 目标: number; 可提交: boolean };
+export const 方位角 = (自: { x: number; z: number }, 至: { x: number; z: number }): number =>
+  角度归一(Math.atan2(至.x - 自.x, -(至.z - 自.z)) * 180 / Math.PI);
+
+export const 英尺每米 = 3.280839895;
+export const 英尺每英里 = 5280;
+export const 距离单位存储键 = 'leonida.distanceUnit';
+export const 雷达形状存储键 = 'leonida.radarShape';
+export type 距离单位 = '米' | '英尺';
+export type 雷达形状 = '圆' | '方';
+export type 雷达场景 = '步行' | '载具' | '飞行' | '水下';
+
+export function 归一化距离单位(值: unknown): 距离单位 {
+  const 原文 = String(值 ?? '').trim().toLowerCase();
+  return 原文 === '英尺' || 原文 === 'feet' || 原文 === 'imperial' ? '英尺' : '米';
+}
+
+export function 归一化雷达形状(值: unknown): 雷达形状 {
+  const 原文 = String(值 ?? '').trim().toLowerCase();
+  return 原文 === '圆' || 原文 === 'circle' ? '圆' : '方';
+}
+
+export function 读取距离单位(): 距离单位 {
+  try { return 归一化距离单位(localStorage.getItem(距离单位存储键)); } catch { return '米'; }
+}
+
+export function 读取雷达形状(): 雷达形状 {
+  try { return 归一化雷达形状(localStorage.getItem(雷达形状存储键)); } catch { return '方'; }
+}
+
+export function 保存距离单位(单位: unknown): void {
+  try { localStorage.setItem(距离单位存储键, 归一化距离单位(单位)); } catch {}
+}
+
+export function 保存雷达形状(形状: unknown): void {
+  try { localStorage.setItem(雷达形状存储键, 归一化雷达形状(形状)); } catch {}
+}
+
+export function 派发显示设置(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('leonida:display-settings'));
+}
+
+export function 高度读数文本(海拔英尺: unknown, 单位: 距离单位): string {
+  const 英尺 = Math.max(0, Number(海拔英尺) || 0);
+  const 值 = 单位 === '英尺' ? 英尺 : 英尺 / 英尺每米;
+  return String(Math.round(值));
+}
+
+export function 雷达场景(模式: 游戏模式): 雷达场景 {
+  if (模式 === 'diving') return '水下';
+  if (模式 === 'flying') return '飞行';
+  if (模式 === 'driving') return '载具';
+  return '步行';
+}
+
+export function 距离数值文本(米: number, 单位: 距离单位): string {
+  const 值 = Math.max(0, Number(米) || 0);
+  if (单位 === '英尺') {
+    const 英尺 = 值 * 英尺每米;
+    return 英尺 < 英尺每英里
+      ? 取文本('导航.英尺').replace('{n}', String(Math.round(英尺)))
+      : 取文本('导航.英里').replace('{n}', (英尺 / 英尺每英里).toFixed(2));
+  }
+  return 值 < 1000
+    ? 取文本('导航.米').replace('{n}', String(Math.round(值)))
+    : 取文本('导航.公里').replace('{n}', (值 / 1000).toFixed(2));
+}
+
+export function 距离文本(米: number, 单位: 距离单位 = 读取距离单位()): string {
+  return 距离数值文本(米, 单位);
+}
+
+export function 武器名称键(武器: unknown): string {
+  const 表: Record<string, string> = {
+    fists: '武器.拳头',
+    pistol: '武器.手枪',
+    smg: '武器.冲锋枪',
+    shotgun: '武器.霰弹枪',
+    rifle: '武器.突击步枪',
+    sniper: '武器.狙击步枪',
+    grenade: '武器.手雷'
+  };
+  return 表[String(武器 ?? '')] ?? '';
+}
+
+export function 武器名称(武器: unknown): string {
+  const 键 = 武器名称键(武器);
+  return 键 ? 取文本(键) : '';
+}
+
+export type 武器显示输入 = { weapon?: unknown; weapons?: Record<string, 武器槽 | undefined>; 抢劫?: { 阶段?: unknown } | null };
+export type 武器显示结果 = { 显示弹药: boolean; 弹药: string; 显示武器名: boolean; 武器名称: string; 显示投掷: boolean; 投掷文字: string; 显示持物: boolean; 持物文字: string };
+
+export function 武器显示条件(状态: 武器显示输入 = {}): 武器显示结果 {
+  const 武器槽 = 状态.weapons?.[String(状态.weapon || 'fists')];
+  const 显示弹药 = Boolean(武器槽 && 状态.weapon !== 'fists');
+  const 投掷 = 状态.weapon === 'grenade';
+  const 持物 = 状态.抢劫?.阶段 === '赃物' ? 取文本('HUD.持物.赃物') : 投掷 ? 取文本('HUD.持物.手雷') : '';
+  return {
+    显示弹药,
+    弹药: 弹药文本(武器槽),
+    显示武器名: 显示弹药,
+    武器名称: 显示弹药 ? 武器名称(状态.weapon) : '',
+    显示投掷: 投掷,
+    投掷文字: 投掷 ? 取文本('HUD.投掷').replace('{键}', 'F') : '',
+    显示持物: Boolean(持物),
+    持物文字: 持物 ? 取文本('HUD.持物').replace('{物品}', 持物) : ''
+  };
+}
+
+export function 转向键(偏差: number): 'straight' | 'left' | 'right' | 'uturn' {
+  if (Math.abs(偏差) > 掉头阈值度) return 'uturn';
+  if (偏差 < -左右转阈值度) return 'left';
+  if (偏差 > 左右转阈值度) return 'right';
+  return 'straight';
+}
+
+export function 通缉星列表(等级: unknown): SVGSVGElement[] {
+  const 数量 = Math.max(0, Math.min(6, Math.floor(Number(等级) || 0)));
+  return Array.from({ length: 6 }, (_, 序号) => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('wanted-star', 序号 < 数量 ? 'wanted-star-filled' : 'wanted-star-empty');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 星星路径);
+    svg.appendChild(path);
+    return svg;
+  });
+}
+
+export function 弹药文本(武器槽?: 武器槽): string {
+  if (!武器槽 || typeof 武器槽 !== 'object') return '';
+  const 弹匣 = Math.max(0, Math.floor(Number(武器槽.magazine) || 0));
+  const 备弹 = Math.max(0, Math.floor(Number(武器槽.reserve) || 0));
+  return `${弹匣} ${备弹}`;
+}
+
+export function 游戏状态模式(self: { wantedLevel?: unknown; vehicleId?: unknown }, localMode = 'person'): 游戏模式 {
+  if (localMode === 'basketball') return 'basketball';
+  if (localMode === 'helicopter') return 'flying';
+  if (localMode === 'diving') return 'diving';
+  if (Number(self.wantedLevel) > 0) return 'wanted';
+  if (self.vehicleId || localMode === 'car' || localMode === 'cyclist') return 'driving';
+  return 'explore';
+}
+
+export function 篮球时间(剩余毫秒: unknown): string {
+  const 毫秒 = Math.max(0, Math.min(3599999, Math.floor(Number(剩余毫秒) || 0)));
+  return `${String(Math.floor(毫秒 / 60000)).padStart(2, '0')}:${String(Math.floor(毫秒 / 1000) % 60).padStart(2, '0')}.${String(毫秒 % 1000).padStart(3, '0')}`;
+}
+
+export const 发现点提示文本 = (编号: string, 距离: number): string =>
+  取文本('潜水.发现点')
+    .replace('{编号}', 编号)
+    .replace('{距离}', String(Math.round(距离)))
+    .replace('{id}', 编号)
+    .replace('{distance}', String(Math.round(距离)));
+
+export function 坐标文本(x: unknown, y: unknown, z: unknown): string {
+  const 有效坐标 = [x, y, z].map(value => Number.isFinite(Number(value)) ? Number(value) : 0);
+  return 取文本('坐标.玩家').replace('{x}', 有效坐标[0].toFixed(1)).replace('{y}', 有效坐标[1].toFixed(1)).replace('{z}', 有效坐标[2].toFixed(1));
+}
+
+export type 发现清单状态键 = '潜水.已发现' | '潜水.当前可发现' | '潜水.未发现';
+export type 发现清单条目 = { 编号: string; 序号: number; 距离: number; 状态键: 发现清单状态键 };
+
+export function 发现清单条目列表(位置: { x: number; z: number }, 已发现: ReadonlySet<string>, 上限 = 8): 发现清单条目[] {
+  const 条数 = Math.max(0, Math.floor(上限));
+  if (!条数) return [];
+  const 横 = Number.isFinite(Number(位置.x)) ? Number(位置.x) : 0;
+  const 纵 = Number.isFinite(Number(位置.z)) ? Number(位置.z) : 0;
+  return 发现注册表
+    .map((点, 序号) => {
+      const 距离 = Math.hypot(点.x - 横, 点.z - 纵);
+      const 状态键: 发现清单状态键 = 已发现.has(点.id) ? '潜水.已发现' : 距离 <= 潜水参数.发现半径 ? '潜水.当前可发现' : '潜水.未发现';
+      return { 编号: 点.id, 序号: 序号 + 1, 距离, 状态键 };
+    })
+    .sort((甲, 乙) => 甲.距离 - 乙.距离)
+    .slice(0, 条数);
+}
+
+const 清单折叠存储键 = 'leonida.divingDiscoveriesCollapsed';
+
+export class 游戏HUD {
+  private readonly 星星容器 = document.getElementById('wanted-stars');
+  private readonly 快捷容器 = document.getElementById('wanted-quick');
+  private readonly 小地图 = document.getElementById('minimap-card');
+  private readonly 交互 = document.getElementById('interaction-hints');
+  private readonly 罗盘 = document.getElementById('compass-strip');
+  private readonly 罗盘字母 = document.getElementById('compass-letters');
+  private readonly 罗盘航点 = document.getElementById('compass-waypoint');
+  private readonly 罗盘航点距离 = document.getElementById('compass-waypoint-distance');
+  private readonly 导航横幅 = document.getElementById('nav-banner');
+  private readonly 导航箭头 = document.getElementById('nav-arrow');
+  private readonly 导航文字 = document.getElementById('nav-maneuver');
+  private readonly 导航距离 = document.getElementById('nav-distance');
+  private readonly 图内距离 = document.getElementById('minimap-distance');
+  private readonly 高度带 = document.getElementById('radar-altitude');
+  private readonly 字幕行 = document.getElementById('subtitle-line');
+  private readonly 篮球区域 = document.getElementById('basketball-hud');
+  private readonly 潜水区域 = document.getElementById('diving-hud');
+  private readonly 氧气条 = document.getElementById('dive-oxygen-fill');
+  private readonly 氧气值 = document.getElementById('dive-oxygen-value');
+  private readonly 发现点容器 = document.getElementById('dive-dots');
+  private readonly 清单区域 = document.getElementById('dive-discoveries');
+  private readonly 清单标题 = document.getElementById('dive-discovery-toggle');
+  private readonly 清单计数 = document.getElementById('dive-discovery-count');
+  private readonly 清单列表 = document.getElementById('dive-discovery-list');
+  private 清单折叠 = false;
+  private readonly 玩家状态 = document.getElementById('player-status');
+  private readonly 生命条 = document.getElementById('player-health-fill');
+  private readonly 护甲条 = document.getElementById('player-armor-fill');
+  private readonly 专注条 = document.getElementById('player-focus-fill');
+  private readonly 生命行 = document.querySelector<HTMLElement>('.status-row[data-status="health"]');
+  private readonly 护甲行 = document.querySelector<HTMLElement>('.status-row[data-status="armor"]');
+  private readonly 专注行 = document.querySelector<HTMLElement>('.status-row[data-status="focus"]');
+  private readonly 弹药节点 = document.getElementById('hud-ammo');
+  private readonly 武器节点 = document.getElementById('weapon-silhouette');
+  private readonly 武器名称节点 = document.getElementById('hud-weapon-name');
+  private readonly 投掷区域 = document.getElementById('hud-throw');
+  private readonly 投掷文字 = document.getElementById('hud-throw-text');
+  private readonly 警察区域 = document.getElementById('hud-police');
+  private readonly 警察文字 = document.getElementById('hud-police-text');
+  private readonly 持物区域 = document.getElementById('hud-carry');
+  private readonly 持物文字 = document.getElementById('hud-carry-text');
+  private readonly 通知区域 = document.getElementById('hud-notice');
+  private readonly 雷达模式区域 = document.getElementById('radar-mode');
+  private readonly 雷达模式文字 = document.getElementById('radar-mode-text');
+  private readonly 雷达模式图标 = document.querySelector<SVGUseElement>('#radar-mode use');
+  private readonly 高度单位节点 = document.getElementById('flight-altitude-unit');
+  private 雷达形状: 雷达形状 = 读取雷达形状();
+  private 距离单位: 距离单位 = 读取距离单位();
+  private 上次状态: 界面状态 = {};
+  private 上次模式: 游戏模式 = 'explore';
+  private 上次通缉 = 0;
+  private 通知计时 = 0;
+  private readonly 交互文字节点 = document.getElementById('interaction-text');
+  private readonly 交互键节点 = document.getElementById('interaction-key');
+  private readonly 高度读数 = document.getElementById('flight-altitude-value');
+  private readonly 篮球得分节点 = document.getElementById('basketball-score');
+  private readonly 篮球时间节点 = document.getElementById('basketball-time');
+  private readonly 世界提示区域 = document.getElementById('world-hint');
+  private readonly 世界提示文字 = document.getElementById('world-hint-text');
+  private readonly 世界提示按键 = document.getElementById('world-hint-key');
+  private readonly 世界提示触屏 = document.getElementById('world-action-touch') as HTMLButtonElement | null;
+  private readonly 商店状态区域 = document.getElementById('store-status');
+  private readonly 抢劫区域 = document.getElementById('robbery-hud');
+  private readonly 抢劫店名 = document.getElementById('robbery-shop');
+  private readonly 抢劫阶段 = document.getElementById('robbery-phase');
+  private readonly 抢劫倒计时 = document.getElementById('robbery-timer');
+  private readonly 抢劫提示 = document.getElementById('robbery-help');
+  private readonly 抢劫动作按钮 = document.getElementById('robbery-action') as HTMLButtonElement | null;
+  private readonly 抢劫动作文字 = document.getElementById('robbery-action-text');
+  private readonly 玩法区域 = document.getElementById('play-hud');
+  private readonly 玩法标题 = document.getElementById('play-title');
+  private readonly 玩法场地 = document.getElementById('play-venue');
+  private readonly 玩法回合标签 = document.getElementById('play-round-label');
+  private readonly 玩法回合 = document.getElementById('play-round');
+  private readonly 玩法得分标签 = document.getElementById('play-score-label');
+  private readonly 玩法得分 = document.getElementById('play-score');
+  private readonly 玩法时间 = document.getElementById('play-time');
+  private readonly 玩法目标 = document.getElementById('play-target');
+  private readonly 玩法计量条 = document.getElementById('play-meter');
+  private readonly 玩法提交按钮 = document.getElementById('play-strike') as HTMLButtonElement | null;
+  private readonly 玩结算按钮 = document.getElementById('play-finish') as HTMLButtonElement | null;
+  private readonly 玩放弃按钮 = document.getElementById('play-abort') as HTMLButtonElement | null;
+  private readonly 玩提交标签 = document.getElementById('play-strike-label');
+  private readonly 玩结算标签 = document.getElementById('play-finish-label');
+  private readonly 玩放弃标签 = document.getElementById('play-abort-label');
+  private readonly 世界提示表 = new Map<string, 世界提示>();
+  private 当前世界提示: 世界提示 | null = null;
+  private readonly 世界提示监听 = (event: Event) => {
+    const 详情 = (event as CustomEvent<世界提示事件>).detail;
+    const 来源 = typeof 详情?.来源 === 'string' ? 详情.来源 : '';
+    if (!来源) return;
+    const 提示 = 详情.提示;
+    if (!提示) this.世界提示表.delete(来源);
+    else this.世界提示表.set(来源, { ...提示, 来源 });
+    this.渲染世界提示();
+  };
+  private readonly 触屏提示点击 = () => {
+    if (!this.当前世界提示) return;
+    window.dispatchEvent(new CustomEvent('leonida:world-action', { detail: { 来源: this.当前世界提示.来源 } }));
+  };
+  private readonly 手柄交互 = () => {
+    if (this.当前世界提示) {
+      window.dispatchEvent(new CustomEvent('leonida:world-action', { detail: { 来源: this.当前世界提示.来源 } }));
+      return;
+    }
+    window.dispatchEvent(new Event('leonida:vehicle'));
+  };
+  private readonly 显示设置监听 = () => this.应用显示设置();
+  private readonly 抢劫界面监听 = (event: Event) => {
+    const 数据 = (event as CustomEvent<抢劫界面数据 | null>).detail;
+    if (!this.抢劫区域) return;
+    if (!数据) {
+      this.抢劫区域.classList.add('hidden');
+      return;
+    }
+    this.抢劫区域.classList.remove('hidden');
+    if (this.抢劫店名) this.抢劫店名.textContent = 数据.商店;
+    if (this.抢劫阶段) this.抢劫阶段.textContent = 数据.阶段;
+    if (this.抢劫倒计时) this.抢劫倒计时.textContent = 数据.倒计时;
+    if (this.抢劫提示) this.抢劫提示.textContent = 数据.提示;
+    if (this.抢劫动作按钮) {
+      this.抢劫动作按钮.hidden = !数据.动作;
+      this.抢劫动作按钮.disabled = !数据.可执行;
+    }
+    if (this.抢劫动作文字) this.抢劫动作文字.textContent = 数据.动作;
+  };
+  private readonly 抢劫动作点击 = () => {
+    if (!this.抢劫动作按钮 || this.抢劫动作按钮.disabled) return;
+    window.dispatchEvent(new CustomEvent('leonida:world-action', { detail: { 来源: '抢劫' } }));
+  };
+  private readonly 玩法界面监听 = (event: Event) => {
+    const 数据 = (event as CustomEvent<玩法界面数据 | null>).detail;
+    if (!this.玩法区域) return;
+    if (!数据) {
+      this.玩法区域.classList.add('hidden');
+      this.玩法计量条?.classList.add('hidden');
+      if (this.玩法提交按钮) this.玩法提交按钮.disabled = true;
+      return;
+    }
+    this.玩法区域.classList.remove('hidden');
+    this.玩法计量条?.classList.remove('hidden');
+    if (this.玩法标题) this.玩法标题.textContent = 数据.标题;
+    if (this.玩法场地) this.玩法场地.textContent = 数据.场地;
+    if (this.玩法回合标签) this.玩法回合标签.textContent = 取文本或('玩法.回合', '回合');
+    if (this.玩法回合) this.玩法回合.textContent = 数据.回合;
+    if (this.玩法得分标签) this.玩法得分标签.textContent = 取文本或('玩法.得分', '得分');
+    if (this.玩法得分) this.玩法得分.textContent = 数据.得分;
+    if (this.玩法时间) this.玩法时间.textContent = 数据.时间;
+    if (this.玩法目标) this.玩法目标.style.left = `${Math.max(0, Math.min(1, 数据.目标)) * 100}%`;
+    if (this.玩法提交按钮) this.玩法提交按钮.disabled = !数据.可提交;
+    if (this.玩结算按钮) this.玩结算按钮.disabled = false;
+    if (this.玩放弃按钮) this.玩放弃按钮.disabled = false;
+    if (this.玩提交标签) this.玩提交标签.textContent = 取文本或('玩法.提交', '提交');
+    if (this.玩结算标签) this.玩结算标签.textContent = 取文本或('玩法.结算', '结算');
+    if (this.玩放弃标签) this.玩放弃标签.textContent = 取文本或('玩法.放弃', '放弃');
+  };
+  private readonly 商店状态监听 = (event: Event) => {
+    const 数据 = (event as CustomEvent<{ 文本?: string } | null>).detail;
+    if (!this.商店状态区域) return;
+    const 文本 = typeof 数据?.文本 === 'string' ? 数据.文本 : '';
+    if (!文本) {
+      this.商店状态区域.classList.add('hidden');
+      return;
+    }
+    this.商店状态区域.textContent = 文本;
+    this.商店状态区域.classList.remove('hidden');
+  };
+  private readonly 导航路径 = this.导航箭头?.querySelector('path');
+  private readonly 罗盘字母项: HTMLElement[] = [];
+  private 字幕计时 = 0;
+  private 航点: 航点 | null = null;
+  private 任务目标 = '';
+  private readonly 航点监听 = (event: Event) => {
+    const detail = (event as CustomEvent<航点 | null>).detail;
+    this.航点 = detail && typeof detail.x === 'number' && typeof detail.z === 'number' ? { x: Number(detail.x), z: Number(detail.z), name: typeof detail.name === 'string' ? detail.name : undefined } : null;
+  };
+
+  constructor() {
+    window.addEventListener('leonida:waypoint', this.航点监听);
+    if (this.罗盘字母) {
+      this.罗盘字母.replaceChildren(...罗盘分度.map(({ 角度, 字母 }) => {
+        const 项 = document.createElement('span');
+        项.className = `compass-letter ${字母 ? 'compass-letter-major' : 'compass-letter-minor'}`;
+        项.dataset.angle = String(角度);
+        项.textContent = 字母 || '·';
+        return 项;
+      }));
+      this.罗盘字母项.push(...this.罗盘字母.querySelectorAll<HTMLElement>('.compass-letter'));
+    }
+    const 初始航点 = (window as { __leonidaWaypoint?: 航点 | null }).__leonidaWaypoint;
+    if (初始航点) this.航点 = 初始航点;
+    try { this.清单折叠 = localStorage.getItem(清单折叠存储键) === '1'; } catch {}
+    this.清单区域?.classList.toggle('dive-discoveries-collapsed', this.清单折叠);
+    this.清单标题?.addEventListener('click', () => this.设置清单折叠(!this.清单折叠));
+    this.同步清单标题();
+    window.addEventListener('leonida:world-hint', this.世界提示监听);
+    window.addEventListener('leonida:gamepad-interact', this.手柄交互);
+    window.addEventListener('leonida:抢劫界面', this.抢劫界面监听);
+    window.addEventListener('leonida:玩法界面', this.玩法界面监听);
+    window.addEventListener('leonida:商店状态', this.商店状态监听);
+    this.世界提示触屏?.addEventListener('click', this.触屏提示点击);
+    this.抢劫动作按钮?.addEventListener('click', this.抢劫动作点击);
+    window.addEventListener('leonida:display-settings', this.显示设置监听);
+    this.应用显示设置();
+  }
+
+  应用显示设置(): void {
+    this.雷达形状 = 读取雷达形状();
+    this.距离单位 = 读取距离单位();
+    this.小地图?.classList.toggle('radar-circle', this.雷达形状 === '圆');
+    this.小地图?.classList.toggle('radar-square', this.雷达形状 === '方');
+    this.同步高度单位();
+    if (Object.keys(this.上次状态).length) this.更新(this.上次状态, this.上次模式);
+  }
+
+  private 同步高度单位(): void {
+    if (!this.高度单位节点) return;
+    const 文案 = 取文本(this.距离单位 === '英尺' ? '仪表.高度单位' : '仪表.高度单位米');
+    if (this.高度单位节点.textContent !== 文案) this.高度单位节点.textContent = 文案;
+  }
+
+  显示通知(文本: string): void {
+    if (!this.通知区域 || !文本) return;
+    this.通知区域.textContent = 文本;
+    this.通知区域.classList.remove('hidden');
+    window.clearTimeout(this.通知计时);
+    this.通知计时 = window.setTimeout(() => this.通知区域?.classList.add('hidden'), 2800);
+  }
+
+  private 渲染世界提示(): void {
+    let 最佳: 世界提示 | null = null;
+    for (const 提示 of this.世界提示表.values()) {
+      if (!最佳 || (提示.优先级 ?? 0) > (最佳.优先级 ?? 0)) 最佳 = 提示;
+    }
+    this.当前世界提示 = 最佳;
+    if (!this.世界提示区域) return;
+    if (!最佳) {
+      this.世界提示区域.classList.add('hidden');
+      if (this.世界提示触屏) this.世界提示触屏.hidden = true;
+      return;
+    }
+    this.世界提示区域.classList.remove('hidden');
+    if (this.世界提示文字) this.世界提示文字.textContent = 最佳.文本;
+    if (this.世界提示按键) {
+      this.世界提示按键.textContent = 最佳.按键 || '';
+      this.世界提示按键.classList.toggle('hidden', !最佳.按键);
+    }
+    if (this.世界提示触屏) {
+      this.世界提示触屏.hidden = !最佳.按键;
+      this.世界提示触屏.textContent = 最佳.文本;
+    }
+  }
+
+  private 设置清单折叠(折叠: boolean): void {
+    this.清单折叠 = 折叠;
+    this.清单区域?.classList.toggle('dive-discoveries-collapsed', 折叠);
+    try { localStorage.setItem(清单折叠存储键, 折叠 ? '1' : '0'); } catch {}
+    this.同步清单标题();
+  }
+
+  private 同步清单标题(): void {
+    if (!this.清单标题) return;
+    const 标签 = 取文本(this.清单折叠 ? '潜水.清单展开' : '潜水.清单折叠');
+    if (this.清单标题.getAttribute('aria-label') !== 标签) this.清单标题.setAttribute('aria-label', 标签);
+    if (this.清单标题.getAttribute('title') !== 标签) this.清单标题.setAttribute('title', 标签);
+    const 展开 = String(!this.清单折叠);
+    if (this.清单标题.getAttribute('aria-expanded') !== 展开) this.清单标题.setAttribute('aria-expanded', 展开);
+  }
+
+  显示字幕(说话人: string, 正文: string, 持续毫秒 = 0): void {
+    if (!this.字幕行 || !正文) return;
+    const 文本 = document.createElement('span');
+    文本.className = 'subtitle-text';
+    文本.textContent = 正文;
+    if (说话人) {
+      const 名 = document.createElement('span');
+      名.className = 'subtitle-speaker';
+      名.textContent = `${说话人}:`;
+      this.字幕行.replaceChildren(名, 文本);
+    } else {
+      this.字幕行.replaceChildren(文本);
+    }
+    this.字幕行.classList.remove('hidden');
+    window.clearTimeout(this.字幕计时);
+    if (持续毫秒 > 0) this.字幕计时 = window.setTimeout(() => this.字幕行?.classList.add('hidden'), 持续毫秒);
+  }
+
+  设置任务目标(文本: string): void {
+    if (this.任务目标 === 文本) return;
+    this.任务目标 = 文本;
+    if (!文本) { this.渲染任务目标(); return; }
+    this.渲染任务目标();
+  }
+
+  private 渲染任务目标(): void {
+    if (!this.字幕行) return;
+    if (!this.任务目标) { if (!this.字幕行.querySelector('.subtitle-text')) this.字幕行.classList.add('hidden'); return; }
+    const 文本 = document.createElement('span');
+    文本.className = 'subtitle-text subtitle-task';
+    文本.textContent = this.任务目标;
+    this.字幕行.replaceChildren(文本);
+    this.字幕行.classList.remove('hidden');
+  }
+
+  更新(状态: 界面状态 = {}, 状态模式: 游戏模式 = 'explore'): void {
+    this.上次状态 = 状态;
+    this.上次模式 = 状态模式;
+    document.body.dataset.gameState = 状态模式;
+    this.篮球区域?.classList.toggle('hidden', 状态模式 !== 'basketball');
+    this.玩家状态?.classList.toggle('hidden', 状态模式 === 'basketball' || 状态模式 === 'diving');
+    this.潜水区域?.classList.toggle('hidden', 状态模式 !== 'diving');
+    const 氧气 = Math.max(0, Math.min(60, Number(状态.氧气) || 0));
+    if (this.氧气条) this.氧气条.style.transform = `scaleX(${氧气 / 60})`;
+    if (this.氧气值) this.氧气值.textContent = String(Math.ceil(氧气));
+    if (this.发现点容器 && 状态模式 === 'diving') {
+      const 已发现 = new Set(Array.isArray(状态.水下发现) ? 状态.水下发现.map(String) : []);
+      const 位置 = { x: Number(状态.positionX) || 0, z: Number(状态.positionZ) || 0 };
+      const 附近 = 发现注册表.filter(点 => !已发现.has(点.id)).map(点 => ({ 点, 距离: Math.hypot(点.x - 位置.x, 点.z - 位置.z) })).sort((甲, 乙) => 甲.距离 - 乙.距离).slice(0, 3);
+      this.发现点容器.replaceChildren(...附近.map(({ 点, 距离 }, 序号) => {
+        const 圆点 = document.createElement('span');
+        圆点.className = `dive-dot${序号 === 0 ? ' active' : ''}`;
+        圆点.title = 发现点提示文本(点.id, 距离);
+        return 圆点;
+      }));
+      this.渲染发现清单(状态);
+    }
+    const 飞行 = 状态模式 === 'flying';
+    const 通缉 = Math.max(0, Math.min(6, Math.floor(Number(状态.wantedLevel) || 0)));
+    document.body.classList.toggle('wanted-active', 通缉 > 0);
+    this.小地图?.classList.toggle('wanted', 通缉 > 0);
+    const 场景 = 雷达场景(状态模式);
+    if (this.小地图) {
+      if (this.小地图.dataset.雷达场景 !== 雷达场景键[场景]) this.小地图.dataset.雷达场景 = 雷达场景键[场景];
+      this.小地图.classList.toggle('radar-circle', this.雷达形状 === '圆');
+      this.小地图.classList.toggle('radar-square', this.雷达形状 === '方');
+    }
+    if (this.雷达模式文字) {
+      const 文案 = 取文本(`雷达.场景.${场景}`);
+      if (this.雷达模式文字.textContent !== 文案) this.雷达模式文字.textContent = 文案;
+    }
+    this.雷达模式图标?.setAttribute('href', `#${雷达场景图标[场景]}`);
+    if (通缉 > 0 && this.上次通缉 === 0) this.警察区域?.classList.remove('hidden');
+    if (通缉 === 0 && this.上次通缉 > 0) this.显示通知(取文本('HUD.通缉清除'));
+    this.上次通缉 = 通缉;
+    if (this.警察文字) this.警察文字.textContent = 通缉 > 0 ? 取文本('HUD.警察追捕').replace('{星}', String(通缉)) : '';
+    this.警察区域?.classList.toggle('hidden', 通缉 === 0);
+    if (this.星星容器 && this.星星容器.dataset.level !== String(通缉)) {
+      this.星星容器.dataset.level = String(通缉);
+      this.星星容器.replaceChildren(...通缉星列表(通缉));
+    }
+    this.星星容器?.classList.toggle('hidden', 通缉 === 0);
+    this.快捷容器?.classList.toggle('hidden', 通缉 === 0);
+    const 罗盘可见 = 飞行 || 通缉 > 0;
+    this.罗盘?.classList.toggle('hidden', !罗盘可见);
+    if (罗盘可见) this.渲染罗盘(Number(状态.headingDeg) || 0, 状态);
+    this.高度带?.classList.toggle('hidden', !飞行);
+    const 血量 = Math.max(0, Math.min(100, Number(状态.health) || 0));
+    const 护甲 = Math.max(0, Math.min(100, Number(状态.armor) || 0));
+    const 专注 = Math.max(0, Math.min(100, Number(状态.focus) || 0));
+    if (this.生命条) this.生命条.style.transform = `scaleX(${血量 / 100})`;
+    this.生命行?.classList.toggle('hidden', 血量 >= 100 && 护甲 <= 0);
+    if (this.护甲条) this.护甲条.style.transform = `scaleX(${护甲 / 100})`;
+    this.护甲行?.classList.toggle('hidden', 护甲 <= 0);
+    if (this.专注条) this.专注条.style.transform = `scaleX(${专注 / 100})`;
+    this.专注行?.classList.toggle('hidden', 专注 <= 0);
+    document.body.classList.toggle('player-injured', 血量 < 40);
+    const 武器视图 = 武器显示条件(状态);
+    if (this.弹药节点) { this.弹药节点.textContent = 武器视图.弹药; this.弹药节点.classList.toggle('hidden', !武器视图.显示弹药); }
+    this.武器节点?.classList.toggle('hidden', !武器视图.显示弹药);
+    if (this.武器名称节点) {
+      this.武器名称节点.textContent = 武器视图.武器名称;
+      this.武器名称节点.classList.toggle('hidden', !武器视图.显示武器名);
+    }
+    if (this.投掷区域) {
+      this.投掷区域.classList.toggle('hidden', !武器视图.显示投掷);
+      if (this.投掷文字) this.投掷文字.textContent = 武器视图.投掷文字;
+    }
+    if (this.持物区域) {
+      this.持物区域.classList.toggle('hidden', !武器视图.显示持物);
+      if (this.持物文字) this.持物文字.textContent = 武器视图.持物文字;
+    }
+    this.雷达模式区域?.classList.toggle('hidden', 状态模式 === 'basketball');
+    if (this.交互文字节点) this.交互文字节点.textContent = 状态.interaction || '';
+    if (this.交互键节点) { this.交互键节点.textContent = 状态.interactionKey || ''; this.交互键节点.classList.toggle('hidden', !状态.interactionKey); }
+    this.交互?.classList.toggle('hidden', !状态.interaction || 状态模式 === 'basketball');
+    if (this.高度读数) this.高度读数.textContent = 高度读数文本(状态.altitude, this.距离单位);
+    this.同步高度单位();
+    if (this.篮球得分节点) this.篮球得分节点.textContent = `${Math.max(0, Math.min(篮球投篮上限, Math.floor(Number(状态.篮球得分) || 0)))} / ${篮球投篮上限}`;
+    if (this.篮球时间节点) this.篮球时间节点.textContent = 篮球时间(状态.篮球剩余毫秒);
+    this.渲染导航(Number(状态.headingDeg) || 0, { x: Number(状态.positionX) || 0, z: Number(状态.positionZ) || 0 }, 状态模式);
+  }
+
+  private 渲染发现清单(状态: 界面状态): void {
+    const 已发现 = new Set(Array.isArray(状态.水下发现) ? 状态.水下发现.map(String) : []);
+    const 总数 = 发现注册表.length;
+    const 已发现数 = 发现注册表.reduce((计数, 点) => 计数 + (已发现.has(点.id) ? 1 : 0), 0);
+    if (this.清单计数) {
+      this.清单计数.textContent = `${已发现数}/${总数}`;
+      this.清单计数.setAttribute('aria-label', `${取文本('潜水.已发现')} ${已发现数}/${总数}`);
+    }
+    this.同步清单标题();
+    if (!this.清单列表) return;
+    const 位置 = { x: Number(状态.positionX) || 0, z: Number(状态.positionZ) || 0 };
+    const 可见条目 = 发现清单条目列表(位置, 已发现);
+    if (!可见条目.length) {
+      const 空项 = document.createElement('li');
+      空项.className = 'dive-discovery dive-discoveries-empty';
+      空项.textContent = 取文本('潜水.清单空');
+      this.清单列表.replaceChildren(空项);
+      return;
+    }
+    this.清单列表.replaceChildren(...可见条目.map(条目 => {
+      const 项 = document.createElement('li');
+      项.className = 'dive-discovery';
+      if (条目.状态键 === '潜水.已发现') 项.classList.add('dive-discovery-found');
+      if (条目.状态键 === '潜水.当前可发现') 项.classList.add('dive-discovery-in-range');
+      项.title = 发现点提示文本(条目.编号, 条目.距离);
+      const 编号 = document.createElement('span');
+      编号.className = 'dive-discovery-label';
+      编号.textContent = 取文本('潜水.清单项').replace('{序号}', String(条目.序号).padStart(2, '0')).replace('{总数}', String(总数)).replace('{距离}', String(Math.round(条目.距离)));
+      const 状态标签 = document.createElement('span');
+      状态标签.className = 'dive-discovery-state';
+      状态标签.textContent = 取文本(条目.状态键);
+      项.append(编号, 状态标签);
+      return 项;
+    }));
+  }
+
+  private 渲染罗盘(朝向: number, 状态: 界面状态): void {
+    if (!this.罗盘字母 || !this.罗盘) return;
+    for (const 项 of this.罗盘字母项) {
+      const 偏差 = 偏差角(Number(项.dataset.angle) || 0, 朝向);
+      const 可见 = Math.abs(偏差) <= 罗盘可见半幅;
+      项.style.opacity = 可见 ? '1' : '0';
+      项.style.left = `${50 + 偏差 / 罗盘可见半幅 * 50}%`;
+    }
+    const 位置 = { x: Number(状态.positionX) || 0, z: Number(状态.positionZ) || 0 };
+    if (this.航点 && this.罗盘航点) {
+      const 偏差 = 偏差角(方位角(位置, this.航点), 朝向);
+      const 可见 = Math.abs(偏差) <= 罗盘可见半幅;
+      this.罗盘航点.classList.toggle('hidden', !可见);
+      this.罗盘航点.style.left = `${50 + 偏差 / 罗盘可见半幅 * 50}%`;
+      if (this.罗盘航点距离) this.罗盘航点距离.textContent = 距离文本(Math.hypot(this.航点.x - 位置.x, this.航点.z - 位置.z));
+    } else {
+      this.罗盘航点?.classList.add('hidden');
+    }
+  }
+
+  private 渲染导航(朝向: number, 位置: { x: number; z: number }, 状态模式: 游戏模式): void {
+    const 有航点 = Boolean(this.航点) && 状态模式 !== 'basketball';
+    if (!有航点 || !this.航点) {
+      this.导航横幅?.classList.add('hidden');
+      this.图内距离?.classList.add('hidden');
+      return;
+    }
+    const 距离 = Math.hypot(this.航点.x - 位置.x, this.航点.z - 位置.z);
+    const 到达 = 距离 < 导航到达半径米;
+    this.导航横幅?.classList.toggle('hidden', 到达);
+    this.图内距离?.classList.toggle('hidden', 到达);
+    if (到达) return;
+    const 偏差 = 偏差角(方位角(位置, this.航点), 朝向);
+    const 转向 = 转向键(偏差);
+    if (this.导航文字) this.导航文字.textContent = 取文本(转向文案键[转向] || '导航.直行');
+    if (this.导航距离) this.导航距离.textContent = 距离文本(距离);
+    if (this.图内距离) this.图内距离.textContent = 距离文本(距离);
+    if (this.导航箭头) {
+      this.导航路径?.setAttribute('d', 转向路径[转向] || 转向路径.straight);
+      this.导航箭头.style.transform = `rotate(${转向旋转[转向] || 0}deg)`;
+    }
+  }
+}

@@ -1,0 +1,11 @@
+Root Cause Analysis: White Car/Models in GTA6内测版 Screenshots
+
+1. pedestrianSystem.meshes added to scene group at traffic.js:600 via group.add(...pedestrianSystem.meshes), but mesh.visible = false only runs at traffic.js:2276 — after the first render where warmedUp is still false (main.js:802), so frustum culling is disabled (main.js:817-820) and every mesh draws with its default white material before shader programs fully compile.
+
+2. warmedUp flag becomes true only after renderPipeline.render() at main.js:826-828; before that point the initial frame composites all objects including the pedestrian instanced meshes with uninitialized default-white materials, producing the observed white appearance. realPedestrians.更新() at line:2277 subsequently replaces them, but the first-frame white artifact is already in the composite.
+
+3. These two facts — visibility fix occurring post-initial-render and the warm-up sequence controlling when proper material assignment takes effect — are the minimal root cause. No other shader, LOD, or texture loading sequence explains why only certain objects (trees, street lamps, traffic props) render white while others display correctly.
+
+4. Supporting evidence: traffic.js:2276-2277 pattern (hide old, add real), main.js:802 warmedUp guard, main.js:817-820 frustumCulled false during warm-up, main.js:826-828 first renderPipeline.render() warm-up block.
+
+5. Fix option: Ensure pedestrianSystem meshes start with mesh.visible = false before group.add(), or defer group.add() until after the warm-up frame, or explicitly set material on each mesh to a known non-white color before the first render cycle.

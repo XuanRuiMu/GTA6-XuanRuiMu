@@ -1,0 +1,199 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { 安装界面模拟, type 假元素 } from './测试用界面模拟.js';
+import { 取款机点位, 取款校验, 取款窗口合计, 短视频播放器, 最近取款机, 图文条目 } from '../../client/gameplay/手机应用.js';
+import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
+import { 商店表 } from '../../shared/domain/商店实体.js';
+import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
+import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
+import { 存取参数 } from '../../shared/domain/经济领域.js';
+
+const 界面 = 安装界面模拟();
+const { 手机系统 } = await import('../../client/gameplay/手机系统.js');
+const 手机 = new 手机系统();
+const 中文表: Record<string, string> = 中文;
+const 取款记录: number[] = [];
+界面.世界客户端({ 任务列表: () => [], 发送动作: () => {}, 银行存款: () => true, 银行取款: (金额: number) => { 取款记录.push(金额); return true; }, 完成度: () => null });
+
+const 点位 = 取款机点位[0];
+
+function 到达(x = 点位.x, z = 点位.z): void {
+  界面.派发({ type: 'leonida:assets', detail: { cash: 5000, bank: 300000 } });
+  界面.派发({ type: 'leonida:location', detail: { x, z } });
+}
+
+function 提示(): 假元素 { return 界面.元素('atm-hint'); }
+function 面板(): 假元素 { return 界面.元素('atm-panel'); }
+function 面板可见(): boolean { return !面板().classList.contains('hidden'); }
+function 状态文本(): string { return 面板().querySelector('[data-atm-status]')?.textContent ?? ''; }
+
+function 取款(金额: number): void {
+  const 输入框 = 面板().querySelector('[data-atm-amount]') as 假元素;
+  输入框.value = String(金额);
+  输入框.派发({ type: 'input' });
+  (面板().querySelector('.atm-submit') as 假元素).click();
+}
+
+function 打开取款机(): void {
+  到达();
+  assert.equal(提示().classList.contains('hidden'), false, '靠近取款机应显示提示');
+  界面.按键('KeyE', { target: 界面.元素('phone-content') });
+  assert.equal(面板可见(), true, '按 E 应打开取款机面板');
+}
+
+test('取款机点位_派生数据且落在商店校验半径内又避开抢劫触发区', () => {
+  assert.equal(取款机点位.length, 3);
+  for (const 项 of 取款机点位) {
+    assert.equal(项.来源, '当前街区块派生的可玩数据');
+    const 商店 = 商店表[项.商店id];
+    assert.ok(商店);
+    const 距商店 = Math.hypot(项.x - 商店.x, 项.z - 商店.z);
+    assert.ok(距商店 <= 商店.radius + 10, `${项.编号} 超出服务端位置校验`);
+    assert.ok(距商店 > 商店.radius * 0.8, `${项.编号} 与抢劫触发区重叠`);
+    for (const 收藏 of 收藏注册表) assert.ok(Math.hypot(收藏.x - 项.x, 收藏.z - 项.z) > 5, `${项.编号} 与收藏点重叠会抢走交互键`);
+    if (项.编号 === 'atm-haibin' || 项.编号 === 'atm-helipad') {
+      const 目的地 = 目的地注册表.find(候选 => Math.hypot(候选.x - 项.x, 候选.z - 项.z) <= 项.半径);
+      assert.ok(目的地, `${项.编号} 附近没有可直接抵达的地图点`);
+    }
+    assert.notEqual(中文表[项.名称键], undefined);
+  }
+  assert.deepEqual(最近取款机({ x: 点位.x, z: 点位.z })?.点位.编号, 点位.编号);
+  assert.equal(最近取款机({ x: 点位.x + 500, z: 点位.z }), null);
+  assert.equal(最近取款机(null), null);
+});
+
+test('取款校验_单笔上限窗口限额与余额边界', () => {
+  const 现在 = 1_000_000;
+  assert.equal(取款校验(0, 1000, [], 现在).ok, false);
+  assert.equal(取款校验(1.5, 1000, [], 现在).ok, false);
+  assert.equal(取款校验(存取参数.单笔上限 + 1, 1_000_000, [], 现在).ok, false);
+  assert.equal(取款校验(5000, 1000, [], 现在).ok, false);
+  assert.equal(取款校验(存取参数.窗口金额上限 + 1, 1_000_000_000, [], 现在).ok, false);
+  assert.equal(取款校验(100, 100, [], 现在).ok, true);
+  const 记录 = [{ 时间: 现在 - 1000, 金额: 存取参数.单笔上限 }, { 时间: 现在 - 2000, 金额: 存取参数.单笔上限 }];
+  assert.equal(取款窗口合计(记录, 现在), 200000);
+  const 检查 = 取款校验(100000, 300000, 记录, 现在);
+  assert.equal(检查.ok, false);
+  if (!检查.ok) assert.equal(检查.问题, '窗口超限');
+  assert.equal(取款校验(100000, 300000, 记录, 现在 + 存取参数.窗口毫秒).ok, true);
+});
+
+test('短视频播放器_自动推进循环暂停与跳帧', () => {
+  const 播放器 = new 短视频播放器(3, 1000);
+  assert.equal(播放器.帧序号(), 0);
+  assert.equal(播放器.推进(500), false);
+  assert.equal(播放器.进度(), 0.5);
+  assert.equal(播放器.推进(600), true);
+  assert.equal(播放器.帧序号(), 1);
+  播放器.暂停();
+  assert.equal(播放器.推进(5000), false);
+  assert.equal(播放器.帧序号(), 1);
+  播放器.继续();
+  播放器.跳转(2);
+  assert.equal(播放器.帧序号(), 2);
+  assert.equal(播放器.推进(1000), true);
+  assert.equal(播放器.帧序号(), 0);
+  assert.equal(播放器.播放中(), true);
+});
+
+test('取款机界面_提示文案与面板金额来自服务端资产', () => {
+  到达();
+  assert.ok(提示().textContent.includes(中文表['取款机.便利店']));
+  assert.ok(提示().textContent.includes('E'));
+  界面.按键('KeyE', { target: 界面.元素('phone-content') });
+  assert.equal(面板可见(), true);
+  assert.ok(面板().textContent.includes('$5,000'));
+  assert.ok(面板().textContent.includes('$300,000'));
+  assert.equal(状态文本(), 中文表['取款机.就绪']);
+  assert.ok(面板().textContent.includes(中文表['取款机.说明']));
+});
+
+test('取款机界面_取款成功后按服务端资产变化确认并计入窗口', () => {
+  打开取款机();
+  取款记录.length = 0;
+  取款(100);
+  assert.deepEqual(取款记录, [100]);
+  assert.equal(状态文本(), 中文表['取款机.提交中']);
+  界面.派发({ type: 'leonida:assets', detail: { cash: 5100, bank: 299900 } });
+  assert.equal(状态文本(), 中文表['取款机.成功'].replace('{金额}', '$100'));
+  assert.ok(面板().textContent.includes('$5,100'));
+  assert.ok(面板().textContent.includes('$299,900'));
+});
+
+test('取款机界面_单笔超限余额不足与金额无效都不发送请求', () => {
+  打开取款机();
+  取款记录.length = 0;
+  取款(存取参数.单笔上限 + 1);
+  assert.ok(状态文本().includes('$100,000'));
+  取款(0);
+  assert.equal(状态文本(), 中文表['取款机.金额无效']);
+  取款(1.5);
+  assert.equal(状态文本(), 中文表['取款机.金额无效']);
+  界面.派发({ type: 'leonida:assets', detail: { cash: 0, bank: 5000 } });
+  取款(5001);
+  assert.equal(状态文本(), 中文表['取款机.余额不足']);
+  assert.deepEqual(取款记录, []);
+});
+
+test('取款机界面_每分钟窗口上限拦截第三次取款', () => {
+  打开取款机();
+  取款记录.length = 0;
+  取款(100000);
+  界面.派发({ type: 'leonida:assets', detail: { cash: 105000, bank: 200000 } });
+  取款(100000);
+  界面.派发({ type: 'leonida:assets', detail: { cash: 205000, bank: 100000 } });
+  取款(100000);
+  assert.equal(状态文本(), 中文表['取款机.窗口超限']);
+  assert.deepEqual(取款记录, [100000, 100000]);
+});
+
+test('取款机界面_离开范围自动关闭并提示已离开', () => {
+  打开取款机();
+  界面.派发({ type: 'leonida:location', detail: { x: 点位.x + 80, z: 点位.z + 80 } });
+  assert.equal(面板可见(), false);
+  assert.equal(提示().textContent, 中文表['取款机.离开']);
+  界面.按键('KeyE', { target: 界面.元素('phone-content') });
+  assert.equal(面板可见(), false);
+});
+
+test('取款机界面_离线关闭面板并提示离线', () => {
+  打开取款机();
+  界面.派发({ type: 'leonida:assets-offline' });
+  assert.equal(面板可见(), false);
+  assert.equal(提示().textContent, 中文表['取款机.离线']);
+});
+
+test('取款机界面_服务端拒绝显示原因而不是伪造成功', () => {
+  打开取款机();
+  取款记录.length = 0;
+  取款(100);
+  assert.deepEqual(取款记录, [100]);
+  界面.派发({ type: 'leonida:action-rejected', detail: { action: 'bank:withdraw', code: 'ACTION_REJECTED' } });
+  assert.equal(状态文本(), 中文表['取款机.服务端拒绝']);
+  assert.ok(!面板().textContent.includes(中文表['取款机.成功'].replace('{金额}', '$100')));
+});
+
+test('短视频界面_进度条暂停与跳帧可用且标注本地派生', () => {
+  界面.派发({ type: 'leonida:phone' });
+  const 首页 = 界面.元素('phone-content').querySelectorAll('button').find(按钮 => 按钮.dataset.phoneApp === 'shorts');
+  assert.ok(首页);
+  首页.click();
+  const 内容 = 界面.元素('phone-content');
+  assert.ok(内容.querySelector('.phone-shorts'));
+  assert.ok(内容.textContent.includes(中文表['手机.短视频.本地派生']));
+  assert.ok(内容.textContent.includes(中文表['手机.短视频.降级说明']));
+  const 轨道 = 内容.querySelector('.phone-shorts-track');
+  assert.ok(轨道);
+  assert.ok(Number(轨道.getAttribute('aria-valuenow')) >= 0);
+  const 切换 = 内容.querySelector('.phone-shorts-toggle') as 假元素;
+  切换.click();
+  assert.equal(切换.textContent, 中文表['手机.短视频.继续']);
+  const 下一帧 = 内容.querySelectorAll('button').find(按钮 => 按钮.textContent === 中文表['手机.短视频.下一帧']);
+  assert.ok(下一帧);
+  下一帧.click();
+  assert.equal(内容.querySelector('.phone-shorts-title')?.textContent, 中文表[图文条目[1].标题键]);
+  const 图 = 内容.querySelector('.phone-shorts-image') as 假元素;
+  assert.equal(图.src, `/${图文条目[1].图片}`);
+});
+
+after(() => { 手机.销毁(); 界面.恢复(); });

@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { 城市边界, 约束世界坐标, 目的地注册表, 解析目的地, 玩家出生坐标 } from '../../shared/domain/罪恶都市世界.js';
+import { ISLAND_BOUNDS, getLocationLabel, nearestRoads, NYC_LANDMARKS } from '../../client/world/js/city-config.js';
+import { 从存档创建玩家 } from '../../shared/domain/玩家状态.js';
+import { 罪恶都市标签 } from '../../client/world/js/vice-city-names.js';
+
+function 距最近道路(x: number, z: number): number {
+  return nearestRoads(x, z, 200)[0]?.dist ?? Number.POSITIVE_INFINITY;
+}
+
+test('世界坐标_合法边界_原值保留且高度分离', () => {
+  assert.deepEqual(约束世界坐标({ x: 0, y: 12, z: 4000 }), { x: 0, y: 12, z: 4000 });
+  assert.deepEqual(约束世界坐标({ x: -2000, y: -3, z: -7000 }), { x: -2000, y: -3, z: -7000 });
+});
+
+test('世界坐标_越界与异常_约束到城市范围', () => {
+  const 右岸 = 约束世界坐标({ x: 999999, y: 0, z: 0 });
+  assert.equal(Number.isFinite(右岸.x) && 右岸.x < 城市边界.最大X, true);
+  assert.deepEqual(右岸, { x: 约束世界坐标({ x: 999999, y: 0, z: 0 }).x, y: 0, z: 0 });
+  assert.deepEqual(约束世界坐标({ x: 999999, y: 0, z: -999999 }), { x: 0, y: 0, z: -7060 });
+  assert.deepEqual(约束世界坐标({ x: Number.NaN, y: Number.POSITIVE_INFINITY, z: Number.NEGATIVE_INFINITY }), { x: 0, y: 0, z: 0 });
+});
+
+test('世界坐标_矩形边界外的水域被约束回可活动陆地', () => {
+  for (const point of [{ x: -2399, z: -7299 }, { x: 2299, z: 6799 }, { x: -2399, z: 6000 }, { x: -2400, z: -800 }, { x: 2300, z: 1400 }]) {
+    const 结果 = 约束世界坐标(point);
+    const 位于岛内 = 结果.x > ISLAND_BOUNDS.minX && 结果.x < ISLAND_BOUNDS.maxX && 结果.z > ISLAND_BOUNDS.minZ && 结果.z < ISLAND_BOUNDS.maxZ;
+    assert.equal(位于岛内, true);
+  }
+});
+
+test('存档_任务进度只接受已知任务和零到二', () => {
+  const 玩家 = 从存档创建玩家('a', '甲', { missionProgress: { 'welcome-vice-city': 2, unknown: 1, 'ocean-drive-run': -1, 'casino-opening': 3 } });
+  assert.deepEqual(玩家.missionProgress, { 'welcome-vice-city': 2 });
+});
+
+test('目的地_数据驱动_纽约旧键不再被接受', () => {
+  assert.equal(目的地注册表.length >= 3, true);
+  for (const 目的地 of 目的地注册表) assert.equal(Number.isFinite(目的地.x) && Number.isFinite(目的地.z), true);
+  assert.equal(解析目的地('empire'), null);
+  assert.equal(解析目的地('__proto__'), null);
+  assert.equal(解析目的地(目的地注册表[0]?.id), 目的地注册表[0]);
+});
+
+test('目的地_全部位于当前城市陆地且靠近真实道路', () => {
+  for (const 目的地 of 目的地注册表) {
+    const 海岸 = ISLAND_BOUNDS;
+    const 位于城市岛 = 目的地.x > 海岸.minX && 目的地.x < 海岸.maxX && 目的地.z > 海岸.minZ && 目的地.z < 海岸.maxZ;
+    assert.equal(位于城市岛, true, 目的地.id);
+    assert.ok(距最近道路(目的地.x, 目的地.z) < 120, `${目的地.id}:${距最近道路(目的地.x, 目的地.z)}`);
+    assert.ok(距最近道路(目的地.x, 目的地.z) < 8, `${目的地.id}:${距最近道路(目的地.x, 目的地.z)}`);
+  }
+});
+
+test('出生坐标_不同账号稳定分散_少数标识重叠属正常', () => {
+  const ids = Array.from({ length: 64 }, (_, index) => `player-${index}`);
+  const spawns = ids.map(玩家出生坐标);
+  const unique = new Set(spawns.map(point => `${point.x},${point.z}`)).size;
+  assert.equal(unique > 1 && unique <= 128, true);
+  for (const spawn of spawns) assert.deepEqual(约束世界坐标(spawn), spawn);
+  assert.deepEqual(玩家出生坐标(ids[0]), spawns[0]);
+});
+
+test('出生坐标_不再使用被建筑覆盖的旧分散点', () => {
+  assert.equal(玩家出生坐标('a').z > 城市边界.最小Z, true);
+  assert.equal(玩家出生坐标('a').z < 城市边界.最大Z, true);
+  assert.notEqual(玩家出生坐标('a').x, -11.6);
+});
+
+test('出生坐标_连续标识都落在真实道路', () => {
+  for (let index = 0; index < 256; index++) {
+    const 出生 = 玩家出生坐标(`spawn-${index}`);
+    const 距离 = 距最近道路(出生.x, 出生.z);
+    assert.ok(距离 < 3, `spawn-${index}:${出生.x},${出生.z}:${距离}`);
+  }
+});
+
+test('可见城市名称_主要地标和位置标签不再出现纽约原名', () => {
+  assert.equal(NYC_LANDMARKS.find(landmark => landmark.id === 'esb')?.name, 'Vice City Tower');
+  assert.equal(getLocationLabel(-2050, 0).includes('Vice City Bay Waterfront'), true);
+  assert.equal(getLocationLabel(0, 9000), 'Vice City Bay Waterfront');
+  for (const landmark of NYC_LANDMARKS) assert.doesNotMatch(landmark.name, /Empire State|Chrysler|Times Square|New York/);
+});
+
+test('罪恶都市标签_大小写不敏感且长键优先', () => {
+  assert.equal(罪恶都市标签('CENTRAL PARK'), 'Vice City Greenbelt');
+  assert.equal(罪恶都市标签('TIMES SQUARE'), 'Lumina Square');
+  assert.equal(罪恶都市标签('BATTERY PARK'), 'Port Gellhorn Park');
+  assert.equal(罪恶都市标签('EMPIRE STATE'), 'Vice City Tower');
+  assert.equal(罪恶都市标签('CHRYSLER'), 'Ocean Drive Tower');
+  assert.equal(罪恶都市标签('One Times Square'), 'Lumina Plaza Tower');
+  assert.equal(罪恶都市标签('30 Rockefeller Plaza'), 'Palms Tower');
+});

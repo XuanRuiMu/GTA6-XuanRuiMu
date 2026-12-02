@@ -1,0 +1,51 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { 共享账号桥, 默认账号日志 } from '../../server/persistence/共享账号桥.js';
+import { 读取数据库迁移, 玩家存档建表语句 } from '../../server/persistence/数据库迁移.js';
+
+test('数据库迁移_共享用户主键为UUID_两张游戏表一致', () => {
+  const 语句 = 读取数据库迁移();
+  assert.equal((语句.match(/"用户id" UUID PRIMARY KEY/g) || []).length, 2);
+  assert.doesNotMatch(语句, /"用户id" TEXT PRIMARY KEY/);
+  assert.equal((语句.match(/REFERENCES "用户"\("ID"\)/g) || []).length, 2);
+  assert.ok(玩家存档建表语句.includes('"用户id" UUID PRIMARY KEY REFERENCES "用户"("ID")'));
+  const 归一 = (文本: string) => 文本.replace(/\s+/g, ' ').trim();
+  const 文件正文 = 归一(语句).split('CREATE INDEX')[0].trim();
+  const 常量正文 = 归一(玩家存档建表语句);
+  assert.equal(文件正文, 常量正文);
+});
+
+test('共享账号桥_缺少数据库连接_抛出明确错误', () => {
+  const 原值 = process.env.GTA6_DATABASE_URL;
+  const 备用值 = process.env.DATABASE_URL;
+  delete process.env.GTA6_DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  try { assert.throws(() => 共享账号桥(), /GTA6_DATABASE_URL_REQUIRED/); } finally {
+    if (原值 === undefined) delete process.env.GTA6_DATABASE_URL; else process.env.GTA6_DATABASE_URL = 原值;
+    if (备用值 === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = 备用值;
+  }
+});
+
+test('共享账号桥_表名包含非法字符_拒绝构造', () => {
+  const 原密钥 = process.env.GTA6_JWT_SECRET;
+  const 原连接 = process.env.GTA6_DATABASE_URL;
+  process.env.GTA6_JWT_SECRET = 'test-secret';
+  process.env.GTA6_DATABASE_URL = 'postgresql://test:test@127.0.0.1:1/test';
+  try { assert.throws(() => 共享账号桥({ 用户表: '用户"恶意' }), /GTA6_TABLE_NAME_INVALID/); } finally {
+    if (原密钥 === undefined) delete process.env.GTA6_JWT_SECRET; else process.env.GTA6_JWT_SECRET = 原密钥;
+    if (原连接 === undefined) delete process.env.GTA6_DATABASE_URL; else process.env.GTA6_DATABASE_URL = 原连接;
+  }
+});
+
+test('共享账号桥_默认日志把旧存档覆盖告警写进控制台', () => {
+  const 采样: string[] = [];
+  const 原警告 = console.warn;
+  console.warn = (...参数: unknown[]) => { 采样.push(参数.map(值 => String(值)).join(' ')); };
+  try { 默认账号日志('warn', '存档被旧修订覆盖保护', { 用户: '账号-甲', 当前修订: 3, 快照修订: 1 }); } finally { console.warn = 原警告; }
+  assert.equal(采样.length, 1);
+  assert.ok(采样[0].includes('[账号]'));
+  assert.ok(采样[0].includes('存档被旧修订覆盖保护'));
+  assert.ok(采样[0].includes('账号-甲'));
+  assert.ok(!采样[0].includes('password'));
+  assert.ok(!采样[0].includes('token'));
+});

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>动作验算</title><style>body{margin:0;background:#202830}#信息{position:fixed;left:8px;top:8px;color:#fff;font:14px sans-serif}</style></head>
+<body>
+<div id="信息">初始化</div>
+<script type="module">
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as 骨骼克隆 } from 'three/addons/utils/SkeletonUtils.js';
+import { 准备人物模型 } from '/client/world/js/character-assets.js';
+import { 程序化动作清单, 程序化动作定义 } from '/client/world/js/程序化动作.js';
+
+const 场景 = new THREE.Scene();
+场景.background = new THREE.Color(0x2a3440);
+const 相机 = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 100);
+相机.position.set(1.9, 1.45, 3.1);
+相机.lookAt(0, 0.95, 0);
+const 渲染器 = new THREE.WebGPURenderer({ antialias: true });
+渲染器.setSize(innerWidth, innerHeight);
+document.body.appendChild(渲染器.domElement);
+await 渲染器.init();
+场景.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.4));
+const 主光 = new THREE.DirectionalLight(0xffffff, 2.6);
+主光.position.set(2, 4, 3);
+场景.add(主光);
+const 补光 = new THREE.DirectionalLight(0xaaccff, 1.1);
+补光.position.set(-3, 2, -2);
+场景.add(补光);
+场景.add(new THREE.GridHelper(4, 8, 0x668899, 0x445566));
+const 加载器 = new GLTFLoader();
+window.__动作状态 = { 就绪: false };
+async function 构建(角色) {
+  const 旧的 = window.__动作状态.当前;
+  if (旧的) { 场景.remove(旧的.模型); }
+  const gltf = await 加载器.loadAsync(`/models/${角色 === 'jason' ? 'Jason' : 'Lucia'}.glb`);
+  const 模型 = 准备人物模型(骨骼克隆(gltf.scene));
+  const { 读取人物资源 } = await import('/client/world/js/character-assets.js');
+  const { gltf: 真实 } = await 读取人物资源(角色);
+  场景.add(模型);
+  const mixer = new THREE.AnimationMixer(模型);
+  const 动作表 = new Map();
+  for (const clip of 真实.animations) 动作表.set(clip.name.toLowerCase(), mixer.clipAction(clip));
+  const { 追加程序化动作 } = await import('/client/world/js/程序化动作.js');
+  追加程序化动作(动作表, 模型, 片段 => mixer.clipAction(片段));
+  const 状态 = { 模型, mixer, 动作表 };
+  window.__动作状态.当前 = 状态;
+  window.__动作状态.动作表 = 动作表;
+  return 状态;
+}
+const 状态 = await 构建('lucia');
+window.__动作状态.当前 = 状态;
+window.__动作状态.构建 = 构建;
+window.__动作状态.就绪 = true;
+window.__动作状态.动作数 = 状态.动作表.size;
+window.__动作状态.动作表 = 状态.动作表;
+window.__动作状态.播放 = (名称, 进度 = 0.4) => {
+  const 状态 = window.__动作状态.当前;
+  const 动作 = 状态.动作表.get(名称);
+  if (!动作) return { 缺: true };
+  for (const 其它 of 状态.动作表.values()) 其它.stop();
+  动作.reset().setEffectiveWeight(1).play();
+  动作.setLoop(2201, Infinity);
+  动作.time = 动作.getClip().duration * 进度;
+  状态.mixer.update(0.0001);
+  状态.模型.updateMatrixWorld(true);
+  渲染器.render(场景, 相机);
+  const 包围 = new THREE.Box3().setFromObject(状态.模型);
+  return { 名: 名称, 时长: 动作.getClip().duration, 轨道: 动作.getClip().tracks.length, 高: 包围.max.y - 包围.min.y, 程序化: !!动作.getClip().userData?.程序化 };
+};
+window.__动作状态.换角度 = (角度) => {
+  相机.position.set(Math.sin(角度) * 3.1, 1.45, Math.cos(角度) * 3.1);
+  相机.lookAt(0, 0.95, 0);
+  渲染器.render(场景, 相机);
+};
+渲染器.render(场景, 相机);
+</script>
+</body>
+</html>
