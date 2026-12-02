@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { 收藏注册表, 收藏总数, type 收藏类型, type 随机事件类型 } from '../../shared/domain/收藏领域.js';
+import { 收藏注册表, 收藏总数, 收藏领域, type 收藏类型, type 随机事件类型 } from '../../shared/domain/收藏领域.js';
 import {
   收藏外观表, 取收藏外观, 随机事件表现表, 随机事件表现数, 取事件表现, 计算收藏进度
 } from '../../shared/domain/收藏世界表现.js';
@@ -289,4 +289,18 @@ test('随机事件表现_动物救助被观察后猫爬上木箱', () => {
   assert.ok(猫身.position.y > 起始y, '猫应当向上移动');
   assert.ok(猫身.position.y <= 0.85);
   呈现.销毁();
+});
+
+test('收藏进度_每个玩家各自独立互不影响', () => {
+  const 领域 = new 收藏领域();
+  const 条目id = 收藏注册表[0].id;
+  assert.equal(领域.收集('玩家甲', 条目id, { x: 收藏注册表[0].x, y: 0, z: 收藏注册表[0].z }, 0), '已收集');
+  assert.deepEqual(领域.收集表('玩家甲'), [条目id]);
+  assert.deepEqual(领域.收集表('玩家乙'), []);
+  assert.equal(领域.收集('玩家乙', 条目id, { x: 收藏注册表[0].x, y: 0, z: 收藏注册表[0].z }, 0), '已收集');
+  assert.deepEqual(领域.收集表('玩家乙'), [条目id]);
+  assert.equal(领域.结算('玩家乙', 条目id).ok, true, '乙的结算不应被甲的收集吃掉');
+  领域.移除('玩家甲');
+  assert.deepEqual(领域.收集表('玩家甲'), []);
+  assert.deepEqual(领域.收集表('玩家乙'), [条目id]);
 });
