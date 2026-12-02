@@ -81,9 +81,9 @@ function 到达起点(局面: 竞速局面, 赛道: 赛道定义, 现在: number
   return 推进竞速(局面, 赛道, 现在, { x: 赛道.起点.x, z: 赛道.起点.z });
 }
 
-test('竞速_三条赛道由现有路网派生且长度弯道不同', () => {
-  assert.equal(赛道表.length, 3);
-  assert.deepEqual(赛道表.map(项 => 项.id), ['环城', '西岸', '北环']);
+test('竞速_四条赛道由现有路网派生且长度弯道不同', () => {
+  assert.equal(赛道表.length, 4);
+  assert.deepEqual(赛道表.map(项 => 项.id), ['环城', '西岸', '北环', '泥地赛']);
   assert.equal(环城.检查点.length, 8);
   assert.equal(西岸.检查点.length, 9);
   assert.equal(北环.检查点.length, 13);
@@ -102,6 +102,13 @@ test('竞速_三条赛道由现有路网派生且长度弯道不同', () => {
   assert.equal(环城.走廊容差, 25);
   assert.ok(环城.最少圈毫秒 > 44000);
   assert.ok(环城.金牌圈毫秒 > 50000);
+  const 泥地 = 赛道表.find(项 => 项.id === '泥地赛')!;
+  assert.equal(泥地.场地id, '竞速-泥地');
+  assert.equal(泥地.检查点.length, 3);
+  assert.equal(泥地.总圈数, 2);
+  assert.ok(Math.abs(泥地.单圈长度 - 780.8) < 0.1);
+  assert.deepEqual(泥地.起点, { x: 467.2, z: 1195.8, 半径: 14, 朝向: 0 });
+  assert.notEqual(泥地.场地id, 环城.场地id);
 });
 
 test('竞速_改路网坐标赛道跟着变', () => {

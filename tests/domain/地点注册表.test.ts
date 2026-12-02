@@ -16,9 +16,9 @@ function 距离(甲: { x: number; z: number }, 乙: { x: number; z: number }): n
 
 test('地点锚点表_派生锚点加既有注册表锚点', () => {
   assert.equal(派生锚点.length, 113);
-  assert.equal(既有锚点.length, 78);
-  assert.equal(地点锚点总数, 191);
-  assert.equal(地点锚点表.length, 191);
+  assert.equal(既有锚点.length, 79);
+  assert.equal(地点锚点总数, 192);
+  assert.equal(地点锚点表.length, 192);
 });
 
 test('既有锚点_都带来源注册表且坐标可用', () => {

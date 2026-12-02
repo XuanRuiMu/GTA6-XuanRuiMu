@@ -53,6 +53,10 @@ const 抢劫门店关键词: ReadonlyArray<readonly [string, string]> = Object.f
   ['银行', 'XiaoYinHang'],
   ['珠宝', 'ZhuBaoDian'],
   ['当铺', 'DangPu'],
+  ['餐厅', 'CanTing01'],
+  ['酒类店', 'JiuLeiDian01'],
+  ['二手店', 'ErShouDian01'],
+  ['加油站', 'JiaYouZhan01'],
   ['便利店', 'BianLiDian']
 ]);
 

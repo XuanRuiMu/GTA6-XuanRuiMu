@@ -21,6 +21,11 @@ function 建房() {
   return { 现在, 房间, 玩家, 前置存档 };
 }
 
+function 卸枪(玩家: { weapons: Record<string, unknown>; weapon: string }) {
+  delete 玩家.weapons.pistol;
+  玩家.weapon = 'fists';
+}
+
 function 取任务(id: string) {
   return 原生任务表.find(定义 => 定义.id === id)!;
 }
@@ -76,20 +81,20 @@ test('驱动器_过场与到达能自动推进到下一步', () => {
 
 test('驱动器_卡住时停在具体步骤并给出原因', () => {
   const { 房间, 玩家, 现在, 前置存档 } = 建房();
-  
-  const 任务 = 取任务('comingHome');
+  卸枪(玩家);
+  const 任务 = 取任务('ambulanceChaser');
   玩家.原生任务存档 = 前置存档(任务.id);
   const 记录 = 驱动任务(房间, 任务, { 现在, 每步尝试次数: 1 });
   assert.equal(记录.状态, '卡住');
-  assert.ok(记录.卡在步骤 !== null);
+  assert.equal(记录.卡在原型, '追击');
   assert.ok(记录.原因);
   assert.equal(记录.步骤.at(-1)?.达成, false);
 });
 
 test('驱动器_放弃后任务状态干净且能重新接取', () => {
   const { 房间, 玩家, 现在, 前置存档 } = 建房();
-  
-  const 任务 = 取任务('comingHome');
+  卸枪(玩家);
+  const 任务 = 取任务('ambulanceChaser');
   玩家.原生任务存档 = 前置存档(任务.id);
   驱动任务(房间, 任务, { 现在, 每步尝试次数: 1 });
   assert.equal(房间.快照(玩家编号).objectives?.length ?? 0, 0);
@@ -170,14 +175,22 @@ test('驱动器_车间里有摩托车可开', () => {
 test('驱动器_抢劫目标按锚点与文案落到真实门店', () => {
   const { 房间 } = 建房();
   assert.equal(房间.任务门店('theCartelHeist', 4), 'DaJinKu');
+  assert.equal(房间.任务门店('breakfastRun', 3), 'CanTing01');
+  assert.equal(房间.任务门店('breakfastRun', 4), 'JiuLeiDian01');
+  assert.equal(房间.任务门店('breakfastRun', 5), 'ErShouDian01');
+  assert.equal(房间.任务门店('breakfastRun', 6), 'JiaYouZhan01');
   assert.equal(房间.任务门店('cleanUpAfterDonnie', 1), null);
-  assert.equal(房间.任务门店('breakfastRun', 3), null);
 });
 
-test('驱动器_门店文案匹配认得金库与银行', () => {
+test('驱动器_门店文案匹配认得各种业态', () => {
   assert.equal(匹配抢劫门店("Sinfrontera National Bank 金库")?.id, 'DaJinKu');
   assert.equal(匹配抢劫门店('小银行柜台')?.id, 'XiaoYinHang');
-  assert.equal(匹配抢劫门店("Hank's Waffles 餐厅"), null);
+  assert.equal(匹配抢劫门店("Hank's Waffles 餐厅")?.id, 'CanTing01');
+  assert.equal(匹配抢劫门店('路口的酒类店')?.id, 'JiuLeiDian01');
+  assert.equal(匹配抢劫门店('街区二手店')?.id, 'ErShouDian01');
+  assert.equal(匹配抢劫门店('加油站的便利店')?.id, 'BianLiDian');
+  assert.equal(匹配抢劫门店('加油站')?.id, 'JiaYouZhan01');
+  assert.equal(匹配抢劫门店('海边的停车场'), null);
 });
 
 test('驱动器_金库抢劫要推完保险箱才记赃物里程碑', () => {

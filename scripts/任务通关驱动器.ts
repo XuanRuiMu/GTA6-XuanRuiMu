@@ -6,6 +6,9 @@ import { 按任务取绑定 } from '../shared/domain/任务地点绑定.js';
 import { 按编号取锚点 } from '../shared/domain/地点注册表.js';
 import { 玩法定义表 } from '../shared/domain/玩法领域.js';
 import { 商店表 } from '../shared/domain/商店实体.js';
+import { 台球桌参数, 台球袋口表, 球组 } from '../shared/domain/台球领域.js';
+import { 建全部赛道, type 赛道定义 } from '../shared/domain/竞速领域.js';
+import { 东西道路X, 东西道路Z } from '../shared/domain/罪恶都市世界.js';
 import { 分级日志, 设置全局日志 } from '../shared/domain/日志.js';
 import type { 玩家状态 } from '../shared/domain/玩家状态.js';
 
@@ -308,6 +311,16 @@ function 执行原型(上下文: 单步上下文): 单步结果 {
       if (!锚点) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
       玩家.position = { x: 场地.x, y: 0, z: 场地.z };
       推进(房间, 现在, 0.2);
+      if (玩法 === '竞速') {
+        return 跑泥地或环城(房间, 玩家, 现在, 场地, 参数);
+      }
+      if (玩法 === '台球') {
+        const 开局 = 房间.动作(玩家.id, 'play:start', `${玩法}|${场地.id}`);
+        if (!开局) return { 触发: false, 拒绝: true, 明细: '台球开局被拒' };
+        const 胜 = 打台球(房间, 玩家, 现在);
+        const 收尾 = 房间.动作(玩家.id, 'play:finish');
+        return { 触发: 胜, 拒绝: !胜, 明细: 胜 ? `台球打赢，结算=${收尾}` : '台球没打赢' };
+      }
       const 开局 = () => 房间.动作(玩家.id, 'play:start', `${玩法}|${场地.id}${玩法 === '竞速' ? ':' : ''}`);
       let 开始 = 开局();
       if (!开始) {
@@ -347,6 +360,217 @@ function 执行原型(上下文: 单步上下文): 单步结果 {
   }
 }
 
+let 赛道缓存: 赛道定义[] | null = null;
+
+function 取赛道表(): 赛道定义[] {
+  if (!赛道缓存) 赛道缓存 = 建全部赛道({ 大道X: 东西道路X, 街道Z: 东西道路Z });
+  return 赛道缓存;
+}
+
+type 竞速读数 = {
+  赛道id?: string;
+  状态?: string;
+  检查点?: number;
+  检查点总数?: number;
+  圈?: number;
+  总圈?: number;
+  完成圈数?: number;
+  最佳圈毫秒?: number | null;
+};
+
+function 取竞速读数(房间: 世界房间, 玩家: 玩家状态): 竞速读数 | null {
+  const 自 = 房间.快照(玩家.id).self as { 玩法?: Record<string, unknown> | null } | undefined;
+  const 玩法 = 自?.玩法;
+  if (!玩法 || 玩法.类型 !== '竞速') return null;
+  return 玩法 as unknown as 竞速读数;
+}
+
+function 跑一圈(房间: 世界房间, 玩家: 玩家状态, 现在: { 值: number }, 赛道: 赛道定义): boolean {
+  const 车表 = (房间 as unknown as { 车辆: Map<string, { position: { x: number; y: number; z: number } }> }).车辆;
+  for (let 步 = 0; 步 < 40000; 步++) {
+    const 读数 = 取竞速读数(房间, 玩家);
+    if (!读数) return true;
+    if (读数.状态 === '已结束') return true;
+    const 车 = 玩家.vehicleId ? 车表.get(玩家.vehicleId) : null;
+    if (!车) return false;
+    const 索引 = Math.max(1, Number(读数.检查点 ?? 1));
+    const 目标 = 索引 <= 赛道.检查点.length ? 赛道.检查点[索引 - 1] : 赛道.起点;
+    const 距 = Math.hypot(目标.x - 车.position.x, 目标.z - 车.position.z);
+    const 步长 = Math.min(距, 1.2);
+    if (距 > 1e-6) {
+      const 单位x = (目标.x - 车.position.x) / 距;
+      const 单位z = (目标.z - 车.position.z) / 距;
+      车.position = { x: 车.position.x + 单位x * 步长, y: 0, z: 车.position.z + 单位z * 步长 };
+    }
+    玩家.position = { ...车.position };
+    现在.值 += 50;
+    推进(房间, 现在, 0.05);
+  }
+  return false;
+}
+
+function 跑泥地或环城(房间: 世界房间, 玩家: 玩家状态, 现在: { 值: number }, 场地: { id: string; x: number; z: number }, 参数: Record<string, unknown>): 单步结果 {
+  const 赛道们 = 取赛道表();
+  const 赛事名 = String(参数.赛事 ?? 参数.玩法 ?? '');
+  const 赛道 = 赛道们.find(项 => 项.id === 赛事名 || 项.名称 === 赛事名)
+    ?? 赛道们.find(项 => 项.场地id === 场地.id)
+    ?? 赛道们[0];
+  if (!赛道) return { 触发: false, 拒绝: false, 明细: '没有可用赛道' };
+  const 场地id = 赛道.场地id;
+  const 场地点 = (玩法定义表.竞速.场地.find(项 => 项.id === 场地id) ?? 场地);
+  玩家.position = { x: 场地点.x, y: 0, z: 场地点.z };
+  推进(房间, 现在, 0.2);
+  const 开始 = 房间.动作(玩家.id, 'play:start', `竞速|${场地id}:${赛道.id}`);
+  if (!开始) return { 触发: false, 拒绝: true, 明细: `竞速开局被拒（场地 ${场地id} 赛道 ${赛道.id}）` };
+  for (let 次 = 0; 次 < 40; 次++) {
+    const 读数 = 取竞速读数(房间, 玩家);
+    if (!读数 || 读数.状态 === '进行中' || 读数.状态 === '已结束') break;
+    现在.值 += 250;
+    推进(房间, 现在, 0.25);
+  }
+  const 跑完 = 跑一圈(房间, 玩家, 现在, 赛道);
+  const 收尾 = 房间.动作(玩家.id, 'play:finish');
+  const 末 = 取竞速读数(房间, 玩家);
+  const 完赛 = 跑完 && (末 === null || 末.状态 === '已结束');
+  return { 触发: 完赛, 拒绝: !完赛, 明细: `赛道 ${赛道.id} 场地 ${场地id} 跑完=${跑完} 结算=${收尾} 圈数=${末?.完成圈数 ?? '已结算'}` };
+}
+
+function 脱身(房间: 世界房间, 玩家: 玩家状态, 现在: { 值: number }, 门店: { x: number; z: number }): boolean {
+  const 取抢劫 = () => (房间.快照(玩家.id).self as { 抢劫?: unknown } | undefined)?.抢劫 ?? null;
+  for (const 距离 of [40, 90, 160]) {
+    for (const 方向 of [1, -1]) {
+      玩家.position = { x: 门店.x + 距离 * 方向, y: 0, z: 门店.z + 距离 * 0.4 };
+      现在.值 += 400;
+      推进(房间, 现在, 0.3);
+      if (!取抢劫()) return true;
+    }
+  }
+  return !取抢劫();
+}
+
+type 台球读数 = {
+  球: Array<{ 号: number; x: number; z: number }>;
+  我方花色: string;
+  当前手: string;
+  自由球: boolean;
+  开球: boolean;
+  击球序号: number;
+  下次可击球毫秒: number;
+  胜负: string | null;
+};
+
+function 取台球读数(房间: 世界房间, 玩家: 玩家状态): 台球读数 | null {
+  const 自 = 房间.快照(玩家.id).self as { 玩法?: Record<string, unknown> | null } | undefined;
+  const 玩法 = 自?.玩法;
+  if (!玩法 || 玩法.类型 !== '台球') return null;
+  return 玩法 as unknown as 台球读数;
+}
+
+function 台球路径畅通(球们: ReadonlyArray<{ 号: number; x: number; z: number }>, 起: { x: number; z: number }, 终: { x: number; z: number }, 排除: readonly number[]): boolean {
+  const 半径 = 台球桌参数.球半径;
+  const 长 = Math.hypot(终.x - 起.x, 终.z - 起.z);
+  if (长 < 1e-9) return true;
+  const 单位x = (终.x - 起.x) / 长;
+  const 单位z = (终.z - 起.z) / 长;
+  for (const 球 of 球们) {
+    if (排除.includes(球.号)) continue;
+    const 投 = (球.x - 起.x) * 单位x + (球.z - 起.z) * 单位z;
+    if (投 <= 0 || 投 >= 长) continue;
+    const 垂x = 球.x - (起.x + 单位x * 投);
+    const 垂z = 球.z - (起.z + 单位z * 投);
+    if (Math.hypot(垂x, 垂z) <= 2 * 半径) return false;
+  }
+  return true;
+}
+
+export function 求解台球杆(读数: 台球读数): { 角度: number; 力度: number } | null {
+  const 白球 = 读数.球.find(球 => 球.号 === 0);
+  if (!白球) return null;
+  const 半径 = 台球桌参数.球半径;
+  const 其他 = 读数.球.filter(球 => 球.号 !== 0);
+  const 我方 = 读数.我方花色;
+  let 候选 = 我方 === '开放' ? 其他.filter(球 => 球.号 !== 8) : 其他.filter(球 => 球组(球.号) === 我方);
+  if (!候选.length) 候选 = 其他.filter(球 => 球.号 === 8);
+  if (!候选.length) return null;
+  let 最佳: { 角度: number; 力度: number } | null = null;
+  let 最佳距离 = Number.POSITIVE_INFINITY;
+  for (const 目标 of 候选) {
+    for (const 袋 of 台球袋口表) {
+      const 目标到袋 = Math.hypot(袋.x - 目标.x, 袋.z - 目标.z);
+      if (目标到袋 <= 2 * 半径) continue;
+      const 法x = (袋.x - 目标.x) / 目标到袋;
+      const 法z = (袋.z - 目标.z) / 目标到袋;
+      const 鬼x = 目标.x - 法x * 2 * 半径;
+      const 鬼z = 目标.z - 法z * 2 * 半径;
+      if (Math.abs(鬼x) > 台球桌参数.长 / 2 - 半径 || Math.abs(鬼z) > 台球桌参数.宽 / 2 - 半径) continue;
+      if (!台球路径畅通(读数.球, 白球, { x: 鬼x, z: 鬼z }, [0, 目标.号])) continue;
+      if (!台球路径畅通(读数.球, 目标, 袋, [目标.号])) continue;
+      const 距离 = Math.hypot(鬼x - 白球.x, 鬼z - 白球.z) + 目标到袋;
+      if (距离 < 最佳距离) {
+        最佳距离 = 距离;
+        最佳 = { 角度: Math.atan2(鬼z - 白球.z, 鬼x - 白球.x), 力度: Math.max(0.22, Math.min(0.95, 0.26 + 距离 / 4)) };
+      }
+    }
+  }
+  if (最佳) return 最佳;
+  const 最近 = 候选.map(球 => ({ 球, 距离: Math.hypot(球.x - 白球.x, 球.z - 白球.z) })).sort((甲, 乙) => 甲.距离 - 乙.距离)[0];
+  if (!最近) return null;
+  return { 角度: Math.atan2(最近.球.z - 白球.z, 最近.球.x - 白球.x), 力度: Math.max(0.3, Math.min(0.9, 0.3 + 最近.距离 / 3)) };
+}
+
+const 开球线 = -台球桌参数.长 / 4;
+
+function 摆白球(房间: 世界房间, 玩家: 玩家状态, 读数: 台球读数): boolean {
+  const 其他 = 读数.球.filter(球 => 球.号 !== 0);
+  const 候选点: Array<{ x: number; z: number }> = [];
+  for (const x of [-1.05, -0.85, -0.7, -0.5, 0, 0.5, 0.85]) {
+    for (const z of [0, 0.25, -0.25, 0.45, -0.45]) 候选点.push({ x, z });
+  }
+  for (const 点 of 候选点) {
+    if (读数.开球 && 读数.击球序号 === 0 && 点.x > 开球线) continue;
+    if (其他.some(球 => Math.hypot(球.x - 点.x, 球.z - 点.z) < 3 * 台球桌参数.球半径)) continue;
+    if (台球袋口表.some(袋 => Math.hypot(袋.x - 点.x, 袋.z - 点.z) <= 袋.判定 + 台球桌参数.球半径)) continue;
+    if (房间.动作(玩家.id, 'play:place', 点.x, 点.z)) return true;
+  }
+  return false;
+}
+
+function 台球结算结果(房间: 世界房间, 玩家: 玩家状态): string | null {
+  for (const 事件 of 房间.取出事件(玩家.id)) {
+    if (事件.type !== 'play:finished') continue;
+    if (事件.payload?.玩法id !== '台球') continue;
+    return 事件.payload.胜利 === true ? '我方胜' : '我方负';
+  }
+  return null;
+}
+
+function 打台球(房间: 世界房间, 玩家: 玩家状态, 现在: { 值: number }): boolean {
+  for (let 轮 = 0; 轮 < 240; 轮++) {
+    const 读数 = 取台球读数(房间, 玩家);
+    if (!读数) return 台球结算结果(房间, 玩家) === '我方胜';
+    if (读数.胜负 === '我方胜') return true;
+    if (读数.胜负 === '我方负') return false;
+    if (读数.当前手 !== '我') {
+      现在.值 += 1500;
+      推进(房间, 现在, 0.3);
+      continue;
+    }
+    if (读数.自由球 && !摆白球(房间, 玩家, 读数)) return false;
+    推进(房间, 现在, 0.1);
+    const 杆 = 求解台球杆(读数);
+    if (!杆) return false;
+    const 等 = Math.max(0, Number(读数.下次可击球毫秒 ?? 0) - 现在.值);
+    现在.值 += 等 + 1300;
+    房间.动作(玩家.id, 'play:shot', 杆.角度, 杆.力度);
+    推进(房间, 现在, 3);
+    const 末 = 取台球读数(房间, 玩家);
+    if (!末) return 台球结算结果(房间, 玩家) === '我方胜';
+    if (末.胜负 === '我方胜') return true;
+    if (末.胜负 === '我方负') return false;
+  }
+  return false;
+}
+
 function 推进抢劫阶段(房间: 世界房间, 玩家: 玩家状态, 现在: { 值: number }, 目标阶段: string, 门店: { x: number; z: number; 收银?: { x: number; z: number }; 保险箱?: { x: number; z: number } | null }): string | null {
   const 站到 = (点: { x: number; z: number } | undefined | null, 退路: { x: number; z: number }) => {
     const 目标 = 点 ?? 退路;
@@ -358,12 +582,15 @@ function 推进抢劫阶段(房间: 世界房间, 玩家: 玩家状态, 现在: 
   };
   const 阶段序: Record<string, number> = { 收银: 1, 监控: 2, 保险箱: 3, 赃物: 4 };
   const 目标序 = 阶段序[目标阶段] ?? 1;
+  let 最高阶段 = 0;
   for (let 轮 = 0; 轮 < 200; 轮++) {
     const 抢劫 = 取抢劫();
     if (!抢劫) return null;
     const 阶段 = String(抢劫.阶段 ?? '');
-    if ((阶段 === '逃亡' ? 5 : (阶段序[阶段] ?? 0)) > 目标序) return 阶段;
+    最高阶段 = Math.max(最高阶段, 阶段序[阶段] ?? 0);
+    if (阶段 === '逃亡' || 最高阶段 > 4) return 脱身(房间, 玩家, 现在, 门店) && 最高阶段 >= 目标序 ? '赃物' : null;
     if (阶段 === '赃物') {
+      最高阶段 = 4;
       站到(门店, 门店);
       房间.动作(玩家.id, 'rob:phase', 'loot');
       推进(房间, 现在, 0.1);
@@ -418,6 +645,10 @@ const 门店关键词: ReadonlyArray<readonly [string, string]> = Object.freeze(
   ['银行', 'XiaoYinHang'],
   ['珠宝', 'ZhuBaoDian'],
   ['当铺', 'DangPu'],
+  ['餐厅', 'CanTing01'],
+  ['酒类店', 'JiuLeiDian01'],
+  ['二手店', 'ErShouDian01'],
+  ['加油站', 'JiaYouZhan01'],
   ['便利店', 'BianLiDian']
 ]);
 
