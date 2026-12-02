@@ -116,6 +116,10 @@ export interface 竞速快照 {
   状态: 竞速状态;
   幽灵: Array<{ 玩家id: string; x: number; z: number }>;
   成绩档: 竞速成绩档 | null;
+  参赛人数: number;
+  名次: number;
+  前车差距米: number | null;
+  后车差距米: number | null;
 }
 
 export interface 竞速结算 {
@@ -538,7 +542,29 @@ export function 推进竞速(局面: 竞速局面, 赛道: 赛道定义, 现在:
   return null;
 }
 
-export function 竞速快照(局面: 竞速局面, 赛道: 赛道定义, 现在: number): 竞速快照 {
+export interface 竞速排位 {
+  参赛人数: number;
+  名次: number;
+  前车差距米: number | null;
+  后车差距米: number | null;
+}
+
+export const 单人排位: 竞速排位 = Object.freeze({ 参赛人数: 1, 名次: 1, 前车差距米: null, 后车差距米: null });
+
+export function 竞速进度米(局面: 竞速局面, 赛道: 赛道定义): number {
+  const 点: 竞速坐标[] = [赛道.起点, ...赛道.检查点.map(项 => ({ x: 项.x, z: 项.z }))];
+  const 累计: number[] = [0];
+  for (let 序 = 1; 序 < 点.length; 序++) 累计.push(累计[序 - 1] + 距离(点[序 - 1], 点[序]));
+  const 已过 = Math.max(0, Math.min(赛道.检查点.length, 局面.检查点 - 1));
+  const 下一 = 局面.检查点 <= 赛道.检查点.length ? 点[局面.检查点] : 点[0];
+  const 当前 = 局面.上次位置;
+  const 到下一 = 距离(当前, 下一);
+  const 段长 = 距离(点[已过], 下一);
+  const 本圈 = Math.min(累计[已过] + Math.max(0, 段长 - 到下一), 赛道.单圈长度);
+  return Math.max(0, 局面.圈 * 赛道.单圈长度 + 本圈);
+}
+
+export function 竞速快照(局面: 竞速局面, 赛道: 赛道定义, 现在: number, 排位: 竞速排位 = 单人排位): 竞速快照 {
   return {
     赛道id: 局面.赛道id,
     圈: Math.min(局面.圈 + 1, 局面.总圈),
@@ -554,7 +580,11 @@ export function 竞速快照(局面: 竞速局面, 赛道: 赛道定义, 现在:
     倒计时毫秒: 局面.状态 === '倒计时' ? Math.max(0, 局面.开始毫秒 + 竞速参数.倒计时毫秒 - 现在) : 0,
     状态: 局面.状态,
     幽灵: 局面.幽灵.map(项 => ({ 玩家id: 项.玩家id, x: 项.位置.x + 项.偏移, z: 项.位置.z })),
-    成绩档: 局面.状态 === '已结束' ? 竞速成绩档(局面, 赛道) : null
+    成绩档: 局面.状态 === '已结束' ? 竞速成绩档(局面, 赛道) : null,
+    参赛人数: 排位.参赛人数,
+    名次: 排位.名次,
+    前车差距米: 排位.前车差距米,
+    后车差距米: 排位.后车差距米
   };
 }
 

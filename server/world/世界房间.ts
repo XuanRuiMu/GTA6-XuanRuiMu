@@ -28,12 +28,12 @@ import {
   type 台球局面, type 台球模式
 } from '../../shared/domain/台球领域.js';
 import {
-  建高尔夫局面, 加入高尔夫, 当前可击球, 放置高尔夫球, 高尔夫击球, 推进高尔夫, 高尔夫快照,
+  建高尔夫局面, 加入高尔夫, 当前可击球, 放置高尔夫球, 高尔夫击球, 推进高尔夫, 高尔夫快照, 洞内风,
   高尔夫结束, 高尔夫胜者, 退出高尔夫, 建球场,
   type 高尔夫局面, type 高尔夫玩法, type 杆种
 } from '../../shared/domain/高尔夫领域.js';
 import {
-  建全部赛道, 可开始竞速, 建竞速局面, 推进竞速, 竞速快照, 竞速结算, 中止竞速,
+  建全部赛道, 可开始竞速, 建竞速局面, 推进竞速, 竞速快照, 竞速结算, 中止竞速, 竞速进度米, 单人排位,
   type 竞速局面, type 竞速开始状态, type 赛道定义
 } from '../../shared/domain/竞速领域.js';
 import { 东西道路X, 东西道路Z } from '../../shared/domain/罪恶都市世界.js';
@@ -87,6 +87,8 @@ export interface 邀请记录 { id: string; fromId: string; toId: string; expire
 
 export class 世界房间 {
   readonly id: string;
+  static readonly 警员生命 = 100;
+
   readonly 玩家 = new Map<string, 玩家状态>();
   private readonly 时钟: () => number;
   readonly 邀请 = new Map<string, 邀请记录>();
@@ -131,7 +133,7 @@ export class 世界房间 {
   private readonly 互动时间 = new Map<string, number>();
   private readonly 互动邀请 = new Map<string, string>();
   private readonly 队伍 = new Map<string, string>();
-  private readonly 警察 = new Map<string, Map<number, { position: 向量; heading: number; cooldown: number }>>();
+  private readonly 警察 = new Map<string, Map<number, { position: 向量; heading: number; cooldown: number; 生命: number }>>();
   private readonly 增援等级 = new Map<string, number>();
   private static readonly 容量 = 32;
   private static readonly 会话时长 = 10 * 60 * 1000;
@@ -757,6 +759,7 @@ export class 世界房间 {
   射击(id: string, targetId?: string): boolean {
     const 玩家 = this.玩家.get(id);
     const 目标 = targetId ? this.玩家.get(targetId) : 玩家 ? this.选择射击目标(玩家) : undefined;
+    if (!目标 && 玩家) return this.射击警察(玩家, targetId);
     if (目标?.id === 玩家?.id) return false;
     if (!玩家?.alive || !目标?.alive || 玩家.vehicleId || 目标.vehicleId) return false;
     const 武器 = 武器表[玩家.weapon];
@@ -775,6 +778,37 @@ export class 世界房间 {
     const 伤害 = Math.round(武器.damage * 武器.pellets * (this.战姿态.get(目标.id)?.蹲伏 === true ? 0.85 : 1));
     this.造成伤害(玩家, 目标, 伤害);
     if (玩家.weapon === 'grenade') this.范围伤害(玩家, 玩家.position, 武器.range, 武器.damage);
+    return true;
+  }
+
+  private 射击警察(玩家: 玩家状态, targetId?: string): boolean {
+    if (!玩家.alive || 玩家.vehicleId) return false;
+    const 警组 = this.警察.get(玩家.id);
+    if (!警组 || 警组.size === 0) return false;
+    const 武器 = 武器表[玩家.weapon];
+    let 命中: { 编号: number; 警: { position: 向量; heading: number; cooldown: number; 生命: number } } | null = null;
+    let 最近距离 = Infinity;
+    for (const [编号, 警] of 警组) {
+      if (targetId && targetId !== `police:${编号}`) continue;
+      const 距离 = Math.hypot(警.position.x - 玩家.position.x, 警.position.z - 玩家.position.z);
+      if (距离 > 武器.range || 距离 >= 最近距离) continue;
+      const 方向角 = Math.atan2(警.position.x - 玩家.position.x, 警.position.z - 玩家.position.z);
+      if (Math.abs(Math.atan2(Math.sin(方向角 - 玩家.heading), Math.cos(方向角 - 玩家.heading))) > Math.PI / 3) continue;
+      最近距离 = 距离;
+      命中 = { 编号, 警 };
+    }
+    if (!命中) return false;
+    if (!this.武器.开火(玩家, this.时钟(), false, this.events)) return false;
+    if (玩家.weapon !== 'fists' && 玩家.weapon !== 'grenade') this.通缉.get(玩家.id)?.犯罪('shot_fired', 玩家.position, true, this.events);
+    const 伤害 = Math.round(武器.damage * 武器.pellets);
+    命中.警.生命 -= 伤害;
+    this.events.push({ type: 'police:damaged', actorId: 玩家.id, payload: { 编号: 命中.编号, damage: 伤害, health: Math.max(0, 命中.警.生命) } });
+    if (命中.警.生命 > 0) return true;
+    警组.delete(命中.编号);
+    this.增援等级.set(玩家.id, 警组.size);
+    this.events.push({ type: 'police:down', actorId: 玩家.id, payload: { 编号: 命中.编号, 剩余: 警组.size } });
+    this.日志('info', '警察被击倒', { 玩家: 玩家.id, 编号: 命中.编号, 剩余: 警组.size });
+    this.通缉.get(玩家.id)?.犯罪('kill_cop', 命中.警.position, true, this.events);
     return true;
   }
 
@@ -923,7 +957,7 @@ export class 世界房间 {
       if (this.抢劫.控场生效(玩家.id, 现在)) continue;
       const 数量 = Math.max(1, 警力配置(玩家.wantedLevel).步行警员);
       const 当前数量 = this.增援等级.get(玩家.id) ?? 0;
-      const 警组 = this.警察.get(玩家.id) ?? new Map<number, { position: 向量; heading: number; cooldown: number }>();
+      const 警组 = this.警察.get(玩家.id) ?? new Map<number, { position: 向量; heading: number; cooldown: number; 生命: number }>();
       this.警察.set(玩家.id, 警组);
       const 配置 = 警力配置(玩家.wantedLevel);
       this.警力播报(玩家, 配置);
@@ -931,7 +965,7 @@ export class 世界房间 {
       for (let index = 当前数量; index < 数量; index++) {
         const 角度 = index / 数量 * Math.PI * 2;
         const 位置 = this.边界({ x: 玩家.position.x + Math.sin(角度) * 60, y: 0, z: 玩家.position.z + Math.cos(角度) * 60 });
-        警组.set(index, { position: 位置, heading: 角度, cooldown: 0 });
+        警组.set(index, { position: 位置, heading: 角度, cooldown: 0, 生命: 世界房间.警员生命 });
       }
       this.增援等级.set(玩家.id, 数量);
       this.events.push({ type: 'police:reinforced', actorId: 玩家.id, payload: { level: 玩家.wantedLevel, count: 数量, 巡逻车: 配置.巡逻车, 空中单位: 配置.空中单位, 拦截点: 配置.拦截点 } });
@@ -1236,8 +1270,24 @@ export class 世界房间 {
     const 高尔夫 = this.高尔夫会话.get(id);
     if (高尔夫) return { 类型: '高尔夫', 玩法id: 高尔夫.玩法id, 场地id: 高尔夫.场地id, ...高尔夫快照(高尔夫.局面, id) };
     const 竞速 = this.竞速会话.get(id);
-    if (竞速) return { 类型: '竞速', 玩法id: '竞速', 场地id: 竞速.赛道.场地id, ...竞速快照(竞速.局面, 竞速.赛道, 现在) };
+    if (竞速) return { 类型: '竞速', 玩法id: '竞速', 场地id: 竞速.赛道.场地id, ...竞速快照(竞速.局面, 竞速.赛道, 现在, this.竞速排位(id, 竞速.赛道.id)) };
     return this.玩法.快照(id, 现在);
+  }
+
+  private 竞速排位(id: string, 赛道id: string) {
+    const 表 = [...this.竞速会话.entries()]
+      .filter(([, 项]) => 项.赛道.id === 赛道id)
+      .map(([玩家id, 项]) => ({ 玩家id, 进度: 竞速进度米(项.局面, 项.赛道) }))
+      .sort((甲, 乙) => 乙.进度 - 甲.进度);
+    const 索引 = 表.findIndex(项 => 项.玩家id === id);
+    if (索引 < 0 || 表.length < 2) return { ...单人排位, 参赛人数: Math.max(1, 表.length) };
+    const 四舍五入 = (值: number) => Math.round(值 * 10) / 10;
+    return {
+      参赛人数: 表.length,
+      名次: 索引 + 1,
+      前车差距米: 索引 > 0 ? 四舍五入(表[索引 - 1].进度 - 表[索引].进度) : null,
+      后车差距米: 索引 < 表.length - 1 ? 四舍五入(表[索引].进度 - 表[索引 + 1].进度) : null
+    };
   }
 
   private 扣玩法费(player: 玩家状态, 场地: 玩法场地): void {
@@ -1372,7 +1422,7 @@ export class 世界房间 {
       const 合法杆 = ['木杆', '铁杆', '挖起杆', '推杆'];
       if (杆种文本 && !合法杆.includes(杆种文本)) return false;
       const 杆 = (杆种文本 || '铁杆') as 杆种;
-      const 结果 = 高尔夫击球(高尔夫.局面, player.id, 角度, 力度, 杆);
+      const 结果 = 高尔夫击球(高尔夫.局面, player.id, 角度, 力度, 杆, undefined, 洞内风(高尔夫.局面).向量);
       if (!结果) return false;
       this.events.push({ type: 'play:shot', actorId: player.id, payload: { 玩法id: 高尔夫.玩法id, ...结果 } });
       if (结果.整局结束) this.结算高尔夫(player, false);

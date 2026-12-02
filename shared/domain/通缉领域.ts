@@ -1,20 +1,20 @@
 import type { 犯罪类型, 玩家状态, 领域事件, 向量, 通缉状态 } from './玩家状态.js';
 const 犯罪表: Record<犯罪类型, { stars: number; repeat: number; witness: boolean; cooldown: number }> = {
   shot_fired: { stars: 1, repeat: 0, witness: true, cooldown: 0 },
-  kill_ped: { stars: 1, repeat: 2, witness: true, cooldown: 0 },
-  kill_cop: { stars: 2, repeat: 2, witness: false, cooldown: 0 },
+  kill_ped: { stars: 1, repeat: 1, witness: true, cooldown: 0 },
+  kill_cop: { stars: 2, repeat: 1, witness: false, cooldown: 0 },
   carjack: { stars: 1, repeat: 0, witness: true, cooldown: 0 },
   steal_police_vehicle: { stars: 2, repeat: 1, witness: false, cooldown: 5 },
   rob_ped: { stars: 1, repeat: 0, witness: true, cooldown: 0 },
-  rob_store: { stars: 2, repeat: 2, witness: false, cooldown: 0 },
+  rob_store: { stars: 2, repeat: 1, witness: false, cooldown: 0 },
   hit_cop_vehicle: { stars: 1, repeat: 0, witness: false, cooldown: 8 },
   hit_cop: { stars: 1, repeat: 0, witness: false, cooldown: 8 },
-  explosion: { stars: 2, repeat: 2, witness: true, cooldown: 0 },
+  explosion: { stars: 2, repeat: 1, witness: true, cooldown: 0 },
   attack_helicopter: { stars: 1, repeat: 1, witness: false, cooldown: 6 },
   kill_swat: { stars: 1, repeat: 1, witness: false, cooldown: 0 },
-  jewelry_robbery: { stars: 3, repeat: 2, witness: true, cooldown: 0 },
-  bank_robbery: { stars: 3, repeat: 2, witness: true, cooldown: 0 },
-  vault_robbery: { stars: 4, repeat: 2, witness: true, cooldown: 0 }
+  jewelry_robbery: { stars: 3, repeat: 1, witness: true, cooldown: 0 },
+  bank_robbery: { stars: 3, repeat: 1, witness: true, cooldown: 0 },
+  vault_robbery: { stars: 4, repeat: 1, witness: true, cooldown: 0 }
 };
 import { 日志实例 } from './日志.js';
 

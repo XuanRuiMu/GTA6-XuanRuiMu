@@ -24,6 +24,8 @@ export interface 高尔夫参数 {
   擦洞半径: number;
   停球速度: number;
   风系数: number;
+  最大风力: number;
+  风阻系数: number;
   单杆秒上限: number;
   单杆步数上限: number;
 }
@@ -109,6 +111,12 @@ export interface 高尔夫击球结果 {
   杆种: 杆种;
 }
 
+export interface 高尔夫风 {
+  风向弧度: number;
+  风力: number;
+  向量: 坐标点;
+}
+
 export interface 高尔夫快照 {
   球场id: string;
   洞序号: number;
@@ -125,6 +133,8 @@ export interface 高尔夫快照 {
   轮到: boolean;
   对手: Array<{ 玩家id: string; 总杆数: number; 本洞杆数: number; 已进洞: boolean; 已退出: boolean }>;
   杆差: number;
+  风向弧度: number;
+  风力: number;
   状态: 高尔夫状态;
   胜负: 高尔夫胜负;
   击球序号: number;
@@ -149,6 +159,8 @@ export const 迷你高尔夫参数: 高尔夫参数 = Object.freeze({
   擦洞半径: 0.09,
   停球速度: 0.05,
   风系数: 1,
+  最大风力: 3,
+  风阻系数: 0.08,
   单杆秒上限: 60,
   单杆步数上限: 20000
 });
@@ -166,6 +178,8 @@ export const 传统高尔夫参数: 高尔夫参数 = Object.freeze({
   擦洞半径: 0.09,
   停球速度: 0.05,
   风系数: 1,
+  最大风力: 8,
+  风阻系数: 0.12,
   单杆秒上限: 60,
   单杆步数上限: 20000
 });
@@ -682,6 +696,14 @@ function 玩家胜负(局面: 高尔夫局面, 玩家id: string): 高尔夫胜�
   return 胜者 === 玩家id ? '我方胜' : '我方负';
 }
 
+export function 洞内风(局面: 高尔夫局面): 高尔夫风 {
+  const 参数 = 建球场(局面.球场id).参数;
+  const 随机 = 建种子抽样器(局面.种子 ?? 0, (局面.洞序 + 1) * 7919);
+  const 风向弧度 = 随机() * Math.PI * 2;
+  const 风力 = 随机() * 参数.最大风力;
+  return { 风向弧度, 风力, 向量: { x: Math.cos(风向弧度) * 风力 * 参数.风阻系数, z: Math.sin(风向弧度) * 风力 * 参数.风阻系数 } };
+}
+
 export function 建高尔夫局面(球场id: string, 玩家id: string, 现在: number, 种子?: number): 高尔夫局面 {
   const 球场 = 建球场(球场id);
   const 洞 = 球场.洞[0];
@@ -873,6 +895,7 @@ export function 高尔夫快照(局面: 高尔夫局面, 玩家id: string): 高�
   const 索引 = 局面.参赛者.findIndex(项 => 项.玩家id === 玩家id);
   if (索引 < 0) throw new Error('玩家不在局中');
   const 玩家 = 局面.参赛者[索引];
+  const 风 = 洞内风(局面);
   const 对手 = 局面.参赛者
     .filter((_, 序号) => 序号 !== 索引)
     .map(项 => ({
@@ -898,6 +921,8 @@ export function 高尔夫快照(局面: 高尔夫局面, 玩家id: string): 高�
     轮到: 当前可击球(局面, 玩家id),
     对手,
     杆差: 玩家总杆数(玩家) - 球场.标准杆合计,
+    风向弧度: 风.风向弧度,
+    风力: 风.风力,
     状态: 局面.状态,
     胜负: 玩家胜负(局面, 玩家id),
     击球序号: 局面.击球序号

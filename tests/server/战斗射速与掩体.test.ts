@@ -219,7 +219,7 @@ test('通缉_六星可达且逐星消退', () => {
   const 玩家 = 新玩家();
   const 通缉 = new 通缉领域(玩家);
   const 事件: 领域事件[] = [];
-  for (let 次 = 0; 次 < 4; 次++) 通缉.犯罪('explosion', { x: 0, y: 0, z: 0 }, true, 事件);
+  for (let 次 = 0; 次 < 6; 次++) 通缉.犯罪('explosion', { x: 0, y: 0, z: 0 }, true, 事件);
   assert.equal(玩家.wantedLevel, 6);
   const 起点 = { x: 0, y: 0, z: 0 };
   let 秒 = 0;
@@ -299,7 +299,7 @@ test('警察_步行警员数量随星级增加', () => {
   通缉.犯罪('explosion', 甲.position, true, 房间.取出事件());
   房间.推进(0.05);
   const 低星 = (房间 as unknown as { 增援等级: Map<string, number> }).增援等级.get('a') ?? 0;
-  for (let 次 = 0; 次 < 2; 次++) 通缉.犯罪('explosion', 甲.position, true, 房间.取出事件());
+  for (let 次 = 0; 次 < 4; 次++) 通缉.犯罪('explosion', 甲.position, true, 房间.取出事件());
   房间.推进(0.05);
   const 高星 = (房间 as unknown as { 增援等级: Map<string, number> }).增援等级.get('a') ?? 0;
   assert.equal(甲.wantedLevel, 6);
@@ -311,7 +311,7 @@ test('警察_档位事件带巡逻车与空中单位', () => {
   const 房间 = new 世界房间('战斗房七', () => 1_700_000_000_000);
   const 甲 = 房间.加入('a', '甲', null);
   const 通缉 = (房间 as unknown as { 通缉: Map<string, 通缉领域> }).通缉.get('a')!;
-  for (let 次 = 0; 次 < 3; 次++) 通缉.犯罪('explosion', 甲.position, true, 房间.取出事件());
+  for (let 次 = 0; 次 < 5; 次++) 通缉.犯罪('explosion', 甲.position, true, 房间.取出事件());
   房间.推进(0.05);
   const 档位 = 房间.取出事件().filter(项 => 项.type === 'police:tier').at(-1);
   assert.equal(档位?.payload?.巡逻车, 警力配置(6).巡逻车);
@@ -346,8 +346,90 @@ test('通缉_降星清空搜索中心并保留状态', () => {
   const 事件: 领域事件[] = [];
   通缉.犯罪('explosion', { x: 3, y: 0, z: 4 }, true, 事件);
   通缉.犯罪('explosion', { x: 3, y: 0, z: 4 }, true, 事件);
-  assert.equal(玩家.wantedLevel, 4);
+  assert.equal(玩家.wantedLevel, 3);
   for (let 次 = 0; 次 < 600; 次++) 通缉.推进(0.05, { x: 900, y: 0, z: 900 }, false, 事件);
-  assert.ok(玩家.wantedLevel < 4 && 玩家.wantedLevel >= 2);
+  assert.ok(玩家.wantedLevel < 3 && 玩家.wantedLevel >= 1);
   assert.equal(通缉.state === 'none', false);
+});
+
+test('通缉_从零星靠合法犯罪逐档升到六星没有断层', () => {
+  const 玩家 = 新玩家();
+  const 通缉 = new 通缉领域(玩家);
+  const 事件: 领域事件[] = [];
+  const 到达: number[] = [];
+  for (let 次 = 0; 次 < 12 && 玩家.wantedLevel < 6; 次++) {
+    通缉.犯罪('kill_ped', { x: 0, y: 0, z: 0 }, true, 事件);
+    到达.push(玩家.wantedLevel);
+  }
+  assert.deepEqual(到达, [1, 2, 3, 4, 5, 6]);
+});
+
+test('通缉_每一种犯罪升星步长都不超过一星', () => {
+  const 玩家 = 新玩家();
+  const 通缉 = new 通缉领域(玩家);
+  const 事件: 领域事件[] = [];
+  const 类型表 = ['shot_fired', 'kill_ped', 'kill_cop', 'carjack', 'steal_police_vehicle', 'rob_ped', 'rob_store', 'hit_cop_vehicle', 'hit_cop', 'explosion', 'attack_helicopter', 'kill_swat', 'jewelry_robbery', 'bank_robbery', 'vault_robbery'] as const;
+  for (const 类型 of 类型表) {
+    玩家.wantedLevel = 2;
+    const 前 = 玩家.wantedLevel;
+    通缉.犯罪(类型, { x: 0, y: 0, z: 0 }, true, 事件);
+    assert.ok(玩家.wantedLevel - 前 <= 1, `${类型} 一次升了 ${玩家.wantedLevel - 前} 星`);
+  }
+});
+
+test('通缉_抢劫与爆炸这类重罪仍能一次跳两档起步', () => {
+  const 玩家 = 新玩家();
+  const 通缉 = new 通缉领域(玩家);
+  const 事件: 领域事件[] = [];
+  通缉.犯罪('vault_robbery', { x: 0, y: 0, z: 0 }, true, 事件);
+  assert.equal(玩家.wantedLevel, 4);
+  玩家.wantedLevel = 0;
+  通缉.犯罪('explosion', { x: 0, y: 0, z: 0 }, true, 事件);
+  assert.equal(玩家.wantedLevel, 2);
+});
+
+test('警察_可被击伤击倒且击倒后增援补人', () => {
+  let 现在 = 1_700_000_000_000;
+  const 房间 = new 世界房间('战斗房八', () => 现在);
+  const 甲 = 房间.加入('a', '甲', null);
+  甲.weapon = 'pistol';
+  甲.weapons.pistol = { magazine: 200, reserve: 200 };
+  甲.wantedLevel = 2;
+  房间.推进(0.05);
+  const 警组 = (房间 as unknown as { 警察: Map<string, Map<number, { 生命: number; position: { x: number; y: number; z: number } }>> }).警察.get('a');
+  assert.ok(警组 && 警组.size >= 2);
+  const 目标 = [...警组.values()][0];
+  目标.position = { x: 甲.position.x + 5, y: 0, z: 甲.position.z };
+  甲.heading = Math.atan2(目标.position.x - 甲.position.x, 目标.position.z - 甲.position.z);
+  const 前星级 = 甲.wantedLevel;
+  let 击杀 = 0;
+  for (let 次 = 0; 次 < 60 && 击杀 === 0; 次++) {
+    现在 += 200;
+    const 命中 = 房间.射击('a', 'police:0');
+    if (!命中) continue;
+    if (!(房间 as unknown as { 警察: Map<string, Map<number, unknown>> }).警察.get('a')?.has(0)) 击杀 += 1;
+  }
+  assert.equal(击杀, 1);
+  assert.ok(甲.wantedLevel > 前星级);
+  assert.ok(甲.crimeRecord.kill_cop >= 1);
+  const 倒下事件 = 房间.取出事件('a').filter(项 => 项.type === 'police:down');
+  assert.equal(倒下事件.length, 1);
+  const 补人前 = (房间 as unknown as { 警察: Map<string, Map<number, unknown>> }).警察.get('a')!.size;
+  房间.推进(0.05);
+  const 补人后 = (房间 as unknown as { 警察: Map<string, Map<number, unknown>> }).警察.get('a')!.size;
+  assert.ok(补人后 >= 补人前);
+});
+
+test('警察_不在射界内的警员打不到', () => {
+  const 房间 = new 世界房间('战斗房九', () => 1_700_000_000_000);
+  const 甲 = 房间.加入('a', '甲', null);
+  甲.weapon = 'pistol';
+  甲.weapons.pistol = { magazine: 50, reserve: 50 };
+  甲.wantedLevel = 1;
+  房间.推进(0.05);
+  const 警组 = (房间 as unknown as { 警察: Map<string, Map<number, { position: { x: number; y: number; z: number } }>> }).警察.get('a');
+  assert.ok(警组 && 警组.size >= 1);
+  for (const 警 of 警组.values()) 警.position = { x: 甲.position.x - 40, y: 0, z: 甲.position.z - 40 };
+  甲.heading = 0;
+  assert.equal(房间.射击('a'), false);
 });

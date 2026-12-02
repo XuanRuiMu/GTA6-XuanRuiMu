@@ -11,7 +11,8 @@ export const 掩体表: readonly 掩体定义[] = Object.freeze([
   { id: 'cover-downtown-a', x: 6, z: 492, 朝向: Math.PI, 长度: 4, 厚度: 0.5, 高度: '低' },
   { id: 'cover-downtown-b', x: -2, z: 478, 朝向: 0.9, 长度: 5, 厚度: 0.7, 高度: '高' },
   { id: 'cover-shop-a', x: -1844, z: -2986, 朝向: 1.2, 长度: 4, 厚度: 0.6, 高度: '高' },
-  { id: 'cover-helipad-a', x: -305, z: 470, 朝向: 0, 长度: 5, 厚度: 0.6, 高度: '高' }
+  { id: 'cover-helipad-a', x: -305, z: 470, 朝向: 0, 长度: 5, 厚度: 0.6, 高度: '高' },
+  { id: 'cover-park-c', x: -584.8, z: -1210.5, 朝向: 0, 长度: 4, 厚度: 0.6, 高度: '低' }
 ]);
 
 export const 掩体高度阈值 = Object.freeze({ 低掩体上限: 1.4, 高掩体下限: 2 });
