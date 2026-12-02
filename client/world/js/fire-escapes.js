@@ -84,7 +84,7 @@ function flagRange(attribute, count) {
 }
 
 export function createFireEscapeMaterial() {
-  const steel = { color: 0x25292c, roughness: 0.65, metalness: 0.6 };
+  const steel = { color: 0x1c1f23, roughness: 0.84, metalness: 0.72 };
   const material = new THREE.MeshStandardNodeMaterial({ ...steel, side: THREE.DoubleSide, alphaToCoverage: true });
   const part = attribute('escapePart', 'float');
   const size = attribute('escapeSize', 'vec2'); 
