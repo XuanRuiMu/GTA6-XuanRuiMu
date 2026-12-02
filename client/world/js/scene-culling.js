@@ -1,7 +1,11 @@
 import * as THREE from 'three/webgpu';
-
+import { 投影剔除半径, 切片区间, 剔除判定 } from '../../../shared/domain/距离剔除.js';
 
 const SHADOW_PROXY_LAYER = 3;
+const SHADOW_CASTER_SCALE = 1.25;
+const SHADOW_PROXY_SCALE = 2;
+const SHADOW_SWEEP_EVERY = 12;
+const SHADOW_SWEEP_SLICES = 6;
 const CULL_PER_METRE = 1100;
 const CULL_MIN = 300; 
 const CULL_MAX = 2000; 
@@ -313,10 +317,23 @@ function setupSceneCulling(scene, roots, shadow = null) {
     if (!mesh.castShadow) replaceWithChunks(mesh, STATIC_CELL);
   }
 
+  const 投影半径 = 投影剔除半径(shadow && shadow.camera ? shadow.camera.far : 220, SHADOW_CASTER_SCALE);
+  const 投影半径平方 = 投影半径 * 投影半径;
+  const 代理半径平方 = 投影半径平方 * SHADOW_PROXY_SCALE * SHADOW_PROXY_SCALE;
+  const 投影列表 = [];
+  scene.traverse((o) => {
+    if (!o.isMesh || !o.castShadow) return;
+    _v.setFromMatrixPosition(o.matrixWorld);
+    投影列表.push({ mesh: o, x: _v.x, z: _v.z, 半径平方: o.userData.shadowProxy ? 代理半径平方 : 投影半径平方, 在范围内: true });
+  });
+
+  state.投影列表 = 投影列表;
+  state.切片起点 = 0;
+  state.帧计数 = 0;
   state.culled = culled;
 }
 
-const state = { culled: [] };
+const state = { culled: [], 投影列表: [], 切片起点: 0, 帧计数: 0 };
 
 function updateSceneCulling(cameraPosition) {
   const { x, y, z } = cameraPosition;
@@ -325,6 +342,22 @@ function updateSceneCulling(cameraPosition) {
     const dy = c.y - y;
     const dz = c.z - z;
     c.mesh.visible = dx * dx + dy * dy + dz * dz < c.maxDistSq;
+  }
+
+  const 列表 = state.投影列表;
+  if (!列表.length) return;
+  state.帧计数 = (state.帧计数 + 1) % SHADOW_SWEEP_EVERY;
+  if (state.帧计数 !== 0) return;
+  const 切片 = 切片区间(列表.length, Math.ceil(列表.length / SHADOW_SWEEP_SLICES), state.切片起点);
+  state.切片起点 = 切片.下一帧起点;
+  for (let i = 切片.起点; i < 切片.终点; i++) {
+    const 项 = 列表[i];
+    const dx = 项.x - x;
+    const dz = 项.z - z;
+    const 新值 = 剔除判定(dx * dx + dz * dz, 项.半径平方, 项.在范围内);
+    if (新值 === null) continue;
+    项.在范围内 = 新值;
+    项.mesh.castShadow = 新值;
   }
 }
 

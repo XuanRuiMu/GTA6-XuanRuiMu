@@ -23,6 +23,7 @@ import { LightingSystem } from './lighting.js';
 import { NYCMapSystem } from './nyc-map.js';
 import { 创建水下生态 } from './水下生态.js';
 import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
+import { 分块剔除半径 } from '../../../shared/domain/距离剔除.js';
 import { CityAudioSystem } from './audio-system.js';
 import { cityUniforms, 设置各向异性上限 } from './tsl-materials.js';
 import { 获取画质设置 } from '../../ui/画质设置.js';
@@ -181,6 +182,10 @@ async function initApp() {
   const cullingRoots = ['ManhattanCityGrid', 'ManhattanCityBlocks', 'ManhattanStreetDetails', 'ManhattanLandmarks', 'Boroughs', 'RoadMarkings']
     .map((name) => scene.getObjectByName(name))
     .filter(Boolean);
+  scene.traverse((对象) => {
+    if (对象.userData.cullDistance || !对象.isMesh) return;
+    if (/^(SurveyedBuildingChunk|RoadMarkingsChunk)/.test(对象.name)) 对象.userData.cullDistance = 分块剔除半径(1050, 600);
+  });
   setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow);
 
   const dynamicRoots = [
