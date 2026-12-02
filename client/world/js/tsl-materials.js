@@ -786,7 +786,7 @@ function createCurtainWallMaterial(opts = {}) {
     const grime = float(0.56).add(pooledDirt).clamp(0.0, 0.92);
     const glazedBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, grime);
 
-    const glassColor = mix(glazedBase, envReflection, fresnel.mul(uReflectivity).add(0.18))
+    const glassColor = mix(glazedBase, envReflection, fresnel.mul(uReflectivity).add(0.30))
       .add(cityUniforms.uSunColor.mul(sunSpec));
 
     const spandrelDark = cFrame.mul(0.52);
@@ -1075,7 +1075,8 @@ function createPreWarBuildingMaterial(opts = {}) {
     const recessShade = float(1.0).sub(max(lintelShadow, jambShadow));
 
     const upperGlassBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, upperGrime);
-    const glassCol = mix(upperGlassBase, cityUniforms.uSkyHorizonColor, fresnel.mul(0.52).add(0.08)).mul(recessShade);
+    const 天空反射 = mix(cityUniforms.uSkyHorizonColor, cityUniforms.uSkyTopColor, fresnel.mul(0.6)).mul(fresnel.mul(0.42).add(0.30));
+    const glassCol = mix(upperGlassBase, 天空反射, fresnel.mul(0.45).add(0.30)).mul(recessShade);
 
     const frameCol = masonryTint.mul(0.46).mul(recessShade);
     const roofNoise = noise2D(positionWorld.xz.mul(0.35));
@@ -2124,7 +2125,7 @@ function createSidewalkMaterial() {
       noise2D(vec2(wx.mul(55.0), wz.mul(55.0))).sub(0.5).mul(0.08).mul(smoothstep(0.02, 0.006, px)));
 
     const flagTone = flagHash.sub(0.5).mul(0.2).add(1.0).mul(mix(float(1.0), float(1.1), replaced));
-    const 铺装 = texture(铺装纹理(), positionWorld.xz).rgb;
+    const 铺装 = texture(铺装纹理(), positionWorld.xz).rgb.mul(flagTone).mul(float(1.0).sub(stain.mul(0.5)));
     const concrete = mix(
       mix(cConcreteB, cConcreteA, tone)
         .mul(flagTone)
@@ -2138,7 +2139,7 @@ function createSidewalkMaterial() {
     );
 
     const withGum = mix(concrete, mix(cGumNew, cGumOld, gumAge), gum.mul(mix(float(0.9), float(0.45), gumAge)));
-    const withJoints = withGum.mul(float(1.0).sub(joints.mul(0.55).mul(detail))).mul(float(1.0).sub(crack.mul(0.45)));
+    const withJoints = withGum.mul(float(1.0).sub(joints.mul(0.72))).mul(float(1.0).sub(crack.mul(0.5))).mul(float(1.0).sub(jointGrime.mul(0.12)));
 
     return withJoints
       .mul(mix(float(1.0), float(0.72), max(swWet.x, swPuddle)))
