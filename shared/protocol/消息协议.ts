@@ -27,6 +27,7 @@ export type 客户端消息 =
   | { type: 'mission:choose'; missionId: string; option?: string }
   | { type: 'mission:interact' }
   | { type: 'mission:confirm' }
+  | { type: 'mission:attack' }
   | { type: 'rob:start'; shopId: string }
   | { type: 'rob:phase'; phase: 'cashier' | 'hack' | 'loot' | 'control' | `box:${number}` }
   | { type: 'play:start'; gameId: string; venueId: string }
@@ -99,6 +100,7 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'mission:abort') return { type: 'mission:abort' };
   if (data.type === 'mission:interact') return { type: 'mission:interact' };
   if (data.type === 'mission:confirm') return { type: 'mission:confirm' };
+  if (data.type === 'mission:attack') return { type: 'mission:attack' };
   if (data.type === 'mission:choose') return 是字符串(data.missionId, 64) && (data.option === undefined || 是字符串(data.option, 32)) ? { type: 'mission:choose', missionId: data.missionId, ...(data.option === undefined ? {} : { option: data.option }) } : null;
   if (data.type === 'rob:start') return 是字符串(data.shopId, 32) ? { type: 'rob:start', shopId: data.shopId } : null;
   if (data.type === 'rob:phase') {

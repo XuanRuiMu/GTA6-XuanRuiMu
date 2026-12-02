@@ -82,6 +82,7 @@ type 世界快照 = {
   entities: Array<Record<string, unknown>>;
   room?: Record<string, unknown>;
   missions?: unknown[];
+  missionEntities?: Array<{ id: string; kind: string; 类型?: string; x?: number; y?: number; z?: number; 存活?: boolean }>;
   objectives?: Array<{ x?: number; z?: number; radius?: number; 半径?: number; 任务id?: string; 原型?: string; 参数?: Record<string, unknown>; 步骤描述?: string; 步骤key?: string; 选项?: string[] } | null>;
   casino?: unknown;
   events?: Array<{ type: string; actorId?: string; payload?: Record<string, unknown> }>;
@@ -403,6 +404,7 @@ export class 世界客户端 {
   接受任务(missionId: string): void { this.发送('mission:accept', { missionId }); }
   任务互动(): void { this.发送('mission:interact'); }
   任务继续(): void { this.发送('mission:confirm'); }
+  任务攻击(): void { this.发送('mission:attack'); }
   任务抉择(选项: string): void {
     const 任务 = this.任务快照列表.find(项 => 项.状态 === '进行中');
     if (任务) this.发送('mission:choose', { missionId: 任务.id, option: 选项 });
@@ -647,7 +649,7 @@ export class 世界客户端 {
       window.dispatchEvent(new CustomEvent('leonida:missions', { detail: this.任务列表() }));
     }
     (window as { __leonidaWeaponCatalog?: string[] }).__leonidaWeaponCatalog = 武器目录;
-    window.dispatchEvent(new CustomEvent('leonida:world-snapshot', { detail: { entities: snapshot.entities, self: snapshot.self, room: snapshot.room } }));
+    window.dispatchEvent(new CustomEvent('leonida:world-snapshot', { detail: { entities: snapshot.entities, missionEntities: snapshot.missionEntities, self: snapshot.self, room: snapshot.room } }));
     window.__leonidaLatestPlayers = snapshot.players;
     window.__leonidaSelfId = 文本(snapshot.self?.id);
     const self = snapshot.self || {};
@@ -663,7 +665,7 @@ export class 世界客户端 {
     const 当前自己 = this.快照.self || {};
     if (当前自己.vehicleId !== undefined) {
       const 载具类型 = (this.快照?.entities || []).find(entity => entity.id === 当前自己.vehicleId)?.variant;
-      const 模式 = 当前自己.vehicleId && 当前自己.vehicleSeat !== 'passenger' ? 载具类型 === 'boat' ? 'boat' : 载具类型 === 'helicopter' ? 'helicopter' : 载具类型 === 'bicycle' ? 'cyclist' : 'car' : 'person';
+      const 模式 = 当前自己.vehicleId && 当前自己.vehicleSeat !== 'passenger' ? 载具类型 === 'boat' ? 'boat' : 载具类型 === 'helicopter' || 载具类型 === 'plane' ? 'helicopter' : 载具类型 === 'bicycle' ? 'cyclist' : 'car' : 'person';
       if (this.本地模式 !== 模式) this.本地模式 = 模式;
       管理?.设置服务器载具?.(typeof 当前自己.vehicleId === 'string' ? 当前自己.vehicleId : null, 当前自己.vehicleSeat === 'passenger' ? 'passenger' : 'driver', this.本地模式);
     }
@@ -705,6 +707,7 @@ export class 世界客户端 {
       放弃: () => this.发送('mission:abort'),
       互动: () => this.发送('mission:interact'),
       继续: () => this.发送('mission:confirm'),
+      攻击: () => this.发送('mission:attack'),
       抉择: (选项) => this.任务抉择(选项)
     });
   }

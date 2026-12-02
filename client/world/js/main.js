@@ -294,7 +294,7 @@ async function initApp() {
   function 同步服务器载具(entities) {
     const 自己载具 = globalThis.__leonidaServerSelfVehicle;
     for (const entity of entities || []) {
-      const 模式 = entity.variant === 'boat' ? 'boat' : entity.variant === 'helicopter' ? 'helicopter' : entity.variant === 'bicycle' ? 'cyclist' : 'car';
+      const 模式 = entity.variant === 'boat' ? 'boat' : entity.variant === 'helicopter' || entity.variant === 'plane' ? 'helicopter' : entity.variant === 'bicycle' ? 'cyclist' : 'car';
       if (entity.id === 自己载具) continue;
       let 模型 = 服务器船只.get(entity.id);
       if (!模型) {
@@ -318,9 +318,35 @@ async function initApp() {
     }
     globalThis.__leonidaServerVehicleCount = 服务器船只.size;
   }
+  const 任务实体模型 = new Map();
+  function 同步任务实体(entities) {
+    for (const 实体 of entities || []) {
+      let 模型 = 任务实体模型.get(实体.id);
+      if (!模型) {
+        let 网格;
+        if (实体.kind === 'ped') 网格 = controllerManager.entities.person.mesh.clone(true);
+        else if (实体.kind === 'pickup') 网格 = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), new THREE.MeshStandardMaterial({ color: 0xff5aa5, emissive: 0xff2a7a, emissiveIntensity: 0.6 }));
+        else 网格 = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.4, 12), new THREE.MeshStandardMaterial({ color: 0x75ffd1, emissive: 0x1affb8, emissiveIntensity: 0.5 }));
+        网格.name = `任务实体:${实体.id}`;
+        网格.visible = 实体.存活 !== false;
+        scene.add(网格);
+        模型 = { 网格 };
+        任务实体模型.set(实体.id, 模型);
+      }
+      模型.网格.visible = 实体.存活 !== false;
+      模型.网格.position.set(Number(实体.x) || 0, Number(实体.y) || (实体.kind === 'pickup' ? 0.6 : 0.9), Number(实体.z) || 0);
+    }
+    for (const [id, 模型] of 任务实体模型) {
+      if (!(entities || []).some(实体 => 实体.id === id)) {
+        scene.remove(模型.网格);
+        任务实体模型.delete(id);
+      }
+    }
+  }
   window.addEventListener('leonida:world-snapshot', event => {
     globalThis.__leonidaServerSelfVehicle = event.detail?.self?.vehicleId ?? null;
     同步服务器载具(event.detail?.entities);
+    同步任务实体(event.detail?.missionEntities);
   });
   window.addEventListener('leonida:fire', () => {
     const 实体 = controllerManager.getActiveEntity();

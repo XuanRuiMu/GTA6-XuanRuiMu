@@ -127,6 +127,7 @@ export interface 房间快照 {
   missions?: Array<[string, number, number, number | null]>;
   legacyMissions?: Array<{ id: string; titleKey: string; descriptionKey?: string; reward?: number; minimumLevel?: number; status?: string; steps?: string[]; step?: number; 类型?: string; 章节?: number; 前置?: string[]; 前置满足?: boolean }>;
   objectives?: Array<{ x?: number; z?: number; radius?: number; 任务id?: string; 原型?: string; 步骤key?: string; 选项?: string[] } | null>;
+  missionEntities?: Array<{ id: string; kind: string; 类型: string; x: number; y: number; z: number; 存活: boolean }>;
   casino?: unknown;
 }
 export interface 领域事件 {

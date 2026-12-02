@@ -1464,4 +1464,5 @@ export const 文本 = {
   '任务.原生.theEndOfTheRoad.步骤.8': 'As Lucia, hold off Dardan\'s helicopter to finish the mission.',
   '任务.互动': 'INTERACT',
   '任务.继续': 'CONTINUE',
+  '任务.攻击': 'ATTACK',
 } as const;

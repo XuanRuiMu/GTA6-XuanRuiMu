@@ -284,6 +284,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'mission:abort') return void 执行动作('mission:abort');
         if (message.type === 'mission:interact') return void 执行动作('mission:interact');
         if (message.type === 'mission:confirm') return void 执行动作('mission:confirm');
+        if (message.type === 'mission:attack') return void 执行动作('mission:attack');
         if (message.type === 'mission:choose') return void 执行动作('mission:choose', message.missionId, message.option);
         if (message.type === 'rob:start') return void 执行动作('rob:start', message.shopId);
         if (message.type === 'rob:phase') return void 执行动作('rob:phase', message.phase);

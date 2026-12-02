@@ -814,3 +814,90 @@ test('原生任务_每tick任务进度快照不超过四KB', () => {
     assert.equal(项.名称, undefined);
   }
 });
+
+test('任务实体_按当前步骤生成并在完成后清理', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  assert.equal(room.动作('a', 'mission:accept', 'prologue'), true);
+  const 实体 = room.快照('a').missionEntities ?? [];
+  assert.ok(实体.length > 0);
+  assert.ok(实体.some(项 => 项.kind === 'ped' || 项.kind === 'terminal'));
+  assert.equal(实体.some(项 => 项.存活 === true), true);
+  const 目标 = 取原生目标(room, 'a');
+  assert.ok(目标);
+  玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+  assert.equal(room.动作('a', 'mission:confirm'), true);
+  for (let 轮次 = 0; 轮次 < 20 && 玩家.missionProgress['prologue'] !== 2; 轮次++) {
+    if (轮次 > 0) room.动作('a', 'mission:interact');
+    现在 += 500;
+    room.推进(0.5);
+  }
+  assert.equal(玩家.missionProgress['prologue'], 2);
+  assert.deepEqual(room.快照('a').missionEntities ?? [], []);
+});
+
+test('清场_敌人实体按攻击递减并在清场后交出任务物品', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.missionProgress['gearUp'] = 2;
+  assert.equal(room.动作('a', 'mission:accept', 'labFees'), true);
+  for (let 轮次 = 0; 轮次 < 10; 轮次++) {
+    const 目标 = 取原生目标(room, 'a');
+    if (!目标 || 目标.原型 === '清场') break;
+    玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    room.动作('a', 'mission:interact');
+    现在 += 500;
+    room.推进(0.5);
+  }
+  const 清场目标 = 取原生目标(room, 'a');
+  assert.ok(清场目标);
+  assert.equal(清场目标.原型, '清场');
+  const 敌人 = (room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy');
+  assert.equal(敌人.length, 3);
+  玩家.position = { x: Number(清场目标.x), y: 0, z: Number(清场目标.z) };
+  assert.equal(room.动作('a', 'mission:attack'), true);
+  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.存活).length, 2);
+  assert.equal(room.动作('a', 'mission:attack'), true);
+  assert.equal(room.动作('a', 'mission:attack'), true);
+  现在 += 500;
+  room.推进(0.5);
+  const 下一步 = 取原生目标(room, 'a');
+  assert.ok(下一步);
+  assert.equal(下一步.原型, '送达');
+  assert.equal(下一步.步骤key, '任务.原生.labFees.步骤.4');
+  玩家.position = { x: Number(下一步.x), y: 0, z: Number(下一步.z) };
+  现在 += 500;
+  room.推进(0.5);
+  assert.equal(玩家.missionProgress['labFees'], 2);
+});
+
+test('进入载具_任务飞机实体可登机并计入载具名', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.missionProgress['prologue'] = 2;
+  assert.equal(room.动作('a', 'mission:accept', 'goneFishing'), true);
+  for (let 轮次 = 0; 轮次 < 30; 轮次++) {
+    const 目标 = 取原生目标(room, 'a');
+    if (!目标 || 目标.原型 === '进入载具') break;
+    玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    room.动作('a', 'mission:interact');
+    现在 += 500;
+    room.推进(0.5);
+  }
+  const 目标 = 取原生目标(room, 'a');
+  assert.ok(目标);
+  assert.equal(目标.原型, '进入载具');
+  const 飞机 = room.快照('a').entities.find(项 => 项.variant === 'plane');
+  assert.ok(飞机);
+  玩家.position = { ...飞机.position };
+  assert.equal(room.动作('a', 'enter', 飞机.id), true);
+  assert.equal(room.快照('a').self?.vehicleId, 飞机.id);
+  现在 += 500;
+  room.推进(0.5);
+  const 下一步 = 取原生目标(room, 'a');
+  assert.ok(下一步);
+  assert.equal(下一步.原型, '到达');
+});

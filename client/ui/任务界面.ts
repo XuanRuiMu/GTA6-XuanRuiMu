@@ -30,7 +30,7 @@ export type 任务界面项 = {
 };
 
 export type 任务分组 = { 章节: number; 任务: 任务界面项[] };
-export type 任务界面动作 = { 接取: (任务id: string) => void; 放弃: () => void; 互动: () => void; 继续: () => void; 抉择: (选项: string) => void };
+export type 任务界面动作 = { 接取: (任务id: string) => void; 放弃: () => void; 互动: () => void; 继续: () => void; 攻击: () => void; 抉择: (选项: string) => void };
 export type 任务目标项 = { 任务id?: string; 原型?: string; 参数?: Record<string, unknown>; 步骤描述?: string; x?: number; z?: number; 半径?: number };
 
 export function 章节名称(章节: number): string {
@@ -170,6 +170,13 @@ export function 渲染任务界面(容器: HTMLElement, 列表: readonly 任务�
           按钮.className = 'mission-action interact';
           按钮.textContent = 取文本('任务.互动');
           按钮.addEventListener('click', () => 动作.互动());
+          操作.appendChild(按钮);
+        } else if (任务.原型 === '清场') {
+          const 按钮 = document.createElement('button');
+          按钮.type = 'button';
+          按钮.className = 'mission-action attack';
+          按钮.textContent = 取文本('任务.攻击');
+          按钮.addEventListener('click', () => 动作.攻击());
           操作.appendChild(按钮);
         } else if (任务.原型 === '过场') {
           const 按钮 = document.createElement('button');
