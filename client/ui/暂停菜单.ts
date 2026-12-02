@@ -110,12 +110,14 @@ export class 暂停菜单 {
     const 目标 = event.target instanceof Element ? event.target : null;
     if (!目标 || !面板.contains(目标)) return;
     const 标签 = 目标.closest<HTMLElement>('[role="tab"][data-暂停标签]');
-    if (event.code === 'Tab') {
+    if (event.code === 'Tab' && 标签) {
+      const 页面 = this.页面表.get(this.当前标签);
+      if (!页面) return;
+      const 候选 = [...页面.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')];
+      if (!候选.length) return;
       event.stopImmediatePropagation();
-      if (!标签) return;
-      const 起点 = 标签.getAttribute('data-暂停标签') || this.当前标签;
-      this.选择标签(下一个暂停标签(起点, event.shiftKey ? -1 : 1), true);
       event.preventDefault();
+      (event.shiftKey ? 候选[候选.length - 1] : 候选[0]).focus({ preventScroll: true });
       return;
     }
     if (!标签) return;
@@ -138,7 +140,16 @@ export class 暂停菜单 {
     if (!(event as CustomEvent<boolean>).detail) return;
     this.渲染头部();
     this.选择标签(this.当前标签, false);
-    this.按钮表.get(this.当前标签)?.focus({ preventScroll: true });
+    const 聚焦 = (次: number) => {
+      const 面板 = this.面板;
+      if (!面板 || 面板.classList.contains('hidden')) return;
+      const 按钮 = 面板.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (!按钮) return;
+      按钮.focus({ preventScroll: true });
+      if (面板.contains(document.activeElement)) return;
+      if (次 > 0) setTimeout(() => 聚焦(次 - 1), 60);
+    };
+    聚焦(6);
   };
   private readonly 任务更新 = () => {
     if (this.当前标签 === '任务' || this.当前标签 === '简报') this.刷新任务页();

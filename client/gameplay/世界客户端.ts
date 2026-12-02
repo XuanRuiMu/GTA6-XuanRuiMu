@@ -838,7 +838,12 @@ export class 世界客户端 {
     this.发送('input', { sequence: ++this.序列, clientTime: Date.now(), moveX: 移动X, moveY: 移动Y, lookX: 0, lookY: 0, actions: [...new Set(动作)].slice(0, 8), speed: 速度, vehicleMode: 跳伞 ? 'parachute' : 游泳 ? 'swim' : 模式, ...(垂直 ? { vertical: 垂直 } : {}), character });
   }
  设置暂停(paused: boolean): void { this.已暂停 = paused; if (paused) this.篮球.退出模式(); }
- 设置室内(室内: boolean): void { this.已进室内 = 室内 === true; }
+ 设置室内(室内: boolean): void {
+    const 目标 = 室内 === true;
+    if (目标 === this.已进室内) return;
+    this.已进室内 = 目标;
+    window.dispatchEvent(new CustomEvent('leonida:indoor-changed', { detail: 目标 }));
+  }
   private 应用快照(snapshot: 世界快照): void {
     this.快照 = snapshot;
     const 进度列表 = (Array.isArray(snapshot.missions) ? snapshot.missions : []) as Array<[string, number, number, number | null]>;

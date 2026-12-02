@@ -130,6 +130,9 @@ export type 存档世界 = {
   移动到(位置: { x: number; y: number; z: number }, 朝向: number): boolean;
   取现金(): number;
   设现金(值: number): boolean;
+  取银行(): number;
+  取武器(): Record<string, { magazine: number; reserve: number }>;
+  取当前武器(): string;
   取任务进度(): 存档任务项[];
   设任务进度(项: 存档任务项[]): boolean;
   取物品栏(): 存档物品项[];
@@ -152,6 +155,9 @@ export function 采集状态(世界: 存档世界, 现在游戏时间分钟?: nu
     位置: { x: 位置.x, y: 位置.y, z: 位置.z },
     朝向: 位置.朝向,
     现金: 世界.取现金(),
+    银行: 世界.取银行(),
+    武器: 世界.取武器(),
+    当前武器: 世界.取当前武器(),
     任务进度: 世界.取任务进度(),
     物品栏: 世界.取物品栏(),
     收藏: 世界.取收藏(),
@@ -270,8 +276,10 @@ export function 建世界适配器(): 存档世界 {
   const 开始时 = Date.now();
 
   const 取位置 = () => {
-    const 实体 = 取管理()?.getActiveEntity as undefined | (() => { position?: { x: number; y: number; z: number }; heading?: number });
-    const 值 = typeof 实体 === 'function' ? 实体() : null;
+    const 管理 = 取管理();
+    const 实体 = 管理?.getActiveEntity as undefined | (() => { position?: { x: number; y: number; z: number }; heading?: number });
+    if (typeof 实体 !== 'function') return null;
+    const 值 = 实体.call(管理);
     if (!值?.position) return null;
     return { x: 值.position.x, y: 值.position.y, z: 值.position.z, 朝向: Number(值.heading) || 0 };
   };
@@ -289,6 +297,20 @@ export function 建世界适配器(): 存档世界 {
     },
     取现金: () => Math.max(0, Math.floor(Number((globalThis as unknown as { __leonidaSelfCash?: number }).__leonidaSelfCash) || 0)),
     设现金: () => false,
+    取银行: () => Math.max(0, Math.floor(Number(自身().bank) || 0)),
+    取武器: () => {
+      const 源 = 自身().weapons as Record<string, { magazine?: unknown; reserve?: unknown } | undefined> | undefined;
+      const 结果: Record<string, { magazine: number; reserve: number }> = {};
+      if (!源 || typeof 源 !== 'object') return 结果;
+      for (const [编号, 值] of Object.entries(源).slice(0, 32)) {
+        结果[编号] = {
+          magazine: Math.max(0, Math.floor(Number(值?.magazine) || 0)),
+          reserve: Math.max(0, Math.floor(Number(值?.reserve) || 0))
+        };
+      }
+      return 结果;
+    },
+    取当前武器: () => String(自身().weapon ?? ''),
     取任务进度() {
       const 列表 = 取运行时()?.任务列表?.() ?? [];
       return 列表.map((项) => ({ id: String(项.id ?? ''), 状态: String(项.状态 ?? '未接取'), 步骤: Number(项.步骤) || 0 }));
@@ -319,10 +341,64 @@ export function 建世界适配器(): 存档世界 {
   };
 }
 
-export function 请求服务端恢复(存档: 存档内容): void {
+export type 服务端回执 = { 恢复: string[]; 降级: string[]; 现金: number | null };
+
+export type 恢复通知 = { 种类: '成功'; 回执: 服务端回执 } | { 种类: '拒绝'; 代码: string };
+
+export const 现金上限 = 1_000_000_000;
+export const 收藏上限 = 500;
+export const 备弹上限 = 100_000;
+
+export function 校验可恢复(内容: 存档内容): string | null {
+  if (!Number.isFinite(内容.位置.x) || !Number.isFinite(内容.位置.z)) return '缺少位置';
+  if (!Number.isFinite(内容.现金) || 内容.现金 < 0 || 内容.现金 > 现金上限) return '现金越界';
+  if (内容.收藏.length > 收藏上限) return '收藏越界';
+  if (内容.物品栏.some((项) => 项.数量 < 0 || 项.数量 > 备弹上限)) return '物品数量越界';
+  return null;
+}
+
+export function 请求服务端恢复(文件: 存档文件): boolean {
+  const 世界 = (globalThis as unknown as { __leonidaWorld?: { 发送?: (动作: string, 参数?: Record<string, unknown>) => void } }).__leonidaWorld;
+  if (typeof 世界?.发送 !== 'function') return false;
   try {
-    globalThis.window?.dispatchEvent(new CustomEvent('leonida:save-restore', { detail: 存档 }));
-  } catch {}
+    世界.发送('save:load', { 版本: 文件.版本, 校验: 文件.校验, 内容: 文件.内容 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const 文本数组 = (值: unknown): string[] =>
+  Array.isArray(值) ? 值.map((项) => String(项)).filter((项) => 项.length > 0 && 项.length < 40).slice(0, 40) : [];
+
+export function 解析恢复事件(事件: unknown): 恢复通知 | null {
+  const 详情 = (事件 as { detail?: Record<string, unknown> } | null)?.detail;
+  if (!详情 || typeof 详情 !== 'object') return null;
+  if (详情.type === 'save:loaded') {
+    const 载荷 = (详情.payload ?? {}) as Record<string, unknown>;
+    const 现金 = Number(载荷.现金);
+    return {
+      种类: '成功',
+      回执: { 恢复: 文本数组(载荷.恢复), 降级: 文本数组(载荷.降级), 现金: Number.isFinite(现金) ? 现金 : null }
+    };
+  }
+  if (详情.code === 'SAVE_REJECTED') {
+    return { 种类: '拒绝', 代码: String(详情.原因 ?? 详情.reason ?? 'SAVE_REJECTED') };
+  }
+  return null;
+}
+
+export function 回收拒原因键(原因: string): string {
+  if (原因 === '缺少位置') return '存档.拒绝.缺少位置';
+  if (原因 === '位置越界') return '存档.拒绝.位置越界';
+  if (原因 === '现金越界') return '存档.拒绝.现金越界';
+  if (原因 === '收藏越界') return '存档.拒绝.收藏越界';
+  if (原因 === '物品数量越界') return '存档.拒绝.物品数量越界';
+  if (原因 === '校验不符') return '存档.拒绝.校验不符';
+  if (原因 === '版本过新') return '存档.拒绝.版本过新';
+  if (原因 === '任务存档不合法') return '存档.拒绝.任务存档不合法';
+  if (原因 === '进行中玩法') return '存档.拒绝.进行中玩法';
+  return '存档.拒绝.通用';
 }
 
 export type { 存档内容, 存档文件, 存档任务项, 存档物品项, 恢复报告 };

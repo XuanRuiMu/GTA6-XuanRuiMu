@@ -11,6 +11,9 @@ export type 存档内容 = {
   位置: 存档位置;
   朝向: number;
   现金: number;
+  银行: number;
+  武器: Record<string, { magazine: number; reserve: number }>;
+  当前武器: string;
   任务进度: 存档任务项[];
   物品栏: 存档物品项[];
   收藏: string[];
@@ -60,11 +63,20 @@ export function 规范化内容(原始: unknown): 存档内容 | null {
   const 任务源 = Array.isArray(源.任务进度) ? 源.任务进度 : [];
   const 物品源 = Array.isArray(源.物品栏) ? 源.物品栏 : [];
   const 收藏源 = Array.isArray(源.收藏) ? 源.收藏 : [];
+  const 武器源 = (源.武器 && typeof 源.武器 === 'object' ? 源.武器 : {}) as Record<string, unknown>;
+  const 武器: Record<string, { magazine: number; reserve: number }> = {};
+  for (const [编号, 值] of Object.entries(武器源).slice(0, 32)) {
+    const 记录 = (值 ?? {}) as Record<string, unknown>;
+    武器[文本(编号, 32)] = { magazine: 整数(记录.magazine), reserve: 整数(记录.reserve) };
+  }
   return {
     角色: 文本(源.角色, 24) || 'lucia',
     位置: { x, y: 有限(位置源.y, 0), z },
     朝向: 有限(源.朝向, 0),
     现金: 整数(源.现金),
+    银行: 整数(源.银行),
+    武器,
+    当前武器: 文本(源.当前武器, 32),
     任务进度: 任务源
       .map((项) => {
         const 记录 = (项 ?? {}) as Record<string, unknown>;

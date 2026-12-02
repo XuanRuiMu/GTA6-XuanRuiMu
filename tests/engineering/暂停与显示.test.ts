@@ -110,6 +110,8 @@ test('暂停菜单_键盘焦点与手柄入口接线齐全', () => {
   assert.ok(暂停源码.includes("'[role=\"tab\"][data-暂停标签]'"));
   assert.ok(暂停源码.includes("'aria-selected'"));
   assert.ok(暂停源码.includes("event.code === 'Tab'"));
+  assert.ok(暂停源码.includes('页面表.get(this.当前标签)'));
+  assert.ok(暂停源码.includes('候选[0]'), 'Tab 应把焦点送进当前页面');
   assert.ok(暂停源码.includes("'Home'"));
   assert.ok(暂停源码.includes("'End'"));
   assert.ok(暂停源码.includes('leonida:pause-shown'));

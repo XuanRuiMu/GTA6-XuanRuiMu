@@ -4,7 +4,8 @@ import {
 } from '../../shared/domain/存档.js';
 import {
   写档, 读档, 删档, 列出槽位, 建本地存储, 采集状态, 恢复状态, 请求服务端恢复,
-  建世界适配器, type 存储接口, type 存档世界, type 槽位状态
+  解析恢复事件, 校验可恢复, 回收拒原因键, 建世界适配器,
+  type 存储接口, type 存档世界, type 槽位状态, type 恢复通知
 } from '../gameplay/存档.js';
 
 function 建按钮(类名: string, 文案键: string, 属性: Record<string, string> = {}): HTMLButtonElement {
@@ -57,6 +58,20 @@ export class 存档界面 {
       if (事件.code === 'Escape' && this.待确认删除) {
         事件.stopPropagation();
         this.取消删除();
+        return;
+      }
+      if (事件.code === 'ArrowDown' || 事件.code === 'ArrowUp') {
+        if (this.移动焦点(事件.code === 'ArrowDown' ? '下' : '上')) {
+          事件.preventDefault();
+          事件.stopPropagation();
+        }
+        return;
+      }
+      if (事件.code === 'ArrowLeft' || 事件.code === 'ArrowRight') {
+        if (this.移动焦点(事件.code === 'ArrowRight' ? '右' : '左')) {
+          事件.preventDefault();
+          事件.stopPropagation();
+        }
       }
     });
     this.刷新();
@@ -65,10 +80,18 @@ export class 存档界面 {
   刷新(): void {
     const 容器 = this.容器;
     if (!容器) return;
+    const 焦点 = document.activeElement instanceof HTMLElement && 容器.contains(document.activeElement) ? document.activeElement : null;
+    const 焦点槽位 = 焦点?.getAttribute('data-槽位') ?? '';
+    const 焦点动作 = 焦点?.getAttribute('data-存档动作') ?? '';
     const 槽位状态表 = 列出槽位(this.存储);
     this.状态.clear();
     for (const 项 of 槽位状态表) this.状态.set(项.槽位, 项);
     容器.replaceChildren(...槽位状态表.map((项) => this.建槽位卡(项)), this.建反馈区());
+    if (焦点槽位) {
+      const 候选 = 容器.querySelectorAll<HTMLButtonElement>(`button[data-槽位="${焦点槽位}"]`);
+      const 目标 = [...候选].find((按钮) => 按钮.getAttribute('data-存档动作') === 焦点动作 && !按钮.disabled) ?? [...候选].find((按钮) => !按钮.disabled);
+      目标?.focus({ preventScroll: true });
+    }
   }
 
   private 建反馈区(): HTMLElement {
@@ -160,14 +183,52 @@ export class 存档界面 {
       this.提示(取文本('存档.读档失败').replace('{原因}', 结果.原因 === '空位' ? 取文本('存档.空位') : this.失败文案(结果.原因)));
       return;
     }
+    const 拒绝 = 校验可恢复(结果.存档.内容);
+    if (拒绝) {
+      this.刷新();
+      this.提示(取文本('存档.读档失败').replace('{原因}', 取文本(回收拒原因键(拒绝))));
+      return;
+    }
     const 报告 = 恢复状态(结果.存档.内容, this.世界);
-    if (!报告.成功) 请求服务端恢复(结果.存档.内容);
     this.刷新();
     const 成功部分 = 取文本('存档.已读档').replace('{槽位}', this.槽位标题(槽位)).replace('{字段}', 报告.已恢复.join('、') || '—');
-    const 提示 = 报告.未恢复.length
+    this.提示(报告.未恢复.length
       ? `${成功部分} ${取文本('存档.待服务端').replace('{字段}', 报告.未恢复.map((项) => 项.字段).join('、'))}`
-      : 成功部分;
-    this.提示(提示);
+      : 成功部分);
+    if (请求服务端恢复(结果.存档)) this.等待回执(槽位);
+  }
+
+  等待回执(槽位: string): void {
+    const 目标 = (globalThis as unknown as { window?: EventTarget }).window;
+    if (!目标 || typeof 目标.addEventListener !== 'function') return;
+    let 已收 = false;
+    let 超时 = 0;
+    const 收尾 = () => {
+      目标.removeEventListener?.('leonida:world-event', 处理);
+      目标.removeEventListener?.('leonida:action-rejected', 处理);
+      clearTimeout(超时);
+    };
+    const 处理 = (事件: unknown) => {
+      const 通知 = 解析恢复事件(事件);
+      if (!通知 || 已收) return;
+      已收 = true;
+      收尾();
+      this.提示(this.回执文案(通知, 槽位));
+    };
+    超时 = setTimeout(收尾, 4000) as unknown as number;
+    目标.addEventListener('leonida:world-event', 处理);
+    目标.addEventListener('leonida:action-rejected', 处理);
+  }
+
+  回执文案(通知: 恢复通知, 槽位: string): string {
+    if (通知.种类 === '拒绝') {
+      return 取文本('存档.读档失败').replace('{原因}', 取文本(回收拒原因键(通知.代码)));
+    }
+    const 已恢复 = 通知.回执.恢复.join('、') || '—';
+    const 基础 = 取文本('存档.回执.已恢复').replace('{槽位}', this.槽位标题(槽位)).replace('{字段}', 已恢复);
+    return 通知.回执.降级.length
+      ? `${基础} ${取文本('存档.回执.降级').replace('{原因}', 通知.回执.降级.join('、'))}`
+      : 基础;
   }
 
   请求删除(槽位: string): void {

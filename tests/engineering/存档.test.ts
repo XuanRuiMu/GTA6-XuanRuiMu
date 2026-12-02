@@ -44,10 +44,11 @@ const {
   校验和, 序列化存档, 解析存档, 规范化内容, 摘要, 比较五项, 格式化时长, 格式化游戏时间, 错误文案键
 } = await import('../../shared/domain/存档.js');
 const {
-  存档键, 临时键, 写档, 读档, 删档, 列出槽位, 建内存存储, 采集状态, 恢复状态, 安装自动存档
+  存档键, 临时键, 写档, 读档, 删档, 列出槽位, 建内存存储, 采集状态, 恢复状态, 安装自动存档,
+  校验可恢复, 解析恢复事件, 回收拒原因键, 请求服务端恢复
 } = await import('../../client/gameplay/存档.js');
 const { 暂停标签定义, 下一个暂停标签 } = await import('../../client/ui/暂停菜单.js');
-const { 槽位显示 } = await import('../../client/ui/存档界面.js');
+const { 槽位显示, 存档界面 } = await import('../../client/ui/存档界面.js');
 const { readFileSync } = await import('node:fs');
 const { fileURLToPath } = await import('node:url');
 const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
@@ -58,6 +59,9 @@ function 样例内容(覆盖: Partial<存档内容> = {}): 存档内容 {
     位置: { x: 120.5, y: 1.2, z: -340.25 },
     朝向: 1.57,
     现金: 48250,
+    银行: 120000,
+    武器: { pistol: { magazine: 12, reserve: 30 }, rifle: { magazine: 0, reserve: 90 } },
+    当前武器: 'pistol',
     任务进度: [{ id: 'welcome-vice-city', 状态: '进行中', 步骤: 2 }],
     物品栏: [{ 物品: 'pistol', 数量: 42 }, { 物品: 'rifle', 数量: 90 }],
     收藏: ['海螺-01', '海螺-02', '明信片-07'],
@@ -104,6 +108,9 @@ function 造假世界(): 存档世界 & { 状态: 假世界状态 } {
     },
     取现金: () => 状态.现金,
     设现金: (值: number) => { 状态.现金 = 值; return true; },
+    取银行: () => 0,
+    取武器: () => ({ pistol: { magazine: 1, reserve: 2 } }),
+    取当前武器: () => 'pistol',
     取任务进度: () => 状态.任务 as 存档内容['任务进度'],
     设任务进度: (项: 存档内容['任务进度']) => { 状态.任务 = 项; return true; },
     取物品栏: () => 状态.物品 as 存档内容['物品栏'],
@@ -519,4 +526,60 @@ test('存档界面_所有操作按钮都带动作标记便于手柄确认', () =
     assert.ok(源码.includes(`'data-存档动作': '${动作}'`), `缺少动作 ${动作}`);
   }
   assert.ok(源码.includes('移动焦点'));
+});
+
+test('服务端恢复_合法存档发出 save:load 并带回执', () => {
+  const 发出: Array<{ 动作: string; 参数?: Record<string, unknown> }> = [];
+  (globalThis as unknown as { __leonidaWorld?: unknown }).__leonidaWorld = {
+    发送(动作: string, 参数?: Record<string, unknown>) { 发出.push({ 动作, 参数 }); }
+  };
+  const 文件 = { 版本: 存档版本, 保存时间: 1, 校验: 'abcd1234', 内容: 样例内容() };
+  assert.equal(请求服务端恢复(文件), true);
+  assert.equal(发出.length, 1);
+  assert.equal(发出[0].动作, 'save:load');
+  assert.equal((发出[0].参数 as { 版本: number }).版本, 存档版本);
+  assert.equal((发出[0].参数 as { 校验: string }).校验, 'abcd1234');
+
+  const 通知 = 解析恢复事件({ detail: { type: 'save:loaded', payload: { 恢复: ['位置', '现金', '武器', '收藏', '任务进度'], 降级: [], 现金: 48250 } } });
+  assert.deepEqual(通知, { 种类: '成功', 回执: { 恢复: ['位置', '现金', '武器', '收藏', '任务进度'], 降级: [], 现金: 48250 } });
+  delete (globalThis as unknown as { __leonidaWorld?: unknown }).__leonidaWorld;
+});
+
+test('服务端恢复_降级要如实带出原因', () => {
+  const 通知 = 解析恢复事件({ detail: { type: 'save:loaded', payload: { 恢复: ['位置', '现金'], 降级: ['载具不存在，退回步行'], 现金: 1 } } });
+  assert.ok(通知 && 通知.种类 === '成功');
+  if (通知?.种类 === '成功') assert.deepEqual(通知.回执.降级, ['载具不存在，退回步行']);
+});
+
+test('服务端恢复_被拒时给出具体原因文案', () => {
+  const 通知 = 解析恢复事件({ detail: { code: 'SAVE_REJECTED', 原因: '现金越界' } });
+  assert.deepEqual(通知, { 种类: '拒绝', 代码: '现金越界' });
+  assert.equal(回收拒原因键('现金越界'), '存档.拒绝.现金越界');
+  assert.equal(回收拒原因键('位置越界'), '存档.拒绝.位置越界');
+  assert.equal(回收拒原因键('这个原因服务端没说'), '存档.拒绝.通用');
+  assert.equal(解析恢复事件({ detail: { code: 'OTHER' } }), null);
+  assert.equal(解析恢复事件(null), null);
+});
+
+test('服务端恢复_发送前先在本地挡住明显越界的存档', () => {
+  assert.equal(校验可恢复(样例内容()), null);
+  assert.equal(校验可恢复(样例内容({ 现金: -1 })), '现金越界');
+  assert.equal(校验可恢复(样例内容({ 现金: 1_000_000_001 })), '现金越界');
+  assert.equal(校验可恢复(样例内容({ 收藏: Array.from({ length: 501 }, (_, i) => `c${i}`) })), '收藏越界');
+  assert.equal(校验可恢复(样例内容({ 物品栏: [{ 物品: 'pistol', 数量: 200_000 }] })), '物品数量越界');
+  assert.equal(校验可恢复(样例内容({ 位置: { x: Number.NaN, y: 0, z: 0 } })), '缺少位置');
+});
+
+test('存档界面_三种回执都能翻成人话', () => {
+  const 界面 = new 存档界面({ 存储: 建内存存储(), 世界: 造假世界(), 现在: () => 1 });
+  const 成功 = 界面.回执文案({ 种类: '成功', 回执: { 恢复: ['位置', '现金'], 降级: [], 现金: 10 } }, '1');
+  assert.ok(成功.includes('已恢复'));
+  assert.ok(成功.includes('位置'));
+  const 降级 = 界面.回执文案({ 种类: '成功', 回执: { 恢复: ['位置'], 降级: ['载具不存在，退回步行'], 现金: 10 } }, '1');
+  assert.ok(降级.includes('降级'));
+  assert.ok(降级.includes('载具不存在'));
+  const 拒绝 = 界面.回执文案({ 种类: '拒绝', 代码: '现金越界' }, '1');
+  assert.ok(拒绝.includes('现金超出允许范围'));
+  const 未知 = 界面.回执文案({ 种类: '拒绝', 代码: 'SAVE_REJECTED' }, '1');
+  assert.ok(未知.includes('服务端拒绝'));
 });
