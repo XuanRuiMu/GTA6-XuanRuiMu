@@ -44,8 +44,8 @@ const TIME_PRESETS = {
   golden: {
     id: 'golden',
     sunDir: skyDirection(6, 299), 
-    lightColor: 0xffbb78, 
-    lightIntensity: 5.0,
+    lightColor: 0xffd2a6, 
+    lightIntensity: 4.5,
     hemiSky: 0x9abbe6,
     hemiGround: 0xc88a62, 
     hemiIntensity: 2.35,
