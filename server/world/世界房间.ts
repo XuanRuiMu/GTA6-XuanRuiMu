@@ -18,6 +18,7 @@ import { 约束世界坐标, 约束水域坐标, 约束潜水坐标, 解析目�
 import { 创建动作状态, 解析角色动作输入, 求解角色动作, 取地面速度档, 地面速度上限, type 动作状态 } from '../../shared/domain/角色动作.js';
 import { 发现注册表, 解析水域目的地, 潜水领域, 潜水参数, type 潜水参与者 } from '../../shared/domain/潜水领域.js';
 import { 商店, 商店表, type 店员状态, type 路人心态, type 警卫状态 } from '../../shared/domain/商店实体.js';
+import { 按编号取实体类型, 生成步骤实体, type 实体类型编号, type 实体规格 } from '../../shared/domain/任务实体领域.js';
 import { 抢劫领域, type 抢劫快照 } from '../../shared/domain/抢劫领域.js';
 import { 玩法领域, 玩法定义表, 计算完成度 } from '../../shared/domain/玩法领域.js';
 import { 收藏领域, 收藏注册表 } from '../../shared/domain/收藏领域.js';
@@ -28,6 +29,9 @@ type 任务实体项 = {
   id: string;
   kind: 'ped' | 'pickup' | 'terminal' | 'enemy' | 'vehicle';
   类型: string;
+  规格: 实体类型编号;
+  位置规则: 实体规格['位置规则'];
+  行为参数: 实体规格['行为参数'];
   position: 向量;
   任务id: string;
   步骤: number;
@@ -1536,33 +1540,47 @@ export class 世界房间 {
     return `${playerId}:${任务id}:${步骤序号}`;
   }
 
+  private 实体表现类别(类型: 实体类型编号): 任务实体项['kind'] {
+    if (类型 === 'lianXiRen' || 类型 === 'luRen') return 'ped';
+    if (类型 === 'diRen') return 'enemy';
+    if (类型 === 'shiQuWu' || 类型 === 'huoWu' || 类型 === 'lieWu') return 'pickup';
+    if (类型 === 'muBiaoZaiJu') return 'vehicle';
+    return 'terminal';
+  }
+
+  private 实体坐标(锚点: 触发区, 规则: 实体规格['位置规则']): 向量 {
+    const 弧度 = (规则.角度度 * Math.PI) / 180;
+    return { x: 锚点.x + Math.cos(弧度) * 规则.半径米, y: 规则.高度米, z: 锚点.z + Math.sin(弧度) * 规则.半径米 };
+  }
+
   private 同步任务实体(player: 玩家状态, 任务id: string, 步骤序号: number, 步骤: { 原型: 原型标识; 参数: 原型参数 }): void {
     const 键 = this.任务实体键(player.id, 任务id, 步骤序号);
     if (this.任务实体.has(键)) return;
     const 锚点 = this.按步骤锚点(任务id, 步骤序号);
-    if (!锚点) return;
-    const 实体: 任务实体项[] = [];
-    const 加 = (类型: string, kind: 任务实体项['kind'], 偏移: number, 角度: number, 存活 = true): void => {
-      const id = `任务实体:${player.id}:${任务id}:${步骤序号}:${实体.length + 1}`;
-      实体.push({ id, kind, 类型, position: { x: 锚点.x + Math.cos(角度) * 偏移, y: 0, z: 锚点.z + Math.sin(角度) * 偏移 }, 任务id, 步骤: 步骤序号, 存活, 生命: kind === 'enemy' ? 100 : 1 });
-    };
-    const 原型 = 步骤.原型;
-    if (原型 === '清场') {
-      const 波次 = Math.max(1, Math.min(8, Math.floor(Number(步骤.参数.波次) || 3)));
-      for (let 序号 = 0; 序号 < 波次; 序号++) 加('敌人', 'enemy', 6 + 序号 * 0.6, (Math.PI * 2 * 序号) / 波次, true);
-    } else if (原型 === '进入载具') {
-      加('目标载具', 'vehicle', 2, 0, true);
-      const 载具名 = String(步骤.参数.载具 ?? '');
-      if (/飞机/.test(载具名)) {
-        const 载具id = `任务飞机:${player.id}:${任务id}:${步骤序号}`;
-        if (!this.车辆.has(载具id)) this.车辆.set(载具id, { id: 载具id, kind: 'vehicle', position: { x: 锚点.x + 3, y: 0, z: 锚点.z }, heading: 0, variant: 'plane', seats: 2, 任务归属: player.id });
-      }
-    } else if (原型 === '拾取') {
-      加('物品', 'pickup', 1.5, 0, true);
-    } else if (['交互', '对话', '制伏', '护送', '跟随', '守住', '拍照', '侦察'].includes(原型)) {
-      加('联系人', 'ped', 2.4, Math.PI / 2, true);
-    } else {
-      加('交互点', 'terminal', 1.8, 0, true);
+    const 锚点id = this.按步骤锚点编号(任务id, 步骤序号);
+    if (!锚点 || !锚点id) return;
+    const 规格结果 = 生成步骤实体({ 任务id, 原型: 步骤.原型, 参数: 步骤.参数, 锚点id });
+    const 实体: 任务实体项[] = 规格结果.实体.map((规格) => {
+      const 定义 = 按编号取实体类型(规格.类型);
+      return {
+        id: `任务实体:${player.id}:${任务id}:${步骤序号}:${规格.类型}:${规格.序号}`,
+        kind: this.实体表现类别(规格.类型),
+        类型: 定义?.中文名 ?? 规格.类型,
+        规格: 规格.类型,
+        位置规则: 规格.位置规则,
+        行为参数: 规格.行为参数,
+        position: this.实体坐标(锚点, 规格.位置规则),
+        任务id,
+        步骤: 步骤序号,
+        存活: true,
+        生命: 规格.类型 === 'diRen' ? 100 : 1
+      };
+    });
+    const 载具规格 = 实体.find(项 => 项.规格 === 'muBiaoZaiJu');
+    if (载具规格 && /飞机/.test(String(步骤.参数.载具 ?? ''))) {
+      const 载具id = `任务飞机:${player.id}:${任务id}:${步骤序号}`;
+      if (!this.车辆.has(载具id)) this.车辆.set(载具id, { id: 载具id, kind: 'vehicle', position: { ...载具规格.position }, heading: 0, variant: 'plane', seats: 2, 任务归属: player.id });
+      载具规格.行为参数 = { ...载具规格.行为参数, 载具id };
     }
     this.任务实体.set(键, 实体);
   }
@@ -1576,7 +1594,7 @@ export class 世界房间 {
     const 步骤 = 定义?.步骤[快照.当前步骤 - 1];
     if (!步骤) return [];
     this.同步任务实体(玩家, 快照.任务, 快照.当前步骤, 步骤);
-    return (this.任务实体.get(this.任务实体键(playerId, 快照.任务, 快照.当前步骤)) ?? []).map(项 => ({ id: 项.id, kind: 项.kind, 类型: 项.类型, x: 项.position.x, y: 项.position.y, z: 项.position.z, 存活: 项.存活 }));
+    return (this.任务实体.get(this.任务实体键(playerId, 快照.任务, 快照.当前步骤)) ?? []).map(项 => ({ id: 项.id, kind: 项.kind, 类型: 项.类型, 规格: 项.规格, x: 项.position.x, y: 项.position.y, z: 项.position.z, 存活: 项.存活 }));
   }
 
   private 清理任务实体(playerId: string, 任务id?: string): void {

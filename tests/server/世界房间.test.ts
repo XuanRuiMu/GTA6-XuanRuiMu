@@ -854,7 +854,7 @@ test('清场_徒手不能点杀_持枪按朝向与射程击倒敌人后交出任
   const 清场目标 = 取原生目标(room, 'a');
   assert.ok(清场目标);
   assert.equal(清场目标.原型, '清场');
-  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy').length, 3);
+  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy').length, 2);
   玩家.position = { x: Number(清场目标.x), y: 0, z: Number(清场目标.z) };
   assert.equal(room.动作('a', 'mission:attack'), false, '徒手不能点杀清场');
   玩家.weapons.rifle = { magazine: 30, reserve: 30 };
@@ -913,7 +913,7 @@ test('清场_射击玩家不会顺带击杀任务敌人', () => {
   甲.weapon = 'pistol';
   甲.heading = Math.atan2(乙.position.x - 甲.position.x, 乙.position.z - 甲.position.z);
   assert.equal(room.动作('a', 'combat:shoot', 'b'), true);
-  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 3);
+  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 2);
 });
 
 test('任务实体_两人同任务按玩家隔离且各自能清场', () => {
@@ -936,8 +936,8 @@ test('任务实体_两人同任务按玩家隔离且各自能清场', () => {
   }
   const 敌方甲 = (room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy');
   const 敌方乙 = (room.快照('b').missionEntities ?? []).filter(项 => 项.kind === 'enemy');
-  assert.equal(敌方甲.length, 3);
-  assert.equal(敌方乙.length, 3);
+  assert.equal(敌方甲.length, 2);
+  assert.equal(敌方乙.length, 2);
   assert.notEqual(敌方甲[0].id, 敌方乙[0].id);
   甲.weapons.rifle = { magazine: 30, reserve: 30 };
   甲.weapon = 'rifle';
@@ -953,7 +953,7 @@ test('任务实体_两人同任务按玩家隔离且各自能清场', () => {
     room.推进(0.1);
   }
   assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 0);
-  assert.equal((room.快照('b').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 3);
+  assert.equal((room.快照('b').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 2);
   乙.weapons.rifle = { magazine: 30, reserve: 30 };
   乙.weapon = 'rifle';
   const 目标敌 = (room.快照('b').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活)[0];
@@ -1000,7 +1000,7 @@ test('任务实体_放弃后重接重建清场敌人', () => {
   assert.equal(room.动作('a', 'mission:accept', 'labFees'), true);
   推进到清场();
   assert.equal(取原生目标(room, 'a')?.原型, '清场');
-  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 3);
+  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 2);
 });
 
 test('原生任务_支付步骤真实扣款且余额不足被拒', () => {
@@ -1188,6 +1188,32 @@ test('任务实体_离开时清理并释放任务飞机', () => {
   room.离开('a');
   assert.deepEqual(room.任务实体统计().filter(键 => 键.startsWith('a:')), []);
   assert.equal(room.快照('b').entities.some(项 => 项.id === 飞机!.id), false, '离开后任务飞机应被回收');
+});
+
+test('任务实体_按实体规格层生成并暴露规格与行为参数', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  const 存档 = 导出玩家存档(玩家);
+  存档.missionProgress = { goneFishing: 2, gearUp: 2 };
+  存档.原生任务 = undefined;
+  const 甲 = room.加入('c', '丙', 存档);
+  assert.equal(room.动作('c', 'mission:accept', 'labFees'), true);
+  for (let 轮次 = 0; 轮次 < 12; 轮次++) {
+    const 目标 = 取原生目标(room, 'c');
+    if (!目标 || 目标.原型 === '清场') break;
+    甲.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    room.动作('c', 'mission:interact');
+    现在 += 1200;
+    room.推进(1);
+  }
+  const 实体 = room.快照('c').missionEntities ?? [];
+  const 敌人 = 实体.filter(项 => 项.kind === 'enemy');
+  assert.equal(敌人.length, 2);
+  assert.equal(敌人[0].规格, 'diRen');
+  assert.equal(敌人[0].类型, '敌对角色');
+  assert.equal(实体.some(项 => 项.规格 === 'jianChaDian'), true, '清场步骤应同时生成检查点实体');
+  assert.equal(实体.every(项 => 项.id.startsWith('任务实体:c:')), true, '实体 id 必须带玩家维度');
 });
 
 test('原生任务_全部一百零三条进度快照不超过四KB', () => {
