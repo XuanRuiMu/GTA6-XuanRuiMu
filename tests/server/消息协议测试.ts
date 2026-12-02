@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { 协议版本 } from '../../shared/protocol/消息协议.js';
 import assert from 'node:assert/strict';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 
@@ -14,7 +15,7 @@ test('协议_赌局roundId_保留合法值并拒绝空值或超长', () => {
 });
 
 test('协议_恢复令牌与角色输入_合法值通过', () => {
-  const hello = 解析客户端消息(JSON.stringify({ type: 'hello', token: 'token', resumeToken: 'resume' }));
+  const hello = 解析客户端消息(JSON.stringify({ type: 'hello', token: 'token', 协议版本, resumeToken: 'resume' }));
   assert.equal(hello?.type, 'hello');
   const input = 解析客户端消息(JSON.stringify({ type: 'input', sequence: 1, clientTime: 1, moveX: 0, moveY: 1, lookX: 0, lookY: 0, actions: [], character: 'jason' }));
   assert.equal(input?.type, 'input');

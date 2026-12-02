@@ -221,16 +221,18 @@ test('任务界面_全部原生任务翻译键中英齐全', () => {
 
 const 解析 = (值: unknown) => 解析客户端消息(JSON.stringify(值));
 
-test('协议v6_版本号与任务消息类型', () => {
-  assert.equal(协议版本, 6);
+test('协议v7_版本号与任务消息类型', () => {
+  assert.equal(协议版本, 7);
+  assert.equal(解析({ type: 'hello', token: 'x' }), null);
+  assert.deepEqual(解析({ type: 'hello', token: 'x', 协议版本: 7 }), { type: 'hello', token: 'x', 协议版本: 7 });
   assert.deepEqual(解析({ type: 'mission:accept', missionId: 'prologue' }), { type: 'mission:accept', missionId: 'prologue' });
   assert.deepEqual(解析({ type: 'mission:accept' }), { type: 'mission:accept' });
   assert.deepEqual(解析({ type: 'mission:abort' }), { type: 'mission:abort' });
 });
 
-test('协议v6_任务编号长度上限为六十四', () => {
-  assert.ok(解析({ type: 'mission:accept', missionId: 'a'.repeat(64) }));
-  assert.equal(解析({ type: 'mission:accept', missionId: 'a'.repeat(65) }), null);
+test('协议v7_任务编号长度上限为三十二', () => {
+  assert.ok(解析({ type: 'mission:accept', missionId: 'a'.repeat(32) }));
+  assert.equal(解析({ type: 'mission:accept', missionId: 'a'.repeat(33) }), null);
   assert.equal(解析({ type: 'mission:accept', missionId: '' }), null);
   assert.equal(解析({ type: 'mission:accept', missionId: 7 }), null);
 });

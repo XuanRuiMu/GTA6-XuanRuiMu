@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { 协议版本 } from '../../shared/protocol/消息协议.js';
 import assert from 'node:assert/strict';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 import { 世界房间 } from '../../server/world/世界房间.js';
@@ -6,7 +7,7 @@ import { 从存档创建玩家, 初始玩家存档 } from '../../shared/domain/�
 import { 共享账号桥 } from '../../server/persistence/共享账号桥.js';
 
 test('故障隔离_非法包一律返回 null 不抛异常', () => {
-  const 样本 = ['', 'null', '[]', '123', '"text"', '{', '{"type":123}', '{"type":"unknown"}', '{"type":"input"}', '{"type":"input","sequence":1,"clientTime":0,"moveX":0,"moveY":0,"lookX":0,"lookY":0,"actions":[1,2]}', JSON.stringify({ type: 'hello', token: 'x'.repeat(5000) }), JSON.stringify({ type: 'rob:phase', phase: 'nope' }), JSON.stringify({ type: 'play:act', value: 2 }), JSON.stringify({ type: 'collect:take' })];
+  const 样本 = ['', 'null', '[]', '123', '"text"', '{', '{"type":123}', '{"type":"unknown"}', '{"type":"input"}', '{"type":"input","sequence":1,"clientTime":0,"moveX":0,"moveY":0,"lookX":0,"lookY":0,"actions":[1,2]}', JSON.stringify({ type: 'hello', token: 'x'.repeat(5000) , 协议版本}), JSON.stringify({ type: 'rob:phase', phase: 'nope' }), JSON.stringify({ type: 'play:act', value: 2 }), JSON.stringify({ type: 'collect:take' })];
   for (const 样本值 of 样本) assert.equal(解析客户端消息(样本值), null);
   assert.equal(解析客户端消息('x'.repeat(9000)), null);
 });

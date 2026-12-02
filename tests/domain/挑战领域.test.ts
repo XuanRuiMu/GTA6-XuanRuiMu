@@ -91,7 +91,7 @@ test('挑战_一手来源七条与自撰七条', () => {
   assert.equal(自撰.length, 7);
 });
 
-test('挑战_玩法 id 全部在玩法定义表内且覆盖八种玩法', () => {
+test('挑战_玩法 id 全部在玩法定义表内且覆盖十种玩法', () => {
   const 玩法ids = Object.keys(玩法定义表);
   for (const 项 of 挑战注册表) {
     assert.ok(玩法ids.includes(项.玩法id), `挑战 ${项.id} 的玩法 ${项.玩法id} 不在玩法定义表`);

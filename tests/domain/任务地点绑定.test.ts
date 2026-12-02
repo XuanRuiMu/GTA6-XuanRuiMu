@@ -244,6 +244,28 @@ test('绑定表_每条锚点都能被按编号取锚点解析', () => {
   }
 });
 
+test('绑定表_锚点设施类型与步骤要求类型一致', () => {
+  for (const 绑定 of 绑定表) {
+    const 锚点 = 按编号取锚点(绑定.锚点id)!;
+    assert.equal(锚点.设施类型 === 绑定.设施类型 || 锚点.兼用类型.includes(绑定.设施类型), true, `${绑定.任务id}#${绑定.步骤序号} 要求 ${绑定.设施类型} 实得 ${锚点.设施类型}`);
+  }
+});
+
+test('绑定表_迁移过的任务不再指到玩法场地', () => {
+  const 场地 = new Set(['台球-单人-4', '台球-单人-3', '台球-单人-1', '台球-对赌-5', '传统高尔夫-叶链']);
+  for (const 绑定 of 绑定表) assert.equal(场地.has(绑定.锚点id), false, `${绑定.任务id}#${绑定.步骤序号} 仍绑在 ${绑定.锚点id}`);
+});
+
+test('绑定表_小游戏步骤的玩法 id 都在玩法注册表里', async () => {
+  const { 玩法定义表 } = await import('../../shared/domain/玩法领域.js');
+  for (const 任务 of 原生任务表) {
+    任务.步骤.forEach((步骤, 序号) => {
+      if (步骤.原型 !== '小游戏') return;
+      assert.equal(Object.hasOwn(玩法定义表, String(步骤.参数.玩法)), true, `${任务.id}#${序号 + 1} 的玩法 ${步骤.参数.玩法} 不在玩法定义表`);
+    });
+  }
+});
+
 test('统计_候选锚点数与全部候选编号一致', () => {
   const 全部 = 全部候选编号();
   const 统计 = 绑定统计();
@@ -251,8 +273,8 @@ test('统计_候选锚点数与全部候选编号一致', () => {
   assert.equal(new Set(全部).size, 全部.length);
 });
 
-test('候选池_五十九类型都不为空', () => {
-  assert.equal(全部设施类型.length, 59);
+test('候选池_六十三类型都不为空', () => {
+  assert.equal(全部设施类型.length, 63);
   assert.deepEqual([...全部设施类型].sort(), [...设施类型表].sort());
   for (const 类型 of 设施类型表) assert.ok(取候选池(类型).length > 0, `${类型} 候选池为空`);
 });

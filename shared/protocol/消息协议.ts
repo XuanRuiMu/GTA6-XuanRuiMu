@@ -2,9 +2,9 @@ import { 解析目的地 } from '../domain/罪恶都市世界.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
 
 export const 模拟步长 = 1 / 20;
-export const 协议版本 = 6;
+export const 协议版本 = 7;
 export type 客户端消息 =
-  | { type: 'hello'; token: string; resumeToken?: string }
+  | { type: 'hello'; token: string; resumeToken?: string; 协议版本: number }
   | { type: 'join'; name: string }
   | { type: 'session:resume' }
   | { type: 'input'; sequence: number; clientTime: number; moveX: number; moveY: number; lookX: number; lookY: number; actions: string[]; character?: 'lucia' | 'jason'; speed?: number; vehicleMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute'; vertical?: number }
@@ -77,7 +77,8 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'hello') {
     if (!是字符串(data.token, 4096)) return null;
     if (data.resumeToken !== undefined && !是字符串(data.resumeToken, 256)) return null;
-    return { type: 'hello', token: data.token, ...(data.resumeToken === undefined ? {} : { resumeToken: data.resumeToken }) };
+    if (typeof data.协议版本 !== 'number' || !Number.isFinite(data.协议版本)) return null;
+    return { type: 'hello', token: data.token, 协议版本: data.协议版本, ...(data.resumeToken === undefined ? {} : { resumeToken: data.resumeToken }) };
   }
   if (data.type === 'join') return 是字符串(data.name, 50) ? { type: 'join', name: data.name } : null;
   if (data.type === 'session:resume') return { type: 'session:resume' };
@@ -95,13 +96,13 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'dive:exit') return { type: 'dive:exit' };
   if (data.type === 'dive:discover') return 是字符串(data.pointId, 64) ? { type: 'dive:discover', pointId: data.pointId } : null;
   if (data.type === 'world:teleport') return 解析目的地(data.destination) || 解析水域目的地(data.destination) ? { type: 'world:teleport', destination: data.destination as string } : null;
-  if (data.type === 'mission:accept') return data.missionId === undefined || 是字符串(data.missionId, 64) ? { type: 'mission:accept', ...(data.missionId === undefined ? {} : { missionId: data.missionId }) } : null;
+  if (data.type === 'mission:accept') return data.missionId === undefined || 是字符串(data.missionId, 32) ? { type: 'mission:accept', ...(data.missionId === undefined ? {} : { missionId: data.missionId }) } : null;
   if (data.type === 'mission:complete') return Object.keys(data).every(key => key === 'type') ? { type: 'mission:complete' } : null;
   if (data.type === 'mission:abort') return { type: 'mission:abort' };
   if (data.type === 'mission:interact') return { type: 'mission:interact' };
   if (data.type === 'mission:confirm') return { type: 'mission:confirm' };
   if (data.type === 'mission:attack') return { type: 'mission:attack' };
-  if (data.type === 'mission:choose') return 是字符串(data.missionId, 64) && (data.option === undefined || 是字符串(data.option, 32)) ? { type: 'mission:choose', missionId: data.missionId, ...(data.option === undefined ? {} : { option: data.option }) } : null;
+  if (data.type === 'mission:choose') return 是字符串(data.missionId, 32) && (data.option === undefined || 是字符串(data.option, 32)) ? { type: 'mission:choose', missionId: data.missionId, ...(data.option === undefined ? {} : { option: data.option }) } : null;
   if (data.type === 'rob:start') return 是字符串(data.shopId, 32) ? { type: 'rob:start', shopId: data.shopId } : null;
   if (data.type === 'rob:phase') {
     const 阶段 = data.phase;

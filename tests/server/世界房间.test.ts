@@ -1052,17 +1052,17 @@ test('原生任务_支付步骤真实扣款且余额不足被拒', () => {
   assert.equal(穷玩家.cash, 100);
 });
 
-test('改装_没有载具不能完成任务改装步骤', () => {
+test('改装_既没载具也没付款时不能完成改装步骤', () => {
   let 现在 = 1_700_000_000_000;
   const room = new 世界房间('leonida-1', () => 现在);
   const 玩家 = room.加入('a', '甲', null);
   玩家.missionProgress['goneFishing'] = 2;
-  assert.equal(room.动作('a', 'mission:accept', 'gearUp'), true);
+  assert.equal(room.动作('a', 'mission:accept', 'justAScratch'), true);
   for (let 轮次 = 0; 轮次 < 10; 轮次++) {
     const 目标 = 取原生目标(room, 'a');
     if (!目标 || 目标.原型 === '改装') break;
     玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
-    if (目标.原型 === '交互' || 目标.原型 === '支付') room.动作('a', 'mission:interact');
+    if (目标.原型 === '交互') room.动作('a', 'mission:interact');
     现在 += 1000;
     room.推进(1);
   }
@@ -1073,7 +1073,121 @@ test('改装_没有载具不能完成任务改装步骤', () => {
   现在 += 1000;
   room.推进(1);
   assert.equal(玩家.vehicleId, null);
-  assert.equal(room.动作('a', 'mission:interact'), false, '没有载具不能完成改装');
+  assert.equal(room.动作('a', 'mission:interact'), false, '既没载具也没付款不能完成改装');
+});
+
+test('原生任务_buckMe存款进银行不销毁现金且真实银行存款推进任务', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.cash = 6000;
+  玩家.bank = 0;
+  玩家.missionProgress['comingHome'] = 2;
+  assert.equal(room.动作('a', 'mission:accept', 'buckMe'), true);
+  for (let 轮次 = 0; 轮次 < 12; 轮次++) {
+    const 目标 = 取原生目标(room, 'a');
+    if (!目标) break;
+    玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    if (目标.原型 === '支付') room.动作('a', 'mission:interact');
+    现在 += 1200;
+    room.推进(1);
+    if (玩家.missionProgress['buckMe'] === 2) break;
+  }
+  assert.equal(玩家.missionProgress['buckMe'], 2);
+  assert.equal(玩家.bank > 0, true, `存款后银行应大于 0，实际 ${玩家.bank}`);
+  assert.equal(玩家.cash + 玩家.bank >= 6000, true, `现金与银行合计不应少于 6000，实际 ${玩家.cash + 玩家.bank}`);
+});
+
+test('原生任务_真实银行存入推进存款步骤', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.cash = 500;
+  玩家.missionProgress['comingHome'] = 2;
+  assert.equal(room.动作('a', 'mission:accept', 'buckMe'), true);
+  for (let 轮次 = 0; 轮次 < 6; 轮次++) {
+    const 目标 = 取原生目标(room, 'a');
+    if (!目标 || 目标.原型 === '支付') break;
+    玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    现在 += 1200;
+    room.推进(1);
+  }
+  const 目标 = 取原生目标(room, 'a');
+  assert.ok(目标);
+  assert.equal(目标.原型, '支付');
+  玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+  assert.equal(room.动作('a', 'bank:deposit', 200), true);
+  assert.equal(玩家.cash, 300);
+  assert.equal(玩家.bank, 200);
+  现在 += 500;
+  room.推进(0.5);
+  assert.equal(玩家.任务步骤['buckMe'] >= 2, true, '真实存款后应推进支付步骤');
+});
+
+test('任务实体_完成时清理内部映射', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  assert.equal(room.动作('a', 'mission:accept', 'prologue'), true);
+  for (let 轮次 = 0; 轮次 < 30 && 玩家.missionProgress['prologue'] !== 2; 轮次++) {
+    const 目标 = 取原生目标(room, 'a');
+    if (!目标) break;
+    玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    if (目标.原型 === '过场') room.动作('a', 'mission:confirm');
+    else room.动作('a', 'mission:interact');
+    现在 += 500;
+    room.推进(0.5);
+  }
+  assert.equal(玩家.missionProgress['prologue'], 2);
+  assert.deepEqual(room.任务实体统计().filter(键 => 键.startsWith('a:')), []);
+});
+
+test('任务实体_死亡时清理本人实体', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 存档 = { version: 2, cash: 500, character: 'lucia', 位置: { x: 4, y: 0, z: 480 }, missionProgress: { goneFishing: 2, gearUp: 2 } };
+  const 甲 = room.加入('a', '甲', 存档);
+  const 乙 = room.加入('b', '乙', null);
+  assert.equal(room.动作('a', 'mission:accept', 'labFees'), true);
+  room.快照('a');
+  assert.ok(room.任务实体统计().some(键 => 键.startsWith('a:labFees')));
+  乙.weapons.pistol = { magazine: 12, reserve: 12 };
+  乙.weapon = 'pistol';
+  乙.position = { x: 甲.position.x + 2, y: 0, z: 甲.position.z };
+  乙.heading = Math.atan2(甲.position.x - 乙.position.x, 甲.position.z - 乙.position.z);
+  for (let 轮次 = 0; 轮次 < 10 && 甲.alive; 轮次++) {
+    现在 += 300;
+    room.动作('b', 'combat:shoot', 'a');
+    room.推进(0.1);
+  }
+  assert.equal(甲.alive, false);
+  assert.deepEqual(room.任务实体统计().filter(键 => 键.startsWith('a:')), []);
+});
+
+test('任务实体_离开时清理并释放任务飞机', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 甲 = room.加入('a', '甲', null);
+  const 乙 = room.加入('b', '乙', null);
+  甲.missionProgress['prologue'] = 2;
+  assert.equal(room.动作('a', 'mission:accept', 'goneFishing'), true);
+  for (let 轮次 = 0; 轮次 < 30; 轮次++) {
+    const 目标 = 取原生目标(room, 'a');
+    if (!目标 || 目标.原型 === '进入载具') break;
+    甲.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    room.动作('a', 'mission:interact');
+    现在 += 500;
+    room.推进(0.5);
+  }
+  const 飞机 = room.快照('a').entities.find(项 => 项.variant === 'plane');
+  assert.ok(飞机);
+  乙.position = { ...飞机!.position };
+  assert.equal(room.动作('b', 'enter', 飞机!.id), false, '非任务玩家不能驾驶任务飞机');
+  甲.position = { ...飞机!.position };
+  assert.equal(room.动作('a', 'enter', 飞机!.id), true);
+  room.离开('a');
+  assert.deepEqual(room.任务实体统计().filter(键 => 键.startsWith('a:')), []);
+  assert.equal(room.快照('b').entities.some(项 => 项.id === 飞机!.id), false, '离开后任务飞机应被回收');
 });
 
 test('原生任务_全部一百零三条进度快照不超过四KB', () => {

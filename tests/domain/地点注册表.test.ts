@@ -14,11 +14,11 @@ function 距离(甲: { x: number; z: number }, 乙: { x: number; z: number }): n
   return Math.hypot(甲.x - 乙.x, 甲.z - 乙.z);
 }
 
-test('地点锚点表_派生一百零五条加既有注册表七十五条', () => {
-  assert.equal(派生锚点.length, 105);
-  assert.equal(既有锚点.length, 75);
-  assert.equal(地点锚点总数, 180);
-  assert.equal(地点锚点表.length, 180);
+test('地点锚点表_派生锚点加既有注册表锚点', () => {
+  assert.equal(派生锚点.length, 113);
+  assert.equal(既有锚点.length, 78);
+  assert.equal(地点锚点总数, 191);
+  assert.equal(地点锚点表.length, 191);
 });
 
 test('既有锚点_都带来源注册表且坐标可用', () => {
@@ -33,7 +33,7 @@ test('全部设施类型_与任务数据的设施类型表完全对齐', () => {
   const 本地 = [...全部设施类型].sort();
   const 官方 = [...设施类型表].sort();
   assert.deepEqual(本地, 官方);
-  assert.equal(本地.length, 59);
+  assert.equal(本地.length, 63);
 });
 
 test('每个设施类型_至少有一个锚点或一条现有来源声明', () => {
@@ -44,8 +44,8 @@ test('每个设施类型_至少有一个锚点或一条现有来源声明', () =
   }
 });
 
-test('类型规格表_覆盖全部五十九个类型', () => {
-  assert.equal(Object.keys(类型规格表).length, 59);
+test('类型规格表_覆盖全部六十三个类型', () => {
+  assert.equal(Object.keys(类型规格表).length, 63);
   for (const 类型 of 设施类型表) assert.equal(Object.hasOwn(类型规格表, 类型), true, `${类型} 缺少类型规格`);
 });
 
@@ -221,7 +221,7 @@ test('需新建类型锚点_来源注册表为空', () => {
 
 test('类型覆盖表_覆盖全部类型且计数与查询一致', () => {
   const 覆盖 = 类型覆盖表();
-  assert.equal(覆盖.length, 59);
+  assert.equal(覆盖.length, 63);
   for (const 项 of 覆盖) {
     assert.equal(项.锚点数, 按类型取锚点(项.设施类型).length);
     assert.equal(项.来源注册表, 现有来源声明[项.设施类型] ?? null);

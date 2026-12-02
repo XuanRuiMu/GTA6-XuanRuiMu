@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { 协议版本 } from '../../shared/protocol/消息协议.js';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
 import { 本地账号桥 } from '../../server/persistence/账号桥接.js';
@@ -81,7 +82,7 @@ test('世界服务_邀请时数据库异常不会让进程崩溃', async () => {
   const 消息: Array<Record<string, unknown>> = [];
   连接.on('message', 数据 => 消息.push(JSON.parse(数据.toString())));
   await new Promise<void>((resolve, reject) => { 连接.once('open', () => resolve()); 连接.once('error', reject); });
-  连接.send(JSON.stringify({ type: 'hello', token: '合法令牌' }));
+  连接.send(JSON.stringify({ type: 'hello', token: '合法令牌' , 协议版本}));
   await new Promise<void>(resolve => setTimeout(resolve, 250));
   assert.equal(消息[0]?.type, 'welcome');
   连接.send(JSON.stringify({ type: 'room:invite', targetId: '邀请乙' }));
@@ -114,7 +115,7 @@ test('世界服务_在线状态写入失败不影响登录', async () => {
   const 消息: Array<Record<string, unknown>> = [];
   连接.on('message', 数据 => 消息.push(JSON.parse(数据.toString())));
   await new Promise<void>((resolve, reject) => { 连接.once('open', () => resolve()); 连接.once('error', reject); });
-  连接.send(JSON.stringify({ type: 'hello', token: '合法令牌' }));
+  连接.send(JSON.stringify({ type: 'hello', token: '合法令牌' , 协议版本}));
   await new Promise<void>(resolve => setTimeout(resolve, 400));
   assert.equal(消息[0]?.type, 'welcome');
   assert.equal(连接.readyState, WebSocket.OPEN);

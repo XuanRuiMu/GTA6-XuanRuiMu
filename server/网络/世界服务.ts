@@ -217,6 +217,11 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'ping') return send(socket, { type: 'pong', clientTime: message.clientTime, serverTime: Date.now() });
         if (message.type === 'hello') {
           if (state.已认证 || state.认证中) return;
+          if (message.协议版本 !== 协议版本) {
+            send(socket, { type: 'error', code: 'PROTOCOL_MISMATCH', messageKey: '提示.版本不符' });
+            socket.close();
+            return;
+          }
           state.认证中 = true;
           try {
             const user = await 桥.验证(message.token);

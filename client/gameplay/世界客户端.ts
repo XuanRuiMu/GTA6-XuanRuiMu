@@ -295,6 +295,7 @@ export class 世界客户端 {
   private 好友: 玩家资料[] = [];
   private 重连计时: number | null = null;
   private 已暂停 = false;
+  private 已进室内 = false;
   private 已启动 = false;
   private 已注销 = false;
   private 会话令牌 = '';
@@ -553,7 +554,7 @@ export class 世界客户端 {
     if (this.已注销 || !读取令牌()) return;
     const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/world`);
     this.socket = socket;
-    socket.onopen = () => { this.设置状态(取文本('等待连接')); socket.send(JSON.stringify({ type: 'hello', token: 读取令牌(), ...(this.会话令牌 ? { resumeToken: this.会话令牌 } : {}) })); };
+    socket.onopen = () => { this.设置状态(取文本('等待连接')); socket.send(JSON.stringify({ type: 'hello', token: 读取令牌(), 协议版本, ...(this.会话令牌 ? { resumeToken: this.会话令牌 } : {}) })); };
     socket.onmessage = event => {
       let message: Record<string, unknown>;
       try { message = JSON.parse(String(event.data)) as Record<string, unknown>; } catch { return; }
@@ -611,7 +612,7 @@ export class 世界客户端 {
     列表.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   }
   private 发送输入(): void {
-    if (this.已暂停 || !this.快照?.self) return;
+    if (this.已暂停 || this.已进室内 || !this.快照?.self) return;
     const game = window.__game as 游戏接口 | undefined;
     const keys = game?.controllerManager?.keys || {};
     const profile = localStorage.getItem('leonida.profile');
@@ -654,6 +655,7 @@ export class 世界客户端 {
     this.发送('input', { sequence: ++this.序列, clientTime: Date.now(), moveX: 移动X, moveY: 移动Y, lookX: 0, lookY: 0, actions: [...new Set(动作)].slice(0, 8), speed: 速度, vehicleMode: 跳伞 ? 'parachute' : 游泳 ? 'swim' : 模式, ...(垂直 ? { vertical: 垂直 } : {}), character });
   }
  设置暂停(paused: boolean): void { this.已暂停 = paused; if (paused) this.篮球.退出模式(); }
+ 设置室内(室内: boolean): void { this.已进室内 = 室内 === true; }
   private 应用快照(snapshot: 世界快照): void {
     this.快照 = snapshot;
     const 进度列表 = (Array.isArray(snapshot.missions) ? snapshot.missions : []) as Array<[string, number, number, number | null]>;
@@ -695,7 +697,7 @@ export class 世界客户端 {
     const position = self.position as { x?: number; y?: number; z?: number } | undefined;
     this.最近玩家 = 最近玩家(snapshot.players, 文本(self.id), position);
     const 活动模式 = 游戏状态模式(self, this.本地模式);
-    if (position && Number.isFinite(position.x) && Number.isFinite(position.z)) 管理?.同步服务器位置?.({ x: Number(position.x), y: 数字(position.y), z: Number(position.z) }, 数字(self.heading));
+    if (!this.已进室内 && position && Number.isFinite(position.x) && Number.isFinite(position.z)) 管理?.同步服务器位置?.({ x: Number(position.x), y: 数字(position.y), z: Number(position.z) }, 数字(self.heading));
     const selfX = 数字(position?.x);
     const selfZ = 数字(position?.z);
     const money = 元素('hud-money'); if (money) money.textContent = `$${Math.round(数字(self.cash)).toLocaleString('en-US')}`;

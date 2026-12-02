@@ -18,6 +18,7 @@ export type 世界观测 = {
   位置: 坐标;
   玩家存活?: boolean;
   余额?: number;
+  银行存款?: number;
   载具?: string | null;
   载具已解锁?: boolean;
   持有物品?: readonly string[];
@@ -164,7 +165,7 @@ export const 原型判定器表: Readonly<Record<原型标识, 判定函数>> = 
   },
   支付: (参数, 观测) => {
     if ((观测.支付完成 ?? []).includes(参数.收款方 ?? '')) return '达成';
-    if (参数.金额 !== undefined && (观测.余额 ?? 0) < 参数.金额) return '失败';
+    if (参数.金额 !== undefined && (观测.余额 ?? 0) < 参数.金额 && (观测.银行存款 ?? 0) < 参数.金额) return '失败';
     return '未达成';
   },
   改装: (参数, 观测) => ((观测.改装完成 ?? []).includes(参数.对象 ?? '') ? '达成' : '未达成'),

@@ -15,6 +15,7 @@ export type 地点锚点 = {
   派生规则: readonly 派生规则编号[];
   派生依据: string;
   来源: '当前街区派生的可玩数据' | '既有注册表';
+  兼用类型: readonly 设施类型[];
   室内: boolean;
   需要几何: boolean;
   来源注册表: string | null;
@@ -108,7 +109,11 @@ export const 类型规格表: Readonly<Record<设施类型, 类型规格>> = Obj
   街道: { 前缀: 'jieDao', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R7'], 依据: '复用 ALL_STREETS + nearestRoads' },
   西桥: { 前缀: 'xiQiao', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R6'], 依据: '复用 OUTER_BRIDGES 的 gwb' },
   钓点: { 前缀: 'diaoDian', 新增数: 0, 半径: 10, 室内: false, 需要几何: false, 规则: ['R4'], 依据: '复用 玩法领域 的 2 个钓鱼场地' },
-  银行: { 前缀: 'yinHang', 新增数: 1, 半径: 14, 室内: true, 需要几何: false, 规则: ['R2', 'R3'], 依据: 'R2 取点补齐第三家；R3 复用 xiaoyinhang 布局' }
+  银行: { 前缀: 'yinHang', 新增数: 1, 半径: 14, 室内: true, 需要几何: false, 规则: ['R2', 'R3'], 依据: 'R2 取点补齐第三家；R3 复用 xiaoyinhang 布局' },
+  改装店: { 前缀: 'gaiZhuangDian', 新增数: 3, 半径: 14, 室内: true, 需要几何: true, 规则: ['R2', 'R3'], 依据: 'R2 附近街区取点；R3 复用洗车店模板做喷漆工位与举升机' },
+  枪店: { 前缀: 'qiangDian', 新增数: 2, 半径: 10, 室内: true, 需要几何: true, 规则: ['R2', 'R3'], 依据: 'R2 附近街区取点；R3 便利店模板加枪柜与柜台' },
+  泥地赛道: { 前缀: 'niDiSaiDao', 新增数: 1, 半径: 30, 室内: false, 需要几何: true, 规则: ['R2'], 依据: 'R2 郊区路网交叉口取点，围出泥地环道与看台' },
+  高档会所: { 前缀: 'gaoDangHuiSuo', 新增数: 2, 半径: 20, 室内: true, 需要几何: true, 规则: ['R2', 'R3', 'R8'], 依据: 'R2 市区取点；R3 夜店模板做前台与宴会厅；R8 二层贵宾区' }
 });
 
 export const 全部设施类型: readonly 设施类型[] = Object.freeze(Object.keys(类型规格表) as 设施类型[]);
@@ -209,10 +214,27 @@ for (const 设施 of 全部设施类型) {
       来源: '当前街区派生的可玩数据' as const,
       室内: 规格.室内,
       需要几何: 规格.需要几何,
-      来源注册表: 现有来源声明[设施] ?? null
+      来源注册表: 现有来源声明[设施] ?? null,
+      兼用类型: []
     }));
   }
 }
+
+const 既有兼用表: Readonly<Record<string, readonly 设施类型[]>> = Object.freeze({
+  'bianli-dian': ['便利店', '咖啡店', '折扣店'],
+  dangpu: ['古董店'],
+  'zhubao-dian': ['珠宝店'],
+  xiaoyinhang: ['银行'],
+  dajinku: ['银行'],
+  helipad: ['停机坪', '市区道路', '街区', '街道'],
+  jichang: ['机场', '市区道路', '街区', '街道'],
+  matou: ['码头', '市区道路', '街区', '街道'],
+  haibin: ['街区', '街道', '市区道路'],
+  shizhongxin: ['街区', '街道', '市区道路'],
+  gongyuan: ['街区', '街道', '市区道路'],
+  jiaowai: ['街区', '街道', '市区道路'],
+  gwb: ['西桥', '街道']
+});
 
 const 既有类型表: Readonly<Record<string, 设施类型>> = Object.freeze({
   'bianli-dian': '便利店',
@@ -281,7 +303,8 @@ for (const [编号, 坐标] of 既有坐标表) {
     来源: '既有注册表' as const,
     室内: 规格.室内,
     需要几何: false,
-    来源注册表: 坐标.来源注册表
+    来源注册表: 坐标.来源注册表,
+    兼用类型: 既有兼用表[编号] ?? (坐标.设施类型 === '钓点' ? ['活动场地'] : [])
   }));
   已登记编号.add(编号);
 }

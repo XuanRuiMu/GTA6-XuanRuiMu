@@ -140,7 +140,9 @@ export function 生成全部绑定(): readonly 步骤绑定[] {
         占用登记(占用, 编号, 任务.id);
       }
       if (已有 === undefined) 首锚点.set(类型, 编号);
-      if (!按编号取锚点(编号)) throw new Error(`任务绑定锚点不可解析：${任务.id}#${序号} ${编号}`);
+      const 锚点 = 按编号取锚点(编号);
+      if (!锚点) throw new Error(`任务绑定锚点不可解析：${任务.id}#${序号} ${编号}`);
+      if (锚点.设施类型 !== 类型 && !锚点.兼用类型.includes(类型)) throw new Error(`任务绑定锚点类型不符：${任务.id}#${序号} 要求 ${类型} 实得 ${锚点.设施类型} ${编号}`);
       绑定.push({ 任务id: 任务.id, 步骤序号: 序号, 原型: 步骤.原型, 设施类型: 类型, 锚点id: 编号 });
     });
   }
@@ -150,7 +152,9 @@ export function 生成全部绑定(): readonly 步骤绑定[] {
 const 任务表索引 = new Map(原生任务表.map((任务) => [任务.id, 任务]));
 
 export const 绑定表: readonly 步骤绑定[] = Object.freeze(固化绑定表.map(([任务id, 步骤序号, 设施类型, 锚点id]) => {
-  if (!按编号取锚点(锚点id)) throw new Error(`任务绑定锚点不可解析：${任务id}#${步骤序号} ${锚点id}`);
+  const 锚点 = 按编号取锚点(锚点id);
+  if (!锚点) throw new Error(`任务绑定锚点不可解析：${任务id}#${步骤序号} ${锚点id}`);
+  if (锚点.设施类型 !== 设施类型 && !锚点.兼用类型.includes(设施类型)) throw new Error(`任务绑定锚点类型不符：${任务id}#${步骤序号} 要求 ${设施类型} 实得 ${锚点.设施类型} ${锚点id}`);
   return {
     任务id,
     步骤序号,

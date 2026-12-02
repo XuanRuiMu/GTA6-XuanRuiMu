@@ -34,7 +34,7 @@ function 连接(port: number, tokenValue: string): Promise<{ ws: WebSocket; mess
       poll();
     });
     ws.on('message', raw => messages.push(JSON.parse(String(raw))));
-    ws.on('open', () => { ws.send(JSON.stringify({ type: 'hello', token: tokenValue })); resolve({ ws, messages, next }); });
+    ws.on('open', () => { ws.send(JSON.stringify({ type: 'hello', token: tokenValue , 协议版本})); resolve({ ws, messages, next }); });
     ws.on('error', reject);
   });
 }
@@ -183,13 +183,13 @@ test('服务端_恢复令牌重新加入_重复hello不会重复载档', async (
   (await 取玩家(instance, 用户甲)).position = { x: -1851, y: 0, z: -2980 };
   first.ws.send(JSON.stringify({ type: 'bank:deposit', amount: 100 }));
   await new Promise(ok => setTimeout(ok, 100));
-  first.ws.send(JSON.stringify({ type: 'hello', token: token() }));
+  first.ws.send(JSON.stringify({ type: 'hello', token: token() , 协议版本}));
   await new Promise(ok => setTimeout(ok, 100));
   assert.equal(instance.room.玩家.get(用户甲)?.cash, 400);
   first.ws.close();
   await new Promise(ok => setTimeout(ok, 100));
   const resumed = await 连接(port, token());
-  resumed.ws.send(JSON.stringify({ type: 'hello', token: token(), resumeToken: welcome.sessionToken }));
+  resumed.ws.send(JSON.stringify({ type: 'hello', token: token(), 协议版本, resumeToken: welcome.sessionToken }));
   const response = await resumed.next();
   assert.equal(response.type, 'welcome');
   assert.equal(response.snapshot.self.bank, 100);
@@ -214,7 +214,7 @@ test('服务端_断线保存未完成时恢复令牌仍保留内存状态', asyn
     await new Promise(resolve => setTimeout(resolve, 30));
     assert.equal(instance.room.玩家.has(用户甲), true);
     const resumed = await 连接(port, 令牌);
-    resumed.ws.send(JSON.stringify({ type: 'hello', token: 令牌, resumeToken: welcome.sessionToken }));
+    resumed.ws.send(JSON.stringify({ type: 'hello', token: 令牌, 协议版本, resumeToken: welcome.sessionToken }));
     const response = await resumed.next();
     assert.equal(response.type, 'welcome');
     assert.equal(response.snapshot.self.cash, 1250);

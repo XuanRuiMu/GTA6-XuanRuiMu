@@ -1000,9 +1000,13 @@ export class 世界房间 {
     return true;
   }
 
+  private 在银行网点(player: 玩家状态): boolean {
+    return 按类型取锚点('银行').some(点 => Math.hypot(player.position.x - 点.x, player.position.z - 点.z) <= 点.半径 + 6);
+  }
+
   private 银行存入(player: 玩家状态, amount: number): boolean {
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > player.cash) return false;
-    if (!this.在任一商店门口(player)) return false;
+    if (!this.在任一商店门口(player) && !this.在银行网点(player)) return false;
     if (player.bank + amount > 最大现金) return false;
     const 检查 = 经济领域.检查转换(this.存取记录.get(player.id) ?? [], amount, this.时钟());
     if (!检查.ok) return false;
@@ -1010,12 +1014,13 @@ export class 世界房间 {
     player.cash -= amount;
     player.bank += amount;
     this.events.push({ type: 'economy:bankChanged', actorId: player.id, payload: { cash: player.cash, bank: player.bank, delta: amount, reason: 'bank:deposit' } });
+    this.记录任务动作(player, '支付', { 门店id: 'bank', 花费: amount });
     return true;
   }
 
   private 银行取出(player: 玩家状态, amount: number): boolean {
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > player.bank) return false;
-    if (!this.在任一商店门口(player)) return false;
+    if (!this.在任一商店门口(player) && !this.在银行网点(player)) return false;
     if (player.cash + amount > 最大现金) return false;
     const 检查 = 经济领域.检查转换(this.存取记录.get(player.id) ?? [], amount, this.时钟());
     if (!检查.ok) return false;
@@ -1023,6 +1028,7 @@ export class 世界房间 {
     player.cash += amount;
     player.bank -= amount;
     this.events.push({ type: 'economy:bankChanged', actorId: player.id, payload: { cash: player.cash, bank: player.bank, delta: -amount, reason: 'bank:withdraw' } });
+    this.记录任务动作(player, '支付', { 门店id: 'bank', 花费: amount });
     return true;
   }
 
@@ -1459,6 +1465,7 @@ export class 世界房间 {
       位置: player.position,
       玩家存活: player.alive,
       余额: player.cash,
+      银行存款: player.bank,
       载具: this.匹配载具(参数.载具, this.当前载具名(player)),
       载具已解锁: true,
       持有物品: [...状态.已拾取],
@@ -1519,6 +1526,10 @@ export class 世界房间 {
     const 阶段 = 参数.阶段 ?? '收银';
     const 完成于 = this.抢劫.里程碑查询(player.id, 编号, 阶段 as never);
     return { 目标: 参数.目标 ?? '', 阶段: typeof 完成于 === 'number' && 完成于 >= 状态.步骤开始 ? 阶段 : '未完成', 失败: false };
+  }
+
+  任务实体统计(): readonly string[] {
+    return [...this.任务实体.keys()];
   }
 
   private 任务实体键(playerId: string, 任务id: string, 步骤序号: number): string {
@@ -1591,13 +1602,14 @@ export class 世界房间 {
     if (现在 - (this.任务交互时间.get(player.id) ?? -Infinity) < 800) return false;
     if (步骤.原型 === '支付') return this.任务支付(player, 快照.任务, 快照.当前步骤, 步骤);
     if (步骤.原型 === '改装') {
-      if (!player.vehicleId) return false;
-      const 载具 = this.车辆.get(player.vehicleId);
-      if (!载具) return false;
+      const 状态 = this.取任务临时(player.id, `${快照.任务}:${快照.当前步骤}`);
+      const 载具 = player.vehicleId ? this.车辆.get(player.vehicleId) : null;
+      const 已支付 = 状态.支付.size > 0;
+      if (!载具 && !已支付) return false;
       this.任务交互时间.set(player.id, 现在);
-      this.取任务临时(player.id, `${快照.任务}:${快照.当前步骤}`).改装.add(`${步骤.参数.对象 ?? '载具'}:${载具.id}`);
+      状态.改装.add(步骤.参数.对象 ?? '载具');
       this.推进原生任务(player);
-      this.日志('info', '原生任务改装', { 玩家: player.id, 任务: 快照.任务, 步骤: 快照.当前步骤, 载具: 载具.id });
+      this.日志('info', '原生任务改装', { 玩家: player.id, 任务: 快照.任务, 步骤: 快照.当前步骤, 载具: 载具?.id ?? null, 依据: 载具 ? '载具' : '已支付' });
       return true;
     }
     if (!['交互', '对话', '拾取', '侦察', '拍照', '放置', '护送', '跟随', '制伏'].includes(步骤.原型)) return false;
@@ -1620,17 +1632,41 @@ export class 世界房间 {
   private 任务支付(player: 玩家状态, 任务id: string, 步骤序号: number, 步骤: { 参数: 原型参数; 描述: string }): boolean {
     const 金额 = this.任务支付金额(步骤);
     const 状态 = this.取任务临时(player.id, `${任务id}:${步骤序号}`);
+    const 收款方 = 步骤.参数.收款方 ?? '';
+    const 储蓄类 = /储蓄|savings/i.test(收款方);
+    const 银行类 = 储蓄类 || /银行|BuckMe|支票账户|bank/i.test(收款方);
+    if (银行类 && !储蓄类) {
+      const 存入 = 金额 ?? player.cash;
+      if (存入 <= 0 || player.cash < 存入) return false;
+      player.cash -= 存入;
+      player.bank += 存入;
+      状态.支付.add(收款方);
+      this.任务交互时间.set(player.id, this.时钟());
+      this.events.push({ type: 'economy:bankChanged', actorId: player.id, payload: { cash: player.cash, bank: player.bank, delta: 存入, reason: `mission:${任务id}:deposit` } });
+      this.推进原生任务(player);
+      this.日志('info', '原生任务银行存款', { 玩家: player.id, 任务: 任务id, 步骤: 步骤序号, 金额: 存入 });
+      return true;
+    }
     if (金额 === null) {
       this.任务交互时间.set(player.id, this.时钟());
-      状态.支付.add(步骤.参数.收款方 ?? '');
+      状态.支付.add(收款方);
       this.日志('warn', '任务支付降级', { 玩家: player.id, 任务: 任务id, 步骤: 步骤序号, 原因: '任务数据无可核价金额' });
       this.推进原生任务(player);
+      return true;
+    }
+    if (储蓄类) {
+      if (player.bank < 金额) return false;
+      状态.支付.add(收款方);
+      this.任务交互时间.set(player.id, this.时钟());
+      this.events.push({ type: 'economy:bankChanged', actorId: player.id, payload: { cash: player.cash, bank: player.bank, delta: 0, reason: `mission:${任务id}:savings` } });
+      this.推进原生任务(player);
+      this.日志('info', '原生任务储蓄转账', { 玩家: player.id, 任务: 任务id, 步骤: 步骤序号, 金额 });
       return true;
     }
     if (player.cash < 金额) return false;
     player.cash -= 金额;
     状态.支付累计 += 金额;
-    状态.支付.add(步骤.参数.收款方 ?? '');
+    状态.支付.add(收款方);
     this.任务交互时间.set(player.id, this.时钟());
     this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: -金额, reason: `mission:${任务id}` } });
     this.推进原生任务(player);
@@ -1729,7 +1765,7 @@ export class 世界房间 {
       if (步骤.原型 === '拾取') 状态.已拾取.add(参数.物品 ?? '');
       return;
     }
-    if (步骤.原型 === '小游戏' && 来源?.玩法id && (!参数.玩法 || 参数.玩法.includes(来源.玩法id))) 状态.小游戏 = true;
+    if (步骤.原型 === '小游戏' && 来源?.玩法id && 参数.玩法 === 来源.玩法id) 状态.小游戏 = true;
   }
 
   private 当前载具名(player: 玩家状态): string | null {

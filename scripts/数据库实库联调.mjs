@@ -94,8 +94,8 @@ try {
   甲连接.on('message', data => 甲消息.push(JSON.parse(data.toString())));
   乙连接.on('message', data => 乙消息.push(JSON.parse(data.toString())));
   await Promise.all([new Promise((resolve, reject) => { 甲连接.once('open', resolve); 甲连接.once('error', reject); }), new Promise((resolve, reject) => { 乙连接.once('open', resolve); 乙连接.once('error', reject); })]);
-  甲连接.send(JSON.stringify({ type: 'hello', token: 甲令牌 }));
-  乙连接.send(JSON.stringify({ type: 'hello', token: 乙令牌 }));
+  甲连接.send(JSON.stringify({ type: 'hello', 协议版本: 7, token: 甲令牌 }));
+  乙连接.send(JSON.stringify({ type: 'hello', 协议版本: 7, token: 乙令牌 }));
   const 等待欢迎 = async (消息, id) => {
     for (let i = 0; i < 100; i++) { const 欢迎 = 消息.find(item => item.type === 'welcome' && item.playerId === id); if (欢迎) return 欢迎; await new Promise(resolve => setTimeout(resolve, 20)); }
     throw new Error('WELCOME_TIMEOUT');
