@@ -48,6 +48,13 @@ import { 解析存档恢复, 恢复说明, type 恢复回执 } from '../../share
 
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
 
+const 任务进度码: Readonly<Record<string, number>> = Object.freeze({
+  可接: 0, 未解锁: 0, 失败: 0, 已错过: 0,
+  available: 0, locked: 0, failed: 0, missed: 0,
+  进行中: 1, active: 1,
+  已完成: 2, completed: 2
+});
+
 const 抢劫门店关键词: ReadonlyArray<readonly [string, string]> = Object.freeze([
   ['金库', 'DaJinKu'],
   ['银行', 'XiaoYinHang'],
@@ -663,6 +670,7 @@ export class 世界房间 {
     player.alive = true;
     player.篮球进行中 = false;
     player.篮球剩余毫秒 = 0;
+    this.应用任务进度(player, 请求.任务进度, 候选, 降级);
     this.原生任务.set(id, 候选);
     this.同步任务进度表(player, 候选);
     this.同步原生任务(player, 候选);
@@ -681,7 +689,7 @@ export class 世界房间 {
       收藏: player.收藏条目.length,
       位置: { ...player.position },
       载具,
-      任务: { 进行中: 候选.当前任务(), 已完成: 候选.列表().filter(视图 => 视图.状态 === '已完成').length }
+      任务: { 进行中: this.恢复后进行中任务(player, 候选), 已完成: Object.values(player.missionProgress).filter(进度 => 进度 === 2).length }
     };
     this.events.push({ type: 'save:loaded', actorId: id, payload: { ...回执 } });
     this.日志('info', '存档恢复', { 玩家: id, 现金: 回执.现金, 武器: 回执.武器, 收藏: 回执.收藏, 任务: 回执.任务.进行中, 降级: 回执.降级.length });
@@ -2291,6 +2299,48 @@ export class 世界房间 {
       this.同步原生任务(player, 领域);
     }
     return 领域;
+  }
+
+  private 应用任务进度(player: 玩家状态, 进度项: readonly { id: string; 状态: string; 步骤: number }[], 领域: 原生任务领域, 降级: string[]): void {
+    const 原生视图 = new Map(领域.列表().map(视图 => [视图.id, 视图]));
+    const 进度: Record<string, number> = {};
+    const 步骤: Record<string, number> = {};
+    for (const 项 of 进度项) {
+      const 码 = 任务进度码[项.状态.trim()];
+      const 原生 = 原生视图.get(项.id);
+      const 定义 = 原生 ? null : 自拟任务定义表[项.id];
+      if (码 === undefined) {
+        降级.push(`任务进度: ${项.id} 状态「${项.状态}」无法识别，已忽略`);
+        continue;
+      }
+      if (!原生 && !定义) {
+        降级.push(`任务进度: ${项.id} 不在任务表里，已忽略`);
+        continue;
+      }
+      if (原生) {
+        const 视图码 = 原生.状态 === '已完成' ? 2 : 原生.状态 === '进行中' ? 1 : 0;
+        if (视图码 !== 码 || 原生.已完成步骤 !== 项.步骤) 降级.push(`任务进度: ${项.id} 与任务存档不一致，按任务存档恢复`);
+        continue;
+      }
+      if (码 === 0) continue;
+      const 总步数 = 定义!.steps.length;
+      const 存档步骤 = Math.floor(项.步骤);
+      const 归零 = 存档步骤 < 0 || 存档步骤 > 总步数 || (码 === 2 && 存档步骤 !== 总步数);
+      if (归零) 降级.push(`任务进度: ${项.id} 步骤 ${项.步骤} 与任务步骤数 ${总步数} 对不上，已归零`);
+      进度[项.id] = 码;
+      步骤[项.id] = 归零 ? 0 : 存档步骤;
+    }
+    player.missionProgress = 进度;
+    player.任务步骤 = 步骤;
+    this.任务.delete(player.id);
+    this.任务索引.delete(player.id);
+  }
+
+  private 恢复后进行中任务(player: 玩家状态, 领域: 原生任务领域): string | null {
+    const 原生 = 领域.当前任务();
+    if (原生) return 原生;
+    const 进行中 = Object.keys(player.missionProgress).find(编号 => player.missionProgress[编号] === 1 && Object.hasOwn(自拟任务定义表, 编号));
+    return 进行中 ?? null;
   }
 
   private 同步任务进度表(player: 玩家状态, 领域: 原生任务领域): void {

@@ -1,5 +1,5 @@
 import { 最大现金 } from './玩家状态.js';
-import { 校验和, 存档版本 } from './存档.js';
+import { 校验和, 存档版本, type 存档任务项 } from './存档.js';
 import { 城市边界 } from './罪恶都市世界.js';
 import { 武器表, 是武器编号, type 武器编号 } from './武器定义.js';
 import { 收藏注册表 } from './收藏领域.js';
@@ -16,6 +16,7 @@ export type 存档恢复请求 = {
   当前武器: 武器编号 | null;
   收藏: string[];
   载具: string | null;
+  任务进度: 存档任务项[];
   原生任务存档: Record<string, unknown>;
 };
 
@@ -36,6 +37,7 @@ export type 存档恢复原因 =
   | '武器越界'
   | '缺少收藏'
   | '收藏越界'
+  | '任务进度越界'
   | '缺少任务存档'
   | '任务存档越界'
   | '载具越界';
@@ -58,6 +60,8 @@ export type 恢复回执 = {
 
 export const 恢复武器备弹上限 = 100000;
 export const 恢复收藏上限 = 500;
+export const 恢复任务进度上限 = 200;
+export const 恢复任务步骤上限 = 500;
 
 const 已收编号 = new Set(收藏注册表.map(条目 => 条目.id));
 
@@ -96,6 +100,7 @@ export function 恢复说明(原因: 存档恢复原因): string {
   if (原因 === '武器越界') return '存档武器数据不合法';
   if (原因 === '缺少收藏') return '存档缺少收藏列表';
   if (原因 === '收藏越界') return '存档收藏列表不合法';
+  if (原因 === '任务进度越界') return '存档任务进度列表不合法';
   if (原因 === '缺少任务存档') return '存档缺少任务进度';
   if (原因 === '任务存档越界') return '存档任务进度不合法';
   if (原因 === '载具越界') return '存档载具编号不合法';
@@ -179,6 +184,22 @@ export function 解析存档恢复(消息: unknown): 存档恢复结果 {
     if (!收藏.includes(条目)) 收藏.push(条目);
   }
 
+  const 任务进度: 存档任务项[] = [];
+  const 任务进度源 = 内容.任务进度;
+  if (任务进度源 !== undefined && 任务进度源 !== null) {
+    if (!Array.isArray(任务进度源) || 任务进度源.length > 恢复任务进度上限) return { 成功: false, 原因: '任务进度越界' };
+    for (const 项 of 任务进度源) {
+      if (!是对象(项)) return { 成功: false, 原因: '任务进度越界' };
+      const id = 项.id;
+      const 状态 = 项.状态;
+      if (typeof id !== 'string' || id.length === 0 || id.length > 48) return { 成功: false, 原因: '任务进度越界' };
+      if (typeof 状态 !== 'string' || 状态.length === 0 || 状态.length > 16) return { 成功: false, 原因: '任务进度越界' };
+      if (!整数在(项.步骤, 0, 恢复任务步骤上限)) return { 成功: false, 原因: '任务进度越界' };
+      if (任务进度.some(已有 => 已有.id === id)) continue;
+      任务进度.push({ id, 状态, 步骤: 项.步骤 as number });
+    }
+  }
+
   const 任务存档 = 内容.原生任务存档;
   if (!是对象(任务存档)) return { 成功: false, 原因: '缺少任务存档' };
   if (任务存档.版本 !== 1) return { 成功: false, 原因: '任务存档越界' };
@@ -204,6 +225,7 @@ export function 解析存档恢复(消息: unknown): 存档恢复结果 {
       当前武器,
       收藏,
       载具,
+      任务进度,
       原生任务存档: JSON.parse(JSON.stringify(任务存档)) as Record<string, unknown>
     }
   };

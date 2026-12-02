@@ -268,3 +268,82 @@ test('读档_快照下发的任务存档能原样通过读档校验', () => {
   assert.equal(结果.ok, true);
   assert.deepEqual(玩家.position, { x: 120.5, y: 1.2, z: -340.25 });
 });
+
+test('读档_自拟任务接取后读档回到可接', () => {
+  const { 房间 } = 建房();
+  assert.equal(房间.动作(玩家编号, 'mission:accept', 'welcome-vice-city'), true);
+  assert.equal(房间.快照(玩家编号).legacyMissions?.find(项 => 项.id === 'welcome-vice-city')?.status, 'active');
+  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({
+    任务进度: [{ id: 'welcome-vice-city', 状态: '可接', 步骤: 0 }]
+  })));
+  assert.equal(结果.ok, true);
+  assert.deepEqual(结果.ok && 结果.回执.降级, []);
+  const 任务 = 房间.快照(玩家编号).legacyMissions?.find(项 => 项.id === 'welcome-vice-city');
+  assert.equal(任务?.status, 'available');
+  assert.equal(任务?.step, 0);
+  assert.equal(房间.动作(玩家编号, 'mission:accept', 'welcome-vice-city'), true);
+});
+
+test('读档_存档里没有的进行中任务读档后消失', () => {
+  const { 房间 } = 建房();
+  assert.equal(房间.动作(玩家编号, 'mission:accept', 'welcome-vice-city'), true);
+  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({
+    任务进度: [{ id: 'ocean-drive-run', 状态: '进行中', 步骤: 1 }]
+  })));
+  assert.equal(结果.ok, true);
+  const 快照 = 房间.快照(玩家编号).legacyMissions ?? [];
+  assert.equal(快照.find(项 => 项.id === 'welcome-vice-city')?.status, 'available');
+  assert.equal(快照.find(项 => 项.id === 'ocean-drive-run')?.status, 'active');
+  assert.equal(快照.find(项 => 项.id === 'ocean-drive-run')?.step, 1);
+});
+
+test('读档_自拟任务步骤对不上时归零并记降级', () => {
+  const { 房间 } = 建房();
+  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({
+    任务进度: [{ id: 'welcome-vice-city', 状态: '进行中', 步骤: 99 }]
+  })));
+  assert.equal(结果.ok, true);
+  if (!结果.ok) return;
+  assert.ok(结果.回执.降级.some(项 => 项.includes('welcome-vice-city') && 项.includes('归零')), JSON.stringify(结果.回执.降级));
+  const 任务 = 房间.快照(玩家编号).legacyMissions?.find(项 => 项.id === 'welcome-vice-city');
+  assert.equal(任务?.status, 'active');
+  assert.equal(任务?.step, 0);
+});
+
+test('读档_原生任务与任务进度冲突以任务存档为准并记降级', () => {
+  const { 房间 } = 建房();
+  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({
+    原生任务存档: 任务存档(),
+    任务进度: [
+      { id: 首个任务.id, 状态: '已完成', 步骤: 首个任务.步骤.length },
+      { id: 第二个任务.id, 状态: '可接', 步骤: 0 }
+    ]
+  })));
+  assert.equal(结果.ok, true);
+  if (!结果.ok) return;
+  assert.ok(结果.回执.降级.some(项 => 项.includes(首个任务.id) && 项.includes('按任务存档恢复')), JSON.stringify(结果.回执.降级));
+  assert.ok(结果.回执.降级.some(项 => 项.includes(第二个任务.id) && 项.includes('按任务存档恢复')));
+  const 任务 = 房间.快照(玩家编号).missions ?? [];
+  assert.equal(任务.find(项 => 项[0] === 首个任务.id)![1], 2);
+  assert.equal(任务.find(项 => 项[0] === 第二个任务.id)![1], 3);
+  assert.equal(结果.回执.任务.进行中, 首个任务.id);
+  assert.equal(结果.回执.任务.已完成, 1);
+});
+
+test('读档_任务进度列不合法时明确拒绝', () => {
+  const { 房间, 玩家 } = 建房();
+  const 恢复前 = 记住(玩家);
+  const 用例: Array<[unknown, string]> = [
+    [[{ id: '', 状态: '进行中', 步骤: 0 }], '任务进度越界'],
+    [[{ id: 'welcome-vice-city', 状态: '', 步骤: 0 }], '任务进度越界'],
+    [[{ id: 'welcome-vice-city', 状态: '进行中', 步骤: -1 }], '任务进度越界'],
+    [[{ id: 'a'.repeat(49), 状态: '进行中', 步骤: 0 }], '任务进度越界'],
+    ['不是数组', '任务进度越界']
+  ];
+  for (const [值, 原因] of 用例) {
+    const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({ 任务进度: 值 })));
+    assert.equal(结果.ok, false, JSON.stringify(值));
+    assert.equal(结果.ok === false && 结果.原因, 原因);
+    assert.deepEqual(记住(玩家), 恢复前);
+  }
+});
