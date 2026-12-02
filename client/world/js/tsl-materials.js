@@ -848,7 +848,12 @@ function createCurtainWallMaterial(opts = {}) {
       .mul(paneMask)
       .mul(窗光增益())
       .mul(0.72);
-    return mix(mix(emission, storefront.emissive, storefront.mask), entrance.emissive, entrance.mask);
+    const 夜 = smoothstep(float(0.15), float(0.85), cityUniforms.uWindowLight);
+    const 墙夜光 = mix(cFrame.mul(0.13), cGlass.mul(0.08), isGlassPane)
+      .mul(夜)
+      .mul(float(1.0).sub(isRoof))
+      .mul(float(1.0).sub(paneMask));
+    return mix(mix(emission, storefront.emissive, storefront.mask), entrance.emissive, entrance.mask).add(墙夜光);
   })();
 
   _curtainWallCache.set(cacheKey, mat);
@@ -1179,8 +1184,13 @@ function createPreWarBuildingMaterial(opts = {}) {
     const crownMask = smoothstep(uCrownGlowHeight, uCrownGlowHeight.add(26.0), vCoord).mul(float(1.0).sub(isRoof.mul(0.5)));
     const crownFlood = cCrown.mul(crownMask).mul(cityUniforms.uWindowLight).mul(0.9);
 
+    const 夜 = smoothstep(float(0.15), float(0.85), cityUniforms.uWindowLight);
+    const 墙夜光 = mix(cStone.mul(0.010), cTrim.mul(0.030), sashMask)
+      .mul(夜)
+      .mul(float(1.0).sub(isWindow))
+      .mul(float(1.0).sub(isRoof));
     const emission = mix(mix(winEmit, storefront.emissive, storefront.mask), entrance.emissive, entrance.mask);
-    return emission.add(crownFlood);
+    return emission.add(crownFlood).add(墙夜光);
   })();
 
   _preWarCache.set(cacheKey, mat);
