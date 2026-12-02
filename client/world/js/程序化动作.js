@@ -129,7 +129,7 @@ function 轴向量(轴) {
 const 四元缓存 = new Map();
 
 export function 姿态四元(骨名, 项) {
-  const 键 = `${骨名}|${项[0]}|${项[1]}`;
+  const 键 = `${骨名}|${项[0]}|${项[1]}|${项[2]}`;
   const 缓存 = 四元缓存.get(键);
   if (缓存) return 缓存;
   const 四元 = new THREE.Quaternion().setFromAxisAngle(轴向量(项[1]), 项[2] * 度);
@@ -221,6 +221,17 @@ export function 追加程序化动作(动作表, 模型, 包装) {
     已加.push(动作名);
   }
   return 已加;
+}
+
+export const 动画最大步长 = 0.5;
+
+export function 取动画步长(现在毫秒, 上次毫秒, 上限 = 动画最大步长) {
+  const 现在 = Number(现在毫秒);
+  const 上次 = Number(上次毫秒);
+  if (!Number.isFinite(现在) || !Number.isFinite(上次)) return 0;
+  const 差 = (现在 - 上次) / 1000;
+  if (!(差 > 0)) return 0;
+  return Math.min(差, 上限);
 }
 
 export function 程序化循环(动作名) {

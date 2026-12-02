@@ -90,6 +90,8 @@ export type 事件种类 =
   | 'sirenNear'
   | 'sirenFar'
   | 'mission'
+  | 'missionStart'
+  | 'missionFailed'
   | 'pickup';
 
 export type 事件音量定义 = Readonly<{ 分组: 音量分组; 层级: number; 最长: number }>;
@@ -111,6 +113,8 @@ export const 事件音量表: Readonly<Record<事件种类, 事件音量定义>>
   sirenNear: Object.freeze({ 分组: '环境' as const, 层级: 0.22, 最长: 1.6 }),
   sirenFar: Object.freeze({ 分组: '环境' as const, 层级: 0.08, 最长: 2.4 }),
   mission: Object.freeze({ 分组: '事件' as const, 层级: 0.30, 最长: 1.8 }),
+  missionStart: Object.freeze({ 分组: '事件' as const, 层级: 0.24, 最长: 0.9 }),
+  missionFailed: Object.freeze({ 分组: '事件' as const, 层级: 0.28, 最长: 1.3 }),
   pickup: Object.freeze({ 分组: '事件' as const, 层级: 0.16, 最长: 0.7 })
 });
 

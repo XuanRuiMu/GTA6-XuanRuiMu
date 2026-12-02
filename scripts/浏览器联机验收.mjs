@@ -47,7 +47,7 @@ const browser = await chromium.launch({ executablePath: process.env.GTA6_CHROME_
 const results = [];
 async function 建立页面(token, character) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  await context.addInitScript(({ token, character }) => { localStorage.setItem('leonida.token', token); localStorage.setItem('leonida.character', character); localStorage.setItem('leonida.tutorial.enabled', '0'); localStorage.setItem('leonida.autoLogin', '1'); }, { token, character });
+  await context.addInitScript(({ token, character }) => { localStorage.setItem('leonida.token', token); localStorage.setItem('leonida.character', character); localStorage.setItem('leonida.tutorial.enabled', '0'); localStorage.setItem('leonida.autoLogin', '1'); localStorage.setItem('leonida.language', 'en-US'); }, { token, character });
   const page = await context.newPage();
   const errors = [], warnings = [];
   page.on('pageerror', error => errors.push(error.message));
