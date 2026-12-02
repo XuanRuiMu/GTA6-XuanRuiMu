@@ -138,37 +138,28 @@ try {
   const 海滨 = await 传送('haibin', -1858.3, -2986.6, 2);
   记('传送到海滨', !!海滨 && Math.abs(海滨.x + 1858.3) < 2, { 位置: 海滨 });
   const 目标 = { x: -1851, z: -2980 };
-  let 当前 = await 读位置();
-  let 键向 = { w: null, d: null };
-  for (let 次数 = 0; 次数 < 40 && 当前; 次数++) {
-    const dx = 目标.x - 当前.x, dz = 目标.z - 当前.z;
-    if (Math.hypot(dx, dz) < 4) break;
-    const 试W = 键向.w ?? true;
-    const 试D = 键向.d ?? true;
-    const 键Z = 试W ? 'KeyW' : 'KeyS';
-    const 键X = 试D ? 'KeyD' : 'KeyA';
-    if (Math.abs(dz) > Math.abs(dx)) {
-      await 页.keyboard.down(键Z);
-      await 等(260);
-      await 页.keyboard.up(键Z);
-      const 后 = await 读位置();
-      if (后 && 当前) {
-        const 变化 = 后.z - 当前.z;
-        const 需负 = dz < 0;
-        if ((变化 < 0) !== 需负) 键向.w = !试W;
-      }
-    } else {
-      await 页.keyboard.down(键X);
-      await 等(260);
-      await 页.keyboard.up(键X);
-      const 后 = await 读位置();
-      if (后 && 当前) {
-        const 变化 = 后.x - 当前.x;
-        const 需负 = dx < 0;
-        if ((变化 < 0) !== 需负) 键向.d = !试D;
-      }
+  const 读朝向 = () => 页.evaluate(() => Number(window.__game?.controllerManager?.entities?.person?.heading) || 0);
+  const 转向 = async 目标朝向 => {
+    for (let 次 = 0; 次 < 8; 次++) {
+      let 差 = 目标朝向 - (await 读朝向());
+      while (差 > Math.PI) 差 -= Math.PI * 2;
+      while (差 < -Math.PI) 差 += Math.PI * 2;
+      if (Math.abs(差) < 0.1) return;
+      const 键 = 差 > 0 ? 'KeyA' : 'KeyD';
+      await 页.keyboard.down(键);
+      await 等(Math.max(70, Math.min(420, Math.abs(差) / 2.6 * 1000)));
+      await 页.keyboard.up(键);
     }
-    当前 = await 读位置();
+  };
+  for (let 次数 = 0; 次数 < 40; 次数++) {
+    const 当前 = await 读位置();
+    if (!当前) break;
+    const dx = 目标.x - 当前.x, dz = 目标.z - 当前.z;
+    if (Math.hypot(dx, dz) < 2.5) break;
+    await 转向(Math.atan2(dx, dz));
+    await 页.keyboard.down('KeyW');
+    await 等(260);
+    await 页.keyboard.up('KeyW');
   }
   const 到店 = await 读位置();
   const 店距 = 到店 ? Math.hypot(到店.x - 目标.x, 到店.z - 目标.z) : null;

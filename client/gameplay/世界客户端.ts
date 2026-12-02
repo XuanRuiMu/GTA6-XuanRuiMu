@@ -403,7 +403,7 @@ export class 世界客户端 {
     window.addEventListener('keydown', this.处理潜水键);
     window.addEventListener('beforeunload', () => { this.已注销 = true; this.socket?.close(); });
     this.连接();
-    this.启动定时器 = window.setInterval(this.输入定时器, 50);
+    this.启动定时器 = window.setInterval(this.输入定时器, 25);
   }
   停止(): void {
     this.已注销 = true;
@@ -508,11 +508,19 @@ export class 世界客户端 {
       移动Y = 载具输入.纵;
       速度 = 载具输入.速度;
     } else if (!this.快照?.self?.vehicleId) {
-      const 在移动 = 移动X !== 0 || 移动Y !== 0;
       const 冲刺 = keys.sprint === true;
-      if (this.快照?.self?.本地模式 === 'swim') 速度 = 在移动 ? 冲刺 ? 3.5 : 1.5 : 0;
-      else if (this.快照?.self?.本地模式 === 'diving') 速度 = 4;
-      else 速度 = 在移动 ? 冲刺 ? 6 : 4 : 0;
+      if (this.快照?.self?.本地模式 === 'swim') {
+        const 在移动 = 移动X !== 0 || 移动Y !== 0;
+        速度 = 在移动 ? 冲刺 ? 3.5 : 1.5 : 0;
+      } else if (this.快照?.self?.本地模式 === 'diving') {
+        速度 = 4;
+      } else {
+        const 前进 = Number(!!keys.forward) - Number(!!keys.backward);
+        const 朝向 = Number(game?.controllerManager?.getActiveEntity()?.heading) || 0;
+        移动X = 前进 === 0 ? 0 : Math.sin(朝向) * Math.sign(前进);
+        移动Y = 前进 === 0 ? 0 : Math.cos(朝向) * Math.sign(前进);
+        速度 = 前进 === 0 ? 0 : 冲刺 ? 6 : 4;
+      }
     }
     const 现在 = performance.now();
     for (const [动作, 到期] of this.瞬时动作) if (到期 <= 现在) this.瞬时动作.delete(动作);

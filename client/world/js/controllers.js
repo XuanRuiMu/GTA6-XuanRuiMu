@@ -426,8 +426,16 @@ class ThirdPersonControllerManager {
       return;
     }
     const horizontal = Math.hypot(ent.position.x - position.x, ent.position.z - position.z);
-    if (horizontal < 3) return;
-    this.teleportActiveTo(position.x, position.z, 朝向, Number(position.y) || 0);
+    if (horizontal < 1.2) return;
+    ent.position.x = Number(position.x);
+    ent.position.z = Number(position.z);
+    const 服务器高度 = Number(position.y);
+    if (Number.isFinite(服务器高度)) ent.position.y = 服务器高度;
+    ent.heading = 朝向;
+    if (ent.mesh) {
+      ent.mesh.position.copy(ent.position);
+      ent.mesh.rotation.y = 朝向;
+    }
   }
 
   getActiveEntity() {
@@ -1364,19 +1372,17 @@ class ThirdPersonControllerManager {
   updatePerson(dt) {
     if (dt <= 0) return;
     const p = this.entities.person;
-    const maxSpeed = this.keys.sprint ? 7 : 4.4;
+    const maxSpeed = this.keys.sprint ? 6 : 4;
     const turnRate = 2.6;
 
     let targetSpeed = 0;
-    if (this.keys.forward) targetSpeed = maxSpeed * this.keys.forward;
-    else if (this.keys.backward) targetSpeed = -maxSpeed * 0.65 * this.keys.backward;
+    if (this.keys.forward) targetSpeed = maxSpeed;
+    else if (this.keys.backward) targetSpeed = -maxSpeed;
 
     if (this.keys.left) p.heading += turnRate * dt * this.keys.left;
     if (this.keys.right) p.heading -= turnRate * dt * this.keys.right;
 
-    const accelerating = Math.abs(targetSpeed) > Math.abs(p.speed) && p.speed * targetSpeed >= 0;
-    const acceleration = accelerating ? 5.5 * Math.abs(targetSpeed) / maxSpeed : 12;
-    p.speed += Math.max(-acceleration * dt, Math.min(acceleration * dt, targetSpeed - p.speed));
+    p.speed = targetSpeed;
 
     const prevX = p.position.x;
     const prevZ = p.position.z;
