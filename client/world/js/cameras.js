@@ -65,6 +65,11 @@ class CameraSystem {
     this.bindPointerLock();
   }
 
+  取水平朝向(实体朝向 = 0) {
+    const 基准 = Number.isFinite(实体朝向) ? 实体朝向 : 0;
+    return 基准 + this.orbitYawOffset;
+  }
+
   bindPointerLock() {
     this.指针视角 = 安装指针锁定({
       画布: this.domElement,

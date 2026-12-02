@@ -169,7 +169,7 @@ async function initApp() {
   const touchControls = new TouchControls(controllerManager);
   const audioSystem = new CityAudioSystem({ controllerManager, trafficSystem, highwayTraffic, streetDetails }, {});
   audioSystem.setEnabled(localStorage.getItem('leonida.sound') !== '0');
-  globalThis.__game = { renderer, scene, camera: cameraSystem.camera, controllerManager, trafficSystem, highwayTraffic, mapSystem, audioSystem, quality: null };
+  globalThis.__game = { renderer, scene, camera: cameraSystem.camera, cameraSystem, controllerManager, trafficSystem, highwayTraffic, mapSystem, audioSystem, quality: null };
   const 抢劫交互系统 = new 抢劫交互(controllerManager);
   const 玩法交互系统 = new 玩法交互(controllerManager);
   const 室内系统 = new 室内入口({ 场景: scene, 控制器: controllerManager, 相机: cameraSystem });

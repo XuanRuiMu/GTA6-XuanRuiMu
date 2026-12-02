@@ -95,7 +95,10 @@ type 世界快照 = {
 };
 type 网络实体 = 世界快照['entities'][number];
 type 世界事件 = { type: string; actorId?: string; payload?: Record<string, unknown> };
+import { 按键到移动方向 } from '../world/js/移动朝向.js';
+
 type 游戏接口 = {
+  cameraSystem?: { 取水平朝向?(实体朝向?: number): number };
   controllerManager?: { keys: Record<string, boolean>; activeMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving'; getActiveEntity(): { heading: number; speed?: number; position?: { x: number; y: number; z: number } }; setMode?(mode: string): void; teleportActiveTo?(x: number, z: number, heading?: number, y?: number): void; 设置服务器载具?(vehicleId: string | null, seat?: string, mode?: string): void; 设置服务器游泳?(游泳: boolean): void; 设置服务器跳伞?(跳伞: boolean): void; 设置服务器潜水?(潜水: boolean): void; 同步服务器高度?(y: number): void; 同步服务器位置?(position: { x: number; y: number; z: number }, heading?: number): void; 服务器载具移动输入?(): { 横: number; 纵: number; 速度: number } | null };
 };
 const 数字 = (value: unknown, fallback = 0) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
@@ -748,9 +751,11 @@ export class 世界客户端 {
         速度 = 4;
       } else {
         const 前进 = Number(!!keys.forward) - Number(!!keys.backward);
-        const 朝向 = Number(game?.controllerManager?.getActiveEntity()?.heading) || 0;
-        移动X = 前进 === 0 ? 0 : Math.sin(朝向) * Math.sign(前进);
-        移动Y = 前进 === 0 ? 0 : Math.cos(朝向) * Math.sign(前进);
+        const 实体朝向 = Number(game?.controllerManager?.getActiveEntity()?.heading) || 0;
+        const 相机偏航 = game?.cameraSystem?.取水平朝向?.(实体朝向);
+        const 移动方向 = 按键到移动方向(Number.isFinite(相机偏航) ? 相机偏航 : 实体朝向, Math.sign(前进));
+        移动X = 移动方向.x;
+        移动Y = 移动方向.z;
         速度 = 前进 === 0 ? 0 : 冲刺 ? 6 : 4;
       }
     }

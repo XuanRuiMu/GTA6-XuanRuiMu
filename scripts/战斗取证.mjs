@@ -94,7 +94,8 @@ async function 尝试一次() {
       弹药: 自己?.weapons?.[自己?.weapon]?.magazine ?? null,
       星级: 自己?.wantedLevel ?? null,
       姿态: 自己?.姿态 ?? null,
-      本地模式: 自己?.本地模式 ?? null
+      本地模式: 自己?.本地模式 ?? null,
+      相机朝向: window.__game?.cameraSystem?.取水平朝向?.(Number(自己?.heading ?? 0)) ?? null
     };
   });
   const 读星 = () => 页.evaluate(() => ({
@@ -143,21 +144,40 @@ async function 尝试一次() {
     }, 30000);
     return (await 读状态()).位置;
   };
-  const 标定前进方向 = async () => true;
-  const 走到Z = async (目标z, 容差 = 0.9) => {
-    for (let 次 = 0; 次 < 18; 次++) {
+  const 对准 = async 目标角 => {
+    for (let 次 = 0; 次 < 10; 次++) {
+      const 状态 = await 读状态();
+      const 当前 = Number(状态.相机朝向);
+      if (!Number.isFinite(当前)) return false;
+      let 差 = 目标角 - 当前;
+      while (差 > Math.PI) 差 -= Math.PI * 2;
+      while (差 < -Math.PI) 差 += Math.PI * 2;
+      if (Math.abs(差) < 0.05) return true;
+      const 像素 = Math.max(-260, Math.min(260, 差 / 0.0065));
+      await 页.mouse.move(640, 360);
+      await 页.mouse.down();
+      await 页.mouse.move(640 + 像素, 360, { steps: 8 });
+      await 页.mouse.up();
+      await 等(180);
+    }
+    return false;
+  };
+  const 走到 = async (目标x, 目标z, 容差 = 1.1) => {
+    for (let 次 = 0; 次 < 24; 次++) {
       const 位置 = (await 读状态()).位置;
       if (!位置) return false;
-      const 差 = 目标z - 位置.z;
-      if (Math.abs(差) <= 容差) return true;
-      const 键 = 差 > 0 ? 'KeyW' : 'KeyS';
-      await 页.keyboard.down(键);
-      await 等(Math.min(1300, Math.max(180, Math.abs(差) / 2.9 * 1000)));
-      await 页.keyboard.up(键);
-      await 等(160);
+      const dx = 目标x - 位置.x;
+      const dz = 目标z - 位置.z;
+      const 距离 = Math.hypot(dx, dz);
+      if (距离 <= 容差) return true;
+      if (!(await 对准(Math.atan2(dx, dz)))) return false;
+      await 页.keyboard.down('KeyW');
+      await 等(Math.min(1100, Math.max(200, 距离 / 3 * 1000)));
+      await 页.keyboard.up('KeyW');
+      await 等(180);
     }
     const 位置 = (await 读状态()).位置;
-    return Boolean(位置) && Math.abs(目标z - 位置.z) <= 容差 + 0.6;
+    return Boolean(位置) && Math.hypot(目标x - 位置.x, 目标z - 位置.z) <= 容差 + 1.4;
   };
   const 购买 = async 名称 => {
     return await 页.evaluate(目标 => {
@@ -236,14 +256,13 @@ async function 尝试一次() {
     const 星级截图 = new Set();
     await 传送('gongyuan', -584.8, -1204.3);
     await 等(900);
-    await 标定前进方向();
-    const 到低掩体 = await 走到Z(-1210.4);
+    const 到低掩体 = await 走到(-584.8, -1210.3, 0.9);
     await 等(800);
     const 低掩体状态 = await 读状态();
     记('走到公园低掩体旁', 到低掩体 && 低掩体状态.姿态?.掩体?.高度 === '低', { 位置: 低掩体状态.位置, 姿态: 低掩体状态.姿态 });
     await 截图('低掩体蹲伏');
 
-    const 到高掩体 = await 走到Z(-1196.2);
+    const 到高掩体 = await 走到(-588, -1196.4, 0.9);
     await 等(800);
     const 高掩体状态 = await 读状态();
     记('走到公园高掩体旁并贴靠', 到高掩体 && 高掩体状态.姿态?.掩体?.高度 === '高', { 位置: 高掩体状态.位置, 姿态: 高掩体状态.姿态 });
