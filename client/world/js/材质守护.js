@@ -58,7 +58,8 @@ export function 创建材质守护({ 场景, 容器, 记录 = console }) {
         const 材质名 = (材质 && (材质.name || 材质.type)) || '(未知材质)';
         const 键 = '节点:' + 名称 + ':' + 材质名;
         if (!失败.has(键)) {
-          失败.set(键, { 名称, 字段: [this.type || '-'], 对象: 材质名 + '｜' + String(错 && 错.message).slice(0, 100) });
+          失败.set(键, { 名称, 字段: [this.type || '-'], 对象: 材质名 + '｜' + String(错 && 错.message).slice(0, 100), 栈: String(错 && 错.stack).split('
+').slice(0, 6).join(' | ').slice(0, 400) });
           原error('[材质守护] 节点构建失败', 名称, this.type || '-', '材质=' + 材质名, String(错 && 错.message).slice(0, 140));
           刷新标记();
         }
@@ -144,7 +145,7 @@ export function 创建材质守护({ 场景, 容器, 记录 = console }) {
       标记.remove();
     },
     状态() {
-      return { 失败数: 失败.size, 渲染错误数, 失败: [...失败.values()].map((项) => ({ 名称: 项.名称, 字段: 项.字段, 对象: 项.对象 })), 最后错误 };
+      return { 失败数: 失败.size, 渲染错误数, 失败: [...失败.values()].map((项) => ({ 名称: 项.名称, 字段: 项.字段, 对象: 项.对象, 栈: 项.栈 || '' })), 最后错误 };
     }
   };
 }
