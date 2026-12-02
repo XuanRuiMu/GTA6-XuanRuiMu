@@ -25,7 +25,8 @@ test('战斗_护甲吸收曲线随护甲量变化', () => {
 });
 
 test('战斗_射击伤害走护甲曲线且甲破后直伤', () => {
-  const 房间 = new 世界房间();
+  let 现在 = 1_700_000_000_000;
+  const 房间 = new 世界房间('leonida-1', () => 现在);
   const 甲 = 房间.加入('a', '甲', 持枪存档('pistol'));
   const 乙 = 房间.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -36,7 +37,7 @@ test('战斗_射击伤害走护甲曲线且甲破后直伤', () => {
   assert.equal(Math.round(乙.armor), 80);
   assert.equal(Math.round(乙.health), 95);
   乙.armor = 0;
-  房间.推进(1);
+  现在 += 1000;
   assert.equal(房间.射击('a', 'b'), true);
   assert.equal(乙.health, 70);
 });

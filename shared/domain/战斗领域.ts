@@ -1,0 +1,104 @@
+import type { 向量 } from './玩家状态.js';
+
+export type 掩体高度 = '高' | '低';
+export type 掩体定义 = { id: string; x: number; z: number; 朝向: number; 长度: number; 厚度: number; 高度: 掩体高度 };
+export type 掩体裁剪 = { 掩体: 掩体定义; 姿态: '贴' | '蹲' };
+
+export const 掩体表: readonly 掩体定义[] = Object.freeze([
+  { id: 'cover-park-a', x: -588, z: -1196, 朝向: 0, 长度: 6, 厚度: 0.6, 高度: '高' },
+  { id: 'cover-park-b', x: -579, z: -1212, 朝向: Math.PI / 2, 长度: 3, 厚度: 0.5, 高度: '低' },
+  { id: 'cover-beach-a', x: -1862, z: -2976, 朝向: 0.4, 长度: 5, 厚度: 0.6, 高度: '高' },
+  { id: 'cover-downtown-a', x: 6, z: 492, 朝向: Math.PI, 长度: 4, 厚度: 0.5, 高度: '低' },
+  { id: 'cover-downtown-b', x: -2, z: 478, 朝向: 0.9, 长度: 5, 厚度: 0.7, 高度: '高' },
+  { id: 'cover-shop-a', x: -1844, z: -2986, 朝向: 1.2, 长度: 4, 厚度: 0.6, 高度: '高' },
+  { id: 'cover-helipad-a', x: -305, z: 470, 朝向: 0, 长度: 5, 厚度: 0.6, 高度: '高' }
+]);
+
+export const 掩体高度值: Readonly<Record<掩体高度, number>> = Object.freeze({ 高: 2.1, 低: 1.05 });
+export const 直立身高 = 1.8;
+export const 蹲伏身高 = 1.0;
+export const 掩体站位距离 = 1.6;
+export const 掩体触发距离 = 0.9;
+
+function 局部坐标(坐标: 向量, 掩体: 掩体定义): { 横: number; 纵: number } {
+  const dx = 坐标.x - 掩体.x;
+  const dz = 坐标.z - 掩体.z;
+  const 横轴 = { x: Math.cos(掩体.朝向), z: Math.sin(掩体.朝向) };
+  const 纵轴 = { x: -Math.sin(掩体.朝向), z: Math.cos(掩体.朝向) };
+  return { 横: dx * 横轴.x + dz * 横轴.z, 纵: dx * 纵轴.x + dz * 纵轴.z };
+}
+
+export function 取掩体(坐标: 向量, 掩体集: readonly 掩体定义[] = 掩体表): 掩体裁剪 | null {
+  let 最近: 掩体裁剪 | null = null;
+  let 最近距离 = Infinity;
+  for (const 掩体 of 掩体集) {
+    const { 横, 纵 } = 局部坐标(坐标, 掩体);
+    if (Math.abs(横) > 掩体.长度 / 2 + 掩体触发距离) continue;
+    if (Math.abs(纵) > 掩体.厚度 / 2 + 掩体站位距离) continue;
+    const 距离 = Math.max(0, Math.abs(纵) - 掩体.厚度 / 2);
+    if (距离 >= 最近距离) continue;
+    最近距离 = 距离;
+    最近 = { 掩体, 姿态: 掩体.高度 === '高' ? '贴' : '蹲' };
+  }
+  return 最近;
+}
+
+function 线段与掩体交点(起点: 向量, 终点: 向量, 掩体: 掩体定义): number | null {
+  const 段 = { x: 终点.x - 起点.x, z: 终点.z - 起点.z };
+  const 起 = 局部坐标(起点, 掩体);
+  const 横向 = 段.x * Math.cos(掩体.朝向) + 段.z * Math.sin(掩体.朝向);
+  const 纵向 = 段.x * -Math.sin(掩体.朝向) + 段.z * Math.cos(掩体.朝向);
+  const 半长 = 掩体.长度 / 2;
+  const 半厚 = 掩体.厚度 / 2;
+  let 近端 = 0;
+  let 远端 = 1;
+  for (const [起点值, 方向值, 下限, 上限] of [[起.横, 横向, -半长, 半长], [起.纵, 纵向, -半厚, 半厚]] as const) {
+    if (Math.abs(方向值) < 1e-9) {
+      if (起点值 < 下限 || 起点值 > 上限) return null;
+      continue;
+    }
+    const t1 = (下限 - 起点值) / 方向值;
+    const t2 = (上限 - 起点值) / 方向值;
+    const 低 = Math.min(t1, t2);
+    const 高 = Math.max(t1, t2);
+    近端 = Math.max(近端, 低);
+    远端 = Math.min(远端, 高);
+    if (近端 > 远端) return null;
+  }
+  return 近端;
+}
+
+export type 命中上下文 = { 开火者: 向量; 目标: 向量; 目标蹲伏: boolean; 开火者蹲伏: boolean; 掩体集?: readonly 掩体定义[] };
+
+export function 掩体挡枪(上下文: 命中上下文): 掩体定义 | null {
+  const 掩体集 = 上下文.掩体集 ?? 掩体表;
+  const 开火高度 = 上下文.开火者蹲伏 ? 蹲伏身高 * 0.75 : 直立身高 * 0.78;
+  const 目标高度 = 上下文.目标蹲伏 ? 蹲伏身高 * 0.6 : 直立身高 * 0.85;
+  for (const 掩体 of 掩体集) {
+    const t = 线段与掩体交点(上下文.开火者, 上下文.目标, 掩体);
+    if (t === null || t <= 0 || t >= 1) continue;
+    const 弹道高度 = 开火高度 + (目标高度 - 开火高度) * t;
+    if (掩体高度值[掩体.高度] > 弹道高度) return 掩体;
+  }
+  return null;
+}
+
+export function 暴露面积比(蹲伏: boolean): number {
+  return 蹲伏 ? 蹲伏身高 / 直立身高 : 1;
+}
+
+export type 警力配置 = { 步行警员: number; 巡逻车: number; 空中单位: number; 拦截点: number };
+
+export function 警力配置(星级: number): 警力配置 {
+  const 级 = Math.max(0, Math.min(6, Math.floor(Number.isFinite(星级) ? 星级 : 0)));
+  const 表: readonly 警力配置[] = [
+    { 步行警员: 0, 巡逻车: 0, 空中单位: 0, 拦截点: 0 },
+    { 步行警员: 1, 巡逻车: 0, 空中单位: 0, 拦截点: 0 },
+    { 步行警员: 2, 巡逻车: 1, 空中单位: 0, 拦截点: 0 },
+    { 步行警员: 3, 巡逻车: 2, 空中单位: 0, 拦截点: 0 },
+    { 步行警员: 4, 巡逻车: 3, 空中单位: 0, 拦截点: 1 },
+    { 步行警员: 5, 巡逻车: 4, 空中单位: 1, 拦截点: 1 },
+    { 步行警员: 6, 巡逻车: 5, 空中单位: 1, 拦截点: 2 }
+  ];
+  return { ...表[级] };
+}

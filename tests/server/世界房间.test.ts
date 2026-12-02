@@ -267,7 +267,8 @@ test('战斗_开火由服务端增加通缉和犯罪档案', () => {
 });
 
 test('战斗_命中由服务端距离和方向判定且死亡拒绝操作', () => {
-  const room = new 世界房间();
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
   const 甲 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -277,7 +278,7 @@ test('战斗_命中由服务端距离和方向判定且死亡拒绝操作', () =
   assert.equal(乙.health, 75);
   assert.equal(room.射击('a', 'b'), false);
   乙.health = 20;
-  room.推进(0.25);
+  现在 += 400;
   assert.equal(room.射击('a', 'b'), true);
   assert.equal(乙.alive, false);
   assert.equal(room.动作('b', 'mission:accept'), false);
