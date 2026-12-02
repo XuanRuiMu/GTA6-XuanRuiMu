@@ -1,3 +1,4 @@
+
 export type 任务状态 = 'available' | 'active' | 'completed' | 'aborted';
 export type 已保存任务状态 = 'active' | 'completed' | 'aborted';
 export type 任务类型 = '主线' | '陌生人' | '抢劫';
@@ -26,7 +27,7 @@ export type 任务定义 = {
 const 主线失败 = Object.freeze({ 死亡失败: true });
 const 抢劫失败 = Object.freeze({ 死亡失败: true });
 
-export const 任务定义表: Readonly<Record<string, 任务定义>> = {
+export const 自拟任务定义表: Readonly<Record<string, 任务定义>> = {
   'welcome-vice-city': { id: 'welcome-vice-city', titleKey: '任务.欢迎来到罪恶都市', descriptionKey: '任务.欢迎来到罪恶都市.描述', steps: ['到达海滨', '与联系人见面'], objectives: [{ type: 'reach', x: -1858.3, z: -2986.6, radius: 35 }, 到达联系人目标], reward: 750, minimumLevel: 1, 类型: '主线', 章节: 0, 前置: [], 失败条件: 主线失败 },
   'ocean-drive-run': { id: 'ocean-drive-run', titleKey: '任务.海滨速递', descriptionKey: '任务.海滨速递.描述', steps: ['取车', '送达海滨'], objectives: [{ type: 'enterVehicle' }, { type: 'reach', x: -1858.3, z: -2986.6, radius: 35 }], reward: 1250, minimumLevel: 1, 类型: '主线', 章节: 0, 前置: [], 失败条件: 主线失败 },
   'casino-opening': { id: 'casino-opening', titleKey: '任务.赌场开业', descriptionKey: '任务.赌场开业.描述', steps: ['进入赌场', '完成一局'], objectives: [{ type: 'reach', x: 4, z: 480, radius: 60 }, { type: 'interact', targetId: 'casino-table', gameId: 'blackjack' }], reward: 2000, minimumLevel: 2, 类型: '主线', 章节: 0, 前置: [], 失败条件: 主线失败 },
@@ -36,6 +37,8 @@ export const 任务定义表: Readonly<Record<string, 任务定义>> = {
   'heist-bank': { id: 'heist-bank', titleKey: '任务.金纸质押', descriptionKey: '任务.金纸质押.描述', steps: ['抢小银行收银台', '破坏银行监控', '凿开保险箱', '带赃款摆脱通缉'], objectives: [{ type: '抢劫', shopId: 'xiaoyinhang', 阶段: '收银' }, { type: '抢劫', shopId: 'xiaoyinhang', 阶段: '监控' }, { type: '抢劫', shopId: 'xiaoyinhang', 阶段: '保险箱' }, { type: '通缉清零' }], reward: 30000, minimumLevel: 2, 类型: '抢劫', 章节: 4, 前置: ['heist-jewel'], 失败条件: 抢劫失败 },
   'heist-vault': { id: 'heist-vault', titleKey: '任务.终极金库', descriptionKey: '任务.终极金库.描述', steps: ['夺下大金库', '破坏金库监控', '破开主保险箱', '搬走赃款', '摆脱通缉'], objectives: [{ type: '抢劫', shopId: 'dajinku', 阶段: '收银' }, { type: '抢劫', shopId: 'dajinku', 阶段: '监控' }, { type: '抢劫', shopId: 'dajinku', 阶段: '保险箱' }, { type: '抢劫', shopId: 'dajinku', 阶段: '赃物' }, { type: '通缉清零' }], reward: 80000, minimumLevel: 3, 类型: '抢劫', 章节: 5, 前置: ['heist-bank'], 失败条件: 抢劫失败 }
 };
+
+export const 任务定义表: Readonly<Record<string, 任务定义>> = 自拟任务定义表;
 
 export class 任务领域 {
   private readonly 定义 = new Map<string, 任务定义>();

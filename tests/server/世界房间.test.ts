@@ -5,6 +5,7 @@ import { 世界房间 } from '../../server/world/世界房间.js';
 import { 玩家出生点, 导出玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 城市边界, 约束世界坐标, 解析目的地, 是水域坐标, 水面高度 } from '../../shared/domain/罪恶都市世界.js';
 import { 潜水参数, 水域目的地注册表, 解析水域目的地 } from '../../shared/domain/潜水领域.js';
+import { 原生任务表 } from '../../shared/domain/任务数据.js';
 
 function 进入潜水(room: 世界房间, id: string) {
   const 玩家 = room.加入(id, '甲', null);
@@ -619,4 +620,197 @@ test('角色速度_地面三档夹取_伪造高速不超冲刺档', () => {
   assert.ok(玩家.position.x - 起点 > 4.5, `冲刺 1 秒应超过 4.5 米，实际 ${玩家.position.x - 起点}`);
   assert.ok(玩家.position.x - 起点 < 6.5, `冲刺 1 秒不应超过 6.5 米，实际 ${玩家.position.x - 起点}`);
   assert.equal(room.快照('a').players[0]?.action, 'sprint');
+});
+
+type 快照任务 = Record<string, unknown>;
+
+const 状态名称 = ['未解锁', '可接', '进行中', '已完成', '失败', '已错过'];
+const 状态键 = ['locked', 'available', 'active', 'completed', 'failed', 'missed'];
+
+function 取原生任务项(room: 世界房间, id: string, 任务id: string): 快照任务 {
+  const 进度 = (room.快照(id).missions ?? []).find(项 => 项[0] === 任务id);
+  assert.ok(进度, `缺少任务 ${任务id}`);
+  const 定义 = 原生任务表.find(任务 => 任务.id === 任务id)!;
+  return {
+    原生: true,
+    名称: 定义.中文译名,
+    章节: 定义.章节,
+    状态: 状态名称[进度[1]],
+    status: 状态键[进度[1]],
+    已完成步骤: 进度[2],
+    总步骤: 定义.步骤.length,
+    剩余秒: 进度[3],
+    可接: 进度[1] === 1 || 进度[1] === 4,
+    奖励现金: 定义.奖励.现金 ?? 0
+  };
+}
+
+function 取原生目标(room: 世界房间, id: string): Record<string, unknown> | null {
+  const objectives = (room.快照(id).objectives ?? []) as Array<Record<string, unknown> | null>;
+  return objectives.find(项 => 项 !== null && typeof 项.x === 'number') ?? null;
+}
+
+test('原生任务_接取后列表带章节状态与锚点目标', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  assert.equal(room.动作('a', 'mission:accept', 'prologue'), true);
+  assert.equal(玩家.missionProgress['prologue'], 1);
+  const 任务 = 取原生任务项(room, 'a', 'prologue');
+  assert.equal(任务.原生, true);
+  assert.equal(任务.名称, '序章');
+  assert.equal(任务.状态, '进行中');
+  assert.equal(任务.status, 'active');
+  assert.equal(任务.章节, 1);
+  assert.equal(任务.总步骤, 4);
+  const 目标 = 取原生目标(room, 'a');
+  assert.ok(目标);
+  assert.equal(目标.任务id, 'prologue');
+  assert.equal(目标.原型, '过场');
+  assert.equal(typeof 目标.x, 'number');
+  assert.equal(typeof 目标.z, 'number');
+  assert.equal(room.动作('a', 'mission:accept', 'prologue'), false);
+});
+
+test('原生任务_未接取时不返回原生目标且旧任务列表仍在', () => {
+  const room = new 世界房间();
+  room.加入('a', '甲', null);
+  assert.equal(room.任务目录快照().length, 103);
+  assert.equal(room.快照('a').legacyMissions?.length, 8);
+  assert.equal(取原生目标(room, 'a'), null);
+});
+
+test('原生任务_按目标锚点交互可推进序章到完成', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  const 同伴 = room.加入('b', '乙', null);
+  assert.equal(room.动作('a', 'mission:accept', 'prologue'), true);
+  for (let 轮次 = 0; 轮次 < 40; 轮次++) {
+    const 目标 = 取原生目标(room, 'a');
+    if (!目标) break;
+    玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    同伴.position = { ...玩家.position };
+    if (目标.原型 === '过场') room.动作('a', 'mission:confirm');
+    room.动作('a', 'mission:interact');
+    现在 += 500;
+    room.推进(0.5);
+  }
+  assert.equal(玩家.missionProgress['prologue'], 2);
+  assert.equal(玩家.任务步骤['prologue'], 4);
+  const 任务 = 取原生任务项(room, 'a', 'prologue');
+  assert.equal(任务.状态, '已完成');
+  assert.equal(任务.status, 'completed');
+  assert.equal(取原生目标(room, 'a'), null);
+});
+
+test('原生任务_完成章节内现金任务后按奖励入账', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  const 同伴 = room.加入('b', '乙', null);
+  玩家.missionProgress['swamped'] = 2;
+  const 起始现金 = 玩家.cash;
+  assert.equal(room.动作('a', 'mission:accept', 'donGone'), true);
+  for (let 轮次 = 0; 轮次 < 40; 轮次++) {
+    const 目标 = 取原生目标(room, 'a');
+    if (!目标) break;
+    玩家.position = { x: Number(目标.x), y: 0, z: Number(目标.z) };
+    同伴.position = { ...玩家.position };
+    if (目标.原型 === '过场') room.动作('a', 'mission:confirm');
+    room.动作('a', 'mission:interact');
+    现在 += 500;
+    room.推进(0.5);
+  }
+  assert.equal(玩家.missionProgress['donGone'], 2);
+  assert.equal(玩家.cash, 起始现金 + 200);
+  assert.equal(取原生任务项(room, 'a', 'donGone').奖励现金, 200);
+});
+
+test('原生任务_放弃清空进度并回到可接状态', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  assert.equal(room.动作('a', 'mission:accept', 'prologue'), true);
+  assert.equal(room.动作('a', 'mission:abort'), true);
+  assert.equal(玩家.missionProgress['prologue'], 0);
+  assert.equal(玩家.任务步骤['prologue'], 0);
+  assert.equal(取原生目标(room, 'a'), null);
+  const 任务 = 取原生任务项(room, 'a', 'prologue');
+  assert.equal(任务.状态, '失败');
+  assert.equal(任务.status, 'failed');
+  assert.equal(任务.可接, true);
+  assert.equal(room.动作('a', 'mission:abort'), false);
+  assert.equal(room.动作('a', 'mission:accept', 'prologue'), true);
+});
+
+test('原生任务_重启后按存档恢复进行中步骤', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  assert.equal(room.动作('a', 'mission:accept', 'prologue'), true);
+  for (let 轮次 = 0; 轮次 < 10; 轮次++) { if (轮次 === 0) room.动作('a', 'mission:confirm'); 现在 += 300; room.推进(0.3); }
+  const 步骤 = 玩家.任务步骤['prologue'];
+  assert.ok(步骤 >= 1);
+  const 存档 = 导出玩家存档(玩家);
+  const 新房间 = new 世界房间();
+  const 恢复 = 新房间.加入('a', '甲', 存档);
+  const 任务 = 取原生任务项(新房间, 'a', 'prologue');
+  assert.equal(恢复.missionProgress['prologue'], 1);
+  assert.equal(任务.状态, '进行中');
+  assert.equal(任务.已完成步骤, 步骤);
+  assert.ok(取原生目标(新房间, 'a'));
+});
+
+test('原生任务_存档写入原生状态并跨房间恢复步骤', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  assert.equal(room.动作('a', 'mission:accept', 'prologue'), true);
+  assert.equal(room.动作('a', 'mission:confirm'), true);
+  现在 += 500;
+  room.推进(0.5);
+  const 存档 = 导出玩家存档(玩家);
+  assert.ok(存档.原生任务 && typeof 存档.原生任务 === 'object');
+  const 新房间 = new 世界房间('leonida-1', () => 现在);
+  const 恢复 = 新房间.加入('a', '甲', 存档);
+  const 任务 = 取原生任务项(新房间, 'a', 'prologue');
+  assert.equal(恢复.任务步骤['prologue'], 1);
+  assert.equal(任务.已完成步骤, 1);
+});
+
+test('原生任务_未确认过场不会自动推进', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  assert.equal(room.动作('a', 'mission:accept', 'prologue'), true);
+  现在 += 5000;
+  room.推进(5);
+  assert.equal(玩家.任务步骤['prologue'], 0);
+  assert.equal(room.动作('a', 'mission:confirm'), true);
+  assert.equal(玩家.任务步骤['prologue'], 1);
+});
+
+test('原生任务_抉择只接受本步骤真实选项', () => {
+  const 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.missionProgress['touristTrap'] = 2;
+  assert.equal(room.动作('a', 'mission:accept', 'homeSweetHome'), true);
+  assert.equal(room.动作('a', 'mission:choose', '任意'), false);
+});
+
+test('原生任务_每tick任务进度快照不超过四KB', () => {
+  const room = new 世界房间();
+  room.加入('a', '甲', null);
+  assert.equal(room.动作('a', 'mission:accept', 'prologue'), true);
+  const 进度 = room.快照('a').missions ?? [];
+  const 字节 = Buffer.byteLength(JSON.stringify(进度), 'utf8');
+  assert.ok(字节 <= 4096, `任务进度快照 ${字节} 字节`);
+  assert.ok(进度.length > 0);
+  assert.equal(room.任务目录快照().length, 103);
+  for (const 项 of room.任务目录快照()) {
+    assert.equal(typeof 项.id, 'string');
+    assert.ok(Array.isArray(项.步骤));
+    assert.equal(typeof 项.章节, 'number');
+    assert.equal(项.名称, undefined);
+  }
 });

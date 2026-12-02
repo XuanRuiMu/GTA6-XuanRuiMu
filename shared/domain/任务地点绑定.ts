@@ -5,6 +5,7 @@ import { 商店表 } from './商店实体.js';
 import { 目的地注册表 } from './罪恶都市世界.js';
 import { 发现注册表 } from './潜水领域.js';
 import { 玩法定义表 } from './玩法领域.js';
+import { 固化绑定表 } from './任务绑定表.js';
 
 export const 单锚点任务上限 = 10;
 
@@ -145,7 +146,15 @@ export function 生成全部绑定(): readonly 步骤绑定[] {
   return Object.freeze(绑定);
 }
 
-export const 绑定表: readonly 步骤绑定[] = 生成全部绑定();
+const 任务表索引 = new Map(原生任务表.map((任务) => [任务.id, 任务]));
+
+export const 绑定表: readonly 步骤绑定[] = Object.freeze(固化绑定表.map(([任务id, 步骤序号, 设施类型, 锚点id]) => ({
+  任务id,
+  步骤序号,
+  原型: 任务表索引.get(任务id)!.步骤[步骤序号 - 1]!.原型,
+  设施类型,
+  锚点id
+})));
 
 const 任务索引 = new Map<string, Map<number, string>>();
 const 反查索引 = new Map<string, string[]>();

@@ -6,7 +6,12 @@ import { 武器表, 是武器编号, type 武器编号 } from '../../shared/doma
 import { 通缉领域 } from '../../shared/domain/通缉领域.js';
 import { 赌场领域, type 赌场游戏 } from '../../shared/domain/赌场领域.js';
 import { 经济领域, type 转换记录 } from '../../shared/domain/经济领域.js';
-import { 任务领域, 任务定义表, type 任务目标, type 赌场目标, type 抢劫目标, type 通缉清零目标 } from '../../shared/domain/任务领域.js';
+import { 任务领域, 自拟任务定义表, type 任务目标, type 赌场目标, type 抢劫目标, type 通缉清零目标 } from '../../shared/domain/任务领域.js';
+import { 原生任务领域, type 世界观测, type 触发区, type 目标状态值, type 任务存档, type 任务存档项 } from '../../shared/domain/原生任务领域.js';
+import { 按任务取绑定 } from '../../shared/domain/任务地点绑定.js';
+import { 按编号取锚点 } from '../../shared/domain/地点注册表.js';
+import { 原生任务表 } from '../../shared/domain/任务数据.js';
+import type { 原型参数, 原型标识 } from '../../shared/domain/任务数据.js';
 import { 动物领域 } from '../../shared/domain/动物领域.js';
 import { 模拟步长 } from '../../shared/protocol/消息协议.js';
 import { 约束世界坐标, 约束水域坐标, 约束潜水坐标, 解析目的地, 水面高度, 潜水入水高度, 是水域坐标, 步行入水点, 游泳上岸点, 游泳冲刺速度 } from '../../shared/domain/罪恶都市世界.js';
@@ -16,6 +21,31 @@ import { 商店, 商店表, type 店员状态, type 路人心态, type 警卫状
 import { 抢劫领域, type 抢劫快照 } from '../../shared/domain/抢劫领域.js';
 import { 玩法领域, 玩法定义表, 计算完成度 } from '../../shared/domain/玩法领域.js';
 import { 收藏领域, 收藏注册表 } from '../../shared/domain/收藏领域.js';
+
+const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
+
+type 任务临时状态 = {
+  键: string;
+  步骤开始: number;
+  已拾取: Set<string>;
+  交互: Array<{ 对象: string; 成功: boolean }>;
+  对话: Array<{ 对象: string; 完成: boolean }>;
+  目标状态: Record<string, 目标状态值>;
+  拍照: number;
+  放置: number;
+  侦察: number;
+  支付: Set<string>;
+  改装: Set<string>;
+  清场: boolean;
+  小游戏: boolean;
+  竞速完成: boolean;
+  竞速名次: number | null;
+  竞速退赛: boolean;
+  护送: boolean;
+  守住秒: number;
+  已选项: string | null;
+  场景确认: boolean;
+};
 
 export interface 邀请记录 { id: string; fromId: string; toId: string; expiresAt: number }
 
@@ -36,6 +66,10 @@ export class 世界房间 {
   private 赌局计数 = 0;
   private readonly 任务 = new Map<string, 任务领域>();
   private readonly 任务索引 = new Map<string, string>();
+  private readonly 原生任务 = new Map<string, 原生任务领域>();
+  private readonly 任务临时 = new Map<string, 任务临时状态>();
+  private readonly 任务交互时间 = new Map<string, number>();
+  private readonly 锚点缓存 = new Map<string, 触发区 | null>();
   private readonly 动物 = new 动物领域();
   private readonly 潜水 = new 潜水领域();
   private readonly 抢劫: 抢劫领域;
@@ -378,6 +412,9 @@ export class 世界房间 {
     if (action === 'collect:take' && typeof arg === 'string') return this.收集(player, arg);
     if (action === 'event:trigger') return this.触发随机事件(player);
     if (action === 'mission:accept') return this.接任务(player, typeof arg === 'string' ? arg : 'welcome-vice-city');
+    if (action === 'mission:interact') return this.任务交互(player);
+    if (action === 'mission:choose') return this.任务抉择(player, typeof arg === 'string' ? arg : '', typeof 下注 === 'string' ? 下注 : '');
+    if (action === 'mission:confirm') return this.任务确认(player);
     if (action === 'mission:complete') return this.完成任务(player);
     if (action === 'mission:abort') return this.放弃任务(player);
     if (action === 'casino:buy' && typeof arg === 'number') return this.购买筹码(player, arg);
@@ -464,7 +501,8 @@ export class 世界房间 {
       entities: [...this.车辆.values()].map(vehicle => ({ ...vehicle, position: { ...vehicle.position } })).concat([...this.警察.values()].flatMap((警组, ownerIndex) => [...警组.values()].map((警察, policeIndex) => ({ id: `police-${ownerIndex}-${policeIndex}`, kind: 'ped' as const, position: { ...警察.position }, heading: 警察.heading, variant: 'police' })))).concat([...this.店铺警卫.entries()].flatMap(([shopId, 警卫列表]) => 警卫列表.map((警卫, 序号) => ({ id: `guard-${shopId}-${序号}`, kind: 'ped' as const, position: { x: 警卫.x, y: 0, z: 警卫.z }, heading: 0, variant: 'security' })))),
       self: 自己 ? { id: 自己.id, displayName: 自己.displayName, position: { ...自己.position }, heading: 自己.heading, health: 自己.health, armor: 自己.armor, alive: 自己.alive, vehicleId: 自己.vehicleId, vehicleSeat: 自己.vehicleSeat, cash: 自己.cash, casinoChips: this.筹码.get(自己.id) ?? 0, bank: 自己.bank, weapon: 自己.weapon, weapons: structuredClone(自己.weapons), wantedLevel: 自己.wantedLevel, wantedHeat: 自己.wantedHeat, missionProgress: { ...自己.missionProgress }, character: 自己.character, 本地模式: 自己.本地模式, action: this.角色动作.get(自己.id)?.动作 ?? 'idle', 氧气: 自己.氧气, 水下发现: [...自己.水下发现], 篮球得分: 自己.篮球得分, 篮球剩余毫秒: 自己.篮球剩余毫秒, 篮球投篮数: 自己.篮球投篮数, 篮球目标: 自己.篮球目标, 篮球进行中: 自己.篮球进行中, 篮球冷却到: 自己.篮球冷却到, focus: 自己.专注值, 抢劫: this.抢劫.快照(自己.id, this.时钟()), 玩法: this.玩法.快照(自己.id, this.时钟()), 收藏: [...自己.收藏条目] } : undefined,
       room: { id: this.id, maxPlayers: 世界房间.容量, invites: [...this.邀请.values()].filter(invite => !forId || invite.toId === forId || invite.fromId === forId), 商店: this.商店快照(), ...(自己 ? { 完成度: this.完成度(自己) } : {}) },
-      missions: forId ? this.恢复任务(forId).列表(forId).map(item => ({ id: String(item.id), titleKey: String(item.titleKey), descriptionKey: String(item.descriptionKey), reward: Number(item.reward), minimumLevel: Number(item.minimumLevel), status: String(item.status), steps: Array.isArray(item.steps) ? item.steps.map(String) : [], step: Number(item.step) || 0, 类型: String(item.类型), 章节: Number(item.章节), 前置: Array.isArray(item.前置) ? item.前置.map(String) : [], 前置满足: Boolean(item.前置满足) })) : [],
+      missions: forId ? this.任务进度快照(forId) : [],
+      legacyMissions: forId ? this.旧任务快照(forId) : [],
       objectives: forId ? this.任务目标快照(forId) : [],
       casino: forId ? { chips: this.筹码.get(forId) ?? 0, games: ['blackjack', 'roulette', 'slots', 'wheel'] } : undefined,
     };
@@ -611,6 +649,7 @@ export class 世界房间 {
       if (owner && !this.玩家.has(owner)) { this.会话.delete(token); this.会话时间.delete(token); }
     }
     for (const owner of this.任务.keys()) if (![...this.玩家.keys()].some(id => this.任务索引.get(id) === owner)) this.任务.delete(owner);
+    for (const id of this.原生任务.keys()) if (!this.玩家.has(id)) { this.原生任务.delete(id); this.任务临时.delete(id); }
     if (this.tickCount % 1200 === 0) {
       for (const player of this.玩家.values()) if (player.alive) this.触发随机事件(player);
     }
@@ -662,6 +701,7 @@ export class 世界房间 {
     const 伤害 = 武器.damage * 武器.pellets;
     this.造成伤害(玩家, 目标, 伤害);
     if (玩家.weapon === 'grenade') this.范围伤害(玩家, 玩家.position, 武器.range, 武器.damage);
+    this.记录任务动作(玩家, '攻击');
     return true;
   }
 
@@ -869,6 +909,7 @@ export class 世界房间 {
     if (action === 'wave') {
       this.互动时间.set(player.id, 互动时刻);
       this.events.push({ type: 'player:wave', actorId: player.id, targetId, payload: { name: player.displayName } });
+      this.记录任务动作(player, '交互');
       return true;
     }
     if (action === 'team:invite') {
@@ -915,6 +956,7 @@ export class 世界房间 {
     else if (result.item.kind === 'food') player.health = Math.min(100, player.health + 25);
     else if (result.item.kind === 'ammo' && 弹药武器 && 是武器编号(弹药武器)) this.武器.给予(player, 弹药武器 as 武器编号, 12);
     this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: -result.item.price, reason: `shop:${itemId}` } });
+    this.记录任务动作(player, '支付');
     return true;
   }
 
@@ -949,6 +991,7 @@ export class 世界房间 {
     player.cash -= amount;
     player.bank += amount;
     this.events.push({ type: 'economy:bankChanged', actorId: player.id, payload: { cash: player.cash, bank: player.bank, delta: amount, reason: 'bank:deposit' } });
+    this.记录任务动作(player, '支付');
     return true;
   }
 
@@ -962,6 +1005,7 @@ export class 世界房间 {
     player.cash += amount;
     player.bank -= amount;
     this.events.push({ type: 'economy:bankChanged', actorId: player.id, payload: { cash: player.cash, bank: player.bank, delta: -amount, reason: 'bank:withdraw' } });
+    this.记录任务动作(player, '支付');
     return true;
   }
 
@@ -1094,6 +1138,7 @@ export class 世界房间 {
     if (结果.金牌) player.玩法金牌[结果.玩法id] = (player.玩法金牌[结果.玩法id] ?? 0) + 1;
     if (结果.鱼获 && !player.钓鱼图鉴.includes(结果.鱼获)) player.钓鱼图鉴.push(结果.鱼获);
     this.events.push({ type: 'play:finished', actorId: player.id, payload: { ...结果 } });
+    this.记录任务动作(player, '小游戏');
     return true;
   }
 
@@ -1116,6 +1161,7 @@ export class 世界房间 {
     player.专注值 = Math.min(专注值上限, player.专注值 + 结算.focus);
     if (!player.收藏条目.includes(条目id)) player.收藏条目.push(条目id);
     this.events.push({ type: 'collection:found', actorId: player.id, payload: { 条目id, focus: 结算.focus, cash: 结算.cash, count: player.收藏条目.length } });
+    this.记录任务动作(player, '拾取');
     return true;
   }
 
@@ -1141,12 +1187,10 @@ export class 世界房间 {
   }
 
   private 完成度(player: 玩家状态): Record<string, number> {
-    const 定义列表 = Object.values(任务定义表);
-    const 主线 = 定义列表.filter(定义 => 定义.类型 === '主线');
-    const 可选 = 定义列表.filter(定义 => 定义.类型 !== '主线');
+    const 可选 = Object.values(自拟任务定义表).filter(定义 => 定义.类型 !== '主线');
     const 挑战玩法 = Object.keys(玩法定义表);
     const 明细 = 计算完成度({
-      主线完成: 主线.filter(定义 => player.missionProgress[定义.id] === 2).length, 主线总数: 主线.length,
+      主线完成: 原生任务表.filter(任务 => player.missionProgress[任务.id] === 2).length, 主线总数: 原生任务表.length,
       可选完成: 可选.filter(定义 => player.missionProgress[定义.id] === 2).length, 可选总数: 可选.length,
       收藏完成: player.收藏条目.length, 收藏总数: 收藏注册表.length,
       发现完成: player.水下发现.length, 发现总数: 发现注册表.length,
@@ -1230,7 +1274,343 @@ export class 世界房间 {
     }
   }
 
+  private 有原生任务进度(player: 玩家状态): boolean {
+    if (this.原生任务.get(player.id)?.当前任务()) return true;
+    for (const id of Object.keys(player.missionProgress)) if (原生任务编号.has(id) && !Object.hasOwn(自拟任务定义表, id)) return true;
+    return false;
+  }
+
+  private 接原生任务(player: 玩家状态, missionId: string): boolean {
+    const 领域 = this.恢复原生任务(player.id);
+    if (!领域.接取(missionId)) return false;
+    player.missionProgress[missionId] = 1;
+    player.任务步骤[missionId] = 0;
+    this.任务临时.delete(player.id);
+    this.同步原生任务(player, 领域);
+    this.events.push({ type: 'mission:started', actorId: player.id, payload: { missionId, step: 1, 原生: true } });
+    this.日志('info', '原生任务接取', { 玩家: player.id, 任务: missionId });
+    return true;
+  }
+
+  private 恢复原生任务(id: string): 原生任务领域 {
+    const 已有 = this.原生任务.get(id);
+    if (已有) return 已有;
+    const 领域: 原生任务领域 = new 原生任务领域({
+      时钟: this.时钟,
+      坐标表: () => {
+        const 快照 = 领域.快照();
+        return 快照 ? this.按步骤锚点(快照.任务, 快照.当前步骤) : null;
+      }
+    });
+    const player = this.玩家.get(id);
+    if (player) {
+      const 存档 = player.原生任务存档;
+      if (存档 && 领域.反序列化(存档 as unknown as 任务存档)) {
+        this.原生任务.set(id, 领域);
+        this.同步任务进度表(player, 领域);
+        return 领域;
+      }
+      const 现在 = this.时钟();
+      const 记录: Record<string, 任务存档项> = {};
+      let 活动: string | null = null;
+      for (const [任务id, 进度] of Object.entries(player.missionProgress)) {
+        if (!原生任务编号.has(任务id) || Object.hasOwn(自拟任务定义表, 任务id)) continue;
+        const 定义 = 领域.任务定义(任务id);
+        if (!定义) continue;
+        if (进度 === 2) 记录[任务id] = { 状态: '已完成', 步骤: 定义.步骤.length, 步骤开始: 现在, 任务开始: 现在, 失败次数: 0, 死亡次数: 0, 失败原因: null, 已领奖: true };
+        else if (进度 === 1) {
+          记录[任务id] = { 状态: '进行中', 步骤: Math.min(定义.步骤.length, Math.max(0, player.任务步骤[任务id] ?? 0)), 步骤开始: 现在, 任务开始: 现在, 失败次数: 0, 死亡次数: 0, 失败原因: null, 已领奖: false };
+          if (活动 === null) 活动 = 任务id;
+        }
+      }
+      if (Object.keys(记录).length > 0) 领域.反序列化({ 版本: 1, 活动任务: 活动, 任务: 记录, 已错过: [] });
+    }
+    this.原生任务.set(id, 领域);
+    if (player) {
+      this.同步任务进度表(player, 领域);
+      this.同步原生任务(player, 领域);
+    }
+    return 领域;
+  }
+
+  private 同步任务进度表(player: 玩家状态, 领域: 原生任务领域): void {
+    for (const 视图 of 领域.列表()) {
+      if (视图.状态 === '已完成') player.missionProgress[视图.id] = 2;
+      else if (视图.状态 === '进行中') player.missionProgress[视图.id] = 1;
+      else if (player.missionProgress[视图.id] === 1 || player.missionProgress[视图.id] === 2) { delete player.missionProgress[视图.id]; delete player.任务步骤[视图.id]; }
+    }
+  }
+
+  private 同步原生任务(player: 玩家状态, 领域: 原生任务领域): void {
+    player.原生任务存档 = 领域.序列化() as unknown as Record<string, unknown>;
+  }
+
+  private 按步骤锚点编号(任务id: string, 步骤: number): string | null {
+    const 绑定 = 按任务取绑定(任务id);
+    return 绑定?.get(步骤) ?? null;
+  }
+
+  private 按步骤锚点(任务id: string, 步骤: number): 触发区 | null {
+    const 键 = `${任务id}:${步骤}`;
+    const 缓存 = this.锚点缓存.get(键);
+    if (缓存 !== undefined) return 缓存;
+    const 编号 = this.按步骤锚点编号(任务id, 步骤);
+    const 锚点 = 编号 ? 按编号取锚点(编号) : null;
+    const 区 = 锚点 ? { x: 锚点.x, z: 锚点.z, 半径: 锚点.半径 } : null;
+    this.锚点缓存.set(键, 区);
+    return 区;
+  }
+
+  private 取任务临时(playerId: string, 键: string): 任务临时状态 {
+    const 已有 = this.任务临时.get(playerId);
+    if (已有?.键 === 键) return 已有;
+    const 新: 任务临时状态 = {
+      键, 步骤开始: this.时钟(), 已拾取: new Set(), 交互: [], 对话: [], 目标状态: {}, 拍照: 0, 放置: 0, 侦察: 0,
+      支付: new Set(), 改装: new Set(), 清场: false, 小游戏: false, 竞速完成: false, 竞速名次: null, 竞速退赛: false, 护送: false, 守住秒: 0,
+      已选项: null, 场景确认: false
+    };
+    this.任务临时.set(playerId, 新);
+    return 新;
+  }
+
+  private 推进原生任务(player: 玩家状态): void {
+    const 领域 = this.原生任务.get(player.id);
+    const 任务id = 领域?.当前任务();
+    const 快照 = 领域?.快照();
+    if (!领域 || !任务id || !快照) return;
+    const 定义 = 领域.任务定义(任务id);
+    const 步骤 = 定义?.步骤[快照.当前步骤 - 1];
+    if (!步骤) return;
+    const 结果 = 领域.推进(this.构造世界观测(player, 任务id, 快照.当前步骤, 步骤.原型, 步骤.参数));
+    if (结果.结果 === '进行中') {
+      player.missionProgress[任务id] = 1;
+      if (结果.当前步骤 !== undefined) player.任务步骤[任务id] = 结果.当前步骤 - 1;
+      this.同步原生任务(player, 领域);
+      if (结果.判定 === '达成') {
+        this.events.push({ type: 'mission:objective', actorId: player.id, payload: { missionId: 任务id, step: 快照.当前步骤, 原型: 步骤.原型, 判定: 结果.判定 } });
+        this.日志('info', '原生任务目标达成', { 玩家: player.id, 任务: 任务id, 步骤: 快照.当前步骤, 原型: 步骤.原型 });
+      }
+      return;
+    }
+    if (结果.结果 === '完成') {
+      player.missionProgress[任务id] = 2;
+      player.任务步骤[任务id] = 定义!.步骤.length;
+      const 现金 = 结果.奖励?.现金 ?? 0;
+      if (现金 > 0) {
+        const 新现金 = 经济领域.奖励(player.cash, 现金);
+        if (新现金 !== null) player.cash = 新现金;
+      }
+      this.任务临时.delete(player.id);
+      this.同步原生任务(player, 领域);
+      this.events.push({ type: 'mission:completed', actorId: player.id, payload: { missionId: 任务id, reward: 现金, 其他: [...(结果.奖励?.其他 ?? [])], 原生: true } });
+      this.日志('info', '原生任务完成', { 玩家: player.id, 任务: 任务id, 奖励: 现金 });
+      return;
+    }
+    if (结果.结果 === '失败') {
+      player.missionProgress[任务id] = 0;
+      player.任务步骤[任务id] = 0;
+      this.任务临时.delete(player.id);
+      this.同步原生任务(player, 领域);
+      this.events.push({ type: 'mission:failed', actorId: player.id, payload: { missionId: 任务id, reason: 结果.失败原因 ?? '条件' } });
+      this.日志('warn', '原生任务失败', { 玩家: player.id, 任务: 任务id, 原因: 结果.失败原因 ?? '条件' });
+    }
+  }
+
+  private 构造世界观测(player: 玩家状态, 任务id: string, 步骤序号: number, 原型: 原型标识, 参数: 原型参数): 世界观测 {
+    const 状态 = this.取任务临时(player.id, `${任务id}:${步骤序号}`);
+    const 锚点 = this.按步骤锚点(任务id, 步骤序号);
+    const 距离值 = 锚点 ? Math.hypot(player.position.x - 锚点.x, player.position.z - 锚点.z) : null;
+    const 已过秒 = (this.时钟() - 状态.步骤开始) / 1000;
+    if (原型 === '守住' && 距离值 !== null && 距离值 <= (锚点?.半径 ?? 6) + 4) 状态.守住秒 += 模拟步长;
+    return {
+      位置: player.position,
+      玩家存活: player.alive,
+      余额: player.cash,
+      载具: this.匹配载具(参数.载具, this.当前载具名(player)),
+      载具已解锁: true,
+      持有物品: [...状态.已拾取],
+      交互事件: 状态.交互,
+      对话事件: 状态.对话,
+      目标状态: 状态.目标状态,
+      敌人剩余: 原型 === '清场' ? (状态.清场 ? 0 : 1) : undefined,
+      敌人波次: 原型 === '清场' ? (状态.清场 ? 1 : 0) : undefined,
+      守住: 原型 === '守住' ? { 已完成: 状态.守住秒 >= 3, 保护对象存活: player.alive } : null,
+      跟随距离: 原型 === '跟随' ? 距离值 : undefined,
+      跟随目标状态: 原型 === '跟随' ? '存活' : null,
+      追击: 原型 === '追击' && 距离值 !== null ? { 距离: 距离值, 目标状态: 距离值 <= (锚点?.半径 ?? 6) ? '被追上' : '逃跑' } : null,
+      追兵最近距离: this.最近警察距离(player),
+      被逮捕: false,
+      护送对象: 原型 === '护送' ? { 存活: true, 距离: 状态.护送 ? 0 : 999, 已解救: 状态.护送 } : null,
+      被发现: false,
+      观察点已标记: 状态.侦察,
+      照片已拍: 状态.拍照,
+      放置点已放置: 状态.放置,
+      竞速: 原型 === '竞速' ? { 完成: 状态.竞速完成, 名次: 状态.竞速名次, 退赛: 状态.竞速退赛 } : null,
+      小游戏: 原型 === '小游戏' ? { 完成: 状态.小游戏, 失败: false } : null,
+      支付完成: [...状态.支付],
+      改装完成: [...状态.改装],
+      抉择选项: 原型 === '抉择' ? 状态.已选项 : null,
+      等待条件满足: 原型 === '等待' ? 已过秒 >= 2 : undefined,
+      场景确认: 原型 === '过场' ? 状态.场景确认 : undefined,
+      抢劫: 原型 === '抢劫' ? this.取抢劫任务观测(player, 任务id, 步骤序号, 参数, 状态) : null
+    };
+  }
+
+  private 取抢劫任务观测(player: 玩家状态, 任务id: string, 步骤序号: number, 参数: 原型参数, 状态: 任务临时状态): { 目标: string; 阶段: string; 失败: boolean } | null {
+    const 编号 = this.按步骤锚点编号(任务id, 步骤序号);
+    if (!编号 || !Object.hasOwn(商店表, 编号)) return null;
+    const 阶段 = 参数.阶段 ?? '收银';
+    const 完成于 = this.抢劫.里程碑查询(player.id, 编号, 阶段 as never);
+    return { 目标: 参数.目标 ?? '', 阶段: typeof 完成于 === 'number' && 完成于 >= 状态.步骤开始 ? 阶段 : '未完成', 失败: false };
+  }
+
+  private 任务交互(player: 玩家状态): boolean {
+    const 领域 = this.原生任务.get(player.id);
+    const 快照 = 领域?.快照();
+    if (!领域 || !快照) return false;
+    const 定义 = 领域.任务定义(快照.任务);
+    const 步骤 = 定义?.步骤[快照.当前步骤 - 1];
+    if (!步骤) return false;
+    if (!['交互', '对话', '拾取', '支付', '改装'].includes(步骤.原型)) return false;
+    const 锚点 = this.按步骤锚点(快照.任务, 快照.当前步骤);
+    if (锚点 && Math.hypot(player.position.x - 锚点.x, player.position.z - 锚点.z) > 锚点.半径 + 6) return false;
+    const 现在 = this.时钟();
+    if (现在 - (this.任务交互时间.get(player.id) ?? -Infinity) < 800) return false;
+    this.任务交互时间.set(player.id, 现在);
+    this.记录任务动作(player, 步骤.原型 === '支付' || 步骤.原型 === '改装' ? '支付' : '交互');
+    this.推进原生任务(player);
+    this.日志('info', '原生任务交互', { 玩家: player.id, 任务: 快照.任务, 步骤: 快照.当前步骤, 原型: 步骤.原型 });
+    return true;
+  }
+
+  private 任务确认(player: 玩家状态): boolean {
+    const 领域 = this.原生任务.get(player.id);
+    const 快照 = 领域?.快照();
+    if (!领域 || !快照) return false;
+    const 定义 = 领域.任务定义(快照.任务);
+    const 步骤 = 定义?.步骤[快照.当前步骤 - 1];
+    if (!步骤 || 步骤.原型 !== '过场') return false;
+    const 状态 = this.取任务临时(player.id, `${快照.任务}:${快照.当前步骤}`);
+    状态.场景确认 = true;
+    this.推进原生任务(player);
+    return true;
+  }
+
+  private 任务抉择(player: 玩家状态, 任务id: string, 选项: string): boolean {
+    const 领域 = this.原生任务.get(player.id);
+    const 快照 = 领域?.快照();
+    if (!领域 || !快照 || !选项 || 快照.任务 !== 任务id) return false;
+    const 定义 = 领域.任务定义(快照.任务);
+    const 步骤 = 定义?.步骤[快照.当前步骤 - 1];
+    if (!步骤 || 步骤.原型 !== '抉择') return false;
+    if (!(步骤.参数.选项 ?? []).includes(选项)) return false;
+    const 状态 = this.取任务临时(player.id, `${快照.任务}:${快照.当前步骤}`);
+    状态.已选项 = 选项;
+    this.推进原生任务(player);
+    return true;
+  }
+
+  private 记录任务动作(player: 玩家状态, 类别: '交互' | '支付' | '拾取' | '攻击' | '小游戏'): void {
+    const 领域 = this.原生任务.get(player.id);
+    const 快照 = 领域?.快照();
+    if (!领域 || !快照) return;
+    const 定义 = 领域.任务定义(快照.任务);
+    const 步骤 = 定义?.步骤[快照.当前步骤 - 1];
+    if (!步骤) return;
+    const 锚点 = this.按步骤锚点(快照.任务, 快照.当前步骤);
+    if (锚点 && Math.hypot(player.position.x - 锚点.x, player.position.z - 锚点.z) > 锚点.半径 + 6) return;
+    const 状态 = this.取任务临时(player.id, `${快照.任务}:${快照.当前步骤}`);
+    const 参数 = 步骤.参数;
+    if (类别 === '交互') {
+      if (步骤.原型 === '交互') 状态.交互.push({ 对象: 参数.对象 ?? '', 成功: true });
+      else if (步骤.原型 === '对话') 状态.对话.push({ 对象: 参数.对象 ?? '', 完成: true });
+      else if (步骤.原型 === '拾取') 状态.已拾取.add(参数.物品 ?? '');
+      else if (步骤.原型 === '制伏') 状态.目标状态[参数.目标 ?? ''] = 参数.方式 === '击杀' ? '死亡' : '被控制';
+      else if (步骤.原型 === '拍照') 状态.拍照 += 1;
+      else if (步骤.原型 === '放置') 状态.放置 += 1;
+      else if (步骤.原型 === '侦察') 状态.侦察 += 1;
+      else if (步骤.原型 === '护送') 状态.护送 = true;
+      return;
+    }
+    if (类别 === '支付') {
+      if (步骤.原型 === '支付') 状态.支付.add(参数.收款方 ?? '');
+      else if (步骤.原型 === '改装') 状态.改装.add(参数.对象 ?? '');
+      return;
+    }
+    if (类别 === '拾取') {
+      if (步骤.原型 === '拾取') 状态.已拾取.add(参数.物品 ?? '');
+      return;
+    }
+    if (类别 === '攻击') {
+      if (步骤.原型 === '清场') 状态.清场 = true;
+      else if (步骤.原型 === '制伏') 状态.目标状态[参数.目标 ?? ''] = 参数.方式 === '击杀' ? '死亡' : '被控制';
+      return;
+    }
+    if (步骤.原型 === '小游戏') 状态.小游戏 = true;
+  }
+
+  private 当前载具名(player: 玩家状态): string | null {
+    if (!player.vehicleId) return null;
+    const 载具 = this.车辆.get(player.vehicleId);
+    if (!载具) return '载具';
+    if (载具.variant === 'boat') return '船';
+    if (载具.variant === 'helicopter') return '直升机';
+    if (载具.variant === 'bicycle') return '自行车';
+    return '载具';
+  }
+
+  private 匹配载具(期望: string | undefined, 实际: string | null): string | null {
+    if (!期望) return 实际;
+    if (实际 === null) return null;
+    if (实际 === 期望) return 期望;
+    const 类别 = (值: string) => /船|艇/.test(值) ? '船' : /直升机/.test(值) ? '直升机' : /飞机/.test(值) ? '飞机' : /自行车/.test(值) ? '自行车' : /摩托/.test(值) ? '摩托' : '载具';
+    return 类别(实际) === 类别(期望) ? 期望 : 实际;
+  }
+
+  private 最近警察距离(player: 玩家状态): number | null {
+    let 最近: number | null = null;
+    for (const 警组 of this.警察.values()) {
+      for (const 警察 of 警组.values()) {
+        const 值 = Math.hypot(警察.position.x - player.position.x, 警察.position.z - player.position.z);
+        if (最近 === null || 值 < 最近) 最近 = 值;
+      }
+    }
+    return 最近;
+  }
+
+  任务目录快照(): Array<Record<string, unknown>> {
+    return [...原生任务表]
+      .sort((甲, 乙) => 甲.章节 - 乙.章节 || 甲.章内顺序 - 乙.章内顺序)
+      .map(任务 => ({
+        id: 任务.id,
+        章节: 任务.章节,
+        章内顺序: 任务.章内顺序,
+        前置: [...任务.前置],
+        步骤: 任务.步骤.map(步 => 步.原型),
+        奖励现金: 任务.奖励.现金 ?? 0
+      }));
+  }
+
+  private 任务进度快照(playerId: string): NonNullable<房间快照['missions']> {
+    const 领域 = this.恢复原生任务(playerId);
+    const 快照 = 领域.快照();
+    const 状态码: Record<string, number> = { 未解锁: 0, 可接: 1, 进行中: 2, 已完成: 3, 失败: 4, 已错过: 5 };
+    return 领域.列表()
+      .filter(视图 => 视图.状态 !== '未解锁')
+      .sort((甲, 乙) => 甲.章节 - 乙.章节 || 甲.章内顺序 - 乙.章内顺序)
+      .map(视图 => [视图.id, 状态码[视图.状态] ?? 0, 视图.已完成步骤, 视图.id === 快照?.任务 ? 快照.剩余秒 : null]);
+  }
+
+  private 旧任务快照(playerId: string): NonNullable<房间快照['legacyMissions']> {
+    return this.恢复任务(playerId).列表(playerId).map(item => ({
+      id: String(item.id), titleKey: String(item.titleKey), descriptionKey: String(item.descriptionKey), reward: Number(item.reward), minimumLevel: Number(item.minimumLevel),
+      status: String(item.status), steps: Array.isArray(item.steps) ? item.steps.map(String) : [], step: Number(item.step) || 0, 类型: String(item.类型),
+      章节: Number(item.章节), 前置: Array.isArray(item.前置) ? item.前置.map(String) : [], 前置满足: Boolean(item.前置满足)
+    }));
+  }
+
   private 接任务(player: 玩家状态, missionId: string): boolean {
+    if (原生任务编号.has(missionId) && !Object.hasOwn(自拟任务定义表, missionId)) return this.接原生任务(player, missionId);
     const 队友 = this.队伍.get(player.id);
     const 域所有者 = 队友 && this.任务索引.has(队友) ? 队友 : player.id;
     const 任务 = this.恢复任务(域所有者);
@@ -1244,7 +1624,7 @@ export class 世界房间 {
       this.任务索引.set(队友, 域索引);
       任务.接取(队友, missionId, instance.partyId, 等级);
     }
-    const 定义 = Object.values(任务定义表).find(item => item.id === missionId);
+    const 定义 = Object.values(自拟任务定义表).find(item => item.id === missionId);
     const 进度 = player.missionProgress[missionId];
     player.missionProgress[missionId] = 进度 === 2 ? 2 : Math.max(1, 进度 ?? 0);
     if (进度 !== 2) player.任务步骤[missionId] = 0;
@@ -1258,6 +1638,7 @@ export class 世界房间 {
 
   private 自动推进任务(player: 玩家状态): void {
     if (!player.alive) return;
+    if (this.有原生任务进度(player)) this.推进原生任务(player);
     if (!this.任务索引.has(player.id)) return;
     this.记录到达观测(player);
     this.推进任务链(player, false);
@@ -1267,7 +1648,7 @@ export class 世界房间 {
     const 任务 = this.恢复任务(player.id);
     const instance = 任务.当前(player.id);
     if (!instance || instance.status !== 'active') return;
-    const definition = 任务定义表[instance.id.split(':')[0]];
+    const definition = 自拟任务定义表[instance.id.split(':')[0]];
     const 目标 = definition?.objectives[instance.step];
     if (!目标 || 目标.type !== 'reach') return;
     const 键 = `${instance.id}:${instance.step}`;
@@ -1285,7 +1666,7 @@ export class 世界房间 {
   private 推进任务链(player: 玩家状态, 点击触发: boolean): boolean {
     const 任务 = this.恢复任务(player.id);
     const instance = 任务.当前(player.id);
-    const definition = instance ? 任务定义表[instance.id.split(':')[0]] : null;
+    const definition = instance ? 自拟任务定义表[instance.id.split(':')[0]] : null;
     if (!instance || !definition || instance.status !== 'active' || player.missionProgress[definition.id] === 2) return false;
     const 目标 = definition.objectives[instance.step];
     if (!目标 || !this.任务目标达成(player, 目标, instance, 点击触发)) return false;
@@ -1356,23 +1737,60 @@ export class 世界房间 {
   }
 
   private 死亡放弃任务(player: 玩家状态): void {
+    const 领域 = this.原生任务.get(player.id);
+    if (领域?.当前任务()) {
+      const 任务id = 领域.当前任务()!;
+      领域.放弃('死亡');
+      player.missionProgress[任务id] = 0;
+      player.任务步骤[任务id] = 0;
+      this.同步原生任务(player, 领域);
+      this.任务临时.delete(player.id);
+      this.events.push({ type: 'mission:failed', actorId: player.id, payload: { missionId: 任务id, reason: 'death' } });
+      return;
+    }
     const 任务 = this.恢复任务(player.id);
     const instance = 任务.当前(player.id);
-    const definition = instance ? 任务定义表[instance.id.split(':')[0]] : null;
+    const definition = instance ? 自拟任务定义表[instance.id.split(':')[0]] : null;
     if (!instance || !definition || instance.status !== 'active' || !definition.失败条件?.死亡失败) return;
     this.放弃任务(player);
     this.events.push({ type: 'mission:failed', actorId: player.id, payload: { missionId: definition.id, reason: 'death' } });
   }
 
-  private 任务目标快照(playerId: string): Array<{ x?: number; z?: number; radius?: number } | null> {
+  private 任务目标快照(playerId: string): Array<Record<string, unknown>> {
+    const 领域 = this.原生任务.get(playerId);
+    const 快照 = 领域?.快照();
+    if (领域 && 快照) {
+      const 定义 = 领域.任务定义(快照.任务);
+      const 步骤 = 定义?.步骤[快照.当前步骤 - 1];
+      const 锚点 = this.按步骤锚点(快照.任务, 快照.当前步骤);
+      return 步骤 ? [{
+        任务id: 快照.任务,
+        原型: 快照.原型,
+        步骤key: `任务.原生.${快照.任务}.步骤.${快照.当前步骤}`,
+        ...(锚点 ? { x: 锚点.x, z: 锚点.z, 半径: 锚点.半径 } : {}),
+        ...(步骤.原型 === '抉择' ? { 选项: (步骤.参数.选项 ?? []).map((_, 序号) => `任务.原生.${快照.任务}.选项.${快照.当前步骤}.${序号 + 1}`) } : {})
+      }] : [];
+    }
     const 任务 = this.恢复任务(playerId);
     const instance = 任务.当前(playerId);
     if (!instance) return [];
-    const 定义 = 任务定义表[instance.id.split(':')[0]];
+    const 定义 = 自拟任务定义表[instance.id.split(':')[0]];
     return 定义 ? 定义.objectives.map((目标: 任务目标 | 赌场目标 | 抢劫目标 | 通缉清零目标) => ({ x: 目标.x, z: 目标.z, radius: 目标.radius })) : [];
   }
 
   private 放弃任务(player: 玩家状态): boolean {
+    const 领域 = this.原生任务.get(player.id);
+    if (领域?.当前任务()) {
+      const 任务id = 领域.当前任务()!;
+      if (!领域.放弃('主动')) return false;
+      player.missionProgress[任务id] = 0;
+      player.任务步骤[任务id] = 0;
+      this.任务临时.delete(player.id);
+      this.同步原生任务(player, 领域);
+      this.events.push({ type: 'mission:aborted', actorId: player.id, payload: { missionId: 任务id } });
+      this.日志('info', '原生任务放弃', { 玩家: player.id, 任务: 任务id });
+      return true;
+    }
     const 任务 = this.恢复任务(player.id);
     const instance = 任务.当前(player.id);
     const result = 任务.放弃(player.id);
@@ -1391,17 +1809,17 @@ export class 世界房间 {
     if (已有 && this.任务.has(已有)) return this.任务.get(已有)!;
     const 直接 = this.任务.get(id);
     if (直接) { this.任务索引.set(id, id); return 直接; }
-    const 任务 = new 任务领域(任务定义表, this.时钟);
+    const 任务 = new 任务领域(自拟任务定义表, this.时钟);
     this.任务.set(id, 任务);
     this.任务索引.set(id, id);
     const player = this.玩家.get(id);
     for (const [missionId, 进度] of Object.entries(player?.missionProgress ?? {})) {
       if (进度 === 2) {
-        const 定义 = 任务定义表[missionId];
+        const 定义 = 自拟任务定义表[missionId];
         if (定义 && 任务.恢复进度(id, `${missionId}:restored:${id}`, 定义.steps.length, 'completed')) 任务.标记领奖(id, missionId);
       }
       if (进度 !== 1) continue;
-      const 定义 = 任务定义表[missionId];
+      const 定义 = 自拟任务定义表[missionId];
       if (定义) 任务.恢复进度(id, `${missionId}:restored:${id}`, player?.任务步骤[missionId] ?? 0, 'active');
     }
     return 任务;

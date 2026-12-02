@@ -124,8 +124,9 @@ test('服务端_玩法消息由权威状态消费并持久化', async () => {
   client.ws.send(JSON.stringify({ type: 'bank:deposit', amount: 100 }));
   client.ws.send(JSON.stringify({ type: 'mission:accept', missionId: 'welcome-vice-city' }));
   await new Promise(ok => setTimeout(ok, 1300));
-  let snapshot: 消息 = await client.next();
-  while (snapshot.type !== 'snapshot') snapshot = await client.next();
+  const 快照列表 = client.messages.filter(item => item.type === 'snapshot');
+  const snapshot: 消息 = 快照列表[快照列表.length - 1];
+  assert.ok(snapshot);
   assert.equal(snapshot.self.cash, 400, JSON.stringify(snapshot));
   assert.equal(snapshot.self.bank, 100);
   assert.equal(snapshot.self.missionProgress['welcome-vice-city'], 1);
@@ -385,5 +386,18 @@ test('服务端_好友邀请送达另一在线玩家', async () => {
   甲.ws.close(); 乙.ws.close();
   甲.ws.terminate(); 乙.ws.terminate();
   assert.deepEqual((instance.room.快照(用户甲).room?.invites as Array<{ toId: string }>).map(item => item.toId), [用户乙]);
+  await 关闭服务器(instance);
+});
+
+test('服务端_欢迎只下发一次静态任务目录且快照进度轻量', async () => {
+  const { instance, port } = await 启动();
+  const client = await 连接(port, token());
+  const welcome = await client.next();
+  assert.equal(welcome.type, 'welcome');
+  assert.ok(Array.isArray(welcome.missionCatalog));
+  assert.equal(welcome.missionCatalog.length, 103);
+  assert.ok(Buffer.byteLength(JSON.stringify(welcome.snapshot.missions ?? []), 'utf8') <= 4096);
+  assert.equal(welcome.snapshot.missions.some((项: unknown) => Array.isArray(项) && 项[1] === 2), false);
+  client.ws.close();
   await 关闭服务器(instance);
 });

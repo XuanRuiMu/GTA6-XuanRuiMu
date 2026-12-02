@@ -64,7 +64,7 @@ test('房间_任务完成按定义奖励一次_放弃后可重接', () => {
   const other = second.加入('b', '乙', null);
   assert.equal(second.动作('b', 'mission:accept', 'welcome-vice-city'), true);
   assert.equal(second.动作('b', 'mission:abort'), true);
-  assert.equal(second.快照('b').missions?.some(item => item.id === 'welcome-vice-city'), false);
+  assert.equal(second.快照('b').legacyMissions?.some(item => item.id === 'welcome-vice-city'), false);
   assert.equal(second.动作('b', 'mission:accept', 'welcome-vice-city'), true);
   assert.equal(other.cash, 500);
 });
@@ -176,7 +176,8 @@ test('组队任务_参与者各得一次奖励_离队与重复完成安全', () 
   assert.equal(room.动作('b', 'mission:complete'), false);
   room.离开('b');
   assert.equal(room.动作('a', 'player:interact', 'b', 'wave'), false);
-  assert.equal(room.快照('a').missions?.length, 8);
+  assert.equal(room.任务目录快照().length, 103);
+  assert.equal(room.快照('a').legacyMissions?.length, 8);
   assert.equal(room.快照('a').self?.cash, 初始现金.甲 + 750);
 });
 
@@ -199,9 +200,9 @@ test('组队任务_自动推进同步_离队不丢步骤', () => {
   room.推进(0.25);
   assert.equal(甲.missionProgress['welcome-vice-city'], 2);
   assert.equal(乙.missionProgress['welcome-vice-city'], 2);
-  assert.equal(room.快照('b').missions?.find(item => item.id === 'welcome-vice-city')?.status, 'completed');
+  assert.equal(room.快照('b').legacyMissions?.find(item => item.id === 'welcome-vice-city')?.status, 'completed');
   room.离开('b');
-  assert.equal(room.快照('a').missions?.find(item => item.id === 'welcome-vice-city')?.status, 'completed');
+  assert.equal(room.快照('a').legacyMissions?.find(item => item.id === 'welcome-vice-city')?.status, 'completed');
   assert.equal(甲.missionProgress['welcome-vice-city'], 2);
 });
 
@@ -216,7 +217,7 @@ test('组队任务_单边放弃后双方状态一致且可重新接取', () => {
   for (let index = 0; index < 4; index++) room.推进(0.25);
   assert.equal(room.动作('b', 'player:interact', 'a', 'team:accept'), true);
   assert.equal(room.动作('a', 'mission:abort'), true);
-  assert.equal(room.快照('b').missions?.find(item => item.id === 'welcome-vice-city')?.status, 'aborted');
+  assert.equal(room.快照('b').legacyMissions?.find(item => item.id === 'welcome-vice-city')?.status, 'aborted');
   assert.equal(room.动作('b', 'mission:accept', 'welcome-vice-city'), true);
 });
 
@@ -230,7 +231,7 @@ test('组队任务_先组队后接任务_双方共享同一实例', () => {
   for (let index = 0; index < 4; index++) room.推进(0.25);
   assert.equal(room.动作('b', 'player:interact', 'a', 'team:accept'), true);
   assert.equal(room.动作('a', 'mission:accept', 'welcome-vice-city'), true);
-  assert.equal(room.快照('b').missions?.find(item => item.id === 'welcome-vice-city')?.status, 'active');
+  assert.equal(room.快照('b').legacyMissions?.find(item => item.id === 'welcome-vice-city')?.status, 'active');
   room.离开('b');
   甲.position = { x: -1858.3, y: 0, z: -2986.6 };
   assert.equal(room.动作('a', 'mission:complete'), true);
@@ -257,7 +258,7 @@ test('组队任务_离队成员重进后恢复共享完成状态', () => {
   assert.equal(甲.missionProgress['welcome-vice-city'], 2);
   const 重进 = room.加入('b', '乙', 乙存档);
   assert.equal(重进.cash, 1250);
-  assert.equal(room.快照('b').missions?.some(item => item.id === 'welcome-vice-city'), false);
+  assert.equal(room.快照('b').legacyMissions?.some(item => item.id === 'welcome-vice-city'), false);
   room.离开('b');
   const 再次重进 = room.加入('b', '乙', 乙存档);
   assert.equal(再次重进.cash, 1250);
@@ -322,6 +323,6 @@ test('协议_玩法消息_校验类型长度和范围', () => {
   assert.equal(解析客户端消息(JSON.stringify({ type: 'room:invite', targetId: '11111111-1111-4111-8111-111111111111' }))?.type, 'room:invite');
   assert.equal(解析客户端消息(JSON.stringify({ type: 'casino:buy', amount: 100 }))?.type, 'casino:buy');
   assert.equal(解析客户端消息(JSON.stringify({ type: 'casino:buy', amount: -1 })), null);
-  assert.equal(解析客户端消息(JSON.stringify({ type: 'mission:accept', missionId: 'm1'.repeat(30) })), null);
+  assert.equal(解析客户端消息(JSON.stringify({ type: 'mission:accept', missionId: 'm1'.repeat(33) })), null);
   assert.equal(解析客户端消息(JSON.stringify({ type: 'animal:interact', animalId: 'cat-1', interaction: 'pet' }))?.type, 'animal:interact');
 });

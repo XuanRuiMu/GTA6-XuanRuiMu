@@ -46,7 +46,7 @@ test('账号桥_文件数据库_重建后存档仍存在', async () => {
   }
 });
 
-test('账号桥_旧快照不能覆盖新修订_格式版本保持一', async () => {
+test('账号桥_旧快照不能覆盖新修订_格式版本写入二', async () => {
   const previousSecret = process.env.GTA6_JWT_SECRET;
   const previousPath = process.env.GTA6_SQLITE_PATH;
   process.env.GTA6_JWT_SECRET = 'bridge-test-secret';
@@ -59,7 +59,7 @@ test('账号桥_旧快照不能覆盖新修订_格式版本保持一', async () 
     await bridge.保存存档('a', 初始玩家存档());
     const 结果 = await bridge.读取存档('a') as { cash: number; version: number; saveVersion: number };
     assert.equal(结果.cash, 100);
-    assert.equal(结果.version, 1);
+    assert.equal(结果.version, 2);
     assert.equal(结果.saveVersion, 2);
   } finally {
     bridge.关闭();

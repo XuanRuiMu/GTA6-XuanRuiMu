@@ -52,6 +52,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .mission-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: rgba(246,245,242,.62); }
 .mission-objective { font-size: 11px; line-height: 1.45; color: #8fffd7; border-top: 1px solid rgba(117,255,209,.18); padding-top: 6px; }
 .mission-empty { padding: 12px; font-size: 12px; color: rgba(246,245,242,.58); border: 1px dashed rgba(255,255,255,.14); }
+.mission-chapter { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 2px; font-size: 10px; letter-spacing: .16em; color: #8fffd7; }
+.mission-chapter-count { color: rgba(246,245,242,.55); letter-spacing: .05em; }
+.mission-actions { display: flex; gap: 8px; }
+.mission-action { flex: 1; padding: 7px 10px; border: 1px solid rgba(255,90,165,.45); background: rgba(255,90,165,.12); color: #fff; font-size: 11px; letter-spacing: .08em; cursor: pointer; }
+.mission-action:disabled { opacity: .45; cursor: default; }
+.mission-action.abort { border-color: rgba(255,107,107,.45); background: rgba(255,107,107,.1); }
+.mission-badge.available { border-color: rgba(255,138,198,.5); color: #ffb7da; }
+.mission-badge.failed { border-color: rgba(255,107,107,.45); color: #ff9a9a; }
+.mission-entry.failed { border-color: rgba(255,107,107,.4); opacity: .7; }
+.mission-entry.locked, .mission-entry.missed { opacity: .55; }
 .pause-panel { display: grid; gap: 10px; width: min(320px, calc(100vw - 32px)); }
 .pause-panel button, #phone-close { min-height: 46px; border: 0; background: #a81f63; color: white; font-weight: 900; letter-spacing: .08em; }
 .phone-system { position: fixed; z-index: 45; inset: 0; display: grid; place-items: center; background: rgba(2, 8, 13, .68); backdrop-filter: blur(6px); }

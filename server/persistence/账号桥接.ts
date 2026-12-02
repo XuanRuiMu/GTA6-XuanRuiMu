@@ -121,7 +121,7 @@ export function 本地账号桥(): 账号桥 & { sign: (id: string, name: string
           database.exec('COMMIT');
           return;
         }
-        const 数据 = JSON.stringify({ ...初始玩家存档(), ...save, version: 1, saveVersion: Math.max(当前修订, 快照修订) + 1 });
+        const 数据 = JSON.stringify({ ...初始玩家存档(), ...save, version: 2, saveVersion: Math.max(当前修订, 快照修订) + 1 });
         database.prepare(`INSERT INTO 玩家存档(用户ID, 数据, 更新时间) VALUES(?, ?, ?)
           ON CONFLICT(用户ID) DO UPDATE SET 数据 = excluded.数据, 更新时间 = excluded.更新时间`).run(id, 数据, Date.now());
         database.exec('COMMIT');

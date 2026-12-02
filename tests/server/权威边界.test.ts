@@ -42,7 +42,7 @@ test('任务步骤_接取后为零_断线重连不跳过第一步', () => {
   房间.离开('p1');
   const 恢复 = new 世界房间();
   恢复.加入('p1', '测试', 存档);
-  const 任务 = 恢复.快照('p1').missions?.find(任务项 => 任务项.id === 'ocean-drive-run');
+  const 任务 = 恢复.快照('p1').legacyMissions?.find(任务项 => 任务项.id === 'ocean-drive-run');
   assert.equal(任务?.status, 'active');
   assert.equal(任务?.step, 0);
 });

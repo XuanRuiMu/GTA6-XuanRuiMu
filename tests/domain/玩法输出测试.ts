@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { 任务领域, 任务定义表 } from '../../shared/domain/任务领域.js';
+import { 任务领域, 自拟任务定义表 } from '../../shared/domain/任务领域.js';
 import { 文本 } from '../../client/locales/zh-CN.js';
 import { 取文本 } from '../../client/locales/index.js';
 
-test('任务目录_每个任务标题和描述都有最终翻译文本', () => {
-  for (const definition of Object.values(任务定义表)) {
+test('任务目录_自拟任务标题和描述都有最终翻译文本', () => {
+  for (const definition of Object.values(自拟任务定义表)) {
     assert.notEqual(取文本(definition.titleKey), definition.titleKey);
     assert.notEqual(取文本(definition.descriptionKey), definition.descriptionKey);
     assert.ok(取文本(definition.titleKey).length > 0);

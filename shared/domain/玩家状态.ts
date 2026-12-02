@@ -2,16 +2,19 @@ import type { 武器编号 } from './武器定义.js';
 import { 篮球投篮上限, 专注值上限 } from './篮球场地.js';
 import { 玩家出生坐标, 约束世界坐标, 约束潜水坐标, 是水域坐标 } from './罪恶都市世界.js';
 import { 任务定义表 } from './任务领域.js';
+import { 原生任务表 } from './任务数据.js';
 import { 潜水参数 } from './潜水领域.js';
 export type 向量 = { x: number; y: number; z: number };
+const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
 export const 最大现金 = 1000000000;
 export const 最大筹码 = 1000000000;
 export type 通缉状态 = 'none' | 'responding' | 'searching' | 'active';
 export type 犯罪类型 = 'shot_fired' | 'kill_ped' | 'kill_cop' | 'carjack' | 'steal_police_vehicle' | 'rob_ped' | 'rob_store' | 'hit_cop_vehicle' | 'hit_cop' | 'explosion' | 'attack_helicopter' | 'kill_swat' | 'jewelry_robbery' | 'bank_robbery' | 'vault_robbery';
 export interface 武器槽 { magazine: number; reserve: number }
 export interface 玩家存档 {
-  version: 1;
+  version: 1 | 2;
   saveVersion?: number;
+  原生任务?: unknown;
   cash: number;
   casinoChips: number;
   bank: number;
@@ -84,6 +87,7 @@ export interface 玩家状态 {
   氧气: number;
   存档修订: number;
   任务步骤: Record<string, number>;
+  原生任务存档: Record<string, unknown> | null;
   玩法场次: Record<string, number>;
   玩法最高分: Record<string, number>;
   玩法金牌: Record<string, number>;
@@ -120,8 +124,9 @@ export interface 房间快照 {
   entities: 网络实体[];
   self?: Partial<玩家状态> & { focus: number; action: string; 抢劫?: unknown; 玩法?: unknown; 收藏?: string[] };
   room?: Record<string, unknown>;
-  missions?: Array<{ id: string; titleKey: string; descriptionKey?: string; reward?: number; minimumLevel?: number; status?: string; steps?: string[]; step?: number; 类型?: string; 章节?: number; 前置?: string[]; 前置满足?: boolean }>;
-  objectives?: Array<{ x?: number; z?: number; radius?: number } | null>;
+  missions?: Array<[string, number, number, number | null]>;
+  legacyMissions?: Array<{ id: string; titleKey: string; descriptionKey?: string; reward?: number; minimumLevel?: number; status?: string; steps?: string[]; step?: number; 类型?: string; 章节?: number; 前置?: string[]; 前置满足?: boolean }>;
+  objectives?: Array<{ x?: number; z?: number; radius?: number; 任务id?: string; 原型?: string; 步骤key?: string; 选项?: string[] } | null>;
   casino?: unknown;
 }
 export interface 领域事件 {
@@ -135,7 +140,7 @@ export function 玩家出生点(id: string): 向量 {
 }
 
 export function 初始玩家存档(): 玩家存档 {
-  return { version: 1, cash: 500, casinoChips: 0, bank: 0, health: 100, armor: 0, wantedLevel: 0, wantedHeat: 0, crimeRecord: 空犯罪档案(), weapons: { fists: { magazine: 0, reserve: 0 } }, currentWeapon: 'fists', missionProgress: {}, character: 'lucia', 篮球得分: 0, 篮球投篮数: 0, 篮球冷却到: 0, 篮筐完成表: [], 专注值: 0, 专注增益记录: [], 玩法场次: {}, 玩法最高分: {}, 玩法金牌: {}, 钓鱼图鉴: [] };
+  return { version: 2, cash: 500, casinoChips: 0, bank: 0, health: 100, armor: 0, wantedLevel: 0, wantedHeat: 0, crimeRecord: 空犯罪档案(), weapons: { fists: { magazine: 0, reserve: 0 } }, currentWeapon: 'fists', missionProgress: {}, character: 'lucia', 篮球得分: 0, 篮球投篮数: 0, 篮球冷却到: 0, 篮筐完成表: [], 专注值: 0, 专注增益记录: [], 玩法场次: {}, 玩法最高分: {}, 玩法金牌: {}, 钓鱼图鉴: [] };
 }
 export function 空犯罪档案(): Record<犯罪类型, number> {
   return { shot_fired: 0, kill_ped: 0, kill_cop: 0, carjack: 0, steal_police_vehicle: 0, rob_ped: 0, rob_store: 0, hit_cop_vehicle: 0, hit_cop: 0, explosion: 0, attack_helicopter: 0, kill_swat: 0, jewelry_robbery: 0, bank_robbery: 0, vault_robbery: 0 };
@@ -150,12 +155,13 @@ export function 从存档创建玩家(id: string, displayName: string, save: unk
   const missionProgress: Record<string, number> = {};
   if (source.missionProgress && typeof source.missionProgress === 'object') {
     for (const [任务, 进度] of Object.entries(source.missionProgress)) {
-      if (Object.hasOwn(任务定义表, 任务) && (进度 === 0 || 进度 === 1 || 进度 === 2)) missionProgress[任务] = 进度;
+      if ((Object.hasOwn(任务定义表, 任务) || 原生任务编号.has(任务)) && (进度 === 0 || 进度 === 1 || 进度 === 2)) missionProgress[任务] = 进度;
     }
   }
   const 任务步骤: Record<string, number> = {};
   if (source.任务步骤 && typeof source.任务步骤 === 'object') {
     for (const [任务, 步骤] of Object.entries(source.任务步骤)) {
+      if (原生任务编号.has(任务)) { if (Number.isSafeInteger(步骤) && (步骤 as number) >= 0 && (步骤 as number) <= 100) 任务步骤[任务] = 步骤 as number; continue; }
       const 定义 = Object.hasOwn(任务定义表, 任务) ? 任务定义表[任务] : null;
       if (定义 && Number.isSafeInteger(步骤) && (步骤 as number) >= 0 && (步骤 as number) <= 定义.steps.length) 任务步骤[任务] = 步骤 as number;
     }
@@ -177,7 +183,7 @@ export function 从存档创建玩家(id: string, displayName: string, save: unk
   const 氧气 = 本地模式 === 'diving' ? 有限整数(source.氧气, 0, 潜水参数.最大氧气, 潜水参数.最大氧气) : 潜水参数.最大氧气;
   const 篮筐完成表 = Array.isArray(source.篮筐完成表) ? [...new Set(source.篮筐完成表.filter((编号): 编号 is string => typeof 编号 === 'string' && 编号.length > 0 && 编号.length <= 64))] : [];
   const 专注增益记录 = Array.isArray(source.专注增益记录) ? source.专注增益记录.filter((时间): 时间 is number => typeof 时间 === 'number' && Number.isSafeInteger(时间) && 时间 > 0 && 时间 <= 1e15).sort((甲, 乙) => 甲 - 乙) : [];
-   return { id, displayName: displayName.slice(0, 50), position: 出生点, heading: 0, health: 有限整数(source.health, 1, 100, base.health), armor: 有限整数(source.armor, 0, 100, base.armor), alive: true, vehicleId: null, vehicleSeat: 'driver', cash: 有限整数(source.cash, 0, 最大现金, base.cash), casinoChips: 有限整数(source.casinoChips, 0, 最大筹码, base.casinoChips), bank: 有限整数(source.bank, 0, 最大现金, base.bank), weapon: currentWeapon, weapons, wantedLevel: 有限整数(source.wantedLevel, 0, 6, 0), wantedHeat: 有限整数(source.wantedHeat, 0, 100, 0), crimeRecord, missionProgress, character: source.character === 'jason' ? 'jason' : 'lucia', lastInputSequence: -1, lastFireAt: -Infinity, reloadUntil: 0, 移动方向: { x: 0, y: 0, z: 0 }, 移动速度: 0, 垂直速度: 有限整数(source.垂直速度, -16, 16, 0), 垂直输入: 0, 本地模式, 移动剩余: 0, 篮球得分: 有限整数(source.篮球得分, 0, 篮球投篮上限, 0), 篮球投篮数: 有限整数(source.篮球投篮数, 0, 篮球投篮上限, 0), 篮球目标: 0, 篮球进行中: false, 篮球冷却到: 有限整数(source.篮球冷却到, 0, 1e15, 0), 篮球剩余毫秒: 0, 篮筐完成表, 专注值: 有限整数(source.专注值, 0, 专注值上限, 0), 专注增益记录, 水下发现: Array.isArray(source.水下发现) ? [...new Set(source.水下发现.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 64))] : [], 氧气, 存档修订: 有限整数(source.saveVersion, 0, 1e15, 0), 任务步骤, 玩法场次: 解析计数表(source.玩法场次), 玩法最高分: 解析计数表(source.玩法最高分), 玩法金牌: 解析计数表(source.玩法金牌), 钓鱼图鉴: Array.isArray(source.钓鱼图鉴) ? [...new Set(source.钓鱼图鉴.filter((项): 项 is string => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64))] : [], 收藏条目: Array.isArray(source.收藏条目) ? [...new Set(source.收藏条目.filter((项): 项 is string => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64))] : [], 传送冷却到: 0, 动物冷却到: 0 };
+   return { id, displayName: displayName.slice(0, 50), position: 出生点, heading: 0, health: 有限整数(source.health, 1, 100, base.health), armor: 有限整数(source.armor, 0, 100, base.armor), alive: true, vehicleId: null, vehicleSeat: 'driver', cash: 有限整数(source.cash, 0, 最大现金, base.cash), casinoChips: 有限整数(source.casinoChips, 0, 最大筹码, base.casinoChips), bank: 有限整数(source.bank, 0, 最大现金, base.bank), weapon: currentWeapon, weapons, wantedLevel: 有限整数(source.wantedLevel, 0, 6, 0), wantedHeat: 有限整数(source.wantedHeat, 0, 100, 0), crimeRecord, missionProgress, character: source.character === 'jason' ? 'jason' : 'lucia', lastInputSequence: -1, lastFireAt: -Infinity, reloadUntil: 0, 移动方向: { x: 0, y: 0, z: 0 }, 移动速度: 0, 垂直速度: 有限整数(source.垂直速度, -16, 16, 0), 垂直输入: 0, 本地模式, 移动剩余: 0, 篮球得分: 有限整数(source.篮球得分, 0, 篮球投篮上限, 0), 篮球投篮数: 有限整数(source.篮球投篮数, 0, 篮球投篮上限, 0), 篮球目标: 0, 篮球进行中: false, 篮球冷却到: 有限整数(source.篮球冷却到, 0, 1e15, 0), 篮球剩余毫秒: 0, 篮筐完成表, 专注值: 有限整数(source.专注值, 0, 专注值上限, 0), 专注增益记录, 水下发现: Array.isArray(source.水下发现) ? [...new Set(source.水下发现.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 64))] : [], 氧气, 存档修订: 有限整数(source.saveVersion, 0, 1e15, 0), 任务步骤, 原生任务存档: source.原生任务 && typeof source.原生任务 === 'object' ? structuredClone(source.原生任务) as Record<string, unknown> : null, 玩法场次: 解析计数表(source.玩法场次), 玩法最高分: 解析计数表(source.玩法最高分), 玩法金牌: 解析计数表(source.玩法金牌), 钓鱼图鉴: Array.isArray(source.钓鱼图鉴) ? [...new Set(source.钓鱼图鉴.filter((项): 项 is string => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64))] : [], 收藏条目: Array.isArray(source.收藏条目) ? [...new Set(source.收藏条目.filter((项): 项 is string => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64))] : [], 传送冷却到: 0, 动物冷却到: 0 };
 }
 function 解析计数表(value: unknown, 上限 = 1000000): Record<string, number> {
   const 结果: Record<string, number> = {};
@@ -193,5 +199,5 @@ function 有限整数(value: unknown, min: number, max: number, fallback: number
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : fallback;
 }
 export function 导出玩家存档(player: 玩家状态): 玩家存档 {
-  return { version: 1, saveVersion: player.存档修订, 任务步骤: { ...player.任务步骤 }, 玩法场次: { ...player.玩法场次 }, 玩法最高分: { ...player.玩法最高分 }, 玩法金牌: { ...player.玩法金牌 }, 钓鱼图鉴: [...player.钓鱼图鉴], 收藏条目: [...player.收藏条目], cash: player.cash, casinoChips: player.casinoChips, bank: player.bank, health: player.health, armor: player.armor, wantedLevel: player.wantedLevel, wantedHeat: player.wantedHeat, crimeRecord: structuredClone(player.crimeRecord), weapons: structuredClone(player.weapons), currentWeapon: player.weapon, missionProgress: structuredClone(player.missionProgress), character: player.character, 位置: { ...player.position }, ...(player.本地模式 === 'parachute' || player.本地模式 === 'diving' ? { 本地模式: player.本地模式, 垂直速度: player.垂直速度 } : {}), 水下发现: [...player.水下发现], 氧气: player.本地模式 === 'diving' ? player.氧气 : 潜水参数.最大氧气, 篮球得分: player.篮球得分, 篮球投篮数: player.篮球投篮数, 篮球冷却到: player.篮球冷却到, 篮筐完成表: [...player.篮筐完成表], 专注值: player.专注值, 专注增益记录: [...player.专注增益记录] };
+  return { version: 2, saveVersion: player.存档修订, 原生任务: player.原生任务存档 ?? undefined, 任务步骤: { ...player.任务步骤 }, 玩法场次: { ...player.玩法场次 }, 玩法最高分: { ...player.玩法最高分 }, 玩法金牌: { ...player.玩法金牌 }, 钓鱼图鉴: [...player.钓鱼图鉴], 收藏条目: [...player.收藏条目], cash: player.cash, casinoChips: player.casinoChips, bank: player.bank, health: player.health, armor: player.armor, wantedLevel: player.wantedLevel, wantedHeat: player.wantedHeat, crimeRecord: structuredClone(player.crimeRecord), weapons: structuredClone(player.weapons), currentWeapon: player.weapon, missionProgress: structuredClone(player.missionProgress), character: player.character, 位置: { ...player.position }, ...(player.本地模式 === 'parachute' || player.本地模式 === 'diving' ? { 本地模式: player.本地模式, 垂直速度: player.垂直速度 } : {}), 水下发现: [...player.水下发现], 氧气: player.本地模式 === 'diving' ? player.氧气 : 潜水参数.最大氧气, 篮球得分: player.篮球得分, 篮球投篮数: player.篮球投篮数, 篮球冷却到: player.篮球冷却到, 篮筐完成表: [...player.篮筐完成表], 专注值: player.专注值, 专注增益记录: [...player.专注增益记录] };
 }

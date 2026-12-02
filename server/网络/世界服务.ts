@@ -243,7 +243,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
             state.已认证 = true;
             state.认证中 = false;
             void 设置在线(user.id, true);
-            return send(socket, { type: 'welcome', playerId: user.id, sessionToken, expiresAt, tickRate: 20, snapshot: room.快照(user.id) });
+            return send(socket, { type: 'welcome', playerId: user.id, sessionToken, expiresAt, tickRate: 20, missionCatalog: room.任务目录快照(), snapshot: room.快照(user.id) });
           } catch {
             state.认证中 = false;
             throw new Error('AUTH_JOIN_FAILED');
@@ -282,6 +282,9 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'mission:accept') return void 执行动作('mission:accept', message.missionId ?? 'welcome-vice-city');
         if (message.type === 'mission:complete') return void 执行动作('mission:complete');
         if (message.type === 'mission:abort') return void 执行动作('mission:abort');
+        if (message.type === 'mission:interact') return void 执行动作('mission:interact');
+        if (message.type === 'mission:confirm') return void 执行动作('mission:confirm');
+        if (message.type === 'mission:choose') return void 执行动作('mission:choose', message.missionId, message.option);
         if (message.type === 'rob:start') return void 执行动作('rob:start', message.shopId);
         if (message.type === 'rob:phase') return void 执行动作('rob:phase', message.phase);
         if (message.type === 'shop:sell') return void 执行动作('shop:sell', message.itemId);

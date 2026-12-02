@@ -14,25 +14,40 @@ import { 玩法定义表 } from '../../shared/domain/玩法领域.js';
 import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
 import type { 抢劫阶段 } from '../../shared/domain/抢劫领域.js';
 import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
-import { 潜水按键 } from '../world/js/按键配置.js';
+import { 潜水按键, 世界交互按键 } from '../world/js/按键配置.js';
+import { 渲染任务界面, 任务目标文本, 任务导航点, type 任务界面项 } from '../ui/任务界面.js';
 
 const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
 const 武器目录 = [...武器顺序];
 
 type 玩家资料 = { id: string; name: string; signature?: string; character?: 'lucia' | 'jason'; online?: boolean };
-export type 任务快照项 = {
-  id: string;
-  titleKey: string;
-  descriptionKey: string;
-  reward: number;
-  status: string;
-  steps: string[];
-  step: number;
-  类型: 任务类型;
-  章节: number;
-  前置: string[];
-  前置满足: boolean;
-};
+export type 任务快照项 = 任务界面项;
+export type 原生任务目录项 = { id: string; 章节: number; 章内顺序: number; 前置: string[]; 步骤: string[]; 奖励现金: number };
+
+const 原生状态名称 = ['未解锁', '可接', '进行中', '已完成', '失败', '已错过'];
+const 原生状态键 = ['locked', 'available', 'active', 'completed', 'failed', 'missed'];
+
+export function 规范化任务目录(value: unknown): 原生任务目录项[] {
+  if (!Array.isArray(value)) return [];
+  const 结果: 原生任务目录项[] = [];
+  for (const 原始 of value) {
+    if (!原始 || typeof 原始 !== 'object' || Array.isArray(原始)) continue;
+    const 项 = 原始 as Record<string, unknown>;
+    const id = 文本(项.id);
+    if (!id) continue;
+    const 步骤 = Array.isArray(项.步骤) ? 项.步骤.map(String).filter(原型 => 原型.length > 0) : [];
+    结果.push({
+      id,
+      章节: Math.max(0, Math.floor(数字(项.章节))),
+      章内顺序: Math.max(0, Math.floor(数字(项.章内顺序))),
+      前置: Array.isArray(项.前置) ? 项.前置.map(String).filter(编号 => 编号.length > 0) : [],
+      步骤,
+      奖励现金: Math.max(0, Math.floor(数字(项.奖励现金)))
+    });
+  }
+  return 结果;
+}
+
 export type 抢劫快照项 = {
   商店id: string;
   阶段: 抢劫阶段;
@@ -67,7 +82,7 @@ type 世界快照 = {
   entities: Array<Record<string, unknown>>;
   room?: Record<string, unknown>;
   missions?: unknown[];
-  objectives?: Array<{ x?: number; z?: number; radius?: number } | null>;
+  objectives?: Array<{ x?: number; z?: number; radius?: number; 半径?: number; 任务id?: string; 原型?: string; 参数?: Record<string, unknown>; 步骤描述?: string; 步骤key?: string; 选项?: string[] } | null>;
   casino?: unknown;
   events?: Array<{ type: string; actorId?: string; payload?: Record<string, unknown> }>;
 };
@@ -144,12 +159,50 @@ export function 规范化完成度(value: unknown): 完成度明细 | null {
   return 结果;
 }
 
+export function 构造原生任务快照项(目录: 原生任务目录项, 进度: [string, number, number, number | null] | null, 状态表: ReadonlyMap<string, number>): 任务快照项 {
+  const 码 = 进度?.[1] ?? 0;
+  const 状态 = 原生状态名称[码] ?? '未解锁';
+  const 已完成步骤 = Math.max(0, Math.min(目录.步骤.length, 进度?.[2] ?? 0));
+  const 进行中 = 状态 === '进行中';
+  const 当前步骤 = 进行中 ? Math.min(目录.步骤.length, 已完成步骤 + 1) : 0;
+  const titleKey = `任务.原生.${目录.id}`;
+  return {
+    id: 目录.id,
+    titleKey,
+    descriptionKey: `${titleKey}.描述`,
+    名称: 取文本(titleKey),
+    英文原名: '',
+    章节: 目录.章节,
+    章内顺序: 目录.章内顺序,
+    状态,
+    status: 原生状态键[码] ?? 'locked',
+    已完成步骤,
+    总步骤: 目录.步骤.length,
+    当前步骤,
+    原型: 进行中 ? 目录.步骤[当前步骤 - 1] ?? '' : '',
+    步骤描述: 进行中 && 当前步骤 > 0 ? 取文本(`${titleKey}.步骤.${当前步骤}`) : '',
+    剩余秒: 进度?.[3] ?? null,
+    奖励现金: 目录.奖励现金,
+    奖励其他: [],
+    前置: [...目录.前置],
+    前置满足: 目录.前置.every(编号 => 状态表.get(编号) === 3),
+    可接: 状态 === '可接' || 状态 === '失败',
+    原生: true,
+    选项: [],
+    steps: 目录.步骤.map((_, 序号) => `${titleKey}.步骤.${序号 + 1}`),
+    step: 已完成步骤,
+    类型: '主线',
+    reward: 目录.奖励现金
+  };
+}
+
 export function 规范化任务快照(value: unknown): 任务快照项 | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const 项 = value as Record<string, unknown>;
   const id = 文本(项.id);
   if (!id) return null;
   const 定义 = 任务定义表[id];
+  const 原生 = 项.原生 === true;
   const 类型原文 = 文本(项.类型);
   const 类型: 任务类型 = 类型原文 === '主线' || 类型原文 === '陌生人' || 类型原文 === '抢劫' ? 类型原文 : 定义?.类型 ?? '主线';
   const 章节数 = 数字(项.章节, Number.NaN);
@@ -157,18 +210,45 @@ export function 规范化任务快照(value: unknown): 任务快照项 | null {
   const 前置 = Array.isArray(项.前置) ? 项.前置.map(String).filter(编号 => 编号.length > 0) : [...(定义?.前置 ?? [])];
   const 步骤 = Array.isArray(项.steps) ? 项.steps.map(String) : [...(定义?.steps ?? [])];
   const 步数 = 数字(项.step);
+  const status = 文本(项.status, 'available');
+  const 前置满足 = typeof 项.前置满足 === 'boolean' ? 项.前置满足 : 前置.length === 0;
+  const 总步骤 = Math.max(1, Math.floor(数字(项.总步骤, 步骤.length)));
+  const 完成数 = Math.floor(数字(项.已完成步骤, 原生 ? 步数 : status === 'completed' ? 总步骤 : status === 'active' ? 步数 : 0));
+  const 已完成步骤 = Math.max(0, Math.min(总步骤, 完成数));
+  const 当前步骤 = 原生
+    ? Math.max(0, Math.min(总步骤, Math.floor(数字(项.当前步骤, status === 'active' ? 已完成步骤 + 1 : 0))))
+    : status === 'active' ? Math.min(总步骤, 已完成步骤 + 1) : status === 'completed' ? 总步骤 : 0;
+  const 状态原文 = 文本(项.状态);
+  const 状态 = 状态原文 || (status === 'active' ? '进行中' : status === 'completed' ? '已完成' : status === 'failed' ? '失败' : status === 'missed' ? '已错过' : status === 'locked' ? '未解锁' : '可接');
+  const 剩余 = 项.剩余秒;
+  const 奖励现金 = Math.max(0, Math.floor(数字(项.奖励现金, 数字(项.reward, 定义?.reward ?? 0))));
   return {
     id,
+    名称: 原生 ? 文本(项.名称, id) : 取文本(文本(项.titleKey, 定义?.titleKey ?? '任务.自由探索')),
+    英文原名: 文本(项.英文原名),
+    章节,
+    章内顺序: Math.floor(数字(项.章内顺序)),
+    状态,
+    status,
+    已完成步骤,
+    总步骤,
+    当前步骤,
+    原型: 文本(项.原型),
+    步骤描述: 文本(项.步骤描述),
+    剩余秒: typeof 剩余 === 'number' && Number.isFinite(剩余) ? 剩余 : null,
+    奖励现金,
+    奖励其他: Array.isArray(项.奖励其他) ? 项.奖励其他.map(String) : [],
+    前置,
+    前置满足,
+    可接: typeof 项.可接 === 'boolean' ? 项.可接 : 状态 !== '进行中' && 状态 !== '已完成' && 前置满足,
+    选项: Array.isArray(项.选项) ? 项.选项.map(String) : [],
+    原生,
     titleKey: 文本(项.titleKey, 定义?.titleKey ?? '任务.自由探索'),
     descriptionKey: 文本(项.descriptionKey, 定义?.descriptionKey ?? ''),
     reward: Math.max(0, Math.floor(数字(项.reward, 定义?.reward ?? 0))),
-    status: 文本(项.status, 'available'),
-    steps: 步骤,
-    step: Number.isSafeInteger(步数) && 步数 >= 0 ? Math.min(步数, 步骤.length) : 0,
     类型,
-    章节,
-    前置,
-    前置满足: typeof 项.前置满足 === 'boolean' ? 项.前置满足 : 前置.length === 0
+    step: Number.isSafeInteger(步数) && 步数 >= 0 ? Math.min(步数, 步骤.length) : 0,
+    steps: 步骤
   };
 }
 
@@ -197,6 +277,7 @@ export class 世界客户端 {
   private socket: WebSocket | null = null;
   private 序列 = 0;
   private 快照: 世界快照 | null = null;
+  private 任务目录: 原生任务目录项[] = [];
   private 任务快照列表: 任务快照项[] = [];
   private 任务签名 = '';
   private 好友: 玩家资料[] = [];
@@ -207,7 +288,6 @@ export class 世界客户端 {
   private 会话令牌 = '';
   private 最近位置 = { x: 0, y: 0, z: 0 };
   private 本地模式 = 'person';
-  private 最近任务目标: { x: number; z: number } | null = null;
   private readonly 瞬时动作 = new Map<string, number>();
   private 启动定时器 = 0;
   private readonly 处理传送 = (event: Event) => {
@@ -277,6 +357,16 @@ export class 世界客户端 {
   private readonly 处理跳伞 = () => {
     if (this.快照?.self?.本地模式 === 'helicopter') this.发送('vehicle:parachute');
   };
+  private readonly 处理任务键 = (event: Event) => {
+    const 键 = (event as KeyboardEvent).code;
+    if (event.type !== 'keydown' || 键 !== 世界交互按键.交互 || (event as KeyboardEvent).repeat) return;
+    if (this.已暂停 || this.已注销) return;
+    const 任务 = this.任务快照列表.find(项 => 项.状态 === '进行中' && 项.原生);
+    if (!任务) return;
+    if (任务.原型 === '过场') this.任务继续();
+    else if (任务.原型 === '抉择') { const 选项 = 任务.选项[0]; if (选项) this.任务抉择(选项); }
+    else this.任务互动();
+  };
   private readonly 处理潜水键 = (event: Event) => {
     const 键 = (event as KeyboardEvent).code;
     if (event.type !== 'keydown') return;
@@ -311,8 +401,15 @@ export class 世界客户端 {
     else if (this.最近玩家) this.发送('player:interact', { targetId: this.最近玩家, action });
   };
   接受任务(missionId: string): void { this.发送('mission:accept', { missionId }); }
+  任务互动(): void { this.发送('mission:interact'); }
+  任务继续(): void { this.发送('mission:confirm'); }
+  任务抉择(选项: string): void {
+    const 任务 = this.任务快照列表.find(项 => 项.状态 === '进行中');
+    if (任务) this.发送('mission:choose', { missionId: 任务.id, option: 选项 });
+  }
+  放弃任务(): void { this.发送('mission:abort'); }
   发送动作(动作: string, 参数?: Record<string, unknown>): void { this.发送(动作, 参数); }
-  任务列表(): 任务快照项[] { return this.任务快照列表.map(任务 => ({ ...任务, steps: [...任务.steps], 前置: [...任务.前置] })); }
+  任务列表(): 任务快照项[] { return this.任务快照列表.map(任务 => ({ ...任务, steps: [...任务.steps], 前置: [...任务.前置], 奖励其他: [...任务.奖励其他] })); }
   抢劫状态(): 抢劫快照项 | null { return 规范化抢劫快照(this.快照?.self?.抢劫); }
   玩法状态(): 玩法快照项 | null { return 规范化玩法快照(this.快照?.self?.玩法); }
   商店状态(): Record<string, 商店快照项> { return 规范化商店快照(this.快照?.room?.商店); }
@@ -401,6 +498,7 @@ export class 世界客户端 {
     window.addEventListener('leonida:local-character-ready', this.出生同步监听);
     window.addEventListener('leonida:teleport-request', this.处理传送);
     window.addEventListener('keydown', this.处理潜水键);
+    window.addEventListener('keydown', this.处理任务键);
     window.addEventListener('beforeunload', () => { this.已注销 = true; this.socket?.close(); });
     this.连接();
     this.启动定时器 = window.setInterval(this.输入定时器, 25);
@@ -427,6 +525,7 @@ export class 世界客户端 {
     window.removeEventListener('leonida:local-character-ready', this.出生同步监听);
     window.removeEventListener('leonida:teleport-request', this.处理传送);
     window.removeEventListener('keydown', this.处理潜水键);
+    window.removeEventListener('keydown', this.处理任务键);
     this.快照 = null;
     this.任务快照列表 = [];
     this.任务签名 = '';
@@ -453,6 +552,7 @@ export class 世界客户端 {
       }
       if (message.type === 'welcome') {
         this.会话令牌 = 文本(message.sessionToken);
+        this.任务目录 = 规范化任务目录(message.missionCatalog);
         this.设置状态(取文本('在线'));
         if (message.snapshot && typeof message.snapshot === 'object') { this.应用快照(message.snapshot as 世界快照); this.同步出生位置(); }
         void this.加载好友();
@@ -537,8 +637,11 @@ export class 世界客户端 {
  设置暂停(paused: boolean): void { this.已暂停 = paused; if (paused) this.篮球.退出模式(); }
   private 应用快照(snapshot: 世界快照): void {
     this.快照 = snapshot;
-    this.任务快照列表 = Array.isArray(snapshot.missions) ? snapshot.missions.map(规范化任务快照).filter((任务): 任务 is 任务快照项 => 任务 !== null) : [];
-    const 任务签名 = JSON.stringify(this.任务快照列表);
+    const 进度列表 = (Array.isArray(snapshot.missions) ? snapshot.missions : []) as Array<[string, number, number, number | null]>;
+    const 进度表 = new Map<string, [string, number, number, number | null]>(进度列表.filter(项 => Array.isArray(项) && typeof 项[0] === 'string').map(项 => [项[0], 项]));
+    const 状态表 = new Map(this.任务目录.map(项 => [项.id, 进度表.get(项.id)?.[1] ?? 0]));
+    this.任务快照列表 = this.任务目录.map(项 => 构造原生任务快照项(项, 进度表.get(项.id) ?? null, 状态表));
+    const 任务签名 = JSON.stringify(this.任务快照列表.map(任务 => [任务.id, 任务.状态, 任务.已完成步骤, 任务.剩余秒]));
     if (任务签名 !== this.任务签名) {
       this.任务签名 = 任务签名;
       window.dispatchEvent(new CustomEvent('leonida:missions', { detail: this.任务列表() }));
@@ -549,11 +652,12 @@ export class 世界客户端 {
     window.__leonidaSelfId = 文本(snapshot.self?.id);
     const self = snapshot.self || {};
     const 当前任务 = this.任务快照列表.find(任务 => 任务.status === 'active');
-    const 目标序号 = Math.max(0, Math.floor(当前任务?.step ?? 0));
-    const 目标 = Array.isArray(snapshot.objectives) ? snapshot.objectives[目标序号] : null;
-    this.最近任务目标 = 目标 && typeof 目标 === 'object' && Number.isFinite(目标.x) && Number.isFinite(目标.z) ? { x: Number(目标.x), z: Number(目标.z) } : null;
+    const 目标列表 = Array.isArray(snapshot.objectives) ? snapshot.objectives : [];
+    const 目标 = (当前任务?.原生 ? 目标列表[0] : 目标列表[Math.max(0, Math.floor(当前任务?.step ?? 0))]) ?? null;
+    if (当前任务 && 目标?.选项) 当前任务.选项 = [...目标.选项];
+    const 目标点 = 任务导航点(目标, this.任务目标名称(当前任务, 目标));
     const 地图 = window.__game?.mapSystem as { waypoint?: { x: number; z: number; name: string } | null } | undefined;
-    if (地图) 地图.waypoint = this.最近任务目标 ? { ...this.最近任务目标, name: this.任务目标名称(当前任务, 目标序号) } : null;
+    if (地图) 地图.waypoint = 目标点 ? { x: 目标点.x, z: 目标点.z, name: 目标点.名称 } : null;
     if (!this.已同步出生) return;
     const 管理 = window.__game?.controllerManager;
     const 当前自己 = this.快照.self || {};
@@ -588,96 +692,21 @@ export class 世界客户端 {
   }
   private 渲染任务(snapshot: 世界快照): void {
     const container = 元素('mission-list');
-    if (!container) return;
     const missions = this.任务列表();
     const progress = snapshot.self?.missionProgress;
-    const activeId = progress && typeof progress === 'object'
+    const 进度id = progress && typeof progress === 'object'
       ? Object.entries(progress as Record<string, unknown>).find(([, value]) => 数字(value) > 0 && 数字(value) < 2)?.[0] ?? ''
       : '';
-
-    if (!missions.length) {
-      container.replaceChildren();
-      const empty = document.createElement('div');
-      empty.className = 'mission-empty';
-      empty.textContent = 取文本('任务.暂无任务');
-      container.appendChild(empty);
-      this.HUD.设置任务目标('');
-      return;
-    }
-    const activeMission = missions.find(mission => mission.status === 'active' || (activeId && mission.id === activeId));
-    const activeStep = activeMission && activeMission.steps.length
-      ? activeMission.steps[Math.min(activeMission.step, activeMission.steps.length - 1)] ?? ''
-      : '';
-    this.HUD.设置任务目标(activeMission && activeStep ? 取文本(`任务.步骤.${activeStep}`) : '');
-
-    container.replaceChildren(...missions.map(mission => {
-      const { id, status, steps } = mission;
-      const isActive = status === 'active' || id === activeId;
-      const 总步数 = Math.max(1, steps.length);
-      const 当前步 = status === 'completed' ? 总步数 : status === 'active' ? Math.min(总步数, Math.max(0, mission.step) + 1) : 0;
-      const 当前目标索引 = status === 'active' ? Math.min(Math.max(0, mission.step), steps.length - 1) : 0;
-      const currentStep = status === 'active' ? steps[当前目标索引] ?? '' : '';
-
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `mission-entry${isActive ? ' active' : ''}${status === 'completed' ? ' completed' : ''}`;
-      card.dataset.missionId = id;
-      card.disabled = status === 'completed' || (status !== 'active' && !mission.前置满足);
-
-      const head = document.createElement('div');
-      head.className = 'mission-head';
-      const title = document.createElement('span');
-      title.className = 'mission-title';
-      title.textContent = 取文本(mission.titleKey);
-      const badges = document.createElement('span');
-      badges.style.display = 'inline-flex';
-      badges.style.gap = '6px';
-      const typeBadge = document.createElement('span');
-      typeBadge.className = 'mission-badge';
-      typeBadge.textContent = 取文本(mission.类型 === '主线' ? '任务.类型.主线' : mission.类型 === '陌生人' ? '任务.类型.陌生人' : '任务.类型.抢劫');
-      const badge = document.createElement('span');
-      badge.className = `mission-badge ${status}`;
-      badge.textContent = 取文本(status === 'active' ? '任务.进行中' : status === 'completed' ? '任务.已完成' : '任务.接取');
-      badges.append(typeBadge, badge);
-      head.append(title, badges);
-
-      const desc = document.createElement('p');
-      desc.className = 'mission-desc';
-      desc.textContent = 取文本(mission.descriptionKey);
-
-      const meta = document.createElement('div');
-      meta.className = 'mission-meta';
-      const chapterEl = document.createElement('span');
-      chapterEl.textContent = mission.章节 > 0 ? 取文本('任务.章节').replace('{章节}', String(mission.章节)) : '';
-      chapterEl.classList.toggle('hidden', mission.章节 <= 0);
-      const rewardEl = document.createElement('span');
-      rewardEl.textContent = `${取文本('任务.奖励')} $${mission.reward.toLocaleString('en-US')}`;
-      const stepEl = document.createElement('span');
-      stepEl.textContent = 取文本('任务.目标进度').replace('{当前}', String(当前步)).replace('{总数}', String(总步数));
-      meta.append(chapterEl, rewardEl, stepEl);
-
-      card.append(head, desc, meta);
-
-      if (currentStep) {
-        const objective = document.createElement('div');
-        objective.className = 'mission-objective';
-        objective.textContent = `${取文本('任务.当前目标')}：${取文本(`任务.步骤.${currentStep}`)}`;
-        card.appendChild(objective);
-      }
-
-      if (status !== 'active' && status !== 'completed' && mission.前置.length) {
-        const 前置提示 = document.createElement('div');
-        前置提示.className = 'mission-objective';
-        前置提示.textContent = `${取文本('任务.前置')}：${this.前置任务名称(mission.前置)}${mission.前置满足 ? '' : ` · ${取文本('任务.前置未满足')}`}`;
-        if (!mission.前置满足) 前置提示.style.color = '#ff6b6b';
-        card.appendChild(前置提示);
-      }
-
-      if (status !== 'active' && status !== 'completed' && mission.前置满足) {
-        card.addEventListener('click', () => this.发送('mission:accept', { missionId: id }));
-      }
-      return card;
-    }));
+    const 当前任务 = missions.find(任务 => 任务.status === 'active') ?? (进度id ? missions.find(任务 => 任务.id === 进度id) : undefined);
+    this.HUD.设置任务目标(当前任务 ? 任务目标文本(当前任务) : '');
+    if (!container) return;
+    渲染任务界面(container, missions, {
+      接取: (任务id) => this.发送('mission:accept', { missionId: 任务id }),
+      放弃: () => this.发送('mission:abort'),
+      互动: () => this.发送('mission:interact'),
+      继续: () => this.发送('mission:confirm'),
+      抉择: (选项) => this.任务抉择(选项)
+    });
   }
   private 处理世界事件(event: 世界事件): void {
     window.dispatchEvent(new CustomEvent('leonida:world-event', { detail: event }));
@@ -728,12 +757,11 @@ export class 世界客户端 {
     document.getElementById('death-screen')?.classList.remove('hidden');
   }
   private 隐藏死亡(): void { document.getElementById('death-screen')?.classList.add('hidden'); }
-  private 任务目标名称(任务: 任务快照项 | undefined, 序号: number): string {
+  private 任务目标名称(任务: 任务快照项 | undefined, 目标: NonNullable<世界快照['objectives']>[number]): string {
+    if (任务?.原生) return 目标?.步骤key ? 取文本(目标.步骤key) : 任务.步骤描述 || 任务.名称;
+    const 序号 = 任务 && 任务.status === 'active' ? Math.max(0, 任务.step) : 0;
     const 步骤 = 任务?.steps[序号];
     return typeof 步骤 === 'string' ? 取文本(`任务.步骤.${步骤}`) : '';
-  }
-  private 前置任务名称(前置: readonly string[]): string {
-    return 前置.map(编号 => 取文本(任务定义表[编号]?.titleKey ?? 编号)).join(', ');
   }
   private 渲染好友(): void {
     const container = 元素('friend-list');
