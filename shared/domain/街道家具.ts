@@ -21,9 +21,11 @@ export type 街边物件 = { 类型: 街边物件类型; x: number; z: number; �
 
 export type 建筑矩形 = { minX: number; maxX: number; minZ: number; maxZ: number; 高: number };
 
-export type 立面依附 = { 朝向: number; 挂高: number; 距墙: number };
+export type 立面依附 = { 朝向: number; 挂高: number; 距墙: number; x: number; z: number };
 
 export const 立面贴附距离 = 2.6;
+export const 立面搜索距离 = 9;
+export const 立面出挑 = 0.42;
 export const 首层高下限 = 2.7;
 export const 首层高上限 = 4.1;
 
@@ -83,30 +85,6 @@ const 权重表: readonly [街边物件类型, number][] = [
   ['花箱', 2]
 ];
 
-export function 查询立面(x: number, z: number, 建筑表: readonly 建筑矩形[]): 立面依附 | null {
-  let 最优: 立面依附 | null = null;
-  for (const 楼 of 建筑表) {
-    if (!(楼.高 > 0) || !Number.isFinite(楼.高)) continue;
-    const 距东 = x - 楼.maxX;
-    const 距西 = 楼.minX - x;
-    const 距南 = z - 楼.maxZ;
-    const 距北 = 楼.minZ - z;
-    const 外侧 = Math.max(距东, 距西, 距南, 距北);
-    if (外侧 < 0) return null;
-    if (外侧 > 立面贴附距离) continue;
-    const 挂高 = Math.min(首层高上限, Math.max(首层高下限, 楼.高 * 0.3));
-    const 依附 = 外侧 === 距东
-      ? { 朝向: Math.PI / 2, 挂高, 距墙: 距东 }
-      : 外侧 === 距西
-        ? { 朝向: -Math.PI / 2, 挂高, 距墙: 距西 }
-        : 外侧 === 距南
-          ? { 朝向: 0, 挂高, 距墙: 距南 }
-          : { 朝向: Math.PI, 挂高, 距墙: 距北 };
-    if (!最优 || 依附.距墙 < 最优.距墙) 最优 = 依附;
-  }
-  return 最优;
-}
-
 export function 选物件类型(掷点: number, 商业权重: number): 街边物件类型 {
   const 权重: [街边物件类型, number][] = 权重表.map(([类型, 权]) => [类型, 权]);
   const 商业 = Math.max(0, 商业权重);
@@ -121,6 +99,32 @@ export function 选物件类型(掷点: number, 商业权重: number): 街边物
     if (落点 < 0) return 类型;
   }
   return 权重[0][0];
+}
+
+export function 查询立面(x: number, z: number, 建筑表: readonly 建筑矩形[], 搜索距离 = 立面搜索距离): 立面依附 | null {
+  let 最优: 立面依附 | null = null;
+  for (const 楼 of 建筑表) {
+    if (!(楼.高 > 0) || !Number.isFinite(楼.高)) continue;
+    if (x > 楼.minX && x < 楼.maxX && z > 楼.minZ && z < 楼.maxZ) return null;
+    const 距东 = x - 楼.maxX;
+    const 距西 = 楼.minX - x;
+    const 距南 = z - 楼.maxZ;
+    const 距北 = 楼.minZ - z;
+    const 外侧 = Math.max(距东, 距西, 距南, 距北);
+    if (外侧 > 搜索距离) continue;
+    const 挂高 = Math.min(首层高上限, Math.max(首层高下限, 楼.高 * 0.3));
+    const 夹X = Math.min(Math.max(x, 楼.minX), 楼.maxX);
+    const 夹Z = Math.min(Math.max(z, 楼.minZ), 楼.maxZ);
+    const 依附 = 外侧 === 距东
+      ? { 朝向: Math.PI / 2, 挂高, 距墙: 距东, x: 楼.maxX + 立面出挑, z: 夹Z }
+      : 外侧 === 距西
+        ? { 朝向: -Math.PI / 2, 挂高, 距墙: 距西, x: 楼.minX - 立面出挑, z: 夹Z }
+        : 外侧 === 距南
+          ? { 朝向: 0, 挂高, 距墙: 距南, x: 夹X, z: 楼.maxZ + 立面出挑 }
+          : { 朝向: Math.PI, 挂高, 距墙: 距北, x: 夹X, z: 楼.minZ - 立面出挑 };
+    if (!最优 || 依附.距墙 < 最优.距墙) 最优 = 依附;
+  }
+  return 最优;
 }
 
 export function 规划人行道物件(
@@ -159,7 +163,7 @@ export function 规划人行道物件(
       if (类型 === '遮阳篷' || 类型 === '霓虹招牌') {
         const 依附 = 查询立面(x, z, 建筑表);
         if (!依附) continue;
-        结果.push({ 类型, x, z, 朝向: 依附.朝向, 种子: 种子值, 挂高: 依附.挂高 });
+        结果.push({ 类型, x: 依附.x, z: 依附.z, 朝向: 依附.朝向, 种子: 种子值, 挂高: 依附.挂高 });
         if (结果.length >= 上限) return 结果;
         continue;
       }

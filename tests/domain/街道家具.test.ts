@@ -15,6 +15,8 @@ import {
   摊位交互半径,
   查询立面,
   立面贴附距离,
+  立面出挑,
+  立面搜索距离,
   首层高下限,
   首层高上限
 } from '../../shared/domain/街道家具.js';
@@ -69,6 +71,10 @@ test('过窄或过短的人行道不产生物件', () => {
   assert.deepEqual(规划人行道物件({ minX: 0, maxX: 200, minZ: 0, maxZ: 1 }, 1, 1), []);
 });
 
+test('立面搜索距离大于贴附距离', () => {
+  assert.ok(立面搜索距离 > 立面贴附距离);
+});
+
 test('街边物件类型分布受商业权重影响', () => {
   let 商业招牌 = 0;
   let 住宅招牌 = 0;
@@ -93,10 +99,14 @@ test('查询立面按贴附距离返回墙面朝向与挂高', () => {
   const 南面 = 查询立面(10, 8, 楼);
   assert.ok(南面, '南侧应能贴附');
   assert.equal(南面?.朝向, Math.PI);
+  assert.equal(南面?.z, 10 - 立面出挑);
   assert.ok((南面?.挂高 ?? 0) >= 首层高下限 && (南面?.挂高 ?? 0) <= 首层高上限);
   assert.equal(查询立面(10, 20, 楼), null, '楼内不应贴附');
-  assert.equal(查询立面(10, 0, 楼), null, '超过贴附距离不应贴附');
+  assert.equal(查询立面(10, 0, 楼), null, '超过搜索距离不应贴附');
   assert.equal(查询立面(10, 8, []), null);
+  const 吸附 = 查询立面(10, 6.5, 楼);
+  assert.equal(吸附?.z, 10 - 立面出挑, '招牌必须吸附到墙面');
+  assert.ok((吸附?.距墙 ?? 99) > 立面贴附距离, '原始间距可以大于贴附距离');
 });
 
 test('挂高随建筑高度变化并受上下限约束', () => {
@@ -116,8 +126,12 @@ test('有立面时遮阳篷与霓虹只出现在贴墙位置', () => {
   assert.ok(贴墙.length > 0, '有立面时必须挂出招牌');
   for (const 项 of 贴墙) {
     assert.ok(typeof 项.挂高 === 'number' && 项.挂高 >= 首层高下限 && 项.挂高 <= 首层高上限, `挂高 ${项.挂高}`);
-    const 距 = Math.min(...楼.map((b) => Math.abs(项.z - b.minZ)));
-    assert.ok(距 <= 立面贴附距离, `距立面 ${距}`);
+    const 外墙距 = Math.min(...楼.map((b) => {
+      const dx = Math.max(b.minX - 项.x, 项.x - b.maxX, 0);
+      const dz = Math.max(b.minZ - 项.z, 项.z - b.maxZ, 0);
+      return Math.hypot(dx, dz);
+    }));
+    assert.ok(外墙距 <= 立面出挑 + 0.02, `招牌必须贴在墙面，实际偏差 ${外墙距}`);
   }
   const 落地 = 物件.filter((项) => 项.类型 !== '遮阳篷' && 项.类型 !== '霓虹招牌');
   assert.ok(落地.length > 20, '落地形态不能被招牌挤掉');
