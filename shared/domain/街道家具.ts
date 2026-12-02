@@ -39,14 +39,14 @@ export type 摊点 = { 类型: 摊位类型; x: number; z: number; 朝向: numbe
 
 export const 街边间距 = 6.5;
 export const 街边单块上限 = 96;
-export const 停车间距 = 6.2;
-export const 停车单块上限 = 32;
+export const 停车间距 = 7.6;
+export const 停车单块上限 = 24;
 export const 摊位交互半径 = 2.6;
 export const 街道生成半径 = 150;
 export const 街道区块阈值 = 45;
 export const 街道区块边长 = 120;
 export const 街边内缩 = 1.1;
-export const 停车外扩 = 3.2;
+export const 停车外扩 = 1.35;
 
 const 商业区 = new Set([
   'midtown', 'times_square', 'theater', 'flatiron', 'soho', 'nomad', 'financial', 'tribeca',
