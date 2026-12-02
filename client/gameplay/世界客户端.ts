@@ -18,6 +18,8 @@ import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
 import { 潜水按键, 世界交互按键 } from '../world/js/按键配置.js';
 import { 渲染任务界面, 任务导航点, type 任务界面项 } from '../ui/任务界面.js';
 import { 协议版本 } from '../../shared/protocol/消息协议.js';
+import { 校验服务端消息 } from '../../shared/domain/快照校验.js';
+import { 日志实例 } from '../../shared/domain/日志.js';
 
 const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
 const 武器目录 = [...武器顺序];
@@ -310,6 +312,7 @@ export class 世界客户端 {
   private socket: WebSocket | null = null;
   private 序列 = 0;
   private 快照: 世界快照 | null = null;
+  private 重连次数 = 0;
   private 任务目录: 原生任务目录项[] = [];
   private 任务快照列表: 任务快照项[] = [];
   private 任务签名 = '';
@@ -639,7 +642,12 @@ export class 世界客户端 {
     if (this.已注销 || !读取令牌()) return;
     const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/world`);
     this.socket = socket;
-    socket.onopen = () => { this.设置状态(取文本('等待连接')); socket.send(JSON.stringify({ type: 'hello', token: 读取令牌(), 协议版本, ...(this.会话令牌 ? { resumeToken: this.会话令牌 } : {}) })); };
+    socket.onopen = () => {
+      this.设置状态(取文本('等待连接'));
+      日志实例().信息('连接', '连接已建立', { 重连: this.重连次数 });
+      this.重连次数 += 1;
+      socket.send(JSON.stringify({ type: 'hello', token: 读取令牌(), 协议版本, ...(this.会话令牌 ? { resumeToken: this.会话令牌 } : {}) }));
+    };
     socket.onmessage = event => {
       let message: Record<string, unknown>;
       try { message = JSON.parse(String(event.data)) as Record<string, unknown>; } catch { return; }
@@ -647,6 +655,11 @@ export class 世界客户端 {
       if (message.type === 'action:rejected') {
         this.闪烁提示(取文本(文本(message.messageKey, '操作失败')));
         window.dispatchEvent(new CustomEvent('leonida:action-rejected', { detail: message }));
+        return;
+      }
+      const 校验 = 校验服务端消息(message);
+      if (!校验.ok) {
+        日志实例().警告('连接', '服务端消息被拒收', { 类型: 文本(message.type, '未知'), 原因: 校验.原因 ?? '', 明细: 校验.明细 ?? '' });
         return;
       }
       if (message.type === 'welcome') {
@@ -659,21 +672,35 @@ export class 世界客户端 {
         this.会话令牌 = 文本(message.sessionToken);
         this.任务目录 = 规范化任务目录(message.missionCatalog);
         this.设置状态(取文本('在线'));
+        日志实例().信息('连接', '会话建立', { 玩家: 文本(message.playerId), 协议版本: 数字(message.协议版本) });
         if (message.snapshot && typeof message.snapshot === 'object') { this.应用快照(message.snapshot as 世界快照); this.同步出生位置(); }
         void this.加载好友();
         if (localStorage.getItem('leonida.resume') === '1') { localStorage.removeItem('leonida.resume'); this.发送('session:resume'); }
         return;
       }
-      if (message.type === 'snapshot') { this.应用快照(message as unknown as 世界快照); this.同步出生位置(); return; }
+      if (message.type === 'snapshot') {
+        const 快照校验 = 校验服务端消息(message);
+        if (!快照校验.ok) {
+          日志实例().警告('连接', '快照被拒收', { 原因: 快照校验.原因 ?? '', 明细: 快照校验.明细 ?? '', tick: 数字(message.tick) });
+          return;
+        }
+        this.应用快照(message as unknown as 世界快照);
+        this.同步出生位置();
+        return;
+      }
       if (message.type === 'event') this.处理世界事件(message as unknown as 世界事件);
     };
     socket.onclose = () => {
       if (this.已注销) return;
+      日志实例().警告('连接', '连接断开准备重连', { 重连次数: this.重连次数 });
       this.设置状态(取文本('离线'));
       window.dispatchEvent(new Event('leonida:offline'));
       this.重连计时 = window.setTimeout(() => this.连接(), 1500);
     };
-    socket.onerror = () => this.设置状态(取文本('离线'));
+    socket.onerror = () => {
+      日志实例().警告('连接', '连接出错', {});
+      this.设置状态(取文本('离线'));
+    };
   }
   private 设置状态(value: string): void { const target = 元素('hud-status'); if (target) target.textContent = value; }
   private 切换轮盘(): void {
@@ -829,7 +856,10 @@ export class 世界客户端 {
       const 名称 = this.任务快照列表.find(任务 => 任务.id === 任务id)?.名称 ?? '';
       this.HUD.显示任务完成(名称, 数字(event.payload?.reward ?? event.payload?.现金));
     }
-    if (event.type === 'player:damaged') this.闪烁提示(取文本('提示.受伤'));
+    if (event.type === 'player:damaged') {
+      日志实例().追踪('战斗', '伤害结算', { 玩家: 文本(event.actorId), 来源: 文本(event.payload?.来源, '未知'), 伤害: 数字(event.payload?.伤害), 血量: 数字(event.payload?.health), 护甲: 数字(event.payload?.armor) });
+      this.闪烁提示(取文本('提示.受伤'));
+    }
     else if (event.type === 'mission:completed' || event.type === 'mission:started') this.闪烁提示(取文本(event.type === 'mission:completed' ? '提示.任务完成' : '提示.任务开始'));
     else if (event.type === 'economy:cashChanged') this.闪烁提示(取文本('提示.现金变动'));
     else if (event.type === 'room:invite') this.闪烁提示(取文本('提示.好友邀请'));

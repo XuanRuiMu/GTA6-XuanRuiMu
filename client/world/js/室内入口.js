@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { 日志实例 } from '../../../shared/domain/日志.js';
 import { 取文本 } from '../../locales/index.js';
 import { 世界交互按键 } from './按键配置.js';
 import {
@@ -522,7 +523,7 @@ export class 室内入口 {
     try {
       室内 = 创建室内(this.场景, 规格);
     } catch (错误) {
-      console.error('[室内] 创建失败', 规格.id, 错误 instanceof Error ? 错误.message : 错误);
+      日志实例().错误('室内', '室内创建失败', { 场所: 规格.id, 原因: 错误 instanceof Error ? 错误.message : String(错误) });
       return false;
     }
     this.当前室内 = { 规格, 室内 };
@@ -540,7 +541,7 @@ export class 室内入口 {
     this.相机.initialized = false;
     this.设置提示(null);
     this.世界客户端()?.提示?.(取文本('室内.进入提示').replace('{名称}', 取文本(规格.名称键)));
-    console.info('[室内] 进入', 规格.id, `网格 ${室内.网格数}`);
+    日志实例().信息('室内', '进入室内', { 场所: 规格.id, 网格: 室内.网格数 });
     return true;
   }
 
@@ -549,6 +550,7 @@ export class 室内入口 {
     if (!当前) return false;
     const 规格 = 当前.规格;
     this.当前室内 = null;
+    日志实例().信息('室内', '离开室内', { 场所: 规格.id });
     this.熄灭灯();
     this.控制器.清除室内碰撞?.();
     const 目标 = this.进门位置 ?? 室外离开位置(规格);

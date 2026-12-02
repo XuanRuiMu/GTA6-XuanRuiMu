@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { 容错加载, 命中故障, 占位车辆 } from './资产容错.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -16,7 +17,15 @@ export function 模型加载器() {
 }
 
 export async function 读取车辆模型() {
-  const gltf = await 模型加载器().loadAsync('/models/CarConcept.glb');
+  const 加载 = await 容错加载({
+    名称: '车辆模型',
+    模块: '资产',
+    强制失败: 命中故障('模型'),
+    加载: () => 模型加载器().loadAsync('/models/CarConcept.glb'),
+    造占位: () => null
+  });
+  if (加载.占位) return 占位车辆();
+  const gltf = 加载.值;
   const 模型 = gltf.scene;
   模型.updateMatrixWorld(true);
   const 包围 = new THREE.Box3().setFromObject(模型);

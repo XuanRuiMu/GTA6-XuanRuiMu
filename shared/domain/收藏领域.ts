@@ -1,4 +1,5 @@
 import { 约束世界坐标 } from './罪恶都市世界.js';
+import { 日志实例 } from './日志.js';
 import type { 向量 } from './玩家状态.js';
 
 export type 收藏类型 = '收藏卡' | '杂志' | '书籍' | '漫画' | '彩蛋' | '冥想点' | '动物观察' | '违禁品';
@@ -64,17 +65,28 @@ export class 收藏领域 {
   private readonly 已收 = new Set<string>();
   private readonly 已结算 = new Set<string>();
   private readonly 事件冷却 = new Map<string, number>();
+  private readonly 事件日志时刻 = new Map<string, number>();
   private readonly 抽样: () => number;
 
   constructor(抽样: () => number = Math.random) { this.抽样 = 抽样; }
 
   收集(玩家id: string, 条目id: string, 坐标: 向量, 现在: number): 收集结果 {
     const 条目 = 收藏注册表.find(项 => 项.id === 条目id);
-    if (!条目) return '条目不存在';
-    if (this.已收.has(`${玩家id}:${条目id}`)) return '已收集';
-    if (Math.hypot(坐标.x - 条目.x, 坐标.z - 条目.z) > 5) return '距离过远';
+    if (!条目) {
+      日志实例().警告('收藏', '收集被拒', { 玩家: 玩家id, 条目: 条目id, 原因: '条目不存在' });
+      return '条目不存在';
+    }
+    if (this.已收.has(`${玩家id}:${条目id}`)) {
+      日志实例().追踪('收藏', '收集被拒', { 玩家: 玩家id, 条目: 条目id, 原因: '已收集' });
+      return '已收集';
+    }
+    const 距离 = Math.hypot(坐标.x - 条目.x, 坐标.z - 条目.z);
+    if (距离 > 5) {
+      日志实例().追踪('收藏', '收集被拒', { 玩家: 玩家id, 条目: 条目id, 原因: '距离过远', 距离: Math.round(距离 * 10) / 10 });
+      return '距离过远';
+    }
     this.已收.add(`${玩家id}:${条目id}`);
-    void 现在;
+    日志实例().信息('收藏', '收集成功', { 玩家: 玩家id, 条目: 条目id, 类型: 条目.类型, 距离: Math.round(距离 * 10) / 10, 时刻: 现在 });
     return '已收集';
   }
 
@@ -110,11 +122,25 @@ export class 收藏领域 {
   随机事件(玩家id: string, 现在: number): 随机事件结果 {
     const 上次 = this.事件冷却.get(玩家id) ?? -Infinity;
     const 间隔 = 5 * 60 * 1000;
-    if (现在 - 上次 < 间隔) return { ok: false, 原因: '冷却中' };
+    if (现在 - 上次 < 间隔) {
+      this.记录事件拒收(玩家id, 现在, '冷却中', { 剩余毫秒: Math.round(间隔 - (现在 - 上次)) });
+      return { ok: false, 原因: '冷却中' };
+    }
     this.事件冷却.set(玩家id, 现在);
-    if (this.抽样() > 0.75) return { ok: false, 原因: '无空档' };
+    if (this.抽样() > 0.75) {
+      this.记录事件拒收(玩家id, 现在, '无空档', {});
+      return { ok: false, 原因: '无空档' };
+    }
     const 条目 = 事件表[Math.min(事件表.length - 1, Math.floor(this.抽样() * 事件表.length))];
+    日志实例().信息('随机事件', '随机事件生成', { 玩家: 玩家id, 事件: 条目.事件, 专注: 条目.focus, 现金: 条目.cash });
     return { ok: true, 事件: 条目.事件, focus: 条目.focus, cash: 条目.cash };
+  }
+
+  private 记录事件拒收(玩家id: string, 现在: number, 原因: '冷却中' | '无空档', 字段: Record<string, unknown>): void {
+    const 上次记录 = this.事件日志时刻.get(玩家id) ?? -Infinity;
+    if (现在 - 上次记录 < 10000) return;
+    this.事件日志时刻.set(玩家id, 现在);
+    日志实例().追踪('随机事件', '未生成', { 玩家: 玩家id, 原因, ...字段 });
   }
 
   动物互动专注(基础: number, 有猫粮: boolean): number {

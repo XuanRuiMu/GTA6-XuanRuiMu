@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as 骨骼克隆 } from 'three/addons/utils/SkeletonUtils.js';
+import { 容错加载, 命中故障, 占位人物 } from './资产容错.js';
 
 const 加载器 = new GLTFLoader();
 const 缓存 = new Map();
@@ -113,7 +114,15 @@ export async function 读取人物资源(角色) {
   const 资源 = 人物资源[角色 === 'jason' ? 'jason' : 'lucia'];
   if (!缓存.has(资源.地址)) {
     缓存.set(资源.地址, (async () => {
-      const gltf = await 加载器.loadAsync(资源.地址);
+      const 加载 = await 容错加载({
+        名称: 资源.地址,
+        模块: '资产',
+        强制失败: 命中故障('模型'),
+        加载: () => 加载器.loadAsync(资源.地址),
+        造占位: () => ({ scene: 占位人物(角色), animations: [] })
+      });
+      const gltf = 加载.值;
+      if (加载.占位) return { gltf, 资源, 占位: true };
       let 片段 = [];
       try {
         const 源 = await 读动作源();
@@ -134,7 +143,13 @@ export async function 读取人物资源(角色) {
 export async function 读取人群资源(角色) {
   const 资源 = 人群资源[角色 === 'jason' ? 'jason' : 'lucia'];
   if (!缓存.has(资源.地址)) {
-    缓存.set(资源.地址, 加载器.loadAsync(资源.地址).then(gltf => ({ gltf, 资源 })));
+    缓存.set(资源.地址, 容错加载({
+      名称: 资源.地址,
+      模块: '资产',
+      强制失败: 命中故障('模型'),
+      加载: () => 加载器.loadAsync(资源.地址),
+      造占位: () => ({ scene: 占位人物(角色), animations: [] })
+    }).then(加载 => ({ gltf: 加载.值, 资源, 占位: 加载.占位 })));
   }
   return 缓存.get(资源.地址);
 }

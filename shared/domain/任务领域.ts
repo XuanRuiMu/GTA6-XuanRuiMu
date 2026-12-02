@@ -40,6 +40,8 @@ export const 自拟任务定义表: Readonly<Record<string, 任务定义>> = {
 
 export const 任务定义表: Readonly<Record<string, 任务定义>> = 自拟任务定义表;
 
+import { 日志实例 } from './日志.js';
+
 export class 任务领域 {
   private readonly 定义 = new Map<string, 任务定义>();
   private readonly 实例 = new Map<string, 任务实例>();
@@ -92,7 +94,9 @@ export class 任务领域 {
     }
     if (level < definition.minimumLevel) return null;
     const instance: 任务实例 = { id: `${taskId}:${++this.序号}`, ownerId, partyId, status: 'active', step: 0, startedAt: this.时钟(), reward: definition.reward, participants: new Set([ownerId]) };
-    this.实例.set(instance.id, instance); this.玩家任务.set(ownerId, instance.id); return instance;
+    this.实例.set(instance.id, instance); this.玩家任务.set(ownerId, instance.id);
+    日志实例().信息('任务', '任务开始', { 玩家: ownerId, 任务: taskId, 实例: instance.id, 步骤数: definition.steps.length });
+    return instance;
   }
   推进(ownerId: string): { completed: boolean; reward: number; instanceId?: string } {
     const instance = this.当前(ownerId);
@@ -101,6 +105,7 @@ export class 任务领域 {
     instance.step++;
     if (instance.step < definition.steps.length) return { completed: false, reward: 0 };
     instance.status = 'completed';
+    日志实例().信息('任务', '任务完成', { 玩家: ownerId, 任务: instance.id.split(':')[0], 实例: instance.id, 奖励: instance.reward });
     return { completed: true, reward: instance.reward, instanceId: instance.id };
   }
   恢复进度(ownerId: string, instanceId: string, step: number, status: 已保存任务状态, partyId = `solo:${ownerId}`): boolean {
@@ -114,9 +119,13 @@ export class 任务领域 {
   }
   标记领奖(ownerId: string, taskId: string): boolean {
     const 记录 = this.已领奖.get(ownerId) ?? new Set<string>();
-    if (记录.has(taskId)) return false;
+    if (记录.has(taskId)) {
+      日志实例().追踪('任务', '奖励重复领取被拒', { 玩家: ownerId, 任务: taskId });
+      return false;
+    }
     记录.add(taskId);
     this.已领奖.set(ownerId, 记录);
+    日志实例().信息('任务', '奖励发放', { 玩家: ownerId, 任务: taskId });
     return true;
   }
   回退完成(ownerId: string): void {
@@ -126,7 +135,13 @@ export class 任务领域 {
     instance.step = Math.max(0, instance.step - 1);
   }
   当前(ownerId: string): 任务实例 | null { const id = this.玩家任务.get(ownerId); return id ? this.实例.get(id) || null : null; }
-  放弃(ownerId: string): boolean { const instance = this.当前(ownerId); if (!instance || instance.status !== 'active') return false; instance.status = 'aborted'; return true; }
+  放弃(ownerId: string): boolean {
+    const instance = this.当前(ownerId);
+    if (!instance || instance.status !== 'active') return false;
+    instance.status = 'aborted';
+    日志实例().信息('任务', '任务放弃', { 玩家: ownerId, 任务: instance.id.split(':')[0], 实例: instance.id, 步骤: instance.step });
+    return true;
+  }
   快照(ownerId: string): Record<string, unknown> | null { const instance = this.当前(ownerId); return instance ? { ...instance, participants: [...instance.participants] } : null; }
   定义查询(taskId: string): 任务定义 | null { return this.定义.get(taskId) ?? null; }
   状态查询(ownerId: string, taskId: string): 任务状态 { return this.当前状态(ownerId, taskId); }

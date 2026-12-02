@@ -8,6 +8,8 @@ import {
   判定地面材质, 事件分组, 分组增益, 脚步参数, 电台风格
 } from '../../../shared/domain/手感参数.js';
 import { 惊呼概率, 闲聊间隔 } from '../../../shared/domain/动画分层.js';
+import { 日志实例 } from '../../../shared/domain/日志.js';
+import { 命中故障, 容错执行 } from './资产容错.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smooth = (param, value, now, time = 0.035, immediate = false) => {
@@ -520,7 +522,20 @@ class CityAudioSystem {
     const emitter = new SpatialEmitter(this.context, this.分组(总线名), this.reflections, this.acoustics,
       ref, kind === 'talk' ? 1.5 : 0, kind === 'horn', 空间.湿);
     emitter.update({ ...source, 音量: 1 }, this.listener, now, range, true, crash);
-    const voice = playEvent(this.context, this.resources, kind, emitter.input, { seed: source.seed, ...options });
+    const 注入失败 = 命中故障('音频');
+    const voice = 容错执行({
+      名称: kind,
+      模块: '音频',
+      执行: () => {
+        if (注入失败) throw new Error('音源解码失败');
+        return playEvent(this.context, this.resources, kind, emitter.input, { seed: source.seed, ...options });
+      }
+    });
+    if (!voice) {
+      emitter.dispose();
+      if (注入失败) 日志实例().警告('音频', '音源解码失败已跳过', { 音源: kind });
+      return false;
+    }
     this.统计[kind] = (this.统计[kind] ?? 0) + 1;
     this.events.push({ kind, voice, emitter, id: source.id, range, severity, position: { ...source }, follow: kind === 'talk' || kind === 'horn' || kind === 'chatter' });
     return true;

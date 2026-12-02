@@ -33,15 +33,24 @@ export type 转换检查 =
   | { ok: true; 记录: 转换记录[] }
   | { ok: false; reason: 'INVALID_AMOUNT' | '单笔超限' | '窗口超限' };
 
+import { 日志实例 } from './日志.js';
+
 export class 经济领域 {
   static 购买(cash: number, itemId: string, owned: readonly string[] = []): 购买结果 {
     if (!Number.isSafeInteger(cash) || cash < 0 || typeof itemId !== 'string') return { ok: false, reason: 'INVALID_BUYER', cash: Number.isSafeInteger(cash) && cash >= 0 ? cash : 0 };
-    if (!Object.hasOwn(商店目录, itemId)) return { ok: false, reason: 'UNKNOWN_ITEM', cash };
+    if (!Object.hasOwn(商店目录, itemId)) {
+      日志实例().警告('经济', '购买被拒', { 物品: itemId, 原因: 'UNKNOWN_ITEM', 现金: cash });
+      return { ok: false, reason: 'UNKNOWN_ITEM', cash };
+    }
     const item = 商店目录[itemId];
     if (!item) return { ok: false, reason: 'UNKNOWN_ITEM', cash };
     if (!Number.isSafeInteger(item.price) || item.price < 0) return { ok: false, reason: 'UNKNOWN_ITEM', cash };
     if (item.kind === 'weapon' && owned.includes(item.id)) return { ok: false, reason: 'ALREADY_OWNED', cash };
-    if (cash < item.price) return { ok: false, reason: 'INSUFFICIENT_FUNDS', cash };
+    if (cash < item.price) {
+      日志实例().信息('经济', '购买被拒', { 物品: itemId, 原因: 'INSUFFICIENT_FUNDS', 现金: cash, 价格: item.price });
+      return { ok: false, reason: 'INSUFFICIENT_FUNDS', cash };
+    }
+    日志实例().信息('经济', '购买成交', { 物品: itemId, 价格: item.price, 余额: cash - item.price });
     return { ok: true, cash: cash - item.price, item };
   }
 
@@ -49,8 +58,12 @@ export class 经济领域 {
     if (!Number.isSafeInteger(cash) || cash < 0) return { ok: false, reason: 'INVALID_SELLER', cash: 0 };
     if (!Object.hasOwn(收购目录, itemId)) return { ok: false, reason: 'UNKNOWN_ITEM', cash };
     const item = 收购目录[itemId];
-    if (!item || !owned.includes(itemId)) return { ok: false, reason: 'NOT_OWNED', cash };
+    if (!item || !owned.includes(itemId)) {
+      日志实例().信息('经济', '出售被拒', { 物品: itemId, 原因: 'NOT_OWNED', 现金: cash });
+      return { ok: false, reason: 'NOT_OWNED', cash };
+    }
     if (!Number.isSafeInteger(item.回收价) || item.回收价 < 0 || cash + item.回收价 > 1000000000) return { ok: false, reason: 'OVERFLOW', cash };
+    日志实例().信息('经济', '出售成交', { 物品: itemId, 回收价: item.回收价, 余额: cash + item.回收价 });
     return { ok: true, cash: cash + item.回收价, item };
   }
 
@@ -64,7 +77,11 @@ export class 经济领域 {
   }
 
   static 奖励(cash: number, reward: number): number | null {
-    if (!Number.isSafeInteger(cash) || cash < 0 || !Number.isSafeInteger(reward) || reward < 0 || cash + reward > 1000000000) return null;
+    if (!Number.isSafeInteger(cash) || cash < 0 || !Number.isSafeInteger(reward) || reward < 0 || cash + reward > 1000000000) {
+      日志实例().警告('经济', '奖励发放被拒', { 现金: cash, 奖励: reward });
+      return null;
+    }
+    日志实例().追踪('经济', '奖励发放', { 奖励: reward, 余额: cash + reward });
     return cash + reward;
   }
 

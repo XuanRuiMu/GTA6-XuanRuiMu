@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { 取事件表现 } from '../../../shared/domain/收藏世界表现.js';
+import { 日志实例 } from '../../../shared/domain/日志.js';
 
 function 建材质(颜色, 参数 = {}) {
   return new THREE.MeshStandardMaterial({ color: 颜色, roughness: 0.52, metalness: 0.22, ...参数 });
@@ -275,6 +276,7 @@ export class 随机事件呈现 {
     组.updateMatrixWorld(true);
     this.场景?.add(组);
     this.组 = 组;
+    日志实例().信息('随机事件', '世界表现生成', { 事件: 事件名, 标志: 表现.标志, 时长毫秒: 表现.时长毫秒, x: Math.round(落点.x), z: Math.round(落点.z) });
     this.当前 = {
       事件: 事件名,
       标志: 表现.标志,
@@ -323,6 +325,7 @@ export class 随机事件呈现 {
       const 距离 = Math.hypot(组.position.x - 玩家.x, 组.position.z - 玩家.z);
       if (距离 <= this.当前.表现.观察半径米) {
         this.当前.已观察 = true;
+        日志实例().信息('随机事件', '随机事件观察', { 事件: this.当前.事件, 标志: this.当前.标志, 距离: Math.round(距离 * 10) / 10 });
         this.观察回调?.(this.当前);
       }
     }
@@ -335,6 +338,7 @@ export class 随机事件呈现 {
     组.updateMatrixWorld(true);
     if (this.当前.剩余毫秒 <= 0) {
       const 结束事件 = this.当前;
+      日志实例().追踪('随机事件', '世界表现结束', { 事件: 结束事件.事件, 标志: 结束事件.标志, 已观察: 结束事件.已观察 });
       this.结束();
       this.结束回调?.(结束事件);
       return true;
