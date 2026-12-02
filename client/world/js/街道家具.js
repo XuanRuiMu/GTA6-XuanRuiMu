@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { 取文本 } from '../../locales/index.js';
 import { 世界交互按键 } from './按键配置.js';
-import { districtAt } from './city-config.js';
+import { districtAt, blockAt } from './city-config.js';
 import { 室内场所表 } from '../../../shared/domain/室内场所.js';
 import {
   规划人行道物件,
@@ -121,7 +121,13 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
     return true;
   }
 
+  function 在绿化地(x, z) {
+    const 街区 = blockAt(x, z);
+    return Boolean(街区 && 街区.park > 0.35);
+  }
+
   function 写物件(项) {
+    if (在绿化地(项.x, 项.z)) return;
     const 形态 = 形态表[项.类型];
     if (!形态) return;
     const 索引 = 计数[形态.批];
@@ -168,6 +174,7 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
         物件数 += 1;
       }
       for (const 位 of 规划路边停车(矩形, 档.停车, (种子 + 17) >>> 0)) {
+        if (在绿化地(位.x, 位.z)) continue;
         const 索引 = 计数.车;
         if (索引 >= 批.车.instanceMatrix.count) break;
         计数.车 += 1;
