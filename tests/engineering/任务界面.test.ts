@@ -263,8 +263,11 @@ test('原生任务_描述键有文本且不再留空描述', () => {
   const 项 = 原生项();
   assert.equal(项.descriptionKey, '任务.原生.prologue.描述');
   assert.equal(typeof 项.英文原名, 'string');
-  assert.ok(项.英文原名.length > 0, '原生任务描述不能为空');
-  assert.equal(项.英文原名, 中文表['任务.原生.prologue.描述']);
+  assert.equal(项.英文原名, '', '目录没带英文原名时字段应为空，不得塞描述文本');
+  const 带名 = 构造原生任务快照项(目录({ 英文原名: 'Prologue' }), ['prologue', 1, 0, null], new Map());
+  assert.equal(带名.英文原名, 'Prologue');
+  assert.equal(带名.descriptionKey, '任务.原生.prologue.描述');
+  assert.notEqual(中文表[带名.descriptionKey], undefined, '描述键必须有中文文本');
 });
 
 test('任务列表_原生任务与自拟任务合并后都在列表里', () => {

@@ -23,7 +23,7 @@ const 武器目录 = [...武器顺序];
 
 type 玩家资料 = { id: string; name: string; signature?: string; character?: 'lucia' | 'jason'; online?: boolean };
 export type 任务快照项 = 任务界面项;
-export type 原生任务目录项 = { id: string; 章节: number; 章内顺序: number; 前置: string[]; 步骤: string[]; 奖励现金: number };
+export type 原生任务目录项 = { id: string; 英文原名?: string; 章节: number; 章内顺序: number; 前置: string[]; 步骤: string[]; 奖励现金: number };
 
 const 原生状态名称 = ['未解锁', '可接', '进行中', '已完成', '失败', '已错过'];
 const 原生状态键 = ['locked', 'available', 'active', 'completed', 'failed', 'missed'];
@@ -39,6 +39,7 @@ export function 规范化任务目录(value: unknown): 原生任务目录项[] {
     const 步骤 = Array.isArray(项.步骤) ? 项.步骤.map(String).filter(原型 => 原型.length > 0) : [];
     结果.push({
       id,
+      英文原名: 文本(项.英文原名),
       章节: Math.max(0, Math.floor(数字(项.章节))),
       章内顺序: Math.max(0, Math.floor(数字(项.章内顺序))),
       前置: Array.isArray(项.前置) ? 项.前置.map(String).filter(编号 => 编号.length > 0) : [],
@@ -183,7 +184,7 @@ export function 构造原生任务快照项(目录: 原生任务目录项, 进�
     titleKey,
     descriptionKey: `${titleKey}.描述`,
     名称: 取文本(titleKey),
-    英文原名: 取文本(`${titleKey}.描述`),
+    英文原名: 目录.英文原名 ?? '',
     章节: 目录.章节,
     章内顺序: 目录.章内顺序,
     状态,

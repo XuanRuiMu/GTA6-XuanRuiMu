@@ -1399,6 +1399,12 @@ export class 世界房间 {
       支付: new Set(), 支付累计: 0, 改装: new Set(), 清场: false, 小游戏: false, 竞速完成: false, 竞速名次: null, 竞速退赛: false, 护送: false, 守住秒: 0,
       已选项: null, 场景确认: false
     };
+    const 同任务 = 已有 ? 已有.键.slice(0, 已有.键.lastIndexOf(':')) === 键.slice(0, 键.lastIndexOf(':')) : false;
+    if (已有 && 同任务) {
+      新.支付 = new Set(已有.支付);
+      新.支付累计 = 已有.支付累计;
+      新.改装 = new Set(已有.改装);
+    }
     this.任务临时.set(playerId, 新);
     return 新;
   }
@@ -1714,8 +1720,17 @@ export class 世界房间 {
     if (!目标) return false;
     if (!this.武器.开火(player, this.time, false, this.events)) return false;
     if (是武器编号(player.weapon) && player.weapon !== 'fists' && player.weapon !== 'grenade') this.通缉.get(player.id)?.犯罪('shot_fired', player.position, true, this.events);
-    目标.生命 = Math.max(0, 目标.生命 - 武器.damage * 武器.pellets);
-    if (目标.生命 <= 0) 目标.存活 = false;
+    if (player.weapon === 'grenade') {
+      for (const 项 of 列表) {
+        if (项.kind !== 'enemy' || !项.存活) continue;
+        if (Math.hypot(项.position.x - 目标.position.x, 项.position.z - 目标.position.z) > 武器.range) continue;
+        项.生命 = Math.max(0, 项.生命 - 武器.damage);
+        if (项.生命 <= 0) 项.存活 = false;
+      }
+    } else {
+      目标.生命 = Math.max(0, 目标.生命 - 武器.damage * 武器.pellets);
+      if (目标.生命 <= 0) 目标.存活 = false;
+    }
     const 状态 = this.取任务临时(player.id, `${快照.任务}:${快照.当前步骤}`);
     if (!状态.清场 && 列表.every(项 => 项.kind !== 'enemy' || !项.存活)) {
       状态.清场 = true;
@@ -1821,6 +1836,7 @@ export class 世界房间 {
       .sort((甲, 乙) => 甲.章节 - 乙.章节 || 甲.章内顺序 - 乙.章内顺序)
       .map(任务 => ({
         id: 任务.id,
+        英文原名: 任务.英文原名,
         章节: 任务.章节,
         章内顺序: 任务.章内顺序,
         前置: [...任务.前置],
