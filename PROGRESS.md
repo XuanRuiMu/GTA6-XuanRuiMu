@@ -12,13 +12,13 @@
 | 项 | 命令 | 结果 |
 |---|---|---|
 | 类型 | `node node_modules/typescript/bin/tsc --noEmit` | 0 错误 |
-| 单测 | `node scripts/运行测试.mjs` | **1744 / 1744 通过**，114 个测试文件 |
+| 单测 | `node scripts/运行测试.mjs` | **1748 / 1748 通过**，115 个测试文件 |
 | 静态检查 | `node node_modules/eslint/bin/eslint.js shared server client scripts tests` | 0 错误 |
 | 构建 | `node node_modules/vite/bin/vite.js build` | 通过；主包 3,043.16 kB（gzip 1,053.79 kB），`nyc-geodata` 1,131.77 kB，`three-core` 989.81 kB |
 | 任务通关 | `node --import tsx scripts/任务通关.ts` | **103 / 103**（接取失败 0，卡住 0），报告写 `临时文件/任务通关/<时间戳>.json` 与 `.md`（不进版本库） |
 | 数据库 | `node --env-file=.env scripts/数据库实库联调.mjs` | 通过（真实 PostgreSQL，临时账号） |
 
-浏览器两道（门禁四/五）本轮未重跑，最近一次由队长统一安排跑过并全绿；浏览器同时只允许一个线程占用，重跑前要先排队。
+七道门禁已整轮跑过（`node scripts/门禁.mjs`，HEAD `efdbdc7`）：1 类型检查、2 单元测试 1748/1748、3 代码风格、4 浏览器验收（桌面/平板/手机三端 0 错误 0 警告无溢出）、5 联机验收（双客户端 0 错误）、6 数据库联调、7 前端构建（3,046.04 kB）全部通过，报告写 `临时文件/门禁/<时间戳>.json` 与 `.md`。
 
 ## 功能点
 
