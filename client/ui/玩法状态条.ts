@@ -1,4 +1,4 @@
-import type { 台球快照 } from '../../shared/domain/台球领域.js';
+import type { 台球快照, 台球逐杆明细 } from '../../shared/domain/台球领域.js';
 import type { 高尔夫快照 } from '../../shared/domain/高尔夫领域.js';
 import type { 竞速快照 } from '../../shared/domain/竞速领域.js';
 import type { 挑战定义 } from '../../shared/domain/挑战领域.js';
@@ -36,6 +36,26 @@ function 数值(值: unknown, 回退 = 0): number {
   return typeof 值 === 'number' && Number.isFinite(值) ? 值 : 回退;
 }
 
+const 方位表 = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
+
+function 风向文本(弧度: unknown): string | null {
+  if (typeof 弧度 !== 'number' || !Number.isFinite(弧度)) return null;
+  const 一圈 = Math.PI * 2;
+  const 归一 = ((弧度 % 一圈) + 一圈) % 一圈;
+  const 序 = Math.round(归一 / (Math.PI / 4)) % 8;
+  return 取文本(`玩法状态.风向.${方位表[序]}`);
+}
+
+function 上一杆文本(杆: 台球逐杆明细 | null | undefined): string {
+  if (!杆) return 不可得();
+  const 段: string[] = [];
+  const 进袋 = Array.isArray(杆.进袋) ? 杆.进袋.map(项 => String(项.号)).filter(号 => 号 !== 'undefined') : [];
+  if (进袋.length > 0) 段.push(取文本('玩法状态.台球.进袋').replace('{球}', 进袋.join('、')));
+  if (杆.空杆) 段.push(取文本('玩法状态.台球.空杆'));
+  if (Array.isArray(杆.犯规) && 杆.犯规.length > 0) 段.push(取文本('玩法状态.台球.犯规项').replace('{原因}', 杆.犯规.join('、')));
+  return 段.length > 0 ? 段.join(' · ') : 不可得();
+}
+
 export function 台球状态条(快照: 台球快照 | null): 状态条数据 | null {
   if (!快照) return null;
   const 我方进球 = 数值(快照.我方进球);
@@ -45,6 +65,8 @@ export function 台球状态条(快照: 台球快照 | null): 状态条数据 | 
     : 快照.可击球
       ? 取文本('玩法状态.台球.可击球')
       : 取文本('玩法状态.台球.等待');
+  const 逐杆 = Array.isArray(快照.逐杆) ? 快照.逐杆 : [];
+  const 上一杆 = 快照.上一杆 ?? 逐杆[逐杆.length - 1] ?? null;
   return {
     类型: '台球',
     标题: 取文本('玩法.台球'),
@@ -53,10 +75,18 @@ export function 台球状态条(快照: 台球快照 | null): 状态条数据 | 
       行('玩法状态.台球.剩余球', 取文本('玩法状态.台球.剩余球值').replace('{n}', String(剩余))),
       行('玩法状态.台球.回合', 快照.当前手 === '我' ? 取文本('玩法状态.我方') : 取文本('玩法状态.对手'), true),
       行('玩法状态.台球.结果', 结果, true),
+      行('玩法状态.台球.上一杆', 上一杆文本(上一杆)),
       行('玩法状态.台球.犯规', `${数值(快照.我方犯规)} / ${数值(快照.对手犯规)}`),
       行('玩法状态.杆数', String(数值(快照.杆数)))
     ]
   };
+}
+
+function 取风文本(快照: 高尔夫快照): string {
+  const 向 = 风向文本(快照.风向弧度);
+  const 力 = typeof 快照.风力 === 'number' && Number.isFinite(快照.风力) ? 快照.风力 : null;
+  if (!向 || 力 === null) return 不可得();
+  return 取文本('玩法状态.高尔夫.风值').replace('{向}', 向).replace('{力}', 力.toFixed(1));
 }
 
 export function 高尔夫状态条(快照: 高尔夫快照 | null): 状态条数据 | null {
@@ -78,10 +108,29 @@ export function 高尔夫状态条(快照: 高尔夫快照 | null): 状态条数
       行('玩法状态.高尔夫.剩余杆', String(数值(快照.剩余杆数))),
       行('玩法状态.高尔夫.距离', 取文本('玩法状态.米').replace('{n}', 距离.toFixed(1))),
       行('玩法状态.高尔夫.地形', 取文本(`高尔夫.球位.${快照.球位}`)),
-      行('玩法状态.高尔夫.风', 不可得()),
+      行('玩法状态.高尔夫.风', 取风文本(快照)),
       快照.轮到 ? 行('高尔夫.轮到', 取文本('玩法状态.我方')) : 行('高尔夫.轮到', 取文本('玩法状态.对手'))
     ]
   };
+}
+
+function 取名次文本(快照: 竞速快照): string {
+  const 名次 = 快照.名次;
+  const 人数 = 快照.参赛人数;
+  if (typeof 名次 !== 'number' || !Number.isFinite(名次) || 名次 <= 0) return 不可得();
+  if (typeof 人数 !== 'number' || !Number.isFinite(人数) || 人数 <= 0) return 不可得();
+  return 取文本('玩法状态.竞速.名次值').replace('{名}', String(名次)).replace('{总}', String(人数));
+}
+
+function 取差距文本(快照: 竞速快照): string {
+  const 段: string[] = [];
+  if (typeof 快照.前车差距米 === 'number' && Number.isFinite(快照.前车差距米)) {
+    段.push(取文本('玩法状态.竞速.前车差').replace('{n}', 快照.前车差距米.toFixed(1)));
+  }
+  if (typeof 快照.后车差距米 === 'number' && Number.isFinite(快照.后车差距米)) {
+    段.push(取文本('玩法状态.竞速.后车差').replace('{n}', 快照.后车差距米.toFixed(1)));
+  }
+  return 段.join(' · ');
 }
 
 export function 竞速状态条(快照: 竞速快照 | null): 状态条数据 | null {
@@ -96,8 +145,10 @@ export function 竞速状态条(快照: 竞速快照 | null): 状态条数据 | 
     行('玩法状态.竞速.单圈', 格式化毫秒(数值(快照.当前圈毫秒))),
     行('玩法状态.竞速.上次圈', 快照.上次圈毫秒 === null ? 不可得() : 格式化毫秒(数值(快照.上次圈毫秒))),
     行('玩法状态.竞速.最佳圈', 快照.最佳圈毫秒 === null ? 不可得() : 格式化毫秒(数值(快照.最佳圈毫秒))),
-    行('玩法状态.竞速.名次', 不可得())
+    行('玩法状态.竞速.名次', 取名次文本(快照))
   ];
+  const 差距 = 取差距文本(快照);
+  if (差距) 行们.push(行('玩法状态.竞速.差距', 差距));
   if (倒计时 > 0) 行们.unshift(行('玩法状态.竞速.倒计时', 取文本('玩法状态.竞速.倒计时值').replace('{n}', String(Math.ceil(倒计时 / 1000))), true));
   if (快照.抢跑) 行们.push(行('玩法状态.竞速.抢跑', 取文本('玩法状态.竞速.抢跑提示')));
   if (收尾) 行们.push(行('玩法状态.竞速.终点', 取文本('玩法状态.竞速.终点提示'), true));
