@@ -1,4 +1,5 @@
 import { 世界房间 } from '../server/world/世界房间.js';
+import { 是可行走陆地 } from '../shared/domain/罪恶都市世界.js';
 import { 原生任务表 } from '../shared/domain/任务数据.js';
 import type { 原生任务定义, 原生任务步骤, 原型标识 } from '../shared/domain/任务数据.js';
 import { 按任务取绑定 } from '../shared/domain/任务地点绑定.js';
@@ -87,8 +88,19 @@ function 推进(房间: 世界房间, 现在: { 值: number }, 秒: number): voi
   }
 }
 
-function 移动到(玩家: 玩家状态, 锚点: { x: number; z: number } | null): boolean {
+function 移动到(玩家: 玩家状态, 锚点: { x: number; z: number } | null, 房间?: 世界房间, 保留载具 = false): boolean {
   if (!锚点) return false;
+  if (保留载具) {
+    玩家.position = { x: 锚点.x, y: 玩家.position?.y ?? 0, z: 锚点.z };
+    return true;
+  }
+  const 锚点在陆地 = 是可行走陆地({ x: 锚点.x, z: 锚点.z });
+  if (锚点在陆地) {
+    if (玩家.vehicleId && 房间) 房间.动作(玩家.id, 'exit');
+    玩家.本地模式 = 'person';
+    玩家.position = { x: 锚点.x, y: 0, z: 锚点.z };
+    return true;
+  }
   玩家.position = { x: 锚点.x, y: 玩家.position?.y ?? 0, z: 锚点.z };
   return true;
 }
@@ -121,6 +133,7 @@ type 单步上下文 = {
   锚点: { x: number; z: number; 半径: number } | null;
   步骤: 原生任务步骤;
   任务id: string;
+  步骤序号: number;
 };
 
 type 单步结果 = { 触发: boolean; 拒绝: boolean; 明细: string };
@@ -135,7 +148,7 @@ function 找载具(房间: 世界房间, 类别: string): string | null {
 }
 
 function 执行原型(上下文: 单步上下文): 单步结果 {
-  const { 房间, 玩家, 现在, 锚点, 步骤 } = 上下文;
+  const { 房间, 玩家, 现在, 锚点, 步骤, 任务id, 步骤序号 } = 上下文;
   const 参数 = 步骤.参数;
   const 触发 = (动作: string, ...参数表: Array<string | number | boolean>): boolean => 房间.动作(玩家.id, 动作, ...参数表);
 
@@ -148,12 +161,36 @@ function 执行原型(上下文: 单步上下文): 单步结果 {
     case '到达':
     case '潜入':
     case '跟随':
-    case '追击':
+    case '追击': {
+      if (!锚点) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
+      if (玩家.vehicleId) 房间.动作(玩家.id, 'exit');
+      移动到(玩家, 锚点, 房间);
+      推进(房间, 现在, 0.3);
+      if (参数.结果 !== '摧毁' && 参数.结果 !== '击倒') return { 触发: true, 拒绝: false, 明细: `站到 ${锚点.x.toFixed(1)}/${锚点.z.toFixed(1)}` };
+      const 类别 = 参数.结果 === '击倒' ? ['ped'] : ['vehicle'];
+      let 命中 = 0;
+      for (let 次 = 0; 次 < 40; 次++) {
+        const 实体 = (房间.快照(玩家.id).missionEntities ?? []).filter(项 => 类别.includes(String(项.kind)) && 项.存活 !== false);
+        if (!实体.length) break;
+        const 目标 = 实体[0];
+        玩家.position = { x: Number(目标.x) - 2.5, y: 0, z: Number(目标.z) };
+        玩家.heading = Math.atan2(Number(目标.x) - 玩家.position.x, Number(目标.z) - 玩家.position.z);
+        玩家.health = 100;
+        玩家.alive = true;
+        for (const 槽 of Object.values(玩家.weapons)) { 槽.magazine = Math.max(槽.magazine, 30); 槽.reserve = Math.max(槽.reserve, 300); }
+        现在.值 += 400;
+        if (触发('mission:attack')) 命中 += 1;
+        推进(房间, 现在, 0.1);
+        const 目标步骤 = 房间.快照(玩家.id).objectives?.[0] as { 原型?: string } | undefined;
+        if (!目标步骤 || 目标步骤.原型 !== '追击') break;
+      }
+      return { 触发: 命中 > 0, 拒绝: 命中 === 0, 明细: `追击目标命中 ${命中} 次` };
+    }
     case '甩开':
     case '送达': {
       if (!锚点) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
       if (玩家.vehicleId) 房间.动作(玩家.id, 'exit');
-      移动到(玩家, 锚点);
+      移动到(玩家, 锚点, 房间);
       推进(房间, 现在, 0.3);
       return { 触发: true, 拒绝: false, 明细: `站到 ${锚点.x.toFixed(1)}/${锚点.z.toFixed(1)}` };
     }
@@ -175,11 +212,11 @@ function 执行原型(上下文: 单步上下文): 单步结果 {
     case '放置':
     case '侦察':
     case '护送': {
-      if (!移动到(玩家, 锚点)) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
+      if (!移动到(玩家, 锚点, 房间)) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
       const 目标次数 = Math.max(1, Number(参数.点数 ?? 参数.点位 ?? 1));
       let 成功次数 = 0;
       for (let 次 = 0; 次 < 目标次数; 次++) {
-        移动到(玩家, 锚点);
+        移动到(玩家, 锚点, 房间);
         现在.值 += 900;
         if (触发('mission:interact')) 成功次数 += 1;
         推进(房间, 现在, 0.1);
@@ -188,7 +225,7 @@ function 执行原型(上下文: 单步上下文): 单步结果 {
       return { 触发: 成功次数 > 0, 拒绝: 成功次数 === 0, 明细: 成功次数 ? `交互 ${成功次数} 次` : `交互被拒（离锚点 ${距离} 米，载具=${玩家.vehicleId ?? '无'}，存活=${玩家.alive}）` };
     }
     case '清场': {
-      if (!移动到(玩家, 锚点)) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
+      if (!移动到(玩家, 锚点, 房间)) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
       推进(房间, 现在, 0.2);
       let 攻击次数 = 0;
       let 拒绝次数 = 0;
@@ -212,12 +249,12 @@ function 执行原型(上下文: 单步上下文): 单步结果 {
       return { 触发: 攻击次数 > 0, 拒绝: 攻击次数 === 0, 明细: `攻击 ${攻击次数} 次，被拒 ${拒绝次数} 次` };
     }
     case '守住': {
-      if (!移动到(玩家, 锚点)) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
+      if (!移动到(玩家, 锚点, 房间)) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
       推进(房间, 现在, 4.5);
       return { 触发: true, 拒绝: false, 明细: '在锚点守住 4.5 秒' };
     }
     case '支付': {
-      if (!移动到(玩家, 锚点)) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
+      if (!移动到(玩家, 锚点, 房间)) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
       推进(房间, 现在, 0.2);
       现在.值 += 900;
       const 成功 = 触发('mission:interact');
@@ -238,7 +275,7 @@ function 执行原型(上下文: 单步上下文): 单步结果 {
           }
         }
       }
-      移动到(玩家, 锚点);
+      移动到(玩家, 锚点, 房间, true);
       推进(房间, 现在, 0.2);
       现在.值 += 900;
       const 成功 = 触发('mission:interact');
@@ -271,7 +308,17 @@ function 执行原型(上下文: 单步上下文): 单步结果 {
       if (!锚点) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
       玩家.position = { x: 场地.x, y: 0, z: 场地.z };
       推进(房间, 现在, 0.2);
-      const 开始 = 房间.动作(玩家.id, 'play:start', `${玩法}|${场地.id}${玩法 === '竞速' ? ':' : ''}`);
+      const 开局 = () => 房间.动作(玩家.id, 'play:start', `${玩法}|${场地.id}${玩法 === '竞速' ? ':' : ''}`);
+      let 开始 = 开局();
+      if (!开始) {
+        const 冷却 = Number((玩法定义表 as unknown as Record<string, { 冷却毫秒?: number }>)[玩法]?.冷却毫秒 ?? 0);
+        if (冷却 > 0) {
+          现在.值 += 冷却 + 1000;
+          玩家.position = { x: 场地.x, y: 0, z: 场地.z };
+          推进(房间, 现在, 0.2);
+          开始 = 开局();
+        }
+      }
       推进(房间, 现在, 0.3);
       for (let 次 = 0; 次 < 6; 次++) { 现在.值 += 400; 房间.动作(玩家.id, 'play:shot', 0.3, 0.8, '铁杆'); 房间.动作(玩家.id, 'play:act', 次); 推进(房间, 现在, 0.2); }
       const 结算 = 房间.动作(玩家.id, 'play:finish');
@@ -281,22 +328,79 @@ function 执行原型(上下文: 单步上下文): 单步结果 {
       return { 触发: 开始, 拒绝: !开始, 明细: `场地 ${场地.id} 距离 ${Math.round(场地.距离)} 米，开始=${开始} 结算=${结算}` };
     }
     case '抢劫': {
-      if (!移动到(玩家, 锚点)) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
-      const 店铺 = 匹配抢劫门店(String(参数.目标 ?? ''));
+      if (!移动到(玩家, 锚点, 房间)) return { 触发: false, 拒绝: false, 明细: '没有锚点' };
+      const 门店id = 房间.任务门店(任务id, 步骤序号);
+      const 店铺 = 门店id && 商店表[门店id] ? { ...商店表[门店id] } : 匹配抢劫门店(String(参数.目标 ?? ''));
       if (!店铺) return { 触发: false, 拒绝: false, 明细: `商店表里没有 ${参数.目标 ?? ''}` };
       玩家.position = { x: 店铺.x, y: 0, z: 店铺.z };
       推进(房间, 现在, 0.2);
       const 开始 = 房间.动作(玩家.id, 'rob:start', 店铺.id);
       推进(房间, 现在, 0.3);
-      for (const 阶段 of ['收银', '监控', '保险箱', '赃物']) {
-        房间.动作(玩家.id, 'rob:phase', 阶段);
-        推进(房间, 现在, 0.3);
-      }
-      return { 触发: 开始, 拒绝: !开始, 明细: 开始 ? '抢劫阶段推进' : '抢劫开始被拒' };
+      if (!开始) return { 触发: false, 拒绝: true, 明细: '抢劫开始被拒' };
+      const 收银口 = (商店表[店铺.id] as { 收银?: { x: number; z: number } } | undefined)?.收银;
+      if (收银口) 玩家.position = { x: 收银口.x, y: 0, z: 收银口.z };
+      const 到 = 推进抢劫阶段(房间, 玩家, 现在, String(参数.阶段 ?? '收银'), 商店表[店铺.id]);
+      return { 触发: 到 !== null, 拒绝: 到 === null, 明细: 到 ? `抢劫推进到 ${到}` : '抢劫阶段卡住' };
     }
     default:
       return { 触发: false, 拒绝: false, 明细: `原型 ${步骤.原型} 没有驱动器` };
   }
+}
+
+function 推进抢劫阶段(房间: 世界房间, 玩家: 玩家状态, 现在: { 值: number }, 目标阶段: string, 门店: { x: number; z: number; 收银?: { x: number; z: number }; 保险箱?: { x: number; z: number } | null }): string | null {
+  const 站到 = (点: { x: number; z: number } | undefined | null, 退路: { x: number; z: number }) => {
+    const 目标 = 点 ?? 退路;
+    玩家.position = { x: 目标.x, y: 0, z: 目标.z };
+  };
+  const 取抢劫 = (): Record<string, unknown> | null => {
+    const 自 = 房间.快照(玩家.id).self as { 抢劫?: Record<string, unknown> | null } | undefined;
+    return 自?.抢劫 ?? null;
+  };
+  const 阶段序: Record<string, number> = { 收银: 1, 监控: 2, 保险箱: 3, 赃物: 4 };
+  const 目标序 = 阶段序[目标阶段] ?? 1;
+  for (let 轮 = 0; 轮 < 200; 轮++) {
+    const 抢劫 = 取抢劫();
+    if (!抢劫) return null;
+    const 阶段 = String(抢劫.阶段 ?? '');
+    if ((阶段 === '逃亡' ? 5 : (阶段序[阶段] ?? 0)) > 目标序) return 阶段;
+    if (阶段 === '赃物') {
+      站到(门店, 门店);
+      房间.动作(玩家.id, 'rob:phase', 'loot');
+      推进(房间, 现在, 0.1);
+      continue;
+    }
+    if (阶段 === '收银') {
+      站到(门店.收银, 门店);
+      const 剩余 = Math.max(0, Number(抢劫.收银剩余毫秒 ?? 0));
+      if (剩余 > 0) { 现在.值 += 剩余 + 50; 推进(房间, 现在, 0.1); continue; }
+      房间.动作(玩家.id, 'rob:phase', 'cashier');
+      推进(房间, 现在, 0.2);
+      continue;
+    }
+    if (阶段 === '监控') {
+      站到(门店, 门店);
+      const 等待 = Math.max(0, Number(抢劫.监控窗口开启毫秒 ?? 0));
+      现在.值 += 等待 + 60;
+      房间.动作(玩家.id, 'rob:phase', 'hack');
+      推进(房间, 现在, 0.1);
+      continue;
+    }
+    if (阶段 === '保险箱') {
+      站到(门店.保险箱, 门店);
+      const 周期 = Math.max(1, Number(抢劫.保险箱周期毫秒 ?? 4000));
+      const 相位 = Number(抢劫.保险箱相位 ?? 0);
+      const 提示 = Number(抢劫.保险箱目标提示 ?? 0.5);
+      const 前进 = (目标: number) => (((目标 - 相位) % 1) + 1) % 1 * 周期;
+      const 候选 = [前进(提示 / 2), 前进(1 - 提示 / 2)].sort((甲, 乙) => 甲 - 乙);
+      const 等待 = 候选.find(值 => 值 >= 520) ?? 候选[候选.length - 1] + 周期;
+      现在.值 += Math.ceil(等待) + 20;
+      房间.动作(玩家.id, 'rob:phase', `box:${Math.round(提示 * 1000)}`);
+      推进(房间, 现在, 0.1);
+      continue;
+    }
+    return null;
+  }
+  return null;
 }
 
 export function 玩法场地(玩法: string, 锚点: { x: number; z: number } | null = null): { id: string; x: number; z: number; 距离: number } | null {
@@ -309,9 +413,23 @@ export function 玩法场地(玩法: string, 锚点: { x: number; z: number } | 
   return { id: 场地.id, x: 场地.x, z: 场地.z, 距离: 距离(场地) };
 }
 
+const 门店关键词: ReadonlyArray<readonly [string, string]> = Object.freeze([
+  ['金库', 'DaJinKu'],
+  ['银行', 'XiaoYinHang'],
+  ['珠宝', 'ZhuBaoDian'],
+  ['当铺', 'DangPu'],
+  ['便利店', 'BianLiDian']
+]);
+
 export function 匹配抢劫门店(目标: string): { id: string; x: number; z: number } | null {
   const 命中 = Object.values(商店表).find(店 => 目标.includes(店.type) || 目标.includes(店.id));
-  return 命中 ? { id: 命中.id, x: 命中.x, z: 命中.z } : null;
+  if (命中) return { id: 命中.id, x: 命中.x, z: 命中.z };
+  for (const [词, 编号] of 门店关键词) {
+    if (!目标.includes(词)) continue;
+    const 店 = 商店表[编号];
+    if (店) return { id: 店.id, x: 店.x, z: 店.z };
+  }
+  return null;
 }
 
 export function 解析步骤序号(键: unknown): number | null {
@@ -366,7 +484,7 @@ export function 驱动任务(房间: 世界房间, 任务: 原生任务定义, �
       : 步骤锚点(任务.id, 序号);
     玩家.health = 100;
     玩家.alive = true;
-    const 结果 = 执行原型({ 房间, 玩家, 现在: 选项.现在, 锚点, 步骤, 任务id: 任务.id });
+    const 结果 = 执行原型({ 房间, 玩家, 现在: 选项.现在, 锚点, 步骤, 任务id: 任务.id, 步骤序号: 序号 });
     if (选项.调试) console.log(`  [调试] ${任务.id} 步骤${序号} ${步骤.原型} 锚点=${JSON.stringify(锚点)} 触发=${结果.触发} 明细=${结果.明细} 位置=${JSON.stringify(玩家.position)} 载具=${玩家.vehicleId}`);
     推进(房间, 选项.现在, 选项.每步推进秒 ?? 0.5);
     const 新目标 = 房间.快照(玩家.id).objectives?.[0] as { 步骤key?: string } | undefined;

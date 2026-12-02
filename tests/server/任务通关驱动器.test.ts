@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 世界房间 } from '../../server/world/世界房间.js';
 import { 原生任务表 } from '../../shared/domain/任务数据.js';
-import { 驱动任务, 解析步骤序号, 归类卡住原因, 自动原型集合, 步骤锚点, 玩法场地 } from '../../scripts/任务通关驱动器.js';
+import { 驱动任务, 解析步骤序号, 归类卡住原因, 自动原型集合, 步骤锚点, 玩法场地, 匹配抢劫门店 } from '../../scripts/任务通关驱动器.js';
 
 const 玩家编号 = '通关';
 
 function 建房() {
   const 现在 = { 值: 4_000_000 };
   const 房间 = new 世界房间('驱动器测试房', () => 现在.值, () => 0.5, () => {});
-  const 玩家 = 房间.加入(玩家编号, '测试者', { cash: 1_000_000, bank: 1_000_000 });
+  const 玩家 = 房间.加入(玩家编号, '测试者', { cash: 1_000_000, bank: 1_000_000, weapons: { fists: { magazine: 0, reserve: 0 }, pistol: { magazine: 12, reserve: 240 } }, currentWeapon: 'pistol' });
   const 前置存档 = (排除: string) => {
     const 任务: Record<string, Record<string, unknown>> = {};
     for (const 定义 of 原生任务表) {
@@ -149,4 +149,43 @@ test('驱动器_报告统计口径自洽', () => {
   assert.equal(记录.步骤数, 任务.步骤.length);
   assert.ok(记录.完成步骤 <= 记录.步骤数);
   assert.equal(记录.步骤.every(步 => 步.达成) , 记录.状态 === '通关');
+});
+
+test('驱动器_追击摧毁靠打掉目标载具推进', () => {
+  const { 房间, 玩家, 现在, 前置存档 } = 建房();
+  const 任务 = 取任务('ambulanceChaser');
+  玩家.原生任务存档 = 前置存档(任务.id);
+  const 记录 = 驱动任务(房间, 任务, { 现在, 每步尝试次数: 2 });
+  const 追击步骤 = 记录.步骤.find(步 => 步.原型 === '追击');
+  assert.ok(追击步骤, '没走到追击步骤');
+  assert.equal(追击步骤!.达成, true, `追击没达成：${追击步骤!.明细}`);
+});
+
+test('驱动器_车间里有摩托车可开', () => {
+  const { 房间 } = 建房();
+  const 载具表 = (房间 as unknown as { 车辆: Map<string, { variant: string }> }).车辆;
+  assert.ok([...载具表.values()].some(载具 => 载具.variant === 'race'), '没有摩托车型');
+});
+
+test('驱动器_抢劫目标按锚点与文案落到真实门店', () => {
+  const { 房间 } = 建房();
+  assert.equal(房间.任务门店('theCartelHeist', 4), 'DaJinKu');
+  assert.equal(房间.任务门店('cleanUpAfterDonnie', 1), null);
+  assert.equal(房间.任务门店('breakfastRun', 3), null);
+});
+
+test('驱动器_门店文案匹配认得金库与银行', () => {
+  assert.equal(匹配抢劫门店("Sinfrontera National Bank 金库")?.id, 'DaJinKu');
+  assert.equal(匹配抢劫门店('小银行柜台')?.id, 'XiaoYinHang');
+  assert.equal(匹配抢劫门店("Hank's Waffles 餐厅"), null);
+});
+
+test('驱动器_金库抢劫要推完保险箱才记赃物里程碑', () => {
+  const { 房间, 玩家, 现在, 前置存档 } = 建房();
+  const 任务 = 取任务('theCartelHeist');
+  玩家.原生任务存档 = 前置存档(任务.id);
+  const 记录 = 驱动任务(房间, 任务, { 现在, 每步尝试次数: 2 });
+  const 抢劫步骤 = 记录.步骤.find(步 => 步.原型 === '抢劫');
+  assert.ok(抢劫步骤, '没走到抢劫步骤');
+  assert.equal(抢劫步骤!.达成, true, `抢劫没达成：${抢劫步骤!.明细}`);
 });
