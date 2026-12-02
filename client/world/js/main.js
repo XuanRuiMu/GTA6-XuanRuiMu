@@ -34,6 +34,7 @@ import { 室内入口 } from './室内入口.js';
 import { 创建街道家具 } from './街道家具.js';
 import { 射击反馈 } from './射击反馈.js';
 import { 任务演出 } from './任务演出.js';
+import { 派发每帧 } from './帧回调.js';
 
 
 async function initApp() {
@@ -714,6 +715,7 @@ async function initApp() {
     水下生态.更新(dt, cameraSystem.camera);
     globalThis.__leonidaRemotePlayers?.更新(globalThis.__leonidaLatestPlayers || [], globalThis.__leonidaSelfId || '', cameraSystem.camera, dt);
     cameraSystem.update(dt, elapsed);
+    派发每帧(dt, elapsed);
     streetDetails.signalClock.value = elapsed;
     trafficSystem.update(
       dt,
