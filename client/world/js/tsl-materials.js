@@ -1018,7 +1018,7 @@ function createPreWarBuildingMaterial(opts = {}) {
       const patch = smoothstep(0.6, 0.76, noise2D(vec2(uCoord.mul(0.11), vCoord.mul(0.07)).add(tone.mul(37.0))));
       parged.assign(max(step(0.74, fract(tone.mul(3.7))), patch.mul(0.85)));
     });
-    const backTint = mix(backBrick, color(0x8f8b84), parged);
+    const backTint = mix(backBrick, color(0x8a7e6a), parged);
     const mortarJoint = max(
       gridLine(colCoord.mul(brickL), brickL, 0.016),
       gridLine(vCoord, brickH, 0.016)
@@ -1032,7 +1032,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     const brickShiftVec = vec3(float(1.0).add(brickWarmShift), float(1.0), float(1.0).sub(brickWarmShift));
 
     const streakNoise = mix(float(0.5), noise2D(vec2(uCoord.mul(1.4), vCoord.mul(0.05))), float(1.0).sub(smoothstep(0.5, 1.0, uFw.mul(1.4))));
-    const sootDirt = smoothstep(0.25, 0.78, streakNoise).mul(float(1.0).sub(smoothstep(0.0, 180.0, vCoord))).mul(0.24);
+    const sootDirt = smoothstep(0.25, 0.78, streakNoise).mul(float(1.0).sub(smoothstep(0.0, 180.0, vCoord))).mul(0.16);
 
     const lintelShadow = smoothstep(oneMinusEffY.sub(0.14), oneMinusEffY, cellUV.y).mul(0.58);
     const jambShadow = float(1.0).sub(smoothstep(effHalfX, effHalfX.add(0.08), cellUV.x)).mul(0.42);
@@ -1110,7 +1110,7 @@ function createPreWarBuildingMaterial(opts = {}) {
 
     const upperGlassBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, upperGrime);
     const 天空反射 = mix(cityUniforms.uSkyHorizonColor, cityUniforms.uSkyTopColor, fresnel.mul(0.6)).mul(fresnel.mul(0.42).add(0.30));
-    const glassCol = mix(upperGlassBase, 天空反射, fresnel.mul(0.45).add(0.30)).mul(recessShade);
+    const glassCol = mix(upperGlassBase, 天空反射, fresnel.mul(0.45).add(0.44)).mul(recessShade);
 
     const frameCol = masonryTint.mul(0.46).mul(recessShade);
     const roofNoise = noise2D(positionWorld.xz.mul(0.35));
@@ -1339,8 +1339,9 @@ function createCarPaintMaterial(baseHex = 0xffc218) {
     const reflectDir = reflect(viewDir.negate(), normalWorld);
     const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorld))), 0.0, 1.0), 2.2);
     const envCol = mix(cityUniforms.uSkyHorizonColor, color(0xffffff), clamp(reflectDir.y.mul(0.55).add(0.5), 0.0, 1.0));
+    const 车漆反射 = mix(envCol, color(0x1b2430), float(0.34));
     const clearcoatSpec = pow(max(dot(reflectDir, sunDir), 0.0), 36.0).mul(0.55);
-    return mix(cBase, envCol, fresnel.mul(0.48)).add(cityUniforms.uSunColor.mul(clearcoatSpec));
+    return mix(cBase, 车漆反射, fresnel.mul(0.34)).add(cityUniforms.uSunColor.mul(clearcoatSpec));
   })();
 
   _carPaintCache.set(baseHex, mat);

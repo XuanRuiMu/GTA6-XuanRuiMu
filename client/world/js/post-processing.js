@@ -46,7 +46,7 @@ function createPostProcessing(renderer, sceneColor, reflections, occlusion) {
     const color = exposed.add(bloomPass.rgb).toVar();
     const luma = dot(color, vec3(0.2126, 0.7152, 0.0722)).toVar();
 
-    const shadows = mix(vec3(0.965, 1.005, 1.045), vec3(1), smoothstep(0.02, 0.60, luma));
+    const shadows = mix(vec3(0.988, 1.000, 1.012), vec3(1), smoothstep(0.02, 0.78, luma));
     const highlights = mix(vec3(1), vec3(1.035, 1.005, 0.965), smoothstep(0.60, 3.0, luma));
     color.mulAssign(shadows.mul(highlights));
 
