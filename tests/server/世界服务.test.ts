@@ -5,6 +5,8 @@ import { 本地账号桥 } from '../../server/persistence/账号桥接.js';
 import WebSocket from 'ws';
 import { 协议版本 } from '../../shared/protocol/消息协议.js';
 import { 校验和 } from '../../shared/domain/存档.js';
+import { 校验服务端消息 } from '../../shared/domain/快照校验.js';
+import { 原生任务表 } from '../../shared/domain/任务数据.js';
 
 const 用户甲 = '11111111-1111-4111-8111-111111111111';
 const 用户乙 = '22222222-2222-4222-8222-222222222222';
@@ -130,6 +132,42 @@ test('服务端_存档恢复动作走网络_非法存档回明确拒绝', async 
   assert.equal(拒绝!.action, 'save:load');
   assert.equal(拒绝!.原因, '现金越界');
   assert.equal(拒绝!.说明, '存档现金超出允许范围');
+  client.ws.close();
+  await 关闭服务器(instance);
+});
+
+function 满任务存档() {
+  const 任务: Record<string, unknown> = {};
+  for (const 定义 of 原生任务表) {
+    任务[定义.id] = { 状态: '已完成', 步骤: 定义.步骤.length, 检查点: 定义.步骤.length, 步骤开始: 1, 任务开始: 1, 失败次数: 0, 死亡次数: 0, 失败原因: null, 已领奖: true, 跳过次数: 0 };
+  }
+  return { 版本: 1, 活动任务: null, 任务, 已错过: [] };
+}
+
+test('服务端_带完整任务存档的快照能真的过网络', async () => {
+  let 存档就绪: Promise<unknown> | null = null;
+  const { instance, port } = await 启动(bridge => {
+    bridge.验证(bridge.sign(用户甲, '测试玩家'));
+    存档就绪 = bridge.保存存档(用户甲, { cash: 1000, bank: 0, weapons: { fists: { magazine: 0, reserve: 0 } }, currentWeapon: 'fists', health: 100, armor: 0, wantedLevel: 0, wantedHeat: 0, casinoChips: 0, missionProgress: {}, character: 'lucia', 篮球得分: 0, 篮球投篮数: 0, 篮球冷却到: 0, 篮筐完成表: [], 专注值: 0, 专注增益记录: [], 玩法场次: {}, 玩法最高分: {}, 玩法金牌: {}, 钓鱼图鉴: [], 原生任务: 满任务存档() } as never);
+  });
+  if (存档就绪) await 存档就绪;
+  const client = await 连接(port, token());
+  const welcome = await client.next();
+  assert.equal(welcome.type, 'welcome', JSON.stringify(welcome));
+  const 首帧字节 = JSON.stringify(welcome).length;
+  assert.ok(首帧字节 > 8192, `欢迎帧只有 ${首帧字节} 字节，没测到放宽后的路径`);
+  const 首帧存档 = welcome.snapshot?.self?.原生任务存档;
+  assert.ok(首帧存档 && 首帧存档.版本 === 1, '欢迎帧没带任务存档');
+  assert.equal(首帧存档.活动任务, null);
+  assert.equal(Object.keys(首帧存档.任务).length, 原生任务表.length);
+  const 首帧校验 = 校验服务端消息(welcome);
+  assert.equal(首帧校验.ok, true, `欢迎帧校验不通过：${首帧校验.ok === false ? 首帧校验.原因 : ''}`);
+  let 后续带存档 = false;
+  for (let 次数 = 0; 次数 < 8; 次数++) {
+    const 消息体 = await client.next();
+    if (消息体.type === 'snapshot' && 消息体.self?.原生任务存档 !== undefined) 后续带存档 = true;
+  }
+  assert.equal(后续带存档, false, '没有变化时不该再发完整任务存档');
   client.ws.close();
   await 关闭服务器(instance);
 });
