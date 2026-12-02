@@ -1,10 +1,17 @@
 import { 玩法定义表 } from '../../../shared/domain/玩法领域.js';
 import { 世界交互按键 } from './按键配置.js';
 import { 取文本或 } from './抢劫交互.js';
+import { 台球界面 } from '../../ui/台球界面.js';
+import { 高尔夫界面 } from '../../ui/高尔夫界面.js';
+import { 竞速界面 } from '../../ui/竞速界面.js';
+import { 挑战面板, 挑战面板键 } from '../../ui/挑战面板.js';
+import { 显示结果卡, 格式化毫秒 } from '../../ui/玩法样式.js';
 
 const 场地半径 = 8;
 const 蓄力周期 = 1400;
 const 阻碍界面 = ['phone-system', 'fullmap-modal', 'pause-panel', 'settings-panel', 'tutorial-panel', 'social-panel'];
+const 方向键 = { 左: ['KeyA', 'ArrowLeft'], 右: ['KeyD', 'ArrowRight'] };
+
 function 输入中(event) {
   const 标签 = event.target?.tagName;
   return 标签 === 'INPUT' || 标签 === 'TEXTAREA' || 标签 === 'SELECT';
@@ -42,6 +49,42 @@ export function 玩法剩余时间(毫秒) {
   return `${String(Math.floor(总毫秒 / 60000)).padStart(2, '0')}:${String(Math.floor(总毫秒 / 1000) % 60).padStart(2, '0')}`;
 }
 
+export function 玩法界面类型(快照) {
+  if (!快照 || typeof 快照 !== 'object') return null;
+  const 类型 = 快照.类型;
+  if (类型 === '台球' || 类型 === '高尔夫' || 类型 === '竞速') return 类型;
+  return null;
+}
+
+export function 结果文案(载荷) {
+  if (!载荷 || typeof 载荷 !== 'object') return null;
+  const 玩法id = 载荷.玩法id;
+  const 行 = [];
+  if (玩法id === '竞速') {
+    const 档 = 载荷.成绩档;
+    const 档键 = 档 === '金牌' ? '竞速.成绩档.金牌' : 档 === '银牌' ? '竞速.成绩档.银牌' : 档 === '铜牌' ? '竞速.成绩档.铜牌' : 档 === '完赛' ? '竞速.成绩档.完赛' : '竞速.成绩档.未完成';
+    行.push(`${取文本或('竞速.成绩档', '成绩档')}：${取文本或(档键, 档键)}`);
+    const 圈 = Number(载荷.完成圈数) || 0;
+    const 总 = Number(载荷.总圈) || 0;
+    行.push(`${取文本或('竞速.圈数', '圈数')}：${圈} / ${总}`);
+    if (typeof 载荷.最佳圈毫秒 === 'number' && 载荷.最佳圈毫秒 > 0) 行.push(`${取文本或('竞速.最佳圈速', '最佳圈')}：${格式化毫秒(载荷.最佳圈毫秒)}`);
+    if (typeof 载荷.总毫秒 === 'number' && 载荷.总毫秒 > 0) 行.push(`${取文本或('玩法.结果.用时', '总用时')}：${格式化毫秒(载荷.总毫秒)}`);
+    return { 标题: 取文本或(载荷.完赛 ? '玩法.胜利' : '玩法.失败', 载荷.完赛 ? '胜利' : '失败'), 行 };
+  }
+  if (玩法id === '高尔夫' || 玩法id === '迷你高尔夫' || 玩法id === '传统高尔夫') {
+    行.push(`${取文本或('高尔夫.总杆数', '总杆数')}：${Number(载荷.杆数) || 0}`);
+    if (typeof 载荷.杆差 === 'number') 行.push(`${取文本或('高尔夫.杆差', '杆差')}：${载荷.杆差 > 0 ? '+' : ''}${载荷.杆差}`);
+    if (typeof 载荷.用时毫秒 === 'number' && 载荷.用时毫秒 > 0) 行.push(`${取文本或('玩法.结果.用时', '总用时')}：${格式化毫秒(载荷.用时毫秒)}`);
+    return { 标题: 取文本或(载荷.胜利 ? '玩法.胜利' : '玩法.失败', 载荷.胜利 ? '胜利' : '失败'), 行 };
+  }
+  if (玩法id === '台球') {
+    行.push(`${取文本或('台球.得分', '得分')}：${Number(载荷.得分) || 0}`);
+    if (typeof 载荷.现金 === 'number') 行.push(`${取文本或('玩法.结果.现金', '现金')}：$${Math.max(0, Math.floor(载荷.现金))}`);
+    return { 标题: 取文本或(载荷.胜利 ? '玩法.胜利' : '玩法.失败', 载荷.胜利 ? '胜利' : '失败'), 行 };
+  }
+  return null;
+}
+
 export function 构建玩法面板(快照) {
   if (!快照) return null;
   const 定义 = 玩法定义表[快照.玩法id];
@@ -64,6 +107,9 @@ export class 玩法交互 {
     this.控制器 = 控制器;
     this.位置 = { x: 0, y: 0, z: 0 };
     this.玩法 = null;
+    this.原始自身 = null;
+    this.原始玩法 = null;
+    this.玩法签名 = '';
     this.抢劫 = null;
     this.载具 = '';
     this.最近场地 = null;
@@ -74,6 +120,12 @@ export class 玩法交互 {
     this.帧编号 = 0;
     this.提示来源 = '';
     this.触屏动作 = null;
+    this.台球 = new 台球界面({ 放置: (x, z) => this.取客户端()?.发送动作?.('play:place', { x, z }), 击球: (角度, 力度) => this.取客户端()?.发送动作?.('play:shot', { angle: 角度, power: 力度 }) });
+    this.高尔夫 = new 高尔夫界面({ 击球: (角度, 力度, 杆) => this.取客户端()?.发送动作?.('play:shot', { angle: 角度, power: 力度, club: 杆 }) });
+    this.竞速 = new 竞速界面();
+    this.挑战 = new 挑战面板();
+    this.挑战挂载();
+    this.界面类型 = null;
     this.触屏按钮 = document.getElementById('play-charge-touch');
     this.出招按钮 = document.getElementById('play-strike');
     this.结算按钮 = document.getElementById('play-finish');
@@ -83,17 +135,21 @@ export class 玩法交互 {
     this.按键处理 = event => this.处理按下(event);
     this.按键松开处理 = event => this.处理松开(event);
     this.刷新处理 = () => this.刷新();
+    this.快照处理 = event => { this.原始自身 = event.detail?.self ?? null; this.刷新(); };
+    this.结果处理 = event => this.播报结果(event.detail);
     this.触屏处理 = event => this.处理触屏(event);
     this.触屏蓄力开始 = event => this.触屏开始(event);
     this.触屏蓄力结束 = event => this.触屏结束(event);
     this.结算点击 = () => this.结算();
     this.放弃点击 = () => this.放弃();
     this.动画 = now => this.处理帧(now);
+    this.帧循环 = () => this.步进();
     window.addEventListener('keydown', this.按键处理, true);
     window.addEventListener('keyup', this.按键松开处理, true);
     window.addEventListener('leonida:location', this.刷新处理);
-    window.addEventListener('leonida:world-snapshot', this.刷新处理);
+    window.addEventListener('leonida:world-snapshot', this.快照处理);
     window.addEventListener('leonida:world-action', this.触屏处理);
+    window.addEventListener('leonida:world-event', this.结果处理);
     this.绑定蓄力按钮(this.触屏按钮);
     this.绑定蓄力按钮(this.出招按钮);
     this.结算按钮?.addEventListener('click', this.结算点击);
@@ -102,17 +158,29 @@ export class 玩法交互 {
     this.刷新();
   }
 
+  挑战挂载() {
+    if (!document.body) return;
+    this.挑战.挂载(document.body);
+    this.挑战.设置(null, null);
+  }
+
   销毁() {
     window.removeEventListener('keydown', this.按键处理, true);
     window.removeEventListener('keyup', this.按键松开处理, true);
     window.removeEventListener('leonida:location', this.刷新处理);
-    window.removeEventListener('leonida:world-snapshot', this.刷新处理);
+    window.removeEventListener('leonida:world-snapshot', this.快照处理);
     window.removeEventListener('leonida:world-action', this.触屏处理);
+    window.removeEventListener('leonida:world-event', this.结果处理);
     this.结算按钮?.removeEventListener('click', this.结算点击);
     this.放弃按钮?.removeEventListener('click', this.放弃点击);
     window.clearInterval(this.定时器);
+    window.clearInterval(this.帧循环定时器);
     if (this.帧编号) cancelAnimationFrame(this.帧编号);
     this.帧编号 = 0;
+    this.台球.关闭();
+    this.高尔夫.关闭();
+    this.竞速.关闭();
+    this.挑战.关闭();
     this.设置提示(null);
     this.发布界面(null);
   }
@@ -155,6 +223,11 @@ export class 玩法交互 {
     if (位置 && Number.isFinite(位置.x) && Number.isFinite(位置.z)) this.位置 = { x: Number(位置.x), y: Number(位置.y) || 0, z: Number(位置.z) };
   }
 
+  手机面板可见() {
+    const 手机 = document.getElementById('phone-system');
+    return Boolean(手机) && !手机.classList.contains('hidden');
+  }
+
   界面可交互() {
     if (!document.body || document.body.classList.contains('game-paused')) return false;
     for (const 编号 of ['entry-screen', 'auth-screen']) {
@@ -169,13 +242,25 @@ export class 玩法交互 {
   }
 
   可开始() {
-    return Boolean(this.最近场地) && !this.抢劫 && !this.载具 && this.控制器?.activeMode === 'person' && this.界面可交互();
+    return Boolean(this.最近场地) && !this.抢劫 && !this.载具 && this.控制器?.activeMode === 'person' && this.界面可交互() && !this.挑战.可见();
   }
 
   刷新() {
     this.读取位置();
     this.同步状态();
+    this.同步挑战();
+    this.同步原始玩法();
     const 可交互 = this.界面可交互();
+    const 类型 = this.原始玩法 ? 玩法界面类型(this.原始玩法) : null;
+    if (类型) {
+      this.进入引擎界面(类型, this.原始玩法);
+      this.设置提示(null);
+      this.最近场地 = null;
+      this.提示来源 = '';
+      this.触屏动作 = null;
+      return;
+    }
+    this.关闭引擎界面();
     const 面板 = this.玩法 ? 构建玩法面板(this.玩法) : null;
     if (面板 && 可交互) {
       this.发布界面(面板);
@@ -210,8 +295,99 @@ export class 玩法交互 {
     }
   }
 
+  同步原始玩法() {
+    const 原始 = this.原始自身;
+    const 玩法 = 原始 && typeof 原始.玩法 === 'object' ? 原始.玩法 : null;
+    this.原始玩法 = 玩法;
+    if (!玩法) { this.玩法签名 = ''; return; }
+    this.玩法签名 = JSON.stringify(玩法);
+  }
+
+  播报结果(事件) {
+    if (!事件 || 事件.type !== 'play:finished') return;
+    const 文案 = 结果文案(事件.payload);
+    if (!文案) return;
+    显示结果卡(文案.标题, 文案.行);
+  }
+
+  同步挑战() {
+    const 客户端 = this.取客户端();
+    const 原始 = 客户端?.挑战状态?.();
+    if (!原始) return;
+    const 状态 = { 挑战完成: Array.isArray(原始.挑战完成) ? 原始.挑战完成 : [], 金牌: Array.isArray(原始.金牌) ? 原始.金牌 : [], 奖励已发: [] };
+    this.挑战.设置(状态, 客户端?.篮筐进度?.() ?? null);
+  }
+
+  进入引擎界面(类型, 快照) {
+    if (this.界面类型 === 类型) {
+      if (this.已渲染签名 !== this.玩法签名) {
+        this.已渲染签名 = this.玩法签名;
+        this.更新引擎界面(类型, 快照);
+      }
+      return;
+    }
+    this.关闭引擎界面();
+    const 容器 = document.body;
+    if (!容器) return;
+    if (类型 === '台球') this.台球.打开(容器);
+    else if (类型 === '高尔夫') this.高尔夫.打开(容器);
+    else this.竞速.打开(容器);
+    this.界面类型 = 类型;
+    this.已渲染签名 = this.玩法签名;
+    this.启动帧循环();
+    this.更新引擎界面(类型, 快照);
+  }
+
+  更新引擎界面(类型, 快照) {
+    if (类型 === '台球') this.台球.更新(快照);
+    else if (类型 === '高尔夫') this.高尔夫.更新(快照);
+    else this.竞速.更新(快照);
+  }
+
+  关闭引擎界面() {
+    if (this.界面类型 === '台球') this.台球.关闭();
+    else if (this.界面类型 === '高尔夫') this.高尔夫.关闭();
+    else if (this.界面类型 === '竞速') this.竞速.关闭();
+    if (this.界面类型) {
+      this.界面类型 = null;
+      this.已渲染签名 = '';
+      window.clearInterval(this.帧循环定时器);
+      this.帧循环定时器 = 0;
+    }
+  }
+
+  启动帧循环() {
+    if (this.帧循环定时器) return;
+    this.帧循环定时器 = window.setInterval(this.帧循环, 33);
+  }
+
+  步进() {
+    if (!this.界面类型) return;
+    const 增量 = 33;
+    if (this.界面类型 === '台球') this.台球.蓄力推进(增量);
+    else if (this.界面类型 === '高尔夫') this.高尔夫.蓄力推进(增量);
+  }
+
   处理按下(event) {
-    if (输入中(event) || !this.界面可交互()) return;
+    if (输入中(event)) return;
+    if (event.code === 挑战面板键 && !this.界面类型 && !this.手机面板可见()) {
+      if (event.repeat) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.挑战.切换();
+      return;
+    }
+    if (event.code === 'Escape' && this.挑战.可见()) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.挑战.关闭();
+      return;
+    }
+    if (!this.界面可交互()) return;
+    if (this.界面类型) {
+      this.引擎按键按下(event);
+      return;
+    }
     if (this.玩法) {
       if (event.code === 世界交互按键.玩法提交 || event.code === 世界交互按键.交互) {
         if (event.repeat) return;
@@ -239,7 +415,65 @@ export class 玩法交互 {
     this.开始玩法(this.最近场地);
   }
 
+  引擎按键按下(event) {
+    const 键 = event.code;
+    if (键 === 世界交互按键.玩法放弃) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.放弃();
+      return;
+    }
+    if (this.界面类型 === '台球') {
+      if (方向键.左.includes(键)) { event.preventDefault(); event.stopImmediatePropagation(); this.台球.调整角度(-0.05); return; }
+      if (方向键.右.includes(键)) { event.preventDefault(); event.stopImmediatePropagation(); this.台球.调整角度(0.05); return; }
+      if (键 === 世界交互按键.玩法提交) {
+        if (event.repeat) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (this.台球.是否放置模式()) this.台球.处理点击();
+        else this.台球.开始蓄力();
+      }
+      return;
+    }
+    if (this.界面类型 === '高尔夫') {
+      if (方向键.左.includes(键)) { event.preventDefault(); event.stopImmediatePropagation(); this.高尔夫.调整角度(-0.03); return; }
+      if (方向键.右.includes(键)) { event.preventDefault(); event.stopImmediatePropagation(); this.高尔夫.调整角度(0.03); return; }
+      const 杆号 = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(键);
+      if (杆号 >= 0) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this.高尔夫.设杆(['木杆', '铁杆', '挖起杆', '推杆'][杆号]);
+        return;
+      }
+      if (键 === 世界交互按键.玩法提交) {
+        if (event.repeat) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this.高尔夫.开始蓄力();
+      }
+      return;
+    }
+  }
+
   处理松开(event) {
+    if (this.界面类型 === '台球') {
+      if (event.code !== 世界交互按键.玩法提交) return;
+      const 结果 = this.台球.松开蓄力();
+      if (!结果) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.台球.动作.击球?.(结果.角度, 结果.力度);
+      return;
+    }
+    if (this.界面类型 === '高尔夫') {
+      if (event.code !== 世界交互按键.玩法提交) return;
+      const 结果 = this.高尔夫.松开蓄力();
+      if (!结果) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.高尔夫.动作.击球?.(结果.角度, 结果.力度, 结果.杆);
+      return;
+    }
     if (!this.玩法 || !this.蓄力中) return;
     if (event.code !== 世界交互按键.玩法提交 && event.code !== 世界交互按键.交互) return;
     event.preventDefault();
@@ -258,16 +492,18 @@ export class 玩法交互 {
   }
 
   结算() {
-    if (!this.玩法) return;
+    if (!this.玩法 && !this.界面类型) return;
     this.取客户端()?.结算玩法?.();
   }
 
   放弃() {
-    if (!this.玩法) return;
+    if (!this.玩法 && !this.界面类型) return;
     this.取客户端()?.放弃玩法?.();
   }
 
   开始蓄力() {
+    if (this.界面类型 === '台球') { this.台球.开始蓄力(); return; }
+    if (this.界面类型 === '高尔夫') { this.高尔夫.开始蓄力(); return; }
     if (!this.玩法 || this.蓄力中) return;
     const 面板 = 构建玩法面板(this.玩法);
     if (!面板?.可提交) return;

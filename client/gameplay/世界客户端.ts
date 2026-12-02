@@ -4,13 +4,14 @@ import { 坐标文本, 游戏HUD, 游戏状态模式 } from '../ui/游戏HUD.js'
 import { 米转英尺, 弧度转罗盘朝向 } from '../../shared/domain/导航参数.js';
 import { 任务定义表, type 任务类型 } from '../../shared/domain/任务领域.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
-import { 赌场默认游戏, 商店默认商品, 宠物默认编号, 宠物默认互动 } from '../../shared/domain/互动动作.js';
 import { 篮球系统 } from './篮球系统.js';
 import { 发现注册表, 潜水参数, 水域目的地注册表 } from '../../shared/domain/潜水领域.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
-import { 武器顺序, 武器表 } from '../../shared/domain/武器定义.js';
+import { 武器顺序, 武器表, 是武器编号 } from '../../shared/domain/武器定义.js';
 import { 商店表 } from '../../shared/domain/商店实体.js';
+import { 商店目录, 收购目录 } from '../../shared/domain/经济领域.js';
 import { 玩法定义表 } from '../../shared/domain/玩法领域.js';
+import type { 篮筐进度 } from '../../shared/domain/篮筐点位.js';
 import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
 import type { 抢劫阶段 } from '../../shared/domain/抢劫领域.js';
 import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
@@ -161,6 +162,25 @@ export function 规范化完成度(value: unknown): 完成度明细 | null {
     结果[名称] = Math.max(0, Math.min(1, 数值));
   }
   return 结果;
+}
+
+export function 规范化篮筐进度(value: unknown): 篮筐进度 | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const 项 = value as Record<string, unknown>;
+  const 总数 = 数字(项.总数);
+  const 已进数 = 数字(项.已进数);
+  const 达标数 = 数字(项.达标数);
+  if (!Number.isFinite(总数) || 总数 <= 0 || !Number.isFinite(已进数) || !Number.isFinite(达标数)) return null;
+  const 列表 = (候选: unknown): string[] => Array.isArray(候选) ? 候选.filter((编号): 编号 is string => typeof 编号 === 'string' && 编号.length > 0 && 编号.length <= 64) : [];
+  return {
+    已进数: Math.max(0, Math.min(Math.floor(总数), Math.floor(已进数))),
+    总数: Math.floor(总数),
+    达标数: Math.max(0, Math.floor(达标数)),
+    是否达标: 项.是否达标 === true || Math.floor(已进数) >= Math.floor(达标数),
+    未进篮筐: 列表(项.未进篮筐),
+    重复上报: 列表(项.重复上报),
+    未知编号: 列表(项.未知编号)
+  };
 }
 
 export function 合并任务列表(原生列表: readonly 任务快照项[], 自拟原始: unknown): 任务快照项[] {
@@ -405,14 +425,15 @@ export class 世界客户端 {
   private readonly 处理失败动作 = (event: Event) => {
     const 详情 = (event as CustomEvent<{ 编号?: string; 任务id?: string }>).detail;
     if (详情?.编号 === '重试任务') {
-      if (详情.任务id) this.发送('mission:accept', { missionId: 详情.任务id });
+      this.发送('mission:restart', 详情.任务id ? { missionId: 详情.任务id } : {});
+      return;
+    }
+    if (详情?.编号 === '跳过检查点') {
+      this.发送('mission:skip', 详情.任务id ? { missionId: 详情.任务id } : {});
       return;
     }
     if (详情?.编号 === '退出任务') this.发送('mission:abort');
   };
-  private readonly 处理赌场 = () => this.发送('casino:play', { gameId: 赌场默认游戏 });
-  private readonly 处理购买 = () => this.发送('shop:buy', { itemId: 商店默认商品 });
-  private readonly 处理猫互动 = () => this.发送('animal:interact', { animalId: 宠物默认编号, interaction: 宠物默认互动 });
   private 最近玩家 = '';
   private 邀请者 = '';
   private 朝向度 = 0;
@@ -438,6 +459,12 @@ export class 世界客户端 {
   商店状态(): Record<string, 商店快照项> { return 规范化商店快照(this.快照?.room?.商店); }
   收藏列表(): string[] { return Array.isArray(this.快照?.self?.收藏) ? this.快照.self.收藏.map(String).filter(编号 => 编号.length > 0 && 编号.length <= 64) : []; }
   完成度(): 完成度明细 | null { return 规范化完成度(this.快照?.room?.完成度); }
+  篮筐进度(): 篮筐进度 | null { return 规范化篮筐进度(this.快照?.self?.篮筐进度); }
+  挑战状态(): { 挑战完成: string[]; 金牌: string[] } {
+    const 完成 = Array.isArray(this.快照?.self?.挑战完成) ? this.快照.self.挑战完成.map(String).filter(编号 => 编号.length > 0 && 编号.length <= 64) : [];
+    const 金牌 = Array.isArray(this.快照?.self?.金牌) ? this.快照.self.金牌.map(String).filter(编号 => 编号.length > 0 && 编号.length <= 64) : [];
+    return { 挑战完成: 完成, 金牌 };
+  }
   玩家武器(): string { return 文本(this.快照?.self?.weapon, 'fists'); }
   载具编号(): string { return 文本(this.快照?.self?.vehicleId); }
   提示(文本内容: string): void { this.闪烁提示(文本内容); }
@@ -469,6 +496,48 @@ export class 世界客户端 {
     if (this.socket?.readyState !== WebSocket.OPEN) return false;
     this.发送(type, payload);
     return true;
+  }
+  现金(): number { return Math.max(0, Math.floor(数字(this.快照?.self?.cash))); }
+  筹码(): number { return Math.max(0, Math.floor(数字(this.快照?.self?.casinoChips))); }
+  拥有武器(): string[] {
+    const 武器 = this.快照?.self?.weapons as Record<string, unknown> | undefined;
+    return 武器 ? Object.keys(武器).filter(编号 => 是武器编号(编号)) : [];
+  }
+  购买物品(物品id: string): boolean {
+    if (typeof 物品id !== 'string' || !Object.hasOwn(商店目录, 物品id)) return false;
+    return this.发送请求('shop:buy', { itemId: 物品id });
+  }
+  卖出物品(物品id: string): boolean {
+    if (typeof 物品id !== 'string' || !Object.hasOwn(收购目录, 物品id)) return false;
+    return this.发送请求('shop:sell', { itemId: 物品id });
+  }
+  买入筹码(金额: number): boolean {
+    if (!Number.isSafeInteger(金额) || 金额 <= 0) return false;
+    return this.发送请求('casino:buy', { amount: 金额 });
+  }
+  兑换筹码(金额: number): boolean {
+    if (!Number.isSafeInteger(金额) || 金额 <= 0) return false;
+    return this.发送请求('casino:cashout', { amount: 金额 });
+  }
+  开始赌桌(游戏id: string, 下注: number): boolean {
+    if (typeof 游戏id !== 'string' || !Number.isSafeInteger(下注) || 下注 <= 0) return false;
+    return this.发送请求('casino:play', { gameId: 游戏id, bet: 下注, roundId: `${游戏id}-${Date.now()}-${Math.floor(Math.random() * 1e6)}` });
+  }
+  动物列表(): Array<{ id: string; x: number; z: number; 可抚摸: boolean; 名称键: string }> {
+    const 原始 = this.快照?.room?.动物;
+    if (!Array.isArray(原始)) return [];
+    return 原始.flatMap((项: unknown) => {
+      const 记录 = 项 as { id?: unknown; position?: { x?: unknown; z?: unknown }; 可抚摸?: unknown; 名称键?: unknown };
+      const id = 文本(记录?.id);
+      const x = 数字(记录?.position?.x, Number.NaN);
+      const z = 数字(记录?.position?.z, Number.NaN);
+      if (!id || !Number.isFinite(x) || !Number.isFinite(z)) return [];
+      return [{ id, x, z, 可抚摸: 记录?.可抚摸 === true, 名称键: 文本(记录?.名称键, '经济.动物.猫') }];
+    });
+  }
+  动物互动(动物id: string, 互动: string): boolean {
+    if (typeof 动物id !== 'string' || !动物id || !['pet', 'feed', 'praise'].includes(互动)) return false;
+    return this.发送请求('animal:interact', { animalId: 动物id, interaction: 互动 });
   }
   银行存款(金额: number): boolean { return this.发送银行('bank:deposit', 金额); }
   银行取款(金额: number): boolean { return this.发送银行('bank:withdraw', 金额); }
@@ -513,9 +582,6 @@ export class 世界客户端 {
     window.addEventListener('leonida:parachute', this.处理跳伞);
     window.addEventListener('leonida:mission', this.处理接取);
     window.addEventListener('leonida:mission-failure-action', this.处理失败动作);
-    window.addEventListener('leonida:casino', this.处理赌场);
-    window.addEventListener('leonida:shop', this.处理购买);
-    window.addEventListener('leonida:animal', this.处理猫互动);
     window.addEventListener('leonida:location', this.处理位置);
     window.addEventListener('leonida:player-action', this.处理玩家动作);
     window.addEventListener('leonida:mode', this.处理模式);
@@ -538,9 +604,6 @@ export class 世界客户端 {
     window.removeEventListener('leonida:parachute', this.处理跳伞);
     window.removeEventListener('leonida:mission', this.处理接取);
     window.removeEventListener('leonida:mission-failure-action', this.处理失败动作);
-    window.removeEventListener('leonida:casino', this.处理赌场);
-    window.removeEventListener('leonida:shop', this.处理购买);
-    window.removeEventListener('leonida:animal', this.处理猫互动);
     window.removeEventListener('leonida:location', this.处理位置);
     window.removeEventListener('leonida:player-action', this.处理玩家动作);
     window.removeEventListener('leonida:mode', this.处理模式);
@@ -746,7 +809,7 @@ export class 世界客户端 {
     window.dispatchEvent(new CustomEvent('leonida:world-event', { detail: event }));
     if (event.type === 'room:error') { this.设置状态(取文本('认证失败')); return; }
     if (event.type === 'player:died') {
-      if (!this.任务快照列表.some(任务 => 任务.status === 'active')) this.显示死亡(event.payload?.reason === 'police' ? 取文本('战斗.被捕') : 取文本('战斗.玩家'));
+      this.显示死亡(event.payload?.reason === 'police' ? 取文本('战斗.被捕') : 取文本('战斗.玩家'));
       return;
     }
     if (event.type === 'player:respawned') { this.隐藏死亡(); return; }

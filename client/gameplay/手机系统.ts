@@ -3,8 +3,10 @@ import { CAMERA_PRESETS } from '../world/js/cameras.js';
 import { 音乐播放器 } from '../audio/音乐目录.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
+import { 构建篮筐行, 达标文本 } from '../ui/挑战面板.js';
 import { 图文条目, 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃声列表, 铃声设置, 银行资产状态, 资讯条目, 计算任务进度, 任务类型键, 银行金额档位, 计算银行档位金额, 银行档位可用, 统计项目, 完成度百分比, 取款机点位, 最近取款机, 取款校验, 短视频播放器, type 手机应用编号, type 手机页面, type 取款问题 } from './手机应用.js';
 import type { 任务快照项, 完成度明细 } from './世界客户端.js';
+import type { 篮筐进度 } from '../../shared/domain/篮筐点位.js';
 
 type 相册记录 = { id: string; image: string; createdAt: number; title: string };
 type 铃声存储适配 = { 读取(键: string): string | null; 保存(键: string, 值: string): void };
@@ -16,6 +18,7 @@ type 世界接口 = {
   银行存款?: (金额: number) => boolean;
   银行取款?: (金额: number) => boolean;
   完成度?: () => 完成度明细 | null;
+  篮筐进度?: () => 篮筐进度 | null;
 };
 const 相册键 = 'leonida.mulanjiyuan';
 function 取文本或(键: string, 备用 = ''): string {
@@ -834,6 +837,11 @@ export class 手机系统 {
     return 取文本('手机.银行.ATM已连接');
   }
 
+  private 取篮筐进度(): 篮筐进度 | null {
+    const 进度 = this.取世界客户端()?.篮筐进度?.();
+    return 进度 && typeof 进度 === 'object' ? 进度 : null;
+  }
+
   private 取完成度(): 完成度明细 | null {
     const 明细 = this.取世界客户端()?.完成度?.();
     return 明细 && typeof 明细 === 'object' ? 明细 : null;
@@ -869,6 +877,18 @@ export class 手机系统 {
     const 列表 = document.createElement('div');
     列表.className = 'phone-stat-list';
     for (const 项目 of 统计项目) 列表.appendChild(this.创建统计行(项目.键, 取文本或(项目.标签键, 项目.键), 明细?.[项目.键] ?? 0));
+    const 篮筐 = this.取篮筐进度();
+    if (篮筐) {
+      const 块 = document.createElement('section');
+      块.className = 'phone-stats-basket';
+      块.dataset.basketKey = '篮筐';
+      const 行 = this.创建统计行('篮筐', 构建篮筐行(篮筐).文本, 篮筐.总数 ? 篮筐.已进数 / 篮筐.总数 : 0);
+      const 状态文字 = document.createElement('p');
+      状态文字.className = 'phone-stat-empty';
+      状态文字.textContent = `${达标文本(构建篮筐行(篮筐))} · ${取文本('篮筐.派生说明')}`;
+      块.append(行, 状态文字);
+      面板.appendChild(块);
+    }
     面板.append(标题, 总行, 列表);
     if (!明细) {
       const 空 = document.createElement('p');
