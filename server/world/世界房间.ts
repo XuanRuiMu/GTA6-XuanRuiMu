@@ -91,6 +91,7 @@ export class 世界房间 {
   readonly id: string;
   static readonly 警员生命 = 100;
   static readonly 载具同步半径 = 150;
+  static readonly 船只同步半径 = 600;
   static readonly 储物互动半径 = 6;
   static readonly 载具撞击冷却毫秒 = 200;
   static readonly 警察可见半径 = 160;
@@ -210,7 +211,8 @@ export class 世界房间 {
     this.收藏 = new 收藏领域(抽样);
     this.玩法 = new 玩法领域(抽样);
     for (const [id, x, z] of [['car-1', -3, 0], ['car-2', 3, 5]] as const) this.车辆.set(id, { id, kind: 'vehicle', position: 约束世界坐标({ x, y: 0, z }), heading: 0, variant: 'taxi', seats: 2, 损伤: 空损伤() });
-    this.车辆.set('boat-1', { id: 'boat-1', kind: 'vehicle', position: 约束水域坐标({ x: -2110, y: -2.2, z: -5600 }), heading: 0, variant: 'boat', seats: 2, 损伤: 空损伤() });
+    this.车辆.set('boat-1', { id: 'boat-1', kind: 'vehicle', position: 约束水域坐标({ x: -2075, y: -2.2, z: -2986.6 }), heading: Math.PI / 2, variant: 'boat', seats: 2, 损伤: 空损伤() });
+    this.车辆.set('boat-2', { id: 'boat-2', kind: 'vehicle', position: 约束水域坐标({ x: -2115, y: -2.2, z: -5269 }), heading: 0, variant: 'boat', seats: 2, 损伤: 空损伤() });
     this.车辆.set('heli-1', { id: 'heli-1', kind: 'vehicle', position: 约束世界坐标({ x: -310.3, y: 0, z: 477 }), heading: 0, variant: 'helicopter', seats: 2, 损伤: 空损伤() });
     this.车辆.set('bike-1', { id: 'bike-1', kind: 'vehicle', position: 约束世界坐标({ x: -600, y: 0, z: 500 }), heading: 0, variant: 'bicycle', seats: 1, 损伤: 空损伤() });
     this.动物.创建('cat-1', { x: 4, y: 0, z: 4 });
@@ -1166,7 +1168,8 @@ export class 世界房间 {
         const 有人 = [...this.玩家.values()].some(玩家 => 玩家.vehicleId === 载具.id);
         if (有人) return true;
         if (!视角) return true;
-        return 距离(视角.position, 载具.position) <= 世界房间.载具同步半径;
+        const 半径 = 载具.variant === 'boat' ? 世界房间.船只同步半径 : 世界房间.载具同步半径;
+        return 距离(视角.position, 载具.position) <= 半径;
       })
       .map(载具 => {
         const 显示储物 = Boolean(视角) && this.开放储物.get(视角!.id) === 载具.id;

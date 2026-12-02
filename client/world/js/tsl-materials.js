@@ -1366,7 +1366,7 @@ function createTreeMaterial(leafAtlas) {
       .mul(crownAO.mul(0.45).add(0.55))
       .mul(斑驳.mul(0.42).add(0.62));
 
-    const bark = texture(树皮纹理(), bu).rgb.mul(crownAO.mul(0.4).add(0.6));
+    const bark = texture(树皮纹理(), uv()).rgb.mul(crownAO.mul(0.4).add(0.6));
 
     return vec4(mix(bark, foliage, isLeaf), alpha);
   })();
