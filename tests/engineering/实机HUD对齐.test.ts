@@ -1,40 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { 生命护甲分段, 罗盘应显示, 弹药分段, 弹药文本, 武器显示条件 } from '../../client/ui/游戏HUD.js';
+import { 状态条可见, 罗盘应显示, 弹药分段, 弹药文本, 武器显示条件 } from '../../client/ui/游戏HUD.js';
 
-test('生命护甲分段_满血满甲各占一半且合起来填满', () => {
-  const 满 = 生命护甲分段(100, 100);
-  assert.equal(满.生命宽, 50);
-  assert.equal(满.护甲宽, 50);
-  assert.equal(满.生命宽 + 满.护甲宽, 100);
+test('状态条_满血满甲满专注时三条都在', () => {
+  assert.deepEqual(状态条可见(false, 100, 100, 100), { 生命: true, 护甲: true, 专注: true });
 });
 
-test('生命护甲分段_无甲时生命独占总条', () => {
-  const 无甲 = 生命护甲分段(100, 0);
-  assert.equal(无甲.生命宽, 100);
-  assert.equal(无甲.护甲宽, 0);
-  const 半血 = 生命护甲分段(50, 0);
-  assert.equal(半血.生命宽, 50);
-  assert.equal(半血.护甲宽, 0);
+test('状态条_战斗态只留生命与护甲两条', () => {
+  assert.deepEqual(状态条可见(true, 100, 100, 100), { 生命: true, 护甲: true, 专注: false });
+  assert.deepEqual(状态条可见(true, 60, 0, 80), { 生命: true, 护甲: false, 专注: false });
 });
 
-test('生命护甲分段_带甲时两段按当前值比例分配', () => {
-  const 受损 = 生命护甲分段(50, 100);
-  assert.ok(Math.abs(受损.生命宽 - 100 / 3) < 1e-9);
-  assert.ok(Math.abs(受损.护甲宽 - 200 / 3) < 1e-9);
-  assert.ok(Math.abs(受损.生命宽 + 受损.护甲宽 - 100) < 1e-9);
+test('状态条_无甲无专注且满血时整块状态区隐藏', () => {
+  assert.deepEqual(状态条可见(false, 100, 0, 0), { 生命: false, 护甲: false, 专注: false });
+  assert.deepEqual(状态条可见(false, 99, 0, 0), { 生命: true, 护甲: false, 专注: false });
 });
 
-test('生命护甲分段_血量掉光后空缺留在条尾', () => {
-  const 血尽 = 生命护甲分段(30, 0);
-  assert.equal(血尽.生命宽, 30);
-  assert.equal(血尽.护甲宽, 0);
-  assert.ok(血尽.生命宽 + 血尽.护甲宽 < 100);
-});
-
-test('生命护甲分段_越界数值被夹住', () => {
-  assert.deepEqual(生命护甲分段(-20, 300), { 生命宽: 0, 护甲宽: 100 });
-  assert.deepEqual(生命护甲分段(Number.NaN, undefined), { 生命宽: 0, 护甲宽: 0 });
+test('状态条_越界数值按 0 到 100 夹住', () => {
+  assert.deepEqual(状态条可见(false, -20, 300, Number.NaN), { 生命: true, 护甲: true, 专注: false });
+  assert.deepEqual(状态条可见(false, 0, 0, 0), { 生命: true, 护甲: false, 专注: false });
 });
 
 test('罗盘应显示_驾驶飞行与通缉常驻步行不显示', () => {

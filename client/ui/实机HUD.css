@@ -208,23 +208,32 @@ body > .hud-bottom-left {
 .status-row { display: flex; align-items: center; gap: 7px; }
 .status-row.hidden { display: none; }
 .status-icon {
-  width: 24px;
-  height: 24px;
+  width: 19px;
+  height: 19px;
   display: grid;
   place-items: center;
-  border-radius: 6px;
-  background: rgba(16, 13, 22, .62);
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .78);
+  background: rgba(16, 13, 22, .58);
   color: #fff;
 }
-.status-icon .icon { width: 15px; height: 15px; fill: currentColor; stroke: none; }
+.status-icon .icon { width: 12px; height: 12px; fill: currentColor; stroke: none; }
 .status-row[data-status='focus'] .status-icon .icon { fill: none; stroke: currentColor; stroke-width: 2; }
 .status-track {
+  position: relative;
   width: clamp(150px, 11.6vw, 236px);
-  height: 11px;
+  height: 10px;
   border: 1px solid rgba(12, 9, 16, .72);
-  border-radius: 6px;
-  background: rgba(30, 22, 32, .55);
+  border-radius: 3px;
+  background: rgba(30, 22, 32, .58);
   overflow: hidden;
+}
+.status-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(90deg, rgba(8, 8, 12, .5) 0 1px, transparent 1px 10%);
 }
 .status-track > span {
   display: block;
@@ -233,17 +242,9 @@ body > .hud-bottom-left {
   transform-origin: left;
   transition: transform .25s;
 }
-.status-track-split { display: flex; }
-.status-track-split > span {
-  display: block;
-  width: 0;
-  height: 100%;
-  transform: none;
-  transition: width .25s;
-}
-.status-row[data-status='health'] .status-track > span { background: #e2493b; }
-.status-track-split > #player-armor-fill { background: #c464b4; }
-.status-row[data-status='focus'] .status-track > span { background: #a89de9; }
+.status-row[data-status='health'] .status-track > span { background: #f074b0; }
+.status-row[data-status='armor'] .status-track > span { background: #5fd9b4; }
+.status-row[data-status='focus'] .status-track > span { background: #8f86e6; }
 .objective-hud {
   position: fixed;
   z-index: 12;
@@ -341,23 +342,26 @@ body > .hud-bottom-left {
   top: 0;
   left: 0;
   right: 0;
-  height: 1px;
-  background: rgba(255, 255, 255, .78);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+  height: 11px;
+  border-radius: 4px;
+  background: linear-gradient(to bottom, rgba(64, 118, 196, .88), rgba(28, 62, 122, .92));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(190, 215, 255, .28);
 }
 .compass-arrow {
   position: absolute;
-  top: -7px;
+  top: -5px;
   left: 50%;
-  transform: translateX(-50%);
-  color: #fff;
-  font-size: 11px;
-  text-shadow: 0 1px 3px #000;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #fff;
+  border-radius: 1px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .7);
 }
 .compass-letters { position: absolute; inset: 0; }
 .compass-letter {
   position: absolute;
-  top: 8px;
+  top: 17px;
   transform: translateX(-50%);
   color: #fff;
   font: 700 16px/1 'Barlow Condensed', Impact, sans-serif;
@@ -382,8 +386,8 @@ body.wanted-active .compass-strip .compass-track {
   background: linear-gradient(to bottom, #e5484d, #b21f3a);
   box-shadow: 0 1px 4px rgba(0, 0, 0, .55);
 }
-body.wanted-active .compass-strip .compass-arrow { top: -2px; }
-body.wanted-active .compass-strip .compass-letter { top: 13px; }
+body.wanted-active .compass-strip .compass-arrow { top: -5px; }
+body.wanted-active .compass-strip .compass-letter { top: 17px; }
 body.wanted-active .compass-strip .compass-waypoint { top: 16px; }
 .interaction-hints {
   position: fixed;

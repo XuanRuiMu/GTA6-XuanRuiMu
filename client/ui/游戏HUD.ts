@@ -2,7 +2,7 @@ import { 取文本 } from '../locales/index.js';
 import { 篮球投篮上限 } from '../../shared/domain/篮球场地.js';
 import { 罗盘可见半幅度, 导航到达半径米, 左右转阈值度, 掉头阈值度 } from '../../shared/domain/导航参数.js';
 import { 发现注册表, 潜水参数 } from '../../shared/domain/潜水领域.js';
-import { 任务目标HUD } from './任务目标HUD.js';
+import { 任务目标HUD, 目标HUD内容 } from './任务目标HUD.js';
 import { 读取字幕设置, 字幕字号表, 字幕背景表, 字幕可见 } from './设置数据.js';
 import type { 任务界面项 } from './任务界面.js';
 
@@ -194,11 +194,15 @@ export function 通缉星列表(等级: unknown): SVGSVGElement[] {
   });
 }
 
-export function 生命护甲分段(血量: unknown, 护甲: unknown): { 生命宽: number; 护甲宽: number } {
-  const 血 = Math.max(0, Math.min(100, Number(血量) || 0));
-  const 甲 = Math.max(0, Math.min(100, Number(护甲) || 0));
-  const 总 = Math.max(100, 血 + 甲);
-  return { 生命宽: 血 / 总 * 100, 护甲宽: 甲 / 总 * 100 };
+function 夹百分比(值: unknown): number {
+  return Math.max(0, Math.min(100, Number(值) || 0));
+}
+
+export function 状态条可见(战斗: boolean, 血量: unknown, 护甲: unknown, 专注: unknown): { 生命: boolean; 护甲: boolean; 专注: boolean } {
+  const 血 = 夹百分比(血量);
+  const 甲 = 夹百分比(护甲);
+  const 专 = 夹百分比(专注);
+  return { 生命: 血 < 100 || 甲 > 0 || 专 > 0, 护甲: 甲 > 0, 专注: 专 > 0 && !战斗 };
 }
 
 export function 罗盘应显示(状态模式: 游戏模式, 通缉: unknown): boolean {
@@ -298,6 +302,7 @@ export class 游戏HUD {
   private readonly 护甲条 = document.getElementById('player-armor-fill');
   private readonly 专注条 = document.getElementById('player-focus-fill');
   private readonly 生命行 = document.querySelector<HTMLElement>('.status-row[data-status="health"]');
+  private readonly 护甲行 = document.querySelector<HTMLElement>('.status-row[data-status="armor"]');
   private readonly 专注行 = document.querySelector<HTMLElement>('.status-row[data-status="focus"]');
   private readonly 弹药节点 = document.getElementById('hud-ammo');
   private readonly 弹匣节点 = document.getElementById('hud-ammo-mag');
@@ -581,6 +586,9 @@ export class 游戏HUD {
 
   设置任务目标(任务: 任务界面项 | null): void {
     this.目标HUD.更新(任务);
+    const 内容 = 目标HUD内容(任务);
+    if (!内容) return;
+    this.显示字幕('', 内容.进度 ? `${内容.目标} ${内容.进度}` : 内容.目标, 6000);
   }
 
   显示任务完成(任务名: string, 金额: number): void {
@@ -642,12 +650,14 @@ export class 游戏HUD {
     const 血量 = Math.max(0, Math.min(100, Number(状态.health) || 0));
     const 护甲 = Math.max(0, Math.min(100, Number(状态.armor) || 0));
     const 专注 = Math.max(0, Math.min(100, Number(状态.focus) || 0));
-    const 分段 = 生命护甲分段(血量, 护甲);
-    if (this.生命条) this.生命条.style.width = `${分段.生命宽}%`;
-    if (this.护甲条) this.护甲条.style.width = `${分段.护甲宽}%`;
-    this.生命行?.classList.toggle('hidden', 血量 >= 100 && 护甲 <= 0);
+    const 战斗 = 通缉 > 0 || 状态模式 === 'wanted';
+    const 条可见 = 状态条可见(战斗, 血量, 护甲, 专注);
+    if (this.生命条) this.生命条.style.transform = `scaleX(${血量 / 100})`;
+    this.生命行?.classList.toggle('hidden', !条可见.生命);
+    if (this.护甲条) this.护甲条.style.transform = `scaleX(${护甲 / 100})`;
+    this.护甲行?.classList.toggle('hidden', !条可见.护甲);
     if (this.专注条) this.专注条.style.transform = `scaleX(${专注 / 100})`;
-    this.专注行?.classList.toggle('hidden', 专注 <= 0);
+    this.专注行?.classList.toggle('hidden', !条可见.专注);
     document.body.classList.toggle('player-injured', 血量 < 40);
     const 武器视图 = 武器显示条件(状态);
     if (this.弹药节点) {
@@ -745,11 +755,11 @@ export class 游戏HUD {
     }
     const 距离 = Math.hypot(this.航点.x - 位置.x, this.航点.z - 位置.z);
     const 到达 = 距离 < 导航到达半径米;
-    this.导航横幅?.classList.toggle('hidden', 到达);
     this.图内距离?.classList.toggle('hidden', 到达);
     if (到达) return;
     const 偏差 = 偏差角(方位角(位置, this.航点), 朝向);
     const 转向 = 转向键(偏差);
+    this.导航横幅?.classList.toggle('hidden', 转向 === 'straight');
     if (this.导航文字) this.导航文字.textContent = 取文本(转向文案键[转向] || '导航.直行');
     if (this.导航距离) this.导航距离.textContent = 距离文本(距离);
     if (this.图内距离) this.图内距离.textContent = 距离文本(距离);
