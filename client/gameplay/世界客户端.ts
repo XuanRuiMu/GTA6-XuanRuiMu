@@ -21,6 +21,8 @@ import { 渲染任务界面, 任务导航点, type 任务界面项 } from '../ui
 import { 协议版本 } from '../../shared/protocol/消息协议.js';
 import { 校验服务端消息 } from '../../shared/domain/快照校验.js';
 import { 日志实例 } from '../../shared/domain/日志.js';
+import { 双持HUD, 双持视图, 双持可用, 主动手反馈, type 双持手 } from '../ui/双持HUD.js';
+import { 安装载具储物 } from '../world/js/载具储物.js';
 
 const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
 const 武器目录 = [...武器顺序];
@@ -355,6 +357,51 @@ export class 世界客户端 {
   private readonly 输入定时器 = () => { if (!this.已注销) this.发送输入(); };
   private 已同步出生 = false;
   private readonly HUD = new 游戏HUD();
+  private readonly 双持 = new 双持HUD();
+  private 双持开启 = false;
+  private 主动手: 双持手 = '右';
+  private 车斗: { 销毁(): void } | null = null;
+  private readonly 处理双持键 = (event: Event) => {
+    const 键 = (event as KeyboardEvent).code;
+    if (event.type !== 'keydown' || (event as KeyboardEvent).repeat) return;
+    if (this.已暂停 || this.已注销) return;
+    if (键 === 'KeyG') {
+      const 武器 = this.玩家武器();
+      if (!双持可用(武器)) {
+        this.双持开启 = false;
+        this.刷新双持();
+        this.闪烁提示(取文本('双持.不可用'));
+        return;
+      }
+      this.双持开启 = !this.双持开启;
+      this.刷新双持();
+      this.闪烁提示(this.双持开启 ? 主动手反馈(this.主动手) : 取文本('双持.已收起'));
+      return;
+    }
+    if (键 === 'KeyJ' && this.双持开启) {
+      this.主动手 = this.主动手 === '右' ? '左' : '右';
+      this.刷新双持();
+      this.闪烁提示(主动手反馈(this.主动手));
+    }
+  };
+  private 刷新双持(): void {
+    const self = this.快照?.self ?? {};
+    this.双持.更新(双持视图({
+      weapon: self.weapon,
+      weapons: self.weapons as Record<string, { magazine?: unknown; reserve?: unknown } | undefined> | undefined,
+      双持: this.双持开启,
+      主动手: this.主动手
+    }));
+  }
+  private 确保车斗(): void {
+    if (this.车斗) return;
+    const 场景 = window.__game?.scene;
+    if (!场景) return;
+    this.车斗 = 安装载具储物({
+      场景,
+      取玩家位置: () => ({ x: this.最近位置.x, z: this.最近位置.z })
+    });
+  }
   private readonly 篮球 = new 篮球系统((type, payload) => this.发送(type, payload), value => this.闪烁提示(value));
   private readonly 处理模式 = (event: Event) => {
     const detail = (event as CustomEvent<string>).detail;
@@ -610,6 +657,9 @@ export class 世界客户端 {
     window.addEventListener('leonida:teleport-request', this.处理传送);
     window.addEventListener('keydown', this.处理潜水键);
     window.addEventListener('keydown', this.处理任务键);
+    window.addEventListener('keydown', this.处理双持键);
+    window.addEventListener('leonida:ready', this.确保车斗);
+    this.确保车斗();
     window.addEventListener('beforeunload', () => { this.已注销 = true; this.socket?.close(); });
     this.连接();
     this.启动定时器 = window.setInterval(this.输入定时器, 25);
@@ -635,6 +685,12 @@ export class 世界客户端 {
     window.removeEventListener('leonida:teleport-request', this.处理传送);
     window.removeEventListener('keydown', this.处理潜水键);
     window.removeEventListener('keydown', this.处理任务键);
+    window.removeEventListener('keydown', this.处理双持键);
+    window.removeEventListener('leonida:ready', this.确保车斗);
+    this.双持.销毁();
+    this.车斗?.销毁();
+    this.车斗 = null;
+    this.双持开启 = false;
     this.快照 = null;
     this.任务快照列表 = [];
     this.任务签名 = '';
@@ -830,6 +886,8 @@ export class 世界客户端 {
     const count = 元素('hud-players'); if (count) count.textContent = 取文本('游戏.玩家数').replace('{n}', String(snapshot.players.length));
     for (const event of snapshot.events || []) this.处理世界事件(event);
     this.HUD.更新({ ...self, altitude: 米转英尺(this.最近位置.y), headingDeg: this.朝向度, positionX: selfX, positionZ: selfZ, interaction: this.最近玩家 ? 取文本('交互.靠近玩家') : self.vehicleId ? 取文本('交互.离开载具') : 取文本('交互.进入载具'), interactionKey: this.最近玩家 ? '' : 'E' }, 活动模式);
+    this.确保车斗();
+    this.刷新双持();
     this.篮球.更新状态({ 篮球得分: 数字(self.篮球得分), 篮球剩余毫秒: 数字(self.篮球剩余毫秒), 篮球投篮数: 数字(self.篮球投篮数), 篮球目标: 数字(self.篮球目标), 篮球进行中: self.篮球进行中 === true, 篮球冷却到: 数字(self.篮球冷却到) });
     this.渲染任务(snapshot);
   }
