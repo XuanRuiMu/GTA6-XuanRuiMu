@@ -87,7 +87,7 @@ class CityAudioSources {
     this.highwayCars = highwayTraffic.cars;
     this.signalSites = streetDetails.audioSignals;
     this.motors = new NearestSources(10);
-    this.sirens = new NearestSources(2);
+    this.sirens = new NearestSources(6);
     this.people = new NearestSources(6);
     this.signals = new NearestSources(2);
     this.snapshot = {

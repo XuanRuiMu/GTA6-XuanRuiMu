@@ -537,7 +537,7 @@ export class 设置与引导 {
 
   private 创建音量内容(): HTMLElement[] {
     const 内容: HTMLElement[] = [];
-    for (const [key, 键名] of [['ambient', '设置.环境'], ['vehicles', '设置.车辆'], ['people', '设置.人物']] as const) {
+    for (const [key, 键名] of [['ambient', '设置.环境'], ['events', '设置.事件'], ['vehicles', '设置.车辆'], ['people', '设置.人物'], ['music', '设置.音乐']] as const) {
       const slider = document.createElement('input');
       slider.type = 'range';
       slider.min = '0';

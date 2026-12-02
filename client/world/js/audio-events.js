@@ -1,4 +1,5 @@
 import { setControlRate } from './audio-synthesis.js';
+import { 脚步材质参数表, 事件音量表, 事件增益 } from '../../../shared/domain/手感参数.js';
 
 const TAU = Math.PI * 2;
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
@@ -35,39 +36,42 @@ function makeBuffer(ctx, duration, synthesize, peak = 0.6) {
   return buffer;
 }
 
-function footstep(ctx, seed) {
+function footstep(ctx, seed, 材质 = 脚步材质参数表.水泥) {
   const random = randomSource(seed);
   const soleTime = 0.024 + random() * 0.035;
   const scuffTime = soleTime + 0.025 + random() * 0.025;
   const contacts = Array.from({ length: 5 }, () => ({
-    time: random() * 0.10, decay: 170 + random() * 300, level: 0.025 + random() * 0.075
+    time: random() * 0.10, decay: (170 + random() * 300) * (材质.衰减 / 60), level: 0.025 + random() * 0.075
   }));
-  const coefficients = [180, 1050, 4600].map((frequency) => 1 - Math.exp(-TAU * frequency / ctx.sampleRate));
+  const coefficients = [材质.低频, 材质.中频, 材质.高频].map((frequency) => 1 - Math.exp(-TAU * Math.min(frequency, ctx.sampleRate * 0.45) / ctx.sampleRate));
   const bands = [0, 0, 0];
+  const heelDecay = 材质.衰减 * 1.75;
+  const rollDecay = 材质.衰减 * 0.97;
+  const scuffDecay = 材质.衰减 * 0.63;
   return makeBuffer(ctx, 0.23, (t) => {
     const noise = random() * 2 - 1;
     for (let i = 0; i < bands.length; i++) bands[i] += (noise - bands[i]) * coefficients[i];
     const body = bands[1] - bands[0], grit = bands[2] - bands[1];
-    const heel = (1 - Math.exp(-t * 1900)) * Math.exp(-t * 105);
+    const heel = (1 - Math.exp(-t * 1900)) * Math.exp(-t * heelDecay);
     const sole = Math.max(0, t - soleTime);
-    const roll = (1 - Math.exp(-sole * 1100)) * Math.exp(-sole * 58);
+    const roll = (1 - Math.exp(-sole * 1100)) * Math.exp(-sole * rollDecay);
     const scuff = Math.max(0, t - scuffTime);
-    const drag = (1 - Math.exp(-scuff * 130)) * Math.exp(-scuff * 38);
+    const drag = (1 - Math.exp(-scuff * 130)) * Math.exp(-scuff * scuffDecay);
     let fragments = 0;
     for (const contact of contacts) {
       if (t > contact.time) fragments += Math.exp(-(t - contact.time) * contact.decay) * contact.level;
     }
-    return (bands[0] * 0.25 + body * 0.9 + grit * 0.55) * heel
-      + (bands[0] * 0.3 + body * 0.65 + grit * 0.15) * roll
-      + (grit * 0.22 + (noise - bands[2]) * 0.035) * drag + grit * fragments;
+    return (bands[0] * 0.25 * 材质.低频权重 + body * 0.9 * 材质.中频权重 + grit * 0.55 * 材质.高频权重) * heel
+      + (bands[0] * 0.3 * 材质.低频权重 + body * 0.65 * 材质.中频权重 + grit * 0.15 * 材质.高频权重) * roll
+      + (grit * 0.22 * 材质.高频权重 + (noise - bands[2]) * 0.035) * drag + grit * fragments * 材质.高频权重;
   }, 0.55);
 }
 
-function speechFragment(ctx, speaker, seed) {
+function speechFragment(ctx, speaker, seed, 短句 = false) {
   const random = randomSource(seed);
   const vowels = [[600, 1170, 2380], [470, 1740, 2460], [340, 2010, 2650], [470, 890, 2300], [420, 1450, 2350]];
-  const duration = 0.57 + random() * 0.28;
-  const count = 2 + Math.floor(random() * 3);
+  const duration = 短句 ? 0.24 + random() * 0.16 : 0.57 + random() * 0.28;
+  const count = 短句 ? 1 + Math.floor(random() * 2) : 2 + Math.floor(random() * 3);
   const segments = Array.from({ length: count }, () => ({
     vowel: vowels[Math.floor(random() * vowels.length)], weight: 0.65 + random() * 0.7,
     consonant: Math.floor(random() * 5), transition: 0.028 + random() * 0.038,
@@ -250,6 +254,169 @@ function crashDebris(ctx, seed) {
   }, 0.55);
 }
 
+function shellTick(ctx, seed) {
+  const random = randomSource(seed);
+  const grains = Array.from({ length: 3 }, (_, i) => ({
+    time: i * (0.016 + random() * 0.022),
+    frequency: 2500 + random() * 3400,
+    decay: 0.005 + random() * 0.009,
+    level: (1 - i * 0.28) * (0.7 + random() * 0.3)
+  }));
+  return makeBuffer(ctx, 0.18, (t) => {
+    let ring = 0;
+    for (const grain of grains) {
+      const local = t - grain.time;
+      if (local <= 0 || local > grain.decay * 9) continue;
+      const envelope = (1 - Math.exp(-local * 7000)) * Math.exp(-local / grain.decay) * grain.level;
+      ring += (Math.sin(TAU * grain.frequency * local) + Math.sin(TAU * grain.frequency * 2.37 * local) * 0.32) * envelope;
+    }
+    return ring;
+  }, 0.42);
+}
+
+function reloadSequence(ctx, seed) {
+  const random = randomSource(seed);
+  const steps = [
+    { time: 0.015, frequency: 2100, decay: 0.007, level: 1.0, thump: 150 },
+    { time: 0.13, frequency: 1200, decay: 0.012, level: 0.62, thump: 96 },
+    { time: 0.31, frequency: 900, decay: 0.016, level: 1.05, thump: 120, scrape: true },
+    { time: 0.42, frequency: 2400, decay: 0.006, level: 0.72, thump: 140 },
+    { time: 0.57, frequency: 1750, decay: 0.012, level: 1.0, thump: 110, scrape: true }
+  ];
+  return makeBuffer(ctx, 0.78, (t) => {
+    let out = 0;
+    for (const step of steps) {
+      const local = t - step.time;
+      if (local <= 0) continue;
+      const click = (1 - Math.exp(-local * 5200)) * Math.exp(-local / step.decay) * step.level;
+      const noise = random() * 2 - 1;
+      out += noise * click * 0.55;
+      out += Math.sin(TAU * step.frequency * local) * click * 0.42;
+      out += Math.sin(TAU * step.thump * local) * Math.exp(-local / 0.035) * step.level * 0.30;
+      if (step.scrape) {
+        const scrape = Math.max(0, local - 0.006);
+        out += noise * Math.exp(-scrape / 0.018) * Math.exp(-scrape * 60) * 0.18;
+      }
+    }
+    return out;
+  }, 0.68);
+}
+
+function doorBuffer(ctx, seed, 开 = true) {
+  const random = randomSource(seed);
+  const squeakStart = 开 ? 0.03 : 0.16;
+  const squeakDuration = 0.22 + random() * 0.09;
+  const hinge = 320 + random() * 130;
+  let phase = 0, low = 0, band = 0;
+  const lowCoefficient = 1 - Math.exp(-TAU * 90 / ctx.sampleRate);
+  const bandCoefficient = 1 - Math.exp(-TAU * 1500 / ctx.sampleRate);
+  return makeBuffer(ctx, 0.52, (t) => {
+    const noise = random() * 2 - 1;
+    low += (noise - low) * lowCoefficient;
+    band += (noise - band) * bandCoefficient;
+    const local = t - squeakStart;
+    let creak = 0;
+    if (local > 0 && local < squeakDuration) {
+      const progress = local / squeakDuration;
+      const frequency = hinge * (1.05 - progress * 0.3) * (1 + Math.sin(local * 37) * 0.02);
+      phase += frequency / ctx.sampleRate;
+      const grain = Math.sin(TAU * phase) + Math.sin(TAU * phase * 2.03) * 0.4 + Math.sin(TAU * phase * 3.11) * 0.18;
+      const envelope = Math.sin(Math.PI * progress) ** 1.4;
+      creak = grain * envelope * (0.5 + (band - low) * 0.4);
+    }
+    const latchTime = 开 ? 0.01 : 0.4;
+    const latch = Math.max(0, t - latchTime);
+    const thud = (1 - Math.exp(-latch * 1600)) * Math.exp(-latch / 0.045);
+    const latchClick = Math.exp(-Math.max(0, latch - 0.02) / 0.006) * (noise * 0.5 + Math.sin(TAU * 1900 * latch) * 0.5);
+    return low * thud * 1.4 + creak * 0.6 + latchClick * 0.28 * (latch > 0.02 ? 1 : 0);
+  }, 0.6);
+}
+
+function vehicleDoor(ctx, seed) {
+  const random = randomSource(seed);
+  let low = 0;
+  const coefficient = 1 - Math.exp(-TAU * 70 / ctx.sampleRate);
+  return makeBuffer(ctx, 0.42, (t) => {
+    const noise = random() * 2 - 1;
+    low += (noise - low) * coefficient;
+    const close = Math.max(0, t - 0.10);
+    const thud = (1 - Math.exp(-close * 900)) * Math.exp(-close / 0.075);
+    const rattle = (1 - Math.exp(-close * 2200)) * Math.exp(-close / 0.02);
+    const latch = Math.exp(-Math.max(0, t - 0.12) / 0.007) * (noise * 0.6 + Math.sin(TAU * 2400 * t) * 0.4);
+    return low * thud * 2.1 + (noise - low) * rattle * 0.35 + latch * 0.22;
+  }, 0.66);
+}
+
+function brakeSqueal(ctx, seed) {
+  const random = randomSource(seed);
+  const base = 1080 + random() * 340;
+  let low = 0, band = 0;
+  const lowCoefficient = 1 - Math.exp(-TAU * 260 / ctx.sampleRate);
+  const bandCoefficient = 1 - Math.exp(-TAU * base / 220);
+  let phase = 0;
+  return makeBuffer(ctx, 0.62, (t) => {
+    const noise = random() * 2 - 1;
+    low += (noise - low) * lowCoefficient;
+    band += (noise - band) * bandCoefficient;
+    const slip = 0.18 + Math.min(0.72, t * 6);
+    const wobble = 1 + Math.sin(t * 26 + Math.sin(t * 7) * 2) * 0.06;
+    phase += base * wobble / ctx.sampleRate;
+    const tone = Math.sin(TAU * phase) * 0.5 + Math.sin(TAU * phase * 1.5) * 0.22;
+    const attack = 1 - Math.exp(-t * 90);
+    const release = Math.exp(-t * 4.2) * smoothstep((0.62 - t) / 0.1);
+    return ((band - low) * 0.9 + tone * 0.55) * slip * attack * release;
+  }, 0.58);
+}
+
+function sirenWail(ctx, seed) {
+  const random = randomSource(seed);
+  const base = 1050 + random() * 120;
+  const duration = 1.85;
+  let phase = 0, air = 0;
+  return makeBuffer(ctx, duration, (t) => {
+    const noise = random() * 2 - 1;
+    air += (noise - air) * 0.06;
+    const progress = t / duration;
+    const sweep = Math.sin(Math.PI * Math.min(1, progress * 1.15)) ** 0.7;
+    const frequency = base * (0.86 + sweep * 0.28);
+    phase += frequency / ctx.sampleRate;
+    const tone = Math.sin(TAU * phase) + Math.sin(TAU * phase * 2) * 0.16 + Math.sin(TAU * phase * 3) * 0.05;
+    const envelope = smoothstep(t / 0.28) * smoothstep((duration - t) / 0.42);
+    return (tone * 0.8 + air * 0.35) * envelope;
+  }, 0.5);
+}
+
+function chime(ctx, seed) {
+  const random = randomSource(seed);
+  const notes = [523.25, 659.25, 783.99].map((frequency, i) => ({ frequency, time: i * 0.13, level: 1 - i * 0.12 }));
+  return makeBuffer(ctx, 1.1, (t) => {
+    let out = 0;
+    for (const note of notes) {
+      const local = t - note.time;
+      if (local <= 0) continue;
+      const envelope = (1 - Math.exp(-local * 260)) * Math.exp(-local / 0.34) * note.level;
+      out += (Math.sin(TAU * note.frequency * local) + Math.sin(TAU * note.frequency * 2.01 * local) * 0.3
+        + Math.sin(TAU * note.frequency * 3.02 * local) * 0.12) * envelope;
+    }
+    return out + (random() * 2 - 1) * Math.exp(-t * 60) * 0.02;
+  }, 0.62);
+}
+
+function pickupBlip(ctx, seed) {
+  const random = randomSource(seed);
+  const notes = [{ frequency: 880, time: 0, length: 0.08 }, { frequency: 1320, time: 0.075, length: 0.10 }];
+  return makeBuffer(ctx, 0.3, (t) => {
+    let out = 0;
+    for (const note of notes) {
+      const local = t - note.time;
+      if (local <= 0 || local > note.length) continue;
+      const envelope = (1 - Math.exp(-local * 900)) * Math.exp(-local / (note.length * 0.32));
+      out += (Math.sin(TAU * note.frequency * local) + Math.sin(TAU * note.frequency * 2 * local) * 0.22) * envelope;
+    }
+    return out + (random() * 2 - 1) * Math.exp(-t * 120) * 0.03;
+  }, 0.5);
+}
+
 function gustBuffer(ctx) {
   const sampleRate = 8000, duration = 24;
   const buffer = ctx.createBuffer(1, sampleRate * duration, sampleRate);
@@ -285,16 +452,33 @@ export function createEventResources(ctx, resources) {
     { pitch: 143, formants: 1.00, breath: 0.08 }, { pitch: 166, formants: 1.04, breath: 0.12 },
     { pitch: 191, formants: 1.10, breath: 0.09 }, { pitch: 216, formants: 1.14, breath: 0.13 }
   ];
+  const 闲聊音高 = [
+    { pitch: 92, formants: 0.9, breath: 0.09 },
+    { pitch: 132, formants: 1.0, breath: 0.1 },
+    { pitch: 188, formants: 1.12, breath: 0.11 }
+  ];
   return {
     ...resources,
-    footsteps: Array.from({ length: 8 }, (_, i) => footstep(ctx, i + 1)),
+    footsteps: Array.from({ length: 4 }, (_, i) => footstep(ctx, i + 1)),
+    footstepsByMaterial: Object.fromEntries(Object.values(脚步材质参数表).map(参数 => [
+      参数.材质, Array.from({ length: 4 }, (_, i) => footstep(ctx, i + 1, 参数))
+    ])),
     syllables: speakers.map((speaker, voice) => Array.from({ length: 4 }, (_, i) => speechFragment(ctx, speaker, i + voice * 4 + 20))),
+    chatter: 闲聊音高.map((speaker, tier) => Array.from({ length: 3 }, (_, i) => speechFragment(ctx, speaker, 64 + tier * 3 + i, true))),
     horns: [0.22, 0.37, 0.55].map((duration, i) => horn(ctx, duration, 17 + i)),
     crashes: {
       body: Array.from({ length: 3 }, (_, i) => crashBody(ctx, i + 301)),
       metal: Array.from({ length: 3 }, (_, i) => crashMetal(ctx, i + 401)),
       debris: Array.from({ length: 3 }, (_, i) => crashDebris(ctx, i + 501))
     },
+    shells: Array.from({ length: 3 }, (_, i) => shellTick(ctx, i + 601)),
+    reloads: [reloadSequence(ctx, 701), reloadSequence(ctx, 702)],
+    doors: [doorBuffer(ctx, 801, true), doorBuffer(ctx, 802, false)],
+    vehicleDoors: [vehicleDoor(ctx, 811), vehicleDoor(ctx, 812)],
+    brakes: [brakeSqueal(ctx, 901), brakeSqueal(ctx, 902)],
+    sirens: [sirenWail(ctx, 951), sirenWail(ctx, 952)],
+    chimes: [chime(ctx, 971)],
+    pickups: [pickupBlip(ctx, 981)],
     gusts: gustBuffer(ctx),
     signalTick: signal(ctx, false),
     signalWalk: signal(ctx, true),
@@ -313,10 +497,9 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
   const random = randomSource(options.seed);
   const start = Math.max(ctx.currentTime, finite(options.when, ctx.currentTime));
   const intensity = clamp(finite(options.intensity, 1));
-  const levels = { footstep: 0.22, talk: 0.065, horn: 0.23, signal: 0.13, crash: 0.35, gunshot: 0.55 };
-  if (!Object.hasOwn(levels, kind) || intensity === 0) return { endTime: start, dispose() {} };
+  if (!Object.hasOwn(事件音量表, kind) || intensity === 0) return { endTime: start, dispose() {} };
   const gain = ctx.createGain();
-  gain.gain.value = intensity * levels[kind];
+  gain.gain.value = 事件增益(kind, intensity);
   gain.connect(output);
   const sources = new Map();
   let disposed = false;
@@ -363,8 +546,10 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
   };
 
   if (kind === 'footstep') {
+    const 参数 = 脚步材质参数表[options.材质] ?? 脚步材质参数表.水泥;
+    const 库 = resources.footstepsByMaterial?.[参数.材质] ?? resources.footsteps;
     const speed = clamp(Math.abs(finite(options.speed)) / 8);
-    play(resources.footsteps[Math.floor(random() * resources.footsteps.length)], start, 0.9 + random() * 0.17 + speed * 0.13);
+    play(库[Math.floor(random() * 库.length)], start, 参数.步频 * (0.9 + random() * 0.17 + speed * 0.13), 参数.音量);
   } else if (kind === 'talk') {
     const identity = randomSource(finite(options.voiceSeed, finite(options.seed, 1)));
     const voice = resources.syllables[Math.floor(identity() * resources.syllables.length)];
@@ -377,6 +562,16 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
       const end = play(buffer, when, pitch * (0.985 + random() * 0.03), 0.78 + random() * 0.22);
       when = end + 0.065 + random() * 0.13;
       variant = (variant + 1 + Math.floor(random() * (voice.length - 1))) % voice.length;
+    }
+  } else if (kind === 'chatter') {
+    const tier = Math.floor(clamp(finite(options.tier, random())) * resources.chatter.length) % resources.chatter.length;
+    const voice = resources.chatter[tier];
+    const pitch = 0.96 + random() * 0.09;
+    let when = start;
+    const count = random() < 0.55 ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      const end = play(voice[Math.floor(random() * voice.length)], when, pitch * (0.98 + random() * 0.05), 0.72 + random() * 0.28);
+      when = end + 0.05 + random() * 0.11;
     }
   } else if (kind === 'horn') {
     play(resources.horns[Math.floor(random() * resources.horns.length)], start, 0.94 + random() * 0.12);
@@ -391,6 +586,23 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
     }
   } else if (kind === 'gunshot') {
     play(resources.gunshots[Math.floor(random() * resources.gunshots.length)], start, 0.94 + random() * 0.12);
+  } else if (kind === 'shell') {
+    play(resources.shells[Math.floor(random() * resources.shells.length)], start, 0.9 + random() * 0.24);
+  } else if (kind === 'reload') {
+    play(resources.reloads[Math.floor(random() * resources.reloads.length)], start, 0.96 + random() * 0.09);
+  } else if (kind === 'door') {
+    const index = options.开 === false ? 1 : 0;
+    play(resources.doors[index], start, 0.95 + random() * 0.1);
+  } else if (kind === 'enterVehicle' || kind === 'exitVehicle') {
+    play(resources.vehicleDoors[kind === 'exitVehicle' ? 1 : 0], start, 0.96 + random() * 0.08);
+  } else if (kind === 'brake') {
+    play(resources.brakes[Math.floor(random() * resources.brakes.length)], start, clamp(finite(options.speed, 20) / 24, 0.72, 1.16));
+  } else if (kind === 'sirenNear' || kind === 'sirenFar') {
+    play(resources.sirens[Math.floor(random() * resources.sirens.length)], start, 0.94 + random() * 0.1);
+  } else if (kind === 'mission') {
+    play(resources.chimes[0], start);
+  } else if (kind === 'pickup') {
+    play(resources.pickups[0], start, 0.97 + random() * 0.08);
   } else {
     play(options.walk ? resources.signalWalk : resources.signalTick, start);
   }

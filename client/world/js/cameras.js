@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { bryantParkLawn } from './landmarks.js';
+import { polygonContains } from './building-collision.js';
+import { 相机距离, 相机视野, 抖动偏移, 遮挡距离 } from '../../../shared/domain/手感参数.js';
 
 
 const CAMERA_PRESETS = [
@@ -16,8 +18,8 @@ const CAMERA_PRESETS = [
   { id: 'drone',       name: '自动导演航拍',            category: 'scenic', fov: 50 }
 ];
 
-const SPEED_FOV = 0.35;
-const SPEED_FOV_MAX = 14;
+const 遮挡最小距离 = 0.9;
+const 遮挡采样数 = 12;
 
 class CameraSystem {
   constructor(domElement, controllerManager) {
@@ -47,8 +49,12 @@ class CameraSystem {
     this.followLookOffset = new THREE.Vector3();
     this.followBaseY = 0;
     this.smoothedSpeed = 0;
+    this.遮挡 = 0;
+    this.时钟 = 0;
+    this.震动参数 = null;
     this._desiredPos = new THREE.Vector3();
     this._desiredLook = new THREE.Vector3();
+    this._遮挡起点 = new THREE.Vector3();
 
     this.bindPointerControls();
   }
@@ -143,6 +149,30 @@ class CameraSystem {
     this.userOrbitTimer = 0;
   }
 
+  震动(峰值, 时长) {
+    if (!Number.isFinite(峰值) || !Number.isFinite(时长) || 峰值 <= 0 || 时长 <= 0) return;
+    const 剩余 = this.震动参数 ? 抖动强度(this.震动参数, this.时钟) : 0;
+    this.震动参数 = { 峰值: Math.min(0.35, Math.max(剩余, 峰值)), 起始: this.时钟, 时长 };
+  }
+
+  遮挡比例(起点, 终点) {
+    const dx = 终点.x - 起点.x, dy = 终点.y - 起点.y, dz = 终点.z - 起点.z;
+    const 跨度 = Math.hypot(dx, dz);
+    const 近处 = this.controllerManager.nearColliders((起点.x + 终点.x) * 0.5, (起点.z + 终点.z) * 0.5, 跨度 * 0.5 + 6);
+    if (!近处.length) return 0;
+    for (let i = 1; i <= 遮挡采样数; i++) {
+      const t = i / 遮挡采样数;
+      const x = 起点.x + dx * t, y = 起点.y + dy * t, z = 起点.z + dz * t;
+      for (const c of 近处) {
+        if (y < (c.minY ?? 0) || y > (c.maxY ?? Infinity)) continue;
+        if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
+        if (c.polygon && !polygonContains(c.polygon, x, z)) continue;
+        return Math.max(0, Math.min(1, 1 - t + 0.08));
+      }
+    }
+    return 0;
+  }
+
   resetForTeleport() {
     this._clearPointers();
     this.isDragging = false;
@@ -152,6 +182,8 @@ class CameraSystem {
     this.followOffset.set(0, 0, 0);
     this.followLookOffset.set(0, 0, 0);
     this.followBaseY = 0;
+    this.遮挡 = 0;
+    this.震动参数 = null;
     this.setCameraPreset('chase', true);
   }
 
@@ -166,6 +198,7 @@ class CameraSystem {
 
   update(dt, elapsed) {
     const entity = this.controllerManager.getActiveEntity();
+    this.时钟 += dt;
     const desiredPos = this._desiredPos;
     const desiredLook = this._desiredLook;
 
@@ -180,10 +213,10 @@ class CameraSystem {
 
     this.smoothedSpeed += (Math.abs(entity.speed) - this.smoothedSpeed) * (1 - Math.exp(-dt * 3.0));
     const preset = this.getActivePreset();
-    const speedFov = this.activePresetId === 'chase' || this.activePresetId === 'action'
-      ? Math.min(SPEED_FOV_MAX, this.smoothedSpeed * SPEED_FOV) : 0;
-    if (Math.abs(this.camera.fov - (preset.fov + speedFov)) > 0.02) {
-      this.camera.fov = preset.fov + speedFov;
+    const 速度视野 = this.activePresetId === 'chase' || this.activePresetId === 'action'
+      ? 相机视野(preset.fov, this.smoothedSpeed) : preset.fov;
+    if (Math.abs(this.camera.fov - 速度视野) > 0.02) {
+      this.camera.fov = 速度视野;
       this.camera.updateProjectionMatrix();
     }
 
@@ -191,15 +224,28 @@ class CameraSystem {
 
     switch (this.activePresetId) {
       case 'chase': {
-        const dist = entity.chaseDistance * this.zoomMultiplier;
-        const height = entity.chaseHeight * this.zoomMultiplier + Math.sin(this.orbitPitchOffset) * dist * 0.85;
-        const horizDist = Math.cos(this.orbitPitchOffset) * dist;
+        let dist = 相机距离(entity.chaseDistance, this.smoothedSpeed) * this.zoomMultiplier;
+        let height = entity.chaseHeight * this.zoomMultiplier + Math.sin(this.orbitPitchOffset) * dist * 0.85;
+        let horizDist = Math.cos(this.orbitPitchOffset) * dist;
 
         desiredPos.set(
           entity.position.x - Math.sin(totalYaw) * horizDist,
           Math.max(0.65, entity.position.y + height),
           entity.position.z - Math.cos(totalYaw) * horizDist
         );
+
+        this._遮挡起点.set(entity.position.x, entity.position.y + entity.cameraTargetOffset.y + 0.35, entity.position.z);
+        this.遮挡 += (this.遮挡比例(this._遮挡起点, desiredPos) - this.遮挡) * (1 - Math.exp(-dt * (this.遮挡 < 0.05 ? 2.4 : 14)));
+        if (this.遮挡 > 0.01) {
+          dist = 遮挡距离(dist, 遮挡最小距离, this.遮挡);
+          height = entity.chaseHeight * this.zoomMultiplier + Math.sin(this.orbitPitchOffset) * dist * 0.85;
+          horizDist = Math.cos(this.orbitPitchOffset) * dist;
+          desiredPos.set(
+            entity.position.x - Math.sin(totalYaw) * horizDist,
+            Math.max(0.65, entity.position.y + height),
+            entity.position.z - Math.cos(totalYaw) * horizDist
+          );
+        }
 
         const lookUpBias = entity.type === 'helicopter' ? 0.2 : (entity.type === 'car' ? 0.52 : 1.55);
         desiredLook.set(
@@ -348,7 +394,26 @@ class CameraSystem {
 
     this.camera.position.copy(this.currentPos);
     this.camera.lookAt(this.currentLookAt);
+    if (this.震动参数) {
+      const 峰 = 抖动强度(this.震动参数, this.时钟);
+      if (峰 <= 0) this.震动参数 = null;
+      else {
+        const 过 = this.时钟 - this.震动参数.起始;
+        const 时长 = this.震动参数.时长;
+        this.camera.position.x += 抖动偏移(峰, 过, 时长, 17, 0);
+        this.camera.position.y += 抖动偏移(峰, 过, 时长, 23, 1.7);
+        this.camera.position.z += 抖动偏移(峰 * 0.6, 过, 时长, 19, 3.1);
+        this.camera.rotateZ(抖动偏移(峰 * 0.35, 过, 时长, 13, 0.6));
+      }
+    }
   }
+}
+
+function 抖动强度(参数, 时钟) {
+  const 过 = Math.max(0, 时钟 - 参数.起始);
+  if (过 >= 参数.时长) return 0;
+  const 剩余 = 1 - 过 / 参数.时长;
+  return 参数.峰值 * 剩余 * 剩余 * 剩余;
 }
 
 export { CAMERA_PRESETS, CameraSystem };

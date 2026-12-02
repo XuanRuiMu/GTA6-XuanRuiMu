@@ -29,6 +29,8 @@ import { 获取画质设置 } from '../../ui/画质设置.js';
 import { 篮球场地 } from '../../../shared/domain/篮球场地.js';
 import { 抢劫交互 } from './抢劫交互.js';
 import { 玩法交互 } from './玩法交互.js';
+import { 室内入口 } from './室内入口.js';
+import { 射击反馈 } from './射击反馈.js';
 
 
 async function initApp() {
@@ -166,8 +168,10 @@ async function initApp() {
   globalThis.__game = { renderer, scene, camera: cameraSystem.camera, controllerManager, trafficSystem, highwayTraffic, mapSystem, audioSystem, quality: null };
   const 抢劫交互系统 = new 抢劫交互(controllerManager);
   const 玩法交互系统 = new 玩法交互(controllerManager);
+  const 室内系统 = new 室内入口({ 场景: scene, 控制器: controllerManager, 相机: cameraSystem });
   globalThis.__game.worldInteractions = { 抢劫: 抢劫交互系统, 玩法: 玩法交互系统 };
-  window.addEventListener('pagehide', () => { 抢劫交互系统.销毁(); 玩法交互系统.销毁(); }, { once: true });
+  globalThis.__game.室内 = 室内系统;
+  window.addEventListener('pagehide', () => { 抢劫交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 射击反馈系统.销毁(); }, { once: true });
   globalThis.dispatchEvent(new CustomEvent('leonida:ready'));
   window.addEventListener('pagehide', (event) => { if (!event.persisted) audioSystem.dispose(); });
   markInit('controllers');
@@ -277,7 +281,10 @@ async function initApp() {
   });
 
   function selectMode(mode) {
+    if (mode !== 'person' && 室内系统.在室内()) return;
+    const 原模式 = controllerManager.activeMode;
     controllerManager.setMode(mode);
+    audioSystem.载具切换(原模式, controllerManager.activeMode);
     touchControls.setMode(controllerManager.activeMode);
     globalThis.dispatchEvent(new CustomEvent('leonida:mode', { detail: controllerManager.activeMode }));
     gamepadControls.reset();
@@ -348,9 +355,31 @@ async function initApp() {
     同步服务器载具(event.detail?.entities);
     同步任务实体(event.detail?.missionEntities);
   });
-  window.addEventListener('leonida:fire', () => {
+  const 射击反馈系统 = new 射击反馈({
+    场景: scene,
+    相机系统: cameraSystem,
+    控制器: controllerManager,
+    音频: audioSystem,
+    敌人表: 任务实体模型
+  });
+  dynamicRoots.push(射击反馈系统.组);
+  globalThis.__game.射击反馈 = 射击反馈系统;
+  globalThis.__game.相机系统 = cameraSystem;
+  window.addEventListener('leonida:fire', (事件) => {
     const 实体 = controllerManager.getActiveEntity();
-    if (实体?.type === 'person') audioSystem.gunshot(实体);
+    if (实体?.type !== 'person') return;
+    audioSystem.gunshot(实体);
+    射击反馈系统.开火(实体, 事件?.detail?.targetId);
+  });
+  window.addEventListener('leonida:reload', () => {
+    const 实体 = controllerManager.getActiveEntity();
+    if (实体?.type === 'person') audioSystem.换弹(实体);
+  });
+  window.addEventListener('leonida:world-event', (事件) => {
+    const 类型 = 事件?.detail?.type;
+    if (类型 === 'player:damaged') 射击反馈系统.受击();
+    else if (类型 === 'mission:completed') audioSystem.任务完成();
+    else if (类型 === 'collection:found') audioSystem.拾取();
   });
   let 篮球模式 = false;
   function 检测篮球场() {
@@ -661,6 +690,9 @@ async function initApp() {
     gamepadControls.update(dt);
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     controllerManager.poseCharacters(dt, cameraSystem.initialized ? cameraSystem.currentPos : null);
+    室内系统.每帧(dt);
+    audioSystem.设置室内(室内系统.在室内());
+    射击反馈系统.每帧(dt);
     检测篮球场();
     水下生态.更新(dt, cameraSystem.camera);
     globalThis.__leonidaRemotePlayers?.更新(globalThis.__leonidaLatestPlayers || [], globalThis.__leonidaSelfId || '', cameraSystem.camera, dt);
@@ -685,6 +717,7 @@ async function initApp() {
     const 天气 = lightingSystem.activePresetId === 'twilight' ? 0.75 : lightingSystem.activePresetId === 'midday' ? 0.15 : 0.35;
     const 海岸 = getIslandBoundsAtZ(controllerManager.getActiveEntity().position.z);
     const 临海 = Math.min(Math.abs(controllerManager.getActiveEntity().position.x - 海岸.westX), Math.abs(controllerManager.getActiveEntity().position.x - 海岸.eastX)) < 120 ? 1 : 0;
+    audioSystem.设置时段(lightingSystem.activePresetId);
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight', { weather: 天气, coastal: 临海 });
     if (warmedUp) updateSceneCulling(cameraSystem.camera.position); 
     for (const root of dynamicRoots) root.updateMatrixWorld();
