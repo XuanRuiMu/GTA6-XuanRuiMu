@@ -3,6 +3,8 @@ import type { 玩家状态, 领域事件 } from './玩家状态.js';
 
 import { 日志实例 } from './日志.js';
 
+export const 双持武器表: readonly string[] = Object.freeze(['pistol', 'smg']);
+
 export type 射击拒绝原因 = '无武器' | '已死亡' | '换弹中' | '切换中' | '超出射速' | '弹匣为空' | '连发武器要求按下';
 
 export function 护甲吸收(伤害: number, 护甲: number): { 甲损: number; 血损: number } {
@@ -53,10 +55,66 @@ export class 武器领域 {
     }
     const def = 武器表[player.weapon];
     const slot = player.weapons[player.weapon]!;
+    const 副手 = player.副手 && player.副手.武器id === player.weapon && player.副手.magazine > 0 ? player.副手 : null;
+    const 用手: '主' | '副' = 副手 && player.本次用手 === '副' ? '副' : '主';
     player.lastFireAt = time;
-    if (def.id !== 'fists') slot.magazine--;
-    events.push({ type: 'weapon:fired', actorId: player.id, payload: { weaponId: def.id, pellets: def.pellets } });
-    日志实例().追踪('战斗', '开火', { 玩家: player.id, 武器: def.id, 时间: time });
+    let 副手剩余 = 副手?.magazine ?? 0;
+    if (def.id !== 'fists') {
+      if (用手 === '副' && 副手) {
+        副手.magazine = Math.max(0, 副手.magazine - 1);
+        副手.上次开火 = time;
+        副手剩余 = 副手.magazine;
+      } else slot.magazine--;
+    }
+    if (player.副手 && player.副手.武器id === player.weapon) player.本次用手 = 用手 === '副' ? '主' : '副';
+    events.push({ type: 'weapon:fired', actorId: player.id, payload: { weaponId: def.id, pellets: def.pellets, 用手 } });
+    if (副手 && 副手剩余 === 0) {
+      events.push({ type: 'weapon:offhandEmptied', actorId: player.id, payload: { weaponId: def.id, 备用弹药: player.副手?.reserve ?? 0 } });
+      日志实例().信息('战斗', '副手弹药耗尽', { 玩家: player.id, 武器: def.id });
+      player.本次用手 = '主';
+    }
+    日志实例().追踪('战斗', '开火', { 玩家: player.id, 武器: def.id, 时间: time, 用手 });
+    return true;
+  }
+  装备副手(player: 玩家状态, 武器id: unknown, events: 领域事件[]): boolean {
+    if (typeof 武器id !== 'string' || !双持武器表.includes(武器id) || !是武器编号(武器id)) return false;
+    if (player.weapon !== 武器id) return false;
+    const slot = player.weapons[武器id];
+    if (!slot) return false;
+    const 分弹药 = Math.min(slot.magazine, 武器表[武器id as 武器编号].magazine);
+    player.副手 = { 武器id, magazine: 分弹药, reserve: 0, 本枪毫秒: 0, 上次开火: -Infinity };
+    player.本次用手 = '副';
+    events.push({ type: 'weapon:offhandEquipped', actorId: player.id, payload: { weaponId: 武器id, magazine: 分弹药 } });
+    日志实例().信息('战斗', '副手装备', { 玩家: player.id, 武器: 武器id, 弹匣: 分弹药 });
+    return true;
+  }
+  换手(player: 玩家状态, events: 领域事件[]): boolean {
+    if (!player.副手) return false;
+    player.本次用手 = player.本次用手 === '副' ? '主' : '副';
+    events.push({ type: 'weapon:offhandSwapped', actorId: player.id, payload: { 用手: player.本次用手 } });
+    日志实例().信息('战斗', '换手', { 玩家: player.id, 用手: player.本次用手 });
+    return true;
+  }
+  丢弃副手(player: 玩家状态, events: 领域事件[]): boolean {
+    if (!player.副手) return false;
+    const 丢弃 = player.副手;
+    player.副手 = null;
+    player.本次用手 = '主';
+    events.push({ type: 'weapon:offhandDropped', actorId: player.id, payload: { weaponId: 丢弃.武器id, magazine: 丢弃.magazine, reserve: 丢弃.reserve } });
+    日志实例().信息('战斗', '丢弃副手', { 玩家: player.id, 武器: 丢弃.武器id, 弹匣: 丢弃.magazine });
+    return true;
+  }
+  副手装填(player: 玩家状态, time: number, events: 领域事件[]): boolean {
+    const 副手 = player.副手;
+    if (!副手 || 副手.reserve <= 0) return false;
+    const def = 武器表[player.weapon];
+    if (time < player.reloadUntil || time < player.切换完毕At) return false;
+    const 装 = Math.min(def.magazine - 副手.magazine, 副手.reserve);
+    if (装 <= 0) return false;
+    副手.magazine += 装;
+    副手.reserve -= 装;
+    player.reloadUntil = time + def.reloadSeconds * 1000;
+    events.push({ type: 'weapon:offhandReloaded', actorId: player.id, payload: { weaponId: 副手.武器id, magazine: 副手.magazine } });
     return true;
   }
   装填(player: 玩家状态, time: number, events: 领域事件[]): boolean {

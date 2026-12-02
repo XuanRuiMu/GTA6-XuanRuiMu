@@ -222,8 +222,8 @@ test('任务界面_全部原生任务翻译键中英齐全', () => {
 const 解析 = (值: unknown) => 解析客户端消息(JSON.stringify(值));
 
 test('协议v9_版本号与任务消息类型', () => {
-  assert.equal(协议版本, 10);
-  assert.deepEqual([...兼容协议版本], [9, 10]);
+  assert.equal(协议版本, 11);
+  assert.deepEqual([...兼容协议版本], [9, 10, 11]);
   assert.equal(协议兼容(9), true);
   assert.equal(协议兼容(10), true);
   assert.equal(协议兼容(8), false);
