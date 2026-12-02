@@ -36,9 +36,6 @@ export interface 挑战判定输入 {
   本杆落袋数: number;
   开球: boolean;
   八号落袋: boolean;
-  违例: number;
-  对手胜利数: number;
-  当前日期: string;
   台球当日场地: string[];
   台球当日中断: boolean;
   高尔夫当日球场: string[];
@@ -532,6 +529,7 @@ export function 反序列化挑战(存档: 挑战存档 | null | undefined): 挑
 }
 
 export function 迁移旧存档(旧: 旧存档进度): 迁移结果 {
+  const 旧口径金牌总数 = 2;
   const 玩法ids = 金牌规则表.map(项 => 项.玩法id);
   const 场次 = 旧.玩法场次 ?? {};
   const 金牌记录 = 旧.玩法金牌 ?? {};
@@ -554,7 +552,7 @@ export function 迁移旧存档(旧: 旧存档进度): 迁移结果 {
       新挑战总数: 挑战总数(),
       旧金牌完成数,
       旧金牌次数,
-      旧金牌总数: 2,
+      旧金牌总数: 旧口径金牌总数,
       新金牌完成数: 金牌.length,
       新金牌总数: 金牌总数()
     }
