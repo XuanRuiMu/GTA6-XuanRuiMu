@@ -1486,4 +1486,8 @@ export const 文本 = {
   '室内.店铺招牌': 'SHOP',
   '设置.事件': 'Effects volume',
   '设置.音乐': 'Radio music',
+  '任务.开始横幅': 'MISSION START',
+  '任务.完成横幅': 'MISSION COMPLETE',
+  '任务.失败横幅': 'MISSION FAILED',
+  '任务.奖励飘字': 'Reward +{金额}',
 } as const;

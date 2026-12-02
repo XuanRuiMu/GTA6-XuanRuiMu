@@ -7,6 +7,7 @@ import { getIslandBoundsAtZ, nearestRoads, blockAt } from './city-config.js';
 import {
   判定地面材质, 事件分组, 分组增益, 脚步参数, 电台风格
 } from '../../../shared/domain/手感参数.js';
+import { 惊呼概率, 闲聊间隔 } from '../../../shared/domain/动画分层.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smooth = (param, value, now, time = 0.035, immediate = false) => {
@@ -138,6 +139,8 @@ class CityAudioSystem {
     this.时段 = 'golden';
     this.地面缓存 = new WeakMap();
     this.地面计数 = 0;
+    this.警笛近 = false;
+    this.统计 = { 闲聊: 0, 惊呼: 0, 惊呼尝试: 0, 任务提示: 0 };
     this.刹车时间 = -Infinity;
     this.闲聊时间 = -Infinity;
     this.应用设置 = (settings) => {
@@ -439,14 +442,38 @@ class CityAudioSystem {
 
   更新闲聊(people, now) {
     if (now < this.闲聊时间) return;
-    const 候选 = people.filter(人 => 人.id !== this.玩家标识 && !人.conversation && Math.hypot(人.x - this.listener.x, 人.z - this.listener.z) < 26);
+    const 候选 = people.filter(人 => 人.id !== this.玩家标识 && !人.conversation && Math.hypot(人.x - this.listener.x, 人.z - this.listener.z) < 14);
     if (候选.length < 1) return;
     const 说者 = 候选[Math.floor(Math.abs(Math.sin(now * 3.7 + 候选[0].seed)) * 候选.length) % 候选.length];
     if (!说者) return;
-    if (this.emit('chatter', 说者, { intensity: 0.8, seed: 说者.seed + Math.floor(now), tier: Math.abs(Math.sin(说者.seed * 7.1)) })) {
-      this.闲聊时间 = now + 2.4 + (Math.abs(Math.sin(now * 1.3)) * 3.6);
+    const 距离 = Math.hypot(说者.x - this.listener.x, 说者.z - this.listener.z);
+    const 音高 = this.警笛近 ? Math.min(0.999, Math.abs(Math.sin(说者.seed * 7.1)) * 0.5 + 0.5) : Math.abs(Math.sin(说者.seed * 7.1));
+    if (this.emit('chatter', 说者, { intensity: 0.8, seed: 说者.seed + Math.floor(now), tier: 音高 })) {
+      this.统计.闲聊 += 1;
+      this.闲聊时间 = now + 闲聊间隔(距离, this.警笛近);
     } else {
       this.闲聊时间 = now + 0.9;
+    }
+  }
+
+  惊动附近行人(位置, 强度 = 1) {
+    if (!this.ready || !this.context || this.context.state !== 'running' || !this.haveListener) return;
+    const 现刻 = this.context.currentTime;
+    const 人 = this.sources.people.items;
+    let 发出 = 0;
+    for (let i = 0; i < 人.length; i++) {
+      const 人项 = 人[i];
+      if (!人项?.id || 人项.id === this.玩家标识) continue;
+      const 距离 = Math.hypot(人项.x - 位置.x, 人项.z - 位置.z);
+      const 概率 = 惊呼概率(距离);
+      if (概率 <= 0) continue;
+      this.统计.惊呼尝试 += 1;
+      if (Math.abs(Math.sin((人项.seed || 0) * 91.7 + 现刻 * 13.3)) > 概率 * 1.9) continue;
+      if (this.emit('chatter', { ...人项, seed: (人项.seed || 0) + 17 }, { intensity: 0.55 + 0.45 * 强度, seed: (人项.seed || 0) + Math.floor(现刻), tier: 0.86 + Math.random() * 0.14 })) {
+        this.统计.惊呼 += 1;
+        发出 += 1;
+        if (发出 >= 3) break;
+      }
     }
   }
 
@@ -494,6 +521,7 @@ class CityAudioSystem {
       ref, kind === 'talk' ? 1.5 : 0, kind === 'horn', 空间.湿);
     emitter.update({ ...source, 音量: 1 }, this.listener, now, range, true, crash);
     const voice = playEvent(this.context, this.resources, kind, emitter.input, { seed: source.seed, ...options });
+    this.统计[kind] = (this.统计[kind] ?? 0) + 1;
     this.events.push({ kind, voice, emitter, id: source.id, range, severity, position: { ...source }, follow: kind === 'talk' || kind === 'horn' || kind === 'chatter' });
     return true;
   }
@@ -585,6 +613,7 @@ class CityAudioSystem {
     const position = entity.position;
     if (![position.x, position.y, position.z].every(Number.isFinite)) return;
     this.emit('gunshot', { id: entity, x: position.x, y: position.y + 1.3, z: position.z, seed: ++this.collisionSequence }, { intensity: 0.9, priority: true });
+    this.惊动附近行人(position, 1);
   }
 
   update(dt, elapsed, camera, night = false, environment = {}) {
@@ -644,6 +673,7 @@ class CityAudioSystem {
     this.updatePool(this.motors, sources.motors, this.limits.motors, now, dt);
     this.updatePool(this.sirens, sources.sirens, this.limits.sirens, now, dt, true);
     this.更新警笛分层(sources.sirens, now);
+    this.警笛近 = sources.sirens.some(源 => Math.hypot(源.x - this.listener.x, 源.z - this.listener.z) < 80);
     for (const source of sources.people) {
       const state = this.state(source, now);
       const moved = Math.hypot(source.x - state.x, source.z - state.z);

@@ -30,8 +30,10 @@ import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBea
 import { bryantParkLawn } from './landmarks.js';
 import { polygonContact } from './building-collision.js';
 import { 读取人物资源, 准备人物模型 } from './character-assets.js';
+import { 拆分片段表, 分层播放器 } from './动作分层.js';
+import { 角度差, 转身滞后, 坡地倾角, 落地冲击强度, 缓冲衰减, 落地缓冲下降 } from '../../../shared/domain/动画分层.js';
 import { 取动画步长 } from './程序化动作.js';
-import { 追加程序化动作, 程序化循环 } from './程序化动作.js';
+import { 追加程序化动作 } from './程序化动作.js';
 import { 读取车辆模型 } from './vehicle-assets.js';
 import { 当前动作播放, 清洗动作 } from '../../../shared/domain/角色动作.js';
 import { 载具冲击速度 } from './vehicle-physics.js';
@@ -611,26 +613,12 @@ class ThirdPersonControllerManager {
       const 动作表 = new Map();
       for (const clip of gltf.animations) 动作表.set(clip.name.toLowerCase(), mixer.clipAction(clip));
       追加程序化动作(动作表, 模型, 片段 => mixer.clipAction(片段));
-       const 状态 = { 容器: 人物容器, mixer, 动作表, 当前: '', 手臂: 模型.getObjectByName('UpperArm_R'), 前臂: 模型.getObjectByName('LowerArm_R'), 挥手截止: 0 };
-       状态.播放 = (名称) => {
-         const 期望 = 当前动作播放(清洗动作(名称));
-         let 播放名 = 期望;
-         if (!状态.动作表.has(播放名)) {
-           if (播放名 === 'aim' || 播放名 === 'fire') 播放名 = 状态.动作表.has('aim') ? 'aim' : 状态.动作表.has('idle') ? 'idle' : 状态.动作表.keys().next().value;
-           else if (播放名 === 'jump' || 播放名 === 'hit') 播放名 = 状态.动作表.has('idle') ? 'idle' : 状态.动作表.keys().next().value;
-           else 播放名 = ['sprint', 'run', 'walk'].find(候选 => 状态.动作表.has(候选)) ?? 状态.动作表.keys().next().value;
-         }
-         if (状态.当前 === 播放名) return;
-         const next = 状态.动作表.get(播放名);
-         if (!next) return;
-        const previous = 状态.动作表.get(状态.当前);
-        if (previous && previous !== next) previous.fadeOut(0.16);
-        next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(0.16).play();
-        if (程序化循环(播放名)) next.setLoop(THREE.LoopRepeat, Infinity);
-        else next.setLoop(THREE.LoopOnce, 1);
-        next.clampWhenFinished = true;
-        状态.当前 = 播放名;
-      };
+       const 原始片段 = new Map();
+      for (const [名, 动作] of 动作表) 原始片段.set(名, 动作.getClip());
+      const 分层片段 = 拆分片段表(原始片段);
+      const 分层 = new 分层播放器(new THREE.AnimationMixer(模型), 分层片段.上半身, 分层片段.下半身);
+       const 状态 = { 容器: 人物容器, mixer, 动作表, 当前: '', 分层, 手臂: 模型.getObjectByName('UpperArm_R'), 前臂: 模型.getObjectByName('LowerArm_R'), 挥手截止: 0 };
+       状态.播放 = (名称) => 分层.播放(当前动作播放(清洗动作(名称)));
       实体.真实人物 = 状态;
       人物容器.visible = this.activeMode === 'person';
       for (const mesh of crowd.meshes) mesh.visible = false;
@@ -1205,6 +1193,35 @@ class ThirdPersonControllerManager {
     }
   }
 
+  应用人物姿态(p, dt) {
+    const 状态 = p.真实人物;
+    if (!状态?.容器) return;
+    const 容器 = 状态.容器;
+    const 增量 = 角度差(p.heading, p._上一朝向 ?? p.heading);
+    p._上一朝向 = p.heading;
+    p._转向偏移 = 转身滞后(p._转向偏移 ?? 0, 增量, dt);
+    const 采样 = 0.8;
+    const 前高 = this.getGroundHeight(p.position.x + Math.sin(p.heading) * 采样, p.position.z + Math.cos(p.heading) * 采样, 'person');
+    const 后高 = this.getGroundHeight(p.position.x - Math.sin(p.heading) * 采样, p.position.z - Math.cos(p.heading) * 采样, 'person');
+    const 目标倾角 = 坡地倾角(前高, 后高, 采样);
+    p._倾角 = (p._倾角 ?? 0) + (目标倾角 - (p._倾角 ?? 0)) * (1 - Math.exp(-dt * 9));
+    const 地面 = this.getGroundHeight(p.position.x, p.position.z, 'person');
+    const 离地 = Math.max(0, p.position.y - 地面);
+    const 落地帧 = p._离地 !== undefined && p._离地 > 0.06 && 离地 <= 0.06;
+    const 腾空高度 = p._腾空最高 ?? 0;
+    p._腾空最高 = 离地 > 0.06 ? Math.max(腾空高度, 离地) : 0;
+    if (落地帧) p._落地 = Math.max(p._落地 ?? 0, 落地冲击强度(Math.sqrt(2 * 9.8 * Math.max(0.15, 腾空高度))));
+    p._离地 = 离地;
+    p._落地 = 缓冲衰减(p._落地 ?? 0, dt);
+    容器.rotation.set(p._倾角, p._转向偏移 ?? 0, 0);
+    容器.position.y = -落地缓冲下降(p._落地);
+  }
+
+  播放上半身(名称) {
+    const p = this.entities.person;
+    if (p?.真实人物?.播放) p.真实人物.播放(名称);
+  }
+
   poseCharacters(dt, focusPos = null) {
     const 现在 = performance.now();
     const 动画步长 = 取动画步长(现在, this.动画时刻);
@@ -1224,7 +1241,9 @@ class ThirdPersonControllerManager {
           p.真实人物.容器.visible = this.activeMode === 'person';
           const 服务端动作 = globalThis.__leonidaLatestPlayers?.find(player => player.id === globalThis.__leonidaSelfId)?.action;
           p.真实人物.播放(typeof 服务端动作 === 'string' && 服务端动作 ? 服务端动作 : p.jumping || p.verticalVel > 0.1 ? 'jump' : Math.abs(p.speed) > 6 ? 'sprint' : Math.abs(p.speed) > 1.5 ? 'run' : Math.abs(p.speed) > 0.05 ? 'walk' : 'idle');
-          p.真实人物.mixer.update(动画步长);
+          p.真实人物.分层.更新(dt, p.真实人物.分层.时钟 + dt);
+          p.真实人物.分层.mixer.update(动画步长);
+          this.应用人物姿态(p, dt);
           if (p.真实人物.挥手截止 > performance.now()) {
             const t = performance.now() * 0.012;
             if (p.真实人物.手臂) p.真实人物.手臂.rotation.z = -1.22 + Math.sin(t) * 0.18;

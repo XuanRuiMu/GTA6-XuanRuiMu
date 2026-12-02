@@ -64,11 +64,12 @@ function createPostProcessing(renderer, sceneColor, reflections, occlusion) {
 
   const shown = { ...LOOKS.golden, balance: [...LOOKS.golden.balance] };
   let from = null, to = null, start = 0, duration = 0;
+  let 去色 = 0;
 
   function show(look) {
     exposure.value = look.exposure;
     contrast.value = look.contrast;
-    saturation.value = look.saturation;
+    saturation.value = look.saturation * (1 - 去色);
     balance.value.set(...look.balance);
     bloomPass.strength.value = look.bloom;
     bloomPass.threshold.value = look.threshold;
@@ -108,7 +109,13 @@ function createPostProcessing(renderer, sceneColor, reflections, occlusion) {
       bloomPass.strength.value = shown.bloom;
     }
   }
-  return { outputNode, applyPreset, transitionTo, update, setBloomEnabled, setBloomStrength };
+  function 设置去色(value) {
+    const 值 = Number.isFinite(value) ? Math.max(0, Math.min(0.8, value)) : 0;
+    if (Math.abs(值 - 去色) < 0.001) return;
+    去色 = 值;
+    show(shown);
+  }
+  return { outputNode, applyPreset, transitionTo, update, setBloomEnabled, setBloomStrength, 设置去色 };
 }
 
 export { createPostProcessing };

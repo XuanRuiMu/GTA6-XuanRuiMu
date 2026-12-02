@@ -402,6 +402,36 @@ function chime(ctx, seed) {
   }, 0.62);
 }
 
+function missionStart(ctx, seed) {
+  const random = randomSource(seed);
+  const notes = [{ frequency: 659.25, time: 0, length: 0.16 }, { frequency: 880, time: 0.135, length: 0.24 }];
+  return makeBuffer(ctx, 0.55, (t) => {
+    let out = 0;
+    for (const note of notes) {
+      const local = t - note.time;
+      if (local <= 0 || local > note.length) continue;
+      const envelope = (1 - Math.exp(-local * 520)) * Math.exp(-local / (note.length * 0.5));
+      out += (Math.sin(TAU * note.frequency * local) + Math.sin(TAU * note.frequency * 2 * local) * 0.26) * envelope;
+    }
+    return out + (random() * 2 - 1) * Math.exp(-t * 90) * 0.02;
+  }, 0.55);
+}
+
+function missionFailed(ctx, seed) {
+  const random = randomSource(seed);
+  const notes = [{ frequency: 440, time: 0, length: 0.22 }, { frequency: 349.23, time: 0.16, length: 0.34 }];
+  return makeBuffer(ctx, 0.8, (t) => {
+    let out = 0;
+    for (const note of notes) {
+      const local = t - note.time;
+      if (local <= 0 || local > note.length) continue;
+      const envelope = (1 - Math.exp(-local * 300)) * Math.exp(-local / (note.length * 0.55));
+      out += (Math.sin(TAU * note.frequency * local) + Math.sin(TAU * note.frequency * 1.5 * local) * 0.22) * envelope;
+    }
+    return out + (random() * 2 - 1) * Math.exp(-t * 60) * 0.03;
+  }, 0.6);
+}
+
 function pickupBlip(ctx, seed) {
   const random = randomSource(seed);
   const notes = [{ frequency: 880, time: 0, length: 0.08 }, { frequency: 1320, time: 0.075, length: 0.10 }];
@@ -478,6 +508,8 @@ export function createEventResources(ctx, resources) {
     brakes: [brakeSqueal(ctx, 901), brakeSqueal(ctx, 902)],
     sirens: [sirenWail(ctx, 951), sirenWail(ctx, 952)],
     chimes: [chime(ctx, 971)],
+    missionStarts: [missionStart(ctx, 991)],
+    missionFailures: [missionFailed(ctx, 992)],
     pickups: [pickupBlip(ctx, 981)],
     gusts: gustBuffer(ctx),
     signalTick: signal(ctx, false),
@@ -601,6 +633,10 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
     play(resources.sirens[Math.floor(random() * resources.sirens.length)], start, 0.94 + random() * 0.1);
   } else if (kind === 'mission') {
     play(resources.chimes[0], start);
+  } else if (kind === 'missionStart') {
+    play(resources.missionStarts[0], start);
+  } else if (kind === 'missionFailed') {
+    play(resources.missionFailures[0], start);
   } else if (kind === 'pickup') {
     play(resources.pickups[0], start, 0.97 + random() * 0.08);
   } else {

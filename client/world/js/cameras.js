@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { bryantParkLawn } from './landmarks.js';
 import { polygonContains } from './building-collision.js';
 import { 相机距离, 相机视野, 抖动偏移, 遮挡距离 } from '../../../shared/domain/手感参数.js';
+import { 演出偏移 } from '../../../shared/domain/动画分层.js';
 
 
 const CAMERA_PRESETS = [
@@ -52,6 +53,8 @@ class CameraSystem {
     this.遮挡 = 0;
     this.时钟 = 0;
     this.震动参数 = null;
+    this.演出参数 = null;
+    this.演出起始 = 0;
     this._desiredPos = new THREE.Vector3();
     this._desiredLook = new THREE.Vector3();
     this._遮挡起点 = new THREE.Vector3();
@@ -149,6 +152,12 @@ class CameraSystem {
     this.userOrbitTimer = 0;
   }
 
+  演出(参数) {
+    if (!参数) return;
+    this.演出参数 = 参数;
+    this.演出起始 = this.时钟;
+  }
+
   震动(峰值, 时长) {
     if (!Number.isFinite(峰值) || !Number.isFinite(时长) || 峰值 <= 0 || 时长 <= 0) return;
     const 剩余 = this.震动参数 ? 抖动强度(this.震动参数, this.时钟) : 0;
@@ -234,6 +243,20 @@ class CameraSystem {
           entity.position.z - Math.cos(totalYaw) * horizDist
         );
 
+        if (this.演出参数) {
+          const 偏移 = 演出偏移(this.演出参数, this.时钟 - this.演出起始);
+          if (偏移 === 0) this.演出参数 = null;
+          else {
+            dist = Math.max(1.6, dist + 偏移);
+            height = entity.chaseHeight * this.zoomMultiplier + Math.sin(this.orbitPitchOffset) * dist * 0.85;
+            horizDist = Math.cos(this.orbitPitchOffset) * dist;
+            desiredPos.set(
+              entity.position.x - Math.sin(totalYaw) * horizDist,
+              Math.max(0.65, entity.position.y + height),
+              entity.position.z - Math.cos(totalYaw) * horizDist
+            );
+          }
+        }
         this._遮挡起点.set(entity.position.x, entity.position.y + entity.cameraTargetOffset.y + 0.35, entity.position.z);
         this.遮挡 += (this.遮挡比例(this._遮挡起点, desiredPos) - this.遮挡) * (1 - Math.exp(-dt * (this.遮挡 < 0.05 ? 2.4 : 14)));
         if (this.遮挡 > 0.01) {
