@@ -18,6 +18,7 @@ import { buildRoadPaint } from './road-paint.js';
 import { ThirdPersonControllerManager } from './controllers.js';
 import { TouchControls } from './touch-controls.js';
 import { GamepadControls } from './gamepad-controls.js';
+import { 创建战斗输入总线, 安装键鼠战斗输入 } from '../../ui/战斗输入.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
 import { LightingSystem } from './lighting.js';
 import { NYCMapSystem } from './nyc-map.js';
@@ -178,7 +179,7 @@ async function initApp() {
   globalThis.__game.室内 = 室内系统;
   globalThis.__game.街道家具 = 街道家具系统;
   globalThis.__game.街道家具表 = { 人行道: cityGrid.sidewalks, 建筑: allColliders, 街区: BLOCKS, 道路: ROADS };
-  window.addEventListener('pagehide', () => { 抢劫交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 街道家具系统.销毁(); 射击反馈系统.销毁(); 任务演出系统.销毁(); }, { once: true });
+  window.addEventListener('pagehide', () => { 抢劫交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 街道家具系统.销毁(); 射击反馈系统.销毁(); 任务演出系统.销毁(); 战斗输入.销毁(); }, { once: true });
   globalThis.dispatchEvent(new CustomEvent('leonida:ready'));
   window.addEventListener('pagehide', (event) => { if (!event.persisted) audioSystem.dispose(); });
   markInit('controllers');
@@ -283,6 +284,16 @@ async function initApp() {
   globalThis.__game.quality.应用设置(获取画质设置());
 
   const elLocation = document.getElementById('hud-location');
+  const 战斗输入 = 创建战斗输入总线({
+    派发(事件) {
+      if (事件.类型 === '开火') window.dispatchEvent(new CustomEvent('leonida:fire', { detail: { held: 事件.held } }));
+      else if (事件.类型 === '瞄准') window.dispatchEvent(new CustomEvent('leonida:character-action', { detail: 'aim' }));
+      else window.dispatchEvent(new Event('leonida:reload'));
+    },
+    取武器: () => globalThis.__leonidaWorld?.快照?.self?.weapon
+  });
+  安装键鼠战斗输入({ 总线: 战斗输入 });
+  globalThis.__game.战斗输入 = 战斗输入;
   const gamepadControls = new GamepadControls(controllerManager, cameraSystem, {
     onCycleMode: (step) => {
       const modes = ['person', 'car', 'cyclist', 'helicopter', 'boat'];
@@ -290,7 +301,8 @@ async function initApp() {
     },
     onCycleCamera: cycleCamera,
     onToggleMap: () => mapSystem.toggleFullMap(!mapSystem.isFullMapOpen),
-    onCloseMap: () => mapSystem.toggleFullMap(false)
+    onCloseMap: () => mapSystem.toggleFullMap(false),
+    战斗输入
   });
 
   function selectMode(mode) {
@@ -704,6 +716,7 @@ async function initApp() {
     elapsed += dt;
 
     gamepadControls.update(dt);
+    战斗输入.每帧(now);
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     controllerManager.poseCharacters(dt, cameraSystem.initialized ? cameraSystem.currentPos : null);
     室内系统.每帧(dt);

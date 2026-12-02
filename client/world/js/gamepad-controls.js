@@ -52,6 +52,7 @@ class GamepadControls {
     this.连接键 = '';
     this.参数 = 读取手柄参数();
     this.映射 = 读取手柄映射();
+    this.战斗输入 = callbacks.战斗输入 ?? null;
     this.上次映射读秒 = 0;
 
     window.addEventListener('blur', () => {
@@ -110,9 +111,14 @@ class GamepadControls {
     }
   }
 
+  清输入() {
+    this.controller.clearGamepadInput();
+    this.战斗输入?.设置手柄({ 扳机量: 0, 瞄准: false });
+  }
+
   reset() {
     this.revision++;
-    this.controller.clearGamepadInput();
+    this.清输入();
     const pad = this.readPad();
     if (pad && pad.index === this.padIndex && pad.id === this.padId) {
       this.previousButtons = buttons(pad);
@@ -143,7 +149,7 @@ class GamepadControls {
     const connected = Boolean(pad);
     const changedPad = pad ? pad.index !== this.padIndex || pad.id !== this.padId : this.connected;
     if (changedPad) {
-      this.controller.clearGamepadInput();
+      this.清输入();
       this.padIndex = pad ? pad.index : null;
       this.padId = pad ? pad.id : null;
       this.syncButtons = true;
@@ -175,7 +181,7 @@ class GamepadControls {
       }
       this.previousButtons = pressed;
       this.suppressedButtons = pressed.slice();
-      this.controller.clearGamepadInput();
+      this.清输入();
       return;
     }
 
@@ -208,29 +214,29 @@ class GamepadControls {
     const typing = isTypingInField({ target }) || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
     if (!this.focused || document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()) || typing) {
       this.suppressedButtons = pressed.slice();
-      this.controller.clearGamepadInput();
+      this.清输入();
       return;
     }
 
     const revision = this.revision;
     if (toggleMap) {
-      this.controller.clearGamepadInput();
+      this.清输入();
       this.callbacks.onToggleMap?.();
       return;
     }
     if (!this.enabled) {
-      this.controller.clearGamepadInput();
+      this.清输入();
       for (let i = 0; i < BUTTON_COUNT; i++) if (i !== 1 && i !== 8) this.suppressedButtons[i] = pressed[i];
       if (closeMap) this.callbacks.onCloseMap?.();
       return;
     }
     if (togglePause) {
-      this.controller.clearGamepadInput();
+      this.清输入();
       window.dispatchEvent(new CustomEvent('leonida:pause-request'));
       return;
     }
     if (interact) {
-      this.controller.clearGamepadInput();
+      this.清输入();
       window.dispatchEvent(new Event('leonida:gamepad-interact'));
     }
     if (cycleMode) this.callbacks.onCycleMode?.(cycleMode);
@@ -246,6 +252,15 @@ class GamepadControls {
     let drive = -movement.y;
     let vertical = 0;
     const 扳机 = (序号) => buttonValue(pad, 序号, this.参数);
+    if (this.战斗输入) {
+      const 射击键 = 映射.射击;
+      const 瞄准键 = 映射.瞄准;
+      const 换弹键 = 映射.换弹;
+      const 步行 = mode === 'person';
+      this.战斗输入.设置手柄({ 扳机量: 步行 && Number.isInteger(射击键) ? 扳机(射击键) : 0, 瞄准: 步行 && Number.isInteger(瞄准键) ? held(瞄准键) : false });
+      if (步行 && Number.isInteger(换弹键) && edge(换弹键)) this.战斗输入.换弹();
+      this.战斗输入.每帧();
+    }
     if (driving) {
       drive = 扳机(7) - 扳机(6);
     } else if (mode === 'helicopter') {
@@ -258,7 +273,8 @@ class GamepadControls {
     this.controller.setGamepadInput('up', mode === 'person' ? Number(Boolean(动作按住('跳跃'))) : Math.max(0, vertical));
     this.controller.setGamepadInput('down', Math.max(0, -vertical));
     const zoom = Number(Boolean(held(13))) - Number(Boolean(held(12)));
-    const 瞄准中 = Boolean(this.controller.正在瞄准?.());
+    const 战斗状态 = this.战斗输入 ? this.战斗输入.取状态() : null;
+    const 瞄准中 = Boolean(战斗状态?.瞄准) || Boolean(this.controller.正在瞄准?.());
     const 灵敏度 = 瞄准中 ? this.参数.瞄准灵敏度 : this.参数.视角灵敏度;
     this.camera.applyGamepadInput(look.x * 灵敏度, look.y * 灵敏度, zoom, Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0);
   }
