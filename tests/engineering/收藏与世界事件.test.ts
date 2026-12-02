@@ -304,3 +304,25 @@ test('收藏进度_每个玩家各自独立互不影响', () => {
   assert.deepEqual(领域.收集表('玩家甲'), []);
   assert.deepEqual(领域.收集表('玩家乙'), [条目id]);
 });
+
+test('随机事件表现_人物用人群模型不再用胶囊白模', () => {
+  const 源 = readFileSync(new URL('../../client/world/js/随机事件呈现.js', import.meta.url), 'utf8');
+  assert.ok(!源.includes('建人形'), '胶囊人形必须整段删除，不能留着被复用');
+  assert.ok(源.includes("from './character-assets.js'"));
+  assert.ok(源.includes('读取人群资源'));
+  assert.ok(源.includes('准备人物模型'));
+  const 呈现 = new 随机事件呈现({ 场景: 假场景(), 取地面高度: () => 0 });
+  const 斗殴 = 呈现.播放('街头抢劫', { x: 0, z: 0 }, 0);
+  assert.ok(斗殴);
+  const 组 = 呈现.组;
+  assert.ok(组);
+  组.traverse(对象 => assert.notEqual(对象.name, '躯干', '不得再出现胶囊人形部件'));
+  assert.ok(组.getObjectByName('斗殴者甲'));
+  assert.ok(组.getObjectByName('斗殴者乙'));
+  呈现.结束();
+  const 救护 = 呈现.播放('救护车', { x: 0, z: 0 }, 0);
+  assert.ok(救护);
+  assert.ok(呈现.组?.getObjectByName('救护员'));
+  assert.ok(呈现.组?.getObjectByName('担架'));
+  呈现.销毁();
+});

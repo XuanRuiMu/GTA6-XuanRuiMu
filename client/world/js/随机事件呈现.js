@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { 取事件表现 } from '../../../shared/domain/收藏世界表现.js';
 import { 日志实例 } from '../../../shared/domain/日志.js';
+import { 读取人群资源, 准备人物模型 } from './character-assets.js';
 
 function 建材质(颜色, 参数 = {}) {
   return new THREE.MeshStandardMaterial({ color: 颜色, roughness: 0.52, metalness: 0.22, ...参数 });
@@ -10,27 +11,28 @@ function 建发光材质(颜色) {
   return new THREE.MeshStandardMaterial({ color: 颜色, emissive: 颜色, emissiveIntensity: 1.6, roughness: 0.6 });
 }
 
-function 建人形(材质, 高度 = 1.7) {
-  const 人 = new THREE.Group();
-  const 躯干 = new THREE.Mesh(new THREE.CapsuleGeometry(高度 * 0.13, 高度 * 0.42, 4, 8), 材质);
-  躯干.name = '躯干';
-  躯干.position.y = 高度 * 0.62;
-  人.add(躯干);
-  const 头 = new THREE.Mesh(new THREE.SphereGeometry(高度 * 0.1, 12, 10), 材质);
-  头.name = '头';
-  头.position.y = 高度 * 0.92;
-  人.add(头);
-  const 手臂 = [];
-  for (const 侧 of [-1, 1]) {
-    const 臂 = new THREE.Mesh(new THREE.CapsuleGeometry(高度 * 0.042, 高度 * 0.3, 3, 6), 材质);
-    臂.name = `手臂${侧 > 0 ? '右' : '左'}`;
-    臂.position.set(侧 * 高度 * 0.17, 高度 * 0.66, 0);
-    臂.rotation.z = 侧 * 0.16;
-    人.add(臂);
-    手臂.push(臂);
+async function 取人物模型(角色) {
+  try {
+    const { gltf } = await 读取人群资源(角色 === 'jason' ? 'jason' : 'lucia');
+    return 准备人物模型(gltf.scene);
+  } catch (错误) {
+    日志实例().警告('随机事件', '事件人物模型加载失败', { 角色, 原因: 错误 instanceof Error ? 错误.message : String(错误) });
+    return null;
   }
-  人.userData.手臂 = 手臂;
-  return 人;
+}
+
+function 建人物位(组, 名称, 角色, 位置, 朝向, 身高) {
+  const 位 = new THREE.Group();
+  位.name = 名称;
+  位.position.set(位置[0], 位置[1] ?? 0, 位置[2]);
+  位.rotation.y = 朝向;
+  组.add(位);
+  void 取人物模型(角色).then(模型 => {
+    if (!模型 || !位.parent) return;
+    if (Number.isFinite(身高)) 模型.scale.setScalar(模型.scale.x * (身高 / 1.75));
+    位.add(模型);
+  });
+  return 位;
 }
 
 function 建车轮组(材质, 长, 宽, 半径 = 0.36) {
@@ -84,15 +86,14 @@ function 建救护车() {
   蓝灯光.position.set(0.42, 2.4, 0);
   组.add(蓝灯光);
   组.add(建车轮组(建材质(0x1a1c20, { metalness: 0.1, roughness: 0.9 }), 4.4, 2.2));
-  const 担架员 = 建人形(建材质(0xb8c2cc));
-  担架员.name = '救护员';
-  担架员.position.set(0.5, 0, -3.2);
-  担架员.rotation.y = Math.PI;
-  组.add(担架员);
-  const 伤员 = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 1.1, 4, 8), 建材质(0x8a7a6a));
+  建人物位(组, '救护员', 'lucia', [0.5, 0, -3.2], Math.PI, 1.7);
+  const 担架 = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 1.9), 建材质(0x8f959c, { metalness: 0.5, roughness: 0.4 }));
+  担架.name = '担架';
+  担架.position.set(-0.55, 0.22, -2.7);
+  组.add(担架);
+  const 伤员 = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 1.6), 建材质(0x5c4f45, { roughness: 0.86 }));
   伤员.name = '伤员';
-  伤员.rotation.z = Math.PI * 0.5;
-  伤员.position.set(-0.55, 0.3, -2.7);
+  伤员.position.set(-0.55, 0.4, -2.7);
   组.add(伤员);
   组.userData.红灯 = 红灯光;
   组.userData.蓝灯 = 蓝灯光;
@@ -136,16 +137,8 @@ function 建警车() {
 
 function 建斗殴() {
   const 组 = new THREE.Group();
-  const 甲 = 建人形(建材质(0x496b8a));
-  甲.name = '斗殴者甲';
-  甲.position.set(-0.62, 0, 0);
-  甲.rotation.y = Math.PI * 0.42;
-  组.add(甲);
-  const 乙 = 建人形(建材质(0x8a5a4a));
-  乙.name = '斗殴者乙';
-  乙.position.set(0.68, 0, 0.1);
-  乙.rotation.y = -Math.PI * 0.46;
-  组.add(乙);
+  const 甲 = 建人物位(组, '斗殴者甲', 'jason', [-0.62, 0, 0], Math.PI * 0.42);
+  const 乙 = 建人物位(组, '斗殴者乙', 'lucia', [0.68, 0, 0.1], -Math.PI * 0.46);
   const 包 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.3, 0.28), 建材质(0x4a3b2a));
   包.name = '被抢背包';
   包.position.set(1.35, 0.16, -0.55);
