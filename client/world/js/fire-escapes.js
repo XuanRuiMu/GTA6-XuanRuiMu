@@ -83,6 +83,11 @@ function flagRange(attribute, count) {
   attribute.needsUpdate = true;
 }
 
+export function 取消防梯键(fe) {
+  const 取整 = (值) => Math.round(Number(值) * 100);
+  return `${取整(fe?.x)}|${取整(fe?.y)}|${取整(fe?.z)}|${取整((fe?.ry || 0) + (fe?.facing || 0))}|${取整(fe?.storey)}`;
+}
+
 export function createFireEscapeMaterial() {
   const steel = { color: 0x1c1f23, roughness: 0.84, metalness: 0.72 };
   const material = new THREE.MeshStandardNodeMaterial({ ...steel, side: THREE.DoubleSide, alphaToCoverage: true });
@@ -257,6 +262,7 @@ export function createFireEscapes(group) {
   }
 
   const dummy = new THREE.Object3D();
+  const 已放 = new Set();
   let total = 0;
   let originX = 0;
   let originZ = 0;
@@ -265,6 +271,7 @@ export function createFireEscapes(group) {
     meshes: buckets.map((b) => b.mesh),
     begin(focusX = 0, focusZ = 0) {
       total = 0;
+      已放.clear();
       originX = focusX;
       originZ = focusZ;
       for (let i = 0; i < buckets.length; i++) {
@@ -276,6 +283,9 @@ export function createFireEscapes(group) {
     },
     add(fe) {
       if (total >= MAX_ESCAPES) return;
+      const 键 = 取消防梯键(fe);
+      if (已放.has(键)) return;
+      已放.add(键);
       const dx = fe.x - originX;
       const dz = fe.z - originZ;
       let b;
