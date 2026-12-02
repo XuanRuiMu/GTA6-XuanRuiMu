@@ -83,11 +83,18 @@ function 取池(类型: 设施类型): readonly string[] {
   return 池;
 }
 
-function 选锚点(类型: 设施类型, 任务id: string, 章节: number, 步骤序号: number, 已用: ReadonlySet<string>, 占用: ReadonlyMap<string, ReadonlySet<string>>): string {
+function 选锚点(类型: 设施类型, 任务id: string, 章节: number, 步骤序号: number, 已用: ReadonlySet<string>, 占用: ReadonlyMap<string, ReadonlySet<string>>, 参考点?: { x: number; z: number } | null): string {
   const 池 = 取池(类型);
   const 起点 = 散列(`${任务id}#${章节}#${步骤序号}#${类型}`) % 池.length;
   const 顺序: string[] = [];
   for (let 位置 = 0; 位置 < 池.length; 位置++) 顺序.push(池[(起点 + 位置) % 池.length]);
+  if (参考点) {
+    const 距参考 = (编号: string): number => {
+      const 点 = 按编号取锚点(编号);
+      return 点 ? Math.hypot(点.x - 参考点.x, 点.z - 参考点.z) : Number.POSITIVE_INFINITY;
+    };
+    顺序.sort((甲, 乙) => 距参考(甲) - 距参考(乙));
+  }
   for (const 编号 of 顺序) {
     if (已用.has(编号)) continue;
     if ((占用.get(编号)?.size ?? 0) < 单锚点任务上限) return 编号;
@@ -125,21 +132,25 @@ export function 生成全部绑定(): readonly 步骤绑定[] {
       占用登记(占用, 基础, 任务.id);
       return 基础;
     };
+    let 本任务上一步: string | null = null;
+    const 上一步点 = (): { x: number; z: number } | null => (本任务上一步 ? 按编号取锚点(本任务上一步) : null);
     任务.步骤.forEach((步骤, index) => {
       const 序号 = index + 1;
       const 参数 = 步骤.参数 ?? {};
       const 位置 = 参数.地点 ?? 参数.目的地;
-      const 类型 = 位置?.设施 ?? 任务.接取地点.设施;
+      const 上一步锚点 = 本任务上一步 ? 按编号取锚点(本任务上一步) : null;
+      const 类型 = 位置?.设施 ?? (上一步锚点 ? 上一步锚点.设施类型 : 任务.接取地点.设施);
       const 已有 = 首锚点.get(类型);
       let 编号: string;
-      if (!位置?.设施) 编号 = 取基础();
+      if (!位置?.设施) 编号 = 本任务上一步 ?? 取基础();
       else if (步骤.原型 === '送达' && 已有 !== undefined) 编号 = 已有;
       else {
-        编号 = 选锚点(类型, 任务.id, 任务.章节, 序号, 已用, 占用);
+        编号 = 选锚点(类型, 任务.id, 任务.章节, 序号, 已用, 占用, 上一步点());
         已用.add(编号);
         占用登记(占用, 编号, 任务.id);
       }
       if (已有 === undefined) 首锚点.set(类型, 编号);
+      本任务上一步 = 编号;
       const 锚点 = 按编号取锚点(编号);
       if (!锚点) throw new Error(`任务绑定锚点不可解析：${任务.id}#${序号} ${编号}`);
       if (锚点.设施类型 !== 类型 && !锚点.兼用类型.includes(类型)) throw new Error(`任务绑定锚点类型不符：${任务.id}#${序号} 要求 ${类型} 实得 ${锚点.设施类型} ${编号}`);
