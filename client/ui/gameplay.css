@@ -314,3 +314,73 @@ body.touch-enabled #world-hint-key { display: none; }
   .economy-row { grid-template-columns: 1fr auto; }
   .economy-exchange { grid-template-columns: 1fr 1fr; }
 }
+
+.phone-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 26px 16px;
+  border: 1px dashed rgba(255, 255, 255, .16);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .03);
+  text-align: center;
+}
+.phone-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(98, 230, 226, .14);
+  color: #8fffd7;
+  font: 700 20px/1 'Barlow Condensed', Impact, sans-serif;
+}
+.phone-empty p { margin: 0; color: #eaf6f4; font-size: 13.5px; }
+.phone-empty-hint { color: rgba(234, 246, 244, .5); font-size: 11.5px; }
+.phone-empty-加载中 .phone-empty-icon { color: #ffd34e; }
+.phone-empty-失败 { border-color: rgba(255, 107, 107, .45); background: rgba(255, 107, 107, .08); }
+.phone-empty-失败 .phone-empty-icon { background: rgba(255, 107, 107, .18); color: #ff9a9a; }
+.phone-skeleton { display: grid; gap: 6px; width: 100%; margin-top: 6px; }
+.phone-skeleton i {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .22), rgba(255, 255, 255, .08));
+  background-size: 200% 100%;
+  animation: phone-skeleton-shift 1.4s linear infinite;
+}
+.phone-skeleton i:nth-child(2) { width: 78%; }
+.phone-skeleton i:nth-child(3) { width: 56%; }
+@keyframes phone-skeleton-shift { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+#phone-content .phone-gallery button.phone-photo-delete,
+#phone-content .phone-gallery button.phone-photo-share {
+  min-height: 44px !important;
+  min-width: 44px;
+}
+.phone-retry {
+  min-height: 44px !important;
+  min-width: 120px;
+  padding: 0 18px !important;
+  border-radius: 10px !important;
+  background: rgba(98, 230, 226, .22) !important;
+  color: #fff;
+  font-weight: 800;
+  text-align: center !important;
+}
+#phone-content, .phone-article, .phone-media-card, .phone-stat-list { min-width: 0; }
+#phone-content p, #phone-content h3, .phone-article p, .phone-log { overflow-wrap: anywhere; word-break: break-word; }
+.phone-article p { max-height: 46vh; overflow: auto; overscroll-behavior: contain; }
+.phone-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+#phone-content button:focus-visible, .phone-retry:focus-visible, #phone-close:focus-visible {
+  outline: 3px solid #ffd34e;
+  outline-offset: 2px;
+}
+@media (max-width: 380px) {
+  .phone-shell { width: calc(100vw - 16px); padding: 14px; border-width: 4px; border-radius: 18px; }
+  .phone-shell h2 { font-size: 22px; margin: 12px 0 10px; }
+  .phone-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .phone-grid button { min-height: 78px; font-size: 12.5px; }
+  #phone-content button { min-height: 44px; padding: 8px 10px; font-size: 13px; }
+  .phone-gallery { grid-template-columns: minmax(0, 1fr); }
+  .phone-status { font-size: 10.5px; }
+}

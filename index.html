@@ -175,6 +175,7 @@
       <button class="touch-action" data-touch-action="down" type="button" aria-label="Descend" data-i18n-aria="触控.下降" aria-pressed="false" hidden>
         <span aria-hidden="true">↓</span><span data-touch-label="down">Descend</span>
       </button>
+      <button id="btn-phone" class="touch-action touch-phone" type="button" aria-label="手机" data-i18n-aria="手机.手机品牌"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg></button>
       <button id="world-action-touch" class="touch-action world-action-touch" type="button" hidden></button>
       <button id="play-charge-touch" class="touch-action play-charge-touch" type="button" hidden></button>
     </div>
@@ -448,7 +449,7 @@
     </div>
   </aside>
 
-  <section id="phone-system" class="phone-system hidden" aria-label="Phone" data-i18n-aria="界面.手机">
+  <section id="phone-system" class="phone-system hidden" role="dialog" aria-modal="true" tabindex="-1" aria-label="Phone" data-i18n-aria="界面.手机">
     <div class="phone-shell">
       <div class="phone-status"><span id="phone-time">--:--</span><span id="phone-signal" data-i18n="手机.离线">OFFLINE</span><span id="phone-battery">--%</span><span id="phone-money">$0</span></div>
       <div class="phone-hardware" aria-hidden="true"><span class="phone-speaker"></span><span class="phone-camera"></span></div>

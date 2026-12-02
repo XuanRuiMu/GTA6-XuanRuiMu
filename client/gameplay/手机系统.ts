@@ -4,7 +4,7 @@ import { 音乐播放器 } from '../audio/音乐目录.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
 import { 构建篮筐行, 达标文本 } from '../ui/挑战面板.js';
-import { 图文条目, 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃声列表, 铃声设置, 银行资产状态, 资讯条目, 计算任务进度, 任务类型键, 银行金额档位, 计算银行档位金额, 银行档位可用, 统计项目, 完成度百分比, 取款机点位, 最近取款机, 取款校验, 短视频播放器, type 手机应用编号, type 手机页面, type 取款问题 } from './手机应用.js';
+import { 图文条目, 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃声列表, 铃声设置, 银行资产状态, 资讯条目, 计算任务进度, 任务类型键, 银行金额档位, 计算银行档位金额, 银行档位可用, 统计项目, 完成度百分比, 取款机点位, 最近取款机, 取款校验, 短视频播放器, 判定数据状态, 状态文案键, 状态可重试, type 手机应用编号, type 手机页面, type 手机数据状态, type 取款问题 } from './手机应用.js';
 import type { 任务快照项, 完成度明细 } from './世界客户端.js';
 import type { 篮筐进度 } from '../../shared/domain/篮筐点位.js';
 
@@ -101,6 +101,20 @@ export class 手机系统 {
       event.stopImmediatePropagation();
       this.页面栈.返回();
       this.渲染();
+      return;
+    }
+    if (按键 === 'Tab') {
+      const 面板 = document.getElementById('phone-system');
+      const 可聚焦 = [...(面板?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') || [])]
+        .filter(节点 => !节点.hasAttribute('disabled') && 节点.getClientRects().length > 0);
+      if (可聚焦.length === 0) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const 当前 = 可聚焦.indexOf(document.activeElement as HTMLElement);
+      const 下个 = event.shiftKey
+        ? (当前 <= 0 ? 可聚焦.length - 1 : 当前 - 1)
+        : (当前 === -1 || 当前 === 可聚焦.length - 1 ? 0 : 当前 + 1);
+      可聚焦[下个].focus();
       return;
     }
     const 目标 = event.target as HTMLElement | null;
@@ -302,6 +316,7 @@ export class 手机系统 {
 
   private 显示(): void {
     if (!this.可交互() || this.已暂停) return;
+    const 面板 = document.getElementById('phone-system');
     this.页面栈.重置();
     this.银行操作结果 = '';
     this.读取银行资产();
@@ -309,7 +324,8 @@ export class 手机系统 {
     clearInterval(this.状态定时器);
     this.状态定时器 = window.setInterval(() => this.更新状态栏(), 1000);
     this.渲染();
-    document.getElementById('phone-system')?.classList.remove('hidden');
+    面板?.classList.remove('hidden');
+    面板?.focus({ preventScroll: true });
     this.手柄.重置();
     cancelAnimationFrame(this.手柄帧);
     this.手柄帧 = requestAnimationFrame(this.手柄循环);
@@ -465,16 +481,12 @@ export class 手机系统 {
       this.渲染();
     });
     capture.disabled = !document.querySelector('#canvas-container canvas');
-    if (!this.截图.length) {
-      const empty = document.createElement('p');
-      empty.textContent = 取文本('手机.暂无照片');
-      body.appendChild(empty);
-    }
-    if (this.相册错误) {
-      const 错误 = document.createElement('p');
-      错误.textContent = 取文本('手机.相册保存失败');
-      body.appendChild(错误);
-    }
+    const 相册状态 = this.相册错误 ? '失败' : this.数据状态(this.截图.length);
+    const 相册状态块 = this.建状态块(相册状态, '手机.暂无照片', () => {
+      if (this.相册错误) { this.相册错误 = !this.保存相册(); this.渲染(); return; }
+      this.重连世界();
+    }, '手机.相册保存失败');
+    if (相册状态块) body.appendChild(相册状态块);
     if (this.分享状态) {
       const 分享提示 = document.createElement('p');
       分享提示.className = 'phone-share-status';
@@ -502,6 +514,51 @@ export class 手机系统 {
     body.appendChild(gallery);
   }
 
+
+  private 数据状态(数量: number): 手机数据状态 {
+    return 判定数据状态({ 已连接: this.银行在线, 数量 });
+  }
+
+  private 建状态块(状态: 手机数据状态, 空文案键: string, 重试?: () => void, 失败文案键?: string): HTMLElement | null {
+    if (状态 === '就绪') return null;
+    const 块 = document.createElement('div');
+    块.className = `phone-empty phone-empty-${状态}`;
+    块.dataset.phoneState = 状态;
+    const 图标 = document.createElement('span');
+    图标.className = 'phone-empty-icon';
+    图标.setAttribute('aria-hidden', 'true');
+    图标.textContent = 状态 === '加载中' ? '⋯' : 状态 === '失败' ? '!' : '○';
+    const 文字 = document.createElement('p');
+    文字.textContent = 状态 === '失败' && 失败文案键 ? 取文本或(失败文案键, 空文案键) : 取文本或(状态文案键(状态, 空文案键), 空文案键);
+    const 提示 = document.createElement('span');
+    提示.className = 'phone-empty-hint';
+    提示.textContent = 取文本('手机.空状态提示');
+    块.append(图标, 文字, 提示);
+    if (状态 === '加载中') {
+      const 骨架 = document.createElement('div');
+      骨架.className = 'phone-skeleton';
+      骨架.setAttribute('aria-hidden', 'true');
+      for (let 条 = 0; 条 < 3; 条++) 骨架.appendChild(document.createElement('i'));
+      块.appendChild(骨架);
+    }
+    if (重试 && 状态可重试(状态)) {
+      const 按钮 = document.createElement('button');
+      按钮.type = 'button';
+      按钮.className = 'phone-retry';
+      按钮.textContent = 取文本('手机.重试');
+      按钮.addEventListener('click', 重试);
+      块.appendChild(按钮);
+    }
+    return 块;
+  }
+
+  private 重连世界(): void {
+    const 世界 = (window as { __leonidaWorld?: { 停止?: () => void; 启动?: () => void } }).__leonidaWorld;
+    世界?.停止?.();
+    世界?.启动?.();
+    this.渲染();
+  }
+
   private 保存相册(): boolean {
     try { localStorage.setItem(相册键, JSON.stringify(this.截图)); return true; } catch { console.warn('手机.相册保存失败'); return false; }
   }
@@ -509,10 +566,9 @@ export class 手机系统 {
   private 渲染好友(创建按钮: (文本: string, 动作: () => void) => HTMLButtonElement, body: HTMLElement): void {
     const source = document.getElementById('friend-list');
     const rows = source?.querySelectorAll('.friend-row') || [];
-    if (!rows.length) {
-      const empty = document.createElement('p');
-      empty.textContent = 取文本('好友.暂无');
-      body.appendChild(empty);
+    const 状态块 = this.建状态块(this.数据状态(rows.length), '好友.暂无', () => this.重连世界());
+    if (状态块) {
+      body.appendChild(状态块);
       return;
     }
     for (const row of rows) 创建按钮(row.textContent || '', () => (row as HTMLButtonElement).click());
@@ -520,10 +576,9 @@ export class 手机系统 {
 
   private 渲染任务(_创建按钮: (文本: string, 动作: () => void) => HTMLButtonElement, body: HTMLElement): void {
     const missions = this.任务列表();
-    if (!missions.length) {
-      const empty = document.createElement('p');
-      empty.textContent = 取文本('任务.暂无任务');
-      body.appendChild(empty);
+    const 状态块 = this.建状态块(this.数据状态(missions.length), '任务.暂无任务', () => this.重连世界());
+    if (状态块) {
+      body.appendChild(状态块);
       return;
     }
     for (const mission of missions) {
@@ -612,9 +667,21 @@ export class 手机系统 {
     if (页面.参数) {
       const 条目 = 资讯条目.find(候选 => 候选.编号 === 页面.参数);
       if (!条目) {
-        const empty = document.createElement('p');
-        empty.textContent = 取文本('任务.暂无任务');
-        body.appendChild(empty);
+        const 缺失 = document.createElement('div');
+        缺失.className = 'phone-empty phone-empty-空';
+        const 图标 = document.createElement('span');
+        图标.className = 'phone-empty-icon';
+        图标.setAttribute('aria-hidden', 'true');
+        图标.textContent = '○';
+        const 文字 = document.createElement('p');
+        文字.textContent = 取文本('手机.新闻缺失');
+        const 返回 = document.createElement('button');
+        返回.type = 'button';
+        返回.className = 'phone-retry';
+        返回.textContent = 取文本('手机.返回列表');
+        返回.addEventListener('click', () => this.打开应用('news'));
+        缺失.append(图标, 文字, 返回);
+        body.appendChild(缺失);
         return;
       }
       const article = document.createElement('article');
@@ -891,10 +958,8 @@ export class 手机系统 {
     }
     面板.append(标题, 总行, 列表);
     if (!明细) {
-      const 空 = document.createElement('p');
-      空.className = 'phone-stat-empty';
-      空.textContent = 取文本或('统计.暂无', '暂无统计数据');
-      面板.appendChild(空);
+      const 状态块 = this.建状态块(this.数据状态(0), '统计.暂无', () => this.重连世界());
+      if (状态块) 面板.appendChild(状态块);
     }
     body.appendChild(面板);
   }

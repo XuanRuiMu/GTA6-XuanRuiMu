@@ -29,6 +29,7 @@ const 应用清单 = [
 
 function 可见(): boolean { return !界面.元素('phone-system').classList.contains('hidden'); }
 function 按键(code: string): void { 界面.按键(code, { target: 界面.元素('phone-content') }); }
+function 上线(): void { 界面.派发({ type: 'leonida:assets', detail: { cash: 500, bank: 0 } }); }
 
 function 回到首页(): void {
   for (let 次数 = 0; 次数 < 40; 次数++) 按键('Escape');
@@ -66,6 +67,7 @@ function 断言页面特征(编号: string): void {
 }
 
 test('矩阵_打开_十一个应用均渲染标题与页面特征', () => {
+  上线();
   for (const 应用 of 应用清单) {
     打开(应用.编号);
     assert.equal(标题(), 中文表[应用.标题键], `标题不符：${应用.编号}`);
@@ -87,6 +89,7 @@ test('矩阵_返回_正文返回列表再返回首页保持可操作', () => {
 });
 
 test('矩阵_切换_任意两应用之间往返不残留上一个页面', () => {
+  上线();
   for (const [序号, 应用] of 应用清单.entries()) {
     const 下一个 = 应用清单[(序号 + 1) % 应用清单.length];
     打开(应用.编号);
@@ -99,6 +102,7 @@ test('矩阵_切换_任意两应用之间往返不残留上一个页面', () => 
 });
 
 test('矩阵_长内容_四十条任务与四十个好友全部渲染', () => {
+  上线();
   const 任务 = Array.from({ length: 40 }, (_项, 序号) => ({
     id: `mission-${序号}`,
     titleKey: '任务.自由探索',
@@ -130,6 +134,11 @@ test('矩阵_长内容_四十条任务与四十个好友全部渲染', () => {
 test('矩阵_空状态_无任务无好友无照片无统计时给出空文案', () => {
   界面.世界客户端({ 任务列表: () => [], 发送动作: () => {}, 银行存款: () => true, 银行取款: () => true, 完成度: () => null });
   界面.元素('friend-list').replaceChildren();
+  界面.派发({ type: 'leonida:assets-offline' });
+  打开('missions');
+  assert.ok(内容().textContent.includes(中文表['手机.加载中']));
+  assert.ok(内容().querySelector('.phone-skeleton'));
+  上线();
   打开('missions');
   assert.ok(内容().textContent.includes(中文表['任务.暂无任务']));
   打开('friends');

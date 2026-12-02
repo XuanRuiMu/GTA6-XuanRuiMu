@@ -209,9 +209,9 @@ export type 取款机点位 = {
 export const 取款机交互半径 = 4;
 
 const 取款机定义 = [
-  { 编号: 'atm-haibin', 名称键: '取款机.便利店', 商店id: 'bianli-dian', 目的地id: 'haibin', 对面: false },
-  { 编号: 'atm-helipad', 名称键: '取款机.小银行', 商店id: 'xiaoyinhang', 目的地id: 'helipad', 对面: false },
-  { 编号: 'atm-jiaowai', 名称键: '取款机.大金库', 商店id: 'dajinku', 目的地id: 'jiaowai', 对面: true }
+  { 编号: 'atm-haibin', 名称键: '取款机.便利店', 商店id: 'BianLiDian', 目的地id: 'haibin', 对面: false },
+  { 编号: 'atm-helipad', 名称键: '取款机.小银行', 商店id: 'XiaoYinHang', 目的地id: 'helipad', 对面: false },
+  { 编号: 'atm-jiaowai', 名称键: '取款机.大金库', 商店id: 'DaJinKu', 目的地id: 'jiaowai', 对面: true }
 ] as const;
 
 function 建取款机(定义: typeof 取款机定义[number]): 取款机点位 {
@@ -294,4 +294,37 @@ export class 短视频播放器 {
   下一帧(): void { this.跳转(this.帧序号() + 1); }
   上一帧(): void { this.跳转(this.帧序号() - 1); }
   重置(): void { this.毫秒 = 0; this.播放 = true; }
+}
+
+export type 手机数据状态 = '加载中' | '失败' | '空' | '就绪';
+
+export type 数据状态输入 = { 已连接: boolean; 数量: number; 失败?: boolean };
+
+export function 判定数据状态(输入: 数据状态输入): 手机数据状态 {
+  if (输入.失败 === true) return '失败';
+  if (!输入.已连接) return '加载中';
+  return 输入.数量 > 0 ? '就绪' : '空';
+}
+
+export function 状态文案键(状态: 手机数据状态, 空文案键: string): string {
+  if (状态 === '加载中') return '手机.加载中';
+  if (状态 === '失败') return '手机.加载失败';
+  if (状态 === '空') return 空文案键;
+  return '';
+}
+
+export function 状态可重试(状态: 手机数据状态): boolean {
+  return 状态 === '失败' || 状态 === '加载中';
+}
+
+export function 截断预览(文本: unknown, 最大字数 = 60): string {
+  const 原文 = typeof 文本 === 'string' ? 文本.trim() : '';
+  if (原文.length <= Math.max(1, 最大字数)) return 原文;
+  return `${原文.slice(0, Math.max(1, 最大字数))}…`;
+}
+
+export function 应用网格列数(宽度: number, 最小格宽 = 120): number {
+  const 可用 = Number.isFinite(宽度) ? Math.max(0, 宽度) : 0;
+  if (可用 <= 0) return 1;
+  return Math.max(1, Math.floor(可用 / Math.max(60, 最小格宽)));
 }
