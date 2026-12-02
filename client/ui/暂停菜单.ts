@@ -1,7 +1,7 @@
 import { 取文本, 当前语言, 订阅语言变更 } from '../locales/index.js';
 import { 创建点击节流 } from './设置与引导.js';
 import { 存档界面 } from './存档界面.js';
-import { 安装自动存档, 建本地存储, 建世界适配器, type 自动存档句柄 } from '../gameplay/存档.js';
+import { 安装自动存档, 安装存档缓存, 建本地存储, 建世界适配器, type 自动存档句柄 } from '../gameplay/存档.js';
 import { 渲染任务列表, 渲染任务详情, 渲染任务简报, type 任务日志动作 } from './任务日志界面.js';
 import type { 完成度明细, 任务快照项 } from '../gameplay/世界客户端.js';
 
@@ -199,6 +199,7 @@ export class 暂停菜单 {
       this.刷新离开按钮();
     });
     try {
+      安装存档缓存();
       this.自动存档 = 安装自动存档({ 存储: 建本地存储(), 世界: 建世界适配器() });
     } catch {
       this.自动存档 = null;

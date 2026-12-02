@@ -15,6 +15,7 @@ export type 存档内容 = {
   武器: Record<string, { magazine: number; reserve: number }>;
   当前武器: string;
   任务进度: 存档任务项[];
+  原生任务存档: Record<string, unknown> | null;
   物品栏: 存档物品项[];
   收藏: string[];
   载具: string;
@@ -77,6 +78,7 @@ export function 规范化内容(原始: unknown): 存档内容 | null {
     银行: 整数(源.银行),
     武器,
     当前武器: 文本(源.当前武器, 32),
+    原生任务存档: 源.原生任务存档 && typeof 源.原生任务存档 === 'object' ? JSON.parse(JSON.stringify(源.原生任务存档)) as Record<string, unknown> : null,
     任务进度: 任务源
       .map((项) => {
         const 记录 = (项 ?? {}) as Record<string, unknown>;

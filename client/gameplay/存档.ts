@@ -124,6 +124,27 @@ export function 列出槽位(存储: 存储接口): 槽位状态[] {
   });
 }
 
+let 原生任务存档缓存: Record<string, unknown> | null = null;
+let 缓存监听已装 = false;
+
+export function 记录原生任务存档(self: unknown): void {
+  const 值 = (self as { 原生任务存档?: unknown } | null)?.原生任务存档;
+  if (值 && typeof 值 === 'object') 原生任务存档缓存 = JSON.parse(JSON.stringify(值)) as Record<string, unknown>;
+}
+
+export function 取缓存原生任务存档(): Record<string, unknown> | null {
+  return 原生任务存档缓存 ? JSON.parse(JSON.stringify(原生任务存档缓存)) as Record<string, unknown> : null;
+}
+
+export function 安装存档缓存(目标: { addEventListener?: (类型: string, 函数: (事件: unknown) => void) => void } | undefined = (globalThis as unknown as { window?: { addEventListener?: (类型: string, 函数: (事件: unknown) => void) => void } }).window): void {
+  if (缓存监听已装 || !目标?.addEventListener) return;
+  缓存监听已装 = true;
+  目标.addEventListener('leonida:world-snapshot', (事件) => {
+    const self = (事件 as { detail?: { self?: unknown } } | null)?.detail?.self;
+    if (self) 记录原生任务存档(self);
+  });
+}
+
 export type 存档世界 = {
   取角色(): string;
   取位置(): { x: number; y: number; z: number; 朝向: number } | null;
@@ -159,6 +180,7 @@ export function 采集状态(世界: 存档世界, 现在游戏时间分钟?: nu
     武器: 世界.取武器(),
     当前武器: 世界.取当前武器(),
     任务进度: 世界.取任务进度(),
+    原生任务存档: 取缓存原生任务存档(),
     物品栏: 世界.取物品栏(),
     收藏: 世界.取收藏(),
     载具: 世界.取载具(),
@@ -343,7 +365,7 @@ export function 建世界适配器(): 存档世界 {
 
 export type 服务端回执 = { 恢复: string[]; 降级: string[]; 现金: number | null };
 
-export type 恢复通知 = { 种类: '成功'; 回执: 服务端回执 } | { 种类: '拒绝'; 代码: string };
+export type 恢复通知 = { 种类: '成功'; 回执: 服务端回执 } | { 种类: '拒绝'; 代码: string; 说明?: string };
 
 export const 现金上限 = 1_000_000_000;
 export const 收藏上限 = 500;
@@ -383,7 +405,9 @@ export function 解析恢复事件(事件: unknown): 恢复通知 | null {
     };
   }
   if (详情.code === 'SAVE_REJECTED') {
-    return { 种类: '拒绝', 代码: String(详情.原因 ?? 详情.reason ?? 'SAVE_REJECTED') };
+    const 代码 = String(详情.原因 ?? 详情.reason ?? 'SAVE_REJECTED');
+    const 说明 = typeof 详情.说明 === 'string' ? 详情.说明.slice(0, 120) : '';
+    return { 种类: '拒绝', 代码, 说明 };
   }
   return null;
 }

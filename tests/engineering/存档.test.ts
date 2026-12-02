@@ -45,7 +45,7 @@ const {
 } = await import('../../shared/domain/存档.js');
 const {
   存档键, 临时键, 写档, 读档, 删档, 列出槽位, 建内存存储, 采集状态, 恢复状态, 安装自动存档,
-  校验可恢复, 解析恢复事件, 回收拒原因键, 请求服务端恢复
+  校验可恢复, 解析恢复事件, 回收拒原因键, 请求服务端恢复, 记录原生任务存档, 取缓存原生任务存档
 } = await import('../../client/gameplay/存档.js');
 const { 暂停标签定义, 下一个暂停标签 } = await import('../../client/ui/暂停菜单.js');
 const { 槽位显示, 存档界面 } = await import('../../client/ui/存档界面.js');
@@ -63,6 +63,7 @@ function 样例内容(覆盖: Partial<存档内容> = {}): 存档内容 {
     武器: { pistol: { magazine: 12, reserve: 30 }, rifle: { magazine: 0, reserve: 90 } },
     当前武器: 'pistol',
     任务进度: [{ id: 'welcome-vice-city', 状态: '进行中', 步骤: 2 }],
+    原生任务存档: { 版本: 1, 活动任务: 'welcome-vice-city', 任务: {}, 已错过: [] },
     物品栏: [{ 物品: 'pistol', 数量: 42 }, { 物品: 'rifle', 数量: 90 }],
     收藏: ['海螺-01', '海螺-02', '明信片-07'],
     载具: 'veh-88',
@@ -553,7 +554,7 @@ test('服务端恢复_降级要如实带出原因', () => {
 
 test('服务端恢复_被拒时给出具体原因文案', () => {
   const 通知 = 解析恢复事件({ detail: { code: 'SAVE_REJECTED', 原因: '现金越界' } });
-  assert.deepEqual(通知, { 种类: '拒绝', 代码: '现金越界' });
+  assert.deepEqual(通知, { 种类: '拒绝', 代码: '现金越界', 说明: '' });
   assert.equal(回收拒原因键('现金越界'), '存档.拒绝.现金越界');
   assert.equal(回收拒原因键('位置越界'), '存档.拒绝.位置越界');
   assert.equal(回收拒原因键('这个原因服务端没说'), '存档.拒绝.通用');
@@ -582,4 +583,47 @@ test('存档界面_三种回执都能翻成人话', () => {
   assert.ok(拒绝.includes('现金超出允许范围'));
   const 未知 = 界面.回执文案({ 种类: '拒绝', 代码: 'SAVE_REJECTED' }, '1');
   assert.ok(未知.includes('服务端拒绝'));
+});
+
+test('原生任务存档_按快照缓存_缺失时保留上一份', () => {
+  const 快照 = (self: unknown) => ({ detail: { type: 'world-snapshot', self } });
+  记录原生任务存档({ 原生任务存档: { 版本: 1, 活动任务: 'a', 任务: {}, 已错过: [] } });
+  assert.equal(取缓存原生任务存档()?.活动任务, 'a');
+  记录原生任务存档({ position: { x: 1, z: 2 } });
+  assert.equal(取缓存原生任务存档()?.活动任务, 'a', '没带字段的快照不应清空缓存');
+  记录原生任务存档({ 原生任务存档: { 版本: 1, 活动任务: 'b', 任务: {}, 已错过: ['x'] } });
+  assert.equal(取缓存原生任务存档()?.活动任务, 'b');
+  assert.deepEqual((取缓存原生任务存档() as { 已错过: string[] }).已错过, ['x']);
+  const 副本 = 取缓存原生任务存档() as { 活动任务: string };
+  副本.活动任务 = '篡改';
+  assert.equal(取缓存原生任务存档()?.活动任务, 'b', '取出的应是副本');
+  void 快照;
+});
+
+test('存档内容_带上缓存的原生任务存档并随 save:load 发出', () => {
+  记录原生任务存档({ 原生任务存档: { 版本: 1, 活动任务: 'welcome-vice-city', 任务: {}, 已错过: [] } });
+  const 世界 = 造假世界();
+  世界.状态.x = 3;
+  世界.状态.z = 4;
+  const 内容 = 采集状态(世界);
+  assert.ok(内容);
+  if (!内容) return;
+  assert.equal((内容.原生任务存档 as { 活动任务: string }).活动任务, 'welcome-vice-city');
+  const 存储 = 建内存存储();
+  写档(存储, '1', 内容);
+  const 读 = 读档(存储, '1');
+  assert.equal(读.成功, true);
+  if (!读.成功) return;
+  const 发出: Array<Record<string, unknown>> = [];
+  (globalThis as unknown as { __leonidaWorld?: unknown }).__leonidaWorld = { 发送(_动作: string, 参数?: Record<string, unknown>) { 发出.push(参数 ?? {}); } };
+  请求服务端恢复(读.存档);
+  const 载荷内容 = (发出[0] as { 内容: { 原生任务存档: { 活动任务: string } } }).内容;
+  assert.equal(载荷内容.原生任务存档.活动任务, 'welcome-vice-city');
+  delete (globalThis as unknown as { __leonidaWorld?: unknown }).__leonidaWorld;
+});
+
+test('拒绝回执_优先显示服务端给的整句说明', () => {
+  const 通知 = 解析恢复事件({ detail: { code: 'SAVE_REJECTED', 原因: '现金越界', 说明: '存档现金超出允许范围' } });
+  assert.ok(通知 && 通知.种类 === '拒绝');
+  if (通知?.种类 === '拒绝') assert.equal(通知.说明, '存档现金超出允许范围');
 });
