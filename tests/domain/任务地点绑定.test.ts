@@ -1,0 +1,283 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { 原生任务表, 设施类型表 } from '../../shared/domain/任务数据.js';
+import type { 设施类型 } from '../../shared/domain/任务数据.js';
+import { 全部设施类型 } from '../../shared/domain/地点注册表.js';
+import {
+  单锚点任务上限,
+  绑定表,
+  生成全部绑定,
+  按任务取绑定,
+  按锚点反查任务,
+  取候选池,
+  取编号来源,
+  全部候选编号,
+  绑定统计
+} from '../../shared/domain/任务地点绑定.js';
+
+function 取位置(步骤: { 参数?: { 地点?: { 设施?: 设施类型 }; 目的地?: { 设施?: 设施类型 } } }) {
+  return 步骤.参数?.地点 ?? 步骤.参数?.目的地;
+}
+
+function 步骤类型(任务: (typeof 原生任务表)[number], 步骤: (typeof 原生任务表)[number]['步骤'][number]): 设施类型 {
+  return 取位置(步骤)?.设施 ?? 任务.接取地点.设施;
+}
+
+function 有地点(步骤: (typeof 原生任务表)[number]['步骤'][number]): boolean {
+  return Boolean(取位置(步骤)?.设施);
+}
+
+test('绑定表_总数为四百八十八', () => {
+  const 步骤总数 = 原生任务表.reduce((合计, 任务) => 合计 + 任务.步骤.length, 0);
+  assert.equal(步骤总数, 488);
+  assert.equal(绑定表.length, 488);
+});
+
+test('绑定表_任务数为一百零三', () => {
+  assert.equal(new Set(绑定表.map((绑定) => 绑定.任务id)).size, 103);
+  assert.equal(原生任务表.length, 103);
+});
+
+test('绑定表_每条任务绑定数等于步骤数', () => {
+  for (const 任务 of 原生任务表) {
+    const 映射 = 按任务取绑定(任务.id);
+    assert.notEqual(映射, null, `${任务.id} 没有绑定`);
+    assert.equal(映射!.size, 任务.步骤.length, `${任务.id} 绑定数与步骤数不符`);
+  }
+});
+
+test('绑定表_步骤序号从一开始连续', () => {
+  for (const 任务 of 原生任务表) {
+    const 映射 = 按任务取绑定(任务.id)!;
+    for (let 序号 = 1; 序号 <= 任务.步骤.length; 序号++) assert.equal(映射.has(序号), true, `${任务.id} 缺第 ${序号} 步`);
+    assert.equal(映射.size, 任务.步骤.length);
+  }
+});
+
+test('绑定表_锚点编号非空', () => {
+  for (const 绑定 of 绑定表) assert.equal(typeof 绑定.锚点id === 'string' && 绑定.锚点id.length > 0, true, `${绑定.任务id}#${绑定.步骤序号} 锚点为空`);
+});
+
+test('绑定表_锚点都在候选池内', () => {
+  const 全集 = new Set(全部候选编号());
+  for (const 绑定 of 绑定表) {
+    assert.equal(全集.has(绑定.锚点id), true, `${绑定.锚点id} 不在候选池`);
+    assert.equal(取候选池(绑定.设施类型).includes(绑定.锚点id), true, `${绑定.锚点id} 不属于 ${绑定.设施类型} 候选池`);
+  }
+});
+
+test('绑定表_设施类型与步骤声明一致', () => {
+  for (const 任务 of 原生任务表) {
+    for (const 绑定 of 绑定表.filter((项) => 项.任务id === 任务.id)) {
+      const 步骤 = 任务.步骤[绑定.步骤序号 - 1];
+      assert.equal(绑定.原型, 步骤.原型);
+      assert.equal(绑定.设施类型, 步骤类型(任务, 步骤), `${任务.id}#${绑定.步骤序号} 类型不一致`);
+    }
+  }
+});
+
+test('绑定表_无地点步骤共用任务基础锚点', () => {
+  let 有据点任务数 = 0;
+  for (const 任务 of 原生任务表) {
+    const 映射 = 按任务取绑定(任务.id)!;
+    const 无地点序号 = 任务.步骤.map((步骤, 下标) => ({ 步骤, 序号: 下标 + 1 })).filter((项) => !有地点(项.步骤)).map((项) => 项.序号);
+    if (!无地点序号.length) continue;
+    有据点任务数++;
+    const 基准 = 映射.get(无地点序号[0])!;
+    for (const 序号 of 无地点序号) assert.equal(映射.get(序号), 基准, `${任务.id}#${序号} 未落在基础锚点`);
+  }
+  assert.ok(有据点任务数 >= 40, `只有 ${有据点任务数} 条任务有无地点步骤`);
+});
+
+test('绑定表_基础锚点属于接取地点类型池', () => {
+  for (const 任务 of 原生任务表) {
+    const 映射 = 按任务取绑定(任务.id)!;
+    const 首个无地点 = 任务.步骤.findIndex((步骤) => !有地点(步骤));
+    if (首个无地点 < 0) continue;
+    const 基础 = 映射.get(首个无地点 + 1)!;
+    assert.equal(取候选池(任务.接取地点.设施).includes(基础), true, `${任务.id} 基础锚点不在 ${任务.接取地点.设施} 池`);
+  }
+});
+
+test('绑定表_任务顺序与任务数据一致', () => {
+  const 顺序: string[] = [];
+  for (const 绑定 of 绑定表) if (顺序[顺序.length - 1] !== 绑定.任务id) 顺序.push(绑定.任务id);
+  assert.deepEqual(顺序, 原生任务表.map((任务) => 任务.id));
+  for (const 任务 of 原生任务表) {
+    const 本任务 = 绑定表.filter((绑定) => 绑定.任务id === 任务.id).map((绑定) => 绑定.步骤序号);
+    assert.deepEqual(本任务, Array.from({ length: 任务.步骤.length }, (_, 下标) => 下标 + 1));
+  }
+});
+
+test('绑定表_生成函数两次结果完全一致', () => {
+  assert.deepEqual(生成全部绑定(), 生成全部绑定());
+});
+
+test('绑定表_与生成函数结果一致', () => {
+  assert.deepEqual(绑定表, 生成全部绑定());
+});
+
+test('绑定表_单锚点任务上限为十', () => {
+  assert.equal(单锚点任务上限, 10);
+});
+
+test('绑定表_单锚点占用不超过上限', () => {
+  const 占用 = new Map<string, Set<string>>();
+  for (const 绑定 of 绑定表) {
+    const 集合 = 占用.get(绑定.锚点id);
+    if (集合) 集合.add(绑定.任务id);
+    else 占用.set(绑定.锚点id, new Set([绑定.任务id]));
+  }
+  for (const [锚点, 任务们] of 占用) assert.equal(任务们.size <= 单锚点任务上限, true, `${锚点} 被 ${任务们.size} 条任务占用`);
+});
+
+test('绑定表_同任务重复锚点只在允许情形', () => {
+  for (const 任务 of 原生任务表) {
+    const 映射 = 按任务取绑定(任务.id)!;
+    const 每类型步骤数 = new Map<string, number>();
+    for (const 步骤 of 任务.步骤) {
+      const 类型 = 步骤类型(任务, 步骤);
+      每类型步骤数.set(类型, (每类型步骤数.get(类型) ?? 0) + 1);
+    }
+    const 分组 = new Map<string, number[]>();
+    for (const [序号, 锚点] of 映射) {
+      const 组 = 分组.get(锚点);
+      if (组) 组.push(序号);
+      else 分组.set(锚点, [序号]);
+    }
+    for (const [锚点, 序号们] of 分组) {
+      if (序号们.length === 1) continue;
+      const 允许 = 序号们.some((序号) => {
+        const 步骤 = 任务.步骤[序号 - 1];
+        const 类型 = 步骤类型(任务, 步骤);
+        const 池不足 = (每类型步骤数.get(类型) ?? 0) > 取候选池(类型).length;
+        return !有地点(步骤) || 步骤.原型 === '送达' || 池不足;
+      });
+      assert.equal(允许, true, `${任务.id} 在 ${锚点} 上重复占用 ${序号们.join(',')} 但不在允许情形`);
+    }
+  }
+});
+
+test('绑定表_送达步骤回到同类型首锚点', () => {
+  let 对数 = 0;
+  for (const 任务 of 原生任务表) {
+    const 映射 = 按任务取绑定(任务.id)!;
+    const 首锚点 = new Map<string, string>();
+    任务.步骤.forEach((步骤, 下标) => {
+      const 类型 = 步骤类型(任务, 步骤);
+      const 锚点 = 映射.get(下标 + 1)!;
+      if (步骤.原型 === '送达' && 首锚点.has(类型)) {
+        对数++;
+        assert.equal(锚点, 首锚点.get(类型), `${任务.id}#${下标 + 1} 送达未回到 ${类型} 首锚点`);
+      }
+      if (!首锚点.has(类型)) 首锚点.set(类型, 锚点);
+    });
+  }
+  assert.ok(对数 >= 3, `只找到 ${对数} 对送达回访`);
+});
+
+test('反查_与正向一致', () => {
+  for (const 任务 of 原生任务表) {
+    for (const [, 锚点] of 按任务取绑定(任务.id)!) assert.equal(按锚点反查任务(锚点).includes(任务.id), true, `${锚点} 反查不到 ${任务.id}`);
+  }
+  const 正向 = new Map<string, Set<string>>();
+  for (const 绑定 of 绑定表) {
+    const 集合 = 正向.get(绑定.锚点id);
+    if (集合) 集合.add(绑定.任务id);
+    else 正向.set(绑定.锚点id, new Set([绑定.任务id]));
+  }
+  for (const [锚点, 任务们] of 正向) assert.deepEqual([...按锚点反查任务(锚点)].sort(), [...任务们].sort());
+});
+
+test('反查_未知锚点返回空数组', () => {
+  assert.deepEqual(按锚点反查任务('不存在的锚点'), []);
+  assert.deepEqual(按锚点反查任务(''), []);
+  assert.deepEqual(按锚点反查任务(null), []);
+  assert.deepEqual(按锚点反查任务(undefined), []);
+});
+
+test('按任务取绑定_未知任务返回空', () => {
+  assert.equal(按任务取绑定('不存在的任务'), null);
+  assert.equal(按任务取绑定(''), null);
+  assert.equal(按任务取绑定(undefined), null);
+  assert.equal(按任务取绑定(42), null);
+});
+
+test('统计_总绑定数与任务数', () => {
+  const 统计 = 绑定统计();
+  assert.equal(统计.总绑定数, 488);
+  assert.equal(统计.任务数, 103);
+});
+
+test('统计_每锚点任务数与绑定一致', () => {
+  const 统计 = 绑定统计();
+  const 期望 = new Map<string, number>();
+  for (const 绑定 of 绑定表) {
+    const 集合 = new Set(绑定表.filter((项) => 项.锚点id === 绑定.锚点id).map((项) => 项.任务id));
+    期望.set(绑定.锚点id, 集合.size);
+  }
+  for (const 项 of 统计.每锚点任务数) assert.equal(项.任务数, 期望.get(项.锚点id) ?? 0, `${项.锚点id} 任务数不符`);
+  assert.equal(统计.占用锚点数, 期望.size);
+  assert.equal(统计.每锚点任务数.length, 统计.候选锚点数);
+});
+
+test('统计_最热降序且不超过十条', () => {
+  const 统计 = 绑定统计();
+  assert.ok(统计.最热.length <= 10);
+  for (let 下标 = 1; 下标 < 统计.最热.length; 下标++) assert.ok(统计.最热[下标 - 1].任务数 >= 统计.最热[下标].任务数, '最热未降序');
+  assert.deepEqual(统计.最热, 统计.每锚点任务数.slice(0, 统计.最热.length));
+  assert.ok(统计.最热[0].任务数 <= 单锚点任务上限);
+});
+
+test('统计_空锚点不含已使用编号', () => {
+  const 统计 = 绑定统计();
+  const 已用 = new Set(绑定表.map((绑定) => 绑定.锚点id));
+  for (const 编号 of 统计.空锚点) assert.equal(已用.has(编号), false, `${编号} 已使用却算空`);
+  assert.equal(统计.空锚点.length, 统计.候选锚点数 - 已用.size);
+});
+
+test('统计_候选锚点数与全部候选编号一致', () => {
+  const 全部 = 全部候选编号();
+  const 统计 = 绑定统计();
+  assert.equal(统计.候选锚点数, 全部.length);
+  assert.equal(new Set(全部).size, 全部.length);
+});
+
+test('候选池_五十九类型都不为空', () => {
+  assert.equal(全部设施类型.length, 59);
+  assert.deepEqual([...全部设施类型].sort(), [...设施类型表].sort());
+  for (const 类型 of 设施类型表) assert.ok(取候选池(类型).length > 0, `${类型} 候选池为空`);
+});
+
+test('候选池_无重复编号', () => {
+  for (const 类型 of 设施类型表) {
+    const 池 = 取候选池(类型);
+    assert.equal(new Set(池).size, 池.length, `${类型} 候选池有重复`);
+  }
+});
+
+test('编号来源_每个候选编号都有来源', () => {
+  for (const 编号 of 全部候选编号()) {
+    const 来源 = 取编号来源(编号);
+    assert.equal(typeof 来源 === 'string' && 来源!.length > 0, true, `${编号} 缺来源`);
+  }
+  assert.equal(取编号来源('bianli-dian'), '商店表');
+  assert.equal(取编号来源('gwb'), 'city-config:OUTER_BRIDGES');
+  assert.equal(取编号来源('不存在'), null);
+});
+
+test('跨章节_各章使用锚点数不少于十', () => {
+  const 每章 = new Map<number, Set<string>>();
+  for (const 任务 of 原生任务表) {
+    const 集合 = 每章.get(任务.章节) ?? new Set<string>();
+    for (const [, 锚点] of 按任务取绑定(任务.id)!) 集合.add(锚点);
+    每章.set(任务.章节, 集合);
+  }
+  assert.equal(每章.size, 5);
+  for (const [章节, 集合] of 每章) assert.ok(集合.size >= 10, `第 ${章节} 章只用了 ${集合.size} 个锚点`);
+});
+
+test('绑定表_至少使用一个现有商店编号', () => {
+  const 商店编号 = 绑定表.map((绑定) => 绑定.锚点id).filter((编号) => 取编号来源(编号) === '商店表');
+  assert.ok(new Set(商店编号).size >= 1);
+});
