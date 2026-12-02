@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 格子边长, 格子中心透明度, 空格子列表, 取像素透明度 } from '../../shared/domain/树冠图谱.js';
+import { 格子边长, 格子中心透明度, 空格子列表, 取像素透明度, 膨胀颜色, 透明像素平均色 } from '../../shared/domain/树冠图谱.js';
 
 const 造图 = (尺寸: number, 格数: number, 画格: (格: number) => boolean): Uint8Array => {
   const 数据 = new Uint8Array(尺寸 * 尺寸 * 4);
@@ -56,4 +56,37 @@ test('叶片之间的空隙是透明，属正常情况，不算空格子', () =>
   数据[(中心y * 64 + 中心x) * 4 + 3] = 0;
   assert.equal(取像素透明度(数据, 64, 中心x, 中心y), 0);
   assert.deepEqual(空格子列表(数据, 64, 2), []);
+});
+
+test('膨胀把透明像素的 RGB 换成相邻不透明像素的颜色，alpha 一律不动', () => {
+  const 数据 = 造图(32, 1, () => true);
+  for (let i = 0; i < 32 * 32; i++) {
+    const 透明 = i >= 8 && i < 16;
+    数据[i * 4 + 3] = 透明 ? 0 : 255;
+    数据[i * 4] = 透明 ? 170 : 40;
+    数据[i * 4 + 1] = 透明 ? 128 : 120;
+    数据[i * 4 + 2] = 透明 ? 0 : 30;
+  }
+  const 前 = 透明像素平均色(数据, 32);
+  const 轮 = 膨胀颜色(数据, 32, 32);
+  const 后 = 透明像素平均色(数据, 32);
+  assert.ok(轮 > 0);
+  assert.ok(前[0] > 160, '膨胀前透明区应是暖黄底色，实际 ' + 前.join(','));
+  assert.deepEqual(后, [40, 120, 30], '膨胀后透明区 RGB 必须等于相邻叶片的绿色');
+  for (let i = 0; i < 32 * 32; i++) {
+    if (i >= 8 && i < 16) assert.equal(数据[i * 4 + 3], 0, '第 ' + i + ' 个像素的 alpha 必须保持 0');
+  }
+});
+
+test('底色从暖黄换成中性绿后，透明区不再偏暖', () => {
+  const 数据 = new Uint8Array(16 * 16 * 4);
+  for (let i = 0; i < 16 * 16; i++) {
+    数据[i * 4] = 64;
+    数据[i * 4 + 1] = 88;
+    数据[i * 4 + 2] = 44;
+    数据[i * 4 + 3] = 0;
+  }
+  const 均 = 透明像素平均色(数据, 16);
+  assert.ok(均[0] < 100 && 均[1] > 均[0], '透明区平均色应为绿色系，实际 ' + 均.join(','));
+  assert.ok(!(均[0] > 140 && 均[1] > 100), '不应触发暖色告警');
 });
