@@ -739,9 +739,16 @@ function createCurtainWallMaterial(opts = {}) {
     vec2(0.0),
     vec2(1.0)
   );
-  const isGlassPane = filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x)
-    .mul(filteredPulse(cellUV.y, spandrelRatio + 0.015, 1.0 - mullionThickness * 0.5, fw.y))
-    .mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(solid)).mul(float(1.0).sub(coping));
+  const 远块尺度 = max(float(1.0), max(fw.x, fw.y).mul(9.0));
+  const 远块 = filteredPulse(fract(cellUV.x.div(远块尺度)), 0.24, 0.76, fw.x.div(远块尺度))
+    .mul(filteredPulse(fract(cellUV.y.div(远块尺度.mul(0.75))), 0.22, 0.78, fw.y.div(远块尺度.mul(0.75))));
+  const 远化 = smoothstep(float(0.06), float(0.16), max(fw.x, fw.y));
+  const isGlassPane = mix(
+    filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x)
+      .mul(filteredPulse(cellUV.y, spandrelRatio + 0.015, 1.0 - mullionThickness * 0.5, fw.y)),
+    远块,
+    远化
+  ).mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(solid)).mul(float(1.0).sub(coping));
   const aptRoom = apartmentInteriorBehind(isGlassPane, uCoord, vCoord, winUV, cellId, bayWidth, uFloorHeight, uSeed, uWarmth, uLitProbability.mul(0.65), fw);
   const storefront = createStorefront(facade, uSeed, boxLocal || footprintLocal);
   const entrance = createBuildingEntrance(facade, cFrame, boxLocal || footprintLocal, true);
@@ -786,7 +793,7 @@ function createCurtainWallMaterial(opts = {}) {
     const grime = float(0.56).add(pooledDirt).clamp(0.0, 0.92);
     const glazedBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, grime);
 
-    const 反射占比 = fresnel.mul(uReflectivity.mul(0.60)).add(0.13).clamp(0.0, 0.72);
+    const 反射占比 = fresnel.mul(uReflectivity.mul(0.38)).add(0.05).clamp(0.0, 0.46);
     const glassColor = mix(glazedBase, envReflection, 反射占比)
       .add(cityUniforms.uSunColor.mul(sunSpec));
 
@@ -926,8 +933,16 @@ function createPreWarBuildingMaterial(opts = {}) {
     vec2(0.0),
     vec2(1.0)
   );
-  const windowOpening = filteredPulse(cellUV.x, effHalfX, float(1.0).sub(effHalfX), fw.x).mul(open)
-    .mul(filteredPulse(cellUV.y, effHalfY, float(1.0).sub(effHalfY), fw.y)).mul(float(1.0).sub(isRoof));
+  const 远块尺度 = max(float(1.0), max(fw.x, fw.y).mul(9.0));
+  const 远块 = filteredPulse(fract(cellUV.x.div(远块尺度)), 0.24, 0.76, fw.x.div(远块尺度))
+    .mul(filteredPulse(fract(cellUV.y.div(远块尺度.mul(0.75))), 0.22, 0.78, fw.y.div(远块尺度.mul(0.75))));
+  const 远化 = smoothstep(float(0.06), float(0.16), max(fw.x, fw.y));
+  const windowOpening = mix(
+    filteredPulse(cellUV.x, effHalfX, float(1.0).sub(effHalfX), fw.x)
+      .mul(filteredPulse(cellUV.y, effHalfY, float(1.0).sub(effHalfY), fw.y)),
+    远块,
+    远化
+  ).mul(open).mul(float(1.0).sub(isRoof));
   const aptRoom = apartmentInteriorBehind(windowOpening, uCoord, vCoord, winUV, cellId, bayWidth, uFloorHeight, uSeed, uWarmth, uLitProbability.mul(0.62), fw);
   const storefront = createStorefront(facade, uSeed, boxLocal || footprintLocal);
   const entrance = createBuildingEntrance(facade, cTrim, boxLocal || footprintLocal);

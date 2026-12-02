@@ -72,3 +72,26 @@ export function 平滑阈值(下界: number, 上界: number, 值: number): numbe
   const t = Math.min(1, Math.max(0, (值 - 下界) / Math.max(1e-6, 上界 - 下界)));
   return t * t * (3 - 2 * t);
 }
+
+export const 水平视场角 = 1.2217;
+export const 画面像素宽 = 1280;
+export const 远块像素 = 9;
+
+export function 窗格像素宽(窗宽: number, 距离: number, 视场角 = 水平视场角, 像素宽 = 画面像素宽): number {
+  const 距 = Math.max(0.1, Number(距离) || 0.1);
+  const 角 = 2 * Math.atan(窗宽 / (2 * 距));
+  return (角 / 视场角) * 像素宽;
+}
+
+export function 窗格导数(窗宽: number, 距离: number, 视场角 = 水平视场角, 像素宽 = 画面像素宽): number {
+  return 1 / Math.max(0.0001, 窗格像素宽(窗宽, 距离, 视场角, 像素宽));
+}
+
+export function 远景窗块程度(窗宽: number, 距离: number): number {
+  return 平滑阈值(0.06, 0.16, 窗格导数(窗宽, 距离));
+}
+
+export function 远景窗块像素(窗宽: number, 距离: number): number {
+  const 导数 = 窗格导数(窗宽, 距离);
+  return Math.max(1, 导数 * 远块像素) * 窗格像素宽(窗宽, 距离);
+}
