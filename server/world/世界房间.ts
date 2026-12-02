@@ -1,6 +1,6 @@
 import type { 玩家输入, 玩家状态, 玩家存档, 领域事件, 网络实体, 房间快照, 向量 } from '../../shared/domain/玩家状态.js';
 import { 从存档创建玩家, 导出玩家存档, 初始玩家存档, 最大筹码, 最大现金 } from '../../shared/domain/玩家状态.js';
-import { 最近篮筐, 篮球场地, 篮球投篮上限, 篮筐总数, 篮筐达标数, 专注单次增益, 专注值上限, 专注增益窗口毫秒, 专注增益窗口上限 } from '../../shared/domain/篮球场地.js';
+import { 篮球场地, 篮球投篮上限, 专注单次增益, 专注值上限, 专注增益窗口毫秒, 专注增益窗口上限 } from '../../shared/domain/篮球场地.js';
 import { 武器领域, 护甲吸收 } from '../../shared/domain/武器领域.js';
 import { 武器表, 是武器编号, type 武器编号 } from '../../shared/domain/武器定义.js';
 import { 通缉领域 } from '../../shared/domain/通缉领域.js';
@@ -20,8 +20,27 @@ import { 发现注册表, 解析水域目的地, 潜水领域, 潜水参数, typ
 import { 商店, 商店表, type 店员状态, type 路人心态, type 警卫状态 } from '../../shared/domain/商店实体.js';
 import { 按编号取实体类型, 生成步骤实体, type 实体类型编号, type 实体规格 } from '../../shared/domain/任务实体领域.js';
 import { 抢劫领域, type 抢劫快照 } from '../../shared/domain/抢劫领域.js';
-import { 玩法领域, 玩法定义表, 计算完成度 } from '../../shared/domain/玩法领域.js';
+import { 玩法领域, 玩法定义表, 计算完成度, type 玩法编号, type 玩法场地 } from '../../shared/domain/玩法领域.js';
 import { 收藏领域, 收藏注册表 } from '../../shared/domain/收藏领域.js';
+import {
+  建台球局面, 放置白球, 可击球, 击球, 推进台球, 台球快照, 台球结束,
+  type 台球局面, type 台球模式
+} from '../../shared/domain/台球领域.js';
+import {
+  建高尔夫局面, 加入高尔夫, 当前可击球, 放置高尔夫球, 高尔夫击球, 推进高尔夫, 高尔夫快照,
+  高尔夫结束, 高尔夫胜者, 退出高尔夫, 建球场,
+  type 高尔夫局面, type 高尔夫玩法, type 杆种
+} from '../../shared/domain/高尔夫领域.js';
+import {
+  建全部赛道, 可开始竞速, 建竞速局面, 推进竞速, 竞速快照, 竞速结算, 中止竞速,
+  type 竞速局面, type 竞速开始状态, type 赛道定义
+} from '../../shared/domain/竞速领域.js';
+import { 东西道路X, 东西道路Z } from '../../shared/domain/罪恶都市世界.js';
+import {
+  结算挑战, 结算金牌, 挑战完成数, 金牌完成数, 挑战总数, 金牌总数,
+  type 挑战判定输入, type 挑战玩法id
+} from '../../shared/domain/挑战领域.js';
+import { 最近篮筐锚点, 计算篮筐进度, 篮筐命中半径 } from '../../shared/domain/篮筐点位.js';
 
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
 
@@ -73,6 +92,13 @@ export class 世界房间 {
   private readonly 武器 = new 武器领域();
   private readonly 通缉 = new Map<string, 通缉领域>();
   private readonly 车辆 = new Map<string, 网络实体>();
+  private readonly 台球会话 = new Map<string, 台球局面>();
+  private readonly 台球场地 = new Map<string, string>();
+  private readonly 台球最近 = new Map<string, { 白球碰库次数: number; 本杆落袋数: number; 开球: boolean; 八号落袋: boolean }>();
+  private readonly 高尔夫会话 = new Map<string, { 局面: 高尔夫局面; 玩法id: 高尔夫玩法; 场地id: string }>();
+  private readonly 竞速会话 = new Map<string, { 局面: 竞速局面; 赛道: 赛道定义 }>();
+  private 赛道缓存: 赛道定义[] | null = null;
+  private readonly 当日玩法 = new Map<string, { 日期: string; 台球场地: string[]; 台球中断: boolean; 高尔夫球场: string[] }>();
   private readonly 会话 = new Map<string, string>();
   private readonly 会话时间 = new Map<string, number>();
   private readonly 上次邀请 = new Map<string, number>();  private readonly 筹码 = new Map<string, number>();
@@ -220,8 +246,10 @@ export class 世界房间 {
     this.任务交互时间.delete(id);
     this.潜水.移除(id);
     this.抢劫.放弃(id, this.时钟());
+    this.清理玩法会话(player, '离开');
     this.玩法.移除(id);
     this.收藏.移除(id);
+    this.当日玩法.delete(id);
     this.到达观测.delete(id);
     player.casinoChips = this.筹码.get(id) ?? player.casinoChips;
     this.玩家.delete(id);
@@ -283,7 +311,8 @@ export class 世界房间 {
     }
     player.lastInputSequence = input.sequence;
     player.character = input.character ?? player.character;
-    player.移动方向 = { x: input.moveX, y: 0, z: input.moveY };
+    const 坐定玩法 = this.台球会话.has(id) || this.高尔夫会话.has(id);
+    player.移动方向 = 坐定玩法 ? { x: 0, y: 0, z: 0 } : { x: input.moveX, y: 0, z: input.moveY };
     player.垂直输入 = input.vertical === undefined ? 0 : Math.max(-1, Math.min(1, input.vertical));
     const 允许游泳 = input.vehicleMode === 'swim' && (player.本地模式 === 'swim' || 是水域坐标(player.position));
     if (载具?.variant === 'boat') {
@@ -301,6 +330,7 @@ export class 世界房间 {
       : player.本地模式 === 'person' ? 取地面速度档(input.speed ?? 1.5)
       : player.本地模式 === 'swim' ? Math.max(0, Math.min(游泳冲刺速度, input.speed ?? 1.5))
       : Math.max(0, Math.min(52, input.speed ?? 0));
+    if (坐定玩法) player.移动速度 = 0;
     const 当前动作 = this.角色动作.get(id) ?? 创建动作状态(player.character);
     this.角色动作.set(id, 求解角色动作({ ...解析角色动作输入(input), speed: player.移动速度, vehicleMode: player.本地模式, character: player.character, health: player.health, vehicleId: player.vehicleId, vehicleSeat: player.vehicleSeat, reloadUntil: player.reloadUntil, lastFireAt: player.lastFireAt }, 当前动作, Date.now()));
     player.移动剩余 = player.vehicleId ? 0 : 模拟步长;
@@ -328,6 +358,7 @@ export class 世界房间 {
     if (action === 'equip' && typeof arg === 'string' && 是武器编号(arg)) return this.武器.切换(player, arg, this.events);
     if (action === 'exit') {
       if (player.本地模式 === 'parachute') return false;
+      if (this.竞速会话.has(player.id)) this.结算竞速(player, true);
       if (player.本地模式 === 'diving') {
         this.清理潜水(player);
         player.position = 约束水域坐标(player.position);
@@ -428,6 +459,8 @@ export class 世界房间 {
     if (action === 'rob:phase' && typeof arg === 'string') return this.抢劫阶段动作(player, arg);
     if (action === 'play:start' && typeof arg === 'string') return this.开始玩法(player, arg);
     if (action === 'play:act' && typeof arg === 'number') return this.玩法动作(player, arg);
+    if (action === 'play:place' && typeof arg === 'number' && typeof 下注 === 'number') return this.玩法放置(player, arg, 下注);
+    if (action === 'play:shot' && typeof arg === 'number' && typeof 下注 === 'number') return this.玩法击球(player, arg, 下注, typeof 局标识 === 'string' ? 局标识 : '');
     if (action === 'play:finish') return this.结算玩法(player);
     if (action === 'play:abort') return this.放弃玩法(player);
     if (action === 'collect:take' && typeof arg === 'string') return this.收集(player, arg);
@@ -465,7 +498,7 @@ export class 世界房间 {
   private 篮球开始(player: 玩家状态): boolean {
     if (player.篮球进行中) return false;
     if (Date.now() < player.篮球冷却到) return false;
-    if (Math.hypot(player.position.x - 篮球场地.中心X, player.position.z - 篮球场地.中心Z) > 篮球场地.半径) return false;
+    if (!最近篮筐锚点(player.position.x, player.position.z, 篮球场地.半径)) return false;
     player.篮球进行中 = true;
     player.篮球得分 = 0;
     player.篮球投篮数 = 0;
@@ -493,7 +526,7 @@ export class 世界房间 {
     return true;
   }
   private 记篮筐进度(player: 玩家状态): void {
-    const 篮筐 = 最近篮筐(player.position.x, player.position.z);
+    const 篮筐 = 最近篮筐锚点(player.position.x, player.position.z, 篮筐命中半径);
     if (!篮筐 || player.篮筐完成表.includes(篮筐.id)) return;
     player.篮筐完成表.push(篮筐.id);
     const 现在 = Date.now();
@@ -503,7 +536,8 @@ export class 世界房间 {
       player.专注增益记录.push(现在);
       player.专注值 = Math.min(专注值上限, player.专注值 + 专注单次增益);
     }
-    this.events.push({ type: 'basketball:hoop', actorId: player.id, payload: { 篮筐编号: 篮筐.id, 篮筐进度: player.篮筐完成表.length, 篮筐总数, 达标数: 篮筐达标数, focus: player.专注值, 增益生效 } });
+    const 进度 = 计算篮筐进度(player.篮筐完成表);
+    this.events.push({ type: 'basketball:hoop', actorId: player.id, payload: { 篮筐编号: 篮筐.id, 篮筐进度: 进度.已进数, 篮筐总数: 进度.总数, 达标数: 进度.达标数, 是否达标: 进度.是否达标, focus: player.专注值, 增益生效 } });
   }
 
   存档(id: string): ReturnType<typeof 导出玩家存档> | null {
@@ -521,7 +555,7 @@ export class 世界房间 {
       serverTime: this.time,
       players: [...this.玩家.values()].map(player => ({ id: player.id, displayName: player.displayName, position: { ...player.position }, heading: player.heading, health: player.health, alive: player.alive, vehicleId: player.vehicleId, vehicleSeat: player.vehicleSeat, character: player.character, weapon: player.weapon, 本地模式: player.本地模式, action: this.角色动作.get(player.id)?.动作 ?? 'idle', actionSpeed: this.角色动作.get(player.id)?.speed ?? 0, actionServerTime: Date.now() })),
       entities: [...this.车辆.values()].map(vehicle => ({ ...vehicle, position: { ...vehicle.position } })).concat([...this.警察.values()].flatMap((警组, ownerIndex) => [...警组.values()].map((警察, policeIndex) => ({ id: `police-${ownerIndex}-${policeIndex}`, kind: 'ped' as const, position: { ...警察.position }, heading: 警察.heading, variant: 'police' })))).concat([...this.店铺警卫.entries()].flatMap(([shopId, 警卫列表]) => 警卫列表.map((警卫, 序号) => ({ id: `guard-${shopId}-${序号}`, kind: 'ped' as const, position: { x: 警卫.x, y: 0, z: 警卫.z }, heading: 0, variant: 'security' })))),
-      self: 自己 ? { id: 自己.id, displayName: 自己.displayName, position: { ...自己.position }, heading: 自己.heading, health: 自己.health, armor: 自己.armor, alive: 自己.alive, vehicleId: 自己.vehicleId, vehicleSeat: 自己.vehicleSeat, cash: 自己.cash, casinoChips: this.筹码.get(自己.id) ?? 0, bank: 自己.bank, weapon: 自己.weapon, weapons: structuredClone(自己.weapons), wantedLevel: 自己.wantedLevel, wantedHeat: 自己.wantedHeat, missionProgress: { ...自己.missionProgress }, character: 自己.character, 本地模式: 自己.本地模式, action: this.角色动作.get(自己.id)?.动作 ?? 'idle', 氧气: 自己.氧气, 水下发现: [...自己.水下发现], 篮球得分: 自己.篮球得分, 篮球剩余毫秒: 自己.篮球剩余毫秒, 篮球投篮数: 自己.篮球投篮数, 篮球目标: 自己.篮球目标, 篮球进行中: 自己.篮球进行中, 篮球冷却到: 自己.篮球冷却到, focus: 自己.专注值, 抢劫: this.抢劫.快照(自己.id, this.时钟()), 玩法: this.玩法.快照(自己.id, this.时钟()), 收藏: [...自己.收藏条目] } : undefined,
+      self: 自己 ? { id: 自己.id, displayName: 自己.displayName, position: { ...自己.position }, heading: 自己.heading, health: 自己.health, armor: 自己.armor, alive: 自己.alive, vehicleId: 自己.vehicleId, vehicleSeat: 自己.vehicleSeat, cash: 自己.cash, casinoChips: this.筹码.get(自己.id) ?? 0, bank: 自己.bank, weapon: 自己.weapon, weapons: structuredClone(自己.weapons), wantedLevel: 自己.wantedLevel, wantedHeat: 自己.wantedHeat, missionProgress: { ...自己.missionProgress }, character: 自己.character, 本地模式: 自己.本地模式, action: this.角色动作.get(自己.id)?.动作 ?? 'idle', 氧气: 自己.氧气, 水下发现: [...自己.水下发现], 篮球得分: 自己.篮球得分, 篮球剩余毫秒: 自己.篮球剩余毫秒, 篮球投篮数: 自己.篮球投篮数, 篮球目标: 自己.篮球目标, 篮球进行中: 自己.篮球进行中, 篮球冷却到: 自己.篮球冷却到, focus: 自己.专注值, 抢劫: this.抢劫.快照(自己.id, this.时钟()), 玩法: this.玩法快照(自己.id), 收藏: [...自己.收藏条目], 挑战完成: [...自己.挑战状态.挑战完成], 金牌: [...自己.挑战状态.金牌], 篮筐进度: 计算篮筐进度(自己.篮筐完成表) } : undefined,
       room: { id: this.id, maxPlayers: 世界房间.容量, invites: [...this.邀请.values()].filter(invite => !forId || invite.toId === forId || invite.fromId === forId), 商店: this.商店快照(), ...(自己 ? { 完成度: this.完成度(自己) } : {}) },
       missions: forId ? this.任务进度快照(forId) : [],
       legacyMissions: forId ? this.旧任务快照(forId) : [],
@@ -666,6 +700,7 @@ export class 世界房间 {
       this.自动推进任务(player);
     }
     this.推进抢劫(dt);
+    this.推进玩法会话();
     for (const [key, invite] of this.邀请) if (invite.expiresAt <= this.time) this.邀请.delete(key);
     for (const [token, expiresAt] of this.会话时间) if (expiresAt <= Date.now()) {
       const owner = this.会话.get(token);
@@ -783,6 +818,7 @@ export class 世界房间 {
     玩家.垂直输入 = 0;
     玩家.垂直速度 = 0;
     this.抢劫.放弃(id, this.时钟());
+    this.清理玩法会话(玩家, '死亡');
     this.玩法.移除(id);
     this.死亡放弃任务(玩家);
     const 通缉 = this.通缉.get(id);
@@ -861,7 +897,7 @@ export class 世界房间 {
     if (player.本地模式 === 'parachute') return false;
     if (player.wantedLevel > 0) return false;
     if (this.抢劫.快照(player.id, this.时钟())) return false;
-    if (this.玩法.快照(player.id, this.时钟())) return false;
+    if (this.在玩法中(player.id)) return false;
     const 当前任务 = this.恢复任务(player.id).当前(player.id);
     if (当前任务?.status === 'active') return false;
     const 陆地目的地 = 解析目的地(targetId);
@@ -889,6 +925,8 @@ export class 世界房间 {
   }
 
   private 上车(player: 玩家状态, vehicleId: string, 座位: 'driver' | 'passenger' = 'driver'): boolean {
+    if (this.竞速会话.has(player.id) && vehicleId !== 'race-1') return false;
+    if ((this.台球会话.has(player.id) || this.高尔夫会话.has(player.id)) && vehicleId !== 'race-1') return false;
     const vehicle = this.车辆.get(vehicleId);
     if (!vehicle || player.vehicleId || 距离(player.position, vehicle.position) > 4) return false;
     if (vehicle.任务归属 && vehicle.任务归属 !== player.id) return false;
@@ -1127,32 +1165,200 @@ export class 世界房间 {
     this.events.push({ type: 'rob:cutscene', actorId: 玩家id, payload: { 节点, shopId: 商店id } });
   }
 
+  private 在玩法中(id: string): boolean {
+    return this.台球会话.has(id) || this.高尔夫会话.has(id) || this.竞速会话.has(id) || this.玩法.快照(id, this.时钟()) !== null;
+  }
+
+  private 玩法快照(id: string): Record<string, unknown> | null {
+    const 现在 = this.时钟();
+    const 台球 = this.台球会话.get(id);
+    if (台球) return { 类型: '台球', 玩法id: '台球', 场地id: this.台球场地.get(id) ?? '', ...台球快照(台球, 现在) };
+    const 高尔夫 = this.高尔夫会话.get(id);
+    if (高尔夫) return { 类型: '高尔夫', 玩法id: 高尔夫.玩法id, 场地id: 高尔夫.场地id, ...高尔夫快照(高尔夫.局面, id) };
+    const 竞速 = this.竞速会话.get(id);
+    if (竞速) return { 类型: '竞速', 玩法id: '竞速', 场地id: 竞速.赛道.场地id, ...竞速快照(竞速.局面, 竞速.赛道, 现在) };
+    return this.玩法.快照(id, 现在);
+  }
+
+  private 扣玩法费(player: 玩家状态, 场地: 玩法场地): void {
+    if (场地.价格 <= 0) return;
+    player.cash -= 场地.价格;
+    this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: -场地.价格, reason: 'play:start' } });
+  }
+
   private 开始玩法(player: 玩家状态, 参数: string): boolean {
     const 分段 = 参数.split('|');
     if (分段.length !== 2) return false;
+    if (!Object.hasOwn(玩法定义表, 分段[0])) return false;
+    const 定义 = 玩法定义表[分段[0] as 玩法编号];
+    const [场地键, 路线] = 分段[1].split(':');
+    const 场地 = 定义.场地.find(项 => 项.id === 场地键);
+    if (!场地) return false;
+    if (this.在玩法中(player.id)) return false;
     const 现在 = this.时钟();
-    const 结果 = this.玩法.开始(player.id, 分段[0], 分段[1], player.position, 现在);
+    if (定义.id === '竞速') return this.开始竞速(player, 场地, 路线 ?? '', 现在);
+    if (Math.hypot(player.position.x - 场地.x, player.position.z - 场地.z) > 8) return false;
+    if (定义.id === '台球') {
+      if (场地.价格 > 0 && player.cash < 场地.价格) return false;
+      this.扣玩法费(player, 场地);
+      const 模式: 台球模式 = 场地.id.startsWith('台球-对赌') ? '对赌' : '练习';
+      const 对手 = [...this.玩家.values()].find(项 => 项.id !== player.id && Math.hypot(项.position.x - 场地.x, 项.position.z - 场地.z) <= 8)?.id ?? '电脑';
+      this.台球会话.set(player.id, 建台球局面(模式, 对手, 现在));
+      this.台球场地.set(player.id, 场地.id);
+      this.台球最近.delete(player.id);
+      this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id: '台球', 场地id: 场地.id, 模式, 对手 } });
+      return true;
+    }
+    if (定义.规则 === '高尔夫') {
+      if (场地.价格 > 0 && player.cash < 场地.价格) return false;
+      this.扣玩法费(player, 场地);
+      const 玩法id = 定义.id as 高尔夫玩法;
+      const 已有 = [...this.高尔夫会话.entries()].find(([其他id, 项]) => {
+        if (其他id === player.id || 项.场地id !== 场地.id) return false;
+        const 其他 = this.玩家.get(其他id);
+        return Boolean(其他 && Math.hypot(其他.position.x - 场地.x, 其他.position.z - 场地.z) <= 8);
+      });
+      if (已有 && 加入高尔夫(已有[1].局面, player.id, 现在)) {
+        this.高尔夫会话.set(player.id, 已有[1]);
+        this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id, 场地id: 场地.id, 加入: true } });
+        return true;
+      }
+      const 球场id = 场地.id.replace(/^迷你高尔夫-/, '').replace(/^传统高尔夫-/, '');
+      this.高尔夫会话.set(player.id, { 局面: 建高尔夫局面(球场id, player.id, 现在), 玩法id, 场地id: 场地.id });
+      this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id, 场地id: 场地.id, 加入: false } });
+      return true;
+    }
+    const 结果 = this.玩法.开始(player.id, 定义.id, 场地.id, player.position, 现在);
     if (!结果.ok) return false;
     if (结果.场地.价格 > 0) {
       if (player.cash < 结果.场地.价格) {
         this.玩法.放弃(player.id, 现在);
         return false;
       }
-      player.cash -= 结果.场地.价格;
-      this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: -结果.场地.价格, reason: 'play:start' } });
+      this.扣玩法费(player, 结果.场地);
     }
     this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id: 结果.玩法.id, 场地id: 结果.场地.id } });
     return true;
   }
 
+  private 取赛道(id: string): 赛道定义 | null {
+    if (!this.赛道缓存) this.赛道缓存 = 建全部赛道({ 大道X: 东西道路X, 街道Z: 东西道路Z });
+    return this.赛道缓存.find(项 => 项.id === id) ?? this.赛道缓存[0] ?? null;
+  }
+
+  private 开始竞速(player: 玩家状态, 场地: 玩法场地, 路线: string, 现在: number): boolean {
+    const 赛道 = this.取赛道(路线 || '环城');
+    if (!赛道) return false;
+    if (赛道.场地id !== 场地.id) return false;
+    const 开始状态: 竞速开始状态 = player.vehicleId ? (player.vehicleId === 'race-1' ? '驾驶竞速车' : '驾驶其他车') : '步行';
+    if (!可开始竞速(赛道, player.position, 开始状态).ok) return false;
+    const 车 = this.车辆.get('race-1');
+    if (车) {
+      车.position = { x: 赛道.起点.x, y: 0, z: 赛道.起点.z };
+      车.heading = 赛道.起点.朝向;
+    } else {
+      this.车辆.set('race-1', { id: 'race-1', kind: 'vehicle', position: { x: 赛道.起点.x, y: 0, z: 赛道.起点.z }, heading: 赛道.起点.朝向, variant: 'race', seats: 2 });
+    }
+    if (player.vehicleId !== 'race-1') {
+      player.position = { x: 赛道.起点.x, y: 0, z: 赛道.起点.z };
+      if (!this.上车(player, 'race-1', 'driver')) return false;
+    }
+    this.竞速会话.set(player.id, { 局面: 建竞速局面(赛道, 现在), 赛道 });
+    this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id: '竞速', 场地id: 赛道.场地id, 赛道id: 赛道.id } });
+    return true;
+  }
+
   private 玩法动作(player: 玩家状态, 参数: number): boolean {
+    if (this.台球会话.has(player.id) || this.高尔夫会话.has(player.id) || this.竞速会话.has(player.id)) return false;
     const 结果 = this.玩法.动作(player.id, 参数, this.时钟());
     if (!结果.ok) return false;
     this.events.push({ type: 'play:acted', actorId: player.id, payload: { 回合结果: 结果.回合结果, 得分: 结果.得分, 回合: 结果.回合, 方向: 结果.方向 } });
     return true;
   }
 
+  private 玩法放置(player: 玩家状态, x: number, z: number): boolean {
+    const 台球 = this.台球会话.get(player.id);
+    if (台球) {
+      if (!放置白球(台球, x, z)) return false;
+      this.events.push({ type: 'play:placed', actorId: player.id, payload: { 玩法id: '台球', x, z } });
+      return true;
+    }
+    const 高尔夫 = this.高尔夫会话.get(player.id);
+    if (高尔夫) {
+      if (!放置高尔夫球(高尔夫.局面, player.id, x, z)) return false;
+      this.events.push({ type: 'play:placed', actorId: player.id, payload: { 玩法id: 高尔夫.玩法id, x, z } });
+      return true;
+    }
+    return false;
+  }
+
+  private 玩法击球(player: 玩家状态, 角度: number, 力度: number, 杆种文本: string): boolean {
+    if (!Number.isFinite(角度) || !Number.isFinite(力度)) return false;
+    const 现在 = this.时钟();
+    const 台球 = this.台球会话.get(player.id);
+    if (台球) {
+      if (!可击球(台球, 现在)) return false;
+      const 开球杆 = 台球.开球;
+      const 结果 = 击球(台球, 角度, 力度, 现在);
+      if (!结果) return false;
+      this.台球最近.set(player.id, { 白球碰库次数: 结果.白球碰库次数, 本杆落袋数: 结果.落袋.length, 开球: 开球杆, 八号落袋: 结果.落袋.some(项 => 项.号 === 8) });
+      this.events.push({ type: 'play:shot', actorId: player.id, payload: { 玩法id: '台球', ...结果 } });
+      if (结果.结束) this.结算台球(player, false);
+      return true;
+    }
+    const 高尔夫 = this.高尔夫会话.get(player.id);
+    if (高尔夫) {
+      if (!当前可击球(高尔夫.局面, player.id)) return false;
+      const 合法杆 = ['木杆', '铁杆', '挖起杆', '推杆'];
+      if (杆种文本 && !合法杆.includes(杆种文本)) return false;
+      const 杆 = (杆种文本 || '铁杆') as 杆种;
+      const 结果 = 高尔夫击球(高尔夫.局面, player.id, 角度, 力度, 杆);
+      if (!结果) return false;
+      this.events.push({ type: 'play:shot', actorId: player.id, payload: { 玩法id: 高尔夫.玩法id, ...结果 } });
+      if (结果.整局结束) this.结算高尔夫(player, false);
+      return true;
+    }
+    return false;
+  }
+
+  private 当日记录(playerId: string): { 日期: string; 台球场地: string[]; 台球中断: boolean; 高尔夫球场: string[] } {
+    const 日期 = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    const 已有 = this.当日玩法.get(playerId);
+    if (已有 && 已有.日期 === 日期) return 已有;
+    const 新 = { 日期, 台球场地: [] as string[], 台球中断: false, 高尔夫球场: [] as string[] };
+    this.当日玩法.set(playerId, 新);
+    return 新;
+  }
+
+  private 结算挑战与金牌(player: 玩家状态, 输入: Partial<挑战判定输入>, 金牌数值: number | null): { 现金: number; 专注: number; 金牌: boolean } {
+    const 玩法id = 输入.玩法id as 挑战玩法id | undefined;
+    if (!玩法id) return { 现金: 0, 专注: 0, 金牌: false };
+    const 完整: 挑战判定输入 = {
+      玩法id, 场地id: '', 胜利: false, 得分: 0, 杆数: 0, 杆差: null, 用时毫秒: 0, 每洞杆数: [], 最佳圈毫秒: null, 圈数: 0,
+      白球碰库次数: 0, 本杆落袋数: 0, 开球: false, 八号落袋: false, 台球当日场地: [], 台球当日中断: false, 高尔夫当日球场: [], 钓鱼图鉴: [...player.钓鱼图鉴],
+      ...输入
+    };
+    const 结算 = 结算挑战(完整, player.挑战状态);
+    let 金牌 = false;
+    if (金牌数值 !== null && Number.isFinite(金牌数值)) {
+      const 结果 = 结算金牌(player.挑战状态, 玩法id, 金牌数值);
+      金牌 = 结果.新金牌;
+      if (金牌) player.玩法金牌[玩法id] = (player.玩法金牌[玩法id] ?? 0) + 1;
+    }
+    if (结算.新完成.length) this.events.push({ type: 'challenge:completed', actorId: player.id, payload: { 完成: 结算.新完成.map(项 => 项.id) } });
+    if (金牌) this.events.push({ type: 'gold:earned', actorId: player.id, payload: { 玩法id } });
+    return { 现金: 结算.奖励.现金, 专注: 结算.奖励.专注, 金牌 };
+  }
+
+  private 记场次(player: 玩家状态, 玩法id: 玩法编号, 得分: number): void {
+    player.玩法场次[玩法id] = (player.玩法场次[玩法id] ?? 0) + 1;
+    player.玩法最高分[玩法id] = Math.max(player.玩法最高分[玩法id] ?? 0, 得分);
+  }
+
   private 结算玩法(player: 玩家状态): boolean {
+    if (this.台球会话.has(player.id)) return this.结算台球(player, false);
+    if (this.高尔夫会话.has(player.id)) return this.结算高尔夫(player, false);
+    if (this.竞速会话.has(player.id)) return this.结算竞速(player, false);
     const 结果 = this.玩法.结算(player.id, this.时钟());
     if (!结果.ok) return false;
     if (结果.现金 > 0) {
@@ -1160,19 +1366,209 @@ export class 世界房间 {
       if (现金 !== null) player.cash = 现金;
     }
     player.专注值 = Math.min(专注值上限, player.专注值 + 结果.专注);
-    player.玩法场次[结果.玩法id] = (player.玩法场次[结果.玩法id] ?? 0) + 1;
-    player.玩法最高分[结果.玩法id] = Math.max(player.玩法最高分[结果.玩法id] ?? 0, 结果.得分);
-    if (结果.金牌) player.玩法金牌[结果.玩法id] = (player.玩法金牌[结果.玩法id] ?? 0) + 1;
+    this.记场次(player, 结果.玩法id, 结果.得分);
     if (结果.鱼获 && !player.钓鱼图鉴.includes(结果.鱼获)) player.钓鱼图鉴.push(结果.鱼获);
-    this.events.push({ type: 'play:finished', actorId: player.id, payload: { ...结果 } });
+    const 挑战 = this.结算挑战与金牌(player, { 玩法id: 结果.玩法id as 挑战玩法id, 胜利: 结果.胜利, 得分: 结果.得分, 钓鱼图鉴: [...player.钓鱼图鉴] }, 结果.得分);
+    this.events.push({ type: 'play:finished', actorId: player.id, payload: { ...结果, 挑战现金: 挑战.现金, 挑战专注: 挑战.专注 } });
     this.记录任务动作(player, '小游戏', { 玩法id: 结果.玩法id });
     return true;
   }
 
+  private 结算台球(player: 玩家状态, 放弃: boolean): boolean {
+    const 局面 = this.台球会话.get(player.id);
+    if (!局面) return false;
+    const 场地id = this.台球场地.get(player.id) ?? '';
+    const 定义 = 玩法定义表.台球;
+    const 最近 = this.台球最近.get(player.id) ?? null;
+    this.台球会话.delete(player.id);
+    this.台球场地.delete(player.id);
+    this.台球最近.delete(player.id);
+    const 结束 = 台球结束(局面);
+    const 当日 = this.当日记录(player.id);
+    if (!结束 || 放弃) {
+      if (局面.模式 === '对赌' && !当日.台球场地.includes(场地id)) 当日.台球场地.push(场地id);
+      if (局面.模式 === '对赌') 当日.台球中断 = true;
+      this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '台球', 场地id } });
+      return true;
+    }
+    const 胜利 = 结束 === '我方胜';
+    const 得分 = 局面.我方进球;
+    const 现金 = 局面.模式 === '对赌' && 胜利 ? 定义.现金上限 : 0;
+    const 专注 = Math.min(定义.专注上限, 得分);
+    if (现金 > 0) {
+      const 值 = 经济领域.奖励(player.cash, 现金);
+      if (值 !== null) player.cash = 值;
+    }
+    player.专注值 = Math.min(专注值上限, player.专注值 + 专注);
+    this.记场次(player, '台球', 得分);
+    if (局面.模式 === '对赌') {
+      if (胜利 && !当日.台球场地.includes(场地id)) 当日.台球场地.push(场地id);
+      if (!胜利) 当日.台球中断 = true;
+    }
+    const 挑战 = this.结算挑战与金牌(player, {
+      玩法id: '台球', 场地id, 胜利, 得分,
+      白球碰库次数: 最近?.白球碰库次数 ?? 0, 本杆落袋数: 最近?.本杆落袋数 ?? 0,
+      开球: 最近?.开球 ?? false, 八号落袋: 最近?.八号落袋 ?? false,
+      台球当日场地: [...当日.台球场地], 台球当日中断: 当日.台球中断
+    }, 当日.台球场地.length);
+    this.events.push({ type: 'play:finished', actorId: player.id, payload: { 玩法id: '台球', 场地id, 得分, 胜利, 现金, 专注, 金牌: 挑战.金牌, 挑战现金: 挑战.现金 } });
+    this.记录任务动作(player, '小游戏', { 玩法id: '台球' });
+    return true;
+  }
+
+  private 结算高尔夫(player: 玩家状态, 放弃: boolean): boolean {
+    const 会话 = this.高尔夫会话.get(player.id);
+    if (!会话) return false;
+    const { 局面, 玩法id, 场地id } = 会话;
+    const 现在 = this.时钟();
+    if (放弃 || 局面.状态 !== '进行中') 退出高尔夫(局面, player.id);
+    if (高尔夫结束(局面) === null) {
+      this.高尔夫会话.delete(player.id);
+      this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id, 场地id } });
+      return true;
+    }
+    const 胜者 = 高尔夫胜者(局面);
+    const 球场 = 建球场(局面.球场id);
+    const 标准杆合计 = 球场.标准杆合计;
+    const 用时毫秒 = Math.max(0, 现在 - 局面.开始毫秒);
+    let 已结算 = false;
+    for (const [玩家id, 项] of [...this.高尔夫会话]) {
+      if (项.局面 !== 局面) continue;
+      this.高尔夫会话.delete(玩家id);
+      if (玩家id === player.id) 已结算 = true;
+      const 目标玩家 = this.玩家.get(玩家id);
+      if (!目标玩家) continue;
+      const 参赛者 = 局面.参赛者.find(项2 => 项2.玩家id === 玩家id);
+      if (!参赛者) continue;
+      const 杆数 = 参赛者.总杆数;
+      const 杆差 = 杆数 - 标准杆合计;
+      const 胜利 = 胜者 === 玩家id;
+      const 专注 = 玩法id === '迷你高尔夫' ? Math.min(6, Math.max(0, -杆差)) : Math.min(9, 局面.洞序 + 1);
+      const 价格 = 玩法定义表[玩法id].场地.find(项2 => 项2.id === 场地id)?.价格 ?? 0;
+      const 现金 = 胜利 ? 价格 : 0;
+      if (现金 > 0) {
+        const 值 = 经济领域.奖励(目标玩家.cash, 现金);
+        if (值 !== null) 目标玩家.cash = 值;
+      }
+      目标玩家.专注值 = Math.min(专注值上限, 目标玩家.专注值 + 专注);
+      this.记场次(目标玩家, 玩法id, 玩法id === '迷你高尔夫' ? Math.max(0, -杆差) : 杆数);
+      const 当日 = this.当日记录(玩家id);
+      if (杆差 <= 0 && !当日.高尔夫球场.includes(球场.id)) 当日.高尔夫球场.push(球场.id);
+      const 挑战 = this.结算挑战与金牌(目标玩家, {
+        玩法id, 场地id: 球场.id, 胜利, 杆数, 杆差, 用时毫秒, 每洞杆数: [...参赛者.每洞杆数],
+        高尔夫当日球场: [...当日.高尔夫球场]
+      }, 杆差);
+      this.events.push({ type: 'play:finished', actorId: 玩家id, payload: { 玩法id, 场地id: 球场.id, 杆数, 杆差, 胜利, 现金, 专注, 金牌: 挑战.金牌, 挑战现金: 挑战.现金, 用时毫秒 } });
+      this.记录任务动作(目标玩家, '小游戏', { 玩法id });
+    }
+    return 已结算;
+  }
+
+  private 结算竞速(player: 玩家状态, 放弃: boolean): boolean {
+    const 会话 = this.竞速会话.get(player.id);
+    if (!会话) return false;
+    const { 局面, 赛道 } = 会话;
+    const 现在 = this.时钟();
+    const 结算 = 放弃 || 局面.状态 !== '已结束' ? 中止竞速(局面, 赛道, 现在) : 竞速结算(局面, 赛道, 现在);
+    this.竞速会话.delete(player.id);
+    const 完成圈数 = 结算.完成圈数;
+    const 最佳 = 结算.最佳圈毫秒;
+    if (最佳 !== null) {
+      const 已有 = player.竞速最佳圈速[赛道.id];
+      if (已有 === undefined || 最佳 < 已有) player.竞速最佳圈速[赛道.id] = 最佳;
+    }
+    this.记场次(player, '竞速', 完成圈数);
+    const 专注 = Math.min(2, 完成圈数);
+    player.专注值 = Math.min(专注值上限, player.专注值 + 专注);
+    const 挑战 = this.结算挑战与金牌(player, {
+      玩法id: '竞速', 场地id: 赛道.场地id, 胜利: 结算.完赛, 得分: 完成圈数,
+      最佳圈毫秒: 最佳, 圈数: 完成圈数
+    }, 最佳);
+    this.events.push({ type: 'play:finished', actorId: player.id, payload: { 玩法id: '竞速', 场地id: 赛道.场地id, ...结算, 专注, 金牌: 挑战.金牌, 挑战现金: 挑战.现金 } });
+    this.记录任务动作(player, '小游戏', { 玩法id: '竞速' });
+    return true;
+  }
+
   private 放弃玩法(player: 玩家状态): boolean {
+    if (this.台球会话.has(player.id)) return this.结算台球(player, true);
+    if (this.高尔夫会话.has(player.id)) return this.结算高尔夫(player, true);
+    if (this.竞速会话.has(player.id)) return this.结算竞速(player, true);
     const 结果 = this.玩法.放弃(player.id, this.时钟());
     if (结果) this.events.push({ type: 'play:aborted', actorId: player.id });
     return 结果;
+  }
+
+  private 清理玩法会话(player: 玩家状态, 原因: '离开' | '死亡' | '上车' | '传送'): void {
+    if (this.台球会话.delete(player.id)) {
+      this.台球场地.delete(player.id);
+      this.台球最近.delete(player.id);
+      this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '台球', 原因 } });
+    }
+    const 高尔夫 = this.高尔夫会话.get(player.id);
+    if (高尔夫) {
+      退出高尔夫(高尔夫.局面, player.id);
+      this.高尔夫会话.delete(player.id);
+      this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: 高尔夫.玩法id, 原因 } });
+    }
+    const 竞速 = this.竞速会话.get(player.id);
+    if (竞速) {
+      中止竞速(竞速.局面, 竞速.赛道, this.时钟());
+      this.竞速会话.delete(player.id);
+      this.events.push({ type: 'play:aborted', actorId: player.id, payload: { 玩法id: '竞速', 原因 } });
+    }
+  }
+
+  private 推进玩法会话(): void {
+    const 现在 = this.时钟();
+    for (const [id, 局面] of [...this.台球会话]) {
+      const player = this.玩家.get(id);
+      if (!player?.alive) {
+        this.清理玩法会话(player ?? ({ id } as 玩家状态), '死亡');
+        continue;
+      }
+      const 事件 = 推进台球(局面, 现在, Math.random);
+      if (!事件) continue;
+      if (事件.类型 === '电脑击球') {
+        this.events.push({ type: 'play:shot', actorId: id, payload: { 玩法id: '台球', ...事件.结果 } });
+        if (事件.结果.结束) this.结算台球(player, false);
+      } else {
+        this.events.push({ type: 'play:timeout', actorId: id, payload: { 玩法id: '台球', 违例: 事件.违例, 下一位: 事件.下一位, 结束: Boolean(事件.结束) } });
+        if (事件.结束) this.结算台球(player, false);
+      }
+    }
+    const 已推 = new Set<高尔夫局面>();
+    for (const [, 会话] of [...this.高尔夫会话]) {
+      if (已推.has(会话.局面)) continue;
+      已推.add(会话.局面);
+      const 事件 = 推进高尔夫(会话.局面, 现在);
+      if (!事件) continue;
+      for (const [玩家id, 项] of [...this.高尔夫会话]) {
+        if (项.局面 !== 会话.局面) continue;
+        this.events.push({ type: 'play:timeout', actorId: 玩家id, payload: { 玩法id: 项.玩法id, 结束原因: 事件.结束原因 } });
+        const 目标玩家 = this.玩家.get(玩家id);
+        if (目标玩家) this.结算高尔夫(目标玩家, true);
+      }
+    }
+    for (const [id, 会话] of [...this.竞速会话]) {
+      const player = this.玩家.get(id);
+      const 车 = player?.vehicleId ? this.车辆.get(player.vehicleId) : null;
+      if (!player?.alive || !车) {
+        if (player) this.结算竞速(player, true);
+        else this.竞速会话.delete(id);
+        continue;
+      }
+      const 竞速事件 = 推进竞速(会话.局面, 会话.赛道, 现在, 车.position);
+      if (!竞速事件) continue;
+      if (竞速事件.类型 === '完赛' || 竞速事件.类型 === '超时') {
+        this.结算竞速(player, false);
+        continue;
+      }
+      if (竞速事件.类型 === '拒绝' || 竞速事件.类型 === '违规') {
+        this.events.push({ type: 竞速事件.类型 === '拒绝' ? 'play:rejected' : 'play:violation', actorId: id, payload: { 玩法id: '竞速', 原因: 竞速事件.原因 } });
+        continue;
+      }
+      this.events.push({ type: 'play:progress', actorId: id, payload: { 玩法id: '竞速', ...竞速事件 } });
+    }
   }
 
   private 收集(player: 玩家状态, 条目id: string): boolean {
@@ -1215,14 +1611,13 @@ export class 世界房间 {
 
   private 完成度(player: 玩家状态): Record<string, number> {
     const 可选 = Object.values(自拟任务定义表).filter(定义 => 定义.类型 !== '主线');
-    const 挑战玩法 = Object.keys(玩法定义表);
     const 明细 = 计算完成度({
       主线完成: 原生任务表.filter(任务 => player.missionProgress[任务.id] === 2).length, 主线总数: 原生任务表.length,
       可选完成: 可选.filter(定义 => player.missionProgress[定义.id] === 2).length, 可选总数: 可选.length,
       收藏完成: player.收藏条目.length, 收藏总数: 收藏注册表.length,
       发现完成: player.水下发现.length, 发现总数: 发现注册表.length,
-      挑战完成: 挑战玩法.filter(键 => (player.玩法场次[键] ?? 0) > 0).length, 挑战总数: 挑战玩法.length,
-      金牌完成: Object.values(player.玩法金牌).reduce((合计, 次数) => 合计 + 次数, 0), 金牌总数: 2
+      挑战完成: 挑战完成数(player.挑战状态), 挑战总数: 挑战总数(),
+      金牌完成: 金牌完成数(player.挑战状态), 金牌总数: 金牌总数()
     });
     return { ...明细 };
   }

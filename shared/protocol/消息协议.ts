@@ -2,7 +2,7 @@ import { 解析目的地 } from '../domain/罪恶都市世界.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
 
 export const 模拟步长 = 1 / 20;
-export const 协议版本 = 7;
+export const 协议版本 = 8;
 export type 客户端消息 =
   | { type: 'hello'; token: string; resumeToken?: string; 协议版本: number }
   | { type: 'join'; name: string }
@@ -32,6 +32,8 @@ export type 客户端消息 =
   | { type: 'rob:phase'; phase: 'cashier' | 'hack' | 'loot' | 'control' | `box:${number}` }
   | { type: 'play:start'; gameId: string; venueId: string }
   | { type: 'play:act'; value: number }
+  | { type: 'play:place'; x: number; z: number }
+  | { type: 'play:shot'; angle: number; power: number; club?: string }
   | { type: 'play:finish' }
   | { type: 'play:abort' }
   | { type: 'collect:take'; item: string }
@@ -113,6 +115,13 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   }
   if (data.type === 'play:start') return 是字符串(data.gameId, 32) && 是字符串(data.venueId, 64) ? { type: 'play:start', gameId: data.gameId, venueId: data.venueId } : null;
   if (data.type === 'play:act') return typeof data.value === 'number' && Number.isFinite(data.value) && data.value >= 0 && data.value <= 1 ? { type: 'play:act', value: data.value } : null;
+  if (data.type === 'play:place') return typeof data.x === 'number' && Number.isFinite(data.x) && Math.abs(data.x) <= 5 && typeof data.z === 'number' && Number.isFinite(data.z) && Math.abs(data.z) <= 5 ? { type: 'play:place', x: data.x, z: data.z } : null;
+  if (data.type === 'play:shot') {
+    if (typeof data.angle !== 'number' || !Number.isFinite(data.angle) || Math.abs(data.angle) > Math.PI * 4) return null;
+    if (typeof data.power !== 'number' || !Number.isFinite(data.power) || data.power < 0 || data.power > 1) return null;
+    if (data.club !== undefined && !['木杆', '铁杆', '挖起杆', '推杆'].includes(String(data.club))) return null;
+    return { type: 'play:shot', angle: data.angle, power: data.power, ...(data.club === undefined ? {} : { club: data.club as string }) };
+  }
   if (data.type === 'play:finish') return Object.keys(data).every(key => key === 'type') ? { type: 'play:finish' } : null;
   if (data.type === 'play:abort') return { type: 'play:abort' };
   if (data.type === 'collect:take') return 是字符串(data.item, 64) ? { type: 'collect:take', item: data.item } : null;

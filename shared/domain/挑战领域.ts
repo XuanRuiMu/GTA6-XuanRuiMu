@@ -330,17 +330,18 @@ function 去重计数(列表: readonly string[]): number {
 }
 
 export function 判定台球连胜三店(输入: 挑战判定输入): 挑战进度 {
+  if (输入.玩法id !== '台球') return { 已达成: false, 进度: 0, 分母: 3 };
   if (输入.台球当日中断) return { 已达成: false, 进度: 0, 分母: 3 };
   return 进度判定(去重计数(输入.台球当日场地), 3);
 }
 
 export function 判定台球三库(输入: 挑战判定输入): 挑战进度 {
   const 数 = Math.max(0, Math.floor(输入.白球碰库次数));
-  return { 已达成: 数 >= 3 && 输入.本杆落袋数 > 0, 进度: Math.min(3, 数), 分母: 3 };
+  return { 已达成: 输入.玩法id === '台球' && 数 >= 3 && 输入.本杆落袋数 > 0, 进度: Math.min(3, 数), 分母: 3 };
 }
 
 export function 判定台球开球八号(输入: 挑战判定输入): 挑战进度 {
-  return 二值判定(输入.开球 && 输入.八号落袋 && 输入.胜利);
+  return 二值判定(输入.玩法id === '台球' && 输入.开球 && 输入.八号落袋 && 输入.胜利);
 }
 
 export function 判定迷你新秀(输入: 挑战判定输入): 挑战进度 {
@@ -356,12 +357,14 @@ export function 判定迷你新秀(输入: 挑战判定输入): 挑战进度 {
 }
 
 export function 判定迷你高手(输入: 挑战判定输入): 挑战进度 {
+  if (输入.玩法id !== '迷你高尔夫') return 进度判定(0, 2);
   const 场地 = new Set(输入.高尔夫当日球场);
   const 数 = (场地.has('迷你高尔夫-国王鳄') ? 1 : 0) + (场地.has('迷你高尔夫-边疆') ? 1 : 0);
   return 进度判定(数, 2);
 }
 
 export function 判定迷你连续一杆进洞(输入: 挑战判定输入): 挑战进度 {
+  if (输入.玩法id !== '迷你高尔夫') return 进度判定(0, 2);
   let 最大 = 0;
   let 当前 = 0;
   for (const 杆 of 输入.每洞杆数) {
@@ -376,7 +379,7 @@ export function 判定迷你连续一杆进洞(输入: 挑战判定输入): 挑�
 }
 
 export function 判定钓鱼鹦鹉鱼(输入: 挑战判定输入): 挑战进度 {
-  return 二值判定(输入.钓鱼图鉴.includes('Stoplight Parrotfish'));
+  return 二值判定(输入.玩法id === '钓鱼' && 输入.钓鱼图鉴.includes('Stoplight Parrotfish'));
 }
 
 export function 判定传统叶链红字(输入: 挑战判定输入): 挑战进度 {
@@ -388,23 +391,23 @@ export function 判定传统海尔山红字(输入: 挑战判定输入): 挑战�
 }
 
 export function 判定竞速完赛(输入: 挑战判定输入): 挑战进度 {
-  return 进度判定(输入.圈数, 3);
+  return 进度判定(输入.玩法id === '竞速' ? 输入.圈数 : 0, 3);
 }
 
 export function 判定竞速金牌圈(输入: 挑战判定输入): 挑战进度 {
-  return 二值判定(输入.最佳圈毫秒 !== null && 输入.最佳圈毫秒 > 0 && 输入.最佳圈毫秒 <= 55000);
+  return 二值判定(输入.玩法id === '竞速' && 输入.最佳圈毫秒 !== null && 输入.最佳圈毫秒 > 0 && 输入.最佳圈毫秒 <= 55000);
 }
 
 export function 判定靶场全中(输入: 挑战判定输入): 挑战进度 {
-  return 进度判定(输入.得分, 6);
+  return 进度判定(输入.玩法id === '射击靶' ? 输入.得分 : 0, 6);
 }
 
 export function 判定无人机全环(输入: 挑战判定输入): 挑战进度 {
-  return 进度判定(输入.得分, 5);
+  return 进度判定(输入.玩法id === '无人机' ? 输入.得分 : 0, 5);
 }
 
 export function 判定电子游戏通关(输入: 挑战判定输入): 挑战进度 {
-  return 进度判定(输入.得分, 4);
+  return 进度判定(输入.玩法id === '电子游戏' ? 输入.得分 : 0, 4);
 }
 
 const 判定表: Readonly<Record<string, (输入: 挑战判定输入) => 挑战进度>> = Object.freeze({
