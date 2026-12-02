@@ -1479,6 +1479,11 @@ export const 文本 = {
   '室内.出口': 'EXIT',
   '室内.进入提示': 'You entered {名称}',
   '室内.离开提示': 'You left {名称}',
+  '室内.仓库': 'Warehouse',
+  '室内.律所': 'Law Office',
+  '室内.酒店': 'Hotel',
+  '室内.店铺名': '{名称}',
+  '室内.店铺招牌': 'SHOP',
   '设置.事件': 'Effects volume',
   '设置.音乐': 'Radio music',
 } as const;
