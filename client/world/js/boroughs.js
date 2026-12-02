@@ -2123,7 +2123,10 @@ function buildIslandTrees(group) {
   const lp = positionGeometry;
   const clump = valueNoise(positionWorld.xz.mul(0.8).add(positionWorld.y.mul(0.9)));
   const interior = smoothstep(-0.75, 0.85, lp.y).mul(0.6).add(0.4);
-  crownMat.colorNode = vec3(interior.mul(clump.mul(0.4).add(0.78))).mul(vec3(0.30, 0.42, 0.20));
+  const 实例色 = attribute('instanceColor', 'vec3');
+  crownMat.colorNode = vec3(interior.mul(clump.mul(0.4).add(0.78)))
+    .mul(max(实例色, vec3(0.05)))
+    .clamp(float(0.2), float(0.9));
   const trunkGeo = new THREE.CylinderGeometry(0.1, 0.16, 1, 6, 1, true).translate(0, 0.5, 0);
   const trunkMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0.0 });
   trunkMat.colorNode = srgb(0.27, 0.24, 0.21);
