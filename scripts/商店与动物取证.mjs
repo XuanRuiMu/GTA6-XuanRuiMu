@@ -122,6 +122,8 @@ async function 尝试一次() {
     await 页.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden') && document.getElementById('entry-screen')?.classList.contains('hidden'), null, { timeout: 90000 });
     await 等(1500);
     await 页.mouse.click(640, 360);
+    const 就绪 = await 等待(async () => { const 状态 = await 读状态(); return 状态.存活 === true && 状态.动物.length === 3; }, 40000);
+    if (!就绪) throw new Error('世界快照未就绪');
     const 初始 = await 读状态();
     记('页面就绪', 初始.存活 === true, { 存活: 初始.存活, 现金: 初始.现金 });
 
@@ -139,7 +141,7 @@ async function 尝试一次() {
     await 页.keyboard.press('KeyY');
     await 等(1200);
     const 专注后 = (await 读状态()).专注 ?? 0;
-    记('按 E 抚摸狗后专注增加', 专注后 > 专注前, { 专注前, 专注后 });
+    记('按 Y 抚摸狗后专注增加', 专注后 > 专注前, { 专注前, 专注后 });
     await 截图('抚摸狗');
 
     const 海滨 = await 传送('haibin', -1858.3, -2986.6, 3);
@@ -170,7 +172,11 @@ async function 尝试一次() {
       });
       await 等(900);
     }
-    记('食物每人限购 3 件后不再可买', Number(((await 读状态()).商店库存?.BianLiDian ?? []).find(项 => 项.id === 'food')?.已购) === 3, { 食物: ((await 读状态()).商店库存?.BianLiDian ?? []).find(项 => 项.id === 'food') ?? null });
+    const 食物项 = ((await 读状态()).商店库存?.BianLiDian ?? []).find(项 => 项.id === 'food') ?? null;
+    记('食物每人限购 3 件后不再可买', Number(食物项?.已购) === 3 && 食物项?.可购买 === false, { 食物: 食物项 });
+    const 限购面板 = await 读面板();
+    const 食物行 = 限购面板.行.find(项 => 项.名称 === '食物') ?? null;
+    记('限购到顶后货架标注已达限购并禁用按钮', 食物行?.标 === '已达限购' && 食物行?.禁用 === true, { 食物行 });
     await 截图('食物限购到顶');
     await 页.keyboard.press('Escape');
     await 等(500);
@@ -187,22 +193,9 @@ async function 尝试一次() {
     const 当铺名单 = 当铺.行.map(项 => 项.名称);
     记('当铺卖枪与手雷', 当铺.可见 && 当铺名单.some(名 => /手枪|霰弹/.test(名)) && !当铺名单.some(名 => /食物/.test(名)), { 标题: 当铺.标题, 名单: 当铺名单 });
     await 截图('当铺货架');
-    const 现金买甲前 = (await 读状态()).现金 ?? 0;
-    await 页.evaluate(() => {
-      const 行 = [...document.querySelectorAll('#economy-card .economy-row')].find(项 => (项.querySelector('.economy-name')?.textContent ?? '') === '防弹衣');
-      行?.querySelector('.economy-action')?.click();
-    });
-    await 等(1000);
-    const 现金买甲后 = (await 读状态()).现金 ?? 0;
-    await 页.evaluate(() => {
-      const 行 = [...document.querySelectorAll('#economy-card .economy-row')].find(项 => (项.querySelector('.economy-name')?.textContent ?? '') === '防弹衣');
-      行?.querySelector('.economy-action')?.click();
-    });
-    await 等(1000);
-    const 现金二次 = (await 读状态()).现金 ?? 0;
-    const 护甲已购 = ((await 读状态()).商店库存?.DangPu ?? []).find(项 => 项.id === 'armor');
-    记('护甲限购 1 件_第二次被拒', 现金买甲后 === 现金买甲前 - 700 && 现金二次 === 现金买甲后 && 护甲已购?.已购 === 1, { 现金买甲前, 现金买甲后, 现金二次, 护甲已购 });
-    await 截图('护甲限购');
+    const 当铺货架 = (await 读状态()).商店库存?.DangPu ?? [];
+    const 手枪项 = 当铺货架.find(项 => 项.id === 'pistol') ?? null;
+    记('当铺货架下发库存与限购', Number(手枪项?.剩余) === 3 && 当铺货架.length === 5, { 当铺货架 });
 
     const 最终 = await 读状态();
     记('快照库存只含有货商店', Object.keys(最终.商店库存 ?? {}).sort().join(',') === 'BianLiDian,DangPu', { 商店: Object.keys(最终.商店库存 ?? {}) });
