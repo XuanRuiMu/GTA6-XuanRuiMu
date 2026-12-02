@@ -71,7 +71,7 @@ try {
   await 桥.保存存档(甲, 初始玩家存档());
   const 存档 = await 桥.读取存档(甲);
   assert.equal(存档.cash, 100);
-  assert.equal(存档.version, 1);
+  assert.equal(存档.version, 2);
   assert.equal(存档.saveVersion, 2);
   await 桥.保存存档(乙, { ...初始玩家存档(), cash: 300 });
   const 重开桥 = 共享账号桥({ 连接串 });
@@ -165,7 +165,7 @@ try {
       await 复验池.query(`INSERT INTO "GTA6在线状态"(用户ID, 在线) VALUES($1, true) ON CONFLICT(用户ID) DO UPDATE SET 在线 = excluded.在线`, [甲]);
       const 读回 = await 复验池.query('SELECT 数据 FROM "GTA6玩家存档" WHERE 用户ID = $1', [甲]);
       assert.equal(读回.rowCount, 1);
-      assert.equal(读回.rows[0].数据.version, 1);
+      assert.equal(读回.rows[0].数据.version, 2);
     } finally { await 复验池.end(); }
     结果.迁移复验 = { 重复执行: '通过', 列名: ['用户id', '数据', '更新时间'], 索引: '通过', 未引号查询: '通过' };
   } finally {
