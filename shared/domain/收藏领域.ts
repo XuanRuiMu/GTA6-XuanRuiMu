@@ -3,6 +3,8 @@ import type { 向量 } from './玩家状态.js';
 
 export type 收藏类型 = '收藏卡' | '杂志' | '书籍' | '漫画' | '彩蛋' | '冥想点' | '动物观察' | '违禁品';
 
+export type 收藏来源分级 = '派生数据' | '待补充';
+
 export interface 收藏条目 {
   id: string;
   类型: 收藏类型;
@@ -10,13 +12,17 @@ export interface 收藏条目 {
   x: number;
   z: number;
   来源: string;
+  来源分级: 收藏来源分级;
   focus: number;
   cash: number;
 }
 
-function 建条目(id: string, 类型: 收藏类型, titleKey: string, x: number, z: number, focus: number, cash = 0): 收藏条目 {
+function 建条目(id: string, 类型: 收藏类型, titleKey: string, x: number, z: number, focus: number, cash = 0, 来源分级: 收藏来源分级 = '派生数据'): 收藏条目 {
   const 点 = 约束世界坐标({ x, z });
-  return Object.freeze({ id, 类型, titleKey, x: 点.x, z: 点.z, 来源: '当前街区块派生的可玩数据', focus, cash });
+  const 来源 = 来源分级 === '待补充'
+    ? '待补充：点位无一手来源，GTA6 官方与现有攻略均未给出与该坐标对应的彩蛋'
+    : '当前街区块派生的可玩数据';
+  return Object.freeze({ id, 类型, titleKey, x: 点.x, z: 点.z, 来源, 来源分级, focus, cash });
 }
 
 export const 收藏注册表: readonly 收藏条目[] = Object.freeze([
@@ -27,8 +33,8 @@ export const 收藏注册表: readonly 收藏条目[] = Object.freeze([
   建条目('漫画-01', '漫画', '收藏.漫画01', 155, 450, 4),
   建条目('冥想-01', '冥想点', '收藏.冥想01', -584.8, -1204.3, 6),
   建条目('冥想-02', '冥想点', '收藏.冥想02', -859.7, -5668.5, 6),
-  建条目('彩蛋-01', '彩蛋', '收藏.彩蛋01', -12, 8, 7),
-  建条目('彩蛋-02', '彩蛋', '收藏.彩蛋02', 1409, 1408, 7),
+  建条目('彩蛋-01', '彩蛋', '收藏.彩蛋01', -12, 8, 7, 0, '待补充'),
+  建条目('彩蛋-02', '彩蛋', '收藏.彩蛋02', 1409, 1408, 7, 0, '待补充'),
   建条目('观察-01', '动物观察', '收藏.观察01', 4, 4, 3),
   建条目('观察-02', '动物观察', '收藏.观察02', 100, -1204.3, 3),
   建条目('火烈鸟-01', '违禁品', '收藏.火烈鸟01', -1900, -2990, 8),

@@ -73,3 +73,14 @@ export function 类别兴趣点计数() {
   for (const 点 of 地图兴趣点列表()) 计数[点.类别] = (计数[点.类别] || 0) + 1;
   return 计数;
 }
+
+export function 已收集收藏集合(列表) {
+  const 集 = new Set();
+  if (Array.isArray(列表)) for (const 编号 of 列表) if (typeof 编号 === 'string' && 编号.length > 0) 集.add(编号);
+  return 集;
+}
+
+export function 兴趣点已收集(点, 已收集) {
+  if (!点 || 点.类别 !== '收藏') return false;
+  return 已收集 instanceof Set ? 已收集.has(点.id) : false;
+}

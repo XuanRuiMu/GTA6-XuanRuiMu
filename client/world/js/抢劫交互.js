@@ -1,6 +1,10 @@
 import { 取文本 } from '../../locales/index.js';
 import { 商店表, 商店顺序, 店内距离 } from '../../../shared/domain/商店实体.js';
 import { 收藏注册表 } from '../../../shared/domain/收藏领域.js';
+import { 计算收藏进度, 取事件表现 } from '../../../shared/domain/收藏世界表现.js';
+import { 收藏实体 } from './收藏实体.js';
+import { 随机事件呈现 } from './随机事件呈现.js';
+import { 世界飘字 } from './世界飘字.js';
 import { 世界交互按键 } from './按键配置.js';
 import { 读取字幕设置, 字幕可见 } from '../../ui/设置数据.js';
 
@@ -280,7 +284,41 @@ export class 抢劫交互 {
     window.addEventListener('leonida:world-action', this.触屏处理);
     window.addEventListener('leonida:world-event', this.世界事件处理);
     this.定时器 = window.setInterval(this.刷新处理, 200);
+    this.收藏签名 = '';
+    this.已收集 = new Set();
+    this.收藏实体 = null;
+    this.事件呈现 = null;
+    this.表现帧 = 0;
+    this.表现上次 = 0;
+    this.初始化世界表现();
     this.刷新();
+  }
+
+  初始化世界表现() {
+    const 场景 = window.__game?.scene;
+    if (!场景 || typeof 场景.add !== 'function') return;
+    const 控制器 = this.控制器;
+    const 取地面高度 = (x, z) => {
+      const 高度 = 控制器?.getGroundHeight?.(x, z, 'person');
+      return Number.isFinite(高度) ? Number(高度) : 0;
+    };
+    this.收藏实体 = new 收藏实体({ 场景, 取地面高度 });
+    this.收藏实体.刷新(this.已收集);
+    this.事件呈现 = new 随机事件呈现({
+      场景,
+      取地面高度,
+      观察回调: 事件 => this.显示事件观察(事件)
+    });
+    const 每帧 = now => {
+      this.表现帧 = window.requestAnimationFrame(每帧);
+      const 上次 = this.表现上次 || now;
+      this.表现上次 = now;
+      const dt = Math.min(0.2, Math.max(0.001, (now - 上次) * 0.001));
+      const 位置 = this.控制器?.getActiveEntity?.()?.position || null;
+      this.收藏实体?.每帧(dt, 位置);
+      this.事件呈现?.每帧(dt, 位置);
+    };
+    this.表现帧 = window.requestAnimationFrame(每帧);
   }
 
   销毁() {
@@ -292,6 +330,11 @@ export class 抢劫交互 {
     window.clearInterval(this.定时器);
     window.clearTimeout(this.过场计时);
     window.cancelAnimationFrame(this.动画帧);
+    window.cancelAnimationFrame(this.表现帧);
+    this.收藏实体?.销毁();
+    this.事件呈现?.销毁();
+    this.收藏实体 = null;
+    this.事件呈现 = null;
     this.恢复机位();
     this.节点.过场层?.classList.add('hidden');
     this.设置提示('抢劫', null);
@@ -313,6 +356,7 @@ export class 抢劫交互 {
       : 客户端?.抢劫状态?.() || null;
     this.商店状态 = 客户端?.商店状态?.() || {};
     this.收藏 = new Set(Array.isArray(客户端?.收藏列表?.()) ? 客户端.收藏列表() : []);
+    this.同步收藏();
     this.载具 = 客户端?.载具编号?.() || '';
     this.玩法 = 客户端?.玩法状态?.() || null;
   }
@@ -367,7 +411,8 @@ export class 抢劫交互 {
     if (!可交互 || this.玩法) return;
     if (最近收藏) {
       const 名称 = 取文本或(最近收藏.条目.titleKey, 最近收藏.条目.id);
-      const 提示文本 = `${取文本或('收藏.开始收集', '按 E 收集')} ${名称}`;
+      const 待补充 = 最近收藏.条目.来源分级 === '待补充' ? ` · ${取文本('收藏.待补充')}` : '';
+      const 提示文本 = `${取文本或('收藏.开始收集', '按 E 收集')} ${名称}${待补充}`;
       this.设置提示('收藏', { 文本: 提示文本, 按键: 世界交互按键.交互, 优先级: 40 });
       this.提示来源 = '收藏';
       this.提示动作 = () => this.收集(最近收藏.条目.id);
@@ -516,6 +561,58 @@ export class 抢劫交互 {
     if (typeof 事件.actorId === 'string' && typeof 自己 === 'string' && 自己.length > 0 && 事件.actorId !== 自己) return;
     const 过场 = 过场状态(事件, performance.now());
     if (过场) this.显示过场(过场);
+    if (事件.type === 'collection:found') this.处理收集反馈(事件.payload);
+    else if (事件.type === 'random:event') this.触发事件表现(事件.payload);
+  }
+
+  同步收藏() {
+    const 列表 = this.取客户端()?.收藏列表?.();
+    const 编号 = Array.isArray(列表) ? 列表 : [];
+    const 签名 = 编号.slice().sort().join('|');
+    if (签名 === this.收藏签名) return;
+    this.收藏签名 = 签名;
+    this.已收集 = new Set(编号);
+    this.收藏实体?.刷新(this.已收集);
+  }
+
+  处理收集反馈(载荷) {
+    const 条目id = typeof 载荷?.条目id === 'string' ? 载荷.条目id : '';
+    const 条目 = 收藏注册表.find(候选 => 候选.id === 条目id);
+    if (!条目) return;
+    this.已收集.add(条目id);
+    this.收藏签名 = [...this.已收集].sort().join('|');
+    this.收藏实体?.刷新(this.已收集);
+    const 进度 = 计算收藏进度([...this.已收集]);
+    const 计数 = 取文本('收藏.进度')
+      .replace('{已}', String(进度.已收集)).replace('{总}', String(进度.总数))
+      .replace('{count}', String(进度.已收集)).replace('{total}', String(进度.总数));
+    世界飘字(`${计数} · ${取文本或(条目.titleKey, 条目.id)}`);
+    if (进度.完成) this.播放收藏完成();
+  }
+
+  播放收藏完成() {
+    const 进度 = 计算收藏进度([...this.已收集]);
+    const 完整 = 取文本('收藏.全部完成')
+      .replace('{已}', String(进度.已收集)).replace('{总}', String(进度.总数))
+      .replace('{count}', String(进度.已收集)).replace('{total}', String(进度.总数));
+    世界飘字(完整, { 强调: true, 时长毫秒: 4200 });
+    window.__game?.audioSystem?.任务完成?.();
+    this.设置提示('收藏', { 文本: 完整, 按键: '', 优先级: 95 });
+  }
+
+  触发事件表现(载荷) {
+    const 表现 = 取事件表现(载荷?.事件);
+    if (!表现) return;
+    const 实体 = this.控制器?.getActiveEntity?.();
+    const 位置 = 实体?.position || { x: 0, z: 0 };
+    const 朝向 = Number.isFinite(实体?.heading) ? Number(实体.heading) : 0;
+    this.事件呈现?.播放(载荷.事件, 位置, 朝向);
+    世界飘字(取文本(表现.名称键));
+  }
+
+  显示事件观察(事件) {
+    if (!事件?.表现) return;
+    世界飘字(取文本(事件.表现.观察键));
   }
 
   显示过场(过场) {

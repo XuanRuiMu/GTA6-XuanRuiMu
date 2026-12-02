@@ -31,7 +31,7 @@ import { 取文本, 订阅语言变更 } from '../../locales/index.js';
 import { 雷达基础缩放, 雷达最小缩放, 雷达缩放基础高度米, 雷达缩放衰减米, 雷达缩放平滑系数, 雷达覆盖余量, 雷达边缘余量, 雷达缓存边 } from '../../../shared/domain/导航参数.js';
 import { 约束世界坐标 } from '../../../shared/domain/罪恶都市世界.js';
 import { 地图类别定义, 归一化筛选, 读取筛选, 保存筛选, 切换筛选, 设置全部筛选, 兴趣点可见 } from './地图筛选.js';
-import { 地图兴趣点列表, 类别兴趣点计数 } from './地图兴趣点.js';
+import { 地图兴趣点列表, 类别兴趣点计数, 已收集收藏集合, 兴趣点已收集 } from './地图兴趣点.js';
 
 
 const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -536,6 +536,24 @@ class NYCMapSystem {
   }
 
   initEvents() {
+    globalThis.addEventListener('leonida:waypoint', (event) => {
+      const detail = event.detail;
+      const 当前 = this._waypoint;
+      if (!detail) {
+        if (!当前) return;
+        this._waypoint = null;
+        globalThis.__leonidaWaypoint = null;
+        this.renderFullMap();
+        return;
+      }
+      const x = Number(detail.x);
+      const z = Number(detail.z);
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+      if (当前 && 当前.x === x && 当前.z === z) return;
+      this._waypoint = { x, z, name: typeof detail.name === 'string' ? detail.name : '' };
+      globalThis.__leonidaWaypoint = this._waypoint;
+      this.renderFullMap();
+    });
     const closeBtn = document.getElementById('close-fullmap-btn');
     const miniCard = document.getElementById('minimap-card');
     const zoomInBtn = document.getElementById('map-zoom-in');
@@ -1025,6 +1043,8 @@ class NYCMapSystem {
     const wp = this.waypoint;
     const 覆盖半径 = Math.hypot(w, h) / 2 + 雷达覆盖余量;
     const 缓存边 = 雷达缓存边(w, h);
+    const 已收集 = 已收集收藏集合(globalThis.__leonidaWorld?.收藏列表?.());
+    const 收藏签名 = 已收集.size;
     if (!c || c.canvas.width !== Math.ceil(缓存边 * dpr) || c.version !== version || Math.abs(scale / c.s - 1) > 0.12 ||
       Math.abs(px - c.cx) > 缓存边 / (2 * c.s) - 覆盖半径 / scale - 8 / scale ||
       Math.abs(pz - c.cz) > 缓存边 / (2 * c.s) - 覆盖半径 / scale - 8 / scale) {
@@ -1048,9 +1068,10 @@ class NYCMapSystem {
 
     const d = this.miniDrawn;
     if (d && d.bw === bw && d.bh === bh && d.wp === wp && (!wp || (d.wx === wp.x && d.wz === wp.z)) &&
+      d.收藏 === 收藏签名 &&
       Math.abs(px - d.px) * scale < 0.05 && Math.abs(pz - d.pz) * scale < 0.05 && Math.abs(scale / d.scale - 1) < 1e-4 &&
       Math.abs(camAngle - d.camAngle) < 0.002 && Math.abs(heading - d.heading) < 0.002) return;
-    this.miniDrawn = { bw, bh, wp, wx: wp && wp.x, wz: wp && wp.z, px, pz, scale, camAngle, heading };
+    this.miniDrawn = { bw, bh, wp, wx: wp && wp.x, wz: wp && wp.z, px, pz, scale, camAngle, heading, 收藏: 收藏签名 };
 
     const v = new MapView(px, pz, scale, w, h, dpr);
     ctx.save();
@@ -1097,6 +1118,26 @@ class NYCMapSystem {
 
     ctx.save();
     ctx.rotate(-heading + Math.PI);
+    for (const 点 of this.兴趣点缓存) {
+      if (点.类别 !== '收藏') continue;
+      const bx = toX(点.x);
+      const by = toY(点.z);
+      if (Math.abs(bx) > w * 0.47 || Math.abs(by) > h * 0.47) continue;
+      const 完成 = 兴趣点已收集(点, 已收集);
+      ctx.beginPath();
+      ctx.arc(bx, by, 完成 ? 2.2 : 3.2, 0, Math.PI * 2);
+      if (完成) {
+        ctx.strokeStyle = 'rgba(150, 162, 174, 0.85)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#c9a3ff';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
     drawPlayerMarker(ctx, 9);
     ctx.restore();
 
@@ -1170,12 +1211,25 @@ class NYCMapSystem {
   绘制兴趣点(ctx, v) {
     const 列表 = this.兴趣点缓存;
     if (!列表 || !列表.length) return;
+    const 已收集 = 已收集收藏集合(globalThis.__leonidaWorld?.收藏列表?.());
     const { w, h } = v;
     for (const 点 of 列表) {
       if (!兴趣点可见(this.地图筛选, 点.类别)) continue;
       const x = v.toX(点.x);
       const y = v.toY(点.z);
       if (Math.abs(x) > w * 0.5 - 4 || Math.abs(y) > h * 0.5 - 4) continue;
+      if (兴趣点已收集(点, 已收集)) {
+        ctx.beginPath();
+        ctx.arc(x, y, 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(8, 12, 18, 0.55)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = 'rgba(148, 160, 172, 0.9)';
+        ctx.stroke();
+        continue;
+      }
       const 颜色 = 类别颜色表[点.类别] || 'rgba(255, 255, 255, 0.8)';
       ctx.beginPath();
       ctx.arc(x, y, 4.4, 0, Math.PI * 2);
