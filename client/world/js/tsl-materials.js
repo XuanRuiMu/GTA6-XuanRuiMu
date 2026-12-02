@@ -800,7 +800,7 @@ function createCurtainWallMaterial(opts = {}) {
       .add(cityUniforms.uSunColor.mul(sunSpec));
 
     const spandrelDark = cFrame.mul(0.30);
-    const 竖框带 = filteredPulse(cellUV.x, mullionThickness.mul(0.5), float(1.0).sub(mullionThickness.mul(0.5)), fw.x);
+    const 竖框带 = filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x);
     const frameBase = mix(cFrame.mul(0.72), spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y)).mul(mix(float(0.78), float(1.0), 竖框带));
 
     const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
