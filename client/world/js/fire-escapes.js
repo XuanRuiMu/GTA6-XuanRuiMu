@@ -98,7 +98,8 @@ export function createFireEscapeMaterial() {
     const landings = round(size.y.sub(1).mul(invStorey)).add(1);
     const shown = step(attribute('escapeLevel', 'float').add(step(5.5, part)).add(0.5), landings);
     const y = mix(p.y.mul(fullHeight), p.y.add(2.2).mul(scale), flat);
-    return positionLocal.add(vec3(0, y.sub(p.y), 0)).mul(mix(1, shown, flat));
+    const 显示 = mix(float(1), shown, flat);
+    return vec3(p.x.mul(显示), mix(y, float(0), float(1).sub(显示)), p.z.mul(显示));
   })();
 
   const heightNode = positionGeometry.y.mul(fullHeight).sub(scale.mul(2.2));

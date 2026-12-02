@@ -804,7 +804,11 @@ function createCurtainWallMaterial(opts = {}) {
       .add(cityUniforms.uSunColor.mul(sunSpec));
 
     const spandrelDark = cFrame.mul(0.30);
-    const 竖框带 = filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x);
+    const 竖框带 = mix(
+      filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x),
+      step(mullionThickness * 0.5, cellUV.x).mul(float(1.0).sub(step(1.0 - mullionThickness * 0.5, cellUV.x))),
+      smoothstep(float(0.10), float(0.30), max(fw.x, fw.y)).mul(0.42)
+    );
     const frameBase = mix(cFrame.mul(0.72), spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y)).mul(mix(float(0.78), float(1.0), 竖框带));
 
     const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
@@ -966,8 +970,11 @@ function createPreWarBuildingMaterial(opts = {}) {
     const oneMinusEffX = float(1.0).sub(effHalfX);
     const oneMinusEffY = float(1.0).sub(effHalfY);
 
-    const inX = filteredPulse(cellUV.x, effHalfX, oneMinusEffX, fw.x).mul(open);
-    const inY = filteredPulse(cellUV.y, effHalfY, oneMinusEffY, fw.y);
+    const 远距 = smoothstep(float(0.10), float(0.30), max(fw.x, fw.y));
+    const 硬窗X = step(effHalfX, cellUV.x).mul(float(1.0).sub(step(oneMinusEffX, cellUV.x)));
+    const 硬窗Y = step(effHalfY, cellUV.y).mul(float(1.0).sub(step(oneMinusEffY, cellUV.y)));
+    const inX = mix(filteredPulse(cellUV.x, effHalfX, oneMinusEffX, fw.x), 硬窗X, 远距.mul(0.42)).mul(open);
+    const inY = mix(filteredPulse(cellUV.y, effHalfY, oneMinusEffY, fw.y), 硬窗Y, 远距.mul(0.42));
 
     const cornicePhase = fract(gridV.div(6.0));
     const isCornice = max(
