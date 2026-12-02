@@ -542,6 +542,7 @@ function createStorefront(facade, seed, local) {
   const x = fract(grid).mul(width), y = vCoord;
   const fw = vec2(fwidth(grid).mul(width), fwidth(y)).toVar();
   const mask = isGroundFloor.mul(float(1).sub(max(max(solid, isRoof), coping))).mul(step(2.4, width));
+  const 近处细节 = float(1).sub(smoothstep(0.06, 0.22, max(fw.x, fw.y)));
   const id = vec2(floor(grid), boxSeed.add(seed));
   const choice = hash2D(id.add(vec2(3.1, 17.2)));
   const lit = step(0.28, hash2D(id.add(vec2(37.1, 9.8))));
@@ -623,7 +624,10 @@ function createStorefront(facade, seed, local) {
       });
       const view = normalize(cameraPosition.sub(positionWorld));
       const fresnel = pow(clamp(float(1).sub(abs(dot(view, facadeWorldNormal))), 0, 1), 2);
-      const glassColor = mix(room.mul(light).mul(mix(0.35, 0.95, lit)), cityUniforms.uSkyHorizonColor, fresnel.mul(0.65).add(0.10));
+      const glassColorBase = room.mul(light).mul(mix(0.35, 0.95, lit));
+      const 远景反射 = fresnel.mul(0.65).add(0.10).mul(mix(float(0.42), float(1.0), 近处细节));
+      const 远处店面色 = mix(glassColorBase, frame.mul(0.78), float(1.0).sub(近处细节).mul(0.45));
+      const glassColor = mix(远处店面色, cityUniforms.uSkyHorizonColor, 远景反射);
       result.assign(vec4(mix(glassColor, light, fixture.mul(lit)), lit.mul(float(0.55).add(fixture.mul(2.2))).mul(float(1).sub(fresnel.mul(0.8)))));
     });
     return result;
