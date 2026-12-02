@@ -99,7 +99,7 @@ export function 安装NPC音效反应(依赖 = {}) {
   窗口?.addEventListener?.('leonida:world-event', 事件监听);
 
   let 上一碰撞 = null;
-  function 轮询(现在) {
+  function 轮询() {
     const 实体 = 控制 && typeof 控制.getActiveEntity === 'function' ? 控制.getActiveEntity() : null;
     const 火花 = 实体 && 实体.lastCollisionSpark;
     if (火花 && 火花 !== 上一碰撞) { 上一碰撞 = 火花; 触发('碰撞'); }

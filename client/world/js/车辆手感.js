@@ -202,7 +202,7 @@ export function 安装车辆手感() {
       旋转.z = 姿态.横滚;
       旋转.x = 姿态.俯仰;
 
-      if (NPC反应) { try { NPC反应.轮询(现在); } catch {} }
+      if (NPC反应) { try { NPC反应.轮询(); } catch {} }
       for (const 片 of 碎片) {
         片.寿命 -= 间隔;
         片.速度Y -= 9.8 * 间隔;
