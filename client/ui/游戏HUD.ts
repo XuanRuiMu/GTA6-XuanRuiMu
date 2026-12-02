@@ -210,6 +210,10 @@ export function 罗盘应显示(状态模式: 游戏模式, 通缉: unknown): bo
   return (Number(通缉) || 0) > 0;
 }
 
+export function 弹药应显示(显示弹药: boolean, 双持中: boolean): boolean {
+  return Boolean(显示弹药) && !双持中;
+}
+
 export function 弹药分段(武器槽?: 武器槽): { 弹匣: number; 备弹: number } {
   if (!武器槽 || typeof 武器槽 !== 'object') return { 弹匣: 0, 备弹: 0 };
   return {
@@ -305,6 +309,7 @@ export class 游戏HUD {
   private readonly 护甲行 = document.querySelector<HTMLElement>('.status-row[data-status="armor"]');
   private readonly 专注行 = document.querySelector<HTMLElement>('.status-row[data-status="focus"]');
   private readonly 弹药节点 = document.getElementById('hud-ammo');
+  private 双持中 = false;
   private readonly 弹匣节点 = document.getElementById('hud-ammo-mag');
   private readonly 备弹节点 = document.getElementById('hud-ammo-reserve');
   private readonly 武器节点 = document.getElementById('weapon-silhouette');
@@ -500,6 +505,13 @@ export class 游戏HUD {
     if (this.高度单位节点.textContent !== 文案) this.高度单位节点.textContent = 文案;
   }
 
+  设置双持(开启: boolean): void {
+    const 值 = Boolean(开启);
+    if (值 === this.双持中) return;
+    this.双持中 = 值;
+    if (Object.keys(this.上次状态).length) this.更新(this.上次状态, this.上次模式);
+  }
+
   显示通知(文本: string, 变体: '普通' | '平字' = '普通'): void {
     if (!this.通知区域 || !文本) return;
     this.通知区域.textContent = 文本;
@@ -665,7 +677,7 @@ export class 游戏HUD {
       if (this.弹匣节点) this.弹匣节点.textContent = String(武器视图.弹匣);
       if (this.备弹节点) this.备弹节点.textContent = String(武器视图.备弹);
       this.弹药节点.setAttribute('aria-label', 武器视图.弹药);
-      this.弹药节点.classList.toggle('hidden', !武器视图.显示弹药);
+      this.弹药节点.classList.toggle('hidden', !弹药应显示(武器视图.显示弹药, this.双持中));
     }
     this.武器节点?.classList.toggle('hidden', !武器视图.显示弹药);
     if (this.武器名称节点) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { 状态条可见, 罗盘应显示, 弹药分段, 弹药文本, 武器显示条件 } from '../../client/ui/游戏HUD.js';
+import { 状态条可见, 罗盘应显示, 弹药分段, 弹药应显示, 弹药文本, 武器显示条件 } from '../../client/ui/游戏HUD.js';
 
 test('状态条_满血满甲满专注时三条都在', () => {
   assert.deepEqual(状态条可见(false, 100, 100, 100), { 生命: true, 护甲: true, 专注: true });
@@ -41,4 +41,11 @@ test('弹药分段_弹匣与备弹分开给界面大小号', () => {
   const 空手 = 武器显示条件({ weapon: 'fists' });
   assert.equal(空手.弹匣, 0);
   assert.equal(空手.备弹, 0);
+});
+
+test('单槽弹药_双持开启隐藏收起恢复', () => {
+  assert.equal(弹药应显示(true, false), true);
+  assert.equal(弹药应显示(true, true), false);
+  assert.equal(弹药应显示(false, false), false);
+  assert.equal(弹药应显示(false, true), false);
 });

@@ -392,6 +392,7 @@ export class 世界客户端 {
       双持: this.双持开启,
       主动手: this.主动手
     }));
+    this.HUD.设置双持(this.双持开启);
   }
   private 确保车斗(): void {
     if (this.车斗) return;
