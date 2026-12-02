@@ -64,9 +64,9 @@ test('目标HUD_奖励飘字只在有金额时出现', () => {
   assert.match(奖励飘字(1234), /\+/);
 });
 
-test('失败界面_选项固定为重试任务与退出任务', () => {
-  assert.equal(失败选项表.length, 2);
-  assert.deepEqual(失败选项表.map(项 => 项.编号), ['重试任务', '退出任务']);
+test('失败界面_选项含重试与跳过检查点与退出', () => {
+  assert.equal(失败选项表.length, 3);
+  assert.deepEqual(失败选项表.map(项 => 项.编号), ['重试任务', '跳过检查点', '退出任务']);
   for (const 项 of 失败选项表) assert.ok(项.文本键.startsWith('失败.'));
 });
 

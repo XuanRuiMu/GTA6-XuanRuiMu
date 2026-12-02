@@ -2,6 +2,7 @@ import { 取文本 } from '../locales/index.js';
 
 export const 失败选项表 = Object.freeze([
   Object.freeze({ 编号: '重试任务', 文本键: '失败.重试任务' }),
+  Object.freeze({ 编号: '跳过检查点', 文本键: '失败.跳过检查点', 需要可跳过: true }),
   Object.freeze({ 编号: '退出任务', 文本键: '失败.退出任务' })
 ] as const);
 
@@ -28,7 +29,7 @@ export function 失败原因键(原因: unknown): string {
   return '失败.原因.条件';
 }
 
-export type 任务失败详情 = { 任务名?: string; 任务id?: string; 原因?: string };
+export type 任务失败详情 = { 任务名?: string; 任务id?: string; 原因?: string; 可跳过?: boolean; 失败次数?: number; 检查点?: number; 奖励折扣?: number };
 
 export class 任务失败界面 {
   private readonly 层 = document.getElementById('mission-failed');
@@ -41,12 +42,23 @@ export class 任务失败界面 {
   private 详情: 任务失败详情 = {};
   private 任务名称表 = new Map<string, string>();
   private 冻结计时 = 0;
+  private 待显示: 任务失败详情 | null = null;
   private readonly 世界事件 = (event: Event) => {
     const 事件 = (event as CustomEvent<{ type?: string; payload?: Record<string, unknown> }>).detail;
+    if (事件?.type === 'player:respawned') {
+      const 待显示 = this.待显示;
+      this.待显示 = null;
+      if (待显示) this.显示(待显示);
+      return;
+    }
     if (事件?.type !== 'mission:failed') return;
     const 任务id = typeof 事件.payload?.missionId === 'string' ? 事件.payload.missionId : '';
     const 原因 = typeof 事件.payload?.reason === 'string' ? 事件.payload.reason : '';
-    this.显示({ 任务id, 任务名: this.任务名称表.get(任务id) ?? '', 原因 });
+    const 可跳过 = 事件.payload?.可跳过 === true;
+    const 失败次数 = typeof 事件.payload?.失败次数 === 'number' ? 事件.payload.失败次数 : 0;
+    const 详情 = { 任务id, 任务名: this.任务名称表.get(任务id) ?? '', 原因, 可跳过, 失败次数 };
+    if (!document.getElementById('death-screen')?.classList.contains('hidden')) { this.待显示 = 详情; return; }
+    this.显示(详情);
   };
   private readonly 任务更新 = (event: Event) => {
     const 列表 = (event as CustomEvent<unknown>).detail;
@@ -71,7 +83,10 @@ export class 任务失败界面 {
     if (偏移) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      this.选择(环绕索引(this.选中, 偏移, this.按钮表.length));
+      const 可用 = this.可用按钮();
+      const 位置 = 可用.indexOf(this.按钮表[this.选中] as HTMLButtonElement);
+      const 下一个 = 可用[环绕索引(位置 < 0 ? 0 : 位置, 偏移, 可用.length)];
+      this.选择(this.按钮表.indexOf(下一个));
       return;
     }
     if (event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Space') {
@@ -106,6 +121,7 @@ export class 任务失败界面 {
   }
 
   停止(): void {
+    this.待显示 = null;
     for (const 按钮 of this.按钮表) 按钮.removeEventListener('click', this.选项点击);
     window.removeEventListener('leonida:world-event', this.世界事件);
     window.removeEventListener('leonida:missions', this.任务更新);
@@ -123,6 +139,13 @@ export class 任务失败界面 {
       按钮.disabled = true;
       按钮.setAttribute('aria-disabled', 'true');
     }
+    this.按钮表.forEach((按钮, 序号) => {
+      const 定义 = 失败选项表[序号];
+      const 显示 = !('需要可跳过' in 定义) || 详情.可跳过 === true;
+      按钮.classList.toggle('hidden', !显示);
+      按钮.hidden = !显示;
+    });
+    if (!详情.可跳过 && this.选中 >= this.可用按钮().length) this.选中 = 0;
     if (this.任务节点) this.任务节点.textContent = 详情.任务名 ?? '';
     if (this.原因节点) this.原因节点.textContent = 取文本(失败原因键(详情.原因));
     this.选择(0);
@@ -141,6 +164,10 @@ export class 任务失败界面 {
     return Boolean(this.层) && this.层?.classList.contains('hidden') === false;
   }
 
+  可用按钮(): HTMLButtonElement[] {
+    return this.按钮表.filter(按钮 => !按钮.hidden);
+  }
+
   private 解冻(): void {
     if (!this.层 || this.层.classList.contains('hidden')) return;
     this.就绪 = true;
@@ -154,6 +181,11 @@ export class 任务失败界面 {
 
   private 选择(索引: number): void {
     this.选中 = 环绕索引(索引, 0, this.按钮表.length);
+    if (this.按钮表[this.选中]?.hidden) {
+      const 可用 = this.可用按钮();
+      const 首个 = 可用[0] ? this.按钮表.indexOf(可用[0]) : 0;
+      this.选中 = 首个;
+    }
     this.按钮表.forEach((按钮, 序号) => {
       按钮.classList.toggle('active', 序号 === this.选中);
       按钮.setAttribute('aria-selected', String(序号 === this.选中));

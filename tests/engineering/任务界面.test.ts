@@ -221,10 +221,10 @@ test('任务界面_全部原生任务翻译键中英齐全', () => {
 
 const 解析 = (值: unknown) => 解析客户端消息(JSON.stringify(值));
 
-test('协议v8_版本号与任务消息类型', () => {
-  assert.equal(协议版本, 8);
+test('协议v9_版本号与任务消息类型', () => {
+  assert.equal(协议版本, 9);
   assert.equal(解析({ type: 'hello', token: 'x' }), null);
-  assert.deepEqual(解析({ type: 'hello', token: 'x', 协议版本: 8 }), { type: 'hello', token: 'x', 协议版本: 8 });
+  assert.deepEqual(解析({ type: 'hello', token: 'x', 协议版本: 9 }), { type: 'hello', token: 'x', 协议版本: 9 });
   assert.deepEqual(解析({ type: 'mission:accept', missionId: 'prologue' }), { type: 'mission:accept', missionId: 'prologue' });
   assert.deepEqual(解析({ type: 'mission:accept' }), { type: 'mission:accept' });
   assert.deepEqual(解析({ type: 'mission:abort' }), { type: 'mission:abort' });

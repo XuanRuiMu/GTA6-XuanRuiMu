@@ -998,8 +998,35 @@ test('任务实体_放弃后重接重建清场敌人', () => {
   assert.equal(room.动作('a', 'mission:abort'), true);
   assert.equal(取原生目标(room, 'a'), null);
   assert.equal(room.动作('a', 'mission:accept', 'labFees'), true);
+  assert.equal(取原生目标(room, 'a')?.原型, '送达', '放弃按检查点恢复：清场已完成，重接从下一步继续');
+  assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 0);
+});
+
+test('任务实体_清场未完成就放弃_重接从清场检查点重建敌人', () => {
+  let 现在 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 现在);
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.missionProgress = {
+    prologue: 2, goneFishing: 2, gearUp: 2, justAScratch: 2
+  };
+  const 推进到清场 = () => {
+    for (let 轮次 = 0; 轮次 < 12; 轮次++) {
+      const 目标 = 取原生目标(room, 'a');
+      if (!目标 || 目标.原型 === '清场') return;
+      玩家.position = { x: Number(目标.x ?? 0), y: 0, z: Number(目标.z ?? 0) };
+      现在 += 600;
+      room.动作('a', 'mission:interact');
+      room.动作('a', 'mission:confirm');
+      room.动作('a', 'mission:choose', '');
+      room.推进(0.1);
+    }
+  };
+  assert.equal(room.动作('a', 'mission:accept', 'labFees'), true);
   推进到清场();
   assert.equal(取原生目标(room, 'a')?.原型, '清场');
+  assert.equal(room.动作('a', 'mission:abort'), true);
+  assert.equal(room.动作('a', 'mission:accept', 'labFees'), true);
+  assert.equal(取原生目标(room, 'a')?.原型, '清场', '清场没完成，检查点就停在清场这一步');
   assert.equal((room.快照('a').missionEntities ?? []).filter(项 => 项.kind === 'enemy' && 项.存活).length, 2);
 });
 

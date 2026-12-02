@@ -2,7 +2,7 @@ import { 解析目的地 } from '../domain/罪恶都市世界.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
 
 export const 模拟步长 = 1 / 20;
-export const 协议版本 = 8;
+export const 协议版本 = 9;
 export type 客户端消息 =
   | { type: 'hello'; token: string; resumeToken?: string; 协议版本: number }
   | { type: 'join'; name: string }
@@ -24,6 +24,8 @@ export type 客户端消息 =
   | { type: 'mission:accept'; missionId?: string }
   | { type: 'mission:complete' }
   | { type: 'mission:abort' }
+  | { type: 'mission:restart'; missionId?: string }
+  | { type: 'mission:skip'; missionId?: string }
   | { type: 'mission:choose'; missionId: string; option?: string }
   | { type: 'mission:interact' }
   | { type: 'mission:confirm' }
@@ -100,6 +102,8 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'world:teleport') return 解析目的地(data.destination) || 解析水域目的地(data.destination) ? { type: 'world:teleport', destination: data.destination as string } : null;
   if (data.type === 'mission:accept') return data.missionId === undefined || 是字符串(data.missionId, 32) ? { type: 'mission:accept', ...(data.missionId === undefined ? {} : { missionId: data.missionId }) } : null;
   if (data.type === 'mission:complete') return Object.keys(data).every(key => key === 'type') ? { type: 'mission:complete' } : null;
+  if (data.type === 'mission:restart') return data.missionId === undefined || 是字符串(data.missionId, 32) ? { type: 'mission:restart', ...(data.missionId === undefined ? {} : { missionId: data.missionId }) } : null;
+  if (data.type === 'mission:skip') return data.missionId === undefined || 是字符串(data.missionId, 32) ? { type: 'mission:skip', ...(data.missionId === undefined ? {} : { missionId: data.missionId }) } : null;
   if (data.type === 'mission:abort') return { type: 'mission:abort' };
   if (data.type === 'mission:interact') return { type: 'mission:interact' };
   if (data.type === 'mission:confirm') return { type: 'mission:confirm' };

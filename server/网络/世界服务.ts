@@ -287,6 +287,8 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'mission:accept') return void 执行动作('mission:accept', message.missionId ?? 'welcome-vice-city');
         if (message.type === 'mission:complete') return void 执行动作('mission:complete');
         if (message.type === 'mission:abort') return void 执行动作('mission:abort');
+        if (message.type === 'mission:restart') return void 执行动作('mission:restart', message.missionId);
+        if (message.type === 'mission:skip') return void 执行动作('mission:skip', message.missionId);
         if (message.type === 'mission:interact') return void 执行动作('mission:interact');
         if (message.type === 'mission:confirm') return void 执行动作('mission:confirm');
         if (message.type === 'mission:attack') return void 执行动作('mission:attack');

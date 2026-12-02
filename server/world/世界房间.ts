@@ -472,6 +472,8 @@ export class 世界房间 {
     if (action === 'mission:attack') return this.任务攻击(player);
     if (action === 'mission:complete') return this.完成任务(player);
     if (action === 'mission:abort') return this.放弃任务(player);
+    if (action === 'mission:restart') return this.重开任务(player, typeof arg === 'string' ? arg : '');
+    if (action === 'mission:skip') return this.跳过任务检查点(player, typeof arg === 'string' ? arg : '');
     if (action === 'casino:buy' && typeof arg === 'number') return this.购买筹码(player, arg);
     if (action === 'casino:cashout' && typeof arg === 'number') return this.兑换筹码(player, arg);
     if (action === 'casino:play' && typeof arg === 'string') return this.赌博(player, arg, typeof 下注 === 'number' ? 下注 : 100, 局标识);
@@ -1696,6 +1698,47 @@ export class 世界房间 {
     }
   }
 
+  private 重开任务(player: 玩家状态, missionId: string): boolean {
+    const 领域 = this.恢复原生任务(player.id);
+    if (领域.当前任务()) return false;
+    const 目标 = missionId || 领域.列表().find(视图 => 视图.状态 === '失败')?.id || '';
+    if (!目标) return false;
+    const 视图 = 领域.列表().find(项 => 项.id === 目标);
+    if (!视图 || 视图.状态 !== '失败') return false;
+    this.清理任务实体(player.id);
+    this.待发任务物品.delete(player.id);
+    if (!领域.重开(目标)) return false;
+    player.missionProgress[目标] = 1;
+    player.任务步骤[目标] = 视图.检查点;
+    this.任务临时.delete(player.id);
+    this.同步原生任务(player, 领域);
+    this.events.push({ type: 'mission:started', actorId: player.id, payload: { missionId: 目标, step: 视图.检查点 + 1, 原生: true, 重开: true, 失败次数: 视图.失败次数 } });
+    this.日志('info', '原生任务重开', { 玩家: player.id, 任务: 目标, 检查点步骤: 视图.检查点 + 1, 失败次数: 视图.失败次数 });
+    return true;
+  }
+
+  private 跳过任务检查点(player: 玩家状态, missionId: string): boolean {
+    const 领域 = this.恢复原生任务(player.id);
+    if (领域.当前任务()) return false;
+    const 目标 = missionId || 领域.列表().find(视图 => 视图.状态 === '失败')?.id || '';
+    if (!目标) return false;
+    this.清理任务实体(player.id);
+    this.待发任务物品.delete(player.id);
+    const 结果 = 领域.跳过检查点(目标);
+    if (!结果.ok || 结果.步骤 === undefined) {
+      this.日志('warn', '原生任务跳过被拒', { 玩家: player.id, 任务: 目标, 原因: 结果.原因 ?? '' });
+      return false;
+    }
+    player.missionProgress[目标] = 1;
+    player.任务步骤[目标] = 结果.步骤 - 1;
+    this.任务临时.delete(player.id);
+    this.同步原生任务(player, 领域);
+    this.events.push({ type: 'mission:started', actorId: player.id, payload: { missionId: 目标, step: 结果.步骤, 原生: true, 跳过: true, 折扣: 结果.折扣 ?? 1 } });
+    this.events.push({ type: 'mission:skipped', actorId: player.id, payload: { missionId: 目标, step: 结果.步骤, 折扣: 结果.折扣 ?? 1 } });
+    this.日志('info', '原生任务跳过检查点', { 玩家: player.id, 任务: 目标, 跳至步骤: 结果.步骤, 折扣: 结果.折扣 ?? 1 });
+    return true;
+  }
+
   private 有原生任务进度(player: 玩家状态): boolean {
     if (this.原生任务.get(player.id)?.当前任务()) return true;
     for (const id of Object.keys(player.missionProgress)) if (原生任务编号.has(id) && !Object.hasOwn(自拟任务定义表, id)) return true;
@@ -1741,9 +1784,10 @@ export class 世界房间 {
         if (!原生任务编号.has(任务id) || Object.hasOwn(自拟任务定义表, 任务id)) continue;
         const 定义 = 领域.任务定义(任务id);
         if (!定义) continue;
-        if (进度 === 2) 记录[任务id] = { 状态: '已完成', 步骤: 定义.步骤.length, 步骤开始: 现在, 任务开始: 现在, 失败次数: 0, 死亡次数: 0, 失败原因: null, 已领奖: true };
+        if (进度 === 2) 记录[任务id] = { 状态: '已完成', 步骤: 定义.步骤.length, 检查点: 定义.步骤.length, 步骤开始: 现在, 任务开始: 现在, 失败次数: 0, 死亡次数: 0, 失败原因: null, 已领奖: true, 跳过次数: 0 };
         else if (进度 === 1) {
-          记录[任务id] = { 状态: '进行中', 步骤: Math.min(定义.步骤.length, Math.max(0, player.任务步骤[任务id] ?? 0)), 步骤开始: 现在, 任务开始: 现在, 失败次数: 0, 死亡次数: 0, 失败原因: null, 已领奖: false };
+          const 迁移步骤 = Math.min(定义.步骤.length, Math.max(0, player.任务步骤[任务id] ?? 0));
+          记录[任务id] = { 状态: '进行中', 步骤: 迁移步骤, 检查点: 迁移步骤, 步骤开始: 现在, 任务开始: 现在, 失败次数: 0, 死亡次数: 0, 失败原因: null, 已领奖: false, 跳过次数: 0 };
           if (活动 === null) 活动 = 任务id;
         }
       }
@@ -1855,7 +1899,8 @@ export class 世界房间 {
       this.清理任务实体(player.id, 任务id);
       this.待发任务物品.delete(player.id);
       this.同步原生任务(player, 领域);
-      this.events.push({ type: 'mission:failed', actorId: player.id, payload: { missionId: 任务id, reason: 结果.失败原因 ?? '条件' } });
+      const 失败视图 = 领域.列表().find(视图 => 视图.id === 任务id);
+      this.events.push({ type: 'mission:failed', actorId: player.id, payload: { missionId: 任务id, reason: 结果.失败原因 ?? '条件', 检查点: 失败视图?.检查点 ?? 0, 失败次数: 失败视图?.失败次数 ?? 0, 可跳过: 失败视图?.可跳过 ?? false, 奖励折扣: 失败视图?.奖励折扣 ?? 1 } });
       this.日志('warn', '原生任务失败', { 玩家: player.id, 任务: 任务id, 原因: 结果.失败原因 ?? '条件' });
     }
   }
@@ -2396,7 +2441,8 @@ export class 世界房间 {
       this.任务临时.delete(player.id);
       this.清理任务实体(player.id, 任务id);
       this.待发任务物品.delete(player.id);
-      this.events.push({ type: 'mission:failed', actorId: player.id, payload: { missionId: 任务id, reason: 'death' } });
+      const 失败视图 = 领域.列表().find(视图 => 视图.id === 任务id);
+      this.events.push({ type: 'mission:failed', actorId: player.id, payload: { missionId: 任务id, reason: '死亡', 检查点: 失败视图?.检查点 ?? 0, 失败次数: 失败视图?.失败次数 ?? 0, 可跳过: 失败视图?.可跳过 ?? false, 奖励折扣: 失败视图?.奖励折扣 ?? 1 } });
       return;
     }
     const 任务 = this.恢复任务(player.id);

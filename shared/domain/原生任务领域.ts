@@ -197,6 +197,11 @@ export type 任务视图 = {
   前置: readonly string[];
   前置满足: boolean;
   章节解锁: boolean;
+  检查点: number;
+  失败次数: number;
+  跳过次数: number;
+  可跳过: boolean;
+  奖励折扣: number;
 };
 
 export type 任务快照 = {
@@ -215,6 +220,7 @@ export type 推进结果 = {
   判定?: 原型判定;
   奖励?: 任务奖励 | null;
   失败原因?: 失败原因;
+  折扣?: number;
 };
 
 export type 任务存档项 = {
@@ -226,6 +232,8 @@ export type 任务存档项 = {
   死亡次数: number;
   失败原因: 失败原因 | null;
   已领奖: boolean;
+  检查点: number;
+  跳过次数: number;
 };
 
 export type 任务存档 = {
@@ -238,6 +246,15 @@ export type 任务存档 = {
 export type 可错过规则 = { 任务: string; 截止于: string };
 
 export const 默认可错过规则: readonly 可错过规则[] = [{ 任务: 'ambulanceChaser', 截止于: 'slamDunk' }];
+
+export const 跳过所需失败次数 = 3;
+export const 跳过折扣步长 = 0.1;
+export const 跳过折扣下限 = 0.5;
+
+export function 跳过折扣(跳过次数: number): number {
+  const 次数 = Number.isFinite(跳过次数) ? Math.max(0, Math.floor(跳过次数)) : 0;
+  return Math.max(跳过折扣下限, 1 - 次数 * 跳过折扣步长);
+}
 
 export type 原生任务领域选项 = {
   任务表?: readonly 原生任务定义[];
@@ -289,11 +306,16 @@ export class 原生任务领域 {
         章节: 定义.章节,
         章内顺序: 定义.章内顺序,
         状态: this.状态(定义.id),
-        已完成步骤: 记录?.状态 === '已完成' ? 定义.步骤.length : 记录?.状态 === '进行中' ? 记录.步骤 : 0,
+        已完成步骤: 记录?.状态 === '已完成' ? 定义.步骤.length : 记录?.状态 === '进行中' ? 记录.步骤 : 记录?.检查点 ?? 0,
         总步骤: 定义.步骤.length,
         前置: 定义.前置,
         前置满足: this.前置满足(定义),
         章节解锁: this.章节解锁(定义.章节),
+        检查点: 记录?.检查点 ?? 0,
+        失败次数: 记录?.失败次数 ?? 0,
+        跳过次数: 记录?.跳过次数 ?? 0,
+        可跳过: Boolean(记录 && 记录.状态 === '失败' && 记录.失败次数 >= 跳过所需失败次数 && 记录.检查点 < 定义.步骤.length),
+        奖励折扣: 跳过折扣(记录?.跳过次数 ?? 0),
       };
     });
   }
@@ -310,19 +332,58 @@ export class 原生任务领域 {
     if (当前状态 !== '可接' && 当前状态 !== '失败') return false;
     const 现在 = this.时钟();
     const 旧 = this.记录.get(id);
+    const 起点 = 旧 && 当前状态 === '失败' ? Math.min(定义.步骤.length - 1, Math.max(0, 旧.检查点)) : 0;
     this.记录.set(id, {
       状态: '进行中',
-      步骤: 0,
+      步骤: 起点,
       步骤开始: 现在,
       任务开始: 现在,
       失败次数: 旧?.失败次数 ?? 0,
       死亡次数: 旧?.死亡次数 ?? 0,
       失败原因: null,
       已领奖: 旧?.已领奖 ?? false,
+      检查点: 旧?.检查点 ?? 0,
+      跳过次数: 旧?.跳过次数 ?? 0,
     });
     this.活动 = id;
     this.应用可错过(id);
     return true;
+  }
+
+  可跳过(id: string): boolean {
+    const 定义 = this.任务表.get(id);
+    const 记录 = this.记录.get(id);
+    if (!定义 || !记录) return false;
+    if (记录.状态 !== '失败') return false;
+    if (记录.失败次数 < 跳过所需失败次数) return false;
+    return 记录.检查点 < 定义.步骤.length;
+  }
+
+  跳过检查点(id: string): { ok: boolean; 原因?: '无记录' | '未失败' | '失败次数不足' | '已到最后检查点' | '已有进行中任务'; 步骤?: number; 折扣?: number } {
+    const 定义 = this.任务表.get(id);
+    const 记录 = this.记录.get(id);
+    if (!定义 || !记录) return { ok: false, 原因: '无记录' };
+    if (记录.状态 !== '失败') return { ok: false, 原因: '未失败' };
+    if (记录.失败次数 < 跳过所需失败次数) return { ok: false, 原因: '失败次数不足' };
+    if (记录.检查点 >= 定义.步骤.length) return { ok: false, 原因: '已到最后检查点' };
+    if (this.活动 !== null) return { ok: false, 原因: '已有进行中任务' };
+    const 现在 = this.时钟();
+    const 新步骤 = Math.min(定义.步骤.length - 1, 记录.检查点 + 1);
+    记录.状态 = '进行中';
+    记录.步骤 = 新步骤;
+    记录.检查点 = 新步骤;
+    记录.跳过次数 += 1;
+    记录.步骤开始 = 现在;
+    记录.任务开始 = 现在;
+    记录.失败原因 = null;
+    this.活动 = id;
+    return { ok: true, 步骤: 新步骤 + 1, 折扣: 跳过折扣(记录.跳过次数) };
+  }
+
+  重开(id: string): boolean {
+    const 记录 = this.记录.get(id);
+    if (!记录 || 记录.状态 !== '失败') return false;
+    return this.接取(id);
   }
 
   推进(观测: 世界观测): 推进结果 {
@@ -342,16 +403,20 @@ export class 原生任务领域 {
     const 下一步 = 记录.步骤 + 1;
     if (下一步 < 定义.步骤.length) {
       记录.步骤 = 下一步;
+      记录.检查点 = 下一步;
       记录.步骤开始 = 现在;
       return { 结果: '进行中', 任务: id, 当前步骤: 下一步 + 1, 判定 };
     }
     记录.状态 = '已完成';
     记录.步骤 = 定义.步骤.length;
+    记录.检查点 = 定义.步骤.length;
     记录.步骤开始 = 现在;
     this.活动 = null;
-    const 奖励 = 记录.已领奖 ? null : 定义.奖励;
+    const 折扣值 = 跳过折扣(记录.跳过次数);
+    const 原奖励 = 记录.已领奖 ? null : 定义.奖励;
+    const 奖励 = 原奖励 ? { ...原奖励, 现金: Math.round((原奖励.现金 ?? 0) * 折扣值) } : null;
     记录.已领奖 = true;
-    return { 结果: '完成', 任务: id, 当前步骤: 定义.步骤.length, 判定, 奖励 };
+    return { 结果: '完成', 任务: id, 当前步骤: 定义.步骤.length, 判定, 奖励, 折扣: 折扣值 };
   }
 
   放弃(原因: '主动' | '死亡' = '主动'): boolean {
@@ -395,6 +460,8 @@ export class 原生任务领域 {
       if (项.状态 === '已完成' && 项.步骤 !== 定义.步骤.length) return false;
       if (!Number.isFinite(项.步骤开始) || !Number.isFinite(项.任务开始)) return false;
       const 失败原因 = 项.失败原因 === '死亡' || 项.失败原因 === '主动放弃' || 项.失败原因 === '超时' || 项.失败原因 === '条件' ? 项.失败原因 : null;
+      const 检查点 = Number.isSafeInteger(项.检查点) && 项.检查点 >= 0 && 项.检查点 <= 定义.步骤.length ? 项.检查点 : 项.步骤;
+      const 跳过次数 = Number.isSafeInteger(项.跳过次数) && 项.跳过次数 >= 0 && 项.跳过次数 <= 99 ? 项.跳过次数 : 0;
       临时.set(id, {
         状态: 项.状态,
         步骤: 项.步骤,
@@ -404,6 +471,8 @@ export class 原生任务领域 {
         死亡次数: Number.isSafeInteger(项.死亡次数) && 项.死亡次数 > 0 ? 项.死亡次数 : 0,
         失败原因,
         已领奖: Boolean(项.已领奖),
+        检查点,
+        跳过次数,
       });
     }
     const 错过 = new Set<string>();
@@ -426,7 +495,8 @@ export class 原生任务领域 {
     const 记录 = this.记录.get(id);
     if (!记录) return { 结果: '失败', 任务: id, 失败原因: 原因 };
     记录.状态 = '失败';
-    记录.步骤 = 0;
+    记录.检查点 = Math.max(记录.检查点, 记录.步骤);
+    记录.步骤 = 记录.检查点;
     记录.步骤开始 = this.时钟();
     记录.失败次数 += 1;
     if (原因 === '死亡') 记录.死亡次数 += 1;
