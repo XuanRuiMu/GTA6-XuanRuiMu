@@ -705,7 +705,7 @@ async function initApp() {
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     controllerManager.poseCharacters(dt, cameraSystem.initialized ? cameraSystem.currentPos : null);
     室内系统.每帧(dt);
-    街道家具系统.每帧(dt, cameraSystem.currentPos, lightingSystem.activePresetId === 'midnight' || lightingSystem.activePresetId === 'twilight');
+    街道家具系统.每帧(dt, cameraSystem.currentPos);
     audioSystem.设置室内(室内系统.在室内());
     射击反馈系统.每帧(dt);
     任务演出系统.每帧(dt);
