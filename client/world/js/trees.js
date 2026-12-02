@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { 空格子列表, 膨胀颜色, 透明像素平均色 } from '../../../shared/domain/树冠图谱.js';
 import { createTreeMaterial } from './tsl-materials.js';
 import { polygonBoxOverlaps } from './building-collision.js';
 import { mulberry32, hashPos } from './random.js';
@@ -160,7 +161,7 @@ function createLeafAtlas() {
   };
   const col = ctx2d(); 
   const cov = ctx2d(); 
-  col.fillStyle = 'rgb(170, 128, 0)';
+  col.fillStyle = 'rgb(64, 88, 44)';
   col.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
   for (const c of [col, cov]) {
     c.lineCap = 'round';
@@ -270,12 +271,21 @@ function createLeafAtlas() {
     level0[i + 2] = data[i + 2];
     level0[i + 3] = mask[i + 3];
   }
+  膨胀颜色(level0, ATLAS_SIZE);
+  const 空格子 = 空格子列表(level0, ATLAS_SIZE, 2);
+  const 空均色 = 透明像素平均色(level0, ATLAS_SIZE);
+  if (空均色[0] > 140 && 空均色[1] > 100) {
+    console.error('[树冠图谱] 透明区域仍偏暖色，远景 mip 会糊成暖白团', 空均色.join(','));
+  }
+  if (空格子.length) {
+    console.error('[树冠图谱] 有格子中心透明，卡片会采到空贴图', 空格子.join(','));
+  }
   const tex = new THREE.DataTexture(level0, ATLAS_SIZE, ATLAS_SIZE, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.mipmaps = coverageMips(level0, ATLAS_SIZE, 2);
   tex.generateMipmaps = false;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 4;
   tex.colorSpace = THREE.NoColorSpace;
   tex.needsUpdate = true;

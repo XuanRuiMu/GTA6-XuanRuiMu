@@ -48,14 +48,15 @@ const TIME_PRESETS = {
     lightIntensity: 5.0,
     hemiSky: 0x9abbe6,
     hemiGround: 0xc88a62, 
-    hemiIntensity: 1.48,
+    hemiIntensity: 2.35,
     skyTop: 0x2c568c,
     skyHorizon: 0xebd1b5,
     fogColor: 0xdcc5ae,
     fogDensity: 0.00024,
     interiorGlow: 0.48,
+    windowLight: 0.30,
     roadWetness: 0.28,
-    envIntensity: 0.54,
+    envIntensity: 0.70,
     canyonBounce: 0.52,
     mieCoefficient: 0.03, 
     cloudCoverage: 0.36,
@@ -72,12 +73,13 @@ const TIME_PRESETS = {
     lightIntensity: 6.6,
     hemiSky: 0xaad2ff,
     hemiGround: 0xb89678, 
-    hemiIntensity: 1.58,
+    hemiIntensity: 2.10,
     skyTop: 0x225ea8,
     skyHorizon: 0xc8dff5,
     fogColor: 0xc6dcf2,
     fogDensity: 0.00018,
     interiorGlow: 0.24,
+    windowLight: 0.0,
     roadWetness: 0.08,
     envIntensity: 0.58,
     canyonBounce: 0.58,
@@ -103,6 +105,7 @@ const TIME_PRESETS = {
     fogColor: 0x353c58,
     fogDensity: 0.00032,
     interiorGlow: 1.25,
+    windowLight: 0.72,
     roadWetness: 0.55,
     envIntensity: 0.5,
     canyonBounce: 0.32,
@@ -120,16 +123,17 @@ const TIME_PRESETS = {
     moonDir: skyDirection(22, 165), 
     lightColor: 0x8cb0e8,
     lightIntensity: 0.5, 
-    hemiSky: 0x3b3a44, 
-    hemiGround: 0x382e36,
-    hemiIntensity: 0.72,
+    hemiSky: 0x6e7286, 
+    hemiGround: 0x55505c,
+    hemiIntensity: 1.85,
     skyTop: 0x10131a,
     skyHorizon: 0x3a3029,
     fogColor: 0x1a1816,
     fogDensity: 0.0002, 
-    interiorGlow: 1.55,
+    interiorGlow: 1.62,
+    windowLight: 1.0,
     roadWetness: 0.62,
-    envIntensity: 0.30,
+    envIntensity: 0.58,
     canyonBounce: 0.18,
     mieCoefficient: 0.025,
     cloudCoverage: 0.22,
@@ -142,7 +146,7 @@ const TIME_PRESETS = {
 };
 
 const COLOR_KEYS = ['lightColor', 'hemiSky', 'hemiGround', 'skyTop', 'skyHorizon', 'fogColor', 'glowZenith', 'glowHorizon'];
-const AMOUNT_KEYS = ['hemiIntensity', 'fogDensity', 'interiorGlow', 'roadWetness', 'envIntensity', 'canyonBounce',
+const AMOUNT_KEYS = ['hemiIntensity', 'fogDensity', 'interiorGlow', 'windowLight', 'roadWetness', 'envIntensity', 'canyonBounce',
   'mieCoefficient', 'cloudCoverage', 'cloudDensity', 'nightFactor'];
 
 function lightingState() {
@@ -242,7 +246,12 @@ class LightingSystem {
     this.sunLight.shadow.mapSize.set(tile, tile);
     this.sunLight.shadow.camera.near = 0.5;
     this.sunLight.shadow.camera.far = 220;
-    this.sunLight.shadow.normalBias = 0.05;
+    this.sunLight.shadow.camera.left = -110;
+    this.sunLight.shadow.camera.right = 110;
+    this.sunLight.shadow.camera.top = 110;
+    this.sunLight.shadow.camera.bottom = -110;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
+    this.sunLight.shadow.normalBias = 0.16;
     const origUpdateMatrices = this.sunLight.shadow.updateMatrices;
     this.sunLight.shadow.updateMatrices = function (light, viewCamera) {
       if (viewCamera === undefined) return;
@@ -361,6 +370,7 @@ class LightingSystem {
     cityUniforms.uSkyHorizonColor.value.copy(s.skyHorizon);
     cityUniforms.uSkySunDir.value.copy(s.lightDir);
     cityUniforms.uInteriorGlow.value = s.interiorGlow;
+    cityUniforms.uWindowLight.value = s.windowLight;
     cityUniforms.uRoadWetness.value = s.roadWetness;
     cityUniforms.uCanyonBounce.value = s.canyonBounce;
 

@@ -69,6 +69,7 @@ import {
   streetZ
 } from './city-config.js';
 import { mulberry32 } from './random.js';
+import { 立面参数表, 首层窗台高, 夜光白天系数, 夜光夜间系数, 夜光夜间底数, 远景窗块启用距离, 远景窗块满额距离 } from '../../../shared/domain/立面规格.js';
 
 
 const cityUniforms = {
@@ -77,9 +78,19 @@ const cityUniforms = {
   uSkyHorizonColor: uniform(new THREE.Color(0xebd1b5)),
   uSkySunDir: uniform(new THREE.Vector3(-0.66, 0.34, -0.67).normalize()),
   uInteriorGlow: uniform(0.78),
+  uWindowLight: uniform(0.0),
   uRoadWetness: uniform(0.38),
   uCanyonBounce: uniform(0.52)
 };
+
+const 窗光增益 = Fn(() => {
+  const 夜 = smoothstep(float(0.04), float(0.85), cityUniforms.uWindowLight);
+  const 昼间 = cityUniforms.uInteriorGlow.mul(夜光白天系数);
+  const 夜间 = cityUniforms.uWindowLight.mul(夜光夜间系数).add(夜光夜间底数);
+  return mix(昼间, 夜间, 夜);
+});
+
+const 招牌夜光增益 = Fn(() => smoothstep(float(0.05), float(0.8), cityUniforms.uWindowLight).mul(0.9).add(0.1));
 
 
 const hash2D = Fn(([p]) => {
@@ -229,8 +240,8 @@ const canyonSkyAONode = Fn(() => {
   const inPark = inParkX.mul(inParkZ);
 
   const heightOpenness = smoothstep(0.0, 68.0, wp.y);
-  const streetCrevice = smoothstep(0.0, 7.5, wp.y).mul(0.22).add(0.78);
-  const canyonAO = mix(float(0.44), float(1.0), heightOpenness).mul(streetCrevice);
+  const streetCrevice = smoothstep(0.0, 6.0, wp.y).mul(0.10).add(0.90);
+  const canyonAO = mix(float(0.64), float(1.0), heightOpenness).mul(streetCrevice);
   return mix(canyonAO, float(1.0), inPark);
 });
 
@@ -487,7 +498,8 @@ function facadeCell(windowWidth, floorHeight, boxLocal, cornerPier = 0, footprin
   const isGroundFloor = floor0.mul(float(1.0).sub(step(WALL_KINDS.shop + 0.5, kind)));
   const blank = step(WALL_KINDS.lotLine - 0.5, kind).mul(wall);
   const back = step(WALL_KINDS.rear - 0.5, kind).mul(wall);
-  const baseWall = floor0.sub(isGroundFloor).mul(float(1.0).sub(back)).mul(wall);
+  const 台基 = float(1.0).sub(step(首层窗台高, vCoord));
+  const baseWall = floor0.sub(isGroundFloor).mul(float(1.0).sub(back)).mul(wall).mul(台基);
   let partial = float(0.0);
   let coping = float(0.0);
   if (boxLocal) {
@@ -620,7 +632,7 @@ function createStorefront(facade, seed, local) {
   return {
     mask,
     color: mix(frame, interior.rgb, glazing),
-    emissive: interior.rgb.mul(interior.a).mul(glazing).add(color(0xe0d7bb).mul(signInk).mul(lit).mul(0.12)).mul(cityUniforms.uInteriorGlow),
+    emissive: interior.rgb.mul(interior.a).mul(glazing).add(color(0xe0d7bb).mul(signInk).mul(lit).mul(0.12)).mul(招牌夜光增益()),
     roughness: mix(float(0.58), float(0.14).add(float(1).sub(smoothstep(0.3, 0.9, y)).mul(0.16)), glazing),
     relief: float(1).sub(glazing).mul(0.008).add(handle.mul(0.004))
   };
@@ -671,7 +683,7 @@ function createBuildingEntrance(facade, trim, local, modern = false) {
   return {
     mask,
     color: colorNode,
-    emissive: color(0xffd6a0).mul(glazing).mul(0.09).mul(cityUniforms.uInteriorGlow),
+    emissive: color(0xffd6a0).mul(glazing).mul(0.09).mul(招牌夜光增益()),
     roughness: mix(mix(0.72, 0.43, leaf), 0.16, max(glazing, handle)),
     relief: recess.mul(-0.025).add(leaf.mul(0.009)).sub(panel.mul(0.004)).add(handle.mul(0.012))
   };
@@ -681,10 +693,10 @@ function createCurtainWallMaterial(opts = {}) {
   const {
     glassTint = 0x162c42,
     frameTint = 0x26323e,
-    windowWidth = 2.8,
-    floorHeight = 3.8,
-    mullionThickness = 0.075,
-    spandrelRatio = 0.20,
+    windowWidth = 立面参数表.幕墙.窗宽,
+    floorHeight = 立面参数表.幕墙.层高,
+    mullionThickness = 立面参数表.幕墙.窗框,
+    spandrelRatio = 立面参数表.幕墙.楼板带,
     litProbability = 0.36,
     warmth = 0.62,
     reflectivity = 0.92,
@@ -702,6 +714,8 @@ function createCurtainWallMaterial(opts = {}) {
     metalness: 0.72,
     roughness: 0.12
   });
+  mat.name = '立面-幕墙';
+  mat.userData.立面风格 = '幕墙';
 
   const cGlass = uniform(new THREE.Color(glassTint));
   const cFrame = uniform(new THREE.Color(frameTint));
@@ -725,9 +739,18 @@ function createCurtainWallMaterial(opts = {}) {
     vec2(0.0),
     vec2(1.0)
   );
-  const isGlassPane = filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x)
-    .mul(filteredPulse(cellUV.y, spandrelRatio + 0.015, 1.0 - mullionThickness * 0.5, fw.y))
-    .mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(solid)).mul(float(1.0).sub(coping));
+  const 距相机 = length(positionWorld.sub(cameraPosition)).toVar();
+  const 远块尺度 = exp2(floor(log2(max(float(1.0), max(fw.x, fw.y).mul(9.0))).add(0.9999)));
+  const 远块 = filteredPulse(fract(cellUV.x.div(远块尺度)), 0.24, 0.76, fw.x.div(远块尺度))
+    .mul(filteredPulse(fract(cellUV.y.div(远块尺度.mul(0.75))), 0.22, 0.78, fw.y.div(远块尺度.mul(0.75))));
+  const 远化 = smoothstep(float(0.06), float(0.16), max(fw.x, fw.y))
+    .mul(smoothstep(float(远景窗块启用距离), float(远景窗块满额距离), 距相机));
+  const isGlassPane = mix(
+    filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x)
+      .mul(filteredPulse(cellUV.y, spandrelRatio + 0.015, 1.0 - mullionThickness * 0.5, fw.y)),
+    远块,
+    远化
+  ).mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(solid)).mul(float(1.0).sub(coping));
   const aptRoom = apartmentInteriorBehind(isGlassPane, uCoord, vCoord, winUV, cellId, bayWidth, uFloorHeight, uSeed, uWarmth, uLitProbability.mul(0.65), fw);
   const storefront = createStorefront(facade, uSeed, boxLocal || footprintLocal);
   const entrance = createBuildingEntrance(facade, cFrame, boxLocal || footprintLocal, true);
@@ -747,7 +770,7 @@ function createCurtainWallMaterial(opts = {}) {
     const nPane = normalize(normalWorldGeometry.add(vec3(pillowBowX, pillowBowY, pillowBowX.negate())));
     const reflectDir = reflect(viewDir.negate(), nPane);
 
-    const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, nPane))), 0.0, 1.0), 2.1);
+    const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, nPane))), 0.0, 1.0), 3.2);
     const reflectElev = clamp(reflectDir.y.mul(0.65).add(0.38), 0.0, 1.0);
 
     const refAzimuth = uCoord.mul(0.045).add(reflectDir.x.mul(3.8)).add(reflectDir.z.mul(3.8));
@@ -772,21 +795,29 @@ function createCurtainWallMaterial(opts = {}) {
     const grime = float(0.56).add(pooledDirt).clamp(0.0, 0.92);
     const glazedBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, grime);
 
-    const glassColor = mix(glazedBase, envReflection, fresnel.mul(uReflectivity).add(0.18))
+    const 反射占比 = fresnel.mul(uReflectivity.mul(0.38)).add(0.05).clamp(0.0, 0.32);
+    const glassColor = mix(glazedBase, envReflection, 反射占比)
       .add(cityUniforms.uSunColor.mul(sunSpec));
 
-    const spandrelDark = cFrame.mul(0.52);
-    const frameBase = mix(cFrame, spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y));
+    const spandrelDark = cFrame.mul(0.30);
+    const 竖框带 = filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x);
+    const frameBase = mix(cFrame.mul(0.72), spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y)).mul(mix(float(0.78), float(1.0), 竖框带));
 
     const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
-    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.16));
+    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.26));
 
     const roofNoise = noise2D(positionWorld.xz.mul(0.35));
     const roofColor = mix(color(0x202429), color(0x3b4149), roofNoise);
 
     const facadeCol = mix(frameBase, glassColor, isGlassPane.mul(float(1.0).sub(isMechFloor))).add(canyonGlow);
+    const 裙房带 = float(1.0).sub(smoothstep(3.7, 4.2, vCoord));
+    const 裙房缝 = smoothstep(3.9, 4.0, vCoord).mul(float(1.0).sub(smoothstep(4.0, 4.08, vCoord)));
+    const 裙房石 = mix(color(0x2b2c30), color(0x3c3e43), noise2D(vec2(uCoord.mul(0.7), vCoord.mul(2.2))))
+      .mul(float(1.0).sub(裙房缝.mul(0.55)))
+      .add(cityUniforms.uSunColor.mul(float(0.02)));
+    const 带裙房 = mix(facadeCol, 裙房石, 裙房带);
     const mechCol = mix(cFrame.mul(0.36), cFrame.mul(0.76), louverStripes);
-    const finalWall = mix(facadeCol, mechCol, isMechFloor.mul(float(1.0).sub(isRoof)));
+    const finalWall = mix(带裙房, mechCol, isMechFloor.mul(float(1.0).sub(isRoof)));
 
     const withCap = mix(finalWall, mix(cFrame, color(0xc9ced3), 0.45), coping);
 
@@ -832,9 +863,14 @@ function createCurtainWallMaterial(opts = {}) {
     const emission = aptRoom.xyz.mul(aptRoom.w)
       .mul(transmission)
       .mul(paneMask)
-      .mul(cityUniforms.uInteriorGlow)
+      .mul(窗光增益())
       .mul(0.72);
-    return mix(mix(emission, storefront.emissive, storefront.mask), entrance.emissive, entrance.mask);
+    const 夜 = smoothstep(float(0.15), float(0.85), cityUniforms.uWindowLight);
+    const 墙夜光 = mix(cFrame.mul(0.13), cGlass.mul(0.08), isGlassPane)
+      .mul(夜)
+      .mul(float(1.0).sub(isRoof))
+      .mul(float(1.0).sub(paneMask));
+    return mix(mix(emission, storefront.emissive, storefront.mask), entrance.emissive, entrance.mask).add(墙夜光);
   })();
 
   _curtainWallCache.set(cacheKey, mat);
@@ -846,10 +882,10 @@ function createPreWarBuildingMaterial(opts = {}) {
     stoneColor = 0xd8ceb8,
     trimColor = 0x9e937f,
     windowGlassColor = 0x162432,
-    windowWidth = 2.7,
-    floorHeight = 3.8,
-    windowRatioX = 0.50,
-    windowRatioY = 0.58,
+    windowWidth = 立面参数表.战前砖石.窗宽,
+    floorHeight = 立面参数表.战前砖石.层高,
+    windowRatioX = 立面参数表.战前砖石.窗宽比,
+    windowRatioY = 立面参数表.战前砖石.窗高比,
     litProbability = 0.36,
     warmth = 0.82,
     crownGlowHeight = 9999.0,
@@ -857,7 +893,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     seed = 42.0,
     boxLocal = false,
     footprintLocal = false,
-    cornerPier = 1.2 
+    cornerPier = 立面参数表.战前砖石.角柱
   } = opts;
 
   const cacheKey = `${stoneColor}_${trimColor}_${windowWidth}_${floorHeight}_${litProbability}_${warmth}_${crownGlowHeight}_${seed}_${boxLocal}_${footprintLocal}_${cornerPier}`;
@@ -869,6 +905,8 @@ function createPreWarBuildingMaterial(opts = {}) {
     metalness: 0.06,
     roughness: 0.76
   });
+  mat.name = '立面-战前砖石';
+  mat.userData.立面风格 = '战前砖石';
 
   const cStone = uniform(new THREE.Color(stoneColor));
   const cTrim = uniform(new THREE.Color(trimColor));
@@ -903,8 +941,16 @@ function createPreWarBuildingMaterial(opts = {}) {
     vec2(0.0),
     vec2(1.0)
   );
-  const windowOpening = filteredPulse(cellUV.x, effHalfX, float(1.0).sub(effHalfX), fw.x).mul(open)
-    .mul(filteredPulse(cellUV.y, effHalfY, float(1.0).sub(effHalfY), fw.y)).mul(float(1.0).sub(isRoof));
+  const 远块尺度 = max(float(1.0), max(fw.x, fw.y).mul(9.0));
+  const 远块 = filteredPulse(fract(cellUV.x.div(远块尺度)), 0.24, 0.76, fw.x.div(远块尺度))
+    .mul(filteredPulse(fract(cellUV.y.div(远块尺度.mul(0.75))), 0.22, 0.78, fw.y.div(远块尺度.mul(0.75))));
+  const 远化 = smoothstep(float(0.06), float(0.16), max(fw.x, fw.y));
+  const windowOpening = mix(
+    filteredPulse(cellUV.x, effHalfX, float(1.0).sub(effHalfX), fw.x)
+      .mul(filteredPulse(cellUV.y, effHalfY, float(1.0).sub(effHalfY), fw.y)),
+    远块,
+    远化
+  ).mul(open).mul(float(1.0).sub(isRoof));
   const aptRoom = apartmentInteriorBehind(windowOpening, uCoord, vCoord, winUV, cellId, bayWidth, uFloorHeight, uSeed, uWarmth, uLitProbability.mul(0.62), fw);
   const storefront = createStorefront(facade, uSeed, boxLocal || footprintLocal);
   const entrance = createBuildingEntrance(facade, cTrim, boxLocal || footprintLocal);
@@ -982,7 +1028,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     const brickShiftVec = vec3(float(1.0).add(brickWarmShift), float(1.0), float(1.0).sub(brickWarmShift));
 
     const streakNoise = mix(float(0.5), noise2D(vec2(uCoord.mul(1.4), vCoord.mul(0.05))), float(1.0).sub(smoothstep(0.5, 1.0, uFw.mul(1.4))));
-    const sootDirt = smoothstep(0.25, 0.78, streakNoise).mul(float(1.0).sub(smoothstep(0.0, 180.0, vCoord))).mul(0.36);
+    const sootDirt = smoothstep(0.25, 0.78, streakNoise).mul(float(1.0).sub(smoothstep(0.0, 180.0, vCoord))).mul(0.24);
 
     const lintelShadow = smoothstep(oneMinusEffY.sub(0.14), oneMinusEffY, cellUV.y).mul(0.58);
     const jambShadow = float(1.0).sub(smoothstep(effHalfX, effHalfX.add(0.08), cellUV.x)).mul(0.42);
@@ -993,7 +1039,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     const corniceShadow = smoothstep(0.76, 0.86, cornicePhase).mul(0.32).mul(front);
 
     const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
-    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.22));
+    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.34));
 
     const signW = max(min(wallW.sub(3.0), 18.0), 0.1);
     const signH = max(min(min(min(wallH.mul(0.3), signW.mul(0.42)), 6.5), exposedHeight.sub(1.8)), 0.1);
@@ -1048,17 +1094,19 @@ function createPreWarBuildingMaterial(opts = {}) {
       .mul(float(1.0).sub(isSillUnderShadow.mul(0.42)))
       .mul(float(1.0).sub(acUnderShadow))
       .add(cityUniforms.uSunColor.mul(isSillTop.mul(0.24)))
+      .add(cStone.mul(0.07))
       .add(canyonGlow);
 
     const pooledDirt = float(1.0).sub(smoothstep(0.0, 0.32, winUV.y)).mul(0.36);
-    const upperGrime = float(0.52).add(sootDirt.mul(0.35)).add(pooledDirt).clamp(0.0, 0.90);
+    const upperGrime = float(0.40).add(sootDirt.mul(0.32)).add(pooledDirt).clamp(0.0, 0.82);
 
     const viewDir = normalize(cameraPosition.sub(positionWorld));
     const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorldGeometry))), 0.0, 1.0), 2.0);
     const recessShade = float(1.0).sub(max(lintelShadow, jambShadow));
 
     const upperGlassBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, upperGrime);
-    const glassCol = mix(upperGlassBase, cityUniforms.uSkyHorizonColor, fresnel.mul(0.52).add(0.08)).mul(recessShade);
+    const 天空反射 = mix(cityUniforms.uSkyHorizonColor, cityUniforms.uSkyTopColor, fresnel.mul(0.6)).mul(fresnel.mul(0.42).add(0.30));
+    const glassCol = mix(upperGlassBase, 天空反射, fresnel.mul(0.45).add(0.30)).mul(recessShade);
 
     const frameCol = masonryTint.mul(0.46).mul(recessShade);
     const roofNoise = noise2D(positionWorld.xz.mul(0.35));
@@ -1156,13 +1204,18 @@ function createPreWarBuildingMaterial(opts = {}) {
     const winEmit = aptRoom.xyz.mul(aptRoom.w).mul(0.76)
       .mul(transmission)
       .mul(isWindow)
-      .mul(cityUniforms.uInteriorGlow);
+      .mul(窗光增益());
 
     const crownMask = smoothstep(uCrownGlowHeight, uCrownGlowHeight.add(26.0), vCoord).mul(float(1.0).sub(isRoof.mul(0.5)));
-    const crownFlood = cCrown.mul(crownMask).mul(cityUniforms.uInteriorGlow).mul(0.55);
+    const crownFlood = cCrown.mul(crownMask).mul(cityUniforms.uWindowLight).mul(0.9);
 
+    const 夜 = smoothstep(float(0.15), float(0.85), cityUniforms.uWindowLight);
+    const 墙夜光 = mix(cStone.mul(0.010), cTrim.mul(0.030), sashMask)
+      .mul(夜)
+      .mul(float(1.0).sub(isWindow))
+      .mul(float(1.0).sub(isRoof));
     const emission = mix(mix(winEmit, storefront.emissive, storefront.mask), entrance.emissive, entrance.mask);
-    return emission.add(crownFlood);
+    return emission.add(crownFlood).add(墙夜光);
   })();
 
   _preWarCache.set(cacheKey, mat);
@@ -1366,7 +1419,8 @@ function createTreeMaterial(leafAtlas) {
       .mul(crownAO.mul(0.45).add(0.55))
       .mul(斑驳.mul(0.42).add(0.62));
 
-    const bark = texture(树皮纹理(), uv()).rgb.mul(crownAO.mul(0.4).add(0.6));
+    const barkUV = uv().mul(vec2(1.0, 0.55));
+    const bark = texture(树皮纹理(), barkUV).rgb.mul(crownAO.mul(0.4).add(0.6));
 
     return vec4(mix(bark, foliage, isLeaf), alpha);
   })();
@@ -2106,7 +2160,7 @@ function createSidewalkMaterial() {
       noise2D(vec2(wx.mul(55.0), wz.mul(55.0))).sub(0.5).mul(0.08).mul(smoothstep(0.02, 0.006, px)));
 
     const flagTone = flagHash.sub(0.5).mul(0.2).add(1.0).mul(mix(float(1.0), float(1.1), replaced));
-    const 铺装 = texture(铺装纹理(), positionWorld.xz).rgb;
+    const 铺装 = texture(铺装纹理(), positionWorld.xz).rgb.mul(flagTone).mul(float(1.0).sub(stain.mul(0.5)));
     const concrete = mix(
       mix(cConcreteB, cConcreteA, tone)
         .mul(flagTone)
@@ -2120,7 +2174,7 @@ function createSidewalkMaterial() {
     );
 
     const withGum = mix(concrete, mix(cGumNew, cGumOld, gumAge), gum.mul(mix(float(0.9), float(0.45), gumAge)));
-    const withJoints = withGum.mul(float(1.0).sub(joints.mul(0.55).mul(detail))).mul(float(1.0).sub(crack.mul(0.45)));
+    const withJoints = withGum.mul(float(1.0).sub(joints.mul(0.72))).mul(float(1.0).sub(crack.mul(0.5))).mul(float(1.0).sub(jointGrime.mul(0.12)));
 
     return withJoints
       .mul(mix(float(1.0), float(0.72), max(swWet.x, swPuddle)))
