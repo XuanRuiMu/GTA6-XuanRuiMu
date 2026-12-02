@@ -9,6 +9,7 @@ import { 任务失败界面 } from './ui/任务失败界面.js';
 import { 经济交互 } from './gameplay/经济交互.js';
 import { 填充界面, 取文本 } from './locales/index.js';
 import './world/js/main.js';
+import { 安装投掷弧线 } from './world/js/投掷弧线.js';
 
 const 世界 = new 世界客户端();
 const 手机 = new 手机系统();
@@ -20,6 +21,7 @@ let 远端角色: 多人角色 | null = null;
 window.addEventListener('leonida:world-ready', () => {
   const scene = window.__game?.scene;
   if (scene && !远端角色) { 远端角色 = new 多人角色(scene); window.__leonidaRemotePlayers = 远端角色; }
+  if (scene) 安装投掷弧线();
 });
 
 function 启动世界(): void {
