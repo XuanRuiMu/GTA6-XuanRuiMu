@@ -1820,4 +1820,6 @@ export const 文本 = {
   '玩法状态.篮筐.累计值': '{已进}/{总数} · Target {达标}',
   '玩法状态.篮筐.连续': 'Streak',
   '玩法状态.标题.篮筐': 'Shooting challenge',
+  '故障.注入中': 'FAULT INJECTION',
+  '故障.类目': 'Active: {类目}',
 } as const;

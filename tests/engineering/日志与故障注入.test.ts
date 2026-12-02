@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { 分级日志, 解析日志开关, 脱敏字段, 日志实例, 设置全局日志, 允许记录, 级别权重 } from '../../shared/domain/日志.js';
 import { 校验世界快照, 校验服务端消息 } from '../../shared/domain/快照校验.js';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
-import { 容错加载, 容错执行, 占位人物, 占位车辆, 命中故障, 读取故障开关 } from '../../client/world/js/资产容错.js';
+import { 容错加载, 容错执行, 占位人物, 占位车辆, 命中故障, 读取故障开关, 设置故障开关, 启动自清故障开关, 清除故障开关 } from '../../client/world/js/资产容错.js';
 
 function 静默日志(开关文本: string | null = null) {
   const 行们: string[] = [];
@@ -202,21 +203,142 @@ test('坏音频_单条音源失败只跳过它', () => {
   设置全局日志(null);
 });
 
-test('故障开关_从本地存储读取并按类别命中', () => {
-  const 存储 = new Map();
-  globalThis.localStorage = {
-    getItem: (键: string) => (存储.has(键) ? 存储.get(键) : null),
-    setItem: (键: string, 值: string) => { 存储.set(键, String(值)); },
-    removeItem: (键: string) => { 存储.delete(键); }
-  } as unknown as Storage;
-  assert.deepEqual(读取故障开关(), {});
-  存储.set('leonida.fault', JSON.stringify({ 模型: true, 音频: 'gunshot' }));
+let 根节点: 假节点类 | null = null;
+
+class 假节点类 {
+  tagName: string;
+  style: Record<string, string> = {};
+  dataset: Record<string, string> = {};
+  textContent = '';
+  children: 假节点类[] = [];
+  parent: 假节点类 | null = null;
+  constructor(标签: string) {
+    this.tagName = 标签;
+  }
+  appendChild<T extends 假节点类>(子: T): T {
+    子.parent = this;
+    this.children.push(子);
+    return 子;
+  }
+  append(...子们: 假节点类[]) {
+    for (const 子 of 子们) this.appendChild(子);
+  }
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter(项 => 项 !== this);
+    this.parent = null;
+  }
+  get isConnected(): boolean {
+    if (!this.parent) return this === 根节点;
+    let 游 = this.parent;
+    while (游.parent) 游 = 游.parent;
+    return 游 === 根节点;
+  }
+}
+
+function 造假文档() {
+  const 体 = new 假节点类('body');
+  根节点 = 体;
+  globalThis.document = {
+    body: 体,
+    createElement: (标签: string) => new 假节点类(标签),
+    readyState: 'complete',
+    addEventListener() {}
+  } as unknown as Document;
+  return 体;
+}
+
+function 造存储() {
+  const 表 = new Map<string, string>();
+  return {
+    表,
+    接口: {
+      getItem: (键: string) => (表.has(键) ? 表.get(键) as string : null),
+      setItem: (键: string, 值: string) => { 表.set(键, String(值)); },
+      removeItem: (键: string) => { 表.delete(键); }
+    } as unknown as Storage
+  };
+}
+
+function 装存储() {
+  const 会话 = 造存储();
+  const 本地 = 造存储();
+  globalThis.sessionStorage = 会话.接口;
+  globalThis.localStorage = 本地.接口;
+  return {
+    会话,
+    本地,
+    卸下() {
+      Reflect.deleteProperty(globalThis, 'sessionStorage');
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  };
+}
+
+test('故障开关_只写会话级存储_本地存储不留痕', () => {
+  const 源 = readFileSync(new URL('../../client/world/js/资产容错.js', import.meta.url), 'utf8');
+  assert.ok(!/localStorage\?\.setItem/.test(源), '故障开关不许写进 localStorage，那里不会自己消失');
+  const 存储 = 装存储();
+  设置故障开关({ 模型: true, 音频: 'gunshot' });
+  assert.ok(存储.会话.表.has('leonida.fault'), '开关必须落在 sessionStorage');
+  assert.equal(存储.本地.表.has('leonida.fault'), false, 'localStorage 里一个字节都不许留');
   assert.equal(命中故障('模型'), true);
   assert.equal(命中故障('音频'), true);
   assert.equal(命中故障('快照'), false);
-  存储.set('leonida.fault', '不是 JSON');
+  清除故障开关();
+  存储.卸下();
+});
+
+test('故障开关_旧的本地存储开关自动迁移到会话并删除原键', () => {
+  const 存储 = 装存储();
+  存储.本地.表.set('leonida.fault', JSON.stringify({ 模型: true }));
+  assert.deepEqual(读取故障开关(), { 模型: true });
+  assert.equal(存储.本地.表.has('leonida.fault'), false, '迁移后必须删掉持久化那份');
+  assert.deepEqual(JSON.parse(存储.会话.表.get('leonida.fault') as string), { 模型: true });
+  清除故障开关();
+  存储.卸下();
+});
+
+test('故障开关_启动自清遗留开关并记一条告警', () => {
+  const 存储 = 装存储();
+  const { 实例, 行们 } = 静默日志();
+  设置全局日志(实例);
+  存储.本地.表.set('leonida.fault', JSON.stringify({ 快照: true }));
+  启动自清故障开关();
+  assert.equal(存储.本地.表.has('leonida.fault'), false);
+  assert.ok(行们.some(行 => 行.includes('发现遗留故障开关')), '自清必须留一条可追溯的告警');
+  设置全局日志(null);
+  清除故障开关();
+  存储.卸下();
+});
+
+test('故障开关_坏 JSON 不崩且不留下垃圾键', () => {
+  const 存储 = 装存储();
+  存储.本地.表.set('leonida.fault', '不是 JSON');
   assert.deepEqual(读取故障开关(), {});
-  Reflect.deleteProperty(globalThis, 'localStorage');
+  assert.equal(存储.本地.表.has('leonida.fault'), false);
+  存储.卸下();
+});
+
+test('故障注入期间_屏幕角落常驻可见标识', () => {
+  const 存储 = 装存储();
+  const 体 = 造假文档();
+  清除故障开关();
+  assert.equal(体.children.length, 0);
+
+  设置故障开关({ 模型: true, 音频: 'gunshot' });
+  const 标识 = 体.children.find(节点 => 节点.dataset.faultBadge === '1');
+  assert.ok(标识, '故障开启时必须常驻标识，否则没人能一眼看出画面被污染');
+  const 标题 = 标识.children.find(子 => 子.dataset.faultTitle === '1');
+  const 明细 = 标识.children.find(子 => 子.dataset.faultKinds === '1');
+  assert.equal(标题?.textContent, '故障注入中');
+  assert.ok(明细?.textContent.includes('已开启'));
+  assert.ok(明细?.textContent.includes('模型'));
+  assert.ok(明细?.textContent.includes('音频'));
+
+  清除故障开关();
+  assert.equal(体.children.length, 0, '关掉故障后标识必须消失');
+  Reflect.deleteProperty(globalThis, 'document');
+  存储.卸下();
 });
 
 test('故障开关_容错加载可被强制失败但接口一致', async () => {

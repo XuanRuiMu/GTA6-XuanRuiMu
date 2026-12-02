@@ -1,10 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { 日志实例 } from '../../../shared/domain/日志.js';
+import { 取文本 } from '../../locales/index.js';
 
-export function 读取故障开关() {
+const 故障键 = 'leonida.fault';
+let 标识节点 = null;
+let 标识签名 = '';
+
+function 解析开关(原始) {
+  if (!原始) return {};
   try {
-    const 原始 = globalThis.localStorage?.getItem('leonida.fault');
-    if (!原始) return {};
     const 值 = JSON.parse(原始);
     return 值 && typeof 值 === 'object' && !Array.isArray(值) ? 值 : {};
   } catch {
@@ -12,14 +16,126 @@ export function 读取故障开关() {
   }
 }
 
-export function 命中故障(类别) {
-  const 开关 = 读取故障开关();
+function 是否启用(开关, 类别) {
   if (!Object.hasOwn(开关, 类别)) return false;
   const 值 = 开关[类别];
   if (值 === true) return true;
   if (typeof 值 === 'string') return 值.length > 0;
   if (typeof 值 === 'number') return 值 > 0;
   return false;
+}
+
+function 有效类目(开关) {
+  return Object.keys(开关).filter(键 => 是否启用(开关, 键));
+}
+
+function 读会话开关() {
+  try {
+    return 解析开关(globalThis.sessionStorage?.getItem(故障键));
+  } catch {
+    return {};
+  }
+}
+
+function 迁移遗留开关() {
+  let 原始 = null;
+  try {
+    原始 = globalThis.localStorage?.getItem(故障键);
+  } catch {
+    原始 = null;
+  }
+  if (!原始) return {};
+  const 开关 = 解析开关(原始);
+  try {
+    globalThis.sessionStorage?.setItem(故障键, JSON.stringify(开关));
+    globalThis.localStorage?.removeItem(故障键);
+  } catch {}
+  if (有效类目(开关).length > 0) {
+    日志实例().警告('资产', '发现遗留故障开关，已清理并迁移到会话存储', { 键: 故障键, 类目: 有效类目(开关) });
+  }
+  return 开关;
+}
+
+export function 更新故障标识(开关 = 读取故障开关()) {
+  if (typeof document === 'undefined' || !document.body) return null;
+  const 类目 = 有效类目(开关);
+  const 签名 = 类目.join('|');
+  if (签名 === 标识签名 && 标识节点 && 标识节点.isConnected) return 标识节点;
+  标识签名 = 签名;
+  if (类目.length === 0) {
+    if (标识节点) 标识节点.remove();
+    标识节点 = null;
+    return null;
+  }
+  if (!标识节点 || !标识节点.isConnected) {
+    标识节点 = document.createElement('div');
+    标识节点.id = 'fault-injection-badge';
+    标识节点.dataset.faultBadge = '1';
+    Object.assign(标识节点.style, {
+      position: 'fixed',
+      right: '14px',
+      bottom: '14px',
+      zIndex: '120',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '2px',
+      padding: '6px 12px',
+      borderRadius: '8px',
+      background: 'rgba(64,46,4,0.92)',
+      border: '1px solid #f0c040',
+      color: '#ffe9a8',
+      fontFamily: 'system-ui, sans-serif',
+      lineHeight: '1.35',
+      pointerEvents: 'none',
+      boxShadow: '0 4px 14px rgba(0,0,0,0.45)'
+    });
+    document.body.appendChild(标识节点);
+  }
+  标识节点.textContent = '';
+  const 标题 = document.createElement('strong');
+  标题.dataset.faultTitle = '1';
+  标题.style.fontSize = '12px';
+  标题.style.letterSpacing = '0.08em';
+  标题.textContent = 取文本('故障.注入中') || '故障注入中';
+  const 明细 = document.createElement('span');
+  明细.dataset.faultKinds = '1';
+  明细.style.fontSize = '11px';
+  明细.textContent = (取文本('故障.类目') || '已开启：{类目}').replace('{类目}', 类目.join('、'));
+  标识节点.append(标题, 明细);
+  return 标识节点;
+}
+
+export function 读取故障开关() {
+  let 开关 = 读会话开关();
+  if (有效类目(开关).length === 0) 开关 = 迁移遗留开关();
+  if (有效类目(开关).length > 0) 更新故障标识(开关);
+  return 开关;
+}
+
+export function 启动自清故障开关() {
+  return 读取故障开关();
+}
+
+export function 设置故障开关(开关) {
+  const 值 = 开关 && typeof 开关 === 'object' && !Array.isArray(开关) ? 开关 : {};
+  try {
+    globalThis.sessionStorage?.setItem(故障键, JSON.stringify(值));
+    globalThis.localStorage?.removeItem(故障键);
+  } catch {}
+  更新故障标识(值);
+  return 值;
+}
+
+export function 清除故障开关() {
+  try {
+    globalThis.sessionStorage?.removeItem(故障键);
+    globalThis.localStorage?.removeItem(故障键);
+  } catch {}
+  更新故障标识({});
+}
+
+export function 命中故障(类别) {
+  return 是否启用(读取故障开关(), 类别);
 }
 
 export async function 容错加载({ 名称, 模块 = '资产', 加载, 造占位, 强制失败 = false }) {
@@ -106,4 +222,12 @@ export function 占位车辆() {
     节点.receiveShadow = true;
   });
   return { 容器, 轮组 };
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => 更新故障标识());
+  } else {
+    更新故障标识();
+  }
 }
