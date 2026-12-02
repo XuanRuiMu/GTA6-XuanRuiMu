@@ -1,40 +1,43 @@
 import { chromium } from 'playwright';
-import { 清理旧临时配置目录, 杀残留取证浏览器 } from './浏览器收尸.mjs';
-清理旧临时配置目录();
+import { 清理旧临时配置目录 } from './浏览器收尸.mjs';
+import { 确保端口可用, 失败留帧, 收尾清理 } from './浏览器守则.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { spawn, execSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 
+清理旧临时配置目录();
 process.env.GTA6_JWT_SECRET ||= 'local-development-secret-change-me-32-bytes-minimum';
 const require = createRequire(import.meta.url);
 const tsx = require.resolve('tsx/esm/api');
 const { tsImport } = await import(pathToFileURL(tsx).href);
 const { 本地账号桥 } = await tsImport(pathToFileURL(resolve('server/persistence/账号桥接.ts')).href, import.meta.url);
 
-process.env.GTA6_JWT_SECRET ||= 'local-development-secret-change-me-32-bytes-minimum';
 const bridge = 本地账号桥();
 const firstToken = bridge.sign('11111111-1111-4111-8111-111111111111', 'LUCIA_TEST');
 const secondToken = bridge.sign('22222222-2222-4222-8222-222222222222', 'JASON_TEST');
 const QA端口 = 5175;
 const 地址 = process.env.GTA6_QA_URL || `http://127.0.0.1:${QA端口}/`;
 const 服务 = [];
+const 页面们 = [];
+const results = [];
+const 清理记录 = [];
+let browser = null;
+
+async function 断言(条件, 错误码, page, 说明 = '') {
+  if (条件) return;
+  await 失败留帧(page, 错误码, 说明);
+  throw new Error(错误码);
+}
+
 async function 确保服务() {
+  const 回收 = await 确保端口可用([8787, QA端口]);
+  for (const 项 of 回收.回收) console.log(`回收本项目上一轮残留：端口 ${项.端口} PID ${项.进程号}（${项.进程名}）`);
   try {
     const response = await fetch(地址, { signal: AbortSignal.timeout(1000) });
     if (response.ok) return;
   } catch {}
-  for (const port of [8787, QA端口]) {
-    try {
-      const output = execSync(`netstat -ano | findstr ":${port} .*LISTENING"`, { encoding: 'utf8', shell: 'cmd.exe' });
-      const pids = [...new Set(output.split('\n').map(line => line.trim().split(/\s+/).pop()).filter(pid => /^\d+$/.test(pid)))];
-      for (const pid of pids) {
-        const command = execSync(`powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine"`, { encoding: 'utf8' });
-        if (/GTA6%E5%86%85%E6%B5%8B%E7%89%88|GTA6内测版|世界服务|vite\.js/i.test(command) && !/和我恋爱吧|lianaiba/i.test(command)) execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore', shell: 'cmd.exe' });
-      }
-    } catch {}
-  }
   const 环境 = { ...process.env, GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: resolve('临时文件/qa-app/multiplayer.sqlite'), GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET || 'local-development-secret-change-me-32-bytes-minimum' };
   for (const [port, args] of [[8787, ['--import', 'tsx', 'server/网络/世界服务.ts']], [QA端口, ['node_modules/vite/bin/vite.js', '--port', String(QA端口), '--host', '127.0.0.1', '--strictPort']]]) 服务.push({ process: spawn(process.execPath, [...args], { stdio: 'ignore', env: 环境 }), port });
   await new Promise(resolve => setTimeout(resolve, 800));
@@ -42,15 +45,14 @@ async function 确保服务() {
     await new Promise(resolve => setTimeout(resolve, 500));
     try { const response = await fetch(地址, { signal: AbortSignal.timeout(1000) }); if (response.ok) return; } catch {}
   }
-  throw new Error('QA_SERVICE_START_FAILED');
+  throw new Error('QA_SERVICE_START_FAILED：本轮起的服务 45 秒内没有响应页面，先看端口 8787 / 5175 与服务端日志');
 }
-await 确保服务();
-const browser = await chromium.launch({ executablePath: process.env.GTA6_CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-features=Vulkan', '--no-first-run', '--no-default-browser-check', '--mute-audio'] });
-const results = [];
+
 async function 建立页面(token, character) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await context.addInitScript(({ token, character }) => { localStorage.setItem('leonida.token', token); localStorage.setItem('leonida.character', character); localStorage.setItem('leonida.tutorial.enabled', '0'); localStorage.setItem('leonida.autoLogin', '1'); localStorage.setItem('leonida.language', 'en-US'); }, { token, character });
   const page = await context.newPage();
+  页面们.push(page);
   const errors = [], warnings = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(`console:${message.text()}`); });
@@ -77,13 +79,13 @@ async function 建立页面(token, character) {
       });
       console.log('手动同步结果', 同步结果);
     } catch (同步错误) { console.log('手动同步异常', String(同步错误)); }
-    await page.screenshot({ path: './临时文件/qa-app/multiplayer-timeout.png' });
+    await 失败留帧(page, `${character}-进世界超时`, error?.message ?? String(error));
     console.log('超时状态', await page.evaluate(() => ({
       loading: document.getElementById('loading-overlay')?.className,
       entry: document.getElementById('entry-screen')?.className,
       text: document.body.innerText.slice(0, 800),
       世界键: Object.keys(window.__leonidaWorld || {}),
-     世界状态: window.__leonidaWorld ? { 已启动: window.__leonidaWorld.已启动, 已同步出生: window.__leonidaWorld.已同步出生, 有快照: !!window.__leonidaWorld.快照, 位置: window.__leonidaWorld.快照?.self?.position, 控制位置: window.__game?.controllerManager?.getActiveEntity?.()?.position, 同步方法: typeof window.__leonidaWorld.同步出生位置 } : null,
+      世界状态: window.__leonidaWorld ? { 已启动: window.__leonidaWorld.已启动, 已同步出生: window.__leonidaWorld.已同步出生, 有快照: !!window.__leonidaWorld.快照, 位置: window.__leonidaWorld?.快照?.self?.position, 控制位置: window.__game?.controllerManager?.getActiveEntity?.()?.position, 同步方法: typeof window.__leonidaWorld.同步出生位置 } : null,
       游戏键: Object.keys(window.__game || {}),
       控制方法: window.__game?.controllerManager ? { setMode: typeof window.__game.controllerManager.setMode, teleport: typeof window.__game.controllerManager.teleportActiveTo } : null
     })));
@@ -99,7 +101,10 @@ async function 建立页面(token, character) {
   await page.waitForFunction(() => document.getElementById('entry-screen')?.classList.contains('hidden'));
   return { context, page, errors, warnings };
 }
+
 try {
+  await 确保服务();
+  browser = await chromium.launch({ executablePath: process.env.GTA6_CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-features=Vulkan', '--no-first-run', '--no-default-browser-check', '--mute-audio'] });
   const first = await 建立页面(firstToken, 'lucia');
   const second = await 建立页面(secondToken, 'jason');
   await second.page.waitForFunction(() => document.getElementById('hud-players')?.textContent?.includes('2'), null, { timeout: 15000 });
@@ -117,7 +122,7 @@ try {
     await second.page.waitForFunction(() => window.__leonidaRemotePlayers?.角色池?.some(role => role.已加载 && role.资源.root.children.length > 0 && role.资源.root.visible), null, { timeout: 30000 });
   } catch {
     console.log('远端角色状态', await second.page.evaluate(() => ({ 自己: window.__leonidaSelfId, 玩家: window.__leonidaLatestPlayers, 池: window.__leonidaRemotePlayers?.角色池?.map(role => ({ 已加载: role.已加载, 可见: role.group.visible, 子节点: role.资源.root.children.length, 当前位置: role.group.position })) })));
-    throw new Error('REMOTE_CHARACTER_NOT_VISIBLE');
+    await 断言(false, 'REMOTE_CHARACTER_NOT_VISIBLE', second.page, '远端玩家角色 30 秒内没有加载或不可见');
   }
   const 人物 = await second.page.evaluate(() => window.__leonidaRemotePlayers?.角色池?.filter(role => role.已加载).map(role => ({ character: role.character, meshes: role.资源.root.children.length, animation: role.资源.current })) || []);
   const 快艇场景 = await second.page.evaluate(() => {
@@ -126,7 +131,7 @@ try {
     场景?.traverse(object => { if ((object.name === 'PlayerBoat' || object.name.startsWith('服务器载具:')) && object.visible) 找到 = true; });
     return 找到;
   });
-  if (!快艇场景) throw new Error('BOAT_SCENE_NOT_VISIBLE');
+  await 断言(快艇场景, 'BOAT_SCENE_NOT_VISIBLE', second.page, '场景里没有可见的载具节点');
   await second.page.waitForTimeout(1200);
   await second.page.evaluate(() => window.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: 'helipad' })));
   await second.page.waitForFunction(() => {
@@ -143,7 +148,7 @@ try {
     飞行高度 = await second.page.evaluate(() => window.__leonidaWorld?.快照?.self?.position?.y ?? 0);
     await second.page.keyboard.up('Space');
   }
-  if (飞行高度 < 40) throw new Error(`HELICOPTER_ALTITUDE_LOW:${飞行高度}`);
+  await 断言(飞行高度 >= 40, `HELICOPTER_ALTITUDE_LOW:${飞行高度}`, second.page, `直升机按住空格 20 秒只到 ${飞行高度} 米`);
   await second.page.evaluate(() => window.dispatchEvent(new Event('leonida:parachute')));
   await second.page.waitForFunction(() => window.__leonidaWorld?.快照?.self?.本地模式 === 'parachute', null, { timeout: 10000 });
   await second.page.screenshot({ path: './临时文件/qa-app/multiplayer-parachute.png' });
@@ -158,7 +163,7 @@ try {
   await first.page.waitForFunction(() => window.__leonidaWorld?.快照?.self?.weapon === 'pistol', null, { timeout: 10000 });
   await first.page.keyboard.press('Tab');
   const 轮盘可用 = await first.page.locator('#weapon-wheel-grid button:not(:disabled)').count();
-  if (轮盘可用 < 2) throw new Error('WEAPON_WHEEL_OWNED_COUNT_INVALID');
+  await 断言(轮盘可用 >= 2, 'WEAPON_WHEEL_OWNED_COUNT_INVALID', first.page, `轮盘可用项只有 ${轮盘可用} 个，应该至少 2 个`);
   await first.page.screenshot({ path: './临时文件/qa-app/weapon-wheel.png' });
   await first.page.keyboard.press('Tab');
   await first.page.keyboard.press('ArrowUp');
@@ -178,55 +183,63 @@ try {
   await first.page.locator('#phone-content button', { hasText: 'BACK' }).click();
   await first.page.locator('[data-phone-app="bank"]').click();
   const 银行状态 = await first.page.locator('.phone-bank').getAttribute('class');
-  if (!银行状态?.includes('phone-state-ready')) throw new Error('PHONE_BANK_NOT_READY');
+  await 断言(银行状态?.includes('phone-state-ready'), 'PHONE_BANK_NOT_READY', first.page, `手机银行 class 是 ${银行状态}`);
   await first.page.locator('#phone-content button', { hasText: 'BACK' }).click();
   await first.page.locator('[data-phone-app="music"]').click();
   const 音乐缺失 = await first.page.locator('[data-track]').evaluateAll(buttons => buttons.every(button => button.disabled && button.textContent?.includes('Track not acquired')));
-  if (!音乐缺失) throw new Error('MUSIC_MISSING_STATE_INVALID');
+  await 断言(音乐缺失, 'MUSIC_MISSING_STATE_INVALID', first.page, '未获得曲目的行没有显示 Track not acquired 禁用态');
   await first.page.locator('#phone-content button', { hasText: 'BACK' }).click();
   await first.page.locator('[data-phone-app="photos"]').click();
   const 分享按钮数 = await first.page.locator('.phone-photo-share').count();
-  if (分享按钮数 !== 1) throw new Error('PHOTO_SHARE_BUTTON_MISSING');
+  await 断言(分享按钮数 === 1, 'PHOTO_SHARE_BUTTON_MISSING', first.page, `照片分享按钮数量是 ${分享按钮数}`);
   await first.page.locator('#phone-content button', { hasText: 'BACK' }).click();
   await first.page.locator('[data-phone-app="ringtones"]').click();
   await first.page.locator('#phone-content button', { hasText: 'Preview' }).click();
   await first.page.locator('#phone-content button', { hasText: 'Simulate call' }).click();
   await first.page.locator('#phone-content button', { hasText: 'Hang up' }).click();
-  if (!(await first.page.locator('#phone-content').innerText()).includes('Hang up')) throw new Error('RINGTONE_CALL_STATE_MISSING');
+  await 断言((await first.page.locator('#phone-content').innerText()).includes('Hang up'), 'RINGTONE_CALL_STATE_MISSING', first.page, '铃声页没有 Hang up 状态');
   await first.page.reload({ waitUntil: 'domcontentloaded' });
   await first.page.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden') && document.getElementById('entry-screen')?.classList.contains('hidden'), null, { timeout: 60000 });
   await first.page.keyboard.press('ArrowUp');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
   await first.page.locator('[data-phone-app="shorts"]').click();
   await first.page.locator('#phone-content button', { hasText: 'Like' }).first().click();
-  if (!(await first.page.locator('#phone-content button', { hasText: 'Like' }).first().getAttribute('aria-pressed'))?.includes('true')) throw new Error('SHORTS_LIKE_FAILED');
+  await 断言((await first.page.locator('#phone-content button', { hasText: 'Like' }).first().getAttribute('aria-pressed'))?.includes('true'), 'SHORTS_LIKE_FAILED', first.page, '短视频点赞后 aria-pressed 不是 true');
   await first.page.locator('#phone-content input[type="text"]').first().fill('测试评论');
   await first.page.locator('#phone-content button', { hasText: 'Post' }).first().click();
-  if (!(await first.page.locator('#phone-content').innerText()).includes('测试评论')) throw new Error('SHORTS_COMMENT_FAILED');
+  await 断言((await first.page.locator('#phone-content').innerText()).includes('测试评论'), 'SHORTS_COMMENT_FAILED', first.page, '短视频评论没有出现在列表里');
   await first.page.reload({ waitUntil: 'domcontentloaded' });
   await first.page.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden') && document.getElementById('entry-screen')?.classList.contains('hidden'), null, { timeout: 60000 });
   await first.page.keyboard.press('ArrowUp');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
   await first.page.locator('[data-phone-app="news"]').click();
   await first.page.locator('#phone-content button').first().click();
-  if (!(await first.page.locator('.phone-article').isVisible())) throw new Error('NEWS_ARTICLE_MISSING');
+  await 断言(await first.page.locator('.phone-article').isVisible(), 'NEWS_ARTICLE_MISSING', first.page, '点开新闻后正文不可见');
   await first.page.locator('#phone-close').click();
   await first.page.screenshot({ path: './临时文件/qa-app/multiplayer-lucia.png' });
   await second.page.screenshot({ path: './临时文件/qa-app/multiplayer-jason.png' });
   for (const [id, data] of [['lucia', first], ['jason', second]]) results.push({ id, errors: data.errors, warnings: data.warnings, 照片数: id === 'lucia' ? 照片数 : null, 人物: id === 'jason' ? 人物 : null, 快艇场景: id === 'jason' ? 快艇场景 : null, 飞行高度: id === 'jason' ? 飞行高度 : null, 银行状态: id === 'lucia' ? 银行状态 : null, 音乐缺失: id === 'lucia' ? 音乐缺失 : null });
-  if (!移动 || Math.abs(移动.z) < 0.1) throw new Error('REMOTE_MOVEMENT_NOT_VISIBLE');
-  if (照片数 !== 1) throw new Error('MULANJIYUAN_CAPTURE_FAILED');
-  if ([...first.errors, ...second.errors, ...first.warnings, ...second.warnings].length) throw new Error('BROWSER_DIAGNOSTICS_FAILED');
-  await first.context.close(); await second.context.close();
-} finally {
-  await browser.close();
-  杀残留取证浏览器();
-  for (const item of 服务) {
-    if (process.platform === 'win32' && item.process.pid) spawn('taskkill', ['/pid', String(item.process.pid), '/T', '/F'], { stdio: 'ignore' });
-    item.process.kill();
+  await 断言(移动 && Math.abs(移动.z) >= 0.1, 'REMOTE_MOVEMENT_NOT_VISIBLE', second.page, `另一个客户端看到的位置是 ${JSON.stringify(移动)}`);
+  await 断言(照片数 === 1, 'MULANJIYUAN_CAPTURE_FAILED', first.page, `拍照后相册里有 ${照片数} 张`);
+  await 断言(![...first.errors, ...second.errors, ...first.warnings, ...second.warnings].length, 'BROWSER_DIAGNOSTICS_FAILED', second.page, JSON.stringify([...first.errors, ...second.errors].slice(0, 5)));
+  await first.context.close();
+  await second.context.close();
+} catch (错误) {
+  const 说明 = 错误?.message ?? String(错误);
+  console.error(`联机验收中断：${说明}`);
+  清理记录.push(`中断：${说明}`);
+  for (const page of 页面们) {
+    const 帧 = await 失败留帧(page, '联机验收中断', 说明);
+    if (帧?.图) console.error(`当帧截图：${帧.图}`);
   }
-  bridge.关闭();
+  results.push({ id: '脚本中断', errors: [说明] });
+  process.exitCode = 1;
+} finally {
+  await 收尾清理({ 浏览器: browser, 服务们: 服务, 桥: bridge, 记录: 清理记录 });
+  await mkdir('./临时文件/qa-app', { recursive: true });
+  await writeFile('./临时文件/qa-app/multiplayer-results.json', JSON.stringify(results, null, 2));
+  await writeFile('./临时文件/qa-app/multiplayer-清理.json', JSON.stringify({ 清理: 清理记录 }, null, 2));
 }
-await mkdir('./临时文件/qa-app', { recursive: true });
-await writeFile('./临时文件/qa-app/multiplayer-results.json', JSON.stringify(results, null, 2));
-console.log(JSON.stringify({ status: 'ok', results }, null, 2));
+
+if (process.exitCode) console.log(JSON.stringify({ status: 'failed', results }, null, 2));
+else console.log(JSON.stringify({ status: 'ok', results }, null, 2));
