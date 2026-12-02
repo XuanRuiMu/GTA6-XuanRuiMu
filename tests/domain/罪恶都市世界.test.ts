@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 城市边界, 约束世界坐标, 目的地注册表, 解析目的地, 玩家出生坐标 } from '../../shared/domain/罪恶都市世界.js';
+import { 城市边界, 约束世界坐标, 约束水域坐标, 目的地注册表, 解析目的地, 玩家出生坐标, 是开阔水域, 是可行走陆地, 步行入水点, 游泳上岸点, 是水域坐标, 水面高度, 游泳冲刺速度 } from '../../shared/domain/罪恶都市世界.js';
+import { 发现注册表, 水域目的地注册表, 解析水域目的地 } from '../../shared/domain/潜水领域.js';
 import { ISLAND_BOUNDS, getLocationLabel, nearestRoads, NYC_LANDMARKS } from '../../client/world/js/city-config.js';
 import { 从存档创建玩家 } from '../../shared/domain/玩家状态.js';
 import { 罪恶都市标签 } from '../../client/world/js/vice-city-names.js';
@@ -91,4 +92,61 @@ test('罪恶都市标签_大小写不敏感且长键优先', () => {
   assert.equal(罪恶都市标签('CHRYSLER'), 'Ocean Drive Tower');
   assert.equal(罪恶都市标签('One Times Square'), 'Lumina Plaza Tower');
   assert.equal(罪恶都市标签('30 Rockefeller Plaza'), 'Palms Tower');
+});
+
+function 岸线(z: number): { 陆地x: number; 水外x: number; z: number } {
+  const 陆地x = 约束世界坐标({ x: 城市边界.最小X, y: 0, z }).x;
+  const 水外x = 约束水域坐标({ x: 陆地x - 1, y: 水面高度, z }).x;
+  assert.equal(是可行走陆地({ x: 陆地x, z }), true);
+  assert.equal(是可行走陆地({ x: 陆地x - 0.075, z }), false);
+  return { 陆地x, 水外x, z };
+}
+
+test('水域_向西越过可行走边界时返回合法水面落点', () => {
+  const { 陆地x, z } = 岸线(-2986.6);
+  const 起点 = { x: 陆地x + 6, y: 0, z };
+  const 水点 = 步行入水点(起点, { x: 陆地x - 0.075, y: 0, z });
+  assert.ok(水点, '应判定入水');
+  assert.equal(水点.y, 水面高度);
+  assert.equal(是水域坐标(水点), true);
+  assert.equal(是开阔水域(水点), true);
+});
+
+test('水域_沿街走与向内陆走都不触发入水', () => {
+  const { 陆地x, z } = 岸线(-2986.6);
+  const 起点 = { x: 陆地x + 4, y: 0, z };
+  assert.equal(步行入水点(起点, { x: 起点.x, y: 0, z: z + 0.075 }), null);
+  assert.equal(步行入水点(起点, { x: 起点.x + 0.075, y: 0, z }), null);
+  assert.equal(步行入水点({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }), null);
+});
+
+test('水域_从水面朝陆地游动返回可行走落点', () => {
+  const { 陆地x, z } = 岸线(-2986.6);
+  const 水点 = 步行入水点({ x: 陆地x + 6, y: 0, z }, { x: 陆地x - 0.075, y: 0, z })!;
+  assert.ok(水点, '应判定入水');
+  const 贴岸 = { x: 陆地x - 0.2, y: 水面高度, z };
+  const 岸点 = 游泳上岸点(贴岸, { x: 陆地x + 0.775, y: 水面高度, z });
+  assert.ok(岸点, '应判定上岸');
+  assert.equal(岸点.y, 0);
+  assert.equal(是可行走陆地(岸点), true);
+  assert.equal(游泳上岸点(贴岸, { x: 陆地x - 2.175, y: 水面高度, z }), null);
+  assert.equal(游泳上岸点(水点, { x: 水点.x - 0.175, y: 水面高度, z: 水点.z }), null);
+});
+
+test('水域_游泳冲刺速度高于步行且低于载具', () => {
+  assert.equal(游泳冲刺速度, 3.5);
+});
+
+test('水域_三十三个派生水面目的地全部合法且唯一', () => {
+  assert.equal(水域目的地注册表.length, 发现注册表.length);
+  assert.equal(new Set(水域目的地注册表.map(目的地 => 目的地.id)).size, 水域目的地注册表.length);
+  for (const 目的地 of 水域目的地注册表) {
+    assert.equal(目的地.类别, '水域');
+    assert.equal(目的地.来源, '当前海岸线派生的可玩数据');
+    assert.equal(是水域坐标({ x: 目的地.x, y: 水面高度, z: 目的地.z }), true, 目的地.id);
+    assert.equal(解析水域目的地(目的地.id), 目的地);
+  }
+  assert.equal(解析水域目的地('__proto__'), null);
+  assert.equal(解析水域目的地('empire'), null);
+  assert.equal(解析目的地(水域目的地注册表[0]!.id), null);
 });

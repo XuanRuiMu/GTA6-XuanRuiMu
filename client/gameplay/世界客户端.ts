@@ -6,7 +6,7 @@ import { 任务定义表, type 任务类型 } from '../../shared/domain/任务�
 import { 存取参数 } from '../../shared/domain/经济领域.js';
 import { 赌场默认游戏, 商店默认商品, 宠物默认编号, 宠物默认互动 } from '../../shared/domain/互动动作.js';
 import { 篮球系统 } from './篮球系统.js';
-import { 发现注册表, 潜水参数 } from '../../shared/domain/潜水领域.js';
+import { 发现注册表, 潜水参数, 水域目的地注册表 } from '../../shared/domain/潜水领域.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 武器顺序, 武器表 } from '../../shared/domain/武器定义.js';
 import { 商店表 } from '../../shared/domain/商店实体.js';
@@ -16,7 +16,7 @@ import type { 抢劫阶段 } from '../../shared/domain/抢劫领域.js';
 import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
 import { 潜水按键 } from '../world/js/按键配置.js';
 
-const 传送地点 = new Set(目的地注册表.map(目的地 => 目的地.id));
+const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
 const 武器目录 = [...武器顺序];
 
 type 玩家资料 = { id: string; name: string; signature?: string; character?: 'lucia' | 'jason'; online?: boolean };
@@ -507,6 +507,12 @@ export class 世界客户端 {
       移动X = 载具输入.横;
       移动Y = 载具输入.纵;
       速度 = 载具输入.速度;
+    } else if (!this.快照?.self?.vehicleId) {
+      const 在移动 = 移动X !== 0 || 移动Y !== 0;
+      const 冲刺 = keys.sprint === true;
+      if (this.快照?.self?.本地模式 === 'swim') 速度 = 在移动 ? 冲刺 ? 3.5 : 1.5 : 0;
+      else if (this.快照?.self?.本地模式 === 'diving') 速度 = 4;
+      else 速度 = 在移动 ? 冲刺 ? 6 : 4 : 0;
     }
     const 现在 = performance.now();
     for (const [动作, 到期] of this.瞬时动作) if (到期 <= 现在) this.瞬时动作.delete(动作);
@@ -552,6 +558,7 @@ export class 世界客户端 {
     管理?.设置服务器游泳?.(当前自己.本地模式 === 'swim');
     管理?.设置服务器跳伞?.(当前自己.本地模式 === 'parachute');
     管理?.设置服务器潜水?.(当前自己.本地模式 === 'diving');
+    if (当前自己.本地模式 === 'diving' || 当前自己.本地模式 === 'swim' || 当前自己.本地模式 === 'parachute') this.本地模式 = 当前自己.本地模式;
     if (当前自己.本地模式 === 'diving') 管理?.同步服务器高度?.(Number((当前自己.position as { y?: number } | undefined)?.y ?? -4.8));
     const position = self.position as { x?: number; y?: number; z?: number } | undefined;
     this.最近玩家 = 最近玩家(snapshot.players, 文本(self.id), position);

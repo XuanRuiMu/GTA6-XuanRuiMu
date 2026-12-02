@@ -16,7 +16,7 @@ export const 键位提示 = Object.freeze([
   Object.freeze({ 动作键: '设置.视角', 键位: Object.freeze(['🖱']) }),
   Object.freeze({ 动作键: '设置.跳跃', 键位: Object.freeze(['SPACE']) }),
   Object.freeze({ 动作键: '设置.下蹲', 键位: Object.freeze(['C']) }),
-  Object.freeze({ 动作键: '设置.冲刺', 键位: Object.freeze(['—']) }),
+  Object.freeze({ 动作键: '设置.冲刺', 键位: Object.freeze(['SHIFT']) }),
   Object.freeze({ 动作键: '设置.交互', 键位: Object.freeze(['E']) }),
   Object.freeze({ 动作键: '设置.武器', 键位: Object.freeze(['TAB']) }),
   Object.freeze({ 动作键: '设置.手机', 键位: Object.freeze(['↑']) }),

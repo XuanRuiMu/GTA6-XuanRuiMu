@@ -18,6 +18,7 @@ function 创建水下生态(scene, controllerManager) {
   鱼几何.rotateX(Math.PI / 2);
   const 鱼材质 = new THREE.MeshStandardNodeMaterial({ color: 0x3a8d88, roughness: 0.42, metalness: 0.15 });
   const 鱼群 = new THREE.InstancedMesh(鱼几何, 鱼材质, 鱼群数量);
+  鱼群.name = '鱼群';
   鱼群.frustumCulled = false;
   根.add(鱼群);
 
@@ -39,9 +40,11 @@ function 创建水下生态(scene, controllerManager) {
   颗粒几何.setAttribute('position', new THREE.BufferAttribute(颗粒位置, 3));
   const 颗粒材质 = new THREE.PointsNodeMaterial({ color: 0x8fd6cf, size: 0.06, transparent: true, opacity: 0.45, depthWrite: false });
   const 颗粒 = new THREE.Points(颗粒几何, 颗粒材质);
+  颗粒.name = '颗粒';
   根.add(颗粒);
 
   const 光柱组 = new THREE.Group();
+  光柱组.name = '光柱组';
   根.add(光柱组);
   const 光柱几何 = new THREE.CylinderGeometry(0.8, 4.2, 光柱高度, 12, 1, true);
   const 光柱材质 = new THREE.MeshBasicNodeMaterial({ color: 0x4fbfb4, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide });
@@ -56,6 +59,7 @@ function 创建水下生态(scene, controllerManager) {
   const 珊瑚几何 = new THREE.ConeGeometry(0.55, 珊瑚高度, 6);
   const 珊瑚材质 = new THREE.MeshStandardNodeMaterial({ color: 0x356b63, roughness: 0.78, metalness: 0.08 });
   const 珊瑚 = new THREE.InstancedMesh(珊瑚几何, 珊瑚材质, 发现注册表.length * 珊瑚每点);
+  珊瑚.name = '珊瑚';
   珊瑚.frustumCulled = false;
   根.add(珊瑚);
   const 矩阵 = new THREE.Matrix4();

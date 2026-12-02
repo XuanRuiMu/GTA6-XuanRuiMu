@@ -4,6 +4,7 @@ const 海岸线段: number[][] = 海岸数据;
 
 export const 城市边界 = Object.freeze({ 最小X: -2400, 最大X: 2300, 最小Z: -7300, 最大Z: 6800, 最低高度: -200, 最高高度: 2500 });
 export const 水面高度 = -2.2;
+export const 游泳冲刺速度 = 3.5;
 export const 最低潜水高度 = -92;
 export const 潜水入水高度 = -4.8;
 export type 世界坐标 = { x: number; y: number; z: number };
@@ -57,6 +58,57 @@ export function 约束世界坐标(坐标: Partial<世界坐标> | null | undefi
   return { ...基础, x: 限幅(基础.x, 最近区间.西侧, 最近区间.东侧) };
 }
 export function 解析目的地(id: unknown): 目的地 | null { return typeof id === 'string' ? 目的地索引.get(id) ?? null : null; }
+export function 是开阔水域(坐标: Partial<世界坐标> | null | undefined): boolean {
+  const x = 坐标?.x;
+  const z = 坐标?.z;
+  if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+  return !海岸区间(z).some(区间 => x >= 区间.西侧 && x <= 区间.东侧);
+}
+
+export function 是可行走陆地(坐标: Partial<世界坐标> | null | undefined): boolean {
+  const x = 坐标?.x;
+  const z = 坐标?.z;
+  if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+  if (z < -7090 || z > 6512) return false;
+  return 海岸区间(z).some(区间 => x >= 区间.西侧 + 8 && x <= 区间.东侧 - 8);
+}
+
+export function 步行入水点(起点: Partial<世界坐标> | null | undefined, 目标: Partial<世界坐标> | null | undefined): 世界坐标 | null {
+  const 始x = 起点?.x;
+  const 始z = 起点?.z;
+  const 终x = 目标?.x;
+  const 终z = 目标?.z;
+  if (typeof 始x !== 'number' || typeof 始z !== 'number' || typeof 终x !== 'number' || typeof 终z !== 'number') return null;
+  if (![始x, 始z, 终x, 终z].every(Number.isFinite)) return null;
+  if (是可行走陆地({ x: 终x, z: 终z })) return null;
+  const 水点 = 约束水域坐标({ x: 终x, y: 水面高度, z: 终z });
+  if (!是水域坐标(水点)) return null;
+  const 步x = 终x - 始x;
+  const 步z = 终z - 始z;
+  const 向x = 水点.x - 始x;
+  const 向z = 水点.z - 始z;
+  if (步x * 向x + 步z * 向z <= 0) return null;
+  return { x: 水点.x, y: 水面高度, z: 水点.z };
+}
+
+export function 游泳上岸点(起点: Partial<世界坐标> | null | undefined, 目标: Partial<世界坐标> | null | undefined): 世界坐标 | null {
+  const 始x = 起点?.x;
+  const 始z = 起点?.z;
+  const 终x = 目标?.x;
+  const 终z = 目标?.z;
+  if (typeof 始x !== 'number' || typeof 始z !== 'number' || typeof 终x !== 'number' || typeof 终z !== 'number') return null;
+  if (![始x, 始z, 终x, 终z].every(Number.isFinite)) return null;
+  if (是开阔水域({ x: 终x, z: 终z })) return null;
+  const 陆点 = 约束世界坐标({ x: 终x, y: 0, z: 终z });
+  if (!是可行走陆地(陆点)) return null;
+  const 步x = 终x - 始x;
+  const 步z = 终z - 始z;
+  const 向x = 陆点.x - 始x;
+  const 向z = 陆点.z - 始z;
+  if (步x * 向x + 步z * 向z <= 0) return null;
+  return { x: 陆点.x, y: 0, z: 陆点.z };
+}
+
 export function 约束水域坐标(坐标: Partial<世界坐标>): 世界坐标 {
   const 基础 = { x: 限幅(数值(坐标?.x, -2300), -2390, 2290), y: -2.2, z: 限幅(数值(坐标?.z, 0), -7300, 6800) };
   const 区间 = 海岸区间(基础.z);

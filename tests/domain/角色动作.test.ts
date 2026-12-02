@@ -4,7 +4,7 @@ import {
   角色动作状态机, 解析角色动作输入,
   动作清单, 白名单动作, 一次性动作清单, 状态覆盖动作,
   动作时长毫秒, 动作优先级, 状态互斥组, 播放映射,
-  步行速度阈值, 上限速度, 角色清单, type 角色动作,
+  步行速度阈值, 上限速度, 角色清单, 取地面速度档, 地面速度上限, 创建动作状态, 求解角色动作, type 角色动作,
 } from '../../shared/domain/角色动作.js';
 
 const 时钟造 = (起始 = 1_000_000) => {
@@ -150,4 +150,19 @@ test('游泳退出_独立动作且不触发下车', () => {
   assert.equal(机.当前状态().动作, 'swim');
   机.推进(解析角色动作输入({ actions: ['exitSwim'] }), 16);
   assert.equal(机.当前状态().动作, 'idle');
+});
+
+test('地面速度_只有走跑冲刺三档_伪造高速按冲刺夹取', () => {
+  assert.equal(取地面速度档(1.5), 步行速度阈值.walking);
+  assert.equal(取地面速度档(1.4), 步行速度阈值.walking);
+  assert.equal(取地面速度档(4), 步行速度阈值.running);
+  assert.equal(取地面速度档(3.6), 步行速度阈值.running);
+  assert.equal(取地面速度档(6), 步行速度阈值.sprinting);
+  assert.equal(取地面速度档(52), 地面速度上限);
+  assert.equal(取地面速度档(Number.NaN), 步行速度阈值.walking);
+  assert.equal(取地面速度档(-3), 0);
+  const 状态 = 创建动作状态();
+  assert.equal(求解角色动作({ ...解析角色动作输入({ 移动: true, speed: 取地面速度档(52) }), speed: 取地面速度档(52) }, 状态, 0).动作, 'sprint');
+  assert.equal(求解角色动作({ ...解析角色动作输入({ 移动: true, speed: 取地面速度档(4) }), speed: 取地面速度档(4) }, 状态, 0).动作, 'run');
+  assert.equal(求解角色动作({ ...解析角色动作输入({ 移动: true, speed: 取地面速度档(1.5) }), speed: 取地面速度档(1.5) }, 状态, 0).动作, 'walk');
 });

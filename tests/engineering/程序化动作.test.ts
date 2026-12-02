@@ -123,3 +123,17 @@ test('角色播放_服务端动作优先于位移速度', () => {
   实例.更新(0.016, 0, '');
   assert.equal(实例.current, 'idle');
 });
+
+test('程序化动作_补齐步行与跑步循环且节奏快于走路', () => {
+  for (const 名 of ['walk', 'run', 'sprint']) {
+    assert.ok(是程序化动作(名), `${名} 缺少程序化定义`);
+    assert.equal(定义表[名].循环, true, `${名} 必须是循环动作`);
+    assert.ok(定义表[名].关键帧.length >= 3, `${名} 关键帧不足`);
+    assert.ok(动作姿态(名, 0.25).length > 0, `${名} 缺少骨骼姿态`);
+  }
+  assert.ok(定义表.walk.时长 > 定义表.run.时长, '跑步节奏应快于步行');
+  assert.ok(定义表.run.时长 > 定义表.sprint.时长, '冲刺节奏应快于跑步');
+  const 走路摆腿 = Math.abs(动作姿态('walk', 0).find((项: 姿态项) => 项[0] === 'UpperLeg_L')?.[2] ?? 0);
+  const 跑步摆腿 = Math.abs(动作姿态('run', 0).find((项: 姿态项) => 项[0] === 'UpperLeg_L')?.[2] ?? 0);
+  assert.ok(跑步摆腿 > 走路摆腿, '跑步摆幅应大于步行');
+});

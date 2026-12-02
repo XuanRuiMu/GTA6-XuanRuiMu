@@ -55,6 +55,7 @@ export const 文本 = {
   '地点.码头': 'Docks',
   '地点.郊区': 'Outskirts',
   '地点.机场': 'Airport',
+  '地点.水下发现点': 'Dive site (derived surface point)',
   '标题': 'GRAND THEFT AUTO VI',
   '登录': 'SIGN IN',
   '注册': 'CREATE ACCOUNT',

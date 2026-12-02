@@ -200,7 +200,8 @@ class ThirdPersonControllerManager {
       up: false,
       down: false,
       diveUp: false,
-      diveDown: false
+      diveDown: false,
+      sprint: false
     };
 
     this.entities = {
@@ -253,7 +254,8 @@ class ThirdPersonControllerManager {
       up: ['Space', 'KeyE'],
       down: ['KeyQ', 'KeyC'],
       diveUp: [潜水按键.上浮],
-      diveDown: [潜水按键.下潜]
+      diveDown: [潜水按键.下潜],
+      sprint: ['ShiftLeft', 'ShiftRight']
     };
     const actionsByCode = new Map(Object.entries(bindings).flatMap(([action, codes]) => codes.map((code) => [code, action])));
     this._pressedCodes = new Set();
@@ -1362,7 +1364,7 @@ class ThirdPersonControllerManager {
   updatePerson(dt) {
     if (dt <= 0) return;
     const p = this.entities.person;
-    const maxSpeed = 8.2;
+    const maxSpeed = this.keys.sprint ? 7 : 4.4;
     const turnRate = 2.6;
 
     let targetSpeed = 0;

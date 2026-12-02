@@ -61,6 +61,14 @@ export const 程序化动作定义 = Object.freeze({
     关键(0.62, ['Hips', 前后, 4], ['Spine', 前后, 12], ['Head', 前后, -8], ['UpperArm_L', 前后, -24], ['LowerArm_L', 前后, -34], ['UpperArm_R', 前后, -24], ['LowerArm_R', 前后, -34], ['UpperLeg_L', 前后, -46], ['LowerLeg_L', 前后, 74], ['UpperLeg_R', 前后, -20], ['LowerLeg_R', 前后, 36]),
     关键(1, ['Spine', 前后, 4], ['UpperArm_L', 前后, -8], ['LowerArm_L', 前后, -12], ['UpperArm_R', 前后, -8], ['LowerArm_R', 前后, -12], ['UpperLeg_L', 前后, -6], ['LowerLeg_L', 前后, 10], ['UpperLeg_R', 前后, -6], ['LowerLeg_R', 前后, 10])
   ] },
+  walk: { 时长: 1, 循环: true, 关键帧: 循环(
+    关键(0, ['Hips', 前后, 2], ['Spine', 前后, 3], ['Chest', 前后, 1], ['UpperArm_L', 前后, 22], ['LowerArm_L', 前后, -16], ['UpperArm_R', 前后, -22], ['LowerArm_R', 前后, -16], ['UpperLeg_L', 前后, -26], ['LowerLeg_L', 前后, 14], ['Foot_L', 前后, 6], ['UpperLeg_R', 前后, 24], ['LowerLeg_R', 前后, 28], ['Foot_R', 前后, -6]),
+    关键(0.5, ['Hips', 前后, 2], ['Spine', 前后, 3], ['Chest', 前后, 1], ['UpperArm_L', 前后, -22], ['LowerArm_L', 前后, -16], ['UpperArm_R', 前后, 22], ['LowerArm_R', 前后, -16], ['UpperLeg_L', 前后, 24], ['LowerLeg_L', 前后, 28], ['Foot_L', 前后, -6], ['UpperLeg_R', 前后, -26], ['LowerLeg_R', 前后, 14], ['Foot_R', 前后, 6])
+  ) },
+  run: { 时长: 0.72, 循环: true, 关键帧: 循环(
+    关键(0, ['Hips', 前后, -2], ['Spine', 前后, -4], ['Chest', 前后, -2], ['UpperArm_L', 前后, 40], ['LowerArm_L', 前后, 55], ['UpperArm_R', 前后, -44], ['LowerArm_R', 前后, 60], ['UpperLeg_L', 前后, -40], ['LowerLeg_L', 前后, 10], ['Foot_L', 前后, 10], ['UpperLeg_R', 前后, 30], ['LowerLeg_R', 前后, 52], ['Foot_R', 前后, -10]),
+    关键(0.5, ['Hips', 前后, -2], ['Spine', 前后, -4], ['Chest', 前后, -2], ['UpperArm_L', 前后, -44], ['LowerArm_L', 前后, 60], ['UpperArm_R', 前后, 40], ['LowerArm_R', 前后, 55], ['UpperLeg_L', 前后, 30], ['LowerLeg_L', 前后, 52], ['Foot_L', 前后, -10], ['UpperLeg_R', 前后, -40], ['LowerLeg_R', 前后, 10], ['Foot_R', 前后, 10])
+  ) },
   swim: { 时长: 1.1, 循环: true, 关键帧: [
     关键(0, ['Hips', 前后, 84], ['Spine', 前后, 6], ['Chest', 前后, 4], ['Head', 前后, -34], ['UpperArm_L', 前后, -118], ['UpperArm_L', 侧向, -24], ['LowerArm_L', 前后, -26], ['UpperArm_R', 前后, 26], ['UpperArm_R', 侧向, 20], ['LowerArm_R', 前后, -24], ['UpperLeg_L', 前后, 12], ['LowerLeg_L', 前后, 18], ['UpperLeg_R', 前后, -14], ['LowerLeg_R', 前后, 34]),
     关键(0.5, ['Hips', 前后, 84], ['Spine', 前后, 6], ['Chest', 前后, 4], ['Head', 前后, -34], ['UpperArm_L', 前后, 26], ['UpperArm_L', 侧向, -20], ['LowerArm_L', 前后, -24], ['UpperArm_R', 前后, -118], ['UpperArm_R', 侧向, 24], ['LowerArm_R', 前后, -26], ['UpperLeg_L', 前后, -14], ['LowerLeg_L', 前后, 34], ['UpperLeg_R', 前后, 12], ['LowerLeg_R', 前后, 18]),

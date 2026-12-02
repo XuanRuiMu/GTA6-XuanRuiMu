@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { spawn, execSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 process.env.GTA6_JWT_SECRET = 'local-development-secret-change-me-32-bytes-minimum';
@@ -46,6 +47,7 @@ async function 启动服务() {
 }
 
 await mkdir(输出目录, { recursive: true });
+for (const 后缀 of ['', '-wal', '-shm']) { try { rmSync(resolve(`临时文件/交互取证/交互.sqlite${后缀}`), { force: true }); } catch {} }
 await 启动服务();
 const 浏览器 = await chromium.launch({ executablePath: process.env.GTA6_CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--no-first-run', '--mute-audio'] });
 const 上下文 = await 浏览器.newContext({ viewport: { width: 1280, height: 720 } });

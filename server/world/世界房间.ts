@@ -9,9 +9,9 @@ import { 经济领域, type 转换记录 } from '../../shared/domain/经济领�
 import { 任务领域, 任务定义表, type 任务目标, type 赌场目标, type 抢劫目标, type 通缉清零目标 } from '../../shared/domain/任务领域.js';
 import { 动物领域 } from '../../shared/domain/动物领域.js';
 import { 模拟步长 } from '../../shared/protocol/消息协议.js';
-import { 约束世界坐标, 约束水域坐标, 约束潜水坐标, 解析目的地, 水面高度, 潜水入水高度, 是水域坐标 } from '../../shared/domain/罪恶都市世界.js';
-import { 创建动作状态, 解析角色动作输入, 求解角色动作, type 动作状态 } from '../../shared/domain/角色动作.js';
-import { 发现注册表, 潜水领域, 潜水参数, type 潜水参与者 } from '../../shared/domain/潜水领域.js';
+import { 约束世界坐标, 约束水域坐标, 约束潜水坐标, 解析目的地, 水面高度, 潜水入水高度, 是水域坐标, 步行入水点, 游泳上岸点, 游泳冲刺速度 } from '../../shared/domain/罪恶都市世界.js';
+import { 创建动作状态, 解析角色动作输入, 求解角色动作, 取地面速度档, 地面速度上限, type 动作状态 } from '../../shared/domain/角色动作.js';
+import { 发现注册表, 解析水域目的地, 潜水领域, 潜水参数, type 潜水参与者 } from '../../shared/domain/潜水领域.js';
 import { 商店, 商店表, type 店员状态, type 路人心态, type 警卫状态 } from '../../shared/domain/商店实体.js';
 import { 抢劫领域, type 抢劫快照 } from '../../shared/domain/抢劫领域.js';
 import { 玩法领域, 玩法定义表, 计算完成度 } from '../../shared/domain/玩法领域.js';
@@ -226,22 +226,26 @@ export class 世界房间 {
     if (player.vehicleId && 载具 && 载具.variant !== 'bicycle' && 载具.variant !== 'boat' && 载具.variant !== 'helicopter') {
       if (input.vehicleMode !== undefined && !['car', 'person'].includes(input.vehicleMode)) return false;
     }
-    if (input.vehicleMode === 'swim') {
-      if (player.本地模式 !== 'swim' && !是水域坐标(player.position)) return false;
-      if (typeof input.speed === 'number' && input.speed > 1.5) return false;
-    }
     player.lastInputSequence = input.sequence;
     player.character = input.character ?? player.character;
     player.移动方向 = { x: input.moveX, y: 0, z: input.moveY };
     player.垂直输入 = input.vertical === undefined ? 0 : Math.max(-1, Math.min(1, input.vertical));
+    const 允许游泳 = input.vehicleMode === 'swim' && (player.本地模式 === 'swim' || 是水域坐标(player.position));
     if (载具?.variant === 'boat') {
       player.本地模式 = 'boat';
     } else if (player.vehicleId) {
       player.本地模式 = input.vehicleMode ?? 'person';
+    } else if (允许游泳) {
+      player.本地模式 = 'swim';
+    } else if (player.本地模式 === 'swim' && input.vehicleMode !== 'diving' && input.vehicleMode !== 'parachute') {
+      player.本地模式 = 'swim';
     } else {
-      player.本地模式 = input.vehicleMode === 'swim' || input.vehicleMode === 'diving' || input.vehicleMode === 'parachute' ? input.vehicleMode : 'person';
+      player.本地模式 = input.vehicleMode === 'diving' || input.vehicleMode === 'parachute' ? input.vehicleMode : 'person';
     }
-    player.移动速度 = 载具?.variant === 'boat' && player.vehicleSeat === 'passenger' ? 0 : player.本地模式 === 'person' || player.本地模式 === 'swim' ? 1.5 : Math.max(0, Math.min(52, input.speed ?? 0));
+    player.移动速度 = 载具?.variant === 'boat' && player.vehicleSeat === 'passenger' ? 0
+      : player.本地模式 === 'person' ? 取地面速度档(input.speed ?? 1.5)
+      : player.本地模式 === 'swim' ? Math.max(0, Math.min(游泳冲刺速度, input.speed ?? 1.5))
+      : Math.max(0, Math.min(52, input.speed ?? 0));
     const 当前动作 = this.角色动作.get(id) ?? 创建动作状态(player.character);
     this.角色动作.set(id, 求解角色动作({ ...解析角色动作输入(input), speed: player.移动速度, vehicleMode: player.本地模式, character: player.character, health: player.health, vehicleId: player.vehicleId, vehicleSeat: player.vehicleSeat, reloadUntil: player.reloadUntil, lastFireAt: player.lastFireAt }, 当前动作, Date.now()));
     player.移动剩余 = player.vehicleId ? 0 : 模拟步长;
@@ -546,19 +550,45 @@ export class 世界房间 {
       } else if (player.alive && player.本地模式 === 'swim') {
         const 长度 = Math.hypot(player.移动方向.x, player.移动方向.z);
         if (长度 > 0 && player.移动速度 > 0) {
-          player.position.x += player.移动方向.x * player.移动速度 / 长度 * dt;
-          player.position.z += player.移动方向.z * player.移动速度 / 长度 * dt;
-        }
-        player.position = 约束水域坐标(player.position);
+          const 目标 = {
+            x: player.position.x + player.移动方向.x * player.移动速度 / 长度 * dt,
+            y: 水面高度,
+            z: player.position.z + player.移动方向.z * player.移动速度 / 长度 * dt
+          };
+          const 岸点 = 游泳上岸点(player.position, 目标);
+          if (岸点) {
+            player.本地模式 = 'person';
+            player.position = 岸点;
+            player.移动速度 = 0;
+            player.移动剩余 = 0;
+            this.events.push({ type: 'swim:exited', actorId: player.id, payload: { position: { ...岸点 } } });
+          } else {
+            player.position = 约束水域坐标(目标);
+          }
+        } else player.position = 约束水域坐标(player.position);
         player.heading = Math.atan2(player.移动方向.x, player.移动方向.z);
       } else if (player.alive && player.移动剩余 > 0) {
         const 步长 = Math.min(dt, player.移动剩余);
         const 长度 = Math.hypot(player.移动方向.x, player.移动方向.z);
         if (长度 > 0 && player.移动速度 > 0) {
-          const 速度 = Math.min(1.5, player.移动速度) / 长度;
-          player.position.x += player.移动方向.x * 速度 * 步长;
-          player.position.z += player.移动方向.z * 速度 * 步长;
-          player.position = this.边界(player.position);
+          const 速度 = Math.min(地面速度上限, player.移动速度) / 长度;
+          const 目标 = {
+            x: player.position.x + player.移动方向.x * 速度 * 步长,
+            y: 0,
+            z: player.position.z + player.移动方向.z * 速度 * 步长
+          };
+          const 水点 = 步行入水点(player.position, 目标);
+          if (水点) {
+            player.本地模式 = 'swim';
+            player.position = 水点;
+            player.移动速度 = 0;
+            player.移动剩余 = 0;
+            player.垂直输入 = 0;
+            player.垂直速度 = 0;
+            this.events.push({ type: 'swim:entered', actorId: player.id, payload: { position: { ...水点 } } });
+          } else {
+            player.position = this.边界(目标);
+          }
           player.heading = Math.atan2(player.移动方向.x, player.移动方向.z);
         }
         player.移动剩余 = Math.max(0, player.移动剩余 - 步长);
@@ -772,19 +802,26 @@ export class 世界房间 {
     if (this.玩法.快照(player.id, this.时钟())) return false;
     const 当前任务 = this.恢复任务(player.id).当前(player.id);
     if (当前任务?.status === 'active') return false;
-    const 目的地 = 解析目的地(targetId);
-    if (!目的地) return false;
+    const 陆地目的地 = 解析目的地(targetId);
+    const 水域目的地 = 陆地目的地 ? null : 解析水域目的地(targetId);
+    if (!陆地目的地 && !水域目的地) return false;
     player.传送冷却到 = Date.now() + 1000;
     this.清理潜水(player);
-    player.本地模式 = 'person';
     player.氧气 = 潜水参数.最大氧气;
     player.垂直输入 = 0;
     player.垂直速度 = 0;
-    player.position = { x: 目的地.x, y: 0, z: 目的地.z };
-    player.heading = 目的地.heading;
     player.移动剩余 = 0;
     player.移动方向 = { x: 0, y: 0, z: 0 };
     player.移动速度 = 0;
+    if (水域目的地) {
+      player.本地模式 = 'swim';
+      player.position = { x: 水域目的地.x, y: 水面高度, z: 水域目的地.z };
+      this.events.push({ type: 'swim:entered', actorId: player.id, payload: { position: { ...player.position }, reason: 'teleport' } });
+    } else {
+      player.本地模式 = 'person';
+      player.position = { x: 陆地目的地!.x, y: 0, z: 陆地目的地!.z };
+    }
+    player.heading = (水域目的地 ?? 陆地目的地)!.heading;
     this.events.push({ type: 'world:teleported', actorId: player.id, payload: { position: { ...player.position } } });
     return true;
   }

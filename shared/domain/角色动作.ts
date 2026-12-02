@@ -11,6 +11,16 @@ export const 状态互斥组 = Object.freeze([{ 标签: 'lock', 成员: ['death'
 export const 动作时长毫秒 = 短动作时长毫秒;
 export const 播放映射 = 动作播放映射;
 export const 步行速度阈值 = Object.freeze({ walking: 1.5, running: 4, sprinting: 6 });
+export const 地面速度上限 = 步行速度阈值.sprinting;
+export function 取地面速度档(请求速度: unknown): number {
+  const 值 = typeof 请求速度 === 'number' && Number.isFinite(请求速度) ? 请求速度 : 步行速度阈值.walking;
+  if (值 <= 0) return 0;
+  let 最近: number = 步行速度阈值.walking;
+  for (const 档 of [步行速度阈值.walking, 步行速度阈值.running, 步行速度阈值.sprinting]) {
+    if (Math.abs(档 - 值) < Math.abs(最近 - 值)) 最近 = 档;
+  }
+  return 最近;
+}
 export const 上限速度 = 52;
 export const 角色清单 = ['lucia', 'jason'] as const;
 export const 动作优先级: Readonly<Record<角色动作, number>> = { death: 100, enterVehicle: 90, exitVehicle: 90, vehicleDrive: 85, vehiclePassenger: 85, swim: 80, climb: 78, fire: 70, reload: 65, wave: 56, jump: 55, crouch: 40, aim: 30, hit: 34, sprint: 10, run: 9, walk: 8, idle: 1 };

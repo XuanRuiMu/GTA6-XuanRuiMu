@@ -4,11 +4,13 @@ import { existsSync, openSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { execSync, spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { createServer } from 'vite';
-import { 发现注册表 } from '../shared/domain/潜水领域.ts';
-import { 是水域坐标, 目的地注册表, 约束水域坐标 } from '../shared/domain/罪恶都市世界.ts';
 
 const 要求 = createRequire(import.meta.url);
+const { tsImport } = await import(pathToFileURL(要求.resolve('tsx/esm/api')).href);
+const { 发现注册表, 水域目的地注册表 } = await tsImport(new URL('../shared/domain/潜水领域.ts', import.meta.url).href, import.meta.url);
+const { 是水域坐标 } = await tsImport(new URL('../shared/domain/罪恶都市世界.ts', import.meta.url).href, import.meta.url);
 const { sign } = 要求('jsonwebtoken');
 const 项目根 = process.cwd();
 const 输出目录 = '临时文件/潜水发现';
@@ -75,9 +77,13 @@ function 造令牌(密钥, 编号, 名称) {
   return sign({ sub: 编号, name: 名称, tokenType: 'access', qianFaHaoMiao: Date.now() }, 密钥, { algorithm: 'HS256', expiresIn: '2h', jwtid: randomUUID() });
 }
 
+const 游泳冲刺速度 = 3.5;
 const 页面钩子 = () => {
   if (window.__潜水取证) return;
-  window.__潜水取证 = { 速度上限: 52, 强制模式: null, 发送计数: 0, 发现上报: [] };
+  window.__潜水取证 = { 速度上限: 游泳冲刺速度, 发送计数: 0, 发现上报: [], 按键: [], 载入时刻: Date.now() };
+  window.addEventListener('keydown', 事件 => {
+    if (window.__潜水取证.按键.length < 60) window.__潜水取证.按键.push({ 码: String(事件.code), 目标: String(事件.target?.tagName ?? ''), 时: Date.now() });
+  }, true);
   const 打补丁 = setInterval(() => {
     const 世界 = window.__leonidaWorld;
     if (!世界 || typeof 世界.发送 !== 'function' || 世界.发送.__潜水补丁) return;
@@ -85,11 +91,9 @@ const 页面钩子 = () => {
     const 包装 = (类型, 载荷 = {}) => {
       window.__潜水取证.发送计数 += 1;
       let 消息 = 载荷;
-      if (类型 === 'input') {
-        const 模式 = window.__潜水取证.强制模式;
-        if (模式 && 消息.vehicleMode === 'person') 消息 = { ...消息, vehicleMode: 模式 };
-        if (消息.vehicleMode === 'swim' && Number(消息.speed || 0) < window.__潜水取证.速度上限) 消息 = { ...消息, speed: window.__潜水取证.速度上限 };
-        if (消息.vehicleMode === 'diving' && Number(消息.speed || 0) < window.__潜水取证.速度上限) 消息 = { ...消息, speed: window.__潜水取证.速度上限 };
+      if (类型 === 'input' && 消息.vehicleMode === 'swim') {
+        const 上限 = window.__潜水取证.速度上限;
+        if (Number(消息.speed || 0) < 上限) 消息 = { ...消息, speed: 上限 };
       }
       if (类型 === 'dive:discover') window.__潜水取证.发现上报.push(String(载荷.pointId));
       return 原始(类型, 消息);
@@ -107,6 +111,8 @@ async function 开户(浏览器, 账号, 视口, 移动) {
     localStorage.setItem('leonida.autoLogin', '1');
     localStorage.setItem('leonida.character', 'lucia');
     localStorage.setItem('leonida.quality', 'low');
+    localStorage.setItem('leonida.tutorial.enabled', '0');
+    localStorage.setItem('leonida.tutorial.seen', '1');
     localStorage.setItem('leonida.fps', '0');
     localStorage.setItem('leonida.sound', '0');
     sessionStorage.setItem('leonida.token', 数据.令牌);
@@ -116,7 +122,7 @@ async function 开户(浏览器, 账号, 视口, 移动) {
   const 控制台错误 = [];
   页.on('pageerror', 错误 => 控制台错误.push(String(错误.message).slice(0, 300)));
   页.on('console', 消息 => { if (消息.type() === 'error') 控制台错误.push(消息.text().slice(0, 300)); });
-  const 记录 = { 快照: null, 事件: [], 拒绝: [], 上报: [] };
+  const 记录 = { 快照: null, 事件: [], 拒绝: [], 上报: [], 发送: [] };
   页.on('websocket', 套接 => {
     套接.on('framereceived', 帧 => {
       let 数据;
@@ -129,6 +135,7 @@ async function 开户(浏览器, 账号, 视口, 移动) {
     套接.on('framesent', 帧 => {
       let 数据;
       try { 数据 = JSON.parse(String(帧.payload)); } catch { return; }
+      if (数据?.type && 数据.type !== 'input' && 记录.发送.length < 120) 记录.发送.push({ 类型: String(数据.type), 时间: Date.now() });
       if (数据?.type === 'dive:discover' && 记录.上报.length < 200) 记录.上报.push({ 编号: String(数据.pointId), 时间: Date.now() });
     });
   });
@@ -185,17 +192,18 @@ async function 等待模式(会话, 模式, 毫秒) {
   return null;
 }
 
-async function 入水(会话, 目的地, 记录) {
+function 就近水面目的地(点) {
+  return 目的地入水点.map(({ 目的地, 点: 入水 }) => ({ 目的地, 距离: Math.hypot(入水.x - 点.x, 入水.z - 点.z) }))
+    .sort((甲, 乙) => 甲.距离 - 乙.距离)[0].目的地;
+}
+
+async function 入水(会话, 点, 记录) {
+  const 目的地 = 就近水面目的地(点);
   await 发消息(会话, 'world:teleport', { destination: 目的地.id });
-  await 等待(300);
-  await 设键(会话, {});
-  await 设速度(会话, 52);
-  await 会话.页.evaluate(() => { window.__潜水取证.强制模式 = 'swim'; });
-  const 成 = await 等待模式(会话, 'swim', 6000);
-  await 会话.页.evaluate(() => { window.__潜水取证.强制模式 = null; });
+  const 成 = await 等待模式(会话, 'swim', 8000);
   const 状态 = 自己(会话);
   记录.push({ 目的地: 目的地.id, 入水: !!成, 坐标: 状态?.position ?? null });
-  return !!成;
+  return 成 ? 目的地 : null;
 }
 
 async function 页内游向(会话, 目标, 期限毫秒, 到达距离) {
@@ -256,6 +264,8 @@ async function 读界面(会话) {
     return {
       潜水面板: 面板 ? !面板.classList.contains('hidden') : false,
       发现点标题: 标题,
+      发现清单: [...document.querySelectorAll('#dive-discovery-list .dive-discovery')].map(节点 => ({ 标题: 节点.getAttribute('title') || '', 状态: 节点.querySelector('.dive-discovery-state')?.textContent ?? '', 已发现: 节点.classList.contains('dive-discovery-found') })),
+      清单计数: document.getElementById('dive-discovery-count')?.textContent ?? '',
       氧气: document.getElementById('dive-oxygen-value')?.textContent ?? '',
       状态: document.getElementById('hud-status')?.textContent ?? '',
       游戏状态: document.body.dataset.gameState ?? '',
@@ -309,35 +319,28 @@ function 离岸米(点) {
   return -1;
 }
 
-const 目的地入水点 = 目的地注册表.map(目的地 => ({ 目的地, 点: 约束水域坐标({ x: 目的地.x, y: -2.2, z: 目的地.z }) }));
-
-function 选目的地(点, 岸) {
-  const 候选 = 目的地入水点.map(({ 目的地, 点: 入水 }) => {
-    const 入水岸 = 岸向({ x: 入水.x, z: 入水.z });
-    return { 目的地, 入水, 入水岸, 同侧: 入水岸 === 岸, 距离: Math.hypot(入水.x - 点.x, 入水.z - 点.z), 纵向: Math.abs(入水.z - 点.z) };
-  });
-  const 同侧 = 候选.filter(项 => 项.同侧).sort((甲, 乙) => 甲.纵向 - 乙.纵向 || 甲.距离 - 乙.距离);
-  if (同侧.length) return 同侧[0];
-  return 候选.sort((甲, 乙) => 甲.距离 - 乙.距离)[0];
-}
+const 目的地入水点 = 水域目的地注册表.map(目的地 => ({ 目的地, 点: { x: 目的地.x, z: 目的地.z } }));
 
 async function 就位(会话, 点, 记录) {
-  const 岸 = 岸向(点);
   const 自身 = 自己(会话);
-  const 已在水中 = 自身?.本地模式 === 'swim' || 自身?.本地模式 === 'diving';
-  if (自身?.本地模式 === 'diving') { await 设键(会话, { diveUp: true }); await 等到高度(会话, -2.2, 4000); await 设键(会话, {}); }
-  if (!已在水中) {
-    const 选择 = 选目的地(点, 岸);
-    const 成 = await 入水(会话, 选择.目的地, 记录);
-    if (!成) { 记录.push({ 事件: '入水失败', 目的地: 选择.目的地.id }); return { 成功: false, 原因: '入水未生效' }; }
+  if (自身?.本地模式 === 'diving') {
+    await 设键(会话, { diveUp: true });
+    await 等到高度(会话, -2.2, 5000);
+    await 设键(会话, {});
+    await 等待模式(会话, 'swim', 4000);
   }
-  const 远 = await 游向(会话, 点, 120000, 26);
-  if (远.到达) return { 成功: true, 水平距离: 远.最小, 用时秒: 远.用时秒, 阶段: '直接游到' };
-  const 选择 = 选目的地(点, 岸);
-  const 成 = await 入水(会话, 选择.目的地, 记录);
+  const 在水里 = 自己(会话)?.本地模式 === 'swim';
+  if (!在水里) {
+    const 成 = await 入水(会话, 点, 记录);
+    if (!成) { 记录.push({ 事件: '入水失败', 点: 点.id }); return { 成功: false, 原因: '入水未生效' }; }
+  }
+  await 设速度(会话, 游泳冲刺速度);
+  const 游 = await 游向(会话, 点, 90000, 26);
+  if (游.到达) return { 成功: true, 水平距离: 游.最小, 用时秒: 游.用时秒, 阶段: '水面就位' };
+  const 成 = await 入水(会话, 点, 记录);
   if (!成) return { 成功: false, 原因: '重试入水未生效' };
-  const 再试 = await 游向(会话, 点, 150000, 26);
-  return { 成功: 再试.到达, 水平距离: 再试.最小, 用时秒: 再试.用时秒, 阶段: '传送重试', 首次最小: 远.最小 };
+  const 再试 = await 游向(会话, 点, 90000, 26);
+  return { 成功: 再试.到达, 水平距离: 再试.最小, 用时秒: 再试.用时秒, 阶段: '传送重试', 首次最小: 游.最小 };
 }
 
 async function 取证一点(会话, 点, 序号) {
@@ -356,8 +359,37 @@ async function 取证一点(会话, 点, 序号) {
   记录.可到达 = true;
   记录.证据.到达水平距离 = Math.round((就位结果.水平距离 ?? 999) * 10) / 10;
 
+  const 按键前 = await 会话.页.evaluate(() => {
+    const 可见 = 编号 => {
+      const 节点 = document.getElementById(编号);
+      return Boolean(节点) && !节点.hidden && !节点.classList.contains('hidden');
+    };
+    return {
+      模式: window.__leonidaWorld?.快照?.self?.本地模式 ?? null,
+      暂停: window.__leonidaWorld?.已暂停 ?? null,
+      教程: 可见('tutorial-panel'),
+      暂停面板: 可见('pause-panel'),
+      手机: 可见('phone-system'),
+      死亡: 可见('death-screen'),
+      设置: 可见('settings-panel'),
+      大地图: 可见('fullmap-modal'),
+      轮盘: 可见('weapon-wheel'),
+      社联: 可见('social-panel'),
+      登录: 可见('entry-screen'),
+      认证: 可见('auth-screen'),
+      焦点: document.activeElement?.tagName ?? '',
+      载入时刻: window.__潜水取证?.载入时刻 ?? null,
+      按键数: window.__潜水取证?.按键?.length ?? 0
+    };
+  });
+  const 发送前 = 会话.记录.发送.length;
   await 会话.页.keyboard.press('KeyF');
   const 下潜 = await 等待模式(会话, 'diving', 6000);
+  const 按键后 = await 会话.页.evaluate(() => ({
+    载入时刻: window.__潜水取证?.载入时刻 ?? null,
+    按键: (window.__潜水取证?.按键 ?? []).slice(-3)
+  })).catch(() => null);
+  记录.证据.下潜诊断 = { 按键前, 下潜: !!下潜, 按键后发送: 会话.记录.发送.slice(发送前), 按键后 };
   if (!下潜) {
     记录.原因.push('下潜未被接受');
     await 会话.页.screenshot({ path: `${输出目录}/点-${编号}.png` }).catch(() => {});
@@ -368,8 +400,11 @@ async function 取证一点(会话, 点, 序号) {
   await 设键(会话, {});
   记录.证据.下潜高度 = 高度.高度;
   const 界面 = await 读界面(会话);
-  记录.可识别 = 界面.潜水面板 === true && 界面.发现点标题.some(标题 => 标题.includes(点.id));
+  记录.可识别 = 界面.潜水面板 === true && (界面.发现点标题.some(标题 => 标题.includes(点.id)) || 界面.发现清单.some(项 => 项.标题.includes(点.id)));
   记录.证据.识别标题 = 界面.发现点标题;
+  记录.证据.发现清单 = 界面.发现清单;
+  记录.证据.清单计数 = 界面.清单计数;
+  记录.证据.游戏状态 = 界面.游戏状态;
   记录.证据.氧气 = 界面.氧气;
   记录.证据.下潜次数 = (会话.记录.事件.filter(事件 => 事件.type === 'dive:entered').length);
   await 会话.页.screenshot({ path: `${输出目录}/点-${编号}.png` }).catch(错误 => 记录.原因.push(`截图失败:${String(错误.message).slice(0, 80)}`));
@@ -426,6 +461,15 @@ async function 性能测(浏览器, 账号, 名称, 视口, 移动) {
     await 等到高度(会话, -10, 8000);
     await 设键(会话, {});
     const 采样 = await 会话.页.evaluate(async () => {
+      const 生态根 = window.__game?.scene?.getObjectByName?.('UnderwaterEcology') ?? null;
+      const 数实例 = 名 => 生态根?.getObjectByName?.(名)?.count ?? null;
+      const 生态 = 生态根 ? {
+        鱼群: 数实例('鱼群'),
+        珊瑚: 数实例('珊瑚'),
+        光柱: 生态根.getObjectByName?.('光柱组')?.children?.length ?? null,
+        颗粒: 生态根.getObjectByName?.('颗粒')?.geometry?.getAttribute?.('position')?.count ?? null,
+        可见: 生态根.visible === true
+      } : null;
       const 间隔 = [];
       const 渲染采样 = [];
       const 取信息 = () => {
@@ -467,11 +511,14 @@ async function 性能测(浏览器, 账号, 名称, 视口, 移动) {
         游戏状态: document.body.dataset.gameState ?? '',
         氧气: document.getElementById('dive-oxygen-value')?.textContent ?? '',
         发现点标题: [...document.querySelectorAll('#dive-dots .dive-dot')].map(节点 => 节点.getAttribute('title') || ''),
+        水下生态: 生态,
+        画质: localStorage.getItem('leonida.quality'),
         GPU: typeof navigator.gpu === 'string' ? 'none' : 'webgpu'
       };
     });
     结果.数据 = 采样;
-    结果.完成 = 采样.采样帧数 > 0;
+    结果.生态核对 = { 期望: { 鱼群: 36, 珊瑚: 99, 光柱: 12, 颗粒: 180 }, 实测: 采样.水下生态, 匹配: Boolean(采样.水下生态) && 采样.水下生态.鱼群 === 36 && 采样.水下生态.珊瑚 === 99 && 采样.水下生态.光柱 === 12 && 采样.水下生态.颗粒 === 180 && 采样.水下生态.可见 === true };
+    结果.完成 = 采样.采样帧数 > 0 && 结果.生态核对.匹配;
     await 会话.页.screenshot({ path: `${输出目录}/性能-${名称}.png` }).catch(() => {});
   } catch (错误) {
     结果.错误.push(String(错误.message).slice(0, 300));
@@ -549,12 +596,12 @@ async function 主流程() {
       前端端口,
       账号模式: 'local',
       驱动方式: [
-        '页面内包装 世界客户端.发送：把 input 的 vehicleMode 提升到 swim、把 speed 顶到协议上限 52 米每秒',
-        '入水：先 world:teleport 传送到目的地，再借服务端水域约束把玩家吸附到最近水面',
+        '入水：world:teleport 传送到由发现注册表派生的 33 个水面目的地（qianshuiNN），服务端直接置为游泳态',
+        '游泳：按真实按键方向；页面钩子只把 input.speed 提到游泳冲刺速度 3.5，服务端仍按 3.5 限速',
         '下潜：页面真实 KeyboardEvent KeyF；垂直：controllerManager.keys.diveDown / diveUp',
         '发现：客户端 上报发现 自动发送 dive:discover；重复上报手动补发验证拒绝'
       ],
-      说明: '仅为本地取证驱动，未改动 client/server/shared 任何业务代码'
+      说明: '驱动只使用服务端已有的传送、游泳、潜水与上报入口，不改坐标、不伪造发现'
     },
     发现点: [],
     汇总: {},

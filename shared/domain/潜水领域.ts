@@ -1,4 +1,4 @@
-import { 是水域坐标, 水面高度, 最低潜水高度, type 世界坐标 } from './罪恶都市世界.js';
+import { 约束水域坐标, 是水域坐标, 水面高度, 最低潜水高度, type 世界坐标 } from './罪恶都市世界.js';
 
 export { 水面高度, 最低潜水高度 };
 export const 最大潜水深度 = 90;
@@ -63,6 +63,29 @@ export const 发现注册表: readonly 潜水发现点[] = Object.freeze(
     来源: '当前海岸线派生的可玩数据'
   }))
 );
+
+export type 水域目的地 = { id: string; x: number; z: number; heading: number; titleKey: string; 类别: '水域'; 来源: '当前海岸线派生的可玩数据' };
+
+export const 水域目的地注册表: readonly 水域目的地[] = Object.freeze(
+  发现注册表.map((点, 序号) => {
+    const 水面 = 约束水域坐标({ x: 点.x, y: 水面高度, z: 点.z });
+    return Object.freeze({
+      id: `qianshui${String(序号 + 1).padStart(2, '0')}`,
+      x: 水面.x,
+      z: 水面.z,
+      heading: 0,
+      titleKey: '地点.水下发现点',
+      类别: '水域' as const,
+      来源: '当前海岸线派生的可玩数据'
+    });
+  })
+);
+
+const 水域目的地索引 = new Map(水域目的地注册表.map(目的地 => [目的地.id, 目的地]));
+
+export function 解析水域目的地(id: unknown): 水域目的地 | null {
+  return typeof id === 'string' ? 水域目的地索引.get(id) ?? null : null;
+}
 
 export type 潜水状态 = { active: boolean; position: 世界坐标; verticalInput: number; oxygen: number; elapsed: number; foundIds: Set<string>; player: 潜水参与者 };
 const 合法编号 = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64;

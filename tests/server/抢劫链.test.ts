@@ -20,7 +20,8 @@ function 新建房间() {
   return {
     房间,
     推进时间(毫秒: number) { 现在 += 毫秒; },
-    移时(毫秒: number) { 现在 += 毫秒; }
+    移时(毫秒: number) { 现在 += 毫秒; },
+    当前() { return 现在; }
   };
 }
 
@@ -272,4 +273,60 @@ test('抢劫链_过场事件覆盖开始保险箱逃亡完成', () => {
   assert.ok(节点.includes('保险箱'));
   assert.ok(节点.includes('逃亡'));
   assert.ok(节点.includes('完成'));
+});
+
+test('抢劫链_当铺逃亡真实步行越过半径后脱身并推送完成过场', () => {
+  const { 房间, 推进时间, 当前 } = 新建房间();
+  const 现在 = 当前;
+  const 存档 = 持枪存档(5000);
+  存档.armor = 100;
+  存档.health = 100;
+  房间.加入('p1', '甲', 存档);
+  房间.玩家.get('p1')!.position = { x: 当铺.x, y: 0, z: 当铺.z };
+  assert.equal(房间.动作('p1', 'rob:start', 'dangpu'), true);
+  推进时间(当铺.收银.收银毫秒);
+  assert.equal(房间.动作('p1', 'rob:phase', 'cashier'), true);
+  推进时间(当铺.监控毫秒);
+  assert.equal(房间.动作('p1', 'rob:phase', 'hack'), true);
+  房间.玩家.get('p1')!.position = { x: 当铺.保险箱!.x, y: 0, z: 当铺.保险箱!.z };
+  let 提交 = 0;
+   const 抢劫快照 = () => 房间.快照('p1').self?.抢劫 as Record<string, unknown> | null | undefined;
+  for (let 次 = 0; 次 < 20 && 抢劫快照()?.阶段 === '保险箱'; 次++) {
+    推进时间(450);
+    const 快照 = 抢劫快照();
+    if (!快照 || 快照.阶段 !== '保险箱') break;
+    const 指针 = Number(快照.保险箱指针);
+    if (Math.abs(指针 - Number(快照.保险箱目标提示)) > 0.08) continue;
+    assert.equal(房间.动作('p1', 'rob:phase', `box:${Math.round(指针 * 1000)}`), true);
+    提交 += 1;
+  }
+  assert.ok(提交 >= 1);
+  assert.equal(抢劫快照()?.阶段, '赃物');
+  房间.玩家.get('p1')!.position = { x: 当铺.x, y: 0, z: 当铺.z };
+  assert.equal(房间.动作('p1', 'rob:phase', 'loot'), true);
+  assert.equal(抢劫快照()?.阶段, '逃亡');
+
+  房间.玩家.get('p1')!.position = { x: 当铺.x - 4, y: 0, z: 当铺.z + 4 };
+  let 序号 = 0;
+  let 最远 = 0;
+  for (let 次 = 0; 次 < 500; 次++) {
+    const 位置 = 房间.玩家.get('p1')!.position;
+    const dx = 位置.x - 当铺.x;
+    const dz = 位置.z - 当铺.z;
+    const 距离值 = Math.hypot(dx, dz);
+    最远 = Math.max(最远, 距离值);
+    if (距离值 > 当铺.radius + 6) break;
+    序号 += 1;
+    房间.提交输入('p1', { sequence: 序号, clientTime: 序号, moveX: dx / 距离值 || -1, moveY: dz / 距离值 || 0, lookX: 0, lookY: 0, actions: [], speed: 1.5, vehicleMode: 'person' });
+    推进时间(50);
+    房间.推进(0.05);
+  }
+  assert.ok(最远 > 当铺.radius + 6, `最远只有 ${最远}`);
+  assert.equal(抢劫快照(), null);
+  const 事件 = 房间.取出事件('p1');
+  assert.ok(事件.some(条目 => 条目.type === 'rob:escaped'));
+  assert.ok(事件.some(条目 => 条目.type === 'rob:cutscene' && 条目.payload?.节点 === '完成'));
+  const 商店 = (房间.快照('p1').room?.商店 as Record<string, { 状态: string; 恢复毫秒: number }>)['dangpu']!;
+  assert.equal(商店.状态, '关门补货');
+  assert.ok(商店.恢复毫秒 - 现在() >= 当铺.补货毫秒 - 1, `恢复毫秒 ${商店.恢复毫秒}`);
 });

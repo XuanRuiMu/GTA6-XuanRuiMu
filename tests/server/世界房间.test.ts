@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 import { 世界房间 } from '../../server/world/世界房间.js';
 import { 玩家出生点, 导出玩家存档 } from '../../shared/domain/玩家状态.js';
-import { 城市边界, 约束世界坐标, 解析目的地 } from '../../shared/domain/罪恶都市世界.js';
-import { 潜水参数 } from '../../shared/domain/潜水领域.js';
+import { 城市边界, 约束世界坐标, 解析目的地, 是水域坐标, 水面高度 } from '../../shared/domain/罪恶都市世界.js';
+import { 潜水参数, 水域目的地注册表, 解析水域目的地 } from '../../shared/domain/潜水领域.js';
 
 function 进入潜水(room: 世界房间, id: string) {
   const 玩家 = room.加入(id, '甲', null);
@@ -44,7 +44,7 @@ test('角色动作_服务端计算并广播且客户端不能伪造载具驾驶'
   room.加入('b', '乙', null);
   const input = { sequence: 1, clientTime: 1, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: ['vehicleDrive'], speed: 8, vehicleMode: 'car' as const };
   assert.equal(room.提交输入('a', input), true);
-  assert.equal(room.快照('b').players.find(player => player.id === 'a')?.action, 'walk');
+  assert.equal(room.快照('b').players.find(player => player.id === 'a')?.action, 'sprint');
   room.玩家.get('a')!.vehicleId = 'car-1';
   assert.equal(room.提交输入('a', { ...input, sequence: 2, actions: [] }), true);
   assert.equal(room.快照('b').players.find(player => player.id === 'a')?.action, 'vehicleDrive');
@@ -56,11 +56,11 @@ test('移动模式_无载具时按步行权威推进且步态不信任客户端�
   player.position = { x: 0, y: 0, z: 0 };
   const input = { sequence: 1, clientTime: 1, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 52, vehicleMode: 'helicopter' as const };
   assert.equal(room.提交输入('a', input), true);
-  assert.equal(room.快照('a').players[0]?.action, 'walk');
+  assert.equal(room.快照('a').players[0]?.action, 'sprint');
   room.推进(0.05);
-  assert.ok(Math.abs(player.position.x - 0.075) < 1e-9);
+  assert.ok(Math.abs(player.position.x - 0.3) < 1e-9, `客户端声称 52 也只能按冲刺档 6 移动，实际 ${player.position.x}`);
   assert.equal(player.本地模式, 'person');
-  assert.equal(room.快照('a').players[0]?.action, 'walk');
+  assert.equal(room.快照('a').players[0]?.action, 'sprint');
 });
 
 test('车辆命令_越界时服务端实体保持共享城市边界', () => {
@@ -523,4 +523,100 @@ test('房间_赌局非法roundId拒绝且无轮次标识兼容旧客户端', () 
   assert.equal(room.动作('a', 'casino:play', 'blackjack', 100, 'x'.repeat(129)), false);
   assert.equal(room.动作('a', 'casino:play', 'blackjack', 100), true);
   assert.equal(room.动作('a', 'casino:play', 'blackjack', 100), true);
+});
+
+function 西岸(z: number): number {
+  return 约束世界坐标({ x: 城市边界.最小X, y: 0, z }).x;
+}
+
+function 走路输入(序号: number, moveX: number, moveY: number) {
+  return { sequence: 序号, clientTime: 序号, moveX, moveY, lookX: 0, lookY: 0, actions: [], speed: 1.5, vehicleMode: 'person' as const };
+}
+
+test('水域_从陆地走向岸边自动进入游泳且不越过水面', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  const z = -2986.6;
+  const 陆地x = 西岸(z);
+  玩家.position = { x: 陆地x + 6, y: 0, z };
+  let 序号 = 0;
+  for (let 次 = 0; 次 < 200 && 玩家.本地模式 === 'person'; 次++) {
+    序号 += 1;
+    assert.equal(room.提交输入('a', 走路输入(序号, -1, 0)), true);
+    room.推进(0.05);
+  }
+  assert.equal(玩家.本地模式, 'swim');
+  assert.equal(玩家.position.y, 水面高度);
+  assert.equal(是水域坐标(玩家.position), true);
+  const 事件 = room.取出事件('a').filter(event => event.type === 'swim:entered');
+  assert.equal(事件.length, 1);
+  assert.deepEqual(事件[0]?.payload?.position, { x: 玩家.position.x, y: 水面高度, z: 玩家.position.z });
+  序号 += 1;
+  room.提交输入('a', { ...走路输入(序号, 1, 0), vehicleMode: 'swim', speed: 3.5 });
+  room.推进(0.05);
+  assert.equal(玩家.本地模式, 'swim');
+  assert.equal(玩家.移动速度, 3.5);
+});
+
+test('水域_载具向西被陆地边界挡住不进入水面', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  const z = -2986.6;
+  const 陆地x = 西岸(z);
+  const 车 = (room as unknown as { 车辆: Map<string, { position: { x: number; y: number; z: number } }> }).车辆.get('car-1')!;
+  车.position = { x: 陆地x + 6, y: 0, z };
+  玩家.position = { ...车.position };
+  assert.equal(room.动作('a', 'enter', 'car-1'), true);
+  assert.equal(玩家.本地模式, 'car');
+  let 序号 = 0;
+  for (let 次 = 0; 次 < 40; 次++) {
+    序号 += 1;
+    room.提交输入('a', { sequence: 序号, clientTime: 序号, moveX: -1, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 20, vehicleMode: 'car' });
+    room.推进(0.05);
+  }
+  assert.equal(玩家.本地模式, 'car');
+  assert.equal(是水域坐标(车.position), false);
+  assert.ok(车.position.x >= 陆地x - 0.001, `车停在 ${车.position.x}，陆地边界 ${陆地x}`);
+  assert.equal(room.取出事件('a').filter(event => event.type === 'swim:entered').length, 0);
+});
+
+test('水域_传送到派生水面落点直接进入游泳态', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  const 目的地 = 解析水域目的地('qianshui06')!;
+  assert.equal(目的地, 水域目的地注册表[5]);
+  玩家.position = { x: 4, y: 0, z: 480 };
+  assert.equal(room.动作('a', 'world:teleport', 目的地.id), true);
+  assert.equal(玩家.本地模式, 'swim');
+  assert.deepEqual(玩家.position, { x: 目的地.x, y: 水面高度, z: 目的地.z });
+  assert.equal(是水域坐标(玩家.position), true);
+  const 事件 = room.取出事件('a').filter(event => event.type === 'swim:entered' || event.type === 'world:teleported');
+  assert.ok(事件.some(event => event.type === 'swim:entered' && event.payload?.reason === 'teleport'));
+  assert.ok(事件.some(event => event.type === 'world:teleported'));
+  assert.equal(room.动作('a', 'world:teleport', 'qianshui99'), false);
+  assert.equal(room.动作('a', 'world:teleport', 'empire'), false);
+});
+
+test('角色速度_地面三档夹取_伪造高速不超冲刺档', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.position = { x: 4, y: 0, z: 480 };
+  const 输入 = (序号: number, 速度: number) => room.提交输入('a', { sequence: 序号, clientTime: 序号, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 速度, vehicleMode: 'person' });
+  assert.equal(输入(1, 52), true);
+  assert.equal(玩家.移动速度, 6);
+  assert.equal(输入(2, 4.2), true);
+  assert.equal(玩家.移动速度, 4);
+  assert.equal(输入(3, 1.5), true);
+  assert.equal(玩家.移动速度, 1.5);
+  assert.equal(输入(4, 0), true);
+  assert.equal(玩家.移动速度, 0);
+  assert.equal(输入(5, 6), true);
+  const 起点 = 玩家.position.x;
+  for (let 次 = 0; 次 < 20; 次++) {
+    输入(6 + 次, 6);
+    room.推进(0.05);
+  }
+  assert.ok(玩家.position.x - 起点 > 4.5, `冲刺 1 秒应超过 4.5 米，实际 ${玩家.position.x - 起点}`);
+  assert.ok(玩家.position.x - 起点 < 6.5, `冲刺 1 秒不应超过 6.5 米，实际 ${玩家.position.x - 起点}`);
+  assert.equal(room.快照('a').players[0]?.action, 'sprint');
 });

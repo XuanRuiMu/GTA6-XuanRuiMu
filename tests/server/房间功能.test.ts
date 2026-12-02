@@ -302,13 +302,19 @@ test('移动同步_服务端限速推进并拒绝非法模式', () => {
   player.position = { x: 10, y: 0, z: 10 };
   const input = { sequence: 1, clientTime: 1, moveX: 1, moveY: 1, lookX: 0, lookY: 0, actions: [], speed: 2, vehicleMode: 'person' as const };
   assert.equal(room.提交输入('a', input), true);
+  assert.equal(player.移动速度, 1.5);
   room.推进(0.05);
   assert.ok(Math.abs(player.position.x - 10.053033008588992) < 1e-9);
   assert.ok(Math.abs(player.position.z - 10.053033008588992) < 1e-9);
-  room.提交输入('a', { ...input, sequence: 2, speed: 999 });
+  assert.equal(room.提交输入('a', { ...input, sequence: 2, speed: 5 }), true);
+  assert.equal(player.移动速度, 4);
   room.推进(0.05);
-  assert.ok(Math.abs(player.position.x - 10.106066017177984) < 1e-9);
-  assert.equal(room.提交输入('a', { ...input, sequence: 2, speed: 999 }), false);
+  assert.ok(Math.abs(player.position.x - 10.194454364826302) < 1e-9);
+  assert.equal(room.提交输入('a', { ...input, sequence: 3, speed: 999 }), true);
+  assert.equal(player.移动速度, 6);
+  room.推进(0.05);
+  assert.ok(Math.abs(player.position.x - 10.406586399182266) < 1e-9);
+  assert.equal(room.提交输入('a', { ...input, sequence: 3, speed: 999 }), false);
   assert.equal(解析客户端消息(JSON.stringify({ ...input, vehicleMode: 'invalid' })), null);
 });
 
