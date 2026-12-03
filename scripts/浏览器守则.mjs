@@ -77,6 +77,28 @@ export function 描述端口占用(占用列表) {
 
 export const 服务守则起始毫秒 = Date.now();
 
+export const 最小可用内存吉字节 = 4;
+
+export function 取可用内存吉字节() {
+  if (process.platform !== 'win32') return null;
+  try {
+    const 输出 = execSync('powershell -NoProfile -Command "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory"', { encoding: 'utf8', shell: 'cmd.exe', timeout: 20000, windowsHide: true });
+    const 千字节 = Number(String(输出).trim());
+    if (!Number.isFinite(千字节)) return null;
+    return Math.round((千字节 / 1024 / 1024) * 10) / 10;
+  } catch { return null; }
+}
+
+export function 内存够不够(可用吉字节, 下限 = 最小可用内存吉字节) {
+  if (可用吉字节 === null || 可用吉字节 === undefined) return true;
+  return 可用吉字节 >= 下限;
+}
+
+export function 检查验收前提(可用吉字节 = 取可用内存吉字节()) {
+  if (内存够不够(可用吉字节)) return { 成: true, 可用吉字节 };
+  throw new Error(`MEMORY_TOO_LOW：可用内存只剩 ${可用吉字节} GB（下限 ${最小可用内存吉字节} GB），先按归属收掉孤儿 chromium 与服务再跑。OOM 杀进程不给异常，症状是门禁跑到一半静默消失或 20/60 秒超时。`);
+}
+
 function 杀进程树(进程号) {
   if (!进程号) return false;
   try {

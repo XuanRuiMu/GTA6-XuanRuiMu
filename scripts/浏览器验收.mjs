@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import { 清理旧临时配置目录 } from './浏览器收尸.mjs';
-import { 确保端口可用, 失败留帧, 收尾清理 } from './浏览器守则.mjs';
+import { 确保端口可用, 失败留帧, 收尾清理, 检查验收前提 } from './浏览器守则.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -28,6 +28,7 @@ function 点环境文件() {
 }
 
 async function 确保服务() {
+  检查验收前提();
   const 回收 = await 确保端口可用([QA端口, 世界端口]);
   for (const 项 of 回收.回收) console.log(`回收本项目上一轮残留：端口 ${项.端口} PID ${项.进程号}（${项.进程名}）`);
   try {

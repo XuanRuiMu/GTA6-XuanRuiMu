@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 是本项目残留, 描述端口占用, 应回收 } from '../../scripts/浏览器守则.mjs';
+import { 是本项目残留, 描述端口占用, 应回收, 内存够不够, 检查验收前提, 最小可用内存吉字节 } from '../../scripts/浏览器守则.mjs';
 import { readFileSync } from 'node:fs';
 
 test('浏览器守则_本项目残留认得本项目 vite 与世界服务', () => {
@@ -57,5 +57,25 @@ test('浏览器守则_门禁四五的端口从环境变量读，默认 8787 / 51
     assert.match(文本, /process\.env\.GTA6_WORLD_PORT \|\| 8787/);
     assert.doesNotMatch(文本, /确保端口可用\(\[\s*8787/);
     assert.doesNotMatch(文本, /QA端口 = 5175;/);
+  }
+});
+
+test('浏览器守则_可用内存低于 4 GB 判不够', () => {
+  assert.equal(内存够不够(最小可用内存吉字节), true);
+  assert.equal(内存够不够(最小可用内存吉字节 - 0.1), false);
+  assert.equal(内存够不够(1.1), false);
+  assert.equal(内存够不够(null), true);
+});
+
+test('浏览器守则_内存不够时直接拦下并说清怎么收', () => {
+  assert.throws(() => 检查验收前提(2.1), /MEMORY_TOO_LOW.*2\.1 GB.*4 GB/);
+  assert.doesNotThrow(() => 检查验收前提(9.6));
+});
+
+test('浏览器守则_两个浏览器门禁都先查内存再占端口', () => {
+  for (const 文件 of ['scripts/浏览器验收.mjs', 'scripts/浏览器联机验收.mjs']) {
+    const 文本 = readFileSync(new URL(`../../${文件}`, import.meta.url), 'utf8');
+    assert.match(文本, /检查验收前提\(\);/);
+    assert.ok(文本.indexOf('检查验收前提();') < 文本.indexOf('await 确保端口可用('), `${文件} 先占端口后查内存`);
   }
 });
