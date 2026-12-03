@@ -44,7 +44,7 @@ body > .hud-bottom-left {
 .nav-banner {
   display: flex;
   align-items: stretch;
-  height: 52px;
+  min-height: 52px;
   border-radius: 9px;
   overflow: hidden;
   background: rgba(13, 18, 24, .88);
@@ -675,7 +675,7 @@ body.hud-minimized .objective-hud { display: none !important; }
   #basketball-time { font-size: 22px; }
   .subtitle-line { font-size: 20px; max-width: 88vw; }
   .compass-strip { width: 70vw; }
-  .nav-banner { height: 44px; }
+  .nav-banner { min-height: 44px; }
   .nav-icon { width: 44px; }
   .nav-text strong { font-size: 16px; }
   .nav-text span { font-size: 13px; }
@@ -1361,7 +1361,7 @@ body.touch-enabled .location-place { font-size: 10px; }
 body.touch-enabled .street-sign { font-size: 13px; padding: 7px 10px 5px; }
 body.touch-enabled .status-track { width: 118px; height: 8px; }
 body.touch-enabled .status-icon { width: 17px; height: 17px; }
-body.touch-enabled .nav-banner { height: 40px; }
+body.touch-enabled .nav-banner { min-height: 40px; }
 body.touch-enabled .nav-icon { width: 42px; }
 body.touch-enabled .nav-icon svg { width: 20px; height: 20px; }
 body.touch-enabled .nav-text strong { font-size: 14px; }
@@ -1443,7 +1443,7 @@ body[data-game-state='diving'] #minimap-card { display: none !important; }
   body.touch-enabled #hud-location { max-width: 30vw; }
   body.touch-enabled .location-place { display: none; }
   body.touch-enabled .street-sign { font-size: 11px; padding: 5px 8px 4px; }
-  body.touch-enabled .nav-banner { height: 32px; }
+  body.touch-enabled .nav-banner { min-height: 32px; }
   body.touch-enabled .nav-icon { width: 32px; }
   body.touch-enabled .nav-icon svg { width: 16px; height: 16px; }
   body.touch-enabled .nav-text strong { font-size: 12px; }

@@ -446,7 +446,7 @@ body.touch-enabled #world-hint-key { display: none; }
   border-radius: 10px;
   background: #c81e55;
   color: #fff;
-  font: 800 11px/20px 'Barlow Condensed', Impact, sans-serif;
+  font: 800 11px/1.82 'Barlow Condensed', Impact, sans-serif;
   text-align: center;
 }
 .phone-map-canvas {
@@ -505,7 +505,7 @@ body.touch-enabled #world-hint-key { display: none; }
   border-radius: 10px;
   background: #c81e55;
   color: #fff;
-  font: 800 11px/20px 'Barlow Condensed', Impact, sans-serif;
+  font: 800 11px/1.82 'Barlow Condensed', Impact, sans-serif;
   text-align: center;
 }
 .phone-mail-unread {
