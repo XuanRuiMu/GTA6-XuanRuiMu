@@ -8,6 +8,7 @@ import { 读取雷达形状, 读取距离单位, 保存雷达形状, 保存距�
 import { 读取手柄参数, 保存手柄参数, 手柄参数范围, type 手柄参数 } from './手柄参数.js';
 import { 读取手柄映射, 保存手柄映射, 恢复默认映射, 尝试绑定, 按键名, 手柄动作列表, 手柄按键名 } from './手柄映射.js';
 import { 读取震动设置, 保存震动设置, type 震动设置 } from './手柄震动.js';
+import { 挂载意见反馈, 解析相册, 相册存储键, type 意见反馈控制器 } from './意见反馈.js';
 
 function 读取开关(key: string, fallback = true): boolean {
   try { const value = localStorage.getItem(key); return value === null ? fallback : value === '1'; } catch { return fallback; }
@@ -27,6 +28,7 @@ export const 设置标签定义 = [
   { 编号: '游戏', 标题键: '设置.标签.游戏' },
   { 编号: '无障碍', 标题键: '设置.标签.无障碍' },
   { 编号: '账号', 标题键: '设置.标签.账号' },
+  { 编号: '反馈', 标题键: '设置.标签.反馈' },
   { 编号: '关于', 标题键: '设置.标签.关于' }
 ] as const;
 
@@ -119,6 +121,7 @@ export class 设置与引导 {
   private readonly 音频: 音频设置 = 读取音频设置();
   private 当前标签: 设置标签编号 = '显示';
   private readonly 标签按钮 = new Map<设置标签编号, HTMLButtonElement>();
+  private 反馈控制器: 意见反馈控制器 | null = null;
   private readonly 标签页面 = new Map<设置标签编号, HTMLElement>();
   private 文字缩放 = 读取文字缩放();
   private 对比度 = 读取开关(对比度存储键, false);
@@ -281,6 +284,8 @@ export class 设置与引导 {
   }
 
   private 关闭设置(): void {
+    this.反馈控制器?.销毁();
+    this.反馈控制器 = null;
     this.面板?.classList.add('hidden');
     window.dispatchEvent(new Event('leonida:map-close'));
   }
@@ -343,6 +348,7 @@ export class 设置与引导 {
     this.页面填充(pages, '游戏', this.创建游戏内容());
     this.页面填充(pages, '无障碍', [this.创建文字缩放行('a11y-ui-scale'), this.创建对比度开关('a11y-contrast'), this.创建读屏开关(), this.创建焦点示例()]);
     this.页面填充(pages, '账号', this.创建账号内容());
+    this.页面填充(pages, '反馈', [this.创建反馈内容()]);
     this.页面填充(pages, '关于', this.创建关于内容());
     root.append(header, tabs, pages);
     document.body.appendChild(root);
@@ -580,6 +586,7 @@ export class 设置与引导 {
       slider.max = '1';
       slider.step = '0.05';
       slider.value = String(this.音频[key]);
+      slider.id = `settings-volume-${key}`;
       slider.dataset.audio = key;
       slider.setAttribute('aria-valuetext', `${Math.round(Number(slider.value) * 100)}%`);
       slider.addEventListener('input', () => {
@@ -843,6 +850,19 @@ export class 设置与引导 {
       this.放行退出 = false;
     });
     return [行, 退出];
+  }
+
+  private 创建反馈内容(): HTMLElement {
+    this.反馈控制器?.销毁();
+    this.反馈控制器 = null;
+    const 控制器 = 挂载意见反馈({
+      取文本: 键 => 取文本(键),
+      订阅语言: 回调 => 订阅语言变更(回调),
+      发送: () => (window as unknown as { __leonidaWorld?: { 发送(type: string, payload: Record<string, unknown>): void; socket?: WebSocket } }).__leonidaWorld ?? null,
+      相册: () => 解析相册(读取文本值(相册存储键, ''))
+    });
+    this.反馈控制器 = 控制器;
+    return 控制器.元素();
   }
 
   private 创建关于内容(): HTMLElement[] {

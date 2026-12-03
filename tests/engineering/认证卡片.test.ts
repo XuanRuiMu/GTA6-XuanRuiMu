@@ -239,18 +239,22 @@ test('悬浮卡片_遮罩半透明_登录页留在下面且按钮仍在', () => 
   assert.ok(页面.includes('id="entry-wechat"') && 页面.includes('id="entry-qq"'));
 });
 
-test('卷轴杆_按原件一像素与同款金渐变', () => {
+test('卷轴杆_登录卡一根都不挂_找回密码页按原件挂两根', () => {
   const 样式 = 读('client/ui/认证卡片.css');
   const 段 = 样式.slice(样式.indexOf('.rz-卷轴 {'), 样式.indexOf('.rz-卷轴-上 {'));
   assert.ok(/position: absolute;/.test(段));
   assert.ok(/left: 0;/.test(段) && /right: 0;/.test(段));
   assert.ok(/height: 1px;/.test(段));
+  assert.ok(/z-index: 2;/.test(段));
   assert.ok(段.includes('linear-gradient(90deg, transparent, var(--认证-金-杆) 20%, var(--认证-金-杆) 80%, transparent)'));
   assert.ok(/--认证-金-杆: rgba\(201, 169, 106, 0\.6\);/.test(读('client/ui/认证令牌.css')));
   assert.ok(/\.rz-卷轴-上 \{\s*top: 0;\s*\}/.test(样式));
   assert.ok(/\.rz-卷轴-下 \{\s*bottom: 0;\s*\}/.test(样式));
   const 页面 = 读('index.html');
-  assert.equal((页面.match(/rz-卷轴 rz-卷轴-/g) ?? []).length, 2);
+  assert.equal((页面.match(/rz-卷轴/g) ?? []).length, 0, '登录卡里不许有卷轴杆，底边线交给边框');
+  const 组件 = 读('client/ui/认证卡片.ts');
+  assert.ok(组件.includes("模式 !== '找回'"), '杆只在找回密码面板里挂');
+  assert.ok(组件.includes('卡.appendChild(杆)'));
 });
 
 test('副标题_一行内联四词_颜色由浅到深单调', () => {

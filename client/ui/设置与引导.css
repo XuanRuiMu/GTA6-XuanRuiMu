@@ -428,3 +428,55 @@ body.高对比度 .settings-panel select {
   .tutorial-panel { padding: 22px; }
   #tutorial-skip { margin: 10px 0 0; }
 }
+
+.意见反馈 {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.意见反馈 h3 {
+  margin: 4px 0 0;
+}
+
+.意见反馈-正文 {
+  min-height: calc(120px * var(--ui-scale, 1));
+  resize: vertical;
+  line-height: 1.6;
+  font: inherit;
+  color: var(--认证-字-主);
+}
+
+.意见反馈-字数 {
+  align-self: flex-end;
+  color: var(--认证-字-三);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.意见反馈-预览 {
+  width: min(240px, 100%);
+  border: 1px solid var(--认证-金-线);
+  border-radius: 6px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.意见反馈-提交 {
+  min-height: var(--认证-触控);
+  margin-top: 6px;
+}
+
+.意见反馈-错 {
+  margin: 0;
+}
+
+.意见反馈-徽章 {
+  border: 1px solid var(--认证-金-线);
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--认证-金-平);
+  color: var(--认证-金-亮);
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+}

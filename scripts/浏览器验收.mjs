@@ -47,11 +47,102 @@ async function 确保服务() {
   throw new Error('QA_SERVICE_START_FAILED：本轮起的服务 45 秒内没有响应页面，先看端口 8787 / 5175 与服务端日志');
 }
 
-async function 验收页面(page, id) {
+const 认证上游 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3000';
+
+const 人机字模 = {
+  A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'], B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'],
+  C: ['01110', '10001', '10000', '10000', '10000', '10001', '01110'], D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
+  E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'], F: ['11111', '10000', '10000', '11110', '10000', '10000', '10000'],
+  G: ['01110', '10001', '10000', '10111', '10001', '10001', '01110'], H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'],
+  J: ['00111', '00010', '00010', '00010', '00010', '10010', '01100'], K: ['10001', '10010', '10100', '11000', '10100', '10010', '10001'],
+  L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'], M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'],
+  N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'], P: ['11110', '10001', '10001', '11110', '10000', '10000', '10000'],
+  Q: ['01110', '10001', '10001', '10001', '10101', '10010', '01101'], R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
+  S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'], T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+  U: ['10001', '10001', '10001', '10001', '10001', '10001', '01110'], V: ['10001', '10001', '10001', '10001', '10001', '01010', '00100'],
+  W: ['10001', '10001', '10001', '10101', '10101', '11011', '10001'], X: ['10001', '10001', '01010', '00100', '01010', '10001', '10001'],
+  Y: ['10001', '10001', '01010', '00100', '00100', '00100', '00100'], Z: ['11111', '00001', '00010', '00100', '01000', '10000', '11111'],
+  '2': ['01110', '10001', '00001', '00010', '00100', '01000', '11111'], '3': ['11110', '00001', '00001', '01110', '00001', '00001', '11110'],
+  '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'], '5': ['11111', '10000', '10000', '11110', '00001', '00001', '11110'],
+  '6': ['01110', '10000', '10000', '11110', '10001', '10001', '01110'], '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+  '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'], '9': ['01110', '10001', '10001', '01111', '00001', '00001', '01110']
+};
+
+function 点键(点们) { return 点们.sort((甲, 乙) => 甲[1] - 乙[1] || 甲[0] - 乙[0]).map(([x, y]) => `${x},${y}`).join('|'); }
+
+const 人机参考 = new Map();
+for (const [字, 行] of Object.entries(人机字模)) {
+  const 点 = [];
+  for (let y = 0; y < 行.length; y += 1) for (let x = 0; x < 行[y].length; x += 1) if (行[y][x] === '1') 点.push([x, y]);
+  人机参考.set(点键(点), 字);
+}
+
+function 解码人机答案(svg) {
+  const 块 = [...svg.matchAll(/<g transform="translate\(([-\d.]+) ([-\d.]+)\) rotate\(([-\d.]+)\)"[^>]*>([\s\S]*?)<\/g>/g)];
+  return 块.map(([, , , , 内]) => {
+    const 点 = [...内.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)].map(([, x, y]) => [Math.round((Number(x) - 3) / 6), Math.round((Number(y) - 3) / 6)]);
+    return 人机参考.get(点键(点)) ?? '?';
+  }).join('');
+}
+
+async function 上游(路径, 正文, 令牌, 方法) {
+  const 响 = await fetch(new URL(路径, 认证上游), { method: 方法 ?? (正文 === undefined ? 'GET' : 'POST'), headers: { ...(正文 === undefined ? {} : { 'content-type': 'application/json' }), ...(令牌 ? { authorization: `Bearer ${令牌}` } : {}) }, ...(正文 === undefined ? {} : { body: JSON.stringify(正文) }), signal: AbortSignal.timeout(15000) });
+  let 数 = null;
+  try { 数 = await 响.json(); } catch {}
+  return { 码: 响.status, 数 };
+}
+
+function 随机位数(位) { return String(Math.floor(Math.random() * 10 ** 位)).padStart(位, '0'); }
+
+let 一次性账号 = null;
+let 注销结果 = null;
+
+async function 准备一次性账号() {
+  const 起点 = Date.now();
+  const 手机号 = `+8613${随机位数(9)}`;
+  const 用户名 = `探针${随机位数(6)}`;
+  const 密码 = `Qa${随机位数(6)}Sh`;
+  const 挑战 = await 上游('/api/认证/人机挑战?yongTu=zhuCe');
+  if (!挑战.数?.cheng_gong) throw new Error(`QA_REGISTER_CHALLENGE_FAILED:${JSON.stringify({ 码: 挑战.码, 值: 挑战.数?.code ?? null })}`);
+  const 答案 = 解码人机答案(String(挑战.数.shu_ju?.svg ?? ''));
+  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/.test(答案)) throw new Error(`QA_REGISTER_CHALLENGE_UNREADABLE:${答案}`);
+  const 发送 = await 上游('/api/认证/发送码', { shouJiHao: 手机号, yongTu: 'zhuCe', renJiPiaoJu: 挑战.数.shu_ju.id, renJiDaAn: 答案 });
+  if (!发送.数?.cheng_gong) throw new Error(`QA_REGISTER_SEND_CODE_FAILED:${JSON.stringify({ 码: 发送.码, 值: 发送.数?.code ?? null })}`);
+  const 注册 = await 上游('/api/认证/注册', { shouJiHao: 手机号, yanZhengMa: process.env.GTA6_QA_SMS_CODE || '123456', yongHuMing: 用户名, miMa: 密码, tongYiXieYi: true, chuShengRiQi: '2000-01-01', jingWai: false, shiQu: 'Asia/Shanghai' });
+  if (!注册.数?.cheng_gong) throw new Error(`QA_REGISTER_FAILED:${JSON.stringify({ 码: 注册.码, 值: 注册.数?.code ?? null })}`);
+  const 令牌 = String(注册.数.shu_ju?.令牌 ?? '');
+  if (!令牌) throw new Error(`QA_REGISTER_NO_TOKEN:${JSON.stringify(Object.keys(注册.数.shu_ju ?? {}))}`);
+  一次性账号 = { 手机号, 用户名, 密码, 令牌, 注册毫秒: Date.now() - 起点 };
+  return 一次性账号;
+}
+
+async function 清理一次性账号() {
+  if (!一次性账号?.令牌) return '无账号';
+  const 注销 = await 上游('/api/认证/注销', undefined, 一次性账号.令牌, 'DELETE').catch(错误 => ({ 码: 0, 数: { code: String(错误?.message ?? 错误) } }));
+  const 复核 = await 上游('/api/认证/登录', { shouJiHao: 一次性账号.手机号, miMa: 一次性账号.密码 }).catch(() => ({ 码: 0, 数: { code: 'QA_CLEANUP_PROBE_FAILED' } }));
+  return { 注销码: 注销.码, 注销后登录码: 复核.码, 注销后错误码: 复核.数?.code ?? null };
+}
+
+async function 验收页面(page, id, 账号) {
   const errors = [], warnings = [], failed = [];
   const 页面错误 = [];
+  let 认证已派发 = false;
   page.on('pageerror', error => 页面错误.push((error.stack || error.message).slice(0, 1200)));
+  page.on('console', 信 => { if (信.type() === 'error' && /WORLD_CLIENT_START_FAILED|WORLD_MODULE_LOAD_FAILED/.test(信.text())) 页面错误.push(信.text().slice(0, 400)); });
+  await page.addInitScript(() => { window.addEventListener('leonida:authenticated', () => { globalThis.__qa认证派发 = true; }); });
   await page.goto(地址, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  let 登录毫秒 = null;
+  if (!(await page.evaluate(() => document.getElementById('entry-screen')?.classList.contains('hidden')))) {
+    const 起点 = Date.now();
+    await page.locator('#entry-wechat').click();
+    await page.locator('#rz-login-tel').fill(账号.手机号.replace(/^\+86/, ''));
+    await page.locator('#rz-login-pwd').fill(账号.密码);
+    await page.locator('#rz-login-submit').click();
+    await page.waitForFunction(() => globalThis.__qa认证派发 === true, null, { timeout: 30000 }).catch(() => {});
+    登录毫秒 = Date.now() - 起点;
+  }
+  认证已派发 = await page.evaluate(() => globalThis.__qa认证派发 === true);
+  if (!认证已派发) errors.push('AUTHENTICATED_EVENT_MISSING');
   const 就绪截止 = Date.now() + 90000;
   let 页面状态 = null;
   while (Date.now() < 就绪截止) {
@@ -74,17 +165,19 @@ async function 验收页面(page, id) {
     failed.push(...errors);
   }
   await page.screenshot({ path: `./临时文件/qa-app/${id}.png` });
-  return { id, status: errors.length ? 'error' : 'ok', errors, warnings, failed, layout, 页面状态, 失败帧: 失败帧?.图 ?? null };
+  return { id, status: errors.length ? 'error' : 'ok', errors, warnings, failed, layout, 页面状态, 登录毫秒, 注册毫秒: 一次性账号?.注册毫秒 ?? null, 注销: 注销结果, 失败帧: 失败帧?.图 ?? null };
 }
 
 try {
   await 确保服务();
+  const 账号 = await 准备一次性账号();
+  console.log(`一次性账号就绪：注册 ${账号.注册毫秒}ms`);
   browser = await chromium.launch({ executablePath: process.env.GTA6_CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-features=Vulkan', '--no-first-run', '--no-default-browser-check', '--mute-audio'] });
   for (const item of [{ id: 'desktop', width: 1440, height: 900, touch: false }, { id: 'tablet', width: 1024, height: 768, touch: true }, { id: 'phone', width: 844, height: 390, touch: true }]) {
     const context = await browser.newContext({ viewport: { width: item.width, height: item.height }, isMobile: item.touch, hasTouch: item.touch });
     const page = await context.newPage();
     try {
-      results.push(await 验收页面(page, item.id));
+      results.push(await 验收页面(page, item.id, 账号));
     } catch (error) {
       const 帧 = await 失败留帧(page, `${item.id}-脚本异常`, error?.message ?? String(error));
       results.push({ id: item.id, status: 'error', errors: [error.message], 失败帧: 帧?.图 ?? null });
@@ -98,11 +191,14 @@ try {
   results.push({ id: '脚本中断', status: 'error', errors: [说明] });
   process.exitCode = 1;
 } finally {
+  注销结果 = await 清理一次性账号().catch(错误 => String(错误?.message ?? 错误));
+  清理记录.push(`一次性账号清理：${JSON.stringify(注销结果)}`);
   await 收尾清理({ 浏览器: browser, 服务们: 临时服务, 记录: 清理记录 });
   await mkdir('./临时文件/qa-app', { recursive: true });
   await writeFile('./临时文件/qa-app/results.json', JSON.stringify(results, null, 2));
-  await writeFile('./临时文件/qa-app/清理.json', JSON.stringify({ 清理: 清理记录 }, null, 2));
+  await writeFile('./临时文件/qa-app/清理.json', JSON.stringify({ 清理: 清理记录, 注册毫秒: 一次性账号?.注册毫秒 ?? null }, null, 2));
 }
 
 console.log(JSON.stringify(results.map(result => ({ id: result.id, status: result.status, errors: result.errors?.length || 0, warnings: result.warnings?.length || 0, failed: result.failed?.length || 0, overflow: result.layout?.overflow, 失败帧: result.失败帧 ?? null })), null, 2));
+console.log(JSON.stringify({ 注册毫秒: 一次性账号?.注册毫秒 ?? null, 登录毫秒: results.map(result => result.登录毫秒 ?? null), 注销: 注销结果 }, null, 2));
 if (results.some(result => result.status !== 'ok')) process.exitCode = 1;

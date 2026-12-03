@@ -361,6 +361,20 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     外.classList.toggle('可滚', 卷.scrollHeight - 卷.clientHeight > 1);
   }
 
+  function 同步卷轴杆(模式: 认证模式): void {
+    const 卡 = 元素('rz-card');
+    if (!卡) return;
+    for (const 位置 of ['上', '下'] as const) {
+      const 已有 = 卡.querySelector(`.rz-卷轴-${位置}`);
+      if (模式 !== '找回') { 已有?.remove(); continue; }
+      if (已有) continue;
+      const 杆 = document.createElement('span');
+      杆.className = `rz-卷轴 rz-卷轴-${位置}`;
+      杆.setAttribute('aria-hidden', 'true');
+      卡.appendChild(杆);
+    }
+  }
+
   function 切面板(模式: 认证模式, 方向: '左' | '右'): void {
     状态.模式 = 模式;
     清错误();
@@ -386,6 +400,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     注册签?.setAttribute('aria-selected', 模式 === '注册' ? 'true' : 'false');
     元素('rz-tabs')?.classList.toggle('注', 模式 === '注册');
     元素('rz-scroll')?.scrollTo({ top: 0 });
+    同步卷轴杆(模式);
     同步浮动();
     同步提交钮();
     window.requestAnimationFrame(更新滚动条);
