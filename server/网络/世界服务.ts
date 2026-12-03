@@ -173,6 +173,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/world', maxPayload: 64 * 1024 });
   const room = options.房间 ?? new 世界房间();
+  if (process.env.GTA6_MOVE_PROBE) app.get('/调试/移动探针', (_req, res) => res.status(200).json({ status: 'ok', 记录: room.取移动探针() }));
   room.离线存档保存 = (id, save) => { 入队(async () => { await 桥.保存存档(id, save); }); };
   const 保存反馈 = 桥.保存反馈 ? 桥.保存反馈.bind(桥) : null;
   room.反馈落库 = 记录 => {

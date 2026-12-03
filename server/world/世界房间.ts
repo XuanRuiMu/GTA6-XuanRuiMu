@@ -170,6 +170,13 @@ export class 世界房间 {
   private readonly 动物 = new 动物领域();
   private readonly 商店库存 = new 商店库存领域();
   private readonly 战姿态 = new Map<string, { 蹲伏: boolean; 瞄准: boolean }>();
+  private readonly 移动探针玩家 = process.env.GTA6_MOVE_PROBE ?? '';
+  private readonly 移动探针记录: Array<Record<string, unknown>> = [];
+  取移动探针(): Array<Record<string, unknown>> { const 列 = this.移动探针记录.splice(0, this.移动探针记录.length); return 列; }
+  private 记移动探针(项: Record<string, unknown>): void {
+    if (!this.移动探针玩家 || this.移动探针记录.length >= 1200) return;
+    this.移动探针记录.push({ 时刻: this.时钟(), ...项 });
+  }
   private readonly 警力记录 = new Map<string, ReturnType<typeof 警力配置>>();
   private readonly 潜水 = new 潜水领域();
   private readonly 抢劫: 抢劫领域;
@@ -388,6 +395,7 @@ export class 世界房间 {
     if (player.vehicleId && 载具 && 载具.variant !== 'bicycle' && 载具.variant !== 'boat' && 载具.variant !== 'helicopter') {
       if (input.vehicleMode !== undefined && !['car', 'person'].includes(input.vehicleMode)) return false;
     }
+    this.记移动探针({ 阶段: '收到', 玩家: id, moveX: input.moveX, moveY: input.moveY, speed: input.speed, vehicleMode: input.vehicleMode ?? null, 载具: player.vehicleId ?? null, 模式: player.本地模式 });
     player.lastInputSequence = input.sequence;
     player.character = input.character ?? player.character;
     const 动作集 = Array.isArray(input.actions) ? input.actions : [];
@@ -419,6 +427,7 @@ export class 世界房间 {
       : player.本地模式 === 'swim' ? Math.max(0, Math.min(游泳冲刺速度, input.speed ?? 1.5))
       : Math.max(0, Math.min(52, input.speed ?? 0));
     if (坐定玩法) player.移动速度 = 0;
+    if (id === this.移动探针玩家) this.记移动探针({ 阶段: '入库', 玩家: id, 坐定玩法, 移动速度: player.移动速度, 载具: player.vehicleId ?? null, 模式: player.本地模式, 位置: { ...player.position } });
     const 当前动作 = this.角色动作.get(id) ?? 创建动作状态(player.character);
     this.角色动作.set(id, 求解角色动作({ ...解析角色动作输入(input), speed: player.移动速度, vehicleMode: player.本地模式, character: player.character, health: player.health, vehicleId: player.vehicleId, vehicleSeat: player.vehicleSeat, reloadUntil: player.reloadUntil, lastFireAt: player.lastFireAt }, 当前动作, Date.now()));
     player.移动剩余 = player.vehicleId ? 0 : 模拟步长;
@@ -879,6 +888,7 @@ export class 世界房间 {
         player.heading = Math.atan2(player.移动方向.x, player.移动方向.z);
       } else if (player.alive && player.移动剩余 > 0) {
         const 步长 = Math.min(dt, player.移动剩余);
+        const 探针前位 = player.id === this.移动探针玩家 ? { x: player.position.x, z: player.position.z } : null;
         const 长度 = Math.hypot(player.移动方向.x, player.移动方向.z);
         if (长度 > 0 && player.移动速度 > 0) {
           const 速度 = Math.min(地面速度上限, player.移动速度) / 长度;
@@ -902,6 +912,7 @@ export class 世界房间 {
           player.heading = Math.atan2(player.移动方向.x, player.移动方向.z);
         }
         player.移动剩余 = Math.max(0, player.移动剩余 - 步长);
+        if (探针前位) this.记移动探针({ 阶段: '积分', 玩家: player.id, 积分前: 探针前位, 积分后: { x: player.position.x, z: player.position.z }, 位移: Number(Math.hypot(player.position.x - 探针前位.x, player.position.z - 探针前位.z).toFixed(4)), 移动速度: player.移动速度, 步长: Number(步长.toFixed(4)) });
       }
       this.武器.完成装填(player, this.时钟(), this.events);
       this.通缉.get(player.id)?.推进(dt, player.position, this.附近目击(player), this.events);

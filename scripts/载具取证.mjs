@@ -57,7 +57,7 @@ async function 启动服务() {
   清理端口(端口世界);
   清理端口(端口页面);
   await new Promise(完成 => setTimeout(完成, 900));
-  const 环境 = { ...process.env, GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: process.env.GTA6_SQLITE_PATH, GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET, PORT: String(端口世界), GTA6_WORLD_PORT: String(端口世界), GTA6_DEV_PORT: String(端口页面) };
+  const 环境 = { ...process.env, GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: process.env.GTA6_SQLITE_PATH, GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET, GTA6_MOVE_PROBE: process.env.GTA6_MOVE_PROBE || 甲票源, PORT: String(端口世界), GTA6_WORLD_PORT: String(端口世界), GTA6_DEV_PORT: String(端口页面) };
   进程表.世界 = spawn(process.execPath, ['--import', 'tsx', 'server/网络/世界服务.ts'], { stdio: 'ignore', env: 环境 });
   进程表.页面 = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--config', 'scripts/载具取证.vite.config.mjs', '--port', String(端口页面), '--strictPort'], { stdio: 'ignore', env: 环境 });
   for (let 次数 = 0; 次数 < 150; 次数++) {
@@ -261,6 +261,37 @@ try {
     记('走近载具', 走近);
     车快照 = (await 状态(甲.页)).实体.find(体 => 体.variant === 'taxi') ?? 车快照;
   }
+  let 探针记录 = [];
+  try {
+    const 响 = await fetch(`http://127.0.0.1:${端口世界}/调试/移动探针`, { signal: AbortSignal.timeout(8000) });
+    const 数 = await 响.json();
+    探针记录 = Array.isArray(数.记录) ? 数.记录 : [];
+  } catch {}
+  const 收到 = 探针记录.filter(条 => 条.阶段 === '收到');
+  const 入库 = 探针记录.filter(条 => 条.阶段 === '入库');
+  const 积分 = 探针记录.filter(条 => 条.阶段 === '积分');
+  const 坐定 = 入库.filter(条 => 条.坐定玩法 === true);
+  const 零速 = 入库.filter(条 => Number(条.移动速度) === 0);
+  const 位移列 = 积分.map(条 => Number(条.位移) || 0);
+  const 有位移 = 位移列.filter(值 => 值 > 0.0001);
+  const 定性 = !收到.length ? '输入未到服务端' : 坐定.length ? '坐定玩法把移动速度按 0 处理' : 零速.length === 入库.length ? '移动速度全程为 0' : !积分.length ? '积分分支未执行（移动剩余未生效）' : !有位移.length ? '积分执行但位移为 0' : '偶发停滞';
+  await writeFile(resolve(驾驶证据目录, 'car-move-probe.json'), JSON.stringify({ 玩家: 甲票源, 收到条数: 收到.length, 入库条数: 入库.length, 积分条数: 积分.length, 记录: 探针记录 }, null, 2), 'utf8');
+  结果.push({
+    名称: '靠近脚本走不动',
+    通过: false,
+    证据: {
+      口径: '服务端逐帧探针：GTA6_MOVE_PROBE 指定玩家，提交输入时记「收到」「入库」（含坐定玩法与移动速度），步行积分分支记「积分」（含积分前后坐标与位移）；上限 1200 条',
+      收到条数: 收到.length, 入库条数: 入库.length, 积分条数: 积分.length,
+      坐定玩法条数: 坐定.length, 零速条数: 零速.length,
+      有正位移的积分帧: 有位移.length, 最大单帧位移米: 位移列.length ? Number(Math.max(...位移列).toFixed(4)) : null,
+      定性,
+      收到样例: 收到.slice(0, 3), 入库样例: 入库.slice(0, 3), 积分样例: 积分.slice(0, 3),
+      证据文件: ['car-move-probe.json']
+    },
+    失败原因: `实车入口仍被挡：定性=${定性}（收到 ${收到.length} / 入库 ${入库.length} / 积分 ${积分.length} / 坐定 ${坐定.length} / 零速 ${零速.length} / 有位移 ${有位移.length}）`
+  });
+  记('靠近脚本走不动', { 定性, 收到: 收到.length, 入库: 入库.length, 积分: 积分.length, 坐定: 坐定.length, 零速: 零速.length, 有位移: 有位移.length });
+
   const 驾驶项 = await 驾驶取证({ 页: 甲.页, 车: 车快照, 证据目录: 驾驶证据目录, 记, 原始发送, 等条件 });
   结果.push(...驾驶项);
   if (process.env.GTA6_DRIVE_PROBE === '1') {

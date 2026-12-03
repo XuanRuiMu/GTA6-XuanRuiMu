@@ -321,6 +321,35 @@ export async function 驾驶取证({ 页, 车, 证据目录, 记, 原始发送, 
     失败原因: 入座 ? '' : `vehicle:enter 被拒：self.vehicleId=${String(实测车.自己.vehicleId)}，控制模式=${String(实测车.控制模式)}，落位传送=${String(落位)}`
   });
   记('载具驾驶入口', 实测车);
+
+  const 传送码 = await 页.evaluate(async () => {
+    const 记录 = [];
+    const 监听 = (事件) => {
+      const 值 = 事件?.error;
+      记录.push({ 名称: 值?.name ?? null, 码: 值?.code ?? null, 消息: 值?.message ?? null, 类型: typeof 值, 是Error: 值 instanceof Error });
+    };
+    window.addEventListener('error', 监听);
+    const 同步 = [];
+    for (const 目的地 of ['helipad', 'shizhongxin']) {
+      try {
+        window.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: 目的地 }));
+        同步.push({ 目的地, 抛错: false });
+      } catch (错误) {
+        同步.push({ 目的地, 抛错: true, 名称: 错误?.name ?? null, 码: 错误?.code ?? null, 消息: 错误?.message ?? null, 类型: typeof 错误, 是Error: 错误 instanceof Error });
+      }
+    }
+    await new Promise(完成 => setTimeout(完成, 1500));
+    window.removeEventListener('error', 监听);
+    return { 同步, 异步: 记录 };
+  });
+  const 读到码 = [...传送码.同步, ...传送码.异步].filter(项 => 项.码);
+  项.push({
+    名称: '传送错误码',
+    通过: 读到码.length > 0,
+    证据: { 口径: '包一层带 name/code/message 的 Error：世界客户端 处理传送 → TELEPORT_REQUEST_FAILED，main.teleportTo → TELEPORT_ACTIVE_FAILED；包装里不挂原始对象（挂原始对象照样序列化失败）', 同步: 传送码.同步, 异步页错误: 传送码.异步, 读到码: 读到码.slice(0, 4) },
+    失败原因: 读到码.length ? '' : `两个目的地都没读到 code：同步 ${JSON.stringify(传送码.同步)}，异步页错误 ${JSON.stringify(传送码.异步)}`
+  });
+  记('传送错误码', { 读到: 读到码.map(项 => ({ 目的地: 项.目的地 ?? '异步', 名称: 项.名称, 码: 项.码, 消息: 项.消息 })), 同步: 传送码.同步 });
   await 安装轨道(页);
 
   const 细线 = { ...预设坡线.线, 步米: 0.25 };
