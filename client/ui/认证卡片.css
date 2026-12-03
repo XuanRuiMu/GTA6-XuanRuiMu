@@ -208,6 +208,18 @@
   flex-direction: column;
 }
 
+.rz-脚 {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding-top: 8px;
+}
+
+.rz-脚 > [hidden] {
+  display: none !important;
+}
+
 .rz-卷 {
   flex: 1;
   min-height: 0;
@@ -595,7 +607,6 @@
   justify-content: center;
   width: 100%;
   min-height: var(--认证-触控);
-  margin-top: 8px;
   padding: 12px 24px;
   background: linear-gradient(180deg, var(--认证-金-亮), var(--认证-金));
   border: 1px solid var(--认证-金-深);
@@ -644,7 +655,7 @@
   display: block;
   width: 100%;
   min-height: var(--认证-触控);
-  margin: 12px 0 0;
+  margin: 4px 0 0;
   padding: 6px 0;
   background: transparent;
   border: none;
@@ -1224,15 +1235,6 @@
 
   .rz-组 {
     margin-bottom: 8px;
-  }
-}
-
-@media (max-height: 560px) {
-  .rz-主钮 {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    box-shadow: 0 -16px 14px 6px var(--认证-面), 0 4px 10px rgba(2, 4, 14, 0.32), 0 1px 2px rgba(2, 4, 14, 0.24);
   }
 }
 

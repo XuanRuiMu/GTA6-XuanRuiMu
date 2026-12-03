@@ -375,6 +375,9 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
         面.classList.add(方向 === '左' ? '进-左' : '进-右');
       }
     }
+    元素('rz-login-submit')?.toggleAttribute('hidden', 模式 !== '登录');
+    元素('rz-reg-submit')?.toggleAttribute('hidden', 模式 !== '注册');
+    元素('rz-reset-foot')?.toggleAttribute('hidden', 模式 !== '找回');
     const 登录签 = 元素('rz-tab-login');
     const 注册签 = 元素('rz-tab-register');
     登录签?.classList.toggle('活', 模式 !== '注册');

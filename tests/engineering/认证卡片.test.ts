@@ -184,7 +184,17 @@ test('窄屏_卡片限高可滚动_可点元素不少于四十四像素', () => 
   assert.ok(!页面.includes('rz-thumb'));
   assert.ok(卡片样式.includes('.rz-卷外.可滚::after'));
   assert.ok(!卡片样式.includes('.rz-箭'));
-  assert.ok(/@media \(max-height: 560px\) \{[\s\S]*?position: sticky;/.test(卡片样式));
+  assert.ok(!/position: sticky;\s*bottom:/.test(卡片样式), '提交键不许用 sticky 吸底盖内容');
+  assert.ok(/\.rz-脚 \{[\s\S]*?flex: none;/.test(卡片样式));
+  assert.ok(/\.rz-卷外 \{[\s\S]*?flex: 1;\s*min-height: 0;/.test(卡片样式));
+  const 脚位置 = 页面.indexOf('class="rz-脚"');
+  assert.ok(脚位置 > 0 && 脚位置 < 页面.indexOf('id="rz-terms"'), '页脚必须在内区之外');
+  assert.ok(脚位置 > 页面.indexOf('</form>'), '页脚不能落在任何表单里面');
+  for (const 编号 of ['rz-login-submit', 'rz-reg-submit', 'rz-reset-submit']) {
+    const 位置 = 页面.indexOf(`id="${编号}"`);
+    assert.ok(位置 > 脚位置, `${编号} 必须放在页脚里`);
+    assert.ok(页面.includes(`id="${编号}" class="rz-主钮" type="submit" form=`), `${编号} 要用 form 属性提交`);
+  }
 });
 
 test('竖屏闸门_跟随触屏线程的 body 类整块隐藏', () => {

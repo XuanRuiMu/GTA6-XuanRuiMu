@@ -253,7 +253,6 @@
                   <button id="rz-character-lucia" class="rz-角色钮 活" type="button" role="radio" aria-checked="true" data-i18n="认证.露西亚">LUCIA</button>
                   <button id="rz-character-jason" class="rz-角色钮" type="button" role="radio" aria-checked="false" data-i18n="认证.杰森">JASON</button>
                 </div>
-                <button id="rz-login-submit" class="rz-主钮" type="submit" disabled data-i18n="认证.登录">登录</button>
               </form>
               <form id="rz-register" class="rz-面" role="tabpanel" aria-labelledby="rz-tab-register" hidden novalidate>
                 <div class="rz-组">
@@ -313,7 +312,6 @@
                   <span class="rz-约框"><input id="rz-reg-consent" type="checkbox" aria-label="同意条款" data-i18n-aria="认证.同意条款" /></span>
                   <span class="rz-约文"><span data-i18n="认证.已读">我已阅读并同意</span><button id="rz-reg-terms" class="rz-约链" type="button" data-i18n="认证.用户协议">用户协议</button><span data-i18n="认证.和">和</span><button id="rz-reg-privacy" class="rz-约链" type="button" data-i18n="认证.隐私政策">隐私政策</button></span>
                 </div>
-                <button id="rz-reg-submit" class="rz-主钮" type="submit" disabled data-i18n="认证.注册">注册</button>
               </form>
               <form id="rz-reset" class="rz-面" hidden novalidate>
                 <p class="rz-醒" data-i18n="认证.找回标题">找回密码</p>
@@ -355,9 +353,15 @@
                     </div>
                   </div>
                 </div>
-                <button id="rz-reset-submit" class="rz-主钮" type="submit" disabled data-i18n="认证.重置">重置密码</button>
-                <button id="rz-reset-back" class="rz-另钮" type="button" data-i18n="认证.返回登录">返回登录</button>
               </form>
+            </div>
+          </div>
+          <div class="rz-脚">
+            <button id="rz-login-submit" class="rz-主钮" type="submit" form="rz-login" disabled data-i18n="认证.登录">登录</button>
+            <button id="rz-reg-submit" class="rz-主钮" type="submit" form="rz-register" hidden disabled data-i18n="认证.注册">注册</button>
+            <div id="rz-reset-foot" hidden>
+              <button id="rz-reset-submit" class="rz-主钮" type="submit" form="rz-reset" disabled data-i18n="认证.重置">重置密码</button>
+              <button id="rz-reset-back" class="rz-另钮" type="button" data-i18n="认证.返回登录">返回登录</button>
             </div>
           </div>
         </div>
