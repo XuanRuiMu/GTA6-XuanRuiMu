@@ -51,13 +51,24 @@ function 读环境变量(名) {
   return 行 ? 行.slice(名.length + 1).trim() : null;
 }
 
+const 默认数据库端口 = 5432;
+
+function 解析数据库端口(连接串端口) {
+  const 环境端口 = Number(process.env.GTA6_PG_PORT);
+  if (Number.isInteger(环境端口) && 环境端口 > 0 && 环境端口 < 65536) return 环境端口;
+  const 串端口 = Number(连接串端口);
+  if (Number.isInteger(串端口) && 串端口 > 0 && 串端口 < 65536) return 串端口;
+  return 默认数据库端口;
+}
+
 function 解析数据库地址() {
   const 原始 = 读环境变量('GTA6_DATABASE_URL') ?? process.env.GTA6_DATABASE_URL ?? '';
+  if (!原始) return null;
   try {
     const 地址 = new URL(原始);
     return {
       主机: 地址.hostname || '127.0.0.1',
-      端口: Number(地址.port || process.env.GTA6_PG_PORT || 5433),
+      端口: 解析数据库端口(地址.port),
       库: 地址.pathname.replace(/^\//, '') || 'lianaiba',
       用户: decodeURIComponent(地址.username || 'lianaiba'),
       口令: decodeURIComponent(地址.password || 'lianaiba')
