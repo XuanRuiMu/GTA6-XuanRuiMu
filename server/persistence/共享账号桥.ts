@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import type { Pool, PoolClient } from 'pg';
 import type { 账号桥, 会话用户 } from './账号桥接.js';
+import type { 反馈记录 } from '../../shared/domain/反馈领域.js';
 import type { 账号资料 } from '../网络/账号接口.js';
 import { 初始玩家存档 } from '../../shared/domain/玩家状态.js';
 
@@ -95,6 +96,9 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
     },
     async 保存签名(id, signature) { await query(`UPDATE "${用户表}" SET "签名" = $1, "更新时间" = NOW() WHERE "ID" = $2`, [signature || null, id]); },
     async 是好友(a, b) { return 好友存在(a, b); },
+    async 保存反馈(记录: 反馈记录): Promise<void> {
+      await query(`INSERT INTO "GTA6玩家反馈"("编号", "用户id", "类别", "正文", "联系", "画面", "客户端时间", "服务器时间", "状态") VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [记录.编号, 记录.用户id, 记录.类别, 记录.正文, 记录.联系, 记录.画面, 记录.客户端时间, 记录.服务器时间, 记录.状态]);
+    },
     async 设置在线(id, online) { await query(`INSERT INTO "GTA6在线状态"(用户ID, 在线, 更新时间) VALUES($1, $2, NOW()) ON CONFLICT(用户ID) DO UPDATE SET 在线 = excluded.在线, 更新时间 = excluded.更新时间`, [id, online]); },
     关闭() { void 结束(); },
     async 结束() { await 结束(); },

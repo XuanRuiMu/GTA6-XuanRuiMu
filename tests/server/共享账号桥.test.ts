@@ -3,16 +3,17 @@ import assert from 'node:assert/strict';
 import { 共享账号桥, 默认账号日志 } from '../../server/persistence/共享账号桥.js';
 import { 读取数据库迁移, 玩家存档建表语句 } from '../../server/persistence/数据库迁移.js';
 
-test('数据库迁移_共享用户主键为UUID_两张游戏表一致', () => {
+test('数据库迁移_共享用户主键为UUID_存档在线与反馈三张表一致', () => {
   const 语句 = 读取数据库迁移();
   assert.equal((语句.match(/"用户id" UUID PRIMARY KEY/g) || []).length, 2);
   assert.doesNotMatch(语句, /"用户id" TEXT PRIMARY KEY/);
-  assert.equal((语句.match(/REFERENCES "用户"\("ID"\)/g) || []).length, 2);
+  assert.equal((语句.match(/REFERENCES "用户"\("ID"\)/g) || []).length, 3);
   assert.ok(玩家存档建表语句.includes('"用户id" UUID PRIMARY KEY REFERENCES "用户"("ID")'));
+  assert.ok(/"GTA6玩家反馈"[\s\S]*"用户id" UUID NOT NULL REFERENCES "用户"\("ID"\)/.test(语句), '反馈表必须以 UUID 外键指向用户');
+  assert.ok(/"GTA6玩家反馈"[\s\S]*"编号" TEXT PRIMARY KEY/.test(语句), '反馈表必须以服务端编号做主键');
   const 归一 = (文本: string) => 文本.replace(/\s+/g, ' ').trim();
-  const 文件正文 = 归一(语句).split('CREATE INDEX')[0].trim();
-  const 常量正文 = 归一(玩家存档建表语句);
-  assert.equal(文件正文, 常量正文);
+  const 去索引 = (文本: string) => 文本.split('\n').filter(行 => !行.trim().startsWith('CREATE INDEX')).join('\n');
+  assert.equal(归一(去索引(语句)), 归一(去索引(玩家存档建表语句)));
 });
 
 test('共享账号桥_缺少数据库连接_抛出明确错误', () => {

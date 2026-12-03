@@ -2,8 +2,8 @@ import { 解析目的地 } from '../domain/罪恶都市世界.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
 
 export const 模拟步长 = 1 / 20;
-export const 协议版本 = 14;
-export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14]);
+export const 协议版本 = 15;
+export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14, 15]);
 export function 协议兼容(版本: unknown): boolean {
   return typeof 版本 === 'number' && 兼容协议版本.includes(版本);
 }
@@ -60,6 +60,7 @@ export type 客户端消息 =
   | { type: 'save:load'; 版本: number; 校验: string; 内容: unknown }
   | { type: 'basketball:start' }
   | { type: 'basketball:shoot'; release: number }
+  | { type: '反馈:提交'; 类别: string; 正文: string; 联系?: string; 画面?: string; 客户端时间: number }
   | { type: 'ping'; clientTime: number };
 
 export type 服务端消息 =
@@ -68,6 +69,7 @@ export type 服务端消息 =
   | { type: 'event'; event: string; actorId?: string; payload?: Record<string, unknown> }
   | { type: 'action:rejected'; code: string; messageKey: string; action: string; 原因?: string; 说明?: string }
   | { type: 'pong'; clientTime: number; serverTime: number }
+  | { type: '反馈:已收'; 编号: string; 状态: string; 时间: number }
   | { type: 'error'; code: string; messageKey: string };
 
 function 是字符串(value: unknown, 最大长度: number): value is string {
@@ -175,6 +177,14 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   }
   if (data.type === 'basketball:start') return { type: 'basketball:start' };
   if (data.type === 'basketball:shoot') return typeof data.release === 'number' && Number.isFinite(data.release) && data.release >= 0 && data.release <= 1 ? { type: 'basketball:shoot', release: data.release } : null;
+  if (data.type === '反馈:提交') {
+    if (typeof data.类别 !== 'string' || data.类别.length > 8) return null;
+    if (typeof data.正文 !== 'string') return null;
+    if (data.联系 !== undefined && typeof data.联系 !== 'string') return null;
+    if (data.画面 !== undefined && typeof data.画面 !== 'string') return null;
+    if (typeof data.客户端时间 !== 'number' || !Number.isFinite(data.客户端时间)) return null;
+    return { type: '反馈:提交', 类别: data.类别, 正文: data.正文, ...(data.联系 === undefined ? {} : { 联系: data.联系 }), ...(data.画面 === undefined ? {} : { 画面: data.画面 }), 客户端时间: data.客户端时间 };
+  }
   if (data.type === 'ping') return typeof data.clientTime === 'number' && Number.isFinite(data.clientTime) ? { type: 'ping', clientTime: data.clientTime } : null;
   return null;
 }

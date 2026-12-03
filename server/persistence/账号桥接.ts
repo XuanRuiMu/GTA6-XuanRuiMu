@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import type { 账号资料 } from '../网络/账号接口.js';
 import { 初始玩家存档, type 玩家存档 } from '../../shared/domain/玩家状态.js';
+import type { 反馈记录 } from '../../shared/domain/反馈领域.js';
 
 const require = createRequire(import.meta.url);
 const { verify, sign } = require('jsonwebtoken') as typeof import('jsonwebtoken');
@@ -20,6 +21,7 @@ export interface 账号桥 {
   保存签名(id: string, signature: string): Promise<void>;
   是好友(a: string, b: string): Promise<boolean>;
   设置在线?(id: string, online: boolean): Promise<void>;
+  保存反馈?(记录: 反馈记录): Promise<void>;
   关闭(): void | Promise<void>;
 }
 
@@ -51,6 +53,18 @@ function 打开数据库(): DatabaseSync {
       签名 TEXT,
       在线 INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS "GTA6玩家反馈" (
+      编号 TEXT PRIMARY KEY,
+      用户ID TEXT NOT NULL,
+      类别 TEXT NOT NULL,
+      正文 TEXT NOT NULL,
+      联系 TEXT,
+      画面 TEXT,
+      客户端时间 REAL NOT NULL,
+      服务器时间 INTEGER NOT NULL,
+      状态 TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS 反馈按用户时间 ON "GTA6玩家反馈"(用户ID, 服务器时间);
     CREATE TABLE IF NOT EXISTS 好友关系 (
       用户甲 TEXT NOT NULL,
       用户乙 TEXT NOT NULL,
@@ -149,6 +163,10 @@ export function 本地账号桥(): 账号桥 & { sign: (id: string, name: string
       if (a === b) return;
       const [甲, 乙] = a < b ? [a, b] : [b, a];
       database.prepare('INSERT OR IGNORE INTO 好友关系(用户甲, 用户乙) VALUES(?, ?)').run(甲, 乙);
+    },
+    async 保存反馈(记录) {
+      database.prepare(`INSERT INTO "GTA6玩家反馈"(编号, 用户ID, 类别, 正文, 联系, 画面, 客户端时间, 服务器时间, 状态)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(记录.编号, 记录.用户id, 记录.类别, 记录.正文, 记录.联系, 记录.画面, 记录.客户端时间, 记录.服务器时间, 记录.状态);
     },
     关闭() { database.close(); },
   };

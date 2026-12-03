@@ -171,6 +171,11 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const wss = new WebSocketServer({ server, path: '/world', maxPayload: 64 * 1024 });
   const room = options.房间 ?? new 世界房间();
   room.离线存档保存 = (id, save) => { 入队(async () => { await 桥.保存存档(id, save); }); };
+  const 保存反馈 = 桥.保存反馈 ? 桥.保存反馈.bind(桥) : null;
+  room.反馈落库 = 记录 => {
+    if (!保存反馈) { 玩法日志('warn', '反馈落库不可用', { 编号: 记录.编号 }); return; }
+    入队(async () => { await 保存反馈(记录); }, '反馈落库失败');
+  };
   const sockets = new Map<WebSocket, 连接状态>();
   const 连接数 = new Map<string, number>();
   let 已关闭 = false;
@@ -187,8 +192,8 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     }
   };
   let 持久化队列: Promise<void> = Promise.resolve();
-  const 入队 = (任务: () => Promise<void>) => {
-    持久化队列 = 持久化队列.then(任务).catch(错误 => { 玩法日志('error', '存档失败', { 原因: 错误 instanceof Error ? 错误.message : '未知错误' }); });
+  const 入队 = (任务: () => Promise<void>, 事件 = '存档失败') => {
+    持久化队列 = 持久化队列.then(任务).catch(错误 => { 玩法日志('error', 事件, { 原因: 错误 instanceof Error ? 错误.message : '未知错误' }); });
   };
   const 持久化 = (id: string) => {
     const save = room.存档(id);
@@ -321,6 +326,12 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
           }
           玩法日志('warn', '存档恢复拒绝', { 用户: state.id, 原因: 结果.原因 });
           return send(socket, { type: 'action:rejected', code: 'SAVE_REJECTED', messageKey: '操作失败', action: 'save:load', 原因: 结果.原因, 说明: 结果.说明 });
+        }
+        if (message.type === '反馈:提交') {
+          const 结果 = room.提交反馈(state.id, message);
+          if (结果.ok) return send(socket, { type: '反馈:已收', 编号: 结果.回执.编号, 状态: 结果.回执.状态, 时间: 结果.回执.时间 });
+          send(socket, { type: 'action:rejected', code: 结果.原因, messageKey: '操作失败', action: '反馈:提交', 原因: 结果.原因, ...(结果.剩余毫秒 === undefined ? {} : { 剩余毫秒: 结果.剩余毫秒 }) });
+          return;
         }
         if (message.type === 'basketball:start') return void 执行动作('basketball:start');
         if (message.type === 'basketball:shoot') return void 执行动作('basketball:shoot', message.release);

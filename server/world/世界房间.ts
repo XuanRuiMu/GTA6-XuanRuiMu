@@ -50,6 +50,7 @@ import { 取楼顶高度 } from './城市高度.js';
 import { 建钓鱼会话, 钓鱼脉冲, 钓鱼推进, 钓鱼结算, 钓鱼快照, 钓鱼时限毫秒, type 钓鱼会话 } from '../../shared/domain/钓鱼领域.js';
 import { 建街机会话, 街机推进, 街机结算, 街机快照, 街机时限毫秒, 街机总波数, type 街机会话 } from '../../shared/domain/电子游戏领域.js';
 import { 解析存档恢复, 恢复说明, type 恢复回执 } from '../../shared/domain/存档恢复.js';
+import { 校验反馈, 生成反馈编号, 建反馈限流, 反馈状态, 反馈频繁原因, 反馈未认证原因, type 反馈记录, type 反馈结果 } from '../../shared/domain/反馈领域.js';
 
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
 
@@ -200,6 +201,9 @@ export class 世界房间 {
   private readonly 离线存档 = new Map<string, Partial<玩家存档>>();
   private readonly 离线奖励 = new Map<string, { missionId: string; reward: number; participants: string[] }>();
   离线存档保存: ((id: string, save: 玩家存档) => void) | null = null;
+  反馈落库: ((记录: 反馈记录) => void) | null = null;
+  private readonly 反馈限流: ReturnType<typeof 建反馈限流>;
+  private 反馈序号 = 0;
   private readonly 日志: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void;
 
   离线存档快照(id: string): 玩家存档 | null {
@@ -249,6 +253,7 @@ export class 世界房间 {
       const 尾巴 = 细节 && Object.keys(细节).length > 0 ? ` ${JSON.stringify(细节)}` : '';
       console[级别](`[抢劫] ${事件}${尾巴}`);
     });
+    this.反馈限流 = 建反馈限流(时钟);
     this.抢劫 = new 抢劫领域(抽样);
     this.收藏 = new 收藏领域(抽样);
     this.玩法 = new 玩法领域(抽样);
@@ -730,6 +735,26 @@ export class 世界房间 {
     this.events.push({ type: 'save:loaded', actorId: id, payload: { ...回执 } });
     this.日志('info', '存档恢复', { 玩家: id, 现金: 回执.现金, 武器: 回执.武器, 收藏: 回执.收藏, 任务: 回执.任务.进行中, 降级: 回执.降级.length });
     return { ok: true, 回执 };
+  }
+
+  提交反馈(id: string, 原始: unknown): 反馈结果 {
+    if (!this.玩家.has(id)) return { ok: false, 原因: 反馈未认证原因 };
+    const 校验 = 校验反馈(原始);
+    if (!校验.ok) {
+      this.日志('warn', '反馈被拒', { 玩家: id, 原因: 校验.原因 });
+      return 校验;
+    }
+    const 配额 = this.反馈限流.占用(id);
+    if (!配额.ok) {
+      this.日志('warn', '反馈被拒', { 玩家: id, 原因: 反馈频繁原因, 剩余毫秒: 配额.剩余毫秒 });
+      return { ok: false, 原因: 反馈频繁原因, 剩余毫秒: 配额.剩余毫秒 };
+    }
+    this.反馈序号 = Math.min(1e9, this.反馈序号 + 1);
+    const 服务器时间 = this.时钟();
+    const 记录: 反馈记录 = { 编号: 生成反馈编号(服务器时间, this.反馈序号), 用户id: id, ...校验.提交, 服务器时间, 状态: 反馈状态 };
+    this.反馈落库?.(记录);
+    this.日志('info', '反馈已收', { 玩家: id, 编号: 记录.编号, 类别: 记录.类别, 长度: [...记录.正文].length, 联系: 记录.联系 !== null, 画面: 记录.画面 !== null });
+    return { ok: true, 回执: { 编号: 记录.编号, 状态: 记录.状态, 时间: 服务器时间 } };
   }
 
   快照(forId?: string): 房间快照 {

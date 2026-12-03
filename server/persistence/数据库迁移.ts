@@ -11,6 +11,18 @@ CREATE TABLE IF NOT EXISTS "GTA6在线状态" (
   "在线" BOOLEAN NOT NULL DEFAULT FALSE,
   "更新时间" TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS "GTA6玩家反馈" (
+  "编号" TEXT PRIMARY KEY,
+  "用户id" UUID NOT NULL REFERENCES "用户"("ID") ON DELETE CASCADE,
+  "类别" TEXT NOT NULL,
+  "正文" TEXT NOT NULL,
+  "联系" TEXT,
+  "画面" TEXT,
+  "客户端时间" DOUBLE PRECISION NOT NULL,
+  "服务器时间" BIGINT NOT NULL,
+  "状态" TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "GTA6玩家反馈_用户id_服务器时间" ON "GTA6玩家反馈"("用户id", "服务器时间");
 `;
 
 export function 读取数据库迁移(): string {
