@@ -225,6 +225,84 @@ test('勾选行_按内容宽度排布不靠栅格叠放', () => {
   assert.ok(!段.includes('grid-column'), '不能再出现跨列叠放');
 });
 
+test('悬浮卡片_遮罩半透明_登录页留在下面且按钮仍在', () => {
+  const 样式 = 读('client/ui/认证卡片.css');
+  const 令牌样式 = 读('client/ui/认证令牌.css');
+  const 账号源码 = 读('client/ui/账号界面.ts');
+  assert.ok(/#auth-screen \{[\s\S]*?z-index: 75;/.test(样式));
+  assert.ok(/#auth-screen \{[\s\S]*?background: var\(--认证-遮罩-底\);/.test(样式));
+  assert.ok(/--认证-遮罩-底: rgba\(\d+, \d+, \d+, 0\.\d+\);/.test(令牌样式));
+  assert.ok(!/#auth-screen \{[\s\S]*?radial-gradient/.test(样式), '遮罩不许是实色渐变');
+  const 打开账号段 = 账号源码.slice(账号源码.indexOf('function 打开账号'), 账号源码.indexOf('function 设置认证可见'));
+  assert.ok(!打开账号段.includes('entry-screen'), '打开卡片时不许隐藏登录页');
+  const 页面 = 读('index.html');
+  assert.ok(页面.includes('id="entry-wechat"') && 页面.includes('id="entry-qq"'));
+});
+
+test('卷轴杆_按原件一像素与同款金渐变', () => {
+  const 样式 = 读('client/ui/认证卡片.css');
+  const 段 = 样式.slice(样式.indexOf('.rz-卷轴 {'), 样式.indexOf('.rz-卷轴-上 {'));
+  assert.ok(/position: absolute;/.test(段));
+  assert.ok(/left: 0;/.test(段) && /right: 0;/.test(段));
+  assert.ok(/height: 1px;/.test(段));
+  assert.ok(段.includes('linear-gradient(90deg, transparent, var(--认证-金-杆) 20%, var(--认证-金-杆) 80%, transparent)'));
+  assert.ok(/--认证-金-杆: rgba\(201, 169, 106, 0\.6\);/.test(读('client/ui/认证令牌.css')));
+  assert.ok(/\.rz-卷轴-上 \{\s*top: 0;\s*\}/.test(样式));
+  assert.ok(/\.rz-卷轴-下 \{\s*bottom: 0;\s*\}/.test(样式));
+  const 页面 = 读('index.html');
+  assert.equal((页面.match(/rz-卷轴 rz-卷轴-/g) ?? []).length, 2);
+});
+
+test('副标题_一行内联四词_颜色由浅到深单调', () => {
+  const 页面 = 读('index.html');
+  const 副段 = 页面.slice(页面.indexOf('class="rz-副"'), 页面.indexOf('</p>', 页面.indexOf('class="rz-副"')));
+  assert.equal((副段.match(/rz-副行/g) ?? []).length, 2, '副标题必须只有两行');
+  for (const 号 of ['1', '2', '3', '4']) assert.ok(副段.includes(`rz-词-${号}`));
+  assert.ok(副段.includes('认证.副前'));
+  const 样式 = 读('client/ui/认证卡片.css');
+  assert.ok(/\.rz-副 \.rz-副行 \{\s*display: block;\s*\}/.test(样式));
+  assert.ok(!/\.rz-副 span \{/.test(样式), '词不许被拆成块级');
+  const 中文映射: Record<string, string> = 中文表;
+  assert.equal(中文映射['认证.副前'], '谈一场');
+  assert.ok(Number(中文映射['认证.词1'].length) > 0);
+  const 亮度顺序 = ['1', '2', '3', '4'].map(号 => {
+    const 色 = 样式.slice(样式.indexOf(`.rz-副 .rz-词-${号} {`), 样式.indexOf('}', 样式.indexOf(`.rz-副 .rz-词-${号} {`)));
+    return 色.match(/--认证-红-(\d)/)?.[1];
+  });
+  assert.deepEqual(亮度顺序, ['1', '2', '3', '4']);
+});
+
+test('标签页_下划线随切换滑动且时长缓动同面板', () => {
+  const 页面 = 读('index.html');
+  assert.ok(页面.includes('id="rz-签线"'));
+  assert.ok(页面.includes('id="rz-tabs"'));
+  const 样式 = 读('client/ui/认证卡片.css');
+  const 段 = 样式.slice(样式.indexOf('.rz-签线 {'), 样式.indexOf('.rz-签.注'));
+  assert.ok(/transition: transform var\(--认证-切换时长\) var\(--认证-曲线\);/.test(段));
+  assert.ok(样式.includes('.rz-签.注 .rz-签线 {'));
+  assert.ok(/transform: translateX\(calc\(100% \+ var\(--认证-签距\)\)\);/.test(样式));
+  const 源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(源码.includes("元素('rz-tabs')?.classList.toggle('注'"));
+  assert.ok(/--认证-切换时长: 0\.5s;/.test(读('client/ui/认证令牌.css')));
+});
+
+test('登录成功_先进加载层而不是直接进游戏', () => {
+  const 源码 = 读('client/ui/账号界面.ts');
+  const 进入段 = 源码.slice(源码.indexOf('function 进入游戏'), 源码.indexOf('function 退出登录'));
+  assert.ok(进入段.includes("卡片?.关闭()"));
+  assert.ok(进入段.includes('设置认证可见(false)'));
+  assert.ok(进入段.includes("元素('entry-screen')?.classList.add('hidden')"));
+  assert.ok(进入段.indexOf('leonida:authenticated') < 进入段.indexOf('启动加载()'), '先交给世界入口再显示加载');
+  assert.ok(源码.includes("元素('loading-overlay')?.classList.remove('hidden')"));
+  const 完成段 = 源码.slice(源码.indexOf('function 完成加载'), 源码.indexOf('function 进入游戏'));
+  for (const 条件 of ['!已认证', '!场景已就绪', '!玩家已就绪']) assert.ok(完成段.includes(条件), `完成加载缺少 ${条件}`);
+  assert.ok(完成段.includes('隐藏加载()'));
+  assert.ok(源码.slice(源码.indexOf('function 隐藏加载'), 源码.indexOf('function 显示入口')).includes("classList.add('hidden')"));
+  assert.ok(源码.includes("window.addEventListener('leonida:world-ready'"));
+  assert.ok(源码.includes("window.addEventListener('leonida:player-ready'"));
+  assert.ok(源码.includes("window.addEventListener('leonida:world-failed'"));
+});
+
 test('条款_分段解析后正文与源文件一字不差', () => {
   const 原文 = 读('client/ui/条款/用户协议.txt');
   const 块 = 卡片.解析条款(原文);

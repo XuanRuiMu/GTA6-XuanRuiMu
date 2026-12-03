@@ -1987,6 +1987,7 @@ export const 文本 = {
   '认证.词2': 'restless, ',
   '认证.词3': 'free, ',
   '认证.词4': 'never-sleeping',
+  '认证.副前': 'A love that feels ',
   '认证.副尾': 'the Leonida story',
   '认证.切换': 'Account mode',
   '认证.登录': 'SIGN IN',

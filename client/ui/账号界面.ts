@@ -36,7 +36,6 @@ function 显示入口(): void {
   隐藏加载();
 }
 function 打开账号(): void {
-  元素('entry-screen')?.classList.add('hidden');
   卡片?.打开();
 }
 function 设置认证可见(visible: boolean): void { 元素('auth-screen')?.classList.toggle('hidden', !visible); }
@@ -54,6 +53,9 @@ function 完成加载(): void {
 }
 function 进入游戏(): void {
   已认证 = true;
+  卡片?.关闭();
+  设置认证可见(false);
+  元素('entry-screen')?.classList.add('hidden');
   window.dispatchEvent(new Event('leonida:authenticated'));
   启动加载();
 }

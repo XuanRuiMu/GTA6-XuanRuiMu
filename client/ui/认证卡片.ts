@@ -384,6 +384,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     注册签?.classList.toggle('活', 模式 === '注册');
     登录签?.setAttribute('aria-selected', 模式 !== '注册' ? 'true' : 'false');
     注册签?.setAttribute('aria-selected', 模式 === '注册' ? 'true' : 'false');
+    元素('rz-tabs')?.classList.toggle('注', 模式 === '注册');
     元素('rz-scroll')?.scrollTo({ top: 0 });
     同步浮动();
     同步提交钮();

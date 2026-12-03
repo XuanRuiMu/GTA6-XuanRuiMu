@@ -1,15 +1,15 @@
 #auth-screen {
   position: fixed;
   inset: 0;
-  z-index: 65;
+  z-index: 75;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
   padding: 24px;
-  background: var(--认证-遮罩);
-  backdrop-filter: var(--认证-模糊);
-  -webkit-backdrop-filter: var(--认证-模糊);
+  background: var(--认证-遮罩-底);
+  backdrop-filter: var(--认证-模糊-底);
+  -webkit-backdrop-filter: var(--认证-模糊-底);
   overflow: hidden;
 }
 
@@ -37,6 +37,24 @@
   outline-offset: calc(var(--认证-内线偏移) * -1);
   box-shadow: var(--认证-卡影);
   overflow: hidden;
+}
+
+.rz-卷轴 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--认证-金-杆) 20%, var(--认证-金-杆) 80%, transparent);
+  z-index: 2;
+}
+
+.rz-卷轴-上 {
+  top: 0;
+}
+
+.rz-卷轴-下 {
+  bottom: 0;
 }
 
 .rz-ka::before {
@@ -87,7 +105,7 @@
   text-align: center;
 }
 
-.rz-副 span {
+.rz-副 .rz-副行 {
   display: block;
 }
 
@@ -108,8 +126,9 @@
 }
 
 .rz-签 {
+  position: relative;
   display: flex;
-  gap: 8px;
+  gap: var(--认证-签距);
   margin-bottom: var(--认证-段);
   border-bottom: 1px solid var(--认证-金-线);
 }
@@ -138,16 +157,20 @@
   font-weight: 700;
 }
 
-.rz-签钮.活::after {
-  content: '';
+.rz-签线 {
   position: absolute;
-  left: 50%;
+  left: 0;
   bottom: -1px;
-  width: 100%;
+  width: calc(50% - var(--认证-签距) * 0.5);
   height: 2px;
-  transform: translateX(-50%);
   border-radius: 1px;
   background: var(--认证-金);
+  pointer-events: none;
+  transition: transform var(--认证-切换时长) var(--认证-曲线);
+}
+
+.rz-签.注 .rz-签线 {
+  transform: translateX(calc(100% + var(--认证-签距)));
 }
 
 .rz-错 {
