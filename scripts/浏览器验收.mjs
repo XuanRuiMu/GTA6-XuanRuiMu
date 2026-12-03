@@ -71,7 +71,7 @@ async function 验收页面(page, id) {
   let 失败帧 = null;
   if (errors.length) {
     失败帧 = await 失败留帧(page, `${id}-断言失败`, errors.join('; '));
-    失败.push(...errors);
+    failed.push(...errors);
   }
   await page.screenshot({ path: `./临时文件/qa-app/${id}.png` });
   return { id, status: errors.length ? 'error' : 'ok', errors, warnings, failed, layout, 页面状态, 失败帧: 失败帧?.图 ?? null };

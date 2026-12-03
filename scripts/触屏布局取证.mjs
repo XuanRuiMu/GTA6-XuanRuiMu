@@ -336,7 +336,19 @@ try {
             const 元 = document.querySelector(选择器);
             读数[名称] = 元 ? getComputedStyle(元).display : '(无)';
           }
+          const 可见清单 = [];
+          for (const 元 of document.querySelectorAll('body *')) {
+            if (卡 && 卡.contains(元)) continue;
+            const 样 = getComputedStyle(元);
+            if (样.display === 'none' || 样.visibility === 'hidden' || Number(样.opacity) < 0.05) continue;
+            const 框 = 元.getBoundingClientRect();
+            const 宽 = Math.min(框.right, innerWidth) - Math.max(框.left, 0);
+            const 高 = Math.min(框.bottom, innerHeight) - Math.max(框.top, 0);
+            if (宽 * 高 <= 4) continue;
+            可见清单.push({ 名: 元.id || 元.tagName.toLowerCase(), display: 样.display, visibility: 样.visibility, 面积: Math.round(宽 * 高) });
+          }
           return {
+            可见清单,
             闸门态: document.body.classList.contains('touch-portrait-gate'),
             卡片display: 卡 ? getComputedStyle(卡).display : '(无)',
             卡片矩形: 卡 ? (() => { const 框 = 卡.getBoundingClientRect(); return { 宽: Math.round(框.width), 高: Math.round(框.height) }; })() : null,
@@ -449,6 +461,8 @@ try {
       失败数 += 判一(档.旋转.转横态);
       console.log(`\n[${档.档位} 竖屏拦截] 闸门=${档.旋转.竖屏.闸门态 ? '开' : '关'} 卡片 display=${档.旋转.竖屏.卡片display} 卡片 ${档.旋转.竖屏.卡片矩形?.宽}x${档.旋转.竖屏.卡片矩形?.高}`);
       console.log(`  关键元素 display：${Object.entries(档.旋转.竖屏.元素display).map(([名, 值]) => `${名}=${值}`).join(' ')}`);
+      const 余下 = 档.旋转.竖屏.可见清单 ?? [];
+      console.log(`  竖屏可见元素（除提示卡子树外，按面积降序）：${余下.length ? 余下.sort((甲, 乙) => 乙.面积 - 甲.面积).map(项 => `${项.名}[${项.display}/${项.visibility}] ${项.面积}px²`).join(' / ') : '无'}`);
       console.log(`  转横后：闸门=${档.旋转.转横.闸门态 ? '开' : '关'} 卡片 display=${档.旋转.转横.卡片display}`);
       const 漏显 = Object.entries(档.旋转.竖屏.元素display).filter(([, 值]) => 值 !== 'none');
       const 卡片满屏 = 档.旋转.竖屏.卡片矩形 && Math.abs(档.旋转.竖屏.卡片矩形.宽 - 档.旋转.竖屏.视口.宽) <= 1 && Math.abs(档.旋转.竖屏.卡片矩形.高 - 档.旋转.竖屏.视口.高) <= 1; if (!档.旋转.竖屏.闸门态 || 档.旋转.竖屏.卡片display !== 'grid' || !卡片满屏 || 漏显.length) { console.log(`  竖屏未拦住：${漏显.map(([名]) => 名).join(',') || '闸门未开'}`); 失败数++; }
