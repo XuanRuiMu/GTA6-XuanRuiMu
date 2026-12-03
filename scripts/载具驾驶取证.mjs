@@ -122,7 +122,7 @@ export function 驾驶CSV(采样) {
   const 行 = 采样.map(点 => [
     点.帧号, Number(点.时间毫秒.toFixed(2)), Number(点.车体y.toFixed(4)), Number(点.地面高度.toFixed(4)),
     Number(点.差值.toFixed(4)), Math.abs(点.差值) <= 驾驶阈值.贴地容差米 ? 'true' : 'false', Number(点.速度.toFixed(3)),
-    转度(点.车头朝向), 转度(点.车头角速度), 转度(点.相机偏航), 转度(点.相机俯仰), 转度(点.相机与车头夹角),
+    转度(点.车头朝向), 转度(点.车头角速度), 转度(点.相机偏航), 转度(点.相机俯仰), 转度(点.相机与车头夹角), 转度(点.画面偏移 ?? 0),
     Number(点.相机y.toFixed(3)), Number(点.x.toFixed(2)), Number(点.z.toFixed(2))
   ].map(值 => (值 === null ? '' : 值)).join(','));
   return [String.fromCharCode(0xfeff) + 头.join(','), ...行].join('\r\n');
