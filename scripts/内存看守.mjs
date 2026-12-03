@@ -75,6 +75,26 @@ function 跑(阶段) {
   });
 }
 
+function 检查窗口干净() {
+  const 采样 = [];
+  for (let 次 = 1; 次 <= 3; 次++) {
+    const 内存 = 可用MB();
+    const chrome = chrome进程数();
+    采样.push({ 第几次: 次, 可用内存MB: 内存, chrome进程数: chrome });
+    if (!(Number.isFinite(内存) && 内存 >= 6000 && chrome === 0)) return { 干净: false, 采样, 原因: `第 ${次} 次采样未达标（可用 ${String(内存)}MB / chrome ${String(chrome)}）` };
+    if (次 < 3) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000);
+  }
+  return { 干净: true, 采样, 原因: '' };
+}
+
+const 窗口 = 检查窗口干净();
+if (!窗口.干净) {
+  console.error(`窗口不干净，拒绝起浏览器：${窗口.原因}`);
+  console.log(JSON.stringify({ 结果: [{ 阶段: '窗口前提', 码: 92, 说明: 窗口.原因, 采样: 窗口.采样 }] }, null, 2));
+  process.exit(92);
+}
+console.log(`窗口干净：${JSON.stringify(窗口.采样)}`);
+
 const 结果 = [];
 for (const 阶段 of 阶段表) {
   if (已中止) break;
