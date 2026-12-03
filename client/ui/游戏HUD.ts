@@ -53,10 +53,6 @@ const 偏差角 = (目标: number, 当前: number): number => {
   const 差 = 角度归一(目标 - 当前);
   return 差 > 180 ? 差 - 360 : 差;
 };
-const 取文本或 = (键: string, 备用 = ''): string => {
-  const 值 = 取文本(键);
-  return 值 === 键 ? 备用 : 值;
-};
 type 世界提示 = { 来源: string; 文本: string; 按键?: string; 优先级?: number };
 type 世界提示事件 = { 来源?: string; 提示?: 世界提示 | null };
 type 抢劫界面数据 = { 商店: string; 阶段: string; 倒计时: string; 动作: string; 可执行: boolean; 提示: string };
@@ -425,18 +421,18 @@ export class 游戏HUD {
     this.玩法计量条?.classList.remove('hidden');
     if (this.玩法标题) this.玩法标题.textContent = 数据.标题;
     if (this.玩法场地) this.玩法场地.textContent = 数据.场地;
-    if (this.玩法回合标签) this.玩法回合标签.textContent = 取文本或('玩法.回合', '回合');
+    if (this.玩法回合标签) this.玩法回合标签.textContent = 取文本('玩法.回合');
     if (this.玩法回合) this.玩法回合.textContent = 数据.回合;
-    if (this.玩法得分标签) this.玩法得分标签.textContent = 取文本或('玩法.得分', '得分');
+    if (this.玩法得分标签) this.玩法得分标签.textContent = 取文本('玩法.得分');
     if (this.玩法得分) this.玩法得分.textContent = 数据.得分;
     if (this.玩法时间) this.玩法时间.textContent = 数据.时间;
     if (this.玩法目标) this.玩法目标.style.left = `${Math.max(0, Math.min(1, 数据.目标)) * 100}%`;
     if (this.玩法提交按钮) this.玩法提交按钮.disabled = !数据.可提交;
     if (this.玩结算按钮) this.玩结算按钮.disabled = false;
     if (this.玩放弃按钮) this.玩放弃按钮.disabled = false;
-    if (this.玩提交标签) this.玩提交标签.textContent = 取文本或('玩法.提交', '提交');
-    if (this.玩结算标签) this.玩结算标签.textContent = 取文本或('玩法.结算', '结算');
-    if (this.玩放弃标签) this.玩放弃标签.textContent = 取文本或('玩法.放弃', '放弃');
+    if (this.玩提交标签) this.玩提交标签.textContent = 取文本('玩法.提交');
+    if (this.玩结算标签) this.玩结算标签.textContent = 取文本('玩法.结算');
+    if (this.玩放弃标签) this.玩放弃标签.textContent = 取文本('玩法.放弃');
   };
   private readonly 商店状态监听 = (event: Event) => {
     const 数据 = (event as CustomEvent<{ 文本?: string } | null>).detail;

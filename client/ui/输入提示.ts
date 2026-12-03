@@ -1,22 +1,25 @@
 import { 按键名, 默认手柄映射, type 手柄动作, type 手柄映射表 } from './手柄映射.js';
+import { 取文本, 订阅语言变更 } from '../locales/index.js';
 
 export type 输入设备 = '键盘' | '手柄';
 
-export const 键盘提示表: Readonly<Record<string, string>> = Object.freeze({
-  射击: '左键',
-  瞄准: '右键',
-  上车: 'E',
-  跳跃: '空格',
-  换弹: 'R',
-  切武器: '1-9',
-  手机: '↑',
-  地图: 'M',
-  奔跑: 'Shift',
-  投掷: 'F',
-  下潜: 'R',
-  上浮: 'X',
-  返回: 'Esc'
-});
+export function 键盘提示表(): Readonly<Record<string, string>> {
+  return Object.freeze({
+    射击: 取文本('按键.左键'),
+    瞄准: 取文本('按键.右键'),
+    上车: 'E',
+    跳跃: 取文本('按键.空格'),
+    换弹: 'R',
+    切武器: '1-9',
+    手机: '↑',
+    地图: 'M',
+    奔跑: 'Shift',
+    投掷: 'F',
+    下潜: 'R',
+    上浮: 'X',
+    返回: 'Esc'
+  });
+}
 
 export const 手柄固定提示表: Readonly<Record<string, string>> = Object.freeze({
   投掷: 'RB',
@@ -33,7 +36,7 @@ export function 手柄提示表(映射: 手柄映射表 = 默认手柄映射): R
 
 export function 提示文本(动作: string, 设备: 输入设备, 映射: 手柄映射表 = 默认手柄映射): string {
   if (设备 === '手柄') return 手柄提示表(映射)[动作] ?? '';
-  return 键盘提示表[动作] ?? '';
+  return 键盘提示表()[动作] ?? '';
 }
 
 export function 由事件判定设备(事件: { code?: string; gamepad?: unknown; sourceCapabilities?: unknown } | null | undefined): 输入设备 | null {
@@ -84,11 +87,13 @@ export function 安装输入设备切换(选项: { 文档?: Document; 取映射?
   全局.addEventListener?.('gamepadconnected', 手柄事件);
   全局.addEventListener?.('leonida:gamepad-input', 手柄事件);
   应用();
+  const 注销语言变更 = 订阅语言变更(应用);
 
   return {
     当前: () => 设备,
     切换,
     销毁() {
+      注销语言变更();
       文档?.removeEventListener?.('keydown', 键盘事件, true);
       全局.removeEventListener?.('gamepadconnected', 手柄事件);
       全局.removeEventListener?.('leonida:gamepad-input', 手柄事件);

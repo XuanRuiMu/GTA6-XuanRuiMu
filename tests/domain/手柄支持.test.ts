@@ -127,7 +127,7 @@ test('震动_事件订阅触发正确强度并可注销', () => {
 });
 
 test('提示_键盘与手柄各有一套文案', () => {
-  assert.equal(提示文本('跳跃', '键盘'), 键盘提示表['跳跃']);
+  assert.equal(提示文本('跳跃', '键盘'), 键盘提示表()['跳跃']);
   assert.equal(提示文本('跳跃', '手柄'), 手柄提示表(默认手柄映射)['跳跃']);
   assert.equal(提示文本('换弹', '手柄'), 'Y');
   assert.equal(提示文本('未知动作', '键盘'), '');
@@ -152,7 +152,7 @@ test('提示_切设备时立刻改写带动作标记的元素', () => {
   };
   const 切换器 = 安装输入设备切换({ 文档: 假文档 as unknown as Document, 取映射: () => 默认手柄映射 });
   assert.equal(切换器.当前(), '键盘');
-  assert.equal(元素表[0].textContent, 键盘提示表['跳跃']);
+  assert.equal(元素表[0].textContent, 键盘提示表()['跳跃']);
   for (const 函数 of 事件表.get('keydown') ?? []) 函数({ code: 'Space' });
   assert.equal(切换器.当前(), '键盘');
   for (const 函数 of 事件表.get('keydown') ?? []) 函数({ code: 'GamepadButton0' });
@@ -160,7 +160,7 @@ test('提示_切设备时立刻改写带动作标记的元素', () => {
   assert.equal(元素表[0].textContent, 手柄提示表(默认手柄映射)['跳跃']);
   assert.equal(假文档.body.dataset.输入设备, '手柄');
   切换器.切换('键盘');
-  assert.equal(元素表[1].textContent, 键盘提示表['换弹']);
+  assert.equal(元素表[1].textContent, 键盘提示表()['换弹']);
   切换器.销毁();
   assert.equal((事件表.get('keydown') ?? []).length, 0);
 });

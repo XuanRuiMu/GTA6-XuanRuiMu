@@ -422,7 +422,7 @@ export class 手机系统 {
     const 页面 = this.页面栈.当前();
     const 元数据 = 页面.应用 === 'home' ? undefined : this.注册表.获取(页面.应用);
     const 标题键 = 元数据?.标题键 || '手机.手机品牌';
-    title.textContent = 页面.应用 === 'home' ? 取文本('手机.手机品牌') : 取文本或(标题键, 元数据?.编号 === 'stats' ? '统计' : 标题键);
+    title.textContent = 页面.应用 === 'home' ? 取文本('手机.手机品牌') : 取文本(标题键);
     if (页面.应用 !== 'shorts') this.停止短视频();
     const 原焦点 = this.焦点.当前();
     body.replaceChildren();
@@ -906,9 +906,9 @@ export class 手机系统 {
       const 按钮 = 创建按钮('', () => this.打开应用(应用.编号), 'phone-app');
      按钮.style.setProperty('--phone-app-hue', String(应用.色相));
       const 名称 = document.createElement('strong');
-      名称.textContent = 取文本或(应用.标题键, 应用.编号 === 'stats' ? '统计' : 应用.编号);
+      名称.textContent = 取文本或(应用.标题键, 应用.编号);
       const 摘要 = document.createElement('span');
-      摘要.textContent = 取文本或(应用.摘要键, 应用.编号 === 'stats' ? '总进度' : 应用.编号);
+      摘要.textContent = 取文本或(应用.摘要键, 应用.编号);
       按钮.append(名称, 摘要);
       const 角标数 = 应用.编号 === 'messages' ? 未读总数(this.短信) : 应用.编号 === 'mail' ? 未读邮件数(this.邮件) : 0;
       if (角标数 > 0) {
@@ -1420,8 +1420,8 @@ export class 手机系统 {
     const 面板 = document.createElement('section');
     面板.className = 'phone-stats';
     const 标题 = document.createElement('h3');
-    标题.textContent = 取文本或('统计.标题', '统计');
-    const 总行 = this.创建统计行('总', 取文本或('统计.总', '总进度'), 明细?.总 ?? 0, true);
+    标题.textContent = 取文本('统计.标题');
+    const 总行 = this.创建统计行('总', 取文本('统计.总'), 明细?.总 ?? 0, true);
     const 列表 = document.createElement('div');
     列表.className = 'phone-stat-list';
     for (const 项目 of 统计项目) 列表.appendChild(this.创建统计行(项目.键, 取文本或(项目.标签键, 项目.键), 明细?.[项目.键] ?? 0));
