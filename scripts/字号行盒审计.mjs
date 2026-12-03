@@ -145,10 +145,31 @@ function 取值(声明, 名) {
   return 命中.length ? 命中[命中.length - 1].值 : null;
 }
 
-function 解字体简写(值) {
-  const 匹 = /^([\s\S]*?)(\d*\.?\d+(?:px|rem|em|%))(?:\s*\/\s*([\d.]+(?:px|em|rem|%)?))?/.exec(值);
+const 字体前置关键字 = /^(?:(?:normal|italic|oblique|small-caps|bold|bolder|lighter|[1-9]00)\s+)+/;
+
+function 取下个记号(文本) {
+  if (文本.startsWith('var(')) {
+    let 深 = 0;
+    for (let i = 0; i < 文本.length; i += 1) {
+      if (文本[i] === '(') 深 += 1;
+      else if (文本[i] === ')') {
+        深 -= 1;
+        if (深 === 0) return { 记号: 文本.slice(0, i + 1), 余下: 文本.slice(i + 1) };
+      }
+    }
+    return null;
+  }
+  const 匹 = /^[^\s/,]+/.exec(文本);
   if (!匹) return null;
-  return { 字号: 匹[2], 行高: 匹[3] ?? null };
+  return { 记号: 匹[0], 余下: 文本.slice(匹[0].length) };
+}
+
+export function 解字体简写(值) {
+  const 净 = 值.trim().replace(字体前置关键字, '');
+  const 首 = 取下个记号(净);
+  if (!首 || !/^(var\(|[\d.]+(?:px|rem|em|%))/i.test(首.记号)) return null;
+  const 斜杠 = /^\s*\/\s*([^\s,]+)/.exec(首.余下);
+  return { 字号: 首.记号, 行高: 斜杠 ? 斜杠[1] : null };
 }
 
 function 展开变量(值, 令牌, 深 = 0) {
