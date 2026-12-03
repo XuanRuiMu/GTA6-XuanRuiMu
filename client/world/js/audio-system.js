@@ -2,10 +2,9 @@ import { createSynthResources, createMotorVoice, setControlRate } from './audio-
 import { createEventResources, playEvent, createWindVoice } from './audio-events.js';
 import { CityAudioSources } from './audio-sources.js';
 import { CityAcoustics } from './audio-acoustics.js';
-import { 程序化电台 } from './audio-music.js';
 import { getIslandBoundsAtZ, nearestRoads, blockAt } from './city-config.js';
 import {
-  判定地面材质, 事件分组, 分组增益, 脚步参数, 电台风格
+  判定地面材质, 事件分组, 分组增益, 脚步参数
 } from '../../../shared/domain/手感参数.js';
 import { 惊呼概率, 闲聊间隔 } from '../../../shared/domain/动画分层.js';
 import { 日志实例 } from '../../../shared/domain/日志.js';
@@ -176,7 +175,6 @@ class CityAudioSystem {
     for (const 组 of Object.keys(this.buses)) {
       smooth(this.buses[组].gain, 分组增益(组, 用户[组]), now, 0.08);
     }
-    this.电台?.设置音量(this.音量.music, now);
   }
 
   分组(组) {
@@ -240,9 +238,6 @@ class CityAudioSystem {
     this.reflectionFilter.Q.value = 0.5;
     this.reflections.connect(this.reverb).connect(this.reflectionFilter).connect(this.分组('环境'));
     this.wind = createWindVoice(context, this.resources, this.分组('环境'));
-    this.电台 = new 程序化电台(context, this.分组('音乐'));
-    this.电台.切换风格(电台风格(this.时段));
-    this.电台.启动();
     this.刷新分组增益();
     context.onstatechange = () => this.onStateChange();
   }
@@ -333,7 +328,6 @@ class CityAudioSystem {
   设置时段(时段) {
     if (typeof 时段 === 'string' && 时段 !== this.时段) {
       this.时段 = 时段;
-      if (this.电台) this.电台.切换风格(电台风格(时段));
     }
   }
 
@@ -638,7 +632,6 @@ class CityAudioSystem {
     dt = Math.min(this.accumulator, 0.25);
     this.accumulator %= 0.1;
     const now = this.context.currentTime;
-    this.电台?.更新(now);
     const position = camera.position;
     if (this.haveListener && Math.hypot(position.x - this.listener.x, position.y - this.listener.y, position.z - this.listener.z) > 60) this.reset();
     this.listener.x = position.x; this.listener.y = position.y; this.listener.z = position.z;
@@ -759,7 +752,6 @@ class CityAudioSystem {
     document.removeEventListener('keydown', this.onGesture);
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.reset();
-    this.电台?.销毁();
     this.wind?.dispose(true);
     for (const node of [this.mix, this.compressor, this.master, this.reflections, this.reverb, this.reflectionFilter, ...Object.values(this.buses)]) node?.disconnect();
     if (this.context) {

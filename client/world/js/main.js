@@ -808,7 +808,15 @@ async function initApp() {
   });
 }
 
-initApp().catch(error => {
-  console.error('WORLD_INIT_FAILED', error);
-  globalThis.dispatchEvent(new CustomEvent('leonida:world-failed', { detail: { code: 'WORLD_INIT_FAILED' } }));
-});
+let 世界渲染已启动 = false;
+
+export async function 启动世界渲染() {
+  if (世界渲染已启动) return;
+  世界渲染已启动 = true;
+  try {
+    await initApp();
+  } catch (error) {
+    console.error('WORLD_INIT_FAILED', error);
+    globalThis.dispatchEvent(new CustomEvent('leonida:world-failed', { detail: { code: 'WORLD_INIT_FAILED' } }));
+  }
+}

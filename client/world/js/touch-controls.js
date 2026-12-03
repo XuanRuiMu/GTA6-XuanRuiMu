@@ -111,10 +111,8 @@ class TouchControls {
   }
 
   刷新提示() {
-    const 竖屏 = window.innerHeight > window.innerWidth;
-    const 显示 = Boolean(this.root) && !this.root.hidden && !竖屏;
+    const 显示 = Boolean(this.root) && !this.root.hidden && !现在锁竖屏();
     if (this.hintStack) this.hintStack.hidden = !显示;
-    document.body.classList.toggle('touch-portrait-gate', this.available && 竖屏);
   }
 
   setEnabled(enabled) {

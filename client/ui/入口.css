@@ -9,7 +9,6 @@ body:has(#auth-screen:not(.hidden)) #loading-overlay { display: none !important;
 .entry-wechat { left: 25.1453488cqw; top: 70.0520833cqh; width: 24.7819767cqw; height: 9.5052083cqh; }
 .entry-qq { left: 50.2172791cqw; top: 70.0520833cqh; width: 24.7093023cqw; height: 9.5052083cqh; }
 .entry-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-#auth-screen { position: fixed; inset: 0; z-index: 65; display: grid; grid-template-columns: 1.2fr .8fr; background: radial-gradient(circle at 20% 70%, #a33478, #1e1a41 65%); overflow: auto; }
 .auth-visual { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 24px; padding: 8%; background: linear-gradient(90deg, transparent, rgba(16,12,40,.6)), url('/images/login-cover.jpg') center / cover; }
 .auth-visual > span { font-size: clamp(36px, 6vw, 90px); font-weight: 900; color: white; line-height: 1; text-shadow: 0 4px 16px #241338; }
 .auth-visual > strong { font-size: clamp(18px, 2vw, 30px); color: #ffd4ec; letter-spacing: .05em; }
@@ -35,7 +34,6 @@ body[data-game-state='explore'] #weapon-silhouette.hidden { display: none; }
 .player-coordinates { position: fixed; left: 50%; bottom: 12px; z-index: 11; transform: translateX(-50%); color: #fff; font-size: 12px; letter-spacing: .04em; text-shadow: 0 2px 3px #000; pointer-events: none; }
 .map-coordinates { color: white; font-size: 13px; text-shadow: 0 1px 3px #000; }
 @media (max-width: 900px) {
-  #auth-screen { grid-template-columns: 1fr; }
   .auth-visual { display: none; }
   .auth-card { width: min(480px, calc(100vw - 28px)); }
 }

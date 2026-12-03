@@ -8,12 +8,12 @@ import { 暂停菜单 } from './ui/暂停菜单.js';
 import { 任务失败界面 } from './ui/任务失败界面.js';
 import { 经济交互 } from './gameplay/经济交互.js';
 import { 填充界面, 取文本 } from './locales/index.js';
-import './world/js/main.js';
 import { 安装投掷弧线 } from './world/js/投掷弧线.js';
 import { 安装画面标记 } from './world/js/画面标记.js';
 import { 安装手柄震动 } from './ui/手柄震动.js';
 import { 安装输入设备切换 } from './ui/输入提示.js';
 import { 读取手柄映射 } from './ui/手柄映射.js';
+import { 安装竖屏闸门 } from './ui/竖屏闸门.js';
 
 const 世界 = new 世界客户端();
 const 手机 = new 手机系统();
@@ -35,13 +35,33 @@ window.addEventListener('leonida:world-ready', () => {
   if (scene) { 安装投掷弧线(); 安装画面标记(); }
 });
 
-function 启动世界(): void {
+async function 启动世界(): Promise<void> {
   if (世界已启动 || !localStorage.getItem('leonida.token') && !sessionStorage.getItem('leonida.token')) return;
   if (世界已停止) { 世界.启动(); return; }
   世界已启动 = true;
-  世界.启动();
+  console.info('WORLD_START_阶段', '客户端启动');
+  try {
+    世界.启动();
+  } catch (错误) {
+    世界已启动 = false;
+    console.error('WORLD_CLIENT_START_FAILED', 错误);
+    globalThis.dispatchEvent(new CustomEvent('leonida:world-failed', { detail: { code: 'WORLD_CLIENT_START_FAILED' } }));
+    return;
+  }
+  try {
+    console.info('WORLD_START_阶段', '导入渲染模块');
+    const { 启动世界渲染 } = await import('./world/js/main.js');
+    console.info('WORLD_START_阶段', '渲染模块已导入');
+    await 启动世界渲染();
+    console.info('WORLD_START_阶段', '渲染完成');
+  } catch (错误) {
+    console.error('WORLD_MODULE_LOAD_FAILED', 错误);
+    globalThis.dispatchEvent(new CustomEvent('leonida:world-failed', { detail: { code: 'WORLD_MODULE_LOAD_FAILED' } }));
+  }
 }
 
+安装竖屏闸门();
+window.addEventListener('leonida:authenticated', () => { 世界已停止 = false; void 启动世界(); });
 初始化界面();
 初始化画质();
 const 暂停界面 = new 暂停菜单();
@@ -59,7 +79,6 @@ function 设置暂停(来源: 'menu' | 'phone' | 'map' | 'pause', 暂停: boolea
   else if (暂停来源 === 来源) 暂停来源 = null;
   世界.设置暂停(暂停来源 !== null);
 }
-window.addEventListener('leonida:authenticated', () => { 世界已停止 = false; 启动世界(); });
 window.addEventListener('leonida:menu-open', () => 设置暂停('menu', true));
 window.addEventListener('leonida:menu-close', () => 设置暂停('menu', false));
 window.addEventListener('leonida:map-open', () => 设置暂停('map', true));
@@ -99,7 +118,6 @@ window.addEventListener('keydown', event => {
 });
 const 启动 = () => {
   填充界面();
-  启动世界();
   document.getElementById('btn-phone')?.addEventListener('click', () => window.dispatchEvent(new Event('leonida:phone')));
   document.getElementById('pause-map')?.addEventListener('click', () => { 切换暂停(false); window.dispatchEvent(new Event('leonida:map-request')); });
   document.getElementById('phone-close')?.addEventListener('click', () => window.dispatchEvent(new Event('leonida:menu-close')));

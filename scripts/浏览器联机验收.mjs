@@ -93,9 +93,9 @@ async function 建立页面(token, character) {
   }
   if (!(await page.evaluate(() => document.getElementById('entry-screen')?.classList.contains('hidden')))) {
     await page.locator('#entry-wechat').click();
-    await page.locator('#login-phone').fill('13800138000');
-    await page.locator('#login-password').fill('test-password');
-    await page.locator('#login-submit').click();
+    await page.locator('#rz-login-tel, #login-phone').first().fill('13800138000');
+    await page.locator('#rz-login-pwd, #login-password').first().fill('test-password');
+    await page.locator('#rz-login-submit, #login-submit').first().click();
     await page.waitForFunction(() => document.getElementById('entry-screen')?.classList.contains('hidden') && document.getElementById('auth-screen')?.classList.contains('hidden'), null, { timeout: 60000 });
   }
   await page.waitForFunction(() => document.getElementById('entry-screen')?.classList.contains('hidden'));
