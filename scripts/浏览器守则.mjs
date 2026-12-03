@@ -188,7 +188,14 @@ export async function 失败留帧(page, 标签, 说明 = '') {
   return { 图: 截图成功 ? 图 : null, 说明文件, 现场 };
 }
 
-export async function 收尾清理({ 浏览器 = null, 服务们 = [], 桥 = null, 记录 = [] } = {}) {
+export function 有监听(端口) {
+  try {
+    const 出 = execSync('powershell -NoProfile -Command "@(Get-NetTCPConnection -LocalPort ' + Number(端口) + ' -State Listen -ErrorAction SilentlyContinue).OwningProcess"', { encoding: 'utf8', timeout: 8000 });
+    return [...new Set(String(出).split(/\s+/).map(Number).filter(值 => Number.isInteger(值) && 值 > 0))];
+  } catch { return []; }
+}
+
+export async function 收尾清理({ 浏览器 = null, 服务们 = [], 桥 = null, 端口们 = [], 记录 = [] } = {}) {
   if (浏览器) {
     try {
       await 浏览器.close();
@@ -213,6 +220,12 @@ export async function 收尾清理({ 浏览器 = null, 服务们 = [], 桥 = nul
     try {
       桥.关闭();
     } catch {}
+  }
+  for (let 次 = 0; 次 < 20; 次++) {
+    const 漏 = 端口们.flatMap(端口 => 有监听(端口).map(进程号 => ({ 端口, 进程号 })));
+    if (!漏.length) return 记录;
+    if (次 === 0) 记录.push(`GATE_LEAK_VITE:${JSON.stringify(漏)}`);
+    if (次 < 19) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
   }
   return 记录;
 }

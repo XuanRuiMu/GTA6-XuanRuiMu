@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 
 const QA端口 = Number(process.env.GTA6_DEV_PORT || 5175);
 const 世界端口 = Number(process.env.GTA6_WORLD_PORT || 8787);
-const 地址 = process.env.GTA6_QA_URL || `http://127.0.0.1:${QA端口}/`;
+const 地址 = process.env.GTA6_QA_URL || `http://127.0.0.1:${QA端口}/GTA6/`;
 const 临时服务 = [];
 const results = [];
 const 清理记录 = [];
@@ -195,7 +195,8 @@ try {
 } finally {
   注销结果 = await 清理一次性账号().catch(错误 => String(错误?.message ?? 错误));
   清理记录.push(`一次性账号清理：${JSON.stringify(注销结果)}`);
-  await 收尾清理({ 浏览器: browser, 服务们: 临时服务, 记录: 清理记录 });
+  await 收尾清理({ 浏览器: browser, 服务们: 临时服务, 端口们: [世界端口, QA端口], 记录: 清理记录 });
+  if (清理记录.some(项 => String(项).startsWith('GATE_LEAK_VITE'))) { console.error('GATE_LEAK_VITE：收尾后端口仍有 LISTEN，退出码按失败算'); process.exitCode = 1; }
   await mkdir('./临时文件/qa-app', { recursive: true });
   await writeFile('./临时文件/qa-app/results.json', JSON.stringify(results, null, 2));
   await writeFile('./临时文件/qa-app/清理.json', JSON.stringify({ 清理: 清理记录, 注册毫秒: 一次性账号?.注册毫秒 ?? null }, null, 2));

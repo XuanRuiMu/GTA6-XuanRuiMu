@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export const 驾驶阈值 = Object.freeze({
@@ -117,15 +118,28 @@ export function 驾驶指标(采样) {
   };
 }
 
-export function 驾驶CSV(采样) {
-  const 头 = ['帧号', '时间毫秒', '车体y', '地面高度', '差值', '贴地', '速度', '车头朝向度', '车头角速度度每秒', '相机偏航度', '相机俯仰度', '相机与车头夹角度', '画面偏移度', '相机y', 'x', 'z'];
-  const 行 = 采样.map(点 => [
+const 驾驶列 = ['帧号', '时间毫秒', '车体y', '地面高度', '差值', '贴地', '速度', '车头朝向度', '车头角速度度每秒', '相机偏航度', '相机俯仰度', '相机与车头夹角度', '画面偏移度', '相机y', 'x', 'z'];
+
+function 驾驶行(点) {
+  return [
     点.帧号, Number(点.时间毫秒.toFixed(2)), Number(点.车体y.toFixed(4)), Number(点.地面高度.toFixed(4)),
     Number(点.差值.toFixed(4)), Math.abs(点.差值) <= 驾驶阈值.贴地容差米 ? 'true' : 'false', Number(点.速度.toFixed(3)),
     转度(点.车头朝向), 转度(点.车头角速度), 转度(点.相机偏航), 转度(点.相机俯仰), 转度(点.相机与车头夹角), 转度(点.画面偏移 ?? 0),
     Number(点.相机y.toFixed(3)), Number(点.x.toFixed(2)), Number(点.z.toFixed(2))
-  ].map(值 => (值 === null ? '' : 值)).join(','));
-  return [String.fromCharCode(0xfeff) + 头.join(','), ...行].join('\r\n');
+  ].map(值 => (值 === null ? '' : 值)).join(',');
+}
+
+export function 写驾驶CSV(路径, 采样) {
+  const 批 = [String.fromCharCode(0xfeff) + 驾驶列.join(',')];
+  for (const 点 of 采样) 批.push(驾驶行(点));
+  writeFileSync(路径, 批.join(String.fromCharCode(13, 10)), 'utf8');
+  批.length = 0;
+  采样.length = 0;
+}
+
+export function 驾驶CSV(采样) {
+  const 行 = 采样.map(点 => 驾驶行(点));
+  return [String.fromCharCode(0xfeff) + 驾驶列.join(','), ...行].join(String.fromCharCode(13, 10));
 }
 
 export async function 走近载具({ 页, 目标x, 目标z, 停止 = 2.4, 超时毫秒 = 300000 }) {
@@ -375,8 +389,8 @@ export async function 驾驶取证({ 页, 车, 证据目录, 记, 原始发送, 
 
   const 跑坡 = async (名称, 速, 秒, 线) => {
     const 采样 = await 页.evaluate(({ 线, 速, 秒 }) => window.__轨道.推进(线, 速, 秒), { 线, 速, 秒 });
-    await writeFile(resolve(证据目录, `car-${名称}.csv`), 驾驶CSV(采样), 'utf8');
     const 指标 = 驾驶指标(采样);
+    写驾驶CSV(resolve(证据目录, `car-${名称}.csv`), 采样);
     记(名称, { 跳变帧: 指标?.高度跳变帧数, 最大Δy: 指标?.最大单帧Δy, 相机跳变帧: 指标?.相机跳变帧数, 最大Δ相机y: 指标?.最大单帧Δ相机y, 最大速度: 指标?.最大速度 });
     return 指标;
   };
@@ -389,8 +403,9 @@ export async function 驾驶取证({ 页, 车, 证据目录, 记, 原始发送, 
   const 急转档 = [];
   for (const 档 of [{ 名称: '最高速', 速: 36, 角速: (15 * Math.PI) / 180 }, { 名称: '中高速', 速: 24, 角速: (22 * Math.PI) / 180 }, { 名称: '中速', 速: 12, 角速: (45 * Math.PI) / 180 }, { 名称: '低速', 速: 6, 角速: (85 * Math.PI) / 180 }]) {
     const 采样 = await 页.evaluate(({ 速, 角速, 秒 }) => window.__轨道.转向推进(速, 角速, 秒), { 速: 档.速, 角速: 档.角速, 秒: 6 });
-    await writeFile(resolve(证据目录, `car-turn-${档.速}.csv`), 驾驶CSV(采样), 'utf8');
-    急转档.push({ 档位: 档.名称, 保速: 档.速, 角速度: 转度(档.角速), 指标: 驾驶指标(采样) });
+    const 档指标 = 驾驶指标(采样);
+    写驾驶CSV(resolve(证据目录, `car-turn-${档.速}.csv`), 采样);
+    急转档.push({ 档位: 档.名称, 保速: 档.速, 角速度: 转度(档.角速), 指标: 档指标 });
   }
   记('急转档', 急转档.map(档 => ({ 档: 档.档位, 速度: 档.保速, 角速度: 档.角速度, 最大夹角: 档.指标?.最大夹角度, 落后比值均: 档.指标?.落后比值均, 滞后最长毫秒: 档.指标?.相机滞后最长毫秒, 最大画面偏移: 档.指标?.最大画面偏移度, 画面偏移超阈帧: 档.指标?.画面偏移超阈帧数 })));
 
