@@ -89,7 +89,7 @@ export function 取消防梯键(fe) {
 }
 
 export function createFireEscapeMaterial() {
-  const steel = { color: 0x1c1f23, roughness: 0.84, metalness: 0.72 };
+  const steel = { color: 0x22262a, roughness: 0.92, metalness: 0.22 };
   const material = new THREE.MeshStandardNodeMaterial({ ...steel, side: THREE.DoubleSide, alphaToCoverage: true });
   const part = attribute('escapePart', 'float');
   const size = attribute('escapeSize', 'vec2'); 
