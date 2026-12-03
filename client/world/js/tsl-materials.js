@@ -1430,7 +1430,7 @@ function createTreeMaterial(leafAtlas) {
     const leafCol = mix(mix(base, base.mul(vec3(1.10, 1.06, 0.90)), warm), base.mul(vec3(0.74, 0.88, 1.06)), cool);
     const 斑驳 = fract(sin(dot(floor(uv().mul(26.0)), vec2(12.9898, 78.233))).mul(43758.5453));
     const foliage = mix(leafCol, color(0x3b2f22), leaf.b)
-      .mul(crownAO.mul(0.45).add(0.55))
+      .mul(crownAO.mul(0.72).add(0.30))
       .mul(斑驳.mul(0.42).add(0.62));
 
     const barkUV = uv().mul(vec2(1.0, 0.55));
