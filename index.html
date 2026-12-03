@@ -7,7 +7,7 @@
   <link rel="preload" href="./images/login-cover.jpg" as="image" />
   <link rel="preload" href="./images/login-wechat-button.png" as="image" />
   <link rel="preload" href="./images/login-qq-button.png" as="image" />
-  <link rel="icon" href="data:," /><link rel="stylesheet" href="./SlopNewYork/css/style.css" /><link rel="stylesheet" href="./client/ui/app.css" /><link rel="stylesheet" href="./client/ui/gameplay.css" /><link rel="stylesheet" href="./client/ui/实机HUD.css" /><link rel="stylesheet" href="./client/ui/设置与引导.css" /><link rel="stylesheet" href="./client/ui/入口.css" />
+  <link rel="icon" href="data:," /><link rel="stylesheet" href="./SlopNewYork/css/style.css" /><link rel="stylesheet" href="./client/ui/app.css" /><link rel="stylesheet" href="./client/ui/gameplay.css" /><link rel="stylesheet" href="./client/ui/实机HUD.css" /><link rel="stylesheet" href="./client/ui/设置与引导.css" /><link rel="stylesheet" href="./client/ui/入口.css" /><link rel="stylesheet" href="./client/ui/认证令牌.css" /><link rel="stylesheet" href="./client/ui/认证卡片.css" />
   <meta name="description" content="Open-world action experience set in Vice City and the state of Leonida." />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <script type="importmap">
@@ -137,16 +137,6 @@
       <span class="nav-text"><strong id="nav-maneuver"></strong><span id="nav-distance"></span></span>
     </div>
     <span id="minimap-distance" class="radar-distance hidden"></span>
-    <aside id="minimap-card" class="panel radar radar-square" aria-label="Live Leonida street radar" data-i18n-aria="界面.雷达" title="Open the full Leonida map [M]" data-i18n-title="地图.打开全图">
-      <canvas id="minimap-canvas"></canvas>
-      <span id="radar-focus-bar" class="radar-focus-bar hidden" aria-hidden="true"><i id="radar-focus-fill"></i></span>
-      <span class="radar-north" aria-hidden="true">N</span>
-      <span id="radar-mode" class="radar-mode" aria-hidden="true"><svg class="icon"><use href="#i-walk"/></svg><span id="radar-mode-text"></span></span>
-      <div id="radar-altitude" class="radar-altitude hidden" aria-hidden="true">
-        <span class="radar-alt-ticks"></span>
-        <span class="radar-alt-read">▲ <span id="flight-altitude-value">0</span> <span id="flight-altitude-unit" data-i18n="仪表.高度单位">英尺</span></span>
-      </div>
-    </aside>
   </div>
 
   <div class="hud hud-bottom-center">
@@ -169,7 +159,6 @@
       </div>
       <span class="touch-caption" data-i18n="触控.移动转向">Move &amp; steer</span>
     </div>
-    <p class="touch-look-hint" data-i18n="触控.视角提示">Drag to look · Pinch to zoom</p>
     <div class="touch-actions" role="group" aria-label="Hold to perform an action" data-i18n-aria="界面.长按动作">
       <button class="touch-action" data-touch-action="up" type="button" aria-label="Jump" data-i18n-aria="触控.跳跃" aria-pressed="false" hidden>
         <span aria-hidden="true">↑</span><span data-touch-label="up">Jump</span>
@@ -182,6 +171,18 @@
       <button id="play-charge-touch" class="touch-action play-charge-touch" type="button" hidden></button>
     </div>
   </section>
+
+  <div id="touch-hint-stack" class="touch-hint-stack" hidden>
+    <p class="touch-look-hint" data-i18n="触控.视角提示">Drag to look · Pinch to zoom</p>
+  </div>
+
+  <div id="touch-portrait-gate" class="touch-portrait-gate" role="alert" aria-live="assertive">
+    <div class="touch-portrait-gate-inner">
+      <span class="touch-portrait-gate-icon" aria-hidden="true">⟲</span>
+      <strong class="touch-portrait-gate-title" data-i18n="触控.请横屏">请把手机横过来</strong>
+      <span class="touch-portrait-gate-note" data-i18n="触控.只支持横屏">这个游戏只支持横屏</span>
+    </div>
+  </div>
 
   <section id="entry-screen" aria-label="Game entry" data-i18n-aria="界面.入口">
     <div class="entry-stage">
@@ -411,6 +412,7 @@
     <div class="status-row hidden" data-status="armor"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-shield"/></svg></span><div class="status-track"><span id="player-armor-fill"></span></div></div>
     <div class="status-row hidden" data-status="focus"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-focus"/></svg></span><div class="status-track"><span id="player-focus-fill"></span></div></div>
   </div>
+  <div id="hud-top-stack" class="hud-top-stack">
   <div id="wanted-hud" class="wanted-hud" aria-label="Money, wanted level and weapon" data-i18n-aria="界面.金钱通缉武器">
     <div id="hud-money">$0</div>
     <div id="wanted-stars" class="wanted-stars hidden"></div>
@@ -433,6 +435,17 @@
       <span id="objective-reward" class="objective-reward hidden"></span>
     </div>
   </section>
+    <aside id="minimap-card" class="panel radar radar-square" aria-label="Live Leonida street radar" data-i18n-aria="界面.雷达" title="Open the full Leonida map [M]" data-i18n-title="地图.打开全图">
+      <canvas id="minimap-canvas"></canvas>
+      <span id="radar-focus-bar" class="radar-focus-bar hidden" aria-hidden="true"><i id="radar-focus-fill"></i></span>
+      <span class="radar-north" aria-hidden="true">N</span>
+      <span id="radar-mode" class="radar-mode" aria-hidden="true"><svg class="icon"><use href="#i-walk"/></svg><span id="radar-mode-text"></span></span>
+      <div id="radar-altitude" class="radar-altitude hidden" aria-hidden="true">
+        <span class="radar-alt-ticks"></span>
+        <span class="radar-alt-read">▲ <span id="flight-altitude-value">0</span> <span id="flight-altitude-unit" data-i18n="仪表.高度单位">英尺</span></span>
+      </div>
+    </aside>
+  </div>
   <div id="hud-carry" class="hud-carry hidden"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg><span id="hud-carry-text"></span></div>
   <div id="hud-notice" class="hud-notice hidden" role="status" aria-live="polite"></div>
   <section id="weapon-wheel" class="weapon-wheel hidden" role="dialog" aria-label="武器轮盘" data-i18n-aria="战斗.轮盘">

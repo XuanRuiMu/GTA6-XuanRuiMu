@@ -533,6 +533,8 @@ export const 文本 = {
   '模式.飞行': 'Fly',
   '触控.移动转向': 'Move & steer',
   '触控.视角提示': 'Drag to look · Pinch to zoom',
+  '触控.请横屏': 'Turn your phone sideways',
+  '触控.只支持横屏': 'This game only runs in landscape',
   '入口.微信': 'Play with WeChat friends',
   '入口.QQ': 'Play with QQ friends',
   '登录.记住账号': 'Remember account',

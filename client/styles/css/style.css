@@ -1319,13 +1319,12 @@ body[data-mode='helicopter'] .gauge-alt {
   .camera-switch { border-top: 0; }
 }
 
-/* Touch controls reserve the bottom corners; mode and camera selection remain within reach. */
 #touch-controls {
   position: fixed;
   z-index: 12;
   left: max(var(--edge), env(safe-area-inset-left));
   right: max(var(--edge), env(safe-area-inset-right));
-  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 72px);
+  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 88px);
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -1341,12 +1340,12 @@ body[data-mode='helicopter'] .gauge-alt {
 
 #touch-stick {
   position: relative;
-  width: 136px;
-  height: 136px;
+  width: 124px;
+  height: 124px;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 255, 255, 0.06) 32%, transparent 33%), var(--glass);
-  box-shadow: var(--shadow), inset 0 0 0 12px rgba(255, 255, 255, 0.025);
+  box-shadow: var(--shadow), inset 0 0 0 11px rgba(255, 255, 255, 0.025);
   pointer-events: auto;
   touch-action: none;
 }
@@ -1357,15 +1356,15 @@ body[data-mode='helicopter'] .gauge-alt {
   position: absolute;
   background: rgba(255, 255, 255, 0.12);
 }
-.touch-stick-axis::before { top: 16px; bottom: 16px; width: 1px; left: 50%; }
-.touch-stick-axis::after { left: 16px; right: 16px; height: 1px; top: 50%; }
+.touch-stick-axis::before { top: 15px; bottom: 15px; width: 1px; left: 50%; }
+.touch-stick-axis::after { left: 15px; right: 15px; height: 1px; top: 50%; }
 
 #touch-stick-knob {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 48px;
-  height: 48px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.45);
   background: rgba(246, 245, 242, 0.8);
@@ -1383,22 +1382,65 @@ body[data-mode='helicopter'] .gauge-alt {
   font-weight: 550;
   text-shadow: 0 1px 5px #000;
 }
-.touch-caption { display: block; margin-top: 8px; }
-.touch-look-hint {
+.touch-caption { display: block; margin-top: 6px; font-size: 10.5px; }
+
+.touch-hint-stack {
   position: fixed;
-  top: calc(max(var(--edge), env(safe-area-inset-top)) + 120px);
-  right: max(var(--edge), env(safe-area-inset-right));
-  padding: 4px;
+  z-index: 12;
+  top: calc(max(var(--edge), env(safe-area-inset-top)) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: min(240px, 40vw);
+  text-align: center;
+  pointer-events: none;
+}
+.touch-hint-stack[hidden] { display: none; }
+.touch-look-hint { margin: 0; padding: 0 4px; }
+
+#touch-portrait-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: none;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 42%, #1b1030, #07040f 72%);
+  text-align: center;
+}
+#touch-portrait-gate .touch-portrait-gate-inner {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  max-width: 420px;
+}
+#touch-portrait-gate .touch-portrait-gate-icon {
+  font-size: 46px;
+  line-height: 1;
+  color: var(--taxi);
+}
+#touch-portrait-gate .touch-portrait-gate-title {
+  font-size: clamp(20px, 6vw, 30px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+}
+#touch-portrait-gate .touch-portrait-gate-note {
+  font-size: clamp(12px, 3.6vw, 15px);
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .touch-actions {
   display: flex;
-  gap: 10px;
-  padding-bottom: 22px;
+  gap: 8px;
+  padding-bottom: 6px;
 }
 .touch-action {
-  width: 64px;
-  height: 64px;
+  width: 60px;
+  height: 60px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1408,16 +1450,15 @@ body[data-mode='helicopter'] .gauge-alt {
   border: 1px solid rgba(255, 255, 255, 0.22);
   background: var(--glass-strong);
   box-shadow: var(--shadow);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 650;
   pointer-events: auto;
   touch-action: none;
 }
-.touch-action > [aria-hidden] { font-size: 23px; line-height: 1; }
+.touch-action > [aria-hidden] { font-size: 21px; line-height: 1; }
 .touch-action.is-pressed { color: var(--taxi-ink); background: var(--taxi); border-color: var(--taxi); }
 
 body.touch-enabled .controls-hint,
-body.touch-enabled .radar,
 body.touch-enabled .gauge,
 body.touch-enabled kbd,
 body.touch-enabled .toolbar-divider,
@@ -1429,14 +1470,14 @@ body.touch-enabled .time-btn,
 body.touch-enabled .time-btn.active { height: 44px; min-width: 44px; padding: 0 8px; gap: 0; }
 body.touch-enabled .tool-btn { min-width: 44px; min-height: 44px; }
 body.touch-enabled .tool-label { display: none; }
-body.touch-enabled .hud-bottom-center { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
+body.touch-enabled .hud-bottom-center { bottom: 21%; }
 body.touch-enabled .mode-label { display: block; font-size: 10px; }
 body.touch-enabled .mode-btn { width: 62px; height: 48px; padding: 0; flex-direction: column; justify-content: center; gap: 3px; }
 body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px); right: max(var(--edge), env(safe-area-inset-right)); bottom: auto; }
 body.touch-enabled .cluster { width: 230px; }
 body.touch-enabled .camera-switch { border: 0; }
 body.touch-enabled .camera-switch .icon-btn { width: 44px; height: 44px; }
-body.touch-enabled .hud-bottom-left { left: max(var(--edge), env(safe-area-inset-left)); bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 254px); max-width: calc(100% - 2 * var(--edge)); }
+body.touch-enabled .hud-bottom-left { left: max(var(--edge), env(safe-area-inset-left)); bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 252px); max-width: calc(100% - 2 * var(--edge)); }
 body.touch-enabled .fullmap-header { top: max(var(--edge), env(safe-area-inset-top)); left: max(var(--edge), env(safe-area-inset-left)); right: max(var(--edge), env(safe-area-inset-right)); }
 body.touch-enabled .map-controls .icon-btn { width: 44px; height: 44px; }
 body.touch-enabled .pop-item { min-height: 44px; }
@@ -1444,13 +1485,17 @@ body.touch-enabled .pop-item { min-height: 44px; }
 @media (max-width: 360px) {
   body.touch-enabled .toolbar { width: 194px; height: auto; flex-wrap: wrap; justify-content: center; }
   body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 114px); }
-  .touch-look-hint { top: calc(max(var(--edge), env(safe-area-inset-top)) + 172px); }
 }
 
 @media (max-height: 500px) {
-  body.touch-enabled .hud-bottom-left { display: none; }
+  body.touch-enabled .hud-bottom-left { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 132px); max-width: 36vw; }
   body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 58px); }
-  #touch-controls { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
+  body.touch-enabled .hud-bottom-center { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
+  #touch-controls { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 8px); }
+  #touch-stick { width: 104px; height: 104px; }
+  .touch-caption { display: none; }
+  .touch-action { width: 56px; height: 56px; }
+  .touch-hint-stack { max-width: 40vw; }
 }
 
 @media (prefers-reduced-motion: reduce) {

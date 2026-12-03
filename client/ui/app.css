@@ -23,17 +23,10 @@ button { cursor: pointer; }
 #hud-right { position: absolute; right: 24px; top: 18px; display: flex; flex-direction: column; align-items: flex-end; color: #f0be69; font-weight: 700; font-size: 22px; }
 #hud-time { font-size: 14px; color: #dce3e8; }
 #hud-status { position: absolute; top: 48px; left: 22px; color: #7bda99; font-size: 11px; }
-#hud-location { position: absolute; left: 22px; bottom: 72px; font-size: 18px; }
 #hud-health, #hud-weapon, #hud-mode, #hud-players { position: absolute; bottom: 22px; font-size: 12px; color: #dce3e8; }
 #hud-health { left: 22px; }
 #hud-weapon { left: 50%; transform: translateX(-50%); }
 #hud-mode { right: 24px; bottom: 22px; }
 #hud-players { right: 24px; bottom: 46px; color: #a9b7c0; }
-#touch-controls { display: none; position: absolute; inset: 0; z-index: 8; pointer-events: none; }
-body.touch-enabled #touch-controls { display: block; }
 #touch-controls[hidden] { display: none !important; }
-#touch-stick { position: absolute; left: 24px; bottom: 34px; width: 112px; height: 112px; border: 1px solid rgba(255,255,255,.35); border-radius: 50%; background: rgba(10, 16, 23, .28); pointer-events: auto; }
-#touch-stick-knob { position: absolute; width: 42px; height: 42px; left: 35px; top: 35px; border-radius: 50%; background: rgba(240,190,105,.65); }
-#touch-buttons { position: absolute; right: 22px; bottom: 34px; display: flex; gap: 8px; }
-#touch-buttons button { width: 64px; height: 64px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(10, 16, 23, .45); color: #f0be69; pointer-events: auto; }
-@media (pointer: coarse) { #touch-controls { display: block; } #hud-brand { font-size: 12px; top: 12px; left: 12px; } #hud-right { top: 12px; right: 12px; font-size: 18px; } #hud-status { top: 42px; left: 12px; } #hud-health { left: 12px; bottom: 20px; } #hud-mode { right: 12px; bottom: 20px; } #hud-players { right: 12px; bottom: 44px; } }
+@media (pointer: coarse) { body.touch-enabled #touch-controls:not([hidden]) { display: flex; } }

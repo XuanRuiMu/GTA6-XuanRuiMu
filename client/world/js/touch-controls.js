@@ -29,8 +29,13 @@ class TouchControls {
     this.冻结 = 有打开面板();
     this.onAvailabilityChange = null;
     this.media = window.matchMedia('(pointer: coarse)');
+    this.竖屏媒体 = window.matchMedia('(orientation: portrait)');
+    this.hintStack = document.getElementById('touch-hint-stack');
 
     if (!this.root || !this.stick || !this.knob) return;
+
+    this.竖屏媒体.addEventListener('change', () => this.刷新提示());
+    window.addEventListener('orientationchange', () => this.刷新提示());
 
     this.stick.addEventListener('pointerdown', (event) => {
       if (!this.canInteract() || event.button !== 0 || this.stickPointer !== null || this.buttonPointers.has(event.pointerId)) return;
@@ -77,7 +82,7 @@ class TouchControls {
     }, { capture: true, passive: true });
     window.addEventListener('blur', () => { if (读取失焦释放()) this.reset(); });
     window.addEventListener('pagehide', () => this.reset());
-    window.addEventListener('resize', () => this.reset());
+    window.addEventListener('resize', () => { this.reset(); this.刷新提示(); });
     window.addEventListener('leonida:input-freeze', (event) => {
       this.冻结 = Boolean(event.detail);
       if (this.冻结) this.reset();
@@ -101,13 +106,22 @@ class TouchControls {
     this.available = available;
     document.body.classList.toggle('touch-enabled', available);
     this.root.hidden = !this.enabled || !available;
+    this.刷新提示();
     if (changed && typeof this.onAvailabilityChange === 'function') this.onAvailabilityChange(available);
+  }
+
+  刷新提示() {
+    const 竖屏 = window.innerHeight > window.innerWidth;
+    const 显示 = Boolean(this.root) && !this.root.hidden && !竖屏;
+    if (this.hintStack) this.hintStack.hidden = !显示;
+    document.body.classList.toggle('touch-portrait-gate', this.available && 竖屏);
   }
 
   setEnabled(enabled) {
     this.enabled = Boolean(enabled);
     if (!this.enabled) this.reset();
     if (this.root) this.root.hidden = !this.enabled || !this.available;
+    this.刷新提示();
   }
 
   setMode(mode) {
