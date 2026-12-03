@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 是本项目残留, 描述端口占用 } from '../../scripts/浏览器守则.mjs';
+import { 是本项目残留, 描述端口占用, 应回收 } from '../../scripts/浏览器守则.mjs';
+import { readFileSync } from 'node:fs';
 
 test('浏览器守则_本项目残留认得本项目 vite 与世界服务', () => {
   assert.equal(是本项目残留('C:\\node.exe C:\\Users\\xuanr\\Desktop\\玄锐暮工作区\\GTA6内测版\\node_modules\\vite\\bin\\vite.js --port 5175'), true);
@@ -33,4 +34,28 @@ test('浏览器守则_多个占用用分号连成一句', () => {
     { 端口: 8787, 进程号: 2, 进程名: 'node.exe', 命令行: '' }
   ]);
   assert.equal(说明.split('；').length, 2);
+});
+
+test('浏览器守则_只有本轮之后起的本项目服务才回收', () => {
+  const 起 = 1_800_000_000_000;
+  const 世界 = { 端口: 8787, 进程号: 1, 进程名: 'node.exe', 命令行: 'node --import tsx server/网络/世界服务.ts', 创建毫秒: 起 + 5000 };
+  assert.equal(应回收(世界, { 起始毫秒: 起 }), true);
+  assert.equal(应回收({ ...世界, 创建毫秒: 起 - 60_000 }, { 起始毫秒: 起 }), false);
+  assert.equal(应回收({ ...世界, 创建毫秒: 0 }, { 起始毫秒: 起 }), false);
+  assert.equal(应回收(世界, { 起始毫秒: 起, 允许回收本项目: false }), false);
+});
+
+test('浏览器守则_别人的服务即使新也不算本项目残留', () => {
+  const 起 = 1_800_000_000_000;
+  assert.equal(应回收({ 端口: 5175, 进程号: 2, 进程名: 'node.exe', 命令行: 'node D:\和我恋爱吧\server.ts', 创建毫秒: 起 + 1000 }, { 起始毫秒: 起 }), false);
+});
+
+test('浏览器守则_门禁四五的端口从环境变量读，默认 8787 / 5175', () => {
+  for (const 文件 of ['scripts/浏览器验收.mjs', 'scripts/浏览器联机验收.mjs']) {
+    const 文本 = readFileSync(new URL(`../../${文件}`, import.meta.url), 'utf8');
+    assert.match(文本, /process\.env\.GTA6_DEV_PORT \|\| 5175/);
+    assert.match(文本, /process\.env\.GTA6_WORLD_PORT \|\| 8787/);
+    assert.doesNotMatch(文本, /确保端口可用\(\[\s*8787/);
+    assert.doesNotMatch(文本, /QA端口 = 5175;/);
+  }
 });

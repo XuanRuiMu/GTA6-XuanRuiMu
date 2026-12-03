@@ -173,7 +173,7 @@ async function initApp() {
   const cameraSystem = new CameraSystem(renderer.domElement, controllerManager);
   const touchControls = new TouchControls(controllerManager);
   const audioSystem = new CityAudioSystem({ controllerManager, trafficSystem, highwayTraffic, streetDetails }, {});
-  audioSystem.setEnabled(localStorage.getItem('leonida.sound') !== '0');
+  audioSystem.setEnabled(true);
   globalThis.__game = { renderer, scene, camera: cameraSystem.camera, cameraSystem, controllerManager, trafficSystem, highwayTraffic, mapSystem, audioSystem, quality: null };
   const 抢劫交互系统 = new 抢劫交互(controllerManager);
   const 玩法交互系统 = new 玩法交互(controllerManager);
@@ -483,9 +483,7 @@ async function initApp() {
   window.addEventListener('leonida:camera-set', (e) => selectCamera(String(e.detail || 'chase'), true));
   window.addEventListener('leonida:time-set', (e) => selectTime(String(e.detail || 'golden')));
   window.addEventListener('leonida:sound-set', (e) => {
-    const enabled = e.detail !== false;
-    audioSystem.setEnabled(enabled);
-    try { localStorage.setItem('leonida.sound', enabled ? '1' : '0'); } catch {   }
+    try { localStorage.setItem('leonida.sound', e.detail !== false ? '1' : '0'); } catch {   }
   });
   window.addEventListener('leonida:map-request', () => mapSystem.toggleFullMap(true));
 

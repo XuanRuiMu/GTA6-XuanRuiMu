@@ -17,6 +17,8 @@ const smooth = (param, value, now, time = 0.035, immediate = false) => {
   else param.setTargetAtTime(value, now, time);
 };
 
+const 音效分组 = new Set(['环境', '事件', '引擎']);
+
 const 空间事件 = new Set(['footstep', 'talk', 'chatter', 'horn', 'signal', 'crash', 'gunshot', 'reload', 'shell', 'door', 'enterVehicle', 'exitVehicle', 'brake', 'sirenNear', 'sirenFar']);
 
 class SpatialEmitter {
@@ -116,6 +118,8 @@ class CityAudioSystem {
     this.supported = !!(globalThis.AudioContext || globalThis.webkitAudioContext);
     this.enabled = true;
     try { this.enabled = localStorage.getItem('nyc-sound') !== 'off'; } catch {   }
+    this.音效开 = true;
+    try { this.音效开 = localStorage.getItem('leonida.sound') !== '0'; } catch {   }
     const smallDevice = navigator.hardwareConcurrency <= 4 || matchMedia('(pointer: coarse)').matches;
     this.limits = smallDevice ? { motors: 6, sirens: 1, events: 5 } : { motors: 8, sirens: 2, events: 8 };
     this.motors = new Map();
@@ -153,6 +157,11 @@ class CityAudioSystem {
     };
     try { this.应用设置(JSON.parse(localStorage.getItem('leonida.audio') || '{}')); } catch {}
     globalThis.addEventListener('leonida:audio-settings', event => this.应用设置(event.detail));
+    globalThis.addEventListener('leonida:sound-set', event => {
+      this.音效开 = event.detail !== false;
+      try { localStorage.setItem('leonida.sound', this.音效开 ? '1' : '0'); } catch {   }
+      this.刷新分组增益();
+    });
     this.footPosition = { x: 0, y: 0, z: 0, seed: 0 };
     this.onGesture = (event) => {
       if (event.type === 'keydown' && (event.repeat || event.metaKey || event.ctrlKey || /INPUT|TEXTAREA|SELECT/.test(event.target?.tagName))) return;
@@ -173,7 +182,8 @@ class CityAudioSystem {
     const now = this.context.currentTime;
     const 用户 = { 环境: this.音量.ambient, 事件: this.音量.events, 引擎: this.音量.vehicles, 音乐: this.音量.music, 对白: this.音量.people };
     for (const 组 of Object.keys(this.buses)) {
-      smooth(this.buses[组].gain, 分组增益(组, 用户[组]), now, 0.08);
+      const 目标 = this.音效开 || !音效分组.has(组) ? 分组增益(组, 用户[组]) : 0;
+      smooth(this.buses[组].gain, 目标, now, 0.08);
     }
   }
 

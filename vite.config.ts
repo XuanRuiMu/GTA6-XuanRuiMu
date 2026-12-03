@@ -8,7 +8,9 @@ const base = {
   server: { host: '127.0.0.1', port: 5173, strictPort: true, proxy: { '/api': `http://127.0.0.1:${世界端口}`, '/world': { target: `ws://127.0.0.1:${世界端口}`, ws: true } } },
   configureServer(server: 开发服务器) {
     server.middlewares.use('/api', async (req, res, next) => {
-      if (!decodeURIComponent(req.url || '').startsWith('/认证/')) return next();
+      let 认证路径 = '';
+      try { 认证路径 = decodeURIComponent(new URL(req.originalUrl || req.url || '/', 'http://localhost').pathname).replace(/^\/api/, ''); } catch { return next(); }
+      if (!认证路径.startsWith('/认证/')) return next();
       try {
         const upstream = await fetch(new URL(req.originalUrl || req.url || '/', 'http://127.0.0.1:3000'), { method: req.method, headers: { ...(req.headers['content-type'] ? { 'content-type': req.headers['content-type'] } : {}), ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}) } });
         res.statusCode = upstream.status;

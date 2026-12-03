@@ -14,6 +14,7 @@ import { 安装手柄震动 } from './ui/手柄震动.js';
 import { 安装输入设备切换 } from './ui/输入提示.js';
 import { 读取手柄映射 } from './ui/手柄映射.js';
 import { 安装竖屏闸门 } from './ui/竖屏闸门.js';
+import { 安装设置入口 } from './ui/设置入口.js';
 
 const 世界 = new 世界客户端();
 const 手机 = new 手机系统();
@@ -61,6 +62,7 @@ async function 启动世界(): Promise<void> {
 }
 
 安装竖屏闸门();
+安装设置入口();
 window.addEventListener('leonida:authenticated', () => { 世界已停止 = false; void 启动世界(); });
 初始化界面();
 初始化画质();
@@ -106,7 +108,6 @@ function 切换暂停(目标?: boolean): void {
 window.addEventListener('leonida:pause-request', event => 切换暂停((event as CustomEvent<boolean | undefined>).detail));
 window.addEventListener('keydown', event => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-  if (event.code === 'Escape') 切换暂停();
   if (event.code === 'ArrowUp') { event.preventDefault(); window.dispatchEvent(new Event('leonida:phone')); }
   if (event.code === 'KeyF') window.dispatchEvent(new Event('leonida:fire'));
   if (event.code === 'Tab') { event.preventDefault(); window.dispatchEvent(new Event('leonida:weapon-wheel')); }

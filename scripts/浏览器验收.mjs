@@ -7,7 +7,8 @@ import { spawn } from 'node:child_process';
 
 清理旧临时配置目录();
 
-const QA端口 = 5175;
+const QA端口 = Number(process.env.GTA6_DEV_PORT || 5175);
+const 世界端口 = Number(process.env.GTA6_WORLD_PORT || 8787);
 const 地址 = process.env.GTA6_QA_URL || `http://127.0.0.1:${QA端口}/`;
 const 临时服务 = [];
 const results = [];
@@ -27,7 +28,7 @@ function 点环境文件() {
 }
 
 async function 确保服务() {
-  const 回收 = await 确保端口可用([QA端口, 8787]);
+  const 回收 = await 确保端口可用([QA端口, 世界端口]);
   for (const 项 of 回收.回收) console.log(`回收本项目上一轮残留：端口 ${项.端口} PID ${项.进程号}（${项.进程名}）`);
   try {
     const response = await fetch(地址, { signal: AbortSignal.timeout(1500) });
@@ -44,7 +45,7 @@ async function 确保服务() {
       if (response.ok && (await response.text()).includes('GRAND THEFT AUTO VI')) return;
     } catch {}
   }
-  throw new Error('QA_SERVICE_START_FAILED：本轮起的服务 45 秒内没有响应页面，先看端口 8787 / 5175 与服务端日志');
+  throw new Error(`QA_SERVICE_START_FAILED：本轮起的服务 45 秒内没有响应页面，先看端口 ${世界端口} / ${QA端口} 与服务端日志`);
 }
 
 const 认证上游 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3000';

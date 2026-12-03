@@ -26,12 +26,17 @@ function 解析占用的进程列表(端口) {
     const 输出 = execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${探测脚本路径}" ${端口.map(String).join(' ')}`, { encoding: 'utf8', shell: 'cmd.exe', timeout: 30000, windowsHide: true });
     const 解析 = JSON.parse(输出.trim() || '[]');
     const 列表 = Array.isArray(解析) ? 解析 : [解析];
-    return 列表.map(项 => ({
-      端口: Number(项?.port),
-      进程号: Number(项?.pid),
-      进程名: String(项?.name ?? '未知进程'),
-      命令行: String(项?.command ?? '')
-    })).filter(项 => Number.isInteger(项.端口) && Number.isInteger(项.进程号));
+    return 列表.map(项 => {
+      const 创建 = 项?.创建;
+      const 创建毫秒 = typeof 创建 === 'string' ? Date.parse(创建) : 创建 instanceof Date ? 创建.getTime() : Number(创建);
+      return {
+        端口: Number(项?.port),
+        进程号: Number(项?.pid),
+        进程名: String(项?.name ?? '未知进程'),
+        命令行: String(项?.command ?? ''),
+        创建毫秒: Number.isFinite(创建毫秒) ? 创建毫秒 : 0
+      };
+    }).filter(项 => Number.isInteger(项.端口) && Number.isInteger(项.进程号));
   } catch {
     return 从网络状态兜底(端口);
   }
@@ -45,7 +50,7 @@ function 从网络状态兜底(端口) {
       for (const 行 of 输出.split('\n')) {
         const 末段 = 行.trim().split(/\s+/).pop();
         if (!/^\d+$/.test(末段 ?? '')) continue;
-        结果.push({ 端口: 端口号, 进程号: Number(末段), 进程名: '未知进程', 命令行: '' });
+        结果.push({ 端口: 端口号, 进程号: Number(末段), 进程名: '未知进程', 命令行: '', 创建毫秒: 0 });
       }
     } catch {}
   }
@@ -70,6 +75,8 @@ export function 描述端口占用(占用列表) {
   }).join('；');
 }
 
+export const 服务守则起始毫秒 = Date.now();
+
 function 杀进程树(进程号) {
   if (!进程号) return false;
   try {
@@ -84,12 +91,19 @@ function 等(毫秒) {
   return new Promise(完成 => setTimeout(完成, 毫秒));
 }
 
-export async function 确保端口可用(端口们, { 允许回收本项目 = true } = {}) {
+export function 应回收(项, { 允许回收本项目 = true, 起始毫秒 = 服务守则起始毫秒, 容差毫秒 = 2000 } = {}) {
+  if (!允许回收本项目) return false;
+  if (!是本项目残留(项.命令行)) return false;
+  if (!(Number(项.创建毫秒) >= 起始毫秒 - 容差毫秒)) return false;
+  return true;
+}
+
+export async function 确保端口可用(端口们, { 允许回收本项目 = true, 起始毫秒 = 服务守则起始毫秒, 容差毫秒 = 2000 } = {}) {
   const 首次 = 探查端口(端口们);
   const 回收 = [];
   const 拦下 = [];
   for (const 项 of 首次) {
-    if (允许回收本项目 && 是本项目残留(项.命令行)) 回收.push(项);
+    if (应回收(项, { 允许回收本项目, 起始毫秒, 容差毫秒 })) 回收.push(项);
     else 拦下.push(项);
   }
   if (回收.length) {

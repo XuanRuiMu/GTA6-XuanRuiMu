@@ -17,7 +17,8 @@ const { 本地账号桥 } = await tsImport(pathToFileURL(resolve('server/persist
 const bridge = 本地账号桥();
 const firstToken = bridge.sign('11111111-1111-4111-8111-111111111111', 'LUCIA_TEST');
 const secondToken = bridge.sign('22222222-2222-4222-8222-222222222222', 'JASON_TEST');
-const QA端口 = 5175;
+const QA端口 = Number(process.env.GTA6_DEV_PORT || 5175);
+const 世界端口 = Number(process.env.GTA6_WORLD_PORT || 8787);
 const 地址 = process.env.GTA6_QA_URL || `http://127.0.0.1:${QA端口}/`;
 const 服务 = [];
 const 页面们 = [];
@@ -57,20 +58,20 @@ async function 等世界服务在听(超时毫秒 = 30000) {
 }
 
 async function 确保服务() {
-  const 回收 = await 确保端口可用([8787, QA端口]);
+  const 回收 = await 确保端口可用([世界端口, QA端口]);
   for (const 项 of 回收.回收) console.log(`回收本项目上一轮残留：端口 ${项.端口} PID ${项.进程号}（${项.进程名}）`);
   try {
     const response = await fetch(地址, { signal: AbortSignal.timeout(1000) });
     if (response.ok) { const 就绪 = await 等世界服务在听(); console.log('世界服务已在听', 就绪); return; }
   } catch {}
   const 环境 = { ...process.env, GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: resolve('临时文件/qa-app/multiplayer.sqlite'), GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET || 'local-development-secret-change-me-32-bytes-minimum' };
-  for (const [port, args] of [[8787, ['--import', 'tsx', 'server/网络/世界服务.ts']], [QA端口, ['node_modules/vite/bin/vite.js', '--port', String(QA端口), '--host', '127.0.0.1', '--strictPort']]]) 服务.push({ process: spawn(process.execPath, [...args], { stdio: 'ignore', env: 环境 }), port });
+  for (const [port, args] of [[世界端口, ['--import', 'tsx', 'server/网络/世界服务.ts']], [QA端口, ['node_modules/vite/bin/vite.js', '--port', String(QA端口), '--host', '127.0.0.1', '--strictPort']]]) 服务.push({ process: spawn(process.execPath, [...args], { stdio: 'ignore', env: 环境 }), port });
   await new Promise(resolve => setTimeout(resolve, 800));
   for (let index = 0; index < 90; index++) {
     await new Promise(resolve => setTimeout(resolve, 500));
     try { const response = await fetch(地址, { signal: AbortSignal.timeout(1000) }); if (response.ok) { const 就绪 = await 等世界服务在听(); console.log('世界服务已在听', 就绪); return; } } catch {}
   }
-  throw new Error('QA_SERVICE_START_FAILED：本轮起的服务 45 秒内没有响应页面，先看端口 8787 / 5175 与服务端日志');
+  throw new Error(`QA_SERVICE_START_FAILED：本轮起的服务 45 秒内没有响应页面，先看端口 ${世界端口} / ${QA端口} 与服务端日志`);
 }
 
 async function 建立页面(token, character) {
@@ -251,7 +252,8 @@ try {
   await second.context.close();
 } catch (错误) {
   const 说明 = 错误?.message ?? String(错误);
-  console.error(`联机验收中断：${说明}`);
+  console.error(`联机验收中断：${说明}
+${错误?.stack ?? ''}`);
   清理记录.push(`中断：${说明}`);
   for (const page of 页面们) {
     const 帧 = await 失败留帧(page, '联机验收中断', 说明);

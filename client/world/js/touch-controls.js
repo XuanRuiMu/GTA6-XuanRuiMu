@@ -1,5 +1,6 @@
 import { 取文本, 订阅语言变更 } from '../../locales/index.js';
 import { 读取失焦释放 } from './输入设置.js';
+import { 现在锁竖屏 } from '../../ui/竖屏闸门.js';
 
 const DEAD_ZONE = 0.15;
 const MAX_RADIUS = 44;
