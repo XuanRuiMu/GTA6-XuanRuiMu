@@ -207,6 +207,16 @@ test('竖屏闸门_跟随触屏线程的 body 类整块隐藏', () => {
   assert.ok(!源码.includes('orientation'));
 });
 
+test('主角选择_保留浏览器门禁依赖的 character-select 钩子', () => {
+  const 页面 = 读('index.html');
+  const 起点 = 页面.indexOf('character-select');
+  const 段 = 页面.slice(起点, 页面.indexOf('</div>', 起点));
+  assert.ok(/class="rz-角色 character-select"/.test(页面), '稳定钩子必须留在角色容器上');
+  assert.equal((段.match(/<button/g) ?? []).length, 2);
+  const 门禁 = 读('scripts/浏览器验收.mjs');
+  assert.ok(门禁.includes(".character-select button"));
+});
+
 test('勾选行_按内容宽度排布不靠栅格叠放', () => {
   const 样式 = 读('client/ui/认证卡片.css');
   const 段 = 样式.slice(样式.indexOf('.rz-记行 {'), 样式.indexOf('.rz-记行 + .rz-记行'));
