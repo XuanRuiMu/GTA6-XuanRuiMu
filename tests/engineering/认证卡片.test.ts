@@ -47,7 +47,9 @@ test('浮动标签_空值收起_有值上浮_聚焦上浮', () => {
   assert.ok(样式.includes('.rz-组.有值 .rz-浮'));
   assert.ok(样式.includes('.rz-组:has(.rz-域:focus) .rz-浮'));
   assert.ok(样式.includes('.rz-组.上浮 .rz-浮'));
-  assert.ok(/\.rz-组\.有值 \.rz-浮,[\s\S]*?top: -5px;/.test(样式));
+  assert.ok(/\.rz-组\.有值 \.rz-浮,[\s\S]*?top: -9px;[\s\S]*?font-size: var\(--认证-假字号\);[\s\S]*?line-height: 1\.5;/.test(样式));
+  const 令牌 = 读('client/ui/认证令牌.css');
+  assert.ok(令牌.includes('--认证-假字号: 14px;'));
 });
 
 test('密码可见切换_类型在两种之间来回且不落盘', () => {
