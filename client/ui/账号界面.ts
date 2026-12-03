@@ -201,7 +201,14 @@ function 填充条款链接(): void {
 }
 
 export function 初始化界面(): void {
-  卡片 = 挂载认证卡片(服务, { 关闭: 显示入口, 登录成功: () => {} }, {
+  卡片 = 挂载认证卡片(服务, {
+    关闭: () => {
+      if (!已认证) { 显示入口(); return; }
+      元素('auth-screen')?.classList.add('hidden');
+      元素('pause-panel')?.classList.remove('hidden');
+    },
+    登录成功: () => {}
+  }, {
     get 用户协议(): string { return 当前语言() === 'en-US' ? 用户协议英文 : 用户协议中文; },
     get 隐私政策(): string { return 当前语言() === 'en-US' ? 隐私政策英文 : 隐私政策中文; }
   });
@@ -216,6 +223,11 @@ export function 初始化界面(): void {
   window.addEventListener('leonida:world-ready', () => { 场景已就绪 = true; 完成加载(); });
   window.addEventListener('leonida:player-ready', () => { 玩家已就绪 = true; 完成加载(); });
   window.addEventListener('leonida:world-failed', () => { 场景已就绪 = false; 隐藏加载(); 已认证 = false; 显示入口(); });
+  window.addEventListener('leonida:auth-open', 事件 => {
+    const 模式 = (事件 as CustomEvent).detail === '找回' ? '找回' : '登录';
+    document.getElementById('pause-panel')?.classList.add('hidden');
+    卡片?.打开(模式);
+  });
   元素('pause-friends')?.addEventListener('click', () => {
     元素('pause-panel')?.classList.add('hidden');
     元素('social-panel')?.classList.remove('hidden');

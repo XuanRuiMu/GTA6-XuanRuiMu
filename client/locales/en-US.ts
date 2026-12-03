@@ -332,6 +332,7 @@ export const 文本 = {
   '设置.关于版本': 'Version',
   '设置.关于说明': 'Internal test build; all values are playable placeholder data',
   '设置.当前账号': 'Current account',
+  '设置.改密码': 'Change password',
   '设置.退出登录': 'Sign out',
   '设置.控制说明': 'One control scheme for keyboard, gamepad and touch',
   '设置.移动': 'Move',

@@ -16,7 +16,7 @@ export type 认证服务 = {
   人机挑战(用途: 验证码用途): Promise<人机挑战 | null>;
 };
 export type 认证卡片选项 = { 关闭(): void; 登录成功(): void };
-export type 认证卡片控制器 = { 绑定(): void; 打开(): void; 关闭(): void; 当前模式(): 认证模式 };
+export type 认证卡片控制器 = { 绑定(): void; 打开(模式?: 认证模式): void; 关闭(): void; 当前模式(): 认证模式 };
 
 export const 最小注册年龄 = 18;
 export const 人机答案长度 = 4;
@@ -785,6 +785,29 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     同步浮动();
   }
 
+  function 清空找回表单(): void {
+    状态.找回验证码 = '';
+    状态.找回密码 = '';
+    状态.找回确认 = '';
+    for (const 编号 of ['rz-reset-code', 'rz-reset-pwd', 'rz-reset-confirm'] as const) {
+      const 输入 = 元素<HTMLInputElement>(编号);
+      if (输入) 输入.value = '';
+    }
+    同步浮动();
+  }
+
+  function 回填找回电话(): void {
+    const 记住 = 读取记住账号();
+    if (记住 && 状态.账选项.记住账号) {
+      状态.找回区号 = 记住.区号;
+      状态.找回电话 = 记住.本地号;
+    }
+    const 输入 = 元素<HTMLInputElement>('rz-reset-tel');
+    if (输入) 输入.value = 状态.找回电话;
+    同步区号钮();
+    同步浮动();
+  }
+
   function 回填角色(): void {
     let 值 = 'lucia';
     try { 值 = localStorage.getItem('leonida.character') === 'jason' ? 'jason' : 'lucia'; } catch {}
@@ -955,12 +978,14 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       绑定输入();
       绑定按钮();
     },
-    打开(): void {
+    打开(模式: 认证模式 = '登录'): void {
       元素('auth-screen')?.classList.remove('hidden');
       状态.已开 = true;
       清错误();
-      切面板('登录', '右');
+      if (模式 === '找回') 清空找回表单();
+      切面板(模式, '右');
       回填记住账号();
+      if (模式 === '找回') 回填找回电话();
       回填角色();
       同步记住勾选();
       同步区号钮();

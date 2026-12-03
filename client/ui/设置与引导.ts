@@ -839,6 +839,12 @@ export class 设置与引导 {
     const 名称 = document.createElement('strong');
     名称.textContent = 解析账号名称(读取登录凭据()?.token || '') || '—';
     行.append(标签元素, 名称);
+    const 改密码 = 按钮('settings-change-password', 取文本('设置.改密码'));
+    this.绑定文案(改密码, '设置.改密码');
+    改密码.addEventListener('click', () => {
+      this.关闭设置();
+      window.dispatchEvent(new CustomEvent('leonida:auth-open', { detail: '找回' }));
+    });
     const 退出 = 按钮('settings-logout', 取文本('设置.退出登录'));
     this.绑定文案(退出, '设置.退出登录');
     退出.addEventListener('click', () => {
@@ -849,7 +855,7 @@ export class 设置与引导 {
       原有退出.click();
       this.放行退出 = false;
     });
-    return [行, 退出];
+    return [行, 改密码, 退出];
   }
 
   private 创建反馈内容(): HTMLElement {
