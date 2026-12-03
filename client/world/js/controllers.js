@@ -10,6 +10,7 @@ import {
   streetZ
 } from './city-config.js';
 import { cityUniforms, createCarPaintMaterial, createContactShadowMaterial } from './tsl-materials.js';
+import { 台地高度 } from '../../../shared/domain/地面过渡.js';
 import {
   BODY_SPECS,
   buildCarGeometry,
@@ -69,16 +70,6 @@ function driveSpeed(speed, throttle, dt, drive) {
 }
 
 const personGround = (controllers, x, z) => controllers.getGroundHeight(x, z, 'person');
-
-const 台地过渡带米 = 3.0;
-
-function 台地高度(x, z, 矩形, 顶高, 带 = 台地过渡带米) {
-  if (!矩形) return null;
-  const 内距 = Math.min(x - 矩形.minX, 矩形.maxX - x, z - 矩形.minZ, 矩形.maxZ - z);
-  if (内距 <= -带) return null;
-  const 比 = Math.max(0, Math.min(1, (内距 + 带) / (带 * 2)));
-  return 顶高 * 比 * 比 * (3 - 2 * 比);
-}
 
 function collisionBody(mode, radius, heading, margin = 0) {
   const car = mode === 'car';

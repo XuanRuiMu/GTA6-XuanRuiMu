@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import os from 'node:os';
 
 const 看守阈值MB = 2500;
-const 证据目录 = resolve(process.env.USERPROFILE || os.homedir(), '.capy/drive/captain-gta6/renders', process.env.GTA6_线程码 || 'CAPY-53');
+const 证据目录 = resolve(process.env.USERPROFILE || os.homedir(), '.capy/drive/captain-gta6/renders', process.env.GTA6_THREAD_CODE || 'CAPY-53');
 const 曲线文件 = resolve(证据目录, '内存曲线.csv');
 const 端口世界 = String(process.env.GTA6_WORLD_PORT || 8812);
 const 端口页面 = String(process.env.GTA6_DEV_PORT || 5232);
@@ -15,7 +15,7 @@ function 可用MB() {
   try {
     const 输出 = execSync('powershell -NoProfile -Command "[math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1KB)"', { encoding: 'utf8', timeout: 5000 });
     const 值 = Number(String(输出).trim());
-    return Number.isFinite(值) ? Math.round(值 / 1024) : NaN;
+    return Number.isFinite(值) ? Math.round(值) : NaN;
   } catch { return NaN; }
 }
 
