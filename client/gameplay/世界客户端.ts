@@ -34,6 +34,15 @@ export type 原生任务目录项 = { id: string; 英文原名?: string; 章节:
 const 原生状态名称 = ['未解锁', '可接', '进行中', '已完成', '失败', '已错过'];
 const 原生状态键 = ['locked', 'available', 'active', 'completed', 'failed', 'missed'];
 
+function 传送失败错误(目的地: string, 原因: unknown): Error {
+  const 类型 = 原因 instanceof Error ? 原因.name : typeof 原因;
+  const 消息 = 原因 instanceof Error ? 原因.message : typeof 原因 === 'string' ? 原因 : '';
+  const 说明 = new Error(`传送请求失败：${目的地}（${类型}${消息 ? `：${消息}` : ''}）`);
+  说明.name = '传送失败';
+  Object.assign(说明, { code: 'TELEPORT_REQUEST_FAILED', 目的地, 原因类型: 类型 });
+  return 说明;
+}
+
 export function 规范化任务目录(value: unknown): 原生任务目录项[] {
   if (!Array.isArray(value)) return [];
   const 结果: 原生任务目录项[] = [];
@@ -389,7 +398,12 @@ export class 世界客户端 {
   private 启动定时器 = 0;
   private readonly 处理传送 = (event: Event) => {
     const destination = (event as CustomEvent<string>).detail;
-    if (传送地点.has(destination)) this.发送('world:teleport', { destination });
+    if (!传送地点.has(destination)) return;
+    try {
+      this.发送('world:teleport', { destination });
+    } catch (错误) {
+      throw 传送失败错误(destination, 错误);
+    }
   };
   private readonly 出生同步监听 = () => { if (!this.已同步出生) this.同步出生位置(); };
   private 同步出生位置(): void {

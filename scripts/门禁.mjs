@@ -57,7 +57,7 @@ function 解析数据库地址() {
     const 地址 = new URL(原始);
     return {
       主机: 地址.hostname || '127.0.0.1',
-      端口: Number(地址.port || 5432),
+      端口: Number(地址.port || process.env.GTA6_PG_PORT || 5433),
       库: 地址.pathname.replace(/^\//, '') || 'lianaiba',
       用户: decodeURIComponent(地址.username || 'lianaiba'),
       口令: decodeURIComponent(地址.password || 'lianaiba')

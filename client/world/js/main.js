@@ -543,9 +543,19 @@ async function initApp() {
     elLocation.replaceChildren(...nodes);
   }
 
+  function teleport失败(x, z, destinationKey, 错误) {
+    const 类型 = 错误 instanceof Error ? 错误.name : typeof 错误;
+    const 消息 = 错误 instanceof Error ? 错误.message : typeof 错误 === 'string' ? 错误 : '';
+    const 说明 = new Error(`载具传送失败：${destinationKey || `${x},${z}`}（${类型}${消息 ? `：${消息}` : ''}）`);
+    说明.name = '传送失败';
+    Object.assign(说明, { code: 'TELEPORT_ACTIVE_FAILED', 目的地: destinationKey || `${x},${z}`, 原因类型: 类型 });
+    return 说明;
+  }
+
   function teleportTo(x, z, heading = Math.PI, destinationKey = '') {
     if (destinationKey) globalThis.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: destinationKey }));
-    const destination = controllerManager.teleportActiveTo(x, z, heading);
+    let destination;
+    try { destination = controllerManager.teleportActiveTo(x, z, heading); } catch (错误) { throw teleport失败(x, z, destinationKey, 错误); }
     touchControls.reset();
     gamepadControls.reset();
     cameraSystem.resetForTeleport();
