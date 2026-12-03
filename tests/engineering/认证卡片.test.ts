@@ -1,0 +1,263 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { 文本 as 中文表 } from '../../client/locales/zh-CN.js';
+import { 文本 as 英文表 } from '../../client/locales/en-US.js';
+
+class 假存储 {
+  private readonly 数据 = new Map<string, string>();
+  getItem(键: string): string | null { return this.数据.get(键) ?? null; }
+  setItem(键: string, 值: string): void { this.数据.set(键, String(值)); }
+  removeItem(键: string): void { this.数据.delete(键); }
+  键集(): string[] { return [...this.数据.keys()]; }
+}
+
+const 本地存储 = new 假存储();
+Object.defineProperty(globalThis, 'localStorage', { value: 本地存储, configurable: true, writable: true });
+Object.defineProperty(globalThis, 'sessionStorage', { value: new 假存储(), configurable: true, writable: true });
+
+const 卡片 = await import('../../client/ui/认证卡片.js');
+const 账号 = await import('../../client/ui/账号数据.js');
+const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
+const 读 = (路径: string): string => readFileSync(`${项目根}${路径}`, 'utf8');
+const 哈希 = (路径: string): string => createHash('sha256').update(readFileSync(`${项目根}${路径}`)).digest('hex');
+const 去空白 = (文本: string): string => 文本.replace(/\s+/g, '');
+
+test('三态切换_面板次序固定且动画方向随次序翻转', () => {
+  assert.equal(卡片.切换方向('登录', '注册'), '左');
+  assert.equal(卡片.切换方向('登录', '找回'), '左');
+  assert.equal(卡片.切换方向('注册', '找回'), '左');
+  assert.equal(卡片.切换方向('注册', '登录'), '右');
+  assert.equal(卡片.切换方向('找回', '登录'), '右');
+  assert.equal(卡片.切换方向('登录', '登录'), '左');
+  const 页面 = 读('index.html');
+  for (const 编号 of ['rz-login', 'rz-register', 'rz-reset']) assert.ok(页面.includes(`id="${编号}"`), `缺少面板 ${编号}`);
+  assert.ok(/id="rz-register"[^>]*hidden/.test(页面));
+  assert.ok(/id="rz-reset"[^>]*hidden/.test(页面));
+});
+
+test('浮动标签_空值收起_有值上浮_聚焦上浮', () => {
+  assert.equal(卡片.浮动标签上浮('', false), false);
+  assert.equal(卡片.浮动标签上浮('', true), true);
+  assert.equal(卡片.浮动标签上浮('1', false), true);
+  assert.equal(卡片.浮动标签上浮('13800138000', false), true);
+  const 样式 = 读('client/ui/认证卡片.css');
+  assert.ok(样式.includes('.rz-组.有值 .rz-浮'));
+  assert.ok(样式.includes('.rz-组:has(.rz-域:focus) .rz-浮'));
+  assert.ok(样式.includes('.rz-组.上浮 .rz-浮'));
+  assert.ok(/\.rz-组\.有值 \.rz-浮,[\s\S]*?top: -5px;/.test(样式));
+});
+
+test('密码可见切换_类型在两种之间来回且不落盘', () => {
+  assert.equal(卡片.密码类型('password'), 'text');
+  assert.equal(卡片.密码类型('text'), 'password');
+  let 类型 = 'password';
+  类型 = 卡片.密码类型(类型);
+  assert.equal(类型, 'text');
+  类型 = 卡片.密码类型(类型);
+  assert.equal(类型, 'password');
+  本地存储.removeItem('leonida.token');
+  assert.deepEqual(本地存储.键集().filter(键 => 键.includes('pwd') || 键.includes('password')), []);
+  const 源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(源码.includes("setAttribute('aria-pressed'"));
+  assert.ok(源码.includes('认证.显示密码'));
+  assert.ok(源码.includes('认证.隐藏密码'));
+});
+
+test('记住勾选_三个选项的联动语义与落盘键', () => {
+  const 全关 = 卡片.默认选项();
+  assert.deepEqual(卡片.处理勾选(全关, '记住账号', true), { 记住账号: true, 记住密码: false, 自动登录: false });
+  assert.deepEqual(卡片.处理勾选(全关, '记住密码', true), { 记住账号: true, 记住密码: true, 自动登录: false });
+  assert.deepEqual(卡片.处理勾选(全关, '自动登录', true), { 记住账号: true, 记住密码: true, 自动登录: true });
+  const 全开 = { 记住账号: true, 记住密码: true, 自动登录: true };
+  assert.deepEqual(卡片.处理勾选(全开, '记住账号', false), { 记住账号: false, 记住密码: false, 自动登录: false });
+  assert.deepEqual(卡片.处理勾选(全开, '记住密码', false), { 记住账号: true, 记住密码: false, 自动登录: true });
+  本地存储.removeItem('leonida.rememberAccount');
+  本地存储.removeItem('leonida.rememberPassword');
+  本地存储.removeItem('leonida.autoLogin');
+  账号.保存账号选项(全开, '1', '2125550123');
+  assert.equal(本地存储.getItem('leonida.rememberAccount'), '1');
+  assert.equal(本地存储.getItem('leonida.rememberPassword'), '1');
+  assert.equal(本地存储.getItem('leonida.autoLogin'), '1');
+  账号.保存账号选项(全关, '86', '');
+  assert.equal(本地存储.getItem('leonida.rememberAccount'), '0');
+  assert.equal(本地存储.getItem('leonida.rememberedAccount'), null);
+});
+
+test('验证码倒计时_起点六十秒_归零可重发_发送中禁点', () => {
+  assert.equal(卡片.冷却总秒(), 60);
+  assert.equal(卡片.可发码('13800138000', 0, false), true);
+  assert.equal(卡片.可发码('13800138000', 60, false), false);
+  assert.equal(卡片.可发码('13800138000', 1, false), false);
+  assert.equal(卡片.可发码('13800138000', 0, true), false);
+  assert.equal(卡片.可发码('', 0, false), false);
+  assert.equal(卡片.倒计时文本(0, false), 中文表['认证.获取验证码']);
+  assert.equal(卡片.倒计时文本(37, false), '37s');
+  assert.equal(卡片.倒计时文本(60, false), '60s');
+  assert.equal(卡片.倒计时文本(12, true), 中文表['认证.发送中']);
+  const 源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(源码.includes('状态.剩余秒 = 冷却总秒()'));
+  assert.ok(源码.includes('setInterval'));
+});
+
+test('注册门槛_未勾条款或未满十八岁一律不许提交', () => {
+  const 今天 = new Date(2026, 11, 3);
+  assert.equal(卡片.可注册提交('13800138000', '123456', '露西亚', 'a12345678', '2000-01-01', true, 今天), true);
+  assert.equal(卡片.可注册提交('13800138000', '123456', '露西亚', 'a12345678', '2000-01-01', false, 今天), false);
+  assert.equal(卡片.可注册提交('', '123456', '露西亚', 'a12345678', '2000-01-01', true, 今天), false);
+  assert.equal(卡片.可注册提交('13800138000', '12345', '露西亚', 'a12345678', '2000-01-01', true, 今天), false);
+  assert.equal(卡片.可注册提交('13800138000', '123456', '', 'a12345678', '2000-01-01', true, 今天), false);
+  assert.equal(卡片.可注册提交('13800138000', '123456', '露西亚', '', '2000-01-01', true, 今天), false);
+  assert.equal(卡片.可注册提交('13800138000', '123456', '露西亚', 'a12345678', '2010-01-01', true, 今天), false);
+  assert.equal(卡片.可注册提交('13800138000', '123456', '露西亚', 'a12345678', '', true, 今天), false);
+  assert.equal(卡片.最小注册年龄, 18);
+  const 页面 = 读('index.html');
+  assert.ok(页面.includes('id="rz-reg-consent"'));
+  assert.ok(页面.includes('id="rz-reg-terms"'));
+  assert.ok(页面.includes('id="rz-reg-privacy"'));
+  assert.ok(/id="rz-reg-submit"[^>]*disabled/.test(页面));
+});
+
+test('人机测试_答案格式门禁_未过不许发送验证码', () => {
+  assert.equal(卡片.人机答案合法('AB23'), true);
+  assert.equal(卡片.人机答案合法('ab23'), true);
+  assert.equal(卡片.人机答案合法('AB2'), false);
+  assert.equal(卡片.人机答案合法('AB23X'), false);
+  assert.equal(卡片.人机答案合法('ABIO'), false);
+  assert.equal(卡片.人机答案合法('AB10'), false);
+  assert.equal(卡片.可发码('13800138000', 0, false), true);
+  const 卡片源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(卡片源码.includes('人机答案合法(答案)'));
+  assert.ok(卡片源码.includes('rz-captcha'));
+  const 账号源码 = 读('client/ui/账号界面.ts');
+  assert.ok(账号源码.includes('renJiPiaoJu'));
+  assert.ok(账号源码.includes('renJiDaAn'));
+  assert.ok(账号源码.includes('/api/认证/人机挑战?yongTu='));
+});
+
+test('找回密码_校验成对密码并回落到登录面板', () => {
+  assert.equal(卡片.可重置('13800138000', '123456', 'a12345678', 'a12345678'), true);
+  assert.equal(卡片.可重置('13800138000', '123456', 'a12345678', 'a12345679'), false);
+  assert.equal(卡片.可重置('13800138000', '123456', '', ''), false);
+  assert.equal(卡片.可重置('', '123456', 'a12345678', 'a12345678'), false);
+  assert.equal(卡片.切换方向('找回', '登录'), '右');
+  const 页面 = 读('index.html');
+  assert.ok(页面.includes('id="rz-forgot"'));
+  assert.ok(页面.includes('id="rz-reset-back"'));
+  const 源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(源码.includes("切面板('登录', 切换方向('找回', '登录'))"));
+  assert.ok(源码.includes('认证.两次不一致'));
+});
+
+test('错误带_错误常驻可重试_提示四秒后消失', () => {
+  assert.deepEqual(卡片.提示类('错误'), ['显']);
+  assert.deepEqual(卡片.提示类('提示'), ['显', '成']);
+  assert.deepEqual(卡片.提示类('无'), []);
+  const 源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(源码.includes("带.classList.add(...提示类('错误'))"));
+  assert.ok(源码.includes("带.classList.add(...提示类('提示'))"));
+  assert.ok(源码.includes('状态.错误定时 = window.setTimeout(() => 带.classList.remove(\'显\', \'成\'), 4000)'));
+  assert.ok(源码.includes("classList.remove('显', '成')"));
+  const 样式 = 读('client/ui/认证卡片.css');
+  assert.ok(样式.includes('.rz-错.显'));
+  assert.ok(样式.includes('.rz-错.成'));
+});
+
+test('窄屏_卡片限高可滚动_可点元素不少于四十四像素', () => {
+  const 令牌样式 = 读('client/ui/认证令牌.css');
+  const 卡片样式 = 读('client/ui/认证卡片.css');
+  assert.ok(/--认证-触控:\s*44px;/.test(令牌样式));
+  assert.ok(/\.rz-卷 \{[\s\S]*?overflow-y: auto;/.test(卡片样式));
+  assert.ok(/\.rz-ka \{[\s\S]*?max-height: 100%;/.test(卡片样式));
+  assert.ok(卡片样式.includes('@media (max-height: 640px)'));
+  assert.ok(卡片样式.includes('@media (max-width: 460px)'));
+  assert.ok(/\.rz-主钮 \{[\s\S]*?min-height: var\(--认证-触控\);/.test(卡片样式));
+  const 页面 = 读('index.html');
+  const 卷起点 = 页面.indexOf('id="rz-scroll"');
+  for (const 编号 of ['rz-login-submit', 'rz-reg-submit', 'rz-reset-submit']) {
+    const 位置 = 页面.indexOf(`id="${编号}"`);
+    assert.ok(位置 > 卷起点, `${编号} 不在滚动区内`);
+  }
+});
+
+test('条款_分段解析后正文与源文件一字不差', () => {
+  const 原文 = 读('client/ui/条款/用户协议.txt');
+  const 块 = 卡片.解析条款(原文);
+  assert.ok(块.length > 40);
+  assert.equal(块[0].类型, '更新');
+  assert.ok(块[0].文本.startsWith('最新更新日期'));
+  const 首章 = 块.find(项 => 项.类型 === '章');
+  assert.equal(首章?.文本, '一、引言');
+  const 首行之后 = 原文.slice(原文.indexOf('\n') + 1);
+  assert.equal(去空白(块.map(项 => 项.文本).join('')), 去空白(首行之后));
+  const 隐私原文 = 读('client/ui/条款/隐私政策.txt');
+  const 隐私块 = 卡片.解析条款(隐私原文);
+  assert.ok(隐私块.length > 40);
+  assert.equal(去空白(隐私块.map(项 => 项.文本).join('')), 去空白(隐私原文.slice(隐私原文.indexOf('\n') + 1)));
+  const 英文块 = 卡片.解析条款(读('client/ui/条款/用户协议.en.txt'));
+  assert.equal(英文块[0].类型, '更新');
+  assert.ok(英文块[0].文本.startsWith('[Unofficial translation]'));
+});
+
+test('条款_副本与源文件逐字节一致', () => {
+  assert.equal(哈希('client/ui/条款/用户协议.txt'), '556a6bdfa9d180bee89fcaf381f2e9467a01d7cf587ed722d515bc3b19af7c4f');
+  assert.equal(哈希('client/ui/条款/隐私政策.txt'), '36bd25faf30f7c915756ba03898bb84366afafaa0a59ba33d62bd7489385836c');
+  assert.equal(readFileSync(`${项目根}client/ui/条款/用户协议.txt`).length, 13542);
+  assert.equal(readFileSync(`${项目根}client/ui/条款/隐私政策.txt`).length, 17755);
+  const 英文协议 = 读('client/ui/条款/用户协议.en.txt');
+  const 英文隐私 = 读('client/ui/条款/隐私政策.en.txt');
+  assert.ok(英文协议.startsWith('[Unofficial translation]'));
+  assert.ok(英文隐私.startsWith('[Unofficial translation]'));
+  assert.ok(英文协议.includes('非官方英文译文'));
+  assert.ok(英文隐私.includes('非官方英文译文'));
+  assert.ok(!英文协议.includes('\r'));
+  assert.ok(!英文隐私.includes('\r'));
+});
+
+test('出生日期_周岁边界与掩码输入', () => {
+  const 今天 = new Date(2026, 11, 3);
+  assert.equal(卡片.计算周龄('2008-12-03', 今天), 18);
+  assert.equal(卡片.计算周龄('2008-12-04', 今天), 17);
+  assert.equal(卡片.计算周龄('2009-01-01', 今天), 17);
+  assert.equal(卡片.计算周龄('1900-01-01', 今天), 126);
+  assert.equal(卡片.计算周龄('2027-01-01', 今天), null);
+  assert.equal(卡片.计算周龄('2000-02-30', 今天), null);
+  assert.equal(卡片.计算周龄('2000-2-3', 今天), null);
+  assert.equal(卡片.掩码日期('19980102'), '1998-01-02');
+  assert.equal(卡片.掩码日期('1998'), '1998');
+  assert.equal(卡片.掩码日期('1998-1'), '1998-1');
+  assert.equal(卡片.解析日期输入('1998-01-02'), '1998-01-02');
+  assert.equal(卡片.解析日期输入('1998-01'), null);
+  assert.equal(卡片.解析日期输入('1998-02-30'), null);
+});
+
+test('月历_格子数与翻月跨年正确', () => {
+  assert.equal(卡片.月份天数(2024, 2), 29);
+  assert.equal(卡片.月份天数(2023, 2), 28);
+  const 格 = 卡片.月历格子(2026, 12);
+  assert.equal(格.length % 7, 0);
+  assert.equal(格.filter(日 => 日 !== null).length, 31);
+  assert.deepEqual(卡片.翻月(2026, 12, 1), { 年: 2027, 月: 1 });
+  assert.deepEqual(卡片.翻月(2026, 1, -1), { 年: 2025, 月: 12 });
+});
+
+test('文案_中英双语键齐平且无占位符漂移', () => {
+  const 中文映射: Record<string, string> = 中文表;
+  const 英文映射: Record<string, string> = 英文表;
+  const 中文 = Object.keys(中文映射).filter(键 => 键.startsWith('认证.'));
+  const 英文 = Object.keys(英文映射).filter(键 => 键.startsWith('认证.'));
+  assert.ok(中文.length >= 40);
+  assert.deepEqual([...中文].sort(), [...英文].sort());
+  for (const 键 of 中文) {
+    assert.notEqual(String(英文映射[键]).trim(), '', `英文缺文案 ${键}`);
+  }
+  assert.equal(中文表['认证.倒计时'], '{秒}s');
+  assert.equal(英文表['认证.倒计时'], '{秒}s');
+  assert.ok(中文表['认证.人机说明'].includes('{秒}'));
+  assert.ok(英文表['认证.人机说明'].includes('{秒}'));
+  const 页面 = 读('index.html');
+  const 使用 = [...页面.matchAll(/data-i18n="([^"]+)"/g)].map(结果 => 结果[1]);
+  for (const 键 of 使用) assert.notEqual(中文映射[键], undefined, `页面引用缺失键 ${键}`);
+});

@@ -194,43 +194,216 @@
   </section>
 
   <section id="auth-screen" class="hidden" aria-label="Account" data-i18n-aria="界面.账号">
-    <div class="auth-visual" aria-hidden="true"><span>VICE CITY</span><strong>YOUR STORY<br />STARTS HERE.</strong></div>
-    <div class="auth-card">
-      <button id="auth-back" class="auth-back" type="button" aria-label="Back" data-i18n-aria="返回">←</button>
-      <div class="auth-brand">GRAND THEFT AUTO VI</div>
-      <div id="auth-tabs" role="tablist">
-        <button id="login-tab" class="active" type="button" data-i18n="登录">SIGN IN</button>
-        <button id="register-tab" type="button" data-i18n="注册">CREATE ACCOUNT</button>
-      </div>
-      <form id="login-form" class="auth-form">
-        <div class="phone-fields"><select id="login-country" aria-label="Country code" data-i18n-aria="界面.区号"></select><input id="login-phone" type="tel" data-i18n-ph="手机号" placeholder="PHONE NUMBER" autocomplete="username" required /></div>
-        <input id="login-password" type="password" data-i18n-ph="密码" placeholder="PASSWORD" autocomplete="current-password" required />
-        <div class="auth-options"><label><input id="remember-account" type="checkbox" /> <span data-i18n="登录.记住账号">记住账号</span></label><label><input id="remember-password" type="checkbox" /> <span data-i18n="登录.记住密码">记住密码</span></label><label><input id="auto-login" type="checkbox" /> <span data-i18n="登录.自动登录">自动登录</span></label></div>
-        <button id="login-submit" type="submit" data-i18n="进入">ENTER VICE CITY</button>
-        <div class="auth-links"><button id="forgot-password" type="button" data-i18n="登录.找回密码">找回密码</button></div>
-        <div class="character-select" role="group" aria-label="Character" data-i18n-aria="界面.角色">
-          <button id="character-lucia" class="active" type="button">LUCIA</button>
-          <button id="character-jason" type="button">JASON</button>
+    <div class="rz-wai">
+      <div id="rz-card" class="rz-ka">
+        <div class="rz-身">
+          <div class="rz-头">
+            <h1 class="rz-标" data-i18n="认证.标题">GRAND THEFT AUTO VI</h1>
+            <p class="rz-副">
+              <span><span class="rz-词-1" data-i18n="认证.词1"></span><span class="rz-词-2" data-i18n="认证.词2"></span><span class="rz-词-3" data-i18n="认证.词3"></span><span class="rz-词-4" data-i18n="认证.词4"></span></span>
+              <span data-i18n="认证.副尾"></span>
+            </p>
+          </div>
+          <div class="rz-签" role="tablist" aria-label="账号方式" data-i18n-aria="认证.切换">
+            <button id="rz-tab-login" class="rz-签钮 活" type="button" role="tab" aria-selected="true" aria-controls="rz-login" data-i18n="认证.登录">登录</button>
+            <button id="rz-tab-register" class="rz-签钮" type="button" role="tab" aria-selected="false" aria-controls="rz-register" data-i18n="认证.注册">注册</button>
+          </div>
+          <div class="rz-卷外">
+            <div id="rz-scroll" class="rz-卷">
+              <div id="rz-error" class="rz-错" role="alert">
+                <span id="rz-error-text" class="rz-错-文"></span>
+                <button id="rz-error-retry" class="rz-错-重" type="button" hidden data-i18n="认证.重试">重试</button>
+              </div>
+              <form id="rz-login" class="rz-面" role="tabpanel" aria-labelledby="rz-tab-login" novalidate>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <button id="rz-login-quhao" class="rz-选钮" type="button" data-区号="86" aria-haspopup="listbox" aria-expanded="false" aria-label="手机号区号" data-i18n-aria="界面.区号">
+                      <span class="rz-选钮号">+86</span>
+                      <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </button>
+                    <div class="rz-主位">
+                      <input id="rz-login-tel" class="rz-域" type="tel" inputmode="tel" autocomplete="username" placeholder=" " maxlength="15" />
+                      <label class="rz-浮" for="rz-login-tel" data-i18n="手机号">手机号</label>
+                    </div>
+                  </div>
+                </div>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <div class="rz-主位">
+                      <input id="rz-login-pwd" class="rz-域" type="password" autocomplete="current-password" placeholder=" " />
+                      <label class="rz-浮" for="rz-login-pwd" data-i18n="密码">密码</label>
+                    </div>
+                    <button id="rz-login-eye" class="rz-眼" type="button" aria-pressed="false" aria-label="显示密码" data-i18n-aria="认证.显示密码">
+                      <svg class="rz-眼开" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>
+                      <svg class="rz-眼闭 隐藏" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="rz-记">
+                  <div class="rz-记行">
+                    <label class="rz-选"><input id="rz-remember-account" class="rz-选输入" type="checkbox" /><span class="rz-选文" data-i18n="登录.记住账号">记住账号</span></label>
+                    <label class="rz-选"><input id="rz-remember-password" class="rz-选输入" type="checkbox" /><span class="rz-选文" data-i18n="登录.记住密码">记住密码</span></label>
+                  </div>
+                  <div class="rz-记行">
+                    <label class="rz-选"><input id="rz-auto-login" class="rz-选输入" type="checkbox" /><span class="rz-选文" data-i18n="登录.自动登录">自动登录</span></label>
+                    <button id="rz-forgot" class="rz-忘" type="button" data-i18n="认证.忘记密码">忘记密码？</button>
+                  </div>
+                </div>
+                <div class="rz-角色" role="radiogroup" aria-label="角色" data-i18n-aria="界面.角色">
+                  <button id="rz-character-lucia" class="rz-角色钮 活" type="button" role="radio" aria-checked="true" data-i18n="认证.露西亚">LUCIA</button>
+                  <button id="rz-character-jason" class="rz-角色钮" type="button" role="radio" aria-checked="false" data-i18n="认证.杰森">JASON</button>
+                </div>
+                <button id="rz-login-submit" class="rz-主钮" type="submit" disabled data-i18n="认证.登录">登录</button>
+              </form>
+              <form id="rz-register" class="rz-面" role="tabpanel" aria-labelledby="rz-tab-register" hidden novalidate>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <button id="rz-reg-quhao" class="rz-选钮" type="button" data-区号="86" aria-haspopup="listbox" aria-expanded="false" aria-label="手机号区号" data-i18n-aria="界面.区号">
+                      <span class="rz-选钮号">+86</span>
+                      <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </button>
+                    <div class="rz-主位">
+                      <input id="rz-reg-tel" class="rz-域" type="tel" inputmode="tel" autocomplete="tel" placeholder=" " maxlength="15" />
+                      <label class="rz-浮" for="rz-reg-tel" data-i18n="手机号">手机号</label>
+                    </div>
+                  </div>
+                </div>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <div class="rz-主位">
+                      <input id="rz-reg-code" class="rz-域" type="tel" inputmode="numeric" autocomplete="one-time-code" placeholder=" " maxlength="6" />
+                      <label class="rz-浮" for="rz-reg-code" data-i18n="注册.验证码">验证码</label>
+                    </div>
+                    <button id="rz-reg-send" class="rz-码钮" type="button" disabled data-i18n="认证.获取验证码">获取验证码</button>
+                  </div>
+                </div>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <div class="rz-主位">
+                      <input id="rz-reg-name" class="rz-域" type="text" autocomplete="username" placeholder=" " maxlength="30" />
+                      <label class="rz-浮" for="rz-reg-name" data-i18n="注册.用户名">用户名</label>
+                    </div>
+                  </div>
+                </div>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <div class="rz-主位">
+                      <input id="rz-reg-pwd" class="rz-域" type="password" autocomplete="new-password" placeholder=" " />
+                      <label class="rz-浮" for="rz-reg-pwd" data-i18n="密码">密码</label>
+                    </div>
+                    <button id="rz-reg-eye" class="rz-眼" type="button" aria-pressed="false" aria-label="显示密码" data-i18n-aria="认证.显示密码">
+                      <svg class="rz-眼开" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>
+                      <svg class="rz-眼闭 隐藏" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="rz-组 上浮">
+                  <div class="rz-行">
+                    <div class="rz-主位 无底线">
+                      <input id="rz-reg-birth" class="rz-域" type="text" inputmode="numeric" autocomplete="bday" placeholder="YYYY-MM-DD" maxlength="10" aria-describedby="rz-reg-birth-hint" />
+                      <label class="rz-浮" for="rz-reg-birth" data-i18n="认证.出生日期">出生日期</label>
+                    </div>
+                    <button id="rz-reg-cal" class="rz-历钮" type="button" aria-expanded="false" aria-label="选择出生日期" data-i18n-aria="认证.选择出生日期">
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                    </button>
+                  </div>
+                  <p id="rz-reg-birth-hint" class="rz-提示" data-i18n="认证.年龄说明">需年满 18 周岁</p>
+                </div>
+                <div class="rz-约">
+                  <span class="rz-约框"><input id="rz-reg-consent" type="checkbox" aria-label="同意条款" data-i18n-aria="认证.同意条款" /></span>
+                  <span class="rz-约文"><span data-i18n="认证.已读">我已阅读并同意</span><button id="rz-reg-terms" class="rz-约链" type="button" data-i18n="认证.用户协议">用户协议</button><span data-i18n="认证.和">和</span><button id="rz-reg-privacy" class="rz-约链" type="button" data-i18n="认证.隐私政策">隐私政策</button></span>
+                </div>
+                <button id="rz-reg-submit" class="rz-主钮" type="submit" disabled data-i18n="认证.注册">注册</button>
+              </form>
+              <form id="rz-reset" class="rz-面" hidden novalidate>
+                <p class="rz-醒" data-i18n="认证.找回标题">找回密码</p>
+                <p class="rz-提示" data-i18n="认证.找回说明">输入注册时的手机号，我们会把验证码发到这台手机上。</p>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <button id="rz-reset-quhao" class="rz-选钮" type="button" data-区号="86" aria-haspopup="listbox" aria-expanded="false" aria-label="手机号区号" data-i18n-aria="界面.区号">
+                      <span class="rz-选钮号">+86</span>
+                      <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </button>
+                    <div class="rz-主位">
+                      <input id="rz-reset-tel" class="rz-域" type="tel" inputmode="tel" autocomplete="tel" placeholder=" " maxlength="15" />
+                      <label class="rz-浮" for="rz-reset-tel" data-i18n="手机号">手机号</label>
+                    </div>
+                  </div>
+                </div>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <div class="rz-主位">
+                      <input id="rz-reset-code" class="rz-域" type="tel" inputmode="numeric" autocomplete="one-time-code" placeholder=" " maxlength="6" />
+                      <label class="rz-浮" for="rz-reset-code" data-i18n="注册.验证码">验证码</label>
+                    </div>
+                    <button id="rz-reset-send" class="rz-码钮" type="button" disabled data-i18n="认证.获取验证码">获取验证码</button>
+                  </div>
+                </div>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <div class="rz-主位">
+                      <input id="rz-reset-pwd" class="rz-域" type="password" autocomplete="new-password" placeholder=" " />
+                      <label class="rz-浮" for="rz-reset-pwd" data-i18n="重置.新密码">新密码</label>
+                    </div>
+                  </div>
+                </div>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <div class="rz-主位">
+                      <input id="rz-reset-confirm" class="rz-域" type="password" autocomplete="new-password" placeholder=" " />
+                      <label class="rz-浮" for="rz-reset-confirm" data-i18n="重置.确认密码">确认密码</label>
+                    </div>
+                  </div>
+                </div>
+                <button id="rz-reset-submit" class="rz-主钮" type="submit" disabled data-i18n="认证.重置">重置密码</button>
+                <button id="rz-reset-back" class="rz-另钮" type="button" data-i18n="认证.返回登录">返回登录</button>
+              </form>
+            </div>
+            <div id="rz-deco" class="rz-滚" aria-hidden="true">
+              <span class="rz-箭 rz-箭-上"></span>
+              <div id="rz-track" class="rz-轨"><div id="rz-thumb" class="rz-手"></div></div>
+              <span class="rz-箭 rz-箭-下"></span>
+            </div>
+          </div>
         </div>
-      </form>
-      <form id="register-form" class="auth-form hidden">
-        <div class="phone-fields"><select id="register-country" aria-label="Country code" data-i18n-aria="界面.区号"></select><input id="register-phone" type="tel" data-i18n-ph="手机号" placeholder="PHONE NUMBER" autocomplete="tel" required /></div>
-        <input id="register-name" type="text" data-i18n-ph="注册.用户名" placeholder="USERNAME" autocomplete="nickname" required />
-        <input id="register-password" type="password" data-i18n-ph="密码" placeholder="PASSWORD" autocomplete="new-password" required />
-        <div class="code-fields"><input id="register-code" type="text" data-i18n-ph="注册.验证码" placeholder="VERIFICATION CODE" required /><button id="send-code" type="button" data-i18n="注册.发送验证码">SEND CODE</button></div>
-        <input id="register-birth" type="date" required />
-        <label><input id="register-overseas" type="checkbox" /> <span data-i18n="注册.境外手机号">境外手机号注册</span></label>
-        <label><input id="register-consent" type="checkbox" required /> <span data-i18n="注册.同意条款">I AGREE TO THE TERMS</span></label>
-        <button type="submit" data-i18n="注册.创建">CREATE ACCOUNT</button>
-      </form>
-      <form id="reset-form" class="auth-form hidden">
-        <div class="phone-fields"><select id="reset-country" aria-label="Country code" data-i18n-aria="界面.区号"></select><input id="reset-phone" type="tel" data-i18n-ph="手机号" placeholder="PHONE NUMBER" required /></div>
-        <div class="code-fields"><input id="reset-code" type="text" data-i18n-ph="重置.验证码" placeholder="VERIFICATION CODE" required /><button id="reset-send-code" type="button" data-i18n="重置.发送验证码">SEND CODE</button></div>
-        <input id="reset-password" type="password" data-i18n-ph="重置.新密码" placeholder="NEW PASSWORD" autocomplete="new-password" required />
-        <input id="reset-confirm" type="password" data-i18n-ph="重置.确认密码" placeholder="CONFIRM PASSWORD" autocomplete="new-password" required />
-        <button type="submit" data-i18n="重置.重置密码">RESET PASSWORD</button>
-      </form>
-      <div id="auth-message" role="status"></div>
+      </div>
+    </div>
+    <div id="rz-terms" class="rz-模" role="dialog" aria-modal="true" aria-labelledby="rz-terms-title" hidden>
+      <div class="rz-窗">
+        <div class="rz-窗头">
+          <h2 id="rz-terms-title" class="rz-窗题"></h2>
+          <button id="rz-terms-close" class="rz-关" type="button" aria-label="关闭" data-i18n-aria="认证.关闭">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <div id="rz-terms-body" class="rz-窗身" role="document" tabindex="0"></div>
+        <div class="rz-窗脚"><button id="rz-terms-ok" class="rz-知" type="button" data-i18n="认证.已知晓">我已知晓</button></div>
+      </div>
+    </div>
+    <div id="rz-captcha" class="rz-模" role="dialog" aria-modal="true" aria-labelledby="rz-captcha-title" hidden>
+      <div class="rz-窗 窄">
+        <div class="rz-窗头 无框">
+          <h2 id="rz-captcha-title" class="rz-窗题" data-i18n="认证.人机">人机测试</h2>
+          <button id="rz-captcha-close" class="rz-关" type="button" aria-label="关闭" data-i18n-aria="认证.关闭">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <p id="rz-captcha-caption" class="rz-验文" role="status"></p>
+        <div id="rz-captcha-img" class="rz-验图" role="button" tabindex="0" aria-label="换一张" data-i18n-aria="认证.换一张"></div>
+        <div class="rz-组">
+          <div class="rz-行">
+            <div class="rz-主位">
+              <input id="rz-captcha-answer" class="rz-域" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder=" " maxlength="4" aria-label="验证码" data-i18n-aria="认证.人机输入" />
+              <label class="rz-浮" for="rz-captcha-answer" data-i18n="认证.人机输入">图中字符</label>
+            </div>
+          </div>
+        </div>
+        <div class="rz-验钮行">
+          <button id="rz-captcha-refresh" class="rz-码钮" type="button" data-i18n="认证.换一张">换一张</button>
+          <button id="rz-captcha-submit" class="rz-码钮" type="button" disabled data-i18n="认证.确认">确认</button>
+        </div>
+        <button id="rz-captcha-skip" class="rz-另钮" type="button" hidden data-i18n="认证.仍然发送">仍然发送验证码</button>
+      </div>
     </div>
   </section>
 
