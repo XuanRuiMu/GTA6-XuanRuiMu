@@ -4,6 +4,7 @@ import { 取文本或 } from './抢劫交互.js';
 import { 台球界面 } from '../../ui/台球界面.js';
 import { 高尔夫界面 } from '../../ui/高尔夫界面.js';
 import { 竞速界面 } from '../../ui/竞速界面.js';
+import { 电子游戏界面 } from '../../ui/电子游戏界面.js';
 import { 挑战注册表 } from '../../../shared/domain/挑战领域.js';
 import { 挑战面板, 挑战面板键 } from '../../ui/挑战面板.js';
 import { 台球状态条, 高尔夫状态条, 竞速状态条, 射击靶状态条, 无人机状态条, 钓鱼状态条, 挑战状态条, 篮筐状态条, 渲染状态条, 取状态条容器, 注入状态条样式 } from '../../ui/玩法状态条.js';
@@ -63,7 +64,7 @@ const 拉线力度 = 0.75;
 export function 玩法界面类型(快照) {
   if (!快照 || typeof 快照 !== 'object') return null;
   const 类型 = 快照.类型;
-  if (类型 === '台球' || 类型 === '高尔夫' || 类型 === '竞速') return 类型;
+  if (类型 === '台球' || 类型 === '高尔夫' || 类型 === '竞速' || 类型 === '电子游戏') return 类型;
   return null;
 }
 
@@ -133,6 +134,7 @@ export class 玩法交互 {
     this.提示来源 = '';
     this.触屏动作 = null;
     this.台球 = new 台球界面({ 放置: (x, z) => this.取客户端()?.发送动作?.('play:place', { x, z }), 击球: (角度, 力度) => this.取客户端()?.发送动作?.('play:shot', { angle: 角度, power: 力度 }) });
+    this.电子游戏 = new 电子游戏界面();
     this.高尔夫 = new 高尔夫界面({ 击球: (角度, 力度, 杆) => this.取客户端()?.发送动作?.('play:shot', { angle: 角度, power: 力度, club: 杆 }) });
     this.竞速 = new 竞速界面();
     this.挑战 = new 挑战面板();
@@ -377,7 +379,13 @@ export class 玩法交互 {
     if (!容器) return;
     if (类型 === '台球') this.台球.打开(容器);
     else if (类型 === '高尔夫') this.高尔夫.打开(容器);
-    else this.竞速.打开(容器);
+    else if (类型 === '电子游戏') {
+      this.电子游戏.打开(容器, {
+        输入: (移动, 开火) => this.取客户端()?.发送动作?.('play:arcade', { x: 移动, fire: 开火 }),
+        结算: () => this.结算(),
+        放弃: () => this.放弃()
+      });
+    } else this.竞速.打开(容器);
     this.界面类型 = 类型;
     this.已渲染签名 = this.玩法签名;
     this.启动帧循环();
@@ -387,12 +395,14 @@ export class 玩法交互 {
   更新引擎界面(类型, 快照) {
     if (类型 === '台球') this.台球.更新(快照);
     else if (类型 === '高尔夫') this.高尔夫.更新(快照);
+    else if (类型 === '电子游戏') this.电子游戏.更新(快照);
     else this.竞速.更新(快照);
   }
 
   关闭引擎界面() {
     if (this.界面类型 === '台球') this.台球.关闭();
     else if (this.界面类型 === '高尔夫') this.高尔夫.关闭();
+    else if (this.界面类型 === '电子游戏') this.电子游戏.关闭();
     else if (this.界面类型 === '竞速') this.竞速.关闭();
     if (this.界面类型) {
       this.界面类型 = null;
@@ -509,6 +519,21 @@ export class 玩法交互 {
       }
       return;
     }
+    if (this.界面类型 === '电子游戏') {
+      if (世界交互按键.玩法结算 === 键) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this.结算();
+        return;
+      }
+      const 消耗 = this.电子游戏.按键按下(键, 方向键.左, 方向键.右, [世界交互按键.玩法提交, 世界交互按键.交互]);
+      if (消耗) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this.电子游戏.发送输入();
+      }
+      return;
+    }
     if (this.界面类型 === '高尔夫') {
       if (方向键.左.includes(键)) { event.preventDefault(); event.stopImmediatePropagation(); this.高尔夫.调整角度(-0.03); return; }
       if (方向键.右.includes(键)) { event.preventDefault(); event.stopImmediatePropagation(); this.高尔夫.调整角度(0.03); return; }
@@ -546,6 +571,14 @@ export class 玩法交互 {
       event.preventDefault();
       event.stopImmediatePropagation();
       this.高尔夫.动作.击球?.(结果.角度, 结果.力度, 结果.杆);
+      return;
+    }
+    if (this.界面类型 === '电子游戏') {
+      if (this.电子游戏.按键松开(event.code, 方向键.左, 方向键.右, [世界交互按键.玩法提交, 世界交互按键.交互])) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this.电子游戏.发送输入();
+      }
       return;
     }
     if (!this.玩法 || !this.蓄力中) return;

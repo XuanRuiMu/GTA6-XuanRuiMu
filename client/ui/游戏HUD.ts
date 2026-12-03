@@ -305,6 +305,8 @@ export class 游戏HUD {
   private readonly 生命条 = document.getElementById('player-health-fill');
   private readonly 护甲条 = document.getElementById('player-armor-fill');
   private readonly 专注条 = document.getElementById('player-focus-fill');
+  private readonly 专注薄条 = document.getElementById('radar-focus-fill');
+  private readonly 专注薄条框 = document.getElementById('radar-focus-bar');
   private readonly 生命行 = document.querySelector<HTMLElement>('.status-row[data-status="health"]');
   private readonly 护甲行 = document.querySelector<HTMLElement>('.status-row[data-status="armor"]');
   private readonly 专注行 = document.querySelector<HTMLElement>('.status-row[data-status="focus"]');
@@ -671,6 +673,8 @@ export class 游戏HUD {
     if (this.护甲条) this.护甲条.style.transform = `scaleX(${护甲 / 100})`;
     this.护甲行?.classList.toggle('hidden', !条可见.护甲);
     if (this.专注条) this.专注条.style.transform = `scaleX(${专注 / 100})`;
+    if (this.专注薄条) this.专注薄条.style.width = `${专注}%`;
+    this.专注薄条框?.classList.toggle('hidden', 专注 <= 0);
     this.专注行?.classList.toggle('hidden', !条可见.专注 || 状态模式 === 'diving');
     document.body.classList.toggle('player-injured', 血量 < 40);
     const 武器视图 = 武器显示条件(状态);

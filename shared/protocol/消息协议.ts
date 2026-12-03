@@ -2,8 +2,8 @@ import { 解析目的地 } from '../domain/罪恶都市世界.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
 
 export const 模拟步长 = 1 / 20;
-export const 协议版本 = 13;
-export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13]);
+export const 协议版本 = 14;
+export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14]);
 export function 协议兼容(版本: unknown): boolean {
   return typeof 版本 === 'number' && 兼容协议版本.includes(版本);
 }
@@ -41,6 +41,7 @@ export type 客户端消息 =
   | { type: 'play:place'; x: number; z: number }
   | { type: 'play:shot'; angle: number; power: number; club?: string }
   | { type: 'play:fire'; pitch: number }
+  | { type: 'play:arcade'; x: number; fire: boolean }
   | { type: 'play:finish' }
   | { type: 'play:abort' }
   | { type: 'collect:take'; item: string }
@@ -131,6 +132,12 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
     const pitch = data.pitch;
     if (typeof pitch !== 'number' || !Number.isFinite(pitch) || Math.abs(pitch) > 1.2) return null;
     return { type: 'play:fire', pitch };
+  }
+  if (data.type === 'play:arcade') {
+    const x = data.x;
+    if (typeof x !== 'number' || !Number.isFinite(x) || x < -1 || x > 1) return null;
+    if (typeof data.fire !== 'boolean') return null;
+    return { type: 'play:arcade', x, fire: data.fire };
   }
   if (data.type === 'play:shot') {
     if (typeof data.angle !== 'number' || !Number.isFinite(data.angle) || Math.abs(data.angle) > Math.PI * 4) return null;

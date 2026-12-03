@@ -294,8 +294,8 @@ test('快照_远处载具有人乘坐时照样下发', () => {
 });
 
 test('协议_版本升到十且兼容上一版', () => {
-  assert.equal(协议版本, 13);
-  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13]);
+  assert.equal(协议版本, 14);
+  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14]);
   assert.equal(协议兼容(9), true);
   assert.equal(协议兼容(10), true);
   assert.equal(协议兼容(11), true);

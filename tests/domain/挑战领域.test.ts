@@ -286,9 +286,10 @@ test('挑战_得分类挑战的边界与夹取', () => {
   assert.equal(判定无人机全环(造输入({ 玩法id: '无人机', 得分: 5 })).已达成, true);
   assert.equal(判定无人机全环(造输入({ 玩法id: '无人机', 得分: 4 })).已达成, false);
   assert.equal(判定无人机全环(造输入({ 玩法id: '无人机', 得分: 9 })).进度, 5);
-  assert.equal(判定电子游戏通关(造输入({ 玩法id: '电子游戏', 得分: 4 })).已达成, true);
-  assert.equal(判定电子游戏通关(造输入({ 玩法id: '电子游戏', 得分: 3 })).已达成, false);
-  assert.equal(判定电子游戏通关(造输入({ 玩法id: '电子游戏', 得分: 8 })).进度, 4);
+  assert.equal(判定电子游戏通关(造输入({ 玩法id: '电子游戏', 得分: 385, 胜利: true })).已达成, true);
+  assert.equal(判定电子游戏通关(造输入({ 玩法id: '电子游戏', 得分: 385, 胜利: false })).已达成, false);
+  assert.equal(判定电子游戏通关(造输入({ 玩法id: '电子游戏', 得分: 900, 胜利: false })).进度, 0);
+  assert.equal(判定电子游戏通关(造输入({ 玩法id: '电子游戏', 得分: 385, 胜利: true })).进度, 4);
 });
 
 test('挑战_未达成不发奖励也不写入状态', () => {
@@ -493,8 +494,8 @@ test('挑战_金牌判定按方向与边界比较', () => {
   assert.equal(判定金牌('射击靶', 119), false);
   assert.equal(判定金牌('无人机', 5), true);
   assert.equal(判定金牌('无人机', 4), false);
-  assert.equal(判定金牌('电子游戏', 4), true);
-  assert.equal(判定金牌('电子游戏', 3), false);
+  assert.equal(判定金牌('电子游戏', 300), true);
+  assert.equal(判定金牌('电子游戏', 299), false);
   assert.equal(判定金牌('台球', Number.NaN), false);
 });
 

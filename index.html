@@ -136,9 +136,10 @@
       <span class="nav-icon" aria-hidden="true"><svg id="nav-arrow" viewBox="0 0 24 24"><path d="M12 20V5M12 5l-4.6 4.6M12 5l4.6 4.6"/></svg></span>
       <span class="nav-text"><strong id="nav-maneuver"></strong><span id="nav-distance"></span></span>
     </div>
+    <span id="minimap-distance" class="radar-distance hidden"></span>
     <aside id="minimap-card" class="panel radar radar-square" aria-label="Live Leonida street radar" data-i18n-aria="界面.雷达" title="Open the full Leonida map [M]" data-i18n-title="地图.打开全图">
       <canvas id="minimap-canvas"></canvas>
-      <span id="minimap-distance" class="radar-distance hidden"></span>
+      <span id="radar-focus-bar" class="radar-focus-bar hidden" aria-hidden="true"><i id="radar-focus-fill"></i></span>
       <span class="radar-north" aria-hidden="true">N</span>
       <span id="radar-mode" class="radar-mode" aria-hidden="true"><svg class="icon"><use href="#i-walk"/></svg><span id="radar-mode-text"></span></span>
       <div id="radar-altitude" class="radar-altitude hidden" aria-hidden="true">

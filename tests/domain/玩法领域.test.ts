@@ -109,18 +109,20 @@ test('玩法_射击靶已经是真实打靶引擎_时机动作一律拒绝', () 
   assert.equal(结果.ok === false && 结果.原因, '参数非法');
 });
 
-test('玩法_电子游戏回合命中四发全中判胜_金牌由挑战注册表判定', () => {
+test('玩法_电子游戏已经是真实街机引擎_时机动作一律拒绝_金牌门槛是分数', () => {
   const { 玩法, 推进 } = 建玩法();
   const 街机 = 玩法定义表.电子游戏.场地[0];
   assert.ok(玩法.开始('p1', '电子游戏', 街机.id, { x: 街机.x, z: 街机.z }, 0).ok);
-  for (let 索引 = 0; 索引 < 4; 索引++) 玩法.动作('p1', 0.5, 推进());
+  const 结果 = 玩法.动作('p1', 0.5, 推进());
+  assert.equal(结果.ok, false);
+  assert.equal(结果.ok === false && 结果.原因, '参数非法');
   const 结算 = 玩法.结算('p1', 100);
   assert.ok(结算.ok);
   if (结算.ok) {
-    assert.equal(结算.得分, 4);
-    assert.equal(结算.胜利, true);
+    assert.equal(结算.得分, 0);
+    assert.equal(结算.胜利, false);
   }
-  assert.equal(判定金牌('电子游戏', 4), true);
+  assert.equal(判定金牌('电子游戏', 300), true);
 });
 
 test('玩法_会话超时后动作无效', () => {
