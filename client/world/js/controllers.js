@@ -70,6 +70,16 @@ function driveSpeed(speed, throttle, dt, drive) {
 
 const personGround = (controllers, x, z) => controllers.getGroundHeight(x, z, 'person');
 
+const 台地过渡带米 = 3.0;
+
+function 台地高度(x, z, 矩形, 顶高, 带 = 台地过渡带米) {
+  if (!矩形) return null;
+  const 内距 = Math.min(x - 矩形.minX, 矩形.maxX - x, z - 矩形.minZ, 矩形.maxZ - z);
+  if (内距 <= -带) return null;
+  const 比 = Math.max(0, Math.min(1, (内距 + 带) / (带 * 2)));
+  return 顶高 * 比 * 比 * (3 - 2 * 比);
+}
+
 function collisionBody(mode, radius, heading, margin = 0) {
   const car = mode === 'car';
   const sin = Math.sin(heading), cos = Math.cos(heading);
@@ -1043,14 +1053,10 @@ class ThirdPersonControllerManager {
 
   getGroundHeight(x, z, mode = 'person') {
     if (this.室内碰撞 && mode === 'person') return this.室内碰撞.地面Y;
-    const cp = CENTRAL_PARK_BOUNDS;
-    if (x > cp.minX && x < cp.maxX && z > cp.minZ && z < cp.maxZ) {
-      return 1.24;
-    }
-    const lawn = bryantParkLawn;
-    if (lawn && x > lawn.minX && x < lawn.maxX && z > lawn.minZ && z < lawn.maxZ) {
-      return lawn.top;
-    }
+    const 中央公园高 = 台地高度(x, z, CENTRAL_PARK_BOUNDS, 1.24);
+    if (中央公园高 !== null) return 中央公园高;
+    const 草坪高 = 台地高度(x, z, bryantParkLawn, bryantParkLawn ? bryantParkLawn.top : 0);
+    if (草坪高 !== null) return 草坪高;
     if (mode === 'person') {
       return this.isPointOnSidewalk(x, z) ? ISLAND_BOUNDS.sidewalkHeight : 0.0;
     }

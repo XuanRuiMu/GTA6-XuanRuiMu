@@ -4,9 +4,10 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { spawn, execSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { 驾驶取证, 走近载具 } from './载具驾驶取证.mjs';
 
-const 端口世界 = 8789;
-const 端口页面 = 5177;
+const 端口世界 = Number(process.env.GTA6_WORLD_PORT || 8789);
+const 端口页面 = Number(process.env.GTA6_DEV_PORT || 5177);
 const 地址 = `http://127.0.0.1:${端口页面}/`;
 const 输出目录 = resolve('临时文件/载具取证');
 const 进程表 = {};
@@ -56,7 +57,7 @@ async function 启动服务() {
   清理端口(端口世界);
   清理端口(端口页面);
   await new Promise(完成 => setTimeout(完成, 900));
-  const 环境 = { ...process.env, GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: process.env.GTA6_SQLITE_PATH, GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET, PORT: String(端口世界) };
+  const 环境 = { ...process.env, GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: process.env.GTA6_SQLITE_PATH, GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET, PORT: String(端口世界), GTA6_WORLD_PORT: String(端口世界), GTA6_DEV_PORT: String(端口页面) };
   进程表.世界 = spawn(process.execPath, ['--import', 'tsx', 'server/网络/世界服务.ts'], { stdio: 'ignore', env: 环境 });
   进程表.页面 = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--config', 'scripts/载具取证.vite.config.mjs', '--port', String(端口页面), '--strictPort'], { stdio: 'ignore', env: 环境 });
   for (let 次数 = 0; 次数 < 150; 次数++) {
@@ -198,7 +199,10 @@ async function 追踪(页, 序号, 目标, 模式, 停止, 最大速度, 毫秒)
 }
 
 async function 降落(页, 目的地) {
-  await 页.evaluate(值 => window.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: 值 })), 目的地);
+  return 页.evaluate(值 => {
+    window.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: 值 }));
+    return true;
+  }, 目的地).catch(错误 => ({ 失败: 错误 instanceof Error ? 错误.message : String(错误) }));
 }
 
 async function 停稳(页, 序号) {
@@ -239,10 +243,31 @@ try {
   const 序甲 = { 值: 600000 };
   const 序乙 = { 值: 700000 };
   const 初 = await 状态(甲.页);
-  const 船 = 初.实体.find(体 => 体.variant === 'boat') || null;
-  const 机 = 初.实体.find(体 => 体.variant === 'helicopter') || null;
-  结果.push({ 名称: '快照实体', 通过: Boolean(船 && 机), 证据: { 快照来源: '服务端 snapshot.entities', 船, 机, 其它: 初.实体.filter(体 => 体 !== 船 && 体 !== 机) }, 失败原因: 船 && 机 ? '' : '服务端快照缺少 boat 或 helicopter 实体' });
-  记('实体来自快照', { 船: 船?.id, 机: 机?.id });
+  let 船 = 初.实体.find(体 => 体.variant === 'boat') || null;
+  let 机 = 初.实体.find(体 => 体.variant === 'helicopter') || null;
+  const 船落 = 船 ? null : await 降落(甲.页, 'jichang');
+  if (!船) { await 等条件(甲.页, 值 => Math.abs((值.自己.position?.x ?? 0) + 1683.2) < 6, 20000).catch(() => null); await 甲.页.waitForTimeout(600); 船 = (await 状态(甲.页)).实体.find(体 => 体.variant === 'boat') || null; }
+  const 机落 = 机 ? null : await 降落(甲.页, 'helipad');
+  if (!机) { await 等条件(甲.页, 值 => Math.hypot((值.自己.position?.x ?? 0) + 310.3, (值.自己.position?.z ?? 0) - 477) < 14, 20000).catch(() => null); await 甲.页.waitForTimeout(600); 机 = (await 状态(甲.页)).实体.find(体 => 体.variant === 'helicopter') || null; }
+  结果.push({ 名称: '快照实体', 通过: Boolean(船 && 机), 证据: { 快照来源: '服务端 snapshot.entities（载具按同步半径下发：陆地 150 m、船只 600 m，因此先传送再读）', 船, 机, 船落, 机落, 传送后坐标: (await 状态(甲.页)).自己.position ?? null }, 失败原因: 船 && 机 ? '' : `快照缺少 ${船 ? '' : 'boat '}${机 ? '' : 'helicopter'}`.trim() });
+  记('实体来自快照', { 船: 船?.id, 机: 机?.id, 船落, 机落 });
+
+  const 驾驶证据目录 = resolve(process.env.USERPROFILE || '.', '.capy/drive/captain-gta6/renders/CAPY-53');
+  let 车快照 = 初.实体.find(体 => 体.variant === 'taxi') ?? null;
+  if (!车快照) {
+    await 降落(甲.页, 'shizhongxin');
+    await 等条件(甲.页, 值 => Math.abs((值.自己.position?.z ?? 0) - 480) < 4, 25000);
+    const 走近 = await 走近载具({ 页: 甲.页, 目标x: -3, 目标z: 0 });
+    记('走近载具', 走近);
+    车快照 = (await 状态(甲.页)).实体.find(体 => 体.variant === 'taxi') ?? 车快照;
+  }
+  const 驾驶项 = await 驾驶取证({ 页: 甲.页, 车: 车快照, 证据目录: 驾驶证据目录, 记, 原始发送, 等条件 });
+  结果.push(...驾驶项);
+  if (process.env.GTA6_DRIVE_PROBE === '1') {
+    await writeFile(`${输出目录}/探测.json`, JSON.stringify(结果, null, 2), 'utf8');
+    console.log(JSON.stringify(结果, null, 2));
+    throw new Error('PROBE_DONE');
+  }
 
   let 项快艇 = { 名称: '快艇', 通过: false, 证据: {}, 失败原因: '' };
   if (!船) {
@@ -492,8 +517,13 @@ try {
   await 甲.上下文.close();
   await 乙.上下文.close();
 } catch (错误) {
-  结果.push({ 名称: '脚本执行', 通过: false, 证据: { 消息: 错误 instanceof Error ? 错误.message : String(错误) }, 失败原因: 错误 instanceof Error ? 错误.message : String(错误) });
-  记('脚本异常', { 消息: 错误 instanceof Error ? 错误.message : String(错误) });
+  const 消息 = 错误 instanceof Error ? 错误.message : String(错误);
+  if (消息 !== 'PROBE_DONE') {
+    结果.push({ 名称: '脚本执行', 通过: false, 证据: { 消息 }, 失败原因: 消息 });
+    记('脚本异常', { 消息 });
+  }
+  const 栈 = 错误 instanceof Error ? String(错误.stack || '').split(String.fromCharCode(10)).slice(0, 6).join(' | ') : '';
+  记('脚本异常', { 消息: 错误 instanceof Error ? 错误.message : String(错误), 栈 });
 } finally {
   if (浏览器) await 浏览器.close();
   for (const 键 of ['世界', '页面']) {
