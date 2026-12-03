@@ -31,19 +31,44 @@ async function 断言(条件, 错误码, page, 说明 = '') {
   throw new Error(错误码);
 }
 
+async function 等世界服务在听(超时毫秒 = 30000) {
+  const ws地址 = `${地址.replace(/^http/, 'ws').replace(/\/$/, '')}/world`;
+  const 起点 = Date.now();
+  let 最后关闭码 = null;
+  let 最后原因 = '';
+  尝试: while (Date.now() - 起点 < 超时毫秒) {
+    const 结果 = await new Promise(完成 => {
+      let 已决 = false;
+      const 定 = 值 => { if (已决) return; 已决 = true; 完成(值); };
+      let 套接字 = null;
+      try { 套接字 = new WebSocket(ws地址); } catch (错误) { 定({ 成: false, 原因: String(错误?.message ?? 错误) }); return; }
+      const 计时 = setTimeout(() => { try { 套接字.close(); } catch {} 定({ 成: false, 原因: '握手超时（3 秒内没等到 open）' }); }, 3000);
+      套接字.addEventListener('open', () => { clearTimeout(计时); try { 套接字.close(); } catch {} 定({ 成: true }); });
+      套接字.addEventListener('close', 事件 => { clearTimeout(计时); 定({ 成: false, 关闭码: 事件.code, 原因: 事件.reason || '' }); });
+      套接字.addEventListener('error', () => {});
+    });
+    if (结果.成) return { 成: true, 地址: ws地址, 耗时毫秒: Date.now() - 起点 };
+    if (结果.关闭码 !== undefined) 最后关闭码 = 结果.关闭码;
+    if (结果.原因) 最后原因 = 结果.原因;
+    await new Promise(完成 => setTimeout(完成, 400));
+    continue 尝试;
+  }
+  throw new Error(`WORLD_SERVER_NOT_LISTENING:${JSON.stringify({ 地址: ws地址, 超时毫秒, 最后关闭码, 最后原因, 时间戳: new Date().toISOString() })}`);
+}
+
 async function 确保服务() {
   const 回收 = await 确保端口可用([8787, QA端口]);
   for (const 项 of 回收.回收) console.log(`回收本项目上一轮残留：端口 ${项.端口} PID ${项.进程号}（${项.进程名}）`);
   try {
     const response = await fetch(地址, { signal: AbortSignal.timeout(1000) });
-    if (response.ok) return;
+    if (response.ok) { const 就绪 = await 等世界服务在听(); console.log('世界服务已在听', 就绪); return; }
   } catch {}
   const 环境 = { ...process.env, GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: resolve('临时文件/qa-app/multiplayer.sqlite'), GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET || 'local-development-secret-change-me-32-bytes-minimum' };
   for (const [port, args] of [[8787, ['--import', 'tsx', 'server/网络/世界服务.ts']], [QA端口, ['node_modules/vite/bin/vite.js', '--port', String(QA端口), '--host', '127.0.0.1', '--strictPort']]]) 服务.push({ process: spawn(process.execPath, [...args], { stdio: 'ignore', env: 环境 }), port });
   await new Promise(resolve => setTimeout(resolve, 800));
   for (let index = 0; index < 90; index++) {
     await new Promise(resolve => setTimeout(resolve, 500));
-    try { const response = await fetch(地址, { signal: AbortSignal.timeout(1000) }); if (response.ok) return; } catch {}
+    try { const response = await fetch(地址, { signal: AbortSignal.timeout(1000) }); if (response.ok) { const 就绪 = await 等世界服务在听(); console.log('世界服务已在听', 就绪); return; } } catch {}
   }
   throw new Error('QA_SERVICE_START_FAILED：本轮起的服务 45 秒内没有响应页面，先看端口 8787 / 5175 与服务端日志');
 }
