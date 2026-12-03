@@ -356,16 +356,9 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
 
   function 更新滚动条(): void {
     const 卷 = 元素('rz-scroll');
-    const 外 = 元素('rz-deco');
-    const 轨 = 元素('rz-track');
-    const 手 = 元素('rz-thumb');
-    if (!卷 || !外 || !轨 || !手) return;
-    const 可滚 = 卷.scrollHeight - 卷.clientHeight;
-    外.classList.toggle('紧', 可滚 <= 1);
-    const 轨高 = Math.max(0, 轨.clientHeight);
-    const 手高 = 可滚 <= 1 ? 轨高 : Math.min(轨高, Math.max(24, (卷.clientHeight * 卷.clientHeight) / 卷.scrollHeight));
-    手.style.height = `${手高}px`;
-    手.style.transform = `translateY(${可滚 <= 1 ? 0 : (卷.scrollTop / 可滚) * Math.max(0, 轨高 - 手高)}px)`;
+    const 外 = 卷?.closest('.rz-卷外');
+    if (!卷 || !外) return;
+    外.classList.toggle('可滚', 卷.scrollHeight - 卷.clientHeight > 1);
   }
 
   function 切面板(模式: 认证模式, 方向: '左' | '右'): void {

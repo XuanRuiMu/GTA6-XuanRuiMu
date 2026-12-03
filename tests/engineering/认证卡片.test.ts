@@ -180,6 +180,29 @@ test('窄屏_卡片限高可滚动_可点元素不少于四十四像素', () => 
     const 位置 = 页面.indexOf(`id="${编号}"`);
     assert.ok(位置 > 卷起点, `${编号} 不在滚动区内`);
   }
+  assert.ok(!页面.includes('rz-deco'), '滚动条装饰必须已移除');
+  assert.ok(!页面.includes('rz-thumb'));
+  assert.ok(卡片样式.includes('.rz-卷外.可滚::after'));
+  assert.ok(!卡片样式.includes('.rz-箭'));
+  assert.ok(/@media \(max-height: 560px\) \{[\s\S]*?position: sticky;/.test(卡片样式));
+});
+
+test('竖屏闸门_跟随触屏线程的 body 类整块隐藏', () => {
+  const 样式 = 读('client/ui/认证卡片.css');
+  assert.ok(样式.includes('body.touch-portrait-gate #auth-screen'));
+  assert.ok(/body\.touch-portrait-gate #auth-screen \{\s*display: none;\s*\}/.test(样式));
+  assert.ok(!样式.includes('orientation: portrait'), '不许自己再判一次向');
+  const 源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(!源码.includes('matchMedia'));
+  assert.ok(!源码.includes('orientation'));
+});
+
+test('勾选行_按内容宽度排布不靠栅格叠放', () => {
+  const 样式 = 读('client/ui/认证卡片.css');
+  const 段 = 样式.slice(样式.indexOf('.rz-记行 {'), 样式.indexOf('.rz-记行 + .rz-记行'));
+  assert.ok(段.includes('display: flex'));
+  assert.ok(段.includes('flex-wrap: wrap'));
+  assert.ok(!段.includes('grid-column'), '不能再出现跨列叠放');
 });
 
 test('条款_分段解析后正文与源文件一字不差', () => {

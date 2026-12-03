@@ -221,84 +221,21 @@
   width: 0;
 }
 
-.rz-滚 {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: calc((var(--认证-滚动宽) - 60px) / 2);
-  width: 60px;
-  pointer-events: none;
-}
-
-.rz-滚.紧 .rz-轨 {
-  top: 2px;
-  bottom: 2px;
-}
-
-.rz-滚.紧 .rz-箭 {
-  display: none;
-}
-
-.rz-箭 {
-  position: absolute;
-  left: 0;
-  width: 60px;
-  height: var(--认证-滚动手);
-}
-
-.rz-箭::after {
+.rz-卷外::after {
   content: '';
   position: absolute;
-  left: calc(var(--认证-滚动宽) / 2 - 5px);
-  width: 8px;
-  height: 8px;
-  border-left: 2px solid var(--认证-滚动色);
-  border-top: 2px solid var(--认证-滚动色);
-}
-
-.rz-箭-上 {
-  top: 0;
-}
-
-.rz-箭-上::after {
-  top: 6px;
-  transform: rotate(45deg);
-}
-
-.rz-箭-下 {
+  left: 0;
+  right: 0;
   bottom: 0;
+  height: 28px;
+  background: linear-gradient(to bottom, transparent, var(--认证-面));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s var(--认证-曲线);
 }
 
-.rz-箭-下::after {
-  bottom: 6px;
-  transform: rotate(-135deg);
-}
-
-.rz-轨 {
-  position: absolute;
-  top: 14px;
-  bottom: 14px;
-  left: 0;
-  width: var(--认证-滚动宽);
-  border-radius: var(--认证-滚动圆角);
-  background: color-mix(in srgb, var(--认证-滚动色) 26%, transparent);
-}
-
-.rz-手 {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  border-radius: var(--认证-滚动圆角);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--认证-滚动色) 34%, transparent) 0%, var(--认证-滚动色) 50%, color-mix(in srgb, var(--认证-滚动色) 34%, transparent) 100%);
-  filter: brightness(0.76) saturate(0.8);
-  transition: filter 200ms ease, box-shadow 200ms ease;
-}
-
-.rz-滚:hover .rz-手,
-.rz-轨:hover .rz-手 {
-  filter: brightness(1.2) saturate(1.18);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--认证-滚动色) 72%, transparent);
+.rz-卷外.可滚::after {
+  opacity: 1;
 }
 
 .rz-面 {
@@ -526,24 +463,15 @@
 }
 
 .rz-记行 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-items: center;
+  justify-content: center;
+  gap: 0 20px;
 }
 
 .rz-记行 + .rz-记行 {
   margin-top: -6px;
-}
-
-.rz-记行 > :first-child {
-  grid-column: 1 / 3;
-  grid-row: 1;
-}
-
-.rz-记行 > :last-child {
-  grid-column: 2 / 4;
-  grid-row: 1;
 }
 
 .rz-选 {
@@ -1299,6 +1227,15 @@
   }
 }
 
+@media (max-height: 560px) {
+  .rz-主钮 {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    box-shadow: 0 -16px 14px 6px var(--认证-面), 0 4px 10px rgba(2, 4, 14, 0.32), 0 1px 2px rgba(2, 4, 14, 0.24);
+  }
+}
+
 @media (max-height: 520px) {
   .rz-副 {
     display: none;
@@ -1338,6 +1275,10 @@
   .rz-列 {
     width: min(312px, calc(100vw - 24px));
   }
+
+  .rz-记行 {
+    gap: 0 12px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1356,4 +1297,8 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+body.touch-portrait-gate #auth-screen {
+  display: none;
 }
