@@ -1,5 +1,7 @@
 import { chromium } from 'playwright';
 import { mkdir, writeFile, stat } from 'node:fs/promises';
+import { openSync, closeSync, readFileSync } from 'node:fs';
+import { createConnection } from 'node:net';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { spawn, execSync } from 'node:child_process';
@@ -33,6 +35,7 @@ let 浏览器 = null;
 let 图序 = 0;
 let 最低可用MB = Math.round(os.freemem() / 1024 / 1024);
 let 采样计时 = null;
+进程表.日志 = [];
 
 await mkdir(输出目录, { recursive: true });
 for (const 后缀 of ['', '-wal', '-shm']) { try { await writeFile(`${process.env.GTA6_SQLITE_PATH}${后缀}`, ''); } catch {} }
@@ -56,17 +59,76 @@ function 清理端口(端口) {
     }
   }
 }
+function 开日志(名) {
+  const 路径 = resolve(输出目录, 名);
+  const 句柄 = openSync(路径, 'w');
+  进程表.日志.push({ 路径, 句柄 });
+  return 句柄;
+}
+function 尾行(路径, 行数 = 20) {
+  try {
+    const 行们 = readFileSync(路径, 'utf8').split(String.fromCharCode(10)).map(行 => 行.trimEnd()).filter(行 => 行.length > 0);
+    return 行们.slice(-行数);
+  } catch { return ['（日志读不到）']; }
+}
+function 进程还活着(进程号) {
+  if (!进程号) return false;
+  try { process.kill(进程号, 0); return true; } catch { return false; }
+}
+function 等TCP(端口, 超时毫秒 = 30000) {
+  const 起点 = Date.now();
+  return new Promise(完成 => {
+    const 尝试 = () => {
+      if (Date.now() - 起点 >= 超时毫秒) return 完成({ 成: false, 耗时毫秒: Date.now() - 起点, 原因: 'TCP 连接超时' });
+      let 已决 = false;
+      const 套接 = createConnection({ host: '127.0.0.1', port: 端口 });
+      const 收 = 结果 => {
+        if (已决) return;
+        已决 = true;
+        try { 套接.destroy(); } catch {}
+        if (结果.成) 完成({ ...结果, 耗时毫秒: Date.now() - 起点 });
+        else setTimeout(尝试, 400);
+      };
+      套接.setTimeout(1200);
+      套接.once('connect', () => 收({ 成: true }));
+      套接.once('timeout', () => 收({ 成: false, 原因: '连接超时' }));
+      套接.once('error', 错 => 收({ 成: false, 原因: 错?.code ?? String(错?.message ?? 错) }));
+    };
+    尝试();
+  });
+}
+async function 等页面(超时毫秒 = 30000) {
+  const 起点 = Date.now();
+  while (Date.now() - 起点 < 超时毫秒) {
+    try {
+      const 响应 = await fetch(地址, { signal: AbortSignal.timeout(1500) });
+      if (响应.ok) return { 成: true, 状态: 响应.status, 耗时毫秒: Date.now() - 起点 };
+    } catch {}
+    await new Promise(完成 => setTimeout(完成, 400));
+  }
+  return { 成: false, 耗时毫秒: Date.now() - 起点, 原因: 'HTTP 未返 200' };
+}
 async function 启动服务() {
   清理端口(端口世界); 清理端口(端口页面);
   await new Promise(完成 => setTimeout(完成, 800));
+  const 世界日志 = 开日志('世界服务.log');
+  const 页面日志 = 开日志('页面服务.log');
   const 环境 = { ...process.env, GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: process.env.GTA6_SQLITE_PATH, GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET, PORT: String(端口世界) };
-  进程表.世界 = spawn(process.execPath, ['--import', 'tsx', 'server/网络/世界服务.ts'], { stdio: 'ignore', env: 环境 });
-  进程表.页面 = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(端口页面), '--strictPort'], { stdio: 'ignore', env: 环境 });
-  for (let 次数 = 0; 次数 < 150; 次数++) {
-    await new Promise(完成 => setTimeout(完成, 500));
-    try { const 响应 = await fetch(地址, { signal: AbortSignal.timeout(1200) }); if (响应.ok) { 记('服务就绪', { 地址, 世界端口, 页面端口: 端口页面 }); return; } } catch {}
+  进程表.世界 = spawn(process.execPath, ['--import', 'tsx', 'server/网络/世界服务.ts'], { stdio: ['ignore', 世界日志, 世界日志], env: 环境 });
+  进程表.页面 = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(端口页面), '--strictPort'], { stdio: ['ignore', 页面日志, 页面日志], env: 环境 });
+  记('服务已起', { 世界pid: 进程表.世界.pid, 页面pid: 进程表.页面.pid, 世界日志: '临时文件/载具撞人取证/世界服务.log', 页面日志: '临时文件/载具撞人取证/页面服务.log' });
+  const [世界, 页面] = await Promise.all([等TCP(端口世界), 等页面()]);
+  记('就绪检查', { 世界, 页面, 世界pid: 进程表.世界.pid, 页面pid: 进程表.页面.pid, 世界exitCode: 进程表.世界.exitCode, 页面exitCode: 进程表.页面.exitCode });
+  if (!世界.成 || !页面.成) {
+    const 死 = !世界.成
+      ? { 名: '世界服务', 日志: '世界服务.log', 结果: 世界, 进程: 进程表.世界, 端口: 端口世界 }
+      : { 名: '页面服务', 日志: '页面服务.log', 结果: 页面, 进程: 进程表.页面, 端口: 端口页面 };
+    const 尾 = 尾行(resolve(输出目录, 死.日志), 20);
+    const 换 = String.fromCharCode(10);
+    throw new Error(`${死.名}未就绪（端口 ${死.端口}）：${JSON.stringify(死.结果)} pid=${String(死.进程?.pid)} exitCode=${String(死.进程?.exitCode)} signal=${String(死.进程?.signalCode)}${换}--- ${死.日志} 尾 ${尾.length} 行 ---${换}${尾.join(换)}`);
   }
-  throw new Error('取证服务启动失败');
+  const 另一 = 世界.成 ? 页面 : 世界;
+  记('服务就绪', { 地址, 世界端口, 页面端口: 页面端口, 世界: 世界.成 ? 世界 : 另一, 页面: 页面.成 ? 页面 : 另一 });
 }
 async function 连接陪撞(票) {
   const ws地址 = `${地址.replace(/^http/, 'ws').replace(/\/$/, '')}/world`;
@@ -302,7 +364,18 @@ try {
   if (采样计时) clearInterval(采样计时);
   try { 陪撞?.关闭?.(); } catch {}
   if (甲) { try { await 甲.上下文.close(); } catch {} }
+  for (const 名 of ['世界', '页面']) {
+    const 子 = 进程表[名];
+    if (!子?.pid) continue;
+    console.log(`[载具撞人取证] 收尾检查 ${名} pid=${子.pid} alive=${进程还活着(子.pid)} exitCode=${String(子.exitCode)} signal=${String(子.signalCode)}`);
+  }
   const 清理记录 = await 收尾清理({ 浏览器, 服务们: [进程表.世界, 进程表.页面].filter(Boolean), 桥, 端口们: [端口世界, 端口页面] });
+  for (const 名 of ['世界', '页面']) {
+    const 子 = 进程表[名];
+    if (!子?.pid) continue;
+    console.log(`[载具撞人取证] 清理后 ${名} pid=${子.pid} alive=${进程还活着(子.pid)} exitCode=${String(子.exitCode)}`);
+  }
+  for (const 项 of 进程表.日志) { try { closeSync(项.句柄); } catch {} }
   const 残留 = 端口占用(端口世界).length + 端口占用(端口页面).length;
   console.log(`[载具撞人取证] 残留进程：${残留}`, 清理记录);
 }
