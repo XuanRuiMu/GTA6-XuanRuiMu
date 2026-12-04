@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 罪恶都市地名, 罪恶都市标签 } from '../../client/world/js/vice-city-names.js';
+import { 罪恶都市地名, 罪恶都市标签 } from '../../client/world/js/罪恶都市地名.js';
 
 test('罪恶都市地名_替换主要纽约地标', () => {
   assert.equal(罪恶都市地名('Empire State Building'), 'Vice City Tower');

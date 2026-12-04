@@ -26,21 +26,21 @@ import {
   LANDMARK_SITES,
   streetZ,
   avenueX
-} from './city-config.js';
+} from './城市配置.js';
 import {
   createPreWarBuildingMaterial,
   createCurtainWallMaterial,
   createBillboardMaterial,
   filteredPulse,
   cityUniforms
-} from './tsl-materials.js';
-import { GEO } from './nyc-geodata.js';
+} from './TSL材质.js';
+import { GEO } from './纽约地理数据.js';
 import { REAL_BUILDINGS } from './建筑地理数据.js';
 import { createBuildingFootprints } from './建筑占地.js';
 import { 规划屋顶广告块数, 广告离顶高, 水塔底部高度, 屋顶物件落地 } from '../../../shared/domain/屋顶物件.js';
-import { polygonContains, polygonBoxOverlaps } from './building-collision.js';
+import { polygonContains, polygonBoxOverlaps } from './建筑碰撞.js';
 import { pavedPlazaRects, parkTreeSites, sidewalkBlocks } from './城市网格.js';
-import { mulberry32 } from './random.js';
+import { mulberry32 } from './随机.js';
 
 
 

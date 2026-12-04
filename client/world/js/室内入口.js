@@ -28,8 +28,8 @@ import {
   生成店铺陈设,
   生成店铺阻挡
 } from '../../../shared/domain/临街店铺室内.js';
-import { polygonContains } from './building-collision.js';
-import { ROADS } from './city-config.js';
+import { polygonContains } from './建筑碰撞.js';
+import { ROADS } from './城市配置.js';
 import { 构件收集器, 创建招牌, 创建文字贴图 } from './室内陈设.js';
 import { 创建室内 } from './室内场景.js';
 

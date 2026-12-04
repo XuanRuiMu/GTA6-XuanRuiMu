@@ -13,17 +13,17 @@ import {
   CENTRAL_PARK_BOUNDS as CPB,
   BLOCKS,
   LANDMARK_SITES
-} from './city-config.js';
-import { cityUniforms, createSteamMaterial, createTreeGrateMaterial, createGodRayMaterial } from './tsl-materials.js';
+} from './城市配置.js';
+import { cityUniforms, createSteamMaterial, createTreeGrateMaterial, createGodRayMaterial } from './TSL材质.js';
 import { createTreeField } from './树木.js';
 import { REAL_TREES } from './树木地理数据.js';
 import { placeStreetTrees } from './树木布点.js';
 import { createSubwayEntranceParts, createFoodCartParts } from './街道道具.js';
 import { createSubwayEntrances } from './地铁入口.js';
-import { 罪恶都市路名 } from './vice-city-names.js';
+import { 罪恶都市路名 } from './罪恶都市地名.js';
 import { pavedPlazaRects, centralParkClearings, parkTreeSites, parkLampSites } from './城市网格.js';
 import { pointInPolygon, polygonBounds, distToSegment } from './多边形.js';
-import { hashPos } from './random.js';
+import { hashPos } from './随机.js';
 import { bryantParkLawn } from './地标.js';
 
 

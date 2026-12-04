@@ -4,9 +4,9 @@ import {
   ISLAND_BOUNDS,
   getIslandBoundsAtZ,
   BLOCKS
-} from './city-config.js';
-import { GEO } from './nyc-geodata.js';
-import { polygonBoxOverlaps } from './building-collision.js';
+} from './城市配置.js';
+import { GEO } from './纽约地理数据.js';
+import { polygonBoxOverlaps } from './建筑碰撞.js';
 
 
 const CELL = 32;

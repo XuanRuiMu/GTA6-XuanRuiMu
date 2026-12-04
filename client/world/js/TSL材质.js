@@ -68,8 +68,8 @@ import {
   NJ_SHORELINE_POLYGON,
   LONG_ISLAND_POLYGONS,
   streetZ
-} from './city-config.js';
-import { mulberry32 } from './random.js';
+} from './城市配置.js';
+import { mulberry32 } from './随机.js';
 import { 立面参数表, 首层窗台高, 夜光白天系数, 夜光夜间系数, 夜光夜间底数, 远景窗块启用距离, 远景窗块满额距离 } from '../../../shared/domain/立面规格.js';
 
 

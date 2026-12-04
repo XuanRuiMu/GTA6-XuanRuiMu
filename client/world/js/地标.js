@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { getBlockBounds, LANDMARK_SITES, BLOCKS } from './city-config.js';
+import { getBlockBounds, LANDMARK_SITES, BLOCKS } from './城市配置.js';
 import {
   createPreWarBuildingMaterial,
   createCurtainWallMaterial,
   createFacadeBoxes,
   createChryslerCrownMaterial,
   createBillboardMaterial
-} from './tsl-materials.js';
+} from './TSL材质.js';
 import { batchStaticGroupMeshes } from './批处理.js';
 import { 广告文案 } from './广告文案.js';
 

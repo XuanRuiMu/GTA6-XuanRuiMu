@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { 空格子列表, 膨胀颜色, 透明像素平均色, 格子覆盖率 } from '../../../shared/domain/树冠图谱.js';
-import { createTreeMaterial } from './tsl-materials.js';
-import { polygonBoxOverlaps } from './building-collision.js';
-import { mulberry32, hashPos } from './random.js';
+import { createTreeMaterial } from './TSL材质.js';
+import { polygonBoxOverlaps } from './建筑碰撞.js';
+import { mulberry32, hashPos } from './随机.js';
 
 
 const V3 = THREE.Vector3;

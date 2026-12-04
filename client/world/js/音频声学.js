@@ -1,4 +1,4 @@
-import { polygonContains, polygonSegmentFraction } from './building-collision.js';
+import { polygonContains, polygonSegmentFraction } from './建筑碰撞.js';
 
 function thickness(c, ax, ay, az, bx, by, bz, allowEndInside = false) {
   let minX = c.minX, maxX = c.maxX, minZ = c.minZ, maxZ = c.maxZ;

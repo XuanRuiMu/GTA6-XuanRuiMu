@@ -7,8 +7,8 @@ import {
   getIslandBoundsAtZ,
   blockAt,
   streetZ
-} from './city-config.js';
-import { cityUniforms, createCarPaintMaterial, createContactShadowMaterial } from './tsl-materials.js';
+} from './城市配置.js';
+import { cityUniforms, createCarPaintMaterial, createContactShadowMaterial } from './TSL材质.js';
 import { 台地高度 } from '../../../shared/domain/地面过渡.js';
 import {
   BODY_SPECS,
@@ -28,7 +28,7 @@ import {
 import { PersonCrowd, PersonRig } from './行人.js';
 import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBeamScale } from './车灯.js';
 import { bryantParkLawn } from './地标.js';
-import { polygonContact } from './building-collision.js';
+import { polygonContact } from './建筑碰撞.js';
 import { 读取人物资源, 准备人物模型 } from './人物资源.js';
 import { 拆分片段表, 分层播放器 } from './动作分层.js';
 import { 角度差, 转身滞后, 坡地倾角, 落地冲击强度, 缓冲衰减, 落地缓冲下降 } from '../../../shared/domain/动画分层.js';

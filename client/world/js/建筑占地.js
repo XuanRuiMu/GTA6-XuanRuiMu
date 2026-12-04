@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { WALL_KINDS } from './tsl-materials.js';
-import { polygonContains } from './building-collision.js';
+import { WALL_KINDS } from './TSL材质.js';
+import { polygonContains } from './建筑碰撞.js';
 
 function partyWallHeight(record, a, b, neighbours) {
   const dx = b.x - a.x, dz = b.y - a.y, length = Math.hypot(dx, dz);

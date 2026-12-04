@@ -7,7 +7,7 @@ import { 存取参数 } from '../../shared/domain/经济领域.js';
 import { 构建篮筐行, 达标文本 } from '../ui/挑战面板.js';
 import { 地图兴趣点列表 } from '../world/js/地图兴趣点.js';
 import { 地图类别定义 } from '../world/js/地图筛选.js';
-import { GEO } from '../world/js/nyc-geodata.js';
+import { GEO } from '../world/js/纽约地理数据.js';
 import { 室内场所表 } from '../../shared/domain/室内场所.js';
 import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
 import { 玩法定义表 } from '../../shared/domain/玩法领域.js';

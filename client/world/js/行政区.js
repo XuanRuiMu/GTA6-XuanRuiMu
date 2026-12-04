@@ -26,7 +26,7 @@ import {
   select,
   uniform
 } from 'three/tsl';
-import { cityUniforms, filteredPulse } from './tsl-materials.js';
+import { cityUniforms, filteredPulse } from './TSL材质.js';
 import {
   MANHATTAN_COASTLINE,
   NJ_SHORELINE_POLYGON,
@@ -49,10 +49,10 @@ import {
   EAST_RIVER_BRIDGES,
   OUTER_BRIDGES,
   streetZ
-} from './city-config.js';
+} from './城市配置.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pointInPolygon, polygonBounds, distToSegment } from './多边形.js';
-import { mulberry32 } from './random.js';
+import { mulberry32 } from './随机.js';
 import { 岛屿树冠色调 } from '../../../shared/domain/树冠图谱.js';
 import { createPartCollector } from './批处理.js';
 

@@ -4,8 +4,8 @@ import { createPedestrianSystem } from './行人系统.js';
 import { 近景人物池 } from './真实行人.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './车辆物理.js';
 import { createMover, vehicleShape } from './布娃娃.js';
-import { signalPhase, walkSignal } from './city-config.js';
-import { cityUniforms, createContactShadowMaterial, createCarFlareMaterial } from './tsl-materials.js';
+import { signalPhase, walkSignal } from './城市配置.js';
+import { cityUniforms, createContactShadowMaterial, createCarFlareMaterial } from './TSL材质.js';
 import {
   HEADLIGHTS,
   placeVehicleHeadlight,
@@ -14,7 +14,7 @@ import {
   headlightBeamScale,
   headlightDistance
 } from './车灯.js';
-import { minStdRandom } from './random.js';
+import { minStdRandom } from './随机.js';
 import {
   BODY_SPECS,
   buildCarGeometry,

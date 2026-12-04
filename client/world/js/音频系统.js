@@ -2,7 +2,7 @@ import { createSynthResources, createMotorVoice, setControlRate } from './音频
 import { createEventResources, playEvent, createWindVoice } from './音频事件.js';
 import { CityAudioSources } from './音频声源.js';
 import { CityAcoustics } from './音频声学.js';
-import { getIslandBoundsAtZ, nearestRoads, blockAt } from './city-config.js';
+import { getIslandBoundsAtZ, nearestRoads, blockAt } from './城市配置.js';
 import {
   判定地面材质, 事件分组, 分组增益, 脚步参数
 } from '../../../shared/domain/手感参数.js';

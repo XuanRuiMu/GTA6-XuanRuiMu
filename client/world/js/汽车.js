@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cityUniforms } from './tsl-materials.js';
+import { cityUniforms } from './TSL材质.js';
 import { 广告文案, 车顶广告槽位 } from './广告文案.js';
 import {
   Fn,

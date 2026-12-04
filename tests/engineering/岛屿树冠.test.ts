@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { 岛屿树冠色调, 岛屿树冠颜色 } from '../../shared/domain/树冠图谱.js';
 
 const 街区源码 = readFileSync(new URL('../../client/world/js/行政区.js', import.meta.url), 'utf8');
-const 街树材质源码 = readFileSync(new URL('../../client/world/js/tsl-materials.js', import.meta.url), 'utf8');
+const 街树材质源码 = readFileSync(new URL('../../client/world/js/TSL材质.js', import.meta.url), 'utf8');
 
 test('岛屿树冠色调是绿色系', () => {
   const [红, 绿, 蓝] = 岛屿树冠色调;

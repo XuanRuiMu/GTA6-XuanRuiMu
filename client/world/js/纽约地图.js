@@ -1,6 +1,6 @@
-import { GEO } from './nyc-geodata.js';
+import { GEO } from './纽约地理数据.js';
 import * as 意图 from '../../input/意图.js';
-import { 罪恶都市地名, 罪恶都市路名 } from './vice-city-names.js';
+import { 罪恶都市地名, 罪恶都市路名 } from './罪恶都市地名.js';
 import {
   ROADS,
   BLOCKS,
@@ -27,7 +27,7 @@ import {
   OUTER_BRIDGES,
   getLocationLabel,
   isTypingInField
-} from './city-config.js';
+} from './城市配置.js';
 import { 取文本, 订阅语言变更 } from '../../locales/index.js';
 import { 雷达基础缩放, 雷达最小缩放, 雷达缩放基础高度米, 雷达缩放衰减米, 雷达缩放平滑系数, 雷达覆盖余量, 雷达边缘余量, 雷达缓存边 } from '../../../shared/domain/导航参数.js';
 import { 约束世界坐标 } from '../../../shared/domain/罪恶都市世界.js';

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 罪恶都市路名, 罪恶都市标签, 罪恶都市地名表, 罪恶都市道路表 } from '../../client/world/js/vice-city-names.js';
+import { 罪恶都市路名, 罪恶都市标签, 罪恶都市地名表, 罪恶都市道路表 } from '../../client/world/js/罪恶都市地名.js';
 import { 广告文本表, 广告键表 } from '../../client/world/js/广告文案.js';
 import { 文本 as 中文文案 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文文案 } from '../../client/locales/en-US.js';
-import * as 城市数据 from '../../client/world/js/city-config.js';
+import * as 城市数据 from '../../client/world/js/城市配置.js';
 
 type 道路条目 = { name: string };
 type 街区条目 = { name: string; short: string };

@@ -38,7 +38,7 @@ import {
   blockAt,
   EAST_RIVER_BRIDGES,
   CUT_Z
-} from './city-config.js';
+} from './城市配置.js';
 import {
   createRoadSurfaceMaterial,
   createSidewalkMaterial,
@@ -54,13 +54,13 @@ import {
   createParkWallMaterial,
   createParkLampPoolMaterial,
   createTunnelShadeMaterial
-} from './tsl-materials.js';
+} from './TSL材质.js';
 import { createRoadPaintChunkBuilder } from './路面标线.js';
 import { pointInPolygon, polygonArea, polygonBounds } from './多边形.js';
-import { prand, minStdRandom } from './random.js';
-import { 罪恶都市标签 } from './vice-city-names.js';
+import { prand, minStdRandom } from './随机.js';
+import { 罪恶都市标签 } from './罪恶都市地名.js';
 import { batchStaticGroupMeshes, geometryFromArrays } from './批处理.js';
-import { GEO } from './nyc-geodata.js';
+import { GEO } from './纽约地理数据.js';
 
 let centralParkClearings;
 let parkTreeSites;

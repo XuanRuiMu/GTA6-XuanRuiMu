@@ -35,7 +35,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RAGDOLL_POINTS } from './布娃娃.js';
-import { prand } from './random.js';
+import { prand } from './随机.js';
 
 
 const BONE = {

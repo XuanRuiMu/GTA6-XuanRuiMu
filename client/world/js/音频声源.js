@@ -1,4 +1,4 @@
-import { signalPhase, walkSignal } from './city-config.js';
+import { signalPhase, walkSignal } from './城市配置.js';
 
 const MOTOR_RANGE = 180;
 const SIREN_RANGE = 220;

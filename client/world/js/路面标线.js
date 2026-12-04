@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { CROSSWALK } from './路网.js';
-import { createRoadPaintMaterial } from './tsl-materials.js';
+import { createRoadPaintMaterial } from './TSL材质.js';
 
 
 const WHITE = new THREE.Color(0xe6e2d6);

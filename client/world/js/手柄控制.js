@@ -1,4 +1,4 @@
-import { isTypingInField } from './city-config.js';
+import { isTypingInField } from './城市配置.js';
 import { 读取手柄参数, 摇杆向量, 扳机值, 死区映射 } from '../../ui/手柄参数.js';
 import { 读取手柄映射 } from '../../ui/手柄映射.js';
 

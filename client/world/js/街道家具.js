@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { 取文本 } from '../../locales/index.js';
 import { 世界交互按键 } from './按键配置.js';
 import * as 意图 from '../../input/意图.js';
-import { districtAt, blockAt } from './city-config.js';
+import { districtAt, blockAt } from './城市配置.js';
 import { 室内场所表 } from '../../../shared/domain/室内场所.js';
 import {
   规划人行道物件,

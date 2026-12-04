@@ -1,5 +1,5 @@
-import { blockAt } from './city-config.js';
-import { hashPos } from './random.js';
+import { blockAt } from './城市配置.js';
+import { hashPos } from './随机.js';
 
 function placeStreetTrees(points, existingSites, isClear) {
   const cells = new Map();

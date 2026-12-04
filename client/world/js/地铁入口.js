@@ -1,7 +1,7 @@
-import { BLOCKS, blockAt } from './city-config.js';
+import { BLOCKS, blockAt } from './城市配置.js';
 import { getStreetGroundHeight } from './城市网格.js';
 import { SUBWAY_ENTRANCES } from './地铁地理数据.js';
-import { polygonBoxOverlaps } from './building-collision.js';
+import { polygonBoxOverlaps } from './建筑碰撞.js';
 
 const HALF_WIDTH = 1.26;
 const HALF_LENGTH = 3.21;
