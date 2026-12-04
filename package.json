@@ -39,11 +39,12 @@
     "@types/pg": "latest",
     "@types/three": "0.187.0",
     "@types/ws": "latest",
+    "@typescript/native": "npm:typescript@^7.0.2",
     "eslint": "latest",
     "playwright": "latest",
     "three": "0.187.0",
     "tsx": "latest",
-    "typescript": "latest",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "latest",
     "vite": "latest",
     "vitest": "latest"

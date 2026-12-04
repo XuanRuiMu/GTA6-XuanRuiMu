@@ -25,7 +25,7 @@ const 跳过集合 = new Set(
 );
 
 const 步骤表 = [
-  { 编号: 1, 名称: '类型检查', 命令: ['node', 'node_modules/typescript/bin/tsc', '--noEmit'], 超时秒: 900 },
+  { 编号: 1, 名称: '类型检查', 命令: ['node', 'node_modules/@typescript/native/bin/tsc', '--noEmit'], 超时秒: 900 },
   { 编号: 2, 名称: '单元测试', 命令: ['node', 'scripts/运行测试.mjs'], 超时秒: 1800 },
   { 编号: 3, 名称: '代码风格', 命令: ['node', 'node_modules/eslint/bin/eslint.js', 'shared', 'server', 'client', 'scripts', 'tests'], 超时秒: 900 },
   { 编号: 4, 名称: '浏览器验收', 命令: ['node', 'scripts/浏览器验收.mjs'], 超时秒: 1800, 清浏览器: true },
