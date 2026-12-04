@@ -4,6 +4,7 @@ import { 读取登录凭据 } from '../ui/账号数据.js';
 import { 坐标文本, 游戏HUD, 游戏状态模式 } from '../ui/游戏HUD.js';
 import { 米转英尺, 弧度转罗盘朝向 } from '../../shared/domain/导航参数.js';
 import { 任务定义表, type 任务类型 } from '../../shared/domain/任务领域.js';
+import { 安全平面位置 } from '../../shared/domain/位置护栏.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
 import { 篮球系统 } from './篮球系统.js';
 import { 发现注册表, 潜水参数, 水域目的地注册表 } from '../../shared/domain/潜水领域.js';
@@ -23,6 +24,7 @@ import { 校验服务端消息 } from '../../shared/domain/快照校验.js';
 import { 日志实例 } from '../../shared/domain/日志.js';
 import { 双持HUD, 双持视图, 双持可用, 主动手反馈, type 双持手 } from '../ui/双持HUD.js';
 import { 安装载具储物 } from '../world/js/载具储物.js';
+import { 接口地址, 世界套接字地址 } from '../network/接口地址.js';
 
 const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
 const 武器目录 = [...武器顺序];
@@ -393,6 +395,7 @@ export class 世界客户端 {
   private 已注销 = false;
   private 会话令牌 = '';
   private 最近位置 = { x: 0, y: 0, z: 0 };
+  private 位置护栏已记 = false;
   private 本地模式 = 'person';
   private readonly 瞬时动作 = new Map<string, number>();
   private 启动定时器 = 0;
@@ -468,7 +471,14 @@ export class 世界客户端 {
     if (!场景) return;
     this.车斗 = 安装载具储物({
       场景,
-      取玩家位置: () => ({ x: this.最近位置.x, z: this.最近位置.z })
+      取玩家位置: () => {
+        const 位 = 安全平面位置(this.最近位置);
+        if (!位) {
+          if (!this.位置护栏已记) { this.位置护栏已记 = true; console.warn('[载具储物] 位置未就绪：取玩家位置 暂按 (0,0) 兜底'); }
+          return { x: 0, z: 0 };
+        }
+        return 位;
+      }
     });
   }
   private readonly 篮球 = new 篮球系统((type, payload) => this.发送(type, payload), value => this.闪烁提示(value));
@@ -700,7 +710,7 @@ export class 世界客户端 {
     if (!上下文 || !系统?.ready || !系统.enabled || !系统.listener) return;
     const 听点 = 系统.listener;
     const 令牌 = 读取令牌();
-    const 地址 = `/api/语音/合成?text=${encodeURIComponent(文本.slice(0, 200))}&voice=${encodeURIComponent(音色.slice(0, 64))}`;
+    const 地址 = `${接口地址('语音/合成')}?text=${encodeURIComponent(文本.slice(0, 200))}&voice=${encodeURIComponent(音色.slice(0, 64))}`;
     fetch(地址, { headers: { ...(令牌 ? { authorization: `Bearer ${令牌}` } : {}) }, signal: AbortSignal.timeout(15000) })
       .then(response => response.ok ? response.arrayBuffer() : Promise.reject())
       .then(buffer => 上下文.decodeAudioData(buffer))
@@ -777,12 +787,12 @@ export class 世界客户端 {
   }
   发送(type: string, payload: Record<string, unknown> = {}): void { if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type, ...payload })); }
   async 加载好友(): Promise<void> {
-    try { this.好友 = 列表数据(await 请求('/api/好友/列表')).map(规范化好友); } catch { this.好友 = []; }
+    try { this.好友 = 列表数据(await 请求(接口地址('好友/列表'))).map(规范化好友); } catch { this.好友 = []; }
     this.渲染好友();
   }
   private 连接(): void {
     if (this.已注销 || !读取令牌()) return;
-    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/world`);
+    const socket = new WebSocket(世界套接字地址(location));
     this.socket = socket;
     socket.onopen = () => {
       this.设置状态(取文本('等待连接'));

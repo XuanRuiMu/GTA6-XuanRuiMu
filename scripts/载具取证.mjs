@@ -5,7 +5,10 @@ import { pathToFileURL } from 'node:url';
 import { spawn, execSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { 驾驶取证, 走近载具 } from './载具驾驶取证.mjs';
-import { 判传送错误码, 判靠近探针 } from '../../shared/domain/取证判据.js';
+import { createRequire as 建需 } from 'node:module';
+const 需 = 建需(import.meta.url);
+const { tsImport: 载ts } = await import(pathToFileURL(需.resolve('tsx/esm/api')).href);
+const { 判靠近探针 } = await 载ts(pathToFileURL(resolve('shared/domain/取证判据.ts')).href, import.meta.url);
 
 const 端口世界 = Number(process.env.GTA6_WORLD_PORT || 8789);
 const 端口页面 = Number(process.env.GTA6_DEV_PORT || 5177);
@@ -72,7 +75,8 @@ async function 启动服务() {
 }
 
 async function 建立页面(票, 角色, 标签) {
-  const 上下文 = await 浏览器.newContext({ viewport: { width: 1280, height: 720 } });
+  const 视口 = String(process.env.GTA6_VIEWPORT || '1280x720').split('x').map(Number);
+  const 上下文 = await 浏览器.newContext({ viewport: { width: 视口[0] || 1280, height: 视口[1] || 720 }, deviceScaleFactor: Number(process.env.GTA6_SCALE || 1) });
   await 上下文.addInitScript(({ 票值, 角色值 }) => {
     localStorage.setItem('leonida.token', 票值);
     localStorage.setItem('leonida.character', 角色值);
