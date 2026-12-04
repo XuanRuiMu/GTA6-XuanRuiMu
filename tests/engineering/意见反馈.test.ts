@@ -197,7 +197,7 @@ test('反馈列表_源码里先等welcome再发请求_连接关断要重置认�
   assert.ok(源.includes('待发列表 = true;'), '握手未完成时只排队，不立刻发');
   assert.ok(源.includes("if (解析.type === 'welcome' || 解析.type === 'snapshot')"), '要能从 welcome 与快照认出认证完成');
   assert.ok(源.includes('if (待发列表 && 列表阶段 === \'加载中\') 发列表请求()'), '认证完成后要补发排队中的列表请求');
-  assert.ok(源.includes('世界已认证 = false;'), '连接关断要清掉认证');
+  assert.ok(源.includes('已看到认证 = false;'), '连接关断要清掉认证');
   assert.ok(源.includes('待发列表 = false;'), '整体销毁时要清掉排队');
   assert.ok(源.includes("待发列表 = 列表阶段 === '加载中';"), '连接关断时若正在加载，要留成排队等重连后补发');
 });
@@ -207,4 +207,13 @@ test('反馈列表_等认证时每1.5秒重挂一次_换到重连后的套接字
   const 源 = readFileSync(new URL('../../client/ui/意见反馈.ts', import.meta.url), 'utf8');
   assert.ok(源.includes('等认证定时器 = setTimeout(() => { 等认证定时器 = null; if (待发列表 && 列表阶段 === \'加载中\') 发列表请求(); }, 1500)'), '等认证期间要定时重试，才能挂上重连后的新套接字');
   assert.ok(源.includes('停等认证();'), '销毁时要停掉等认证定时器');
+});
+
+test('反馈列表_世界已发会话令牌就不必靠握手消息', async () => {
+  const { 世界已认证 } = await import('../../client/ui/意见反馈.js');
+  assert.equal(世界已认证(null), false);
+  assert.equal(世界已认证({ 发送: () => {}, socket: null }), false);
+  assert.equal(世界已认证({ 发送: () => {}, 会话令牌: '' }), false);
+  assert.equal(世界已认证({ 发送: () => {}, 会话令牌: null }), false);
+  assert.equal(世界已认证({ 发送: () => {}, 会话令牌: 'abc' }), true);
 });
