@@ -67,8 +67,8 @@
 实测（本机 dev + 公网恋爱吧，1440×900 DPR1，弹窗 600×804）：501/501 行，逐行文本差 0、样式差 0、几何差 0；正文区像素差 >24 为 0；整窗 >24 仅 98–102 像素（0.02%，全在底部圆角外的遮罩穿透）；浅色全站巡检对比度最低 4.84（深色 5.33）。
 
 **产物落地情况（`/opt/lianaiba-gta6/GTA6/dist/client`）**
-- 已落地且 sha256 与本地一致：`assets/index-D0um1oF4.css`（66827b80…）、`assets/index-CLn0FV0H.js`（0fa34ddf…）、`assets/main-DeeTJEHA.js`（2914725906b3…）。
-- `assets/竖屏闸门-D_GUA24X.js`（1.7MB）当时未落地；它只被新入口懒加载，不影响旧版。
+- 新构建的五个文件已全部落地且 sha256 与本地一致：`index.html`（f5d90706…）、`assets/index-D0um1oF4.css`（66827b80…）、`assets/index-CLn0FV0H.js`（0fa34ddf…）、`assets/main-DeeTJEHA.js`（2914725906b3…）、`assets/竖屏闸门-D_GUA24X.js`（2f4160c41bca…）。
+- **但新构建引用的 53 个块里仍有 35 个在服务器上不存在**：vite 每块的哈希带构建时间戳，每次构建整批改名，所以「只传差异」对这套产物无效；实测把新 `index.html` 换上后控制台 35 条 `text/html` MIME 报错、模块加载失败，已换回旧 index。
 - 旧一套完整在服务器上：`assets/index-CMpV9jnk.js`、`assets/main-CQAR0_JV.js`、`assets/竖屏闸门-C-p43OHs.js`、`assets/index-B__8ilkt.css`。
 
 **线上现状**
@@ -76,9 +76,10 @@
 - 复核：`8787/readyz` 200、公网首页 200 `text/html` 且渲染出入口页、旧三个 chunk 分别回 `application/javascript` 与 `text/css`、真浏览器控制台 0 error。
 
 **下次上线要做的事**
-1. 用 `GTA6_PREFIX="" npm run build` 重新构建；
-2. 把 `dist/client` 与服务器逐文件比 sha256，补传差异（云助手通道单条命令约 12KB 上限、单条 4–40 秒，1MB 级文件要 40 片以上，务必带断点续传与逐文件校验）；
+1. 用 `GTA6_PREFIX="" npm run build` 重新构建（**别指望只传差异**：整批块名会变，必须把 `dist/client` 全量对齐，JS/CSS 约 5MB、模型与贴图另算）；
+2. 逐文件比 sha256 补传（云助手单条约 12KB 上限、单条 4–40 秒，1MB 要 40 片以上，务必带断点续传与逐文件校验；本次中断两次都是通道只回 `Invoked` 不回结果）；
 3. 换上新 `index.html`（含 `leonida.theme` 首帧脚本与 `主题令牌.css` 链接）；
 4. `systemctl restart lianaiba-gta6`，复核 `/readyz`、首页与真浏览器控制台。
+5. 同目录三个 index 的 sha256 前 16 位：`index.html` = `863f410ef33ea261`（**当前线上，旧版重建**）、`index.html.浅色前备份` = `f5d90706c4d66397`（新版，含令牌与首帧脚本）、`index.html.浅色试传` = 同新版。换新版只需把 `index.html.浅色前备份` 复制成 `index.html` 再重启。
 
 **通道事实**：云助手 RunCommand 在 2026-12-04 23:03–23:27 之间多次只回 `Invoked` 不回结果、或执行超时，导致大文件上传中断；这是这次没能一次上线成功的原因。服务器上**没有**做过任何构建。
