@@ -1025,6 +1025,10 @@
 }
 
 .rz-窗 {
+  box-sizing: border-box;
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Hiragino Sans GB', sans-serif;
+  text-rendering: auto;
+  -webkit-font-smoothing: antialiased;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -1140,6 +1144,7 @@
 }
 
 .rz-章 {
+  font-family: inherit;
   margin: 24px 0 8px;
   font-size: var(--认证-字号-大);
   font-weight: 700;
@@ -1149,6 +1154,7 @@
 }
 
 .rz-节 {
+  font-family: inherit;
   margin: 16px 0 6px;
   font-size: var(--认证-字号-中);
   font-weight: 700;
@@ -1157,12 +1163,19 @@
 }
 
 .rz-段 {
+  font-family: inherit;
   margin: 0;
   font-size: var(--认证-字号-中);
   line-height: 1.8;
   color: var(--认证-字-主);
   white-space: pre-line;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
+  line-break: strict;
+  text-wrap: wrap;
+  letter-spacing: 0;
+  font-kerning: normal;
+  font-variant-ligatures: normal;
 }
 
 .rz-段 + .rz-段 {
