@@ -579,7 +579,10 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     挂着的套接字 = 套接字;
     收信者 = 收信;
     套接字.addEventListener('message', 收信者);
-    const 关断 = () => { 世界已认证 = false; 待发列表 = false; };
+    const 关断 = () => {
+      世界已认证 = false;
+      待发列表 = 列表阶段 === '加载中';
+    };
     套接字.addEventListener('close', 关断);
     解挂关断 = () => 套接字.removeEventListener('close', 关断);
   }

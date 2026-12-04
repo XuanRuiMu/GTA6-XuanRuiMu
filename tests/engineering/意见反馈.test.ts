@@ -196,5 +196,7 @@ test('反馈列表_源码里先等welcome再发请求_连接关断要重置认�
   assert.ok(源.includes("if (待发 === '等待认证') { 待发列表 = true; return; }"), '握手未完成时只排队，不立刻发');
   assert.ok(源.includes("if (解析.type === 'welcome' || 解析.type === 'snapshot')"), '要能从 welcome 与快照认出认证完成');
   assert.ok(源.includes('if (待发列表 && 列表阶段 === \'加载中\') 发列表请求()'), '认证完成后要补发排队中的列表请求');
-  assert.ok(源.includes('世界已认证 = false; 待发列表 = false;'), '连接关断要清掉认证与排队');
+  assert.ok(源.includes('世界已认证 = false;'), '连接关断要清掉认证');
+  assert.ok(源.includes('待发列表 = false;'), '整体销毁时要清掉排队');
+  assert.ok(源.includes("待发列表 = 列表阶段 === '加载中';"), '连接关断时若正在加载，要留成排队等重连后补发');
 });
