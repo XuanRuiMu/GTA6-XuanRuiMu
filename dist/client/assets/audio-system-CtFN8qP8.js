@@ -1,0 +1,774 @@
+import { createSynthResources, createMotorVoice, setControlRate } from './audio-synthesis.js';
+import { createEventResources, playEvent, createWindVoice } from './audio-events.js';
+import { CityAudioSources } from './audio-sources.js';
+import { CityAcoustics } from './audio-acoustics.js';
+import { getIslandBoundsAtZ, nearestRoads, blockAt } from './city-config.js';
+import {
+  判定地面材质, 事件分组, 分组增益, 脚步参数
+} from '../../../shared/domain/手感参数.js';
+import { 惊呼概率, 闲聊间隔 } from '../../../shared/domain/动画分层.js';
+import { 日志实例 } from '../../../shared/domain/日志.js';
+import { 命中故障, 容错执行 } from './资产容错.js';
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const smooth = (param, value, now, time = 0.035, immediate = false) => {
+  param.cancelScheduledValues(now);
+  if (immediate) param.setValueAtTime(value, now);
+  else param.setTargetAtTime(value, now, time);
+};
+
+const 音效分组 = new Set(['环境', '事件', '引擎']);
+
+const 空间事件 = new Set(['footstep', 'talk', 'chatter', 'horn', 'signal', 'crash', 'gunshot', 'reload', 'shell', 'door', 'enterVehicle', 'exitVehicle', 'brake', 'sirenNear', 'sirenFar']);
+
+class SpatialEmitter {
+  constructor(context, dry, reflections, acoustics, refDistance, height = 0, directional = false, wet = 1) {
+    this.height = height;
+    this.acoustics = acoustics;
+    this.nextObstruction = 0;
+    this.obstruction = 0;
+    this.input = context.createGain();
+    this.input.gain.value = 0;
+    this.filter = context.createBiquadFilter();
+    setControlRate(this.filter.frequency, this.filter.detune, this.filter.Q, this.filter.gain);
+    this.filter.type = 'lowpass';
+    this.filter.Q.value = 0.5;
+    this.panner = context.createPanner();
+    setControlRate(
+      this.panner.positionX, this.panner.positionY, this.panner.positionZ,
+      this.panner.orientationX, this.panner.orientationY, this.panner.orientationZ
+    );
+    this.panner.panningModel = 'HRTF';
+    this.panner.distanceModel = 'inverse';
+    this.panner.refDistance = refDistance;
+    this.panner.rolloffFactor = 1.15;
+    this.panner.maxDistance = 500;
+    if (directional) {
+      this.panner.coneInnerAngle = 120;
+      this.panner.coneOuterAngle = 260;
+      this.panner.coneOuterGain = 0.6;
+    }
+    this.direct = context.createGain();
+    this.wet = context.createGain();
+    this.wet.gain.value = wet;
+    this.input.connect(this.filter).connect(this.panner);
+    this.panner.connect(this.direct).connect(dry);
+    this.panner.connect(this.wet).connect(reflections);
+  }
+
+  update(source, listener, now, range = 160, snap = false, immediate = false) {
+    const y = source.y + this.height;
+    const distance = Math.hypot(source.x - listener.x, y - listener.y, source.z - listener.z);
+    smooth(this.panner.positionX, source.x, now, 0.035, snap);
+    smooth(this.panner.positionY, y, now, 0.035, snap);
+    smooth(this.panner.positionZ, source.z, now, 0.035, snap);
+    if (this.panner.coneOuterAngle < 360 && Number.isFinite(source.heading)) {
+      smooth(this.panner.orientationX, Math.sin(source.heading), now);
+      smooth(this.panner.orientationZ, Math.cos(source.heading), now);
+    }
+    if (snap || now >= this.nextObstruction) {
+      this.obstruction = this.acoustics.obstruction(source, listener, this.height);
+      this.nextObstruction = now + 0.28 + (Math.abs(source.seed || 0) % 1) * 0.12;
+    }
+    const fade = clamp((range - distance) / (range * 0.3), 0, 1);
+    smooth(this.input.gain, (source.gain ?? 1) * fade * fade * (3 - 2 * fade), now, 0.035, immediate);
+    smooth(this.direct.gain, 1 - this.obstruction * 0.78, now, 0.12, immediate);
+    const airCutoff = 1800 + 14000 * Math.exp(-distance / 70);
+    smooth(this.filter.frequency, airCutoff * Math.pow(0.065, this.obstruction), now, 0.12, immediate);
+    return distance;
+  }
+
+  dispose() {
+    this.input.disconnect();
+    this.filter.disconnect();
+    this.panner.disconnect();
+    this.direct.disconnect();
+    this.wet.disconnect();
+  }
+}
+
+const 事件空间 = {
+  footstep: { 参考: 1.8, 距离: 22, 湿: 0.7 },
+  talk: { 参考: 2, 距离: 30, 湿: 1 },
+  chatter: { 参考: 2, 距离: 26, 湿: 1 },
+  horn: { 参考: 8, 距离: 140, 湿: 1 },
+  signal: { 参考: 1.8, 距离: 35, 湿: 0.6 },
+  crash: { 参考: 6, 距离: 120, 湿: 0.9 },
+  gunshot: { 参考: 3.5, 距离: 90, 湿: 0.8 },
+  reload: { 参考: 1.6, 距离: 24, 湿: 0.6 },
+  shell: { 参考: 1.2, 距离: 18, 湿: 0.5 },
+  door: { 参考: 2.2, 距离: 32, 湿: 1.1 },
+  enterVehicle: { 参考: 2.4, 距离: 34, 湿: 1 },
+  exitVehicle: { 参考: 2.4, 距离: 34, 湿: 1 },
+  brake: { 参考: 4, 距离: 70, 湿: 0.7 },
+  sirenNear: { 参考: 9, 距离: 180, 湿: 1.2 },
+  sirenFar: { 参考: 9, 距离: 220, 湿: 1.5 },
+  mission: { 参考: 1, 距离: 40, 湿: 0.4 },
+  pickup: { 参考: 1, 距离: 30, 湿: 0.4 }
+};
+
+class CityAudioSystem {
+  constructor(simulation, { onStateChange = () => {} } = {}) {
+    this.sources = new CityAudioSources(simulation);
+    this.acoustics = new CityAcoustics(simulation.controllerManager);
+    this.onStateChange = onStateChange;
+    this.context = null;
+    this.ready = false;
+    this.disposed = false;
+    this.supported = !!(globalThis.AudioContext || globalThis.webkitAudioContext);
+    this.enabled = true;
+    try { this.enabled = localStorage.getItem('nyc-sound') !== 'off'; } catch {   }
+    this.音效开 = true;
+    try { this.音效开 = localStorage.getItem('leonida.sound') !== '0'; } catch {   }
+    const smallDevice = navigator.hardwareConcurrency <= 4 || matchMedia('(pointer: coarse)').matches;
+    this.limits = smallDevice ? { motors: 6, sirens: 1, events: 5 } : { motors: 8, sirens: 2, events: 8 };
+    this.motors = new Map();
+    this.sirens = new Map();
+    this.events = [];
+    this.states = new WeakMap();
+    this.conversations = new WeakMap();
+    this.listener = { x: 0, y: 0, z: 0 };
+    this.haveListener = false;
+    this.accumulator = 0;
+    this.lastHorn = -Infinity;
+    this.collisionPairs = new WeakMap();
+    this.collisionSequence = 0;
+    this.collisionSystems = [simulation.controllerManager, simulation.trafficSystem];
+    this.onCollision = (impact) => this.crash(impact);
+    for (const system of this.collisionSystems) system.setCollisionListener?.(this.onCollision);
+    this.motorParams = { speed: 0, load: 0, verticalSpeed: 0, doppler: 1, seed: 0 };
+    this.windParams = { speed: 0, altitude: 0, night: 0, traffic: 0, enclosure: 0 };
+    this.音量 = { ambient: 1, events: 1, vehicles: 1, people: 1, music: 0.7 };
+    this.buses = {};
+    this.室内 = false;
+    this.时段 = 'golden';
+    this.地面缓存 = new WeakMap();
+    this.地面计数 = 0;
+    this.警笛近 = false;
+    this.统计 = { 闲聊: 0, 惊呼: 0, 惊呼尝试: 0, 任务提示: 0 };
+    this.刹车时间 = -Infinity;
+    this.闲聊时间 = -Infinity;
+    this.应用设置 = (settings) => {
+      if (!settings || typeof settings !== 'object') return;
+      for (const key of ['ambient', 'events', 'vehicles', 'people', 'music']) {
+        if (typeof settings[key] === 'number' && Number.isFinite(settings[key])) this.音量[key] = clamp(settings[key], 0, 1);
+      }
+      this.刷新分组增益();
+    };
+    try { this.应用设置(JSON.parse(localStorage.getItem('leonida.audio') || '{}')); } catch {}
+    globalThis.addEventListener('leonida:audio-settings', event => this.应用设置(event.detail));
+    globalThis.addEventListener('leonida:sound-set', event => {
+      this.音效开 = event.detail !== false;
+      try { localStorage.setItem('leonida.sound', this.音效开 ? '1' : '0'); } catch {   }
+      this.刷新分组增益();
+    });
+    this.footPosition = { x: 0, y: 0, z: 0, seed: 0 };
+    this.onGesture = (event) => {
+      if (event.type === 'keydown' && (event.repeat || event.metaKey || event.ctrlKey || /INPUT|TEXTAREA|SELECT/.test(event.target?.tagName))) return;
+      if (this.enabled) this.unlock();
+    };
+    this.onVisibility = () => {
+      this.reset();
+      if (document.hidden) this.suspend();
+      else if (this.enabled && this.context) this.unlock();
+    };
+    document.addEventListener('pointerdown', this.onGesture, { passive: true });
+    document.addEventListener('keydown', this.onGesture);
+    document.addEventListener('visibilitychange', this.onVisibility);
+  }
+
+  刷新分组增益() {
+    if (!this.context) return;
+    const now = this.context.currentTime;
+    const 用户 = { 环境: this.音量.ambient, 事件: this.音量.events, 引擎: this.音量.vehicles, 音乐: this.音量.music, 对白: this.音量.people };
+    for (const 组 of Object.keys(this.buses)) {
+      const 目标 = this.音效开 || !音效分组.has(组) ? 分组增益(组, 用户[组]) : 0;
+      smooth(this.buses[组].gain, 目标, now, 0.08);
+    }
+  }
+
+  分组(组) {
+    return this.buses[组] ?? this.mix;
+  }
+
+  unlock() {
+    if (!this.supported || !this.enabled || this.disposed || document.hidden) return;
+    try {
+      if (!this.context) this.initialize();
+      if (this.context.state !== 'running') {
+        this.context.resume().then(() => {
+          if (!this.enabled || document.hidden || this.disposed) return this.suspend();
+          this.onStateChange();
+        }).catch(() => {});
+      }
+    } catch (error) {
+      console.warn('[audio] Unable to initialize sound', error);
+      this.supported = false;
+      this.context?.close().catch(() => {});
+      this.onStateChange();
+    }
+  }
+
+  initialize() {
+    const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+    const context = this.context = new Context({ latencyHint: 'interactive' });
+    const listener = context.listener;
+    setControlRate(
+      listener.positionX, listener.positionY, listener.positionZ,
+      listener.forwardX, listener.forwardY, listener.forwardZ,
+      listener.upX, listener.upY, listener.upZ
+    );
+    this.resources = createEventResources(context, createSynthResources(context));
+    this.mix = context.createGain();
+    this.compressor = context.createDynamicsCompressor();
+    this.compressor.threshold.value = -16;
+    this.compressor.knee.value = 12;
+    this.compressor.ratio.value = 6;
+    this.compressor.attack.value = 0.005;
+    this.compressor.release.value = 0.22;
+    this.master = context.createGain();
+    this.master.gain.value = 0;
+    this.mix.connect(this.compressor).connect(this.master).connect(context.destination);
+    this.buses = {};
+    for (const 组 of ['环境', '事件', '引擎', '音乐', '对白']) {
+      const 总线 = context.createGain();
+      总线.gain.value = 0;
+      总线.connect(this.mix);
+      this.buses[组] = 总线;
+    }
+    this.reflections = context.createGain();
+    this.reflections.gain.value = 0.02;
+    this.reverb = context.createConvolver();
+    this.reverb.normalize = false;
+    this.reverb.buffer = this.resources.impulse;
+    this.reflectionFilter = context.createBiquadFilter();
+    setControlRate(this.reflectionFilter.frequency, this.reflectionFilter.detune, this.reflectionFilter.Q, this.reflectionFilter.gain);
+    this.reflectionFilter.type = 'lowpass';
+    this.reflectionFilter.frequency.value = 2400;
+    this.reflectionFilter.Q.value = 0.5;
+    this.reflections.connect(this.reverb).connect(this.reflectionFilter).connect(this.分组('环境'));
+    this.wind = createWindVoice(context, this.resources, this.分组('环境'));
+    this.刷新分组增益();
+    context.onstatechange = () => this.onStateChange();
+  }
+
+  setEnabled(enabled) {
+    this.enabled = !!enabled;
+    try { localStorage.setItem('nyc-sound', this.enabled ? 'on' : 'off'); } catch {   }
+    if (this.enabled) this.unlock();
+    else {
+      this.reset();
+      this.suspend();
+    }
+    this.onStateChange();
+  }
+
+  suspend() {
+    if (!this.context || this.context.state === 'closed') return;
+    return this.context.suspend().then(() => {
+      if (this.enabled && !document.hidden && !this.disposed) this.unlock();
+    }).catch(() => {});
+  }
+
+  reset() {
+    for (const pool of [this.motors, this.sirens]) {
+      for (const slot of pool.values()) { slot.voice.dispose(); slot.emitter.dispose(); }
+      pool.clear();
+    }
+    for (const event of this.events) { event.voice.dispose(true); event.emitter.dispose(); }
+    this.events.length = 0;
+    this.conversations = new WeakMap();
+    this.states = new WeakMap();
+    this.collisionPairs = new WeakMap();
+    this.haveListener = false;
+    this.accumulator = 0;
+    if (this.master) {
+      this.master.gain.cancelScheduledValues(this.context.currentTime);
+      this.master.gain.setValueAtTime(0, this.context.currentTime);
+    }
+  }
+
+  state(source, now) {
+    let state = this.states.get(source.id);
+    if (!state) {
+      const hash = Math.sin(source.seed * 127.1 + 311.7) * 43758.5453;
+      const variation = hash - Math.floor(hash);
+      state = { variation, phase: source.phase, grounded: source.grounded, x: source.x, z: source.z,
+        signal: now + variation, horn: now + 8 + variation * 13, stopped: 0, stepSequence: 0, warning: false, warned: -Infinity,
+        近层: false, 近层时间: -Infinity, 远层时间: now + variation * 2 };
+      this.states.set(source.id, state);
+    }
+    return state;
+  }
+
+  地面材质(位置) {
+    if (this.室内) return '室内地板';
+    const 岸 = getIslandBoundsAtZ(位置.z);
+    const 在水面 = !(位置.x > 岸.westX && 位置.x < 岸.eastX) || 位置.y < -0.4;
+    const 海岸距离 = Math.min(位置.x - 岸.westX, 岸.eastX - 位置.x);
+    const 最近 = nearestRoads(位置.x, 位置.z, 30)[0];
+    const 街区 = blockAt(位置.x, 位置.z);
+    return 判定地面材质({
+      在水面, 在室内: false, 公园: !!(街区 && 街区.park),
+      路面距离: 最近 ? 最近.dist : Infinity,
+      路面半宽: 最近 ? 最近.road.width * 0.5 : 0,
+      人行道宽: 最近 ? (最近.road.sidewalk ?? 5) : 0,
+      海岸距离: Number.isFinite(海岸距离) ? 海岸距离 : Infinity
+    });
+  }
+
+  取材质(源, now) {
+    const 键 = 源.id;
+    if (!键 || (typeof 键 !== 'object' && typeof 键 !== 'function')) return '水泥';
+    let 条目 = this.地面缓存.get(键);
+    if (!条目 || now >= 条目.到期) {
+      if (!条目 && ++this.地面计数 > 96) this.地面计数 = 0;
+      条目 = { 材质: this.地面材质({ x: 源.x, y: 源.y, z: 源.z }), 到期: now + 0.32 };
+      this.地面缓存.set(键, 条目);
+    }
+    return 条目.材质;
+  }
+
+  设置室内(在室内) {
+    const 值 = !!在室内;
+    if (值 !== this.室内 && this.ready) this.emit('door', { id: this.listener, x: this.listener.x, y: this.listener.y, z: this.listener.z, seed: ++this.collisionSequence }, { 开: 值, intensity: 0.9, priority: true });
+    this.室内 = 值;
+  }
+
+  设置时段(时段) {
+    if (typeof 时段 === 'string' && 时段 !== this.时段) {
+      this.时段 = 时段;
+    }
+  }
+
+  updateConversations(people, now) {
+    for (const source of people) {
+      const pair = source.conversation;
+      if (!pair || pair.a !== source.id || pair.a.conversation !== pair || pair.b.conversation !== pair) continue;
+      const partner = people.find(person => person.id === pair.b && person.conversation === pair);
+      if (!partner || source.speed > 0.15 || partner.speed > 0.15) continue;
+      let state = this.conversations.get(pair);
+      if (!state) {
+        state = { reply: false, sequence: 0, next: now + 0.3 };
+        this.conversations.set(pair, state);
+      }
+      if (now < state.next) continue;
+      const speaker = state.reply ? partner : source;
+      if (this.emit('talk', speaker, { intensity: 0.3, seed: speaker.seed + state.sequence, voiceSeed: speaker.seed })) {
+        const voice = this.events[this.events.length - 1].voice;
+        const pause = 0.35 + (Math.sin(speaker.seed * 53 + state.sequence * 17.13) * 0.5 + 0.5) * 0.75;
+        state.next = voice.endTime + pause;
+        state.reply = !state.reply;
+        state.sequence++;
+      } else {
+        state.next = now + 0.5;
+      }
+    }
+  }
+
+  updatePool(pool, candidates, limit, now, dt, siren = false) {
+    for (const slot of pool.values()) slot.selected = false;
+    let count = 0;
+    for (const source of candidates) {
+      if (++count > limit) break;
+      let slot = pool.get(source.id);
+      if (!slot) {
+        if (pool.size >= limit) continue;
+        const emitter = new SpatialEmitter(this.context, this.分组(siren ? '环境' : '引擎'), this.reflections, this.acoustics,
+          siren ? 9 : source.kind === 'helicopter' ? 12 : 4, siren ? 0.9 : 0, siren, siren ? 1.4 : 1);
+        let voice = null;
+        try {
+          voice = createMotorVoice(this.context, this.resources, siren ? 'siren' : source.kind, emitter.input);
+        } catch (错误) {
+          console.warn('[音频] 引擎音源不可用', { 类型: source.kind, 原因: String(错误 && 错误.message ? 错误.message : 错误) });
+        }
+        if (!voice) continue;
+        slot = { emitter, voice, distance: 0, x: source.x, y: source.y, z: source.z, fresh: true, 上一速度: 0 };
+        pool.set(source.id, slot);
+      }
+      slot.selected = true;
+      slot.retire = 0;
+      const jumped = Math.hypot(source.x - slot.x, source.y - slot.y, source.z - slot.z) > 35;
+      const range = source.range;
+      const distance = slot.emitter.update({ ...source, 音量: 1 }, this.listener, now, range, slot.fresh || jumped);
+      const radial = slot.fresh || jumped ? 0 : clamp((distance - slot.distance) / dt, -60, 60);
+      const params = this.motorParams;
+      params.speed = source.speed;
+      params.load = source.load;
+      params.verticalSpeed = source.verticalSpeed;
+      params.seed = source.seed;
+      params.doppler = clamp(343 / (343 + radial), 0.85, 1.18);
+      slot.voice.update(params, now);
+      if (!siren && source.player) this.检测刹车(source, slot, dt, now);
+      slot.distance = distance;
+      slot.x = source.x; slot.y = source.y; slot.z = source.z;
+      slot.fresh = false;
+    }
+    for (const [id, slot] of pool) {
+      if (slot.selected) continue;
+      if (!slot.retire) {
+        smooth(slot.emitter.input.gain, 0, now, 0.025);
+        slot.retire = now + 0.12;
+      } else if (now >= slot.retire) {
+        slot.voice.dispose(); slot.emitter.dispose(); pool.delete(id);
+      }
+    }
+  }
+
+  检测刹车(source, slot, dt, now) {
+    const 速度 = Math.abs(source.speed);
+    const 减速度 = (slot.上一速度 - 速度) / Math.max(dt, 0.001);
+    slot.上一速度 = 速度;
+    if (速度 < 7 || 减速度 < 12 || now - this.刹车时间 < 0.55) return;
+    this.刹车时间 = now;
+    this.emit('brake', { id: source.id, x: source.x, y: source.y, z: source.z, seed: ++this.collisionSequence }, { intensity: clamp(减速度 / 26, 0.35, 1), speed: 速度 });
+  }
+
+  更新警笛分层(candidates, now) {
+    const 近层数 = this.limits.sirens;
+    for (let i = 0; i < candidates.length; i++) {
+      const source = candidates[i];
+      const 距 = Math.hypot(source.x - this.listener.x, source.y - this.listener.y, source.z - this.listener.z);
+      const state = this.state(source, now);
+      if (i < 近层数) {
+        if (!state.近层 && 距 < 88 && now - state.近层时间 > 4) {
+          state.近层时间 = now;
+          this.emit('sirenNear', source, { intensity: 0.85, priority: true });
+        }
+        state.近层 = true;
+        continue;
+      }
+      state.近层 = false;
+      if (距 < 90 || 距 > 220) continue;
+      if (now < state.远层时间) continue;
+      state.远层时间 = now + 1.9 + state.variation * 0.9;
+      this.emit('sirenFar', source, { intensity: clamp((220 - 距) / 130, 0.25, 1) });
+    }
+  }
+
+  更新闲聊(people, now) {
+    if (now < this.闲聊时间) return;
+    const 候选 = people.filter(人 => 人.id !== this.玩家标识 && !人.conversation && Math.hypot(人.x - this.listener.x, 人.z - this.listener.z) < 14);
+    if (候选.length < 1) return;
+    const 说者 = 候选[Math.floor(Math.abs(Math.sin(now * 3.7 + 候选[0].seed)) * 候选.length) % 候选.length];
+    if (!说者) return;
+    const 距离 = Math.hypot(说者.x - this.listener.x, 说者.z - this.listener.z);
+    const 音高 = this.警笛近 ? Math.min(0.999, Math.abs(Math.sin(说者.seed * 7.1)) * 0.5 + 0.5) : Math.abs(Math.sin(说者.seed * 7.1));
+    if (this.emit('chatter', 说者, { intensity: 0.8, seed: 说者.seed + Math.floor(now), tier: 音高 })) {
+      this.统计.闲聊 += 1;
+      this.闲聊时间 = now + 闲聊间隔(距离, this.警笛近);
+    } else {
+      this.闲聊时间 = now + 0.9;
+    }
+  }
+
+  惊动附近行人(位置, 强度 = 1) {
+    if (!this.ready || !this.context || this.context.state !== 'running' || !this.haveListener) return;
+    const 现刻 = this.context.currentTime;
+    const 人 = this.sources.people.items;
+    let 发出 = 0;
+    for (let i = 0; i < 人.length; i++) {
+      const 人项 = 人[i];
+      if (!人项?.id || 人项.id === this.玩家标识) continue;
+      const 距离 = Math.hypot(人项.x - 位置.x, 人项.z - 位置.z);
+      const 概率 = 惊呼概率(距离);
+      if (概率 <= 0) continue;
+      this.统计.惊呼尝试 += 1;
+      if (Math.abs(Math.sin((人项.seed || 0) * 91.7 + 现刻 * 13.3)) > 概率 * 1.9) continue;
+      if (this.emit('chatter', { ...人项, seed: (人项.seed || 0) + 17 }, { intensity: 0.55 + 0.45 * 强度, seed: (人项.seed || 0) + Math.floor(现刻), tier: 0.86 + Math.random() * 0.14 })) {
+        this.统计.惊呼 += 1;
+        发出 += 1;
+        if (发出 >= 3) break;
+      }
+    }
+  }
+
+  removeEvent(index) {
+    const event = this.events[index];
+    event.voice.dispose(true);
+    event.emitter.dispose();
+    this.events.splice(index, 1);
+  }
+
+  emit(kind, source, options = {}) {
+    if (!this.context || !this.ready || this.context.state !== 'running') return false;
+    const now = this.context.currentTime;
+    const crash = kind === 'crash';
+    const severity = clamp(options.severity ?? options.intensity ?? 1, 0, 1);
+    const 空间 = 事件空间[kind] ?? 事件空间.footstep;
+    const ref = crash ? 4 + severity * 8 : 空间.参考;
+    const range = crash ? 50 + severity * 110 : 空间.距离;
+    if (Math.hypot(source.x - this.listener.x, source.y - this.listener.y, source.z - this.listener.z) > range) return false;
+    if (crash || options.priority) {
+      for (let i = this.events.length - 1; i >= 0; i--) {
+        if (now >= this.events[i].voice.endTime) this.removeEvent(i);
+      }
+      let crashes = 0, weakest = -1;
+      for (let i = 0; i < this.events.length; i++) {
+        const event = this.events[i];
+        if (event.kind !== 'crash') continue;
+        crashes++;
+        if (weakest < 0 || event.severity < this.events[weakest].severity) weakest = i;
+      }
+      if (crash && crashes >= Math.min(3, this.limits.events)) {
+        if (severity <= this.events[weakest].severity) return false;
+        this.removeEvent(weakest);
+      }
+      if (this.events.length >= this.limits.events) {
+        let background = this.events.findIndex(event => event.kind !== 'crash' && event.kind !== 'horn');
+        if (background < 0 && options.priority) background = 0;
+        if (background < 0) return false;
+        this.removeEvent(background);
+      }
+    }
+    if (this.events.length >= this.limits.events) return false;
+    const 总线名 = 空间事件.has(kind) ? 事件分组(kind) : '事件';
+    const emitter = new SpatialEmitter(this.context, this.分组(总线名), this.reflections, this.acoustics,
+      ref, kind === 'talk' ? 1.5 : 0, kind === 'horn', 空间.湿);
+    emitter.update({ ...source, 音量: 1 }, this.listener, now, range, true, crash);
+    const 注入失败 = 命中故障('音频');
+    const voice = 容错执行({
+      名称: kind,
+      模块: '音频',
+      执行: () => {
+        if (注入失败) throw new Error('音源解码失败');
+        return playEvent(this.context, this.resources, kind, emitter.input, { seed: source.seed, ...options });
+      }
+    });
+    if (!voice) {
+      emitter.dispose();
+      if (注入失败) 日志实例().警告('音频', '音源解码失败已跳过', { 音源: kind });
+      return false;
+    }
+    this.统计[kind] = (this.统计[kind] ?? 0) + 1;
+    this.events.push({ kind, voice, emitter, id: source.id, range, severity, position: { ...source }, follow: kind === 'talk' || kind === 'horn' || kind === 'chatter' });
+    return true;
+  }
+
+  单次(kind, 位置, options = {}) {
+    if (!this.context || !this.ready || this.context.state !== 'running' || !this.haveListener) return false;
+    const 点 = 位置 && Number.isFinite(位置.x) && Number.isFinite(位置.z) ? 位置 : this.listener;
+    return this.emit(kind, { id: 位置?.id ?? null, x: 点.x, y: 点.y ?? this.listener.y, z: 点.z, seed: ++this.collisionSequence }, { intensity: options.intensity ?? 1, ...options });
+  }
+
+  换弹(实体) {
+    if (!实体?.position) return false;
+    return this.单次('reload', { x: 实体.position.x, y: 实体.position.y + 1.2, z: 实体.position.z, id: 实体 }, { priority: true });
+  }
+
+  弹壳(位置) {
+    return this.单次('shell', { x: 位置.x, y: 位置.y, z: 位置.z }, { intensity: 0.9 });
+  }
+
+  开门(开, 位置) {
+    return this.单次('door', { x: 位置.x, y: 位置.y, z: 位置.z }, { 开, intensity: 0.9, priority: true });
+  }
+
+  载具切换(离开, 进入) {
+    const 两轮 = ['cyclist', 'bicycle'];
+    const 有车 = 模式 => 模式 === 'car' || 模式 === 'helicopter' || 模式 === 'boat' || 两轮.includes(模式);
+    if (有车(离开) && !有车(进入)) return this.单次('exitVehicle', this.listener, { intensity: 0.9, priority: true });
+    if (!有车(离开) && 有车(进入)) return this.单次('enterVehicle', this.listener, { intensity: 0.9, priority: true });
+    return false;
+  }
+
+  任务完成() {
+    return this.单次('mission', this.listener, { intensity: 1 });
+  }
+
+  拾取(位置) {
+    return this.单次('pickup', 位置 ?? this.listener, { intensity: 1 });
+  }
+
+  crash(impact) {
+    if (!this.ready || !this.enabled || !this.haveListener || this.context?.state !== 'running' || document.hidden) return false;
+    const { a, b, x, y, z, speed } = impact;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || a === b
+      || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !Number.isFinite(speed) || speed <= 0.5) return false;
+    if (Math.hypot(x - this.listener.x, y - this.listener.y, z - this.listener.z) > 160) return false;
+    const now = this.context.currentTime;
+    let contacts = this.collisionPairs.get(a);
+    if (!contacts) this.collisionPairs.set(a, contacts = new WeakMap());
+    let contact = contacts.get(b);
+    if (!contact) {
+      contact = { last: -Infinity, played: -Infinity, horn: -Infinity, speed: 0 };
+      contacts.set(b, contact);
+      let reverse = this.collisionPairs.get(b);
+      if (!reverse) this.collisionPairs.set(b, reverse = new WeakMap());
+      reverse.set(a, contact);
+    }
+    const separated = now - contact.last > 0.3;
+    contact.last = now;
+    const player = this.sources.controllers.getActiveEntity();
+    const vehicle = impact.kind === 'vehicle' ? a === player ? b : b === player ? a : null : null;
+    let honked = false;
+    if (vehicle && separated && now - contact.horn > 1.5) {
+      honked = this.emit('horn', { id: vehicle, x: vehicle.x, y: 0.7, z: vehicle.z,
+        heading: vehicle.yaw + vehicle.yawOffset, seed: ++this.collisionSequence },
+      { intensity: 0.8, when: now + 0.12, priority: true });
+      if (honked) contact.horn = this.lastHorn = now;
+    }
+    if (speed < 0.8 || now - contact.played < 0.18
+      || (!separated && contact.speed > 0 && speed <= Math.max(4, contact.speed * 1.8))) return honked;
+    const light = a.type === 'cyclist' || b.type === 'cyclist';
+    const soft = impact.kind === 'pedestrian';
+    const severity = clamp((speed - 0.8) / 22, 0, 1) * (soft ? 0.3 : light ? 0.65 : 1);
+    const intensity = (0.12 + 0.88 * Math.sqrt(severity)) * (soft ? 0.85 : light ? 0.7 : 1);
+    if (!this.emit('crash', { id: a, x, y, z, seed: ++this.collisionSequence }, { severity, intensity })) return honked;
+    contact.played = now;
+    contact.speed = speed;
+    return true;
+  }
+
+  honk(entity) {
+    if (!this.ready || !this.enabled || this.context?.state !== 'running' || entity?.type !== 'car') return;
+    const now = this.context.currentTime;
+    if (now - this.lastHorn < 0.8) return;
+    if (this.emit('horn', { id: entity, ...entity.position, heading: entity.heading, seed: 4 }, { intensity: 0.7 })) this.lastHorn = now;
+  }
+
+  gunshot(entity) {
+    if (!this.ready || !this.enabled || this.context?.state !== 'running' || !entity?.position) return;
+    const position = entity.position;
+    if (![position.x, position.y, position.z].every(Number.isFinite)) return;
+    this.emit('gunshot', { id: entity, x: position.x, y: position.y + 1.3, z: position.z, seed: ++this.collisionSequence }, { intensity: 0.9, priority: true });
+    this.惊动附近行人(position, 1);
+  }
+
+  update(dt, elapsed, camera, night = false, environment = {}) {
+    if (!this.ready || !this.enabled || this.context?.state !== 'running' || document.hidden) return;
+    this.accumulator += dt;
+    if (this.accumulator < 0.1) return;
+    dt = Math.min(this.accumulator, 0.25);
+    this.accumulator %= 0.1;
+    const now = this.context.currentTime;
+    const position = camera.position;
+    if (this.haveListener && Math.hypot(position.x - this.listener.x, position.y - this.listener.y, position.z - this.listener.z) > 60) this.reset();
+    this.listener.x = position.x; this.listener.y = position.y; this.listener.z = position.z;
+    camera.updateMatrixWorld();
+    const m = camera.matrixWorld.elements;
+    const listener = this.context.listener;
+    if (listener.positionX) {
+      const values = [position.x, position.y, position.z, -m[8], -m[9], -m[10], m[4], m[5], m[6]];
+      const params = [listener.positionX, listener.positionY, listener.positionZ, listener.forwardX, listener.forwardY,
+        listener.forwardZ, listener.upX, listener.upY, listener.upZ];
+      for (let i = 0; i < params.length; i++) {
+        if (this.haveListener) smooth(params[i], values[i], now, 0.025);
+        else params[i].setValueAtTime(values[i], now);
+      }
+    } else {
+      listener.setPosition(position.x, position.y, position.z);
+      listener.setOrientation(-m[8], -m[9], -m[10], m[4], m[5], m[6]);
+    }
+    this.haveListener = true;
+    this.acoustics.update(this.listener, now);
+    const enclosure = this.acoustics.enclosure;
+    smooth(this.reflections.gain, 0.02 + enclosure * 0.22, now, 0.4);
+    smooth(this.reflectionFilter.frequency, 2400 + enclosure * 3400, now, 0.4);
+    smooth(this.master.gain, 0.8, now, 0.12);
+    const sources = this.sources.collect(this.listener, elapsed);
+    this.玩家标识 = this.sources.controllers.getActiveEntity();
+    for (let i = this.events.length - 1; i >= 0; i--) {
+      const event = this.events[i];
+      if (now >= event.voice.endTime) {
+        this.removeEvent(i);
+      } else {
+        const pair = event.position.conversation;
+        if (pair && (pair.a.conversation !== pair || pair.b.conversation !== pair)) {
+          event.voice.dispose();
+          event.follow = false;
+        }
+        const source = event.follow && (sources.motors.find(s => s.id === event.id) || sources.people.find(s => s.id === event.id));
+        if (source) Object.assign(event.position, source);
+        else if (event.kind === 'horn' && event.id.edge) {
+          event.position.x = event.id.x;
+          event.position.z = event.id.z;
+          event.position.heading = event.id.yaw + event.id.yawOffset;
+        }
+        event.emitter.update({ ...event.position, 音量: 1 }, this.listener, now, event.range);
+      }
+    }
+    this.updatePool(this.motors, sources.motors, this.limits.motors, now, dt);
+    this.updatePool(this.sirens, sources.sirens, this.limits.sirens, now, dt, true);
+    this.更新警笛分层(sources.sirens, now);
+    this.警笛近 = sources.sirens.some(源 => Math.hypot(源.x - this.listener.x, 源.z - this.listener.z) < 80);
+    for (const source of sources.people) {
+      const state = this.state(source, now);
+      const moved = Math.hypot(source.x - state.x, source.z - state.z);
+      if (source.grounded && moved < 3 && Number.isFinite(state.phase)) {
+        const 材质 = this.取材质(source, now);
+        const 参数 = 脚步参数(材质);
+        for (let foot = 0; foot < 2; foot++) {
+          const offset = foot * 0.5;
+          const planted = (source.phase + offset) % 1 < (state.phase + offset) % 1;
+          if ((planted && source.speed > 0.2) || (!state.grounded && foot === 0)) {
+            const position = this.footPosition;
+            position.x = foot ? source.rightX : source.leftX;
+            position.y = foot ? source.rightY : source.leftY;
+            position.z = foot ? source.rightZ : source.leftZ;
+            position.seed = source.seed;
+            this.emit('footstep', position, { intensity: (source.speed > 3 ? 0.65 : 0.4) * 参数.音量, 材质,
+              seed: source.seed + state.stepSequence++, speed: source.speed });
+          }
+        }
+      }
+      state.phase = source.phase; state.grounded = source.grounded;
+      state.x = source.x; state.z = source.z;
+    }
+    this.updateConversations(sources.people, now);
+    this.更新闲聊(sources.people, now);
+    for (const source of sources.signals) {
+      const state = this.state(source, now);
+      if (state.walk !== source.walk) {
+        if (state.walk !== undefined) {
+          for (let i = this.events.length - 1; i >= 0; i--) {
+            const event = this.events[i];
+            if (event.kind !== 'signal' || event.id !== source.id) continue;
+            this.removeEvent(i);
+          }
+        }
+        state.walk = source.walk;
+        state.signal = now;
+      }
+      if (now + 0.12 >= state.signal) {
+        const when = Math.max(now, state.signal);
+        this.emit('signal', source, { walk: source.walk, intensity: 0.28, when });
+        state.signal = when + (source.walk ? 0.5 : 1);
+      }
+    }
+    for (const source of sources.motors) {
+      if (source.player || source.kind === 'helicopter' || source.kind === 'cyclist') continue;
+      const state = this.state(source, now);
+      if (source.warning && !state.warning && now - state.warned > 2) {
+        if (this.emit('horn', source, { intensity: 0.8, priority: true })) state.warned = this.lastHorn = now;
+      }
+      state.warning = source.warning;
+      state.stopped = source.blocked ? state.stopped + dt : 0;
+      if (state.stopped > 4 && now > state.horn && now - this.lastHorn > 3) {
+        if (this.emit('horn', source, { intensity: 0.55 })) {
+          state.horn = now + 18 + state.variation * 15;
+          this.lastHorn = now;
+        }
+      }
+    }
+    Object.assign(this.windParams, { speed: Math.min(sources.motion, 50), altitude: position.y, traffic: sources.traffic, night: night ? 1 : 0, enclosure, weather: environment.weather ?? 0, coastal: environment.coastal ?? 0 });
+    this.wind.update(this.windParams, now);
+  }
+
+  dispose() {
+    this.disposed = true;
+    for (const system of this.collisionSystems) system.setCollisionListener?.(null);
+    document.removeEventListener('pointerdown', this.onGesture);
+    document.removeEventListener('keydown', this.onGesture);
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    this.reset();
+    this.wind?.dispose(true);
+    for (const node of [this.mix, this.compressor, this.master, this.reflections, this.reverb, this.reflectionFilter, ...Object.values(this.buses)]) node?.disconnect();
+    if (this.context) {
+      this.context.onstatechange = null;
+      this.context.close().catch(() => {});
+    }
+  }
+}
+
+export { CityAudioSystem };

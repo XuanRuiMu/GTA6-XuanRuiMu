@@ -1,0 +1,1540 @@
+import { GEO } from './nyc-geodata.js';
+import { 罪恶都市地名, 罪恶都市路名 } from './vice-city-names.js';
+import {
+  ROADS,
+  BLOCKS,
+  NYC_LANDMARKS,
+  LANDMARK_SITES,
+  ISLAND_BOUNDS,
+  MANHATTAN_COASTLINE,
+  WATERFRONT_PIERS,
+  NJ_SHORELINE_POLYGON,
+  BROOKLYN_POLYGONS,
+  QUEENS_POLYGONS,
+  BRONX_POLYGONS,
+  STATEN_ISLAND_POLYGON,
+  UPPER_MANHATTAN_POLYGON,
+  WESTCHESTER_POLYGON,
+  NASSAU_POLYGON,
+  ROOSEVELT_ISLAND_POLYGON,
+  GOVERNORS_ISLAND_POLYGON,
+  RANDALLS_ISLAND_POLYGON,
+  LIBERTY_ISLAND_POLYGON,
+  ELLIS_ISLAND_POLYGON,
+  MILL_ROCK_POLYGON,
+  EAST_RIVER_BRIDGES,
+  OUTER_BRIDGES,
+  getLocationLabel,
+  isTypingInField
+} from './city-config.js';
+import { 取文本, 订阅语言变更 } from '../../locales/index.js';
+import { 雷达基础缩放, 雷达最小缩放, 雷达缩放基础高度米, 雷达缩放衰减米, 雷达缩放平滑系数, 雷达覆盖余量, 雷达边缘余量, 雷达缓存边 } from '../../../shared/domain/导航参数.js';
+import { 约束世界坐标 } from '../../../shared/domain/罪恶都市世界.js';
+import { 地图类别定义, 归一化筛选, 读取筛选, 保存筛选, 切换筛选, 设置全部筛选, 兴趣点可见 } from './地图筛选.js';
+import { 地图兴趣点列表, 类别兴趣点计数, 已收集收藏集合, 兴趣点已收集 } from './地图兴趣点.js';
+
+
+const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+const MIN_ZOOM = 0.015; 
+const MAX_ZOOM = 3.0; 
+const GRID_BEARING = (GEO.frame && GEO.frame.bearingDeg) || 29.02;
+
+const MAP_DAY = {
+  water: '#a9c2cc',
+  land: '#a7b69a',
+  landEdge: '#8fa090',
+  islands: '#9db08f',
+  islandsEdge: '#8ba188',
+  piers: '#b6c2b4',
+  streets: '#eef1e6',
+  shore: '#d7dfd4',
+  park: '#90b17c',
+  parkEdge: '#7d9e6b',
+  block: '#b3c0a8',
+  blockEdge: '#9dab96',
+  lawn: '#97b57f',
+  drive: '#e6ebdc',
+  transverse: '#dde4d2',
+  pond: '#9dbec9',
+  pondEdge: '#8fb2be',
+  buildings: ['#c2cdbd', '#b6c2b3', '#aebbac'],
+  buildingEdge: '#a2b09c',
+  landmarkFill: 'rgba(255, 255, 255, 0.3)',
+  landmarkEdge: 'rgba(74, 90, 74, 0.55)',
+  mainRoads: '#f7f8f1',
+  highway: '#e8b64c',
+  bridge: '#d8a63f',
+  route: '#17c9ba',
+  route当前: '#ef5ba6',
+  search: '#12a9bd',
+  labelMajor: '#39493d',
+  labelMinor: '#5c6e5f',
+  halo: 'rgba(40, 54, 45, 0.9)'
+};
+const MAP_NIGHT = {
+  water: '#0d1e26',
+  land: '#142829',
+  landEdge: '#1d3538',
+  islands: '#122a26',
+  islandsEdge: '#1c3a33',
+  piers: '#22383a',
+  streets: '#3f5a55',
+  shore: '#2c4647',
+  park: '#173226',
+  parkEdge: '#1f4232',
+  block: '#182f30',
+  blockEdge: '#213c3d',
+  lawn: '#1b3a2a',
+  drive: '#33514a',
+  transverse: '#27423c',
+  pond: '#0f2833',
+  pondEdge: '#1c3d4c',
+  buildings: ['#203a3c', '#1b3234', '#254243'],
+  buildingEdge: '#122628',
+  landmarkFill: 'rgba(255, 255, 255, 0.08)',
+  landmarkEdge: 'rgba(255, 255, 255, 0.45)',
+  mainRoads: '#5a7a72',
+  highway: '#c99a3f',
+  bridge: '#b98d3d',
+  route: '#25e0cf',
+  route当前: '#ff77b8',
+  search: '#48c8dc',
+  labelMajor: '#d9e6e1',
+  labelMinor: '#9db4ac',
+  halo: 'rgba(4, 10, 11, 0.9)'
+};
+const MAP_ATLAS = {
+  water: '#241f42',
+  land: '#2e2a4e',
+  landEdge: '#3a3464',
+  islands: '#2b264c',
+  islandsEdge: '#383262',
+  piers: '#3a3562',
+  streets: '#cbcde8',
+  shore: '#4a4478',
+  park: '#3b3660',
+  parkEdge: '#454070',
+  block: '#322e56',
+  blockEdge: '#3c3766',
+  lawn: '#3f3a68',
+  drive: '#b9bcdf',
+  transverse: '#a7aacf',
+  pond: '#2a2549',
+  pondEdge: '#3f3970',
+  buildings: ['#3a3560', '#34305a', '#403a68'],
+  buildingEdge: '#2a2549',
+  landmarkFill: 'rgba(255, 255, 255, 0.14)',
+  landmarkEdge: 'rgba(255, 255, 255, 0.6)',
+  mainRoads: '#d9dbf2',
+  highway: '#e0b64f',
+  bridge: '#d3a94c',
+  route: '#1fd2c0',
+  route当前: '#f070b4',
+  search: '#54d8ea',
+  labelMajor: '#e9eaff',
+  labelMinor: '#b9bce0',
+  halo: 'rgba(10, 8, 24, 0.9)'
+};
+let MAP = MAP_DAY;
+
+const MODELLED_LANDMARKS = [
+  'Empire State Building', 'Chrysler Building', 'One Vanderbilt', 'Grand Central Terminal', 'MetLife Building',
+  'Stephen A. Schwarzman Building', 'One Times Square', '30 Rockefeller Plaza', 'Citigroup Center', 'Seagram Building',
+  'Flatiron Building', 'One World Trade Center', 'New York Stock Exchange'
+];
+
+const AREA_LABELS = [
+  ['VICE CITY', 120, -1500, 0],
+  ['VICE CITY BAY', -2680, -300, 1], ['VICE CITY BAY', -2650, -5600, 1], ['ATLANTIC OCEAN', 1700, 800, 1],
+  ['LITTLE HAVANA', -320, -6750, 2], ['AMBROSIA', -1600, -6160, 2], ['DOWNTOWN EAST', 830, -5820, 2],
+  ['NORTH VICE CITY', -1410, -3070, 2], ['VICE CITY GREENBELT', -430, -3280, 2], ['DOWNTOWN', 590, -2680, 2],
+  ['LEONIDA KEYS', 1810, -2030, 2], ['LUMINA DISTRICT', -1350, -590, 2], ['DOWNTOWN', 100, -500, 2],
+  ['VICE BEACH', 680, 330, 2], ['PORT GELLHORN', -1510, 770, 2], ['VICE BEACH', -1030, 1650, 2],
+  ['VICE BEACH EXCHANGE', 330, 1660, 2], ['LITTLE HAVANA', -540, 2830, 2], ['OCEAN DRIVE', 1250, 2800, 2],
+  ['DOWNTOWN', 200, 3560, 2], ['PORT GELLHORN', 1690, 3760, 2], ['VICE CITY BAY', -140, 4460, 2], ['LITTLE HAVANA', 850, 4420, 2],
+  ['VICE BEACH', -370, 5540, 2], ['DOWNTOWN', 455, 5715, 2], ['LEONIDA KEYS', 2268, -6301, 2]
+].map(([name, x, z, kind]) => [罪恶都市地名(name), x, z, kind]);
+
+const LABEL_ALIAS = { 'East Coast Drive': 'East Coast Dr', 'Port Gellhorn Underpass': 'Gellhorn Pass' };
+
+
+function accessor(pts) {
+  const flat = typeof pts[0] === 'number';
+  return {
+    n: flat ? pts.length >> 1 : pts.length,
+    X: flat ? (i) => pts[2 * i] : (i) => pts[i].x,
+    Z: flat ? (i) => pts[2 * i + 1] : (i) => pts[i].z
+  };
+}
+
+function boundsOf(pts) {
+  const { n, X, Z } = accessor(pts);
+  const b = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  for (let i = 0; i < n; i++) {
+    const x = X(i);
+    const z = Z(i);
+    if (x < b.minX) b.minX = x;
+    if (x > b.maxX) b.maxX = x;
+    if (z < b.minZ) b.minZ = z;
+    if (z > b.maxZ) b.maxZ = z;
+  }
+  return b;
+}
+
+function addRing(path, pts, hole = false) {
+  if (!pts || pts.length < 3) return;
+  const { n, X, Z } = accessor(pts);
+  if (n < 3) return;
+  let a = 0;
+  for (let i = 0, j = n - 1; i < n; j = i++) a += X(j) * Z(i) - X(i) * Z(j);
+  if ((a >= 0) !== hole) {
+    path.moveTo(X(0), Z(0));
+    for (let i = 1; i < n; i++) path.lineTo(X(i), Z(i));
+  } else {
+    path.moveTo(X(n - 1), Z(n - 1));
+    for (let i = n - 2; i >= 0; i--) path.lineTo(X(i), Z(i));
+  }
+  path.closePath();
+}
+
+function addLine(path, pts) {
+  if (!pts || pts.length < 2) return;
+  const { n, X, Z } = accessor(pts);
+  path.moveTo(X(0), Z(0));
+  for (let i = 1; i < n; i++) path.lineTo(X(i), Z(i));
+}
+
+class TiledLayer {
+  constructor(size = 500) {
+    this.size = size;
+    this.tiles = new Map();
+  }
+
+  pathFor(b) {
+    const ix = Math.floor((b.minX + b.maxX) * 0.5 / this.size);
+    const iz = Math.floor((b.minZ + b.maxZ) * 0.5 / this.size);
+    const key = `${ix},${iz}`;
+    let t = this.tiles.get(key);
+    if (!t) {
+      t = { path: new Path2D(), minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ };
+      this.tiles.set(key, t);
+    } else {
+      t.minX = Math.min(t.minX, b.minX);
+      t.maxX = Math.max(t.maxX, b.maxX);
+      t.minZ = Math.min(t.minZ, b.minZ);
+      t.maxZ = Math.max(t.maxZ, b.maxZ);
+    }
+    return t.path;
+  }
+
+  ring(pts, holes = []) {
+    if (!pts || pts.length < 3) return;
+    const path = this.pathFor(boundsOf(pts));
+    addRing(path, pts);
+    for (const hole of holes) addRing(path, hole, true);
+  }
+
+  line(pts) {
+    if (pts && pts.length > 1) addLine(this.pathFor(boundsOf(pts)), pts);
+  }
+
+  each(v, fn) {
+    for (const t of this.tiles.values()) {
+      if (t.maxX < v.minX || t.minX > v.maxX || t.maxZ < v.minZ || t.minZ > v.maxZ) continue;
+      fn(t.path);
+    }
+  }
+}
+
+let LAYERS = null;
+function mapLayers() {
+  if (LAYERS) return LAYERS;
+  const L = {};
+  const rings = (list) => list.filter((p) => p && p.length > 2);
+
+  L.land = new Path2D();
+  for (const ring of rings([NJ_SHORELINE_POLYGON, ...(BROOKLYN_POLYGONS || []), ...(QUEENS_POLYGONS || []), ...(BRONX_POLYGONS || []),
+    STATEN_ISLAND_POLYGON, UPPER_MANHATTAN_POLYGON])) addRing(L.land, ring);
+  L.fillers = new Path2D();
+  for (const ring of rings([WESTCHESTER_POLYGON, NASSAU_POLYGON])) addRing(L.fillers, ring);
+  L.islands = new Path2D();
+  for (const ring of rings([RANDALLS_ISLAND_POLYGON, ROOSEVELT_ISLAND_POLYGON, GOVERNORS_ISLAND_POLYGON, LIBERTY_ISLAND_POLYGON,
+    ELLIS_ISLAND_POLYGON, MILL_ROCK_POLYGON])) addRing(L.islands, ring);
+
+  L.manhattan = new Path2D();
+  addRing(L.manhattan, MANHATTAN_COASTLINE);
+  L.piers = new Path2D();
+  for (const p of WATERFRONT_PIERS) if (p.ring) addRing(L.piers, p.ring);
+
+  L.parkLand = new TiledLayer();
+  for (const park of GEO.parks || []) for (const ring of park.rings || []) L.parkLand.ring(ring);
+  L.blocks = new TiledLayer();
+  L.parkBlocks = new TiledLayer();
+  for (const b of BLOCKS) (b.park > 0.6 && !b.median ? L.parkBlocks : L.blocks).ring(b.poly);
+
+  const cp = GEO.centralPark || {};
+  L.cpBounds = cp.bounds || null;
+  L.cpLawns = new Path2D();
+  for (const l of cp.lawns || []) addRing(L.cpLawns, l.ring);
+  L.cpWater = new Path2D();
+  for (const w of cp.water || []) addRing(L.cpWater, w.ring);
+  L.cpDrives = new Path2D();
+  L.cpTransverses = new Path2D();
+  for (const d of cp.drives || []) addLine(d.transverse ? L.cpTransverses : L.cpDrives, d.pts);
+
+  L.mainRoads = new TiledLayer(1000);
+  L.highways = new Path2D();
+  for (const r of ROADS) {
+    if (r.highway) {
+      if (!/Underpass|Tunnel/.test(r.name)) addLine(L.highways, r.pts);
+    } else if (r.w >= 15) L.mainRoads.line(r.pts);
+  }
+
+  L.landmarks = new Path2D();
+  for (const name of MODELLED_LANDMARKS) {
+    const s = LANDMARK_SITES[name];
+    if (s && s.ring) addRing(L.landmarks, s.ring);
+  }
+
+  L.bridges = [...EAST_RIVER_BRIDGES, ...OUTER_BRIDGES].map((br) => {
+    const path = new Path2D();
+    path.moveTo(br.a.x, br.a.z);
+    path.lineTo(br.b.x, br.b.z);
+    return { path, width: br.width || 25 };
+  });
+
+  LAYERS = L;
+  return L;
+}
+
+let FOOTPRINTS = null;
+function footprintLayers(all) {
+  if (!all || !all.length) return null;
+  if (FOOTPRINTS && FOOTPRINTS.src === all && FOOTPRINTS.n === all.length) return FOOTPRINTS;
+  const tones = [new TiledLayer(), new TiledLayer(), new TiledLayer()];
+  for (const blk of all) {
+    for (const f of blk.footprints || []) {
+      const layer = tones[f.h > 95 ? 2 : f.h > 45 ? 1 : 0];
+      layer.ring(f.pts, f.holes);
+    }
+  }
+  FOOTPRINTS = { src: all, n: all.length, tones, version: FOOTPRINTS ? FOOTPRINTS.version + 1 : 1 };
+  return FOOTPRINTS;
+}
+
+const ROAD_LABELS = [];
+for (const r of ROADS) {
+  const text = 罪恶都市路名(LABEL_ALIAS[r.name] || r.name);
+  if (!text || /^Unnamed/.test(text)) continue;
+  const anchors = [];
+  const pts = r.pts;
+  for (let i = 0; i + 1 < pts.length;) {
+    const a = pts[i];
+    const dir = Math.atan2(pts[i + 1].z - a.z, pts[i + 1].x - a.x);
+    let j = i + 1;
+    while (j + 1 < pts.length) {
+      const d = Math.atan2(pts[j + 1].z - pts[j].z, pts[j + 1].x - pts[j].x);
+      let turn = Math.abs(d - dir);
+      if (turn > Math.PI) turn = 2 * Math.PI - turn;
+      if (turn > 0.09) break;
+      j++;
+    }
+    const c = pts[j];
+    i = j;
+    const len = Math.hypot(c.x - a.x, c.z - a.z);
+    if (len < 20) continue;
+    let ang = Math.atan2(c.z - a.z, c.x - a.x);
+    if (ang >= Math.PI * 0.5 - 0.01) ang -= Math.PI;
+    else if (ang < -Math.PI * 0.5 - 0.01) ang += Math.PI;
+    const k = Math.max(1, Math.round(len / 260));
+    for (let m = 0; m < k; m++) {
+      const t = (m + 0.5) / k;
+      anchors.push({ x: a.x + (c.x - a.x) * t, z: a.z + (c.z - a.z) * t, ang, len: len / k });
+    }
+  }
+  if (!anchors.length) continue;
+  ROAD_LABELS.push({
+    text,
+    lower: text.toLowerCase(),
+    raw: r.name.toLowerCase(),
+    road: r,
+    major: r.highway || r.w >= 15,
+    highway: r.highway,
+    anchors,
+    ...boundsOf(r.pts)
+  });
+}
+class MapView {
+  constructor(cx, cz, s, w, h, dpr = 1) {
+    this.cx = cx;
+    this.cz = cz;
+    this.s = s;
+    this.w = w;
+    this.h = h;
+    this.dpr = dpr;
+    this.minX = cx - w / (2 * s);
+    this.maxX = cx + w / (2 * s);
+    this.minZ = cz - h / (2 * s);
+    this.maxZ = cz + h / (2 * s);
+  }
+
+  world(ctx) {
+    const { s, dpr } = this;
+    ctx.setTransform(s * dpr, 0, 0, s * dpr, dpr * (this.w * 0.5 - this.cx * s), dpr * (this.h * 0.5 - this.cz * s));
+  }
+
+  screen(ctx) {
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, this.dpr * this.w * 0.5, this.dpr * this.h * 0.5);
+  }
+
+  toX(x) {
+    return (x - this.cx) * this.s;
+  }
+
+  toY(z) {
+    return (z - this.cz) * this.s;
+  }
+
+  sees(b) {
+    return b && b.maxX >= this.minX && b.minX <= this.maxX && b.maxZ >= this.minZ && b.minZ <= this.maxZ;
+  }
+}
+
+function drawPlayerMarker(ctx, radius) {
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#f6f7f4';
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = 'rgba(35, 40, 48, .6)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, -radius * 0.62);
+  ctx.lineTo(radius * 0.44, radius * 0.4);
+  ctx.lineTo(0, radius * 0.12);
+  ctx.lineTo(-radius * 0.44, radius * 0.4);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = '#232830';
+  ctx.fill();
+}
+
+function 潜水空底() {
+  const 卡 = globalThis.document?.getElementById?.('minimap-card');
+  return 卡?.dataset?.雷达场景 === 'diving';
+}
+
+function drawRoute(ctx, x0, y0, x1, y1, width) {
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y0);
+  ctx.lineTo(x1, y1);
+  ctx.strokeStyle = MAP.halo;
+  ctx.lineWidth = width + 3;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y0);
+  ctx.strokeStyle = MAP.route当前 || MAP.route;
+  ctx.lineWidth = width;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x1, y0);
+  ctx.lineTo(x1, y1);
+  ctx.strokeStyle = MAP.route;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+function drawPoiBadge(ctx, x, y, 类别, 已收集, 半径 = 5.4) {
+  const 粉底 = 已收集 ? 'rgba(120, 128, 140, 0.72)' : '#ff4d94';
+  ctx.beginPath();
+  ctx.arc(x, y, 半径 + 1.4, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(10, 12, 18, 0.72)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x, y, 半径, 0, Math.PI * 2);
+  ctx.fillStyle = 粉底;
+  ctx.fill();
+  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = 已收集 ? 'rgba(214, 220, 228, 0.75)' : 'rgba(255, 214, 232, 0.92)';
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.lineWidth = 1.3;
+  ctx.lineCap = 'round';
+  const 小 = 半径 * 0.52;
+  if (类别 === '任务') {
+    ctx.beginPath();
+    ctx.moveTo(x - 小 * 0.35, y + 小);
+    ctx.lineTo(x - 小 * 0.35, y - 小);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 小 * 0.35, y - 小);
+    ctx.lineTo(x + 小 * 0.9, y - 小 * 0.35);
+    ctx.lineTo(x - 小 * 0.35, y + 小 * 0.28);
+    ctx.closePath();
+    ctx.fill();
+  } else if (类别 === '商店') {
+    ctx.beginPath();
+    ctx.arc(x, y, 小 * 0.82, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 小 * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (类别 === '玩法') {
+    ctx.beginPath();
+    ctx.arc(x, y, 小 * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 粉底;
+    ctx.beginPath();
+    ctx.arc(x + 小 * 0.55, y - 小 * 0.55, 小 * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (类别 === '收藏') {
+    ctx.beginPath();
+    ctx.moveTo(x, y - 小);
+    ctx.lineTo(x + 小 * 0.8, y);
+    ctx.lineTo(x, y + 小);
+    ctx.lineTo(x - 小 * 0.8, y);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(x, y, 小 * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPolice(ctx, 列表, toX, toY, w, h) {
+  for (const 项 of 列表) {
+    const x = toX(项.x);
+    const y = toY(项.z);
+    if (Math.abs(x) > w * 0.5 || Math.abs(y) > h * 0.5) continue;
+    ctx.beginPath();
+    if (项.类型 === '拦截点') {
+      ctx.fillStyle = '#ff2f45';
+      ctx.strokeStyle = 'rgba(255, 255, 255, .9)';
+      ctx.lineWidth = 1.4;
+      const 半径 = 5.4;
+      ctx.moveTo(x, y - 半径);
+      ctx.lineTo(x + 半径, y);
+      ctx.lineTo(x, y + 半径);
+      ctx.lineTo(x - 半径, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      continue;
+    }
+    ctx.fillStyle = 'rgba(20, 10, 14, .85)';
+    ctx.arc(x, y, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff2f45';
+    ctx.arc(x, y, 2.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawWaypoint(ctx, x, y, r) {
+  ctx.save();
+  ctx.translate(x, y);
+  const pin = (scale, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(-r * 1.25 * scale, -r * 1.5 * scale, -r * 1.25 * scale, -r * 2.1 * scale);
+    ctx.arc(0, -r * 2.1 * scale, r * 1.25 * scale, Math.PI, 0);
+    ctx.quadraticCurveTo(r * 1.25 * scale, -r * 1.5 * scale, 0, 0);
+    ctx.fill();
+  };
+  pin(1.25, MAP.halo);
+  pin(1, MAP.route);
+  ctx.fillStyle = MAP.halo;
+  ctx.beginPath();
+  ctx.arc(0, -r * 2.1, r * 0.45, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+const overlaps = (boxes, b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+
+class NYCMapSystem {
+  constructor({ controllerManager, cameraSystem, allBlocks = [], onTeleport, onToggle }) {
+    this.controllerManager = controllerManager;
+    this.cameraSystem = cameraSystem;
+    this.allBlocks = allBlocks;
+    this.onTeleport = onTeleport;
+    this.onToggle = onToggle;
+
+    this.miniCanvas = document.getElementById('minimap-canvas');
+    this.miniCtx = this.miniCanvas ? this.miniCanvas.getContext('2d') : null;
+    this.miniCardEl = document.getElementById('minimap-card');
+    this.radarNight = false;
+    window.addEventListener('leonida:time', (e) => {
+      const night = e.detail === 'twilight' || e.detail === 'midnight';
+      if (night === this.radarNight) return;
+      this.radarNight = night;
+      this.miniCache = null;
+      this.miniDrawn = null;
+    });
+    this.elMiniStreet = document.getElementById('minimap-street-label');
+    this.miniStreetText = '';
+    this.miniScale = 雷达基础缩放;
+    this.miniCache = null; 
+
+    const needle = document.getElementById('map-compass-needle');
+    if (needle) needle.setAttribute('transform', `rotate(${-GRID_BEARING} 22 22)`);
+
+    this.modal = document.getElementById('fullmap-modal');
+    this.fullCanvas = document.getElementById('fullmap-canvas');
+    this.fullCanvasWrap = document.getElementById('fullmap-canvas-wrap');
+    this.fullCtx = this.fullCanvas ? this.fullCanvas.getContext('2d') : null;
+    this.fullDpr = 1;
+    this.fullStatic = null; 
+    this.fullStaticKey = '';
+    this.elHoverInfo = document.getElementById('fullmap-hover-info');
+    this.elPlayerInfo = document.getElementById('fullmap-player-info');
+    this.elSearchInput = document.getElementById('fullmap-search');
+
+    this.isFullMapOpen = false;
+    this.viewCenterX = 0;
+    this.viewCenterZ = 0;
+    this.viewZoom = 0.22;
+    this.isPanning = false;
+    this.panPointerId = null;
+    this.panStart = { x: 0, y: 0, cx: 0, cz: 0 };
+    this.dragMoved = false;
+
+    this.searchHighlight = '';
+    this.searchPath = null;
+    this.textWidths = new Map();
+    this._waypoint = null;
+    this.waypoint = null;
+    this.地图筛选 = 读取筛选();
+    this.兴趣点缓存 = 地图兴趣点列表();
+    this.筛选按钮表 = new Map();
+    this.筛选文字表 = new Map();
+    this.初始化筛选();
+
+    if (document.fonts) {
+      document.fonts.ready.then(() => {
+        this.textWidths.clear();
+        this.miniCache = null;
+        this.fullStaticKey = '';
+      });
+    }
+
+    this.initEvents();
+  }
+
+  get waypoint() { return this._waypoint; }
+
+  set waypoint(value) {
+    this._waypoint = value && typeof value.x === 'number' && typeof value.z === 'number'
+      ? { x: value.x, z: value.z, name: typeof value.name === 'string' ? value.name : '' }
+      : null;
+    const detail = this._waypoint ? { x: this._waypoint.x, z: this._waypoint.z, name: this._waypoint.name } : null;
+    globalThis.__leonidaWaypoint = detail;
+    globalThis.dispatchEvent(new CustomEvent('leonida:waypoint', { detail }));
+  }
+
+  initEvents() {
+    globalThis.addEventListener('leonida:waypoint', (event) => {
+      const detail = event.detail;
+      const 当前 = this._waypoint;
+      if (!detail) {
+        if (!当前) return;
+        this._waypoint = null;
+        globalThis.__leonidaWaypoint = null;
+        this.renderFullMap();
+        return;
+      }
+      const x = Number(detail.x);
+      const z = Number(detail.z);
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+      if (当前 && 当前.x === x && 当前.z === z) return;
+      this._waypoint = { x, z, name: typeof detail.name === 'string' ? detail.name : '' };
+      globalThis.__leonidaWaypoint = this._waypoint;
+      this.renderFullMap();
+    });
+    const closeBtn = document.getElementById('close-fullmap-btn');
+    const miniCard = document.getElementById('minimap-card');
+    const zoomInBtn = document.getElementById('map-zoom-in');
+    const zoomOutBtn = document.getElementById('map-zoom-out');
+    const centerPlayerBtn = document.getElementById('map-center-player');
+    const fullIslandBtn = document.getElementById('map-view-all');
+    const compassPanel = document.getElementById('map-compass');
+    this.应用地图提示文案 = () => {
+      if (miniCard) miniCard.title = 取文本('地图.打开全图');
+      if (closeBtn) closeBtn.title = 取文本('地图.关闭提示');
+      if (compassPanel) compassPanel.title = 取文本('地图.指北提示');
+      if (zoomInBtn) zoomInBtn.title = 取文本('地图.放大');
+      if (zoomOutBtn) zoomOutBtn.title = 取文本('地图.缩小');
+      if (centerPlayerBtn) centerPlayerBtn.title = 取文本('地图.回到玩家');
+      if (fullIslandBtn) fullIslandBtn.title = 取文本('地图.全城视野');
+    };
+    this.应用地图提示文案();
+    订阅语言变更(() => {
+      this.应用地图提示文案();
+      this.刷新筛选文案();
+    });
+
+    if (miniCard) {
+      miniCard.addEventListener('click', () => this.toggleFullMap(true));
+    }
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => this.toggleFullMap(false));
+    }
+
+    if (zoomInBtn) {
+      zoomInBtn.addEventListener('click', () => {
+        this.viewZoom = Math.min(MAX_ZOOM, this.viewZoom * 1.45);
+        this.renderFullMap();
+      });
+    }
+    if (zoomOutBtn) {
+      zoomOutBtn.addEventListener('click', () => {
+        this.viewZoom = Math.max(MIN_ZOOM, this.viewZoom / 1.45);
+        this.renderFullMap();
+      });
+    }
+    if (centerPlayerBtn) {
+      centerPlayerBtn.addEventListener('click', () => {
+        const ent = this.controllerManager.getActiveEntity();
+        this.viewCenterX = ent.position.x;
+        this.viewCenterZ = ent.position.z;
+        this.viewZoom = 0.9; 
+        this.renderFullMap();
+      });
+    }
+    if (fullIslandBtn) {
+      fullIslandBtn.addEventListener('click', () => {
+        const b = ISLAND_BOUNDS;
+        const { w, h } = this.fullSize();
+        this.viewCenterX = (b.minX + b.maxX) * 0.5;
+        this.viewCenterZ = (b.minZ + b.maxZ) * 0.5;
+        this.viewZoom = Math.max(MIN_ZOOM, Math.min(w / ((b.maxX - b.minX) * 1.15), h / ((b.maxZ - b.minZ) * 1.06)));
+        this.renderFullMap();
+      });
+    }
+
+    if (this.elSearchInput) {
+      this.elSearchInput.addEventListener('input', () => this.search(this.elSearchInput.value));
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.isFullMapOpen) {
+        this.toggleFullMap(false);
+      } else if (e.code === 'KeyM' && !isTypingInField(e)) {
+        this.toggleFullMap(!this.isFullMapOpen);
+      }
+    });
+
+    if (this.fullCanvas) {
+      this.fullCanvas.style.touchAction = 'none';
+      this.fullCanvas.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !this.isFullMapOpen || this.panPointerId !== null) return;
+        e.preventDefault();
+        this.panPointerId = e.pointerId;
+        this.fullCanvas.setPointerCapture(e.pointerId);
+        this.isPanning = true;
+        this.dragMoved = false;
+        this.panStart.x = e.clientX;
+        this.panStart.y = e.clientY;
+        this.panStart.cx = this.viewCenterX;
+        this.panStart.cz = this.viewCenterZ;
+        if (this.fullCanvasWrap) this.fullCanvasWrap.classList.add('is-panning');
+      });
+
+      this.fullCanvas.addEventListener('pointermove', (e) => {
+        if (!this.isFullMapOpen || !this.fullCanvas) return;
+        if (this.isPanning ? e.pointerId !== this.panPointerId : e.pointerType !== 'mouse') return;
+        const rect = this.fullCanvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        if (this.isPanning) {
+          e.preventDefault();
+          const dx = e.clientX - this.panStart.x;
+          const dy = e.clientY - this.panStart.y;
+          if (Math.hypot(dx, dy) > 5) this.dragMoved = true;
+          this.viewCenterX = this.panStart.cx - dx / this.viewZoom;
+          this.viewCenterZ = this.panStart.cz - dy / this.viewZoom;
+          this.renderFullMap();
+          return;
+        }
+
+        if (mx >= 0 && mx <= rect.width && my >= 0 && my <= rect.height) {
+          const wPos = this.screenToWorld(mx, my, rect.width, rect.height);
+          const coordinates = document.getElementById('map-coordinates');
+          if (coordinates) coordinates.textContent = 取文本('坐标.鼠标').replace('{x}', wPos.x.toFixed(1)).replace('{z}', wPos.z.toFixed(1));
+          globalThis.dispatchEvent(new CustomEvent('leonida:map-coordinate', { detail: { x: wPos.x, z: wPos.z, source: 'cursor' } }));
+          if (this.elHoverInfo) {
+            this.elHoverInfo.textContent = `${getLocationLabel(wPos.x, wPos.z)} · ${取文本('地图.悬停传送')}`;
+          }
+        }
+      });
+
+      this.fullCanvas.addEventListener('pointerup', (e) => {
+        if (e.pointerId !== this.panPointerId) return;
+        const clicked = !this.dragMoved && Math.hypot(e.clientX - this.panStart.x, e.clientY - this.panStart.y) <= 5;
+        this.cancelPan();
+        if (clicked && this.isFullMapOpen && this.fullCanvas) {
+          const rect = this.fullCanvas.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const my = e.clientY - rect.top;
+          if (mx >= 0 && mx <= rect.width && my >= 0 && my <= rect.height) {
+            const wPos = this.clampToManhattan(this.screenToWorld(mx, my, rect.width, rect.height));
+            const coordinates = document.getElementById('map-coordinates');
+            if (coordinates) coordinates.textContent = 取文本('坐标.点击').replace('{x}', wPos.x.toFixed(1)).replace('{z}', wPos.z.toFixed(1));
+            globalThis.dispatchEvent(new CustomEvent('leonida:map-coordinate', { detail: { x: wPos.x, z: wPos.z, source: 'click' } }));
+            this.waypoint = {
+              x: wPos.x,
+              z: wPos.z,
+              name: getLocationLabel(wPos.x, wPos.z)
+            };
+            if (this.onTeleport) {
+              this.onTeleport(wPos.x, wPos.z);
+            }
+            this.renderFullMap();
+          }
+        }
+      });
+      for (const type of ['pointercancel', 'lostpointercapture']) {
+        this.fullCanvas.addEventListener(type, (e) => {
+          if (e.pointerId === this.panPointerId) this.cancelPan();
+        });
+      }
+      window.addEventListener('blur', () => this.cancelPan());
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) this.cancelPan();
+      });
+
+      this.fullCanvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = this.fullCanvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const before = this.screenToWorld(mx, my, rect.width, rect.height);
+        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        this.viewZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.viewZoom * factor));
+        this.viewCenterX = before.x - (mx - rect.width * 0.5) / this.viewZoom;
+        this.viewCenterZ = before.z - (my - rect.height * 0.5) / this.viewZoom;
+        this.renderFullMap();
+      }, { passive: false });
+    }
+  }
+
+  search(text) {
+    const q = String(text || '').trim().toLowerCase();
+    this.searchHighlight = q;
+    this.searchPath = null;
+    if (q.length > 0) {
+      const lmMatch = NYC_LANDMARKS.find((l) => l.name.toLowerCase().includes(q) || l.short.toLowerCase().includes(q));
+      const roads = ROAD_LABELS.filter((l) => l.lower.includes(q) || l.raw.includes(q));
+      if (roads.length) {
+        this.searchPath = new Path2D();
+        const b = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+        for (const l of roads) {
+          addLine(this.searchPath, l.road.pts);
+          b.minX = Math.min(b.minX, l.minX);
+          b.maxX = Math.max(b.maxX, l.maxX);
+          b.minZ = Math.min(b.minZ, l.minZ);
+          b.maxZ = Math.max(b.maxZ, l.maxZ);
+        }
+        this.searchBounds = b;
+      }
+      if (lmMatch) {
+        this.viewCenterX = lmMatch.x;
+        this.viewCenterZ = lmMatch.z;
+        this.viewZoom = Math.max(this.viewZoom, 0.9);
+      } else if (roads.length) {
+        const b = this.searchBounds;
+        const { w, h } = this.fullSize();
+        this.viewCenterX = (b.minX + b.maxX) * 0.5;
+        this.viewCenterZ = (b.minZ + b.maxZ) * 0.5;
+        const fit = Math.min(w / ((b.maxX - b.minX) * 1.3 + 1), h / ((b.maxZ - b.minZ) * 1.3 + 1));
+        this.viewZoom = Math.max(0.05, Math.min(1.2, fit));
+      }
+    }
+    this.renderFullMap();
+  }
+
+  cancelPan() {
+    const id = this.panPointerId;
+    this.panPointerId = null;
+    this.isPanning = false;
+    if (this.fullCanvasWrap) this.fullCanvasWrap.classList.remove('is-panning');
+    if (id !== null && this.fullCanvas && this.fullCanvas.hasPointerCapture(id)) this.fullCanvas.releasePointerCapture(id);
+  }
+
+  toggleFullMap(open) {
+    this.isFullMapOpen = Boolean(open);
+    if (!this.isFullMapOpen) {
+      this.cancelPan();
+      if (document.activeElement instanceof HTMLElement && this.modal?.contains(document.activeElement)) document.activeElement.blur();
+    }
+    if (this.onToggle) this.onToggle(this.isFullMapOpen);
+    if (!this.modal) return;
+    this.modal.classList.toggle('hidden', !this.isFullMapOpen);
+    if (this.isFullMapOpen) {
+      for (const pop of document.querySelectorAll('.popover[popover]')) {
+        if (typeof pop.hidePopover === 'function' && pop.matches(':popover-open')) pop.hidePopover();
+      }
+      const ent = this.controllerManager.getActiveEntity();
+      this.viewCenterX = ent.position.x;
+      this.viewCenterZ = ent.position.z;
+      this.resizeFullCanvas();
+      this.renderFullMap();
+    }
+  }
+
+  resizeFullCanvas() {
+    if (!this.fullCanvas) return;
+    const w = this.fullCanvas.clientWidth || window.innerWidth;
+    const h = this.fullCanvas.clientHeight || window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(6e6 / Math.max(1, w * h)));
+    this.fullDpr = dpr;
+    this.fullCanvas.width = Math.max(1, Math.floor(w * dpr));
+    this.fullCanvas.height = Math.max(1, Math.floor(h * dpr));
+  }
+
+  fullSize() {
+    const dpr = this.fullDpr || 1;
+    if (!this.fullCanvas) return { w: 1200, h: 800 };
+    return { w: this.fullCanvas.width / dpr, h: this.fullCanvas.height / dpr };
+  }
+
+  screenToWorld(sx, sy, width, height) {
+    return {
+      x: this.viewCenterX + (sx - width * 0.5) / this.viewZoom,
+      z: this.viewCenterZ + (sy - height * 0.5) / this.viewZoom
+    };
+  }
+
+  clampToManhattan(p) {
+    return 约束世界坐标({ x: p.x, y: 0, z: p.z });
+  }
+
+  textWidth(ctx, text) {
+    const key = `${ctx.font}|${ctx.letterSpacing || ''}|${text}`;
+    let w = this.textWidths.get(key);
+    if (w === undefined) {
+      w = ctx.measureText(text).width;
+      this.textWidths.set(key, w);
+    }
+    return w;
+  }
+
+  drawWorld(ctx, v, isMinimap) {
+    if (isMinimap && 潜水空底()) return;
+    const L = mapLayers();
+    const s = v.s;
+    const px = (n) => n / s; 
+    v.world(ctx);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    ctx.fillStyle = MAP.land;
+    ctx.fill(L.fillers);
+    ctx.fill(L.land);
+    ctx.fillStyle = MAP.islands;
+    ctx.fill(L.islands);
+    if (!isMinimap) {
+      ctx.lineWidth = px(1.4);
+      ctx.strokeStyle = MAP.landEdge;
+      ctx.stroke(L.land);
+      ctx.strokeStyle = MAP.islandsEdge;
+      ctx.stroke(L.islands);
+    }
+
+    ctx.fillStyle = MAP.piers;
+    ctx.fill(L.piers);
+    ctx.fillStyle = MAP.streets;
+    ctx.fill(L.manhattan);
+    ctx.strokeStyle = MAP.shore;
+    ctx.lineWidth = px(isMinimap ? 1.6 : 2.0);
+    ctx.stroke(L.manhattan);
+
+    ctx.fillStyle = MAP.park;
+    L.parkLand.each(v, (p) => ctx.fill(p));
+    ctx.fillStyle = MAP.block;
+    L.blocks.each(v, (p) => ctx.fill(p));
+    if (s >= 0.22) {
+      ctx.strokeStyle = MAP.blockEdge;
+      ctx.lineWidth = px(Math.min(1.2, 0.5 + s));
+      L.blocks.each(v, (p) => ctx.stroke(p));
+    }
+    ctx.fillStyle = MAP.park;
+    L.parkBlocks.each(v, (p) => ctx.fill(p));
+    if (s >= 0.1) {
+      ctx.strokeStyle = MAP.parkEdge;
+      ctx.lineWidth = px(1);
+      L.parkBlocks.each(v, (p) => ctx.stroke(p));
+    }
+
+    if (v.sees(L.cpBounds)) {
+      ctx.fillStyle = MAP.lawn;
+      ctx.fill(L.cpLawns);
+      ctx.strokeStyle = MAP.drive;
+      ctx.lineWidth = Math.max(px(1), 7);
+      ctx.stroke(L.cpDrives);
+      ctx.strokeStyle = MAP.transverse;
+      ctx.lineWidth = Math.max(px(1), 10);
+      ctx.stroke(L.cpTransverses);
+      ctx.fillStyle = MAP.pond;
+      ctx.fill(L.cpWater);
+      ctx.strokeStyle = MAP.pondEdge;
+      ctx.lineWidth = px(1);
+      ctx.stroke(L.cpWater);
+    }
+
+    if (s >= 0.18) {
+      const fp = footprintLayers(this.allBlocks);
+      if (fp) {
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = MAP.buildings[i];
+          fp.tones[i].each(v, (p) => ctx.fill(p));
+        }
+        if (s >= 0.6) {
+          ctx.strokeStyle = MAP.buildingEdge;
+          ctx.lineWidth = px(0.8);
+          for (let i = 0; i < 3; i++) fp.tones[i].each(v, (p) => ctx.stroke(p));
+        }
+      }
+    }
+
+    if (s >= 0.05) {
+      ctx.fillStyle = MAP.block;
+      ctx.fill(L.landmarks);
+      ctx.fillStyle = MAP.landmarkFill;
+      ctx.fill(L.landmarks);
+      ctx.strokeStyle = MAP.landmarkEdge;
+      ctx.lineWidth = px(Math.max(0.9, Math.min(1.6, 1.4 * s)));
+      ctx.stroke(L.landmarks);
+    }
+
+    if (s < 0.16) {
+      ctx.strokeStyle = MAP.mainRoads;
+      ctx.lineWidth = px(s < 0.05 ? 0.7 : 1.1);
+      L.mainRoads.each(v, (p) => ctx.stroke(p));
+    }
+
+    ctx.strokeStyle = MAP.highway;
+    ctx.lineWidth = Math.max(px(isMinimap ? 2.4 : 1.6), 14);
+    ctx.stroke(L.highways);
+
+    ctx.strokeStyle = MAP.bridge;
+    ctx.lineCap = 'butt';
+    for (const br of L.bridges) {
+      ctx.lineWidth = Math.max(px(2), br.width);
+      ctx.stroke(br.path);
+    }
+    ctx.lineCap = 'round';
+
+    if (this.searchPath && !isMinimap) {
+      ctx.strokeStyle = MAP.search;
+      ctx.lineWidth = Math.max(px(3), 9);
+      ctx.stroke(this.searchPath);
+    }
+  }
+
+  drawRoadLabels(ctx, v, { fontPx = 10, maxLabels = 400, sameNameGap = 260, placed = [], majorOnly = false } = {}) {
+    const s = v.s;
+    const q = this.searchHighlight;
+    ctx.font = `600 ${fontPx}px ${FONT}`;
+    const inset = (fontPx * 2.5) / s;
+    const minX = v.minX + inset;
+    const maxX = v.maxX - inset;
+    const minZ = v.minZ + inset;
+    const maxZ = v.maxZ - inset;
+    const cands = [];
+    for (const l of ROAD_LABELS) {
+      if (l.maxX < minX || l.minX > maxX || l.maxZ < minZ || l.minZ > maxZ) continue;
+      const hit = q.length > 0 && (l.lower.includes(q) || l.raw.includes(q));
+      if (majorOnly && !l.major && !hit) continue;
+      const width = this.textWidth(ctx, l.text);
+      const need = (width + 14) / s;
+      for (const a of l.anchors) {
+        if (a.len < need || a.x < minX || a.x > maxX || a.z < minZ || a.z > maxZ) continue;
+        const d = Math.hypot(a.x - v.cx, a.z - v.cz) * s;
+        cands.push({ l, a, width, hit, score: (hit ? 1e6 : 0) + (l.highway ? 3000 : 0) + (l.major ? 2000 : 0) + Math.min(a.len * s, 400) - d * 0.5 });
+      }
+    }
+    cands.sort((a, b) => b.score - a.score);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = MAP.halo;
+    const byName = new Map();
+    let n = 0;
+    for (const c of cands) {
+      if (n >= maxLabels) break;
+      const X = v.toX(c.a.x);
+      const Y = v.toY(c.a.z);
+      const same = byName.get(c.l.text);
+      if (same && same.some(([x, y]) => Math.hypot(x - X, y - Y) < sameNameGap)) continue;
+      const hw = c.width * 0.5 + 3;
+      const hh = fontPx * 0.5 + 2;
+      const ca = Math.abs(Math.cos(c.a.ang));
+      const sa = Math.abs(Math.sin(c.a.ang));
+      const bx = hw * ca + hh * sa;
+      const by = hw * sa + hh * ca;
+      const box = [X - bx, Y - by, X + bx, Y + by];
+      if (overlaps(placed, box)) continue;
+      placed.push(box);
+      if (same) same.push([X, Y]);
+      else byName.set(c.l.text, [[X, Y]]);
+      ctx.save();
+      ctx.translate(X, Y);
+      ctx.rotate(c.a.ang);
+      ctx.fillStyle = c.hit ? MAP.search : c.l.highway ? MAP.highway : c.l.major ? MAP.labelMajor : MAP.labelMinor;
+      ctx.strokeText(c.l.text, 0, 0);
+      ctx.fillText(c.l.text, 0, 0);
+      ctx.restore();
+      n++;
+    }
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  update() {
+    if (this.isFullMapOpen) {
+      this.renderFullMap();
+    } else {
+      this.renderMinimap();
+    }
+  }
+
+  renderMinimap() {
+    if (!this.miniCtx || !this.miniCanvas) return;
+    if (!this.miniCanvas.offsetParent || document.body.classList.contains('hud-minimized')) return;
+    MAP = this.radarNight ? MAP_NIGHT : MAP_DAY;
+    const ctx = this.miniCtx;
+    const w = this.miniCanvas.clientWidth;
+    const h = this.miniCanvas.clientHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const bw = Math.round(w * dpr);
+    const bh = Math.round(h * dpr);
+    if (this.miniCanvas.width !== bw || this.miniCanvas.height !== bh) {
+      this.miniCanvas.width = bw;
+      this.miniCanvas.height = bh;
+      this.miniCache = null;
+    }
+
+    const ent = this.controllerManager.getActiveEntity();
+    const px = ent.position.x;
+    const pz = ent.position.z;
+    const target = Math.max(雷达最小缩放, 雷达基础缩放 / (1 + Math.max(0, ent.position.y - 雷达缩放基础高度米) / 雷达缩放衰减米));
+    this.miniScale += (target - this.miniScale) * 雷达缩放平滑系数;
+    const scale = this.miniScale;
+
+    if (this.elMiniStreet) {
+      const label = getLocationLabel(px, pz);
+      if (label !== this.miniStreetText) {
+        this.miniStreetText = label;
+        this.elMiniStreet.textContent = label;
+      }
+    }
+
+    const fp = footprintLayers(this.allBlocks);
+    const version = fp ? fp.version : 0;
+    let c = this.miniCache;
+    const look = this.cameraSystem.currentLookAt, eye = this.cameraSystem.currentPos;
+    const camAngle = Math.atan2(look.x - eye.x, look.z - eye.z);
+    const heading = ent.heading;
+    const wp = this.waypoint;
+    const 覆盖半径 = Math.hypot(w, h) / 2 + 雷达覆盖余量;
+    const 缓存边 = 雷达缓存边(w, h);
+    const 已收集 = 已收集收藏集合(globalThis.__leonidaWorld?.收藏列表?.());
+    const 收藏签名 = 已收集.size;
+    const 空底 = 潜水空底();
+    if (!c || c.canvas.width !== Math.ceil(缓存边 * dpr) || c.version !== version || c.空底 !== 空底 || Math.abs(scale / c.s - 1) > 0.12 ||
+      Math.abs(px - c.cx) > 缓存边 / (2 * c.s) - 覆盖半径 / scale - 8 / scale ||
+      Math.abs(pz - c.cz) > 缓存边 / (2 * c.s) - 覆盖半径 / scale - 8 / scale) {
+      this.miniDrawn = null;
+      if (!c || c.canvas.width !== Math.ceil(缓存边 * dpr)) {
+        c = this.miniCache = { canvas: document.createElement('canvas') };
+        c.canvas.width = Math.ceil(缓存边 * dpr);
+        c.canvas.height = Math.ceil(缓存边 * dpr);
+        c.ctx = c.canvas.getContext('2d');
+      }
+      c.cx = px;
+      c.cz = pz;
+      c.s = scale;
+      c.version = version;
+      c.空底 = 空底;
+      c.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      c.ctx.fillStyle = MAP.water;
+      c.ctx.fillRect(0, 0, c.canvas.width, c.canvas.height);
+      const cv = new MapView(px, pz, scale, 缓存边, 缓存边, dpr);
+      this.drawWorld(c.ctx, cv, true);
+    }
+
+    const d = this.miniDrawn;
+    if (d && d.bw === bw && d.bh === bh && d.wp === wp && (!wp || (d.wx === wp.x && d.wz === wp.z)) &&
+      d.收藏 === 收藏签名 &&
+      Math.abs(px - d.px) * scale < 0.05 && Math.abs(pz - d.pz) * scale < 0.05 && Math.abs(scale / d.scale - 1) < 1e-4 &&
+      Math.abs(camAngle - d.camAngle) < 0.002 && Math.abs(heading - d.heading) < 0.002) return;
+    this.miniDrawn = { bw, bh, wp, wx: wp && wp.x, wz: wp && wp.z, px, pz, scale, camAngle, heading, 收藏: 收藏签名 };
+
+    const v = new MapView(px, pz, scale, w, h, dpr);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = MAP.water;
+    ctx.fillRect(0, 0, bw, bh);
+    const rot = camAngle - Math.PI;
+    if (this.miniCardEl) this.miniCardEl.style.setProperty('--north-angle', `${((rot * 180 / Math.PI) % 360 + 360) % 360}deg`);
+    ctx.translate(bw / 2, bh / 2);
+    ctx.rotate(rot);
+    ctx.translate(-bw / 2, -bh / 2);
+    const k = scale / c.s;
+    ctx.drawImage(c.canvas, dpr * ((c.cx - 缓存边 / (2 * c.s) - px) * scale + w * 0.5), dpr * ((c.cz - 缓存边 / (2 * c.s) - pz) * scale + h * 0.5),
+      dpr * 缓存边 * k, dpr * 缓存边 * k);
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(rot);
+    const toX = (wx) => v.toX(wx);
+    const toY = (wz) => v.toY(wz);
+
+    if (wp) {
+      const wx = toX(wp.x);
+      const wy = toY(wp.z);
+      drawRoute(ctx, 0, 0, wx, wy, 3);
+      const 缩放 = Math.max(Math.abs(wx) / (w / 2 - 雷达边缘余量), Math.abs(wy) / (h / 2 - 雷达边缘余量), 1);
+      drawWaypoint(ctx, wx / 缩放, wy / 缩放, 4.5);
+    }
+
+    const 兴趣点 = this.兴趣点缓存;
+    if (Array.isArray(兴趣点) && 兴趣点.length) {
+      const 已收集 = 已收集收藏集合(globalThis.__leonidaWorld?.收藏列表?.());
+      for (const 点 of 兴趣点) {
+        if (!兴趣点可见(this.地图筛选, 点.类别)) continue;
+        const x = toX(点.x);
+        const y = toY(点.z);
+        if (Math.abs(x) > w * 0.47 || Math.abs(y) > h * 0.47) continue;
+        drawPoiBadge(ctx, x, y, 点.类别, 兴趣点已收集(点, 已收集), 4.2);
+      }
+    }
+
+    const 附近警察 = globalThis.__leonidaWorld?.附近警察?.();
+    if (Array.isArray(附近警察) && 附近警察.length) drawPolice(ctx, 附近警察, toX, toY, w, h);
+
+    for (const lm of NYC_LANDMARKS) {
+      const lx = toX(lm.x);
+      const ly = toY(lm.z);
+      if (Math.abs(lx) < w * 0.48 && Math.abs(ly) < h * 0.48) {
+        ctx.fillStyle = MAP.halo;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.save();
+    ctx.rotate(-heading + Math.PI);
+    for (const 点 of this.兴趣点缓存) {
+      if (点.类别 !== '收藏') continue;
+      const bx = toX(点.x);
+      const by = toY(点.z);
+      if (Math.abs(bx) > w * 0.47 || Math.abs(by) > h * 0.47) continue;
+      const 完成 = 兴趣点已收集(点, 已收集);
+      ctx.beginPath();
+      ctx.arc(bx, by, 完成 ? 2.2 : 3.2, 0, Math.PI * 2);
+      if (完成) {
+        ctx.strokeStyle = 'rgba(150, 162, 174, 0.85)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#c9a3ff';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+    drawPlayerMarker(ctx, 9);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  初始化筛选() {
+    const 列表 = document.getElementById('fullmap-filter-list');
+    const 计数 = 类别兴趣点计数();
+    if (列表) {
+      列表.replaceChildren(...地图类别定义.map(类别 => {
+        const 按钮 = document.createElement('button');
+        按钮.type = 'button';
+        按钮.className = 'fullmap-filter';
+        按钮.dataset.筛选类别 = 类别.编号;
+        const 图标 = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        图标.setAttribute('class', 'icon');
+        图标.setAttribute('aria-hidden', 'true');
+        const 引用 = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+        引用.setAttribute('href', `#${类别.图标}`);
+        图标.appendChild(引用);
+        const 文字 = document.createElement('span');
+        文字.className = 'filter-label';
+        const 数量 = document.createElement('span');
+        数量.className = 'filter-count';
+        按钮.append(图标, 文字, 数量);
+        按钮.addEventListener('click', () => this.切换类别(类别.编号));
+        this.筛选按钮表.set(类别.编号, 按钮);
+        this.筛选文字表.set(类别.编号, { 文字, 数量, 计数: 计数[类别.编号] || 0 });
+        return 按钮;
+      }));
+    }
+    const 全部 = document.getElementById('fullmap-filter-all');
+    if (全部) 全部.addEventListener('click', () => this.应用筛选状态(设置全部筛选(true)));
+    const 清空 = document.getElementById('fullmap-filter-none');
+    if (清空) 清空.addEventListener('click', () => this.应用筛选状态(设置全部筛选(false)));
+    this.应用筛选状态(this.地图筛选, false);
+  }
+
+  切换类别(类别) {
+    this.应用筛选状态(切换筛选(this.地图筛选, 类别));
+  }
+
+  应用筛选状态(状态, 持久化 = true) {
+    this.地图筛选 = 归一化筛选(状态);
+    if (持久化) 保存筛选(this.地图筛选);
+    for (const 类别 of 地图类别定义) {
+      const 开启 = this.地图筛选[类别.编号] === true;
+      const 按钮 = this.筛选按钮表.get(类别.编号);
+      if (按钮) 按钮.setAttribute('aria-pressed', String(开启));
+      for (const 图例 of document.querySelectorAll(`[data-图例类别="${类别.编号}"]`)) 图例.dataset.关闭 = String(!开启);
+    }
+    this.刷新筛选文案();
+    if (this.isFullMapOpen) this.renderFullMap();
+  }
+
+  刷新筛选文案() {
+    for (const [编号, 记录] of this.筛选文字表) {
+      const 类别 = 地图类别定义.find(项 => 项.编号 === 编号);
+      if (!类别) continue;
+      const 名称 = 取文本(类别.标题键);
+      记录.文字.textContent = 名称;
+      记录.数量.textContent = 取文本('地图.数量').replace('{n}', String(记录.计数));
+      const 按钮 = this.筛选按钮表.get(编号);
+      if (按钮) 按钮.setAttribute('aria-label', 取文本(this.地图筛选[编号] ? '地图.筛选开启' : '地图.筛选关闭').replace('{n}', 名称));
+    }
+    const 提示 = document.querySelector('.fullmap-filter-hint');
+    if (提示) 提示.textContent = 取文本('地图.筛选说明');
+  }
+
+  绘制兴趣点(ctx, v) {
+    const 列表 = this.兴趣点缓存;
+    if (!列表 || !列表.length) return;
+    const 已收集 = 已收集收藏集合(globalThis.__leonidaWorld?.收藏列表?.());
+    const { w, h } = v;
+    for (const 点 of 列表) {
+      if (!兴趣点可见(this.地图筛选, 点.类别)) continue;
+      const x = v.toX(点.x);
+      const y = v.toY(点.z);
+      if (Math.abs(x) > w * 0.5 - 4 || Math.abs(y) > h * 0.5 - 4) continue;
+      if (兴趣点已收集(点, 已收集)) {
+        drawPoiBadge(ctx, x, y, 点.类别, true);
+        continue;
+      }
+      drawPoiBadge(ctx, x, y, 点.类别, false);
+    }
+  }
+
+  renderFullMap() {
+    if (!this.fullCtx || !this.fullCanvas || !this.isFullMapOpen) return;
+    MAP = MAP_ATLAS;
+    const ctx = this.fullCtx;
+    const dpr = this.fullDpr || 1;
+    const { w, h } = this.fullSize();
+    const v = new MapView(this.viewCenterX, this.viewCenterZ, this.viewZoom, w, h, dpr);
+
+    const ent = this.controllerManager.getActiveEntity();
+    if (this.elPlayerInfo) {
+      let 角色名 = 'LUCIA';
+      try {
+        const profile = JSON.parse(localStorage.getItem('leonida.profile') || '{}');
+        if (profile.character === 'jason') 角色名 = 'JASON';
+      } catch {   }
+      const text = `${角色名} · $${Number(globalThis.__leonidaSelfCash ?? 0).toLocaleString('en-US')} · ${getLocationLabel(ent.position.x, ent.position.z)}`;
+      if (text !== this.playerInfoText) {
+        this.playerInfoText = text;
+        this.elPlayerInfo.textContent = text;
+      }
+    }
+
+    const fp = footprintLayers(this.allBlocks);
+    const key = `${v.cx}|${v.cz}|${v.s}|${this.fullCanvas.width}|${this.fullCanvas.height}|${this.searchHighlight}|${fp ? fp.version : 0}`;
+    if (!this.fullStatic) this.fullStatic = document.createElement('canvas');
+    if (key !== this.fullStaticKey) {
+      this.fullStaticKey = key;
+      const sc = this.fullStatic;
+      if (sc.width !== this.fullCanvas.width || sc.height !== this.fullCanvas.height) {
+        sc.width = this.fullCanvas.width;
+        sc.height = this.fullCanvas.height;
+      }
+      this.renderFullMapStatic(sc.getContext('2d'), v);
+    }
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.fullStatic, 0, 0);
+    v.screen(ctx);
+    const toX = (wx) => v.toX(wx);
+    const toY = (wz) => v.toY(wz);
+
+    this.绘制兴趣点(ctx, v);
+
+    if (this.waypoint) {
+      const wx = toX(this.waypoint.x);
+      const wy = toY(this.waypoint.z);
+      drawRoute(ctx, toX(ent.position.x), toY(ent.position.z), wx, wy, 4);
+      drawWaypoint(ctx, wx, wy, 7);
+    }
+
+    const px = toX(ent.position.x);
+    const py = toY(ent.position.z);
+
+    ctx.save();
+    ctx.translate(px, py);
+    const pulse = (performance.now() % 1800) / 1800;
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.24 * (1 - pulse)})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, 10 + pulse * 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.rotate(-ent.heading + Math.PI);
+    drawPlayerMarker(ctx, 10);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  renderFullMapStatic(ctx, v) {
+    const { w, h, s } = v;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = MAP.water;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+
+    this.drawWorld(ctx, v, false);
+
+    v.screen(ctx);
+    const toX = (wx) => v.toX(wx);
+    const toY = (wz) => v.toY(wz);
+
+    ctx.font = `700 11px ${FONT}`;
+    const placed = [];
+    const pins = [];
+    for (const lm of NYC_LANDMARKS) {
+      const lx = toX(lm.x);
+      const ly = toY(lm.z);
+      if (Math.abs(lx) > w * 0.48 || Math.abs(ly) > h * 0.48) continue;
+      const labelW = this.textWidth(ctx, lm.short) + 6;
+      const box = [lx + 6, ly - 8, lx + 8 + labelW, ly + 7];
+      const showLabel = !overlaps(placed, box);
+      placed.push([lx - 6, ly - 6, lx + 6, ly + 6]);
+      if (showLabel) placed.push(box);
+      pins.push({ lm, lx, ly, showLabel });
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tracking = 'letterSpacing' in ctx;
+    for (const [label, x, z, kind] of AREA_LABELS) {
+      if (kind === 0 && s > 0.07) continue;
+      if (kind === 2 && (s < 0.035 || s > 1.2)) continue;
+      const dx = toX(x);
+      const dy = toY(z);
+      if (Math.abs(dx) > w * 0.47 || Math.abs(dy) > h * 0.47) continue;
+      if (kind === 0) {
+        ctx.font = `700 15px ${FONT}`;
+        ctx.fillStyle = 'rgba(168, 178, 192, 0.5)';
+        if (tracking) ctx.letterSpacing = '3px';
+      } else if (kind === 1) {
+        ctx.font = `italic 500 12px ${FONT}`;
+        ctx.fillStyle = 'rgba(112, 168, 214, 0.55)';
+        if (tracking) ctx.letterSpacing = '1.5px';
+      } else {
+        ctx.font = `700 10.5px ${FONT}`;
+        ctx.fillStyle = 'rgba(168, 178, 192, 0.46)';
+        if (tracking) ctx.letterSpacing = '1.8px';
+      }
+      const half = this.textWidth(ctx, label) * 0.5 + 4;
+      const box = [dx - half, dy - 8, dx + half, dy + 8];
+      if (overlaps(placed, box)) continue;
+      placed.push(box);
+      ctx.fillText(label, dx, dy);
+    }
+    if (tracking) ctx.letterSpacing = '0px';
+    ctx.textBaseline = 'alphabetic';
+
+    const fontPx = Math.max(9, Math.min(12, Math.round(9.5 * Math.sqrt(Math.max(s, 0.4)))));
+    this.drawRoadLabels(ctx, v, { fontPx, maxLabels: 420, sameNameGap: 300, placed, majorOnly: s < 0.3 });
+
+    ctx.font = `700 11px ${FONT}`;
+    ctx.textAlign = 'left';
+    for (const { lm, lx, ly, showLabel } of pins) {
+      ctx.fillStyle = MAP.halo;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (showLabel) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = MAP.halo;
+        ctx.strokeText(lm.short, lx + 9, ly + 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(lm.short, lx + 9, ly + 4);
+      }
+    }
+
+    this.drawScaleBar(ctx, v);
+    ctx.restore();
+  }
+
+  drawScaleBar(ctx, v) {
+    const target = 120 / v.s; 
+    const pow = Math.pow(10, Math.floor(Math.log10(target)));
+    const step = [1, 2, 5, 10].map((m) => m * pow).filter((m) => m <= target).pop() || pow;
+    const len = step * v.s;
+    const x0 = -v.w * 0.5 + 24;
+    const y0 = v.h * 0.5 - 26;
+    const label = step >= 1000 ? `${step / 1000} km` : `${step} m`;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 - 6);
+    ctx.lineTo(x0, y0);
+    ctx.lineTo(x0 + len, y0);
+    ctx.lineTo(x0 + len, y0 - 6);
+    ctx.strokeStyle = MAP.halo;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(236, 239, 244, 0.92)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.font = `650 11px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = MAP.halo;
+    ctx.strokeText(label, x0 + len + 8, y0 + 3);
+    ctx.fillStyle = 'rgba(236, 239, 244, 0.95)';
+    ctx.fillText(label, x0 + len + 8, y0 + 3);
+  }
+}
+
+export { NYCMapSystem };
