@@ -540,7 +540,7 @@ export class 玩法交互 {
     if (this.界面类型 === '高尔夫') {
       if (方向键.左.includes(键)) { event.preventDefault(); event.stopImmediatePropagation(); this.高尔夫.调整角度(-0.03); return; }
       if (方向键.右.includes(键)) { event.preventDefault(); event.stopImmediatePropagation(); this.高尔夫.调整角度(0.03); return; }
-      const 杆号 = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(键);
+      const 杆号 = ['快捷栏1', '快捷栏2', '快捷栏3', '快捷栏4'].findIndex((动作) => 动作键(动作).includes(键));
       if (杆号 >= 0) {
         event.preventDefault();
         event.stopImmediatePropagation();
