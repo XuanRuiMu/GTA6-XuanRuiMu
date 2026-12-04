@@ -258,6 +258,7 @@ try {
   记('实体来自快照', { 船: 船?.id, 机: 机?.id, 船落, 机落 });
 
   const 驾驶证据目录 = resolve(process.env.USERPROFILE || '.', '.capy/drive/captain-gta6/renders/CAPY-53');
+  await mkdir(驾驶证据目录, { recursive: true });
   let 车快照 = 初.实体.find(体 => 体.variant === 'taxi') ?? null;
   if (!车快照) {
     await 降落(甲.页, 'shizhongxin');
