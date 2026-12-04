@@ -64,6 +64,7 @@ test('外观模式_跟随系统时读系统偏好并可响应变化', () => {
   系统偏好深色 = false;
   assert.equal(主题.解析主题('跟随系统'), 'light');
 
+  主题.初始化外观();
   主题.保存外观模式('跟随系统');
   assert.equal(属性表.get('data-theme'), 'light');
   系统偏好深色 = true;
@@ -81,41 +82,42 @@ test('外观模式_订阅者在切换时收到通知', () => {
   主题.保存外观模式('深色');
   取消();
   主题.保存外观模式('浅色');
-  assert.deepEqual(收到, ['浅色', '深色'], '取消后不再收到');
+  assert.deepEqual(收到, ['浅色', '深色'], `取消后不再收到：${JSON.stringify(收到)}`);
 });
 
 test('主题令牌_两套都定义且浅色块在前深色块在后', () => {
   const 文本 = 读('client/ui/主题令牌.css');
   const 浅位 = 文本.indexOf(':root[data-theme="light"]');
-  const 深位 = 文本.indexOf('\n:root {');
+  const 深位 = 文本.indexOf('\n:root {', 浅位);
   assert.ok(浅位 >= 0, '缺浅色块');
   assert.ok(深位 > 浅位, '深色块必须在浅色块之后，校验器按「后者生效」解析深色值');
   const 浅块 = 文本.slice(浅位, 深位);
   const 深块 = 文本.slice(深位);
-
-  for (const 名 of ['--外观-字-标', '--外观-字-正', '--外观-字-弱', '--外观-字-反', '--外观-面-浮', '--外观-线', '--外观-填充-主', '--外观-浮影', '--外观-遮罩']) {
-    assert.ok(浅块.includes(`${名}:`), `浅色块缺 ${名}`);
-    assert.ok(深块.includes(`${名}:`) || 读('client/ui/认证令牌.css').includes(`${名}:`), `深色块缺 ${名}`);
-  }
-
   const 取 = (块: string, 名: string): string => {
     const 匹配 = 块.match(new RegExp(`${名}:\\s*([^;]+);`));
     return 匹配 ? 匹配[1].trim() : '';
   };
-  assert.equal(取(浅块, '--外观-面-浮'), 'rgba(255, 255, 255, 0.95)');
-  assert.equal(取(深块, '--外观-面-浮'), 'rgba(20, 24, 40, 0.92)');
-  assert.equal(取(浅块, '--外观-线'), 'rgba(0, 0, 0, 0.08)');
-  assert.equal(取(深块, '--外观-线'), 'rgba(255, 255, 255, 0.12)');
-  assert.equal(取(浅块, '--外观-字-标'), '#191919');
-  assert.equal(取(深块, '--外观-字-标'), '#FFFFFF');
-  assert.equal(取(浅块, '--外观-字-正'), '#191919');
-  assert.equal(取(深块, '--外观-字-正'), '#F5F5F7');
-  assert.equal(取(浅块, '--外观-字-弱'), '#666666');
-  assert.equal(取(深块, '--外观-字-弱'), '#B0B0B0');
-  assert.equal(取(浅块, '--外观-字-反'), '#EDEDED');
-  assert.equal(取(深块, '--外观-字-反'), '#000000');
-  assert.equal(取(浅块, '--外观-填充-主'), '#191919');
-  assert.equal(取(深块, '--外观-填充-主'), '#FFFFFF');
+  const 解析 = (名: string, 块: string): string => {
+    const 值 = 取(块, 名);
+    const 指向 = 值.match(/^var\((\S+)\)$/);
+    return 指向 ? 取(块, 指向[1]) : 值;
+  };
+
+  const 期望: Array<[string, string, string]> = [
+    ['--外观-字-标', '#191919', '#FFFFFF'],
+    ['--外观-字-正', '#191919', '#F5F5F7'],
+    ['--外观-字-弱', '#666666', '#B0B0B0'],
+    ['--外观-字-反', '#EDEDED', '#000000'],
+    ['--外观-面-浮', 'rgba(255, 255, 255, 0.95)', 'rgba(20, 24, 40, 0.92)'],
+    ['--外观-线', 'rgba(0, 0, 0, 0.08)', 'rgba(255, 255, 255, 0.12)'],
+    ['--外观-填充-主', '#191919', '#FFFFFF'],
+    ['--外观-遮罩', 'rgba(0, 0, 0, 0.4)', 'rgba(0, 0, 0, 0.6)'],
+    ['--外观-浮影', '0 24px 64px rgba(0, 0, 0, 0.1)', '0 24px 64px rgba(0, 0, 0, 0.4)']
+  ];
+  for (const [名, 浅, 深] of 期望) {
+    assert.equal(解析(名, 浅块).toLowerCase(), 浅.toLowerCase(), `${名} 浅色解析值不对`);
+    assert.equal(解析(名, 深块).toLowerCase(), 深.toLowerCase(), `${名} 深色解析值不对`);
+  }
 });
 
 test('主题令牌_浅色六档与恋爱吧浅色一致', () => {
@@ -123,13 +125,15 @@ test('主题令牌_浅色六档与恋爱吧浅色一致', () => {
   const 浅位 = 文本.indexOf(':root[data-theme="light"]');
   const 深位 = 文本.indexOf('\n:root {');
   const 浅块 = 文本.slice(浅位, 深位);
+  const 深块 = 文本.slice(深位);
   const 恋爱吧 = 读('../和我恋爱吧/QianDuan/src/styles/设计令牌.css');
   assert.ok(恋爱吧.includes('--tanchuang-beijing: rgba(255, 255, 255, 0.95);'), '恋爱吧浅色窗体底色变了，需重新对齐');
   assert.ok(恋爱吧.includes('--tanchuang-biaoti: #191919;'), '恋爱吧浅色标题色变了');
   assert.ok(恋爱吧.includes('--wen-zi-ci-se: #666666;'), '恋爱吧浅色弱文字色变了');
   assert.ok(恋爱吧.includes('--beijing-zhuse: #EDEDED;'), '恋爱吧浅色页面底色变了');
   assert.ok(浅块.includes('--外观-面-54: #EDEDED;'), '浅色页面底色应为 #EDEDED');
-  assert.ok(文本.includes('--外观-面-主: var(--外观-面-54);'), '页面底色语义别名应指向 面-54');
+  assert.ok(浅块.includes('--外观-面-主: #EDEDED;'), '浅色页面底色语义令牌应为 #EDEDED');
+  assert.ok(深块.includes('--外观-面-主: #0b1117;'), '深色页面底色语义令牌应为 #0b1117');
 });
 
 test('主题令牌_八个样式文件不再留裸色值', () => {

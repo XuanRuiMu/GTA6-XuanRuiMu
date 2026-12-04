@@ -36,6 +36,7 @@ export function 保存外观模式(模式: unknown): 外观模式 {
   const 规范 = 规范外观模式(模式);
   try { localStorage.setItem(外观键, 规范); } catch {}
   const 主题 = 应用外观(规范);
+  通知外观变更(规范);
   try { window.dispatchEvent(new CustomEvent('leonida:theme', { detail: { 模式: 规范, 主题 } })); } catch {}
   return 规范;
 }

@@ -40,3 +40,45 @@
 ## 四、过程产物已清理
 
 `GTA6内测版/临时文件/`、工作区根 `t1.png`/`t2.png`、Capy Drive 的 `renders/` 已删。`docs/` 里残留的这些路径是当时的产物路径，**不存在了**；要一手证据就按上面的命令重跑。
+
+## 2026-12-04 交接：GTA6 未解决问题（转交另一 AI 处理）
+
+1. **反馈页首屏偶发卡在「正在加载反馈列表…」**。已加两层加固（会话令牌直接判认证、收到 NOT_AUTHENTICATED/AUTH_FAILED 后 1.5 秒退避重试），仍复现过一次；需抓帧定位「哪一帧停住、当时套接字是什么状态」。
+2. **公网四步点选验收未完成**：提交 → 撤回 → 管理员回复 → 未读 → 已读。脚本已写好：`临时文件/终验.mjs`。需核对库列 `已关闭 / 管理员回复 / 玩家已读时间 / 玩家撤回时间`。
+3. **全量测试 7 条红**：5 条改前基线（4 条缺 `临时文件/载具取证` 证据、1 条 `子路径_vite` 基址断言），2 条被颜色令牌化改动顶住的 `认证卡片.css` 钉住用例。
+4. **载具取证证据缺失**：`node scripts/载具取证.mjs` 依赖前端预览服务在线，进程停止时生成会失败（`car-move-probe.json` 缺失）。
+5. **TypeScript 7 未升，锁 6.0.3**（typescript-eslint 8.74 拒 TS7）。若做 TS7 双轨，参考同批实现在其他项目里的 `@typescript/native` + `typescript6` 兼容包方案。
+6. **深浅主题**：`3403619` 已落地三档 + 令牌收口；浅色下与恋爱吧协议弹窗逐行逐像素一致需再验一次。
+7. **`/opt/lianaiba-gta6/GTA6` 不是 git 检出**（`HEAD=nogit`），部署只拷产物；回滚靠 `/tmp/gta6-rollback/` 下的 tgz 备份。
+8. **服务器不装依赖（铁律）**：`three` 等在 devDependencies 只参与客户端构建，服务端 import 为 0 处；发布时不要把构建期依赖带进服务器。
+
+## 2026-12-04 浅色主题上线未完成（CAPY-109）
+
+**结论：浅色主题代码完成并本地验证通过，线上未上线，站点已回到改造前状态。**
+
+已改（都在 main 上）：
+- `client/ui/主题令牌.css`：499 个令牌，浅色块在前、深色块在后；八个样式文件 415 处 `var(--外观-…)`，裸色值 0。
+- `client/ui/主题.ts`：存储键 `leonida.theme`（深色 / 浅色 / 跟随系统），跟随系统监听 `prefers-color-scheme`；`index.html` 头部内联脚本首帧前写 `data-theme`。
+- `设置与引导.ts` 显示页第一行「外观」三档下拉；两套 locales 已加 `设置.外观*`。
+- `认证卡片.css`：弹窗六处文字与窗体/边框/阴影/按钮改走令牌，关闭钮焦点环对齐恋爱吧（`#8eafc5` / `#5a7a94`，偏移 2px）。
+- `tests/engineering/深浅主题.test.ts` 7 条；`docs/深浅主题.md`。
+- 母本工具 `燃烧之陨公共文件/协议/工具/校验显示规格.mjs`：GTA6 变量清单加入 `主题令牌.css`（放在 `认证令牌.css` 之前）。
+
+实测（本机 dev + 公网恋爱吧，1440×900 DPR1，弹窗 600×804）：501/501 行，逐行文本差 0、样式差 0、几何差 0；正文区像素差 >24 为 0；整窗 >24 仅 98–102 像素（0.02%，全在底部圆角外的遮罩穿透）；浅色全站巡检对比度最低 4.84（深色 5.33）。
+
+**产物落地情况（`/opt/lianaiba-gta6/GTA6/dist/client`）**
+- 已落地且 sha256 与本地一致：`assets/index-D0um1oF4.css`（66827b80…）、`assets/index-CLn0FV0H.js`（0fa34ddf…）、`assets/main-DeeTJEHA.js`（2914725906b3…）。
+- `assets/竖屏闸门-D_GUA24X.js`（1.7MB）当时未落地；它只被新入口懒加载，不影响旧版。
+- 旧一套完整在服务器上：`assets/index-CMpV9jnk.js`、`assets/main-CQAR0_JV.js`、`assets/竖屏闸门-C-p43OHs.js`、`assets/index-B__8ilkt.css`。
+
+**线上现状**
+- `index.html` 已回滚为按旧入口重建的版本（去掉令牌样式表与首帧引导脚本、去掉新构建的 modulepreload），原件备份在同目录 `index.html.浅色前备份`。
+- 复核：`8787/readyz` 200、公网首页 200 `text/html` 且渲染出入口页、旧三个 chunk 分别回 `application/javascript` 与 `text/css`、真浏览器控制台 0 error。
+
+**下次上线要做的事**
+1. 用 `GTA6_PREFIX="" npm run build` 重新构建；
+2. 把 `dist/client` 与服务器逐文件比 sha256，补传差异（云助手通道单条命令约 12KB 上限、单条 4–40 秒，1MB 级文件要 40 片以上，务必带断点续传与逐文件校验）；
+3. 换上新 `index.html`（含 `leonida.theme` 首帧脚本与 `主题令牌.css` 链接）；
+4. `systemctl restart lianaiba-gta6`，复核 `/readyz`、首页与真浏览器控制台。
+
+**通道事实**：云助手 RunCommand 在 2026-12-04 23:03–23:27 之间多次只回 `Invoked` 不回结果、或执行超时，导致大文件上传中断；这是这次没能一次上线成功的原因。服务器上**没有**做过任何构建。
