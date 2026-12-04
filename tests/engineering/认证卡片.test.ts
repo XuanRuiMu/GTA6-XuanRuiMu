@@ -330,10 +330,10 @@ test('条款_分段解析后正文与源文件一字不差', () => {
 });
 
 test('条款_副本与源文件逐字节一致', () => {
-  assert.equal(哈希('client/ui/条款/用户协议.txt'), '1508d7f5ccda1964209097da97e8105503f8f2aeb0f12e2202ef20e9673a967b');
-  assert.equal(哈希('client/ui/条款/隐私政策.txt'), '1243e9ebc11cdf5a42a1ae69deb4787b34984ae09960e23af72b809ced1a0ac1');
-  assert.equal(readFileSync(`${项目根}client/ui/条款/用户协议.txt`).length, 40043);
-  assert.equal(readFileSync(`${项目根}client/ui/条款/隐私政策.txt`).length, 13303);
+  assert.equal(哈希('client/ui/条款/用户协议.txt'), '623f8bceb0fc40515b0cdb5f2f32734a89d75fddf700115bc09ea04357462735');
+  assert.equal(哈希('client/ui/条款/隐私政策.txt'), '4d233a5d32520a5bc9040fb6206e6553596e72cae517de9204d90672e34e942f');
+  assert.equal(readFileSync(`${项目根}client/ui/条款/用户协议.txt`).length, 39652);
+  assert.equal(readFileSync(`${项目根}client/ui/条款/隐私政策.txt`).length, 12820);
   const 英文协议 = 读('client/ui/条款/用户协议.en.txt');
   const 英文隐私 = 读('client/ui/条款/隐私政策.en.txt');
   assert.ok(英文协议.startsWith('[Unofficial translation]'));

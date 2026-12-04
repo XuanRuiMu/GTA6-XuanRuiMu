@@ -1,12 +1,12 @@
 [Unofficial translation] 本文件为中文原文的非官方英文译文，如有歧义以中文原文为准。
 English translation pending — the Chinese original prevails.
 
-本版本（v2.0）的英文译文尚未完成。为避免出现与中文原文不一致的表述，这里暂时只保留说明，不放旧版译文；正式译文会在开服前补上，并与中文版本同步升版。
+本版本（V1.0）的英文译文尚未完成。为避免出现与中文原文不一致的表述，这里暂时只保留说明，不放旧版译文；正式译文会在开服前补上，并与中文版本同步升版。
 
-This version (v2.0) has no official English translation yet. To avoid publishing wording that disagrees with the Chinese original, the previous translation has been withdrawn rather than left in place. A translation for this version will be added before public launch, together with the Chinese version's revision.
+This version (V1.0) has no official English translation yet. To avoid publishing wording that disagrees with the Chinese original, the previous translation has been withdrawn rather than left in place. A translation for this version will be added before public launch, together with the Chinese version's revision.
 
 中文原文：燃烧之陨协议
-版本号：v2.0
+版本号：V1.0
 适用范围：燃烧之陨统一账号系统及其接入的全部产品与服务
 
 如需英文协助，可邮件至 1319676572@qq.com。
