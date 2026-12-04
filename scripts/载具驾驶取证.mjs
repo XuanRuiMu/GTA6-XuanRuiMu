@@ -147,47 +147,61 @@ export function 驾驶CSV(采样) {
   return [String.fromCharCode(0xfeff) + 驾驶列.join(','), ...行].join(String.fromCharCode(13, 10));
 }
 
-export async function 走近载具({ 页, 原始发送, 序号, 目标x, 目标z, 停止 = 2.4, 超时毫秒 = 300000 }) {
+export async function 走近载具({ 页, 序号, 目标x, 目标z, 停止 = 2.4, 超时毫秒 = 300000 }) {
   const 起时 = Date.now();
-  const 读位 = () => 页.evaluate(() => window.__leonidaWorld?.快照?.self?.position ?? null);
-  const 发步 = (横, 纵) => 原始发送(页, { type: 'input', sequence: 序号.值++, clientTime: Date.now(), moveX: 横, moveY: 纵, lookX: 0, lookY: 0, actions: [], speed: 6, character: 'lucia' });
-  let 末 = await 读位();
-  if (!末) return { 到达: false, 距离: null, 步: 0, 原因: '没有自己位置' };
-  const 距离 = () => Math.hypot(目标x - 末.x, 目标z - 末.z);
-  let 步 = 0;
-  let 最佳 = 距离();
-  let 停滞 = 0;
-  let 侧移余 = 0;
-  let 侧向 = 1;
-  while (Date.now() - 起时 < 超时毫秒 && 距离() > 停止) {
-    const 差x = 目标x - 末.x;
-    const 差z = 目标z - 末.z;
-    const 距 = Math.hypot(差x, 差z) || 1;
-    let 横 = 差x / 距;
-    let 纵 = 差z / 距;
-    if (侧移余 > 0) {
-      横 = (-差z / 距) * 侧向;
-      纵 = (差x / 距) * 侧向;
-      侧移余 -= 1;
-    }
-    await 发步(横, 纵);
-    步 += 1;
-    await 页.waitForTimeout(60);
-    末 = (await 读位()) ?? 末;
-    const 现距 = 距离();
-    if (现距 < 最佳 - 0.15) {
-      最佳 = 现距;
-      停滞 = 0;
-    } else if (侧移余 === 0) {
-      停滞 += 1;
-      if (停滞 >= 20) {
-        侧移余 = 26;
-        侧向 = -侧向;
-        停滞 = 0;
+  const 结果 = await 页.evaluate(async ({ 目标x, 目标z, 停止, 超时毫秒, 起始序号 }) => {
+    const 世 = window.__leonidaWorld;
+    const 套接 = 世?.socket;
+    const 首 = 世?.快照?.self?.position ?? null;
+    if (!套接 || 套接.readyState !== WebSocket.OPEN) return { 到达: false, 距离: null, 步: 0, 原因: '套接字未连接', 序号末: 起始序号 };
+    if (!首) return { 到达: false, 距离: null, 步: 0, 原因: '没有自己位置', 序号末: 起始序号 };
+    let 序 = 起始序号;
+    let 步 = 0;
+    let 末 = 首;
+    const 距目 = () => Math.hypot(目标x - 末.x, 目标z - 末.z);
+    let 最佳 = 距目();
+    let 停滞起 = performance.now();
+    let 侧移余 = 0;
+    let 侧向 = 1;
+    const 起 = performance.now();
+    while (performance.now() - 起 < 超时毫秒) {
+      const 现位 = 世?.快照?.self?.position;
+      if (现位) 末 = 现位;
+      const 差x = 目标x - 末.x;
+      const 差z = 目标z - 末.z;
+      const 距 = Math.hypot(差x, 差z) || 1;
+      if (距 <= 停止) break;
+      let 横 = 差x / 距;
+      let 纵 = 差z / 距;
+      if (侧移余 > 0) {
+        横 = (-差z / 距) * 侧向;
+        纵 = (差x / 距) * 侧向;
+        侧移余 -= 1;
       }
+      序 += 1;
+      步 += 1;
+      套接.send(JSON.stringify({ type: 'input', sequence: 序, clientTime: Date.now(), moveX: 横, moveY: 纵, lookX: 0, lookY: 0, actions: [], speed: 6, character: 'lucia' }));
+      if (距 < 最佳 - 0.15) {
+        最佳 = 距;
+        停滞起 = performance.now();
+      } else if (侧移余 === 0 && performance.now() - 停滞起 > 1200) {
+        侧移余 = 40;
+        侧向 = -侧向;
+        停滞起 = performance.now();
+      }
+      await new Promise(完成 => setTimeout(完成, 22));
     }
-  }
-  return { 到达: 距离() <= 停止, 距离: Number(距离().toFixed(2)), 步, 用时秒: Number(((Date.now() - 起时) / 1000).toFixed(1)) };
+    const 末距 = Math.hypot(目标x - 末.x, 目标z - 末.z);
+    return { 到达: 末距 <= 停止, 距离: Number(末距.toFixed(2)), 步, 用时秒: Number(((performance.now() - 起) / 1000).toFixed(1)), 序号末: 序 };
+  }, { 目标x, 目标z, 停止, 超时毫秒, 起始序号: 序号.值 });
+  序号.值 = Math.max(序号.值, Number(结果?.序号末) || 序号.值) + 1;
+  return {
+    到达: 结果?.到达 === true,
+    距离: 结果?.距离 ?? null,
+    步: 结果?.步 ?? 0,
+    用时秒: 结果?.用时秒 ?? Number(((Date.now() - 起时) / 1000).toFixed(1)),
+    ...(结果?.原因 ? { 原因: 结果.原因 } : {})
+  };
 }
 
 export async function 找到车辆({ 页, 原始发送, 序号, 车辆类型 = 'taxi', 途经 = { x: 4, z: 0 }, 超时毫秒 = 240000 }) {
@@ -349,7 +363,18 @@ export async function 驾驶取证({ 页, 车, 证据目录, 记, 原始发送, 
   const 起点 = await 页.evaluate(() => window.__leonidaWorld?.快照?.self?.position ?? null);
   const 起距 = 起点 && 车?.position ? Number(Math.hypot(起点.x - 车.position.x, 起点.z - 车.position.z).toFixed(2)) : null;
   记('入口步', { 步: '开始', 车: 车id, 车坐标: 车?.position ?? null, 自己: 起点, 距车: 起距 });
-  const 走近 = !车id ? { 到达: false, 距离: null, 步: 0, 原因: '快照里没有可登的载具' } : 起距 !== null && 起距 <= 2.4 ? { 到达: true, 距离: 起距, 步: 0, 说明: '已在登车半径内' } : await 走近载具({ 页, 原始发送, 序号, 目标x: 车.position.x, 目标z: 车.position.z, 停止: 2.2 });
+  if (!车id) {
+    记('载具驾驶入口', { 车辆: null, 入座: false, 原因: '快照里没有可登的载具' });
+    项.push({
+      名称: '载具驾驶入口',
+      记录: true,
+      通过: false,
+      证据: { 首选车辆: null, 自己: 起点, 前置: '快照里没有可登的载具（载具未进入同步半径或类型未匹配）' },
+      失败原因: '前置失败：快照里没有可登的载具，上车入口未被验证'
+    });
+    return 项;
+  }
+  const 走近 = 起距 !== null && 起距 <= 2.4 ? { 到达: true, 距离: 起距, 步: 0, 说明: '已在登车半径内' } : await 走近载具({ 页, 原始发送, 序号, 目标x: 车.position.x, 目标z: 车.position.z, 停止: 2.2 });
   记('入口步', { 步: '走近完成', 走近 });
   const 拒绝 = await 页.evaluate(async () => {
     const 收集 = [];
@@ -364,7 +389,7 @@ export async function 驾驶取证({ 页, 车, 证据目录, 记, 原始发送, 
   const 落位距车 = 落位后自己 && 车?.position ? Number(Math.hypot(落位后自己.x - 车.position.x, 落位后自己.z - 车.position.z).toFixed(2)) : null;
   记('入口步', { 步: '已按 E 上车', 落位距车, 拒绝 });
   let 上车 = await 等条件(页, 值 => Boolean(车id) && 值.自己.vehicleId === 车id, 12000);
-  const 入座 = 上车.自己.vehicleId === 车id;
+  const 入座 = Boolean(车id) && 上车.自己.vehicleId === 车id;
   记('入口步', { 步: '等条件返回', 自己: { vehicleId: 上车.自己.vehicleId ?? null, 控制模式: 上车.控制模式 } });
   const 实测车 = { 车辆: 车id, 入座, 控制模式: 上车.控制模式, 自己: { vehicleId: 上车.自己.vehicleId ?? null, vehicleSeat: 上车.自己.vehicleSeat ?? null, position: 上车.自己.position ?? null, 本地模式: 上车.自己.本地模式 ?? null }, 走近, 落位距车, 拒绝 };
   项.push({

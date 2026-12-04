@@ -149,3 +149,14 @@ test('判据_靠近探针全 0 必须红并写 probe_not_attached、不是「输
   assert.equal(零位移.通过, false);
   assert.equal(零位移.定性, 'integration_zero_move');
 });
+
+test('取证回归_没有可登载具时驾驶入口必须判红、不许 null==null 判绿', async () => {
+  const { 驾驶取证 } = await import('../../scripts/载具驾驶取证.mjs');
+  const 页 = { evaluate: async () => null };
+  const 项 = await 驾驶取证({ 页, 车: null, 证据目录: resolve(os.tmpdir(), 'gta6-取证-入口空车'), 记: () => {}, 原始发送: async () => true, 序号: { 值: 1 }, 等条件: async () => ({ 自己: { vehicleId: null }, 控制模式: 'person' }) });
+  assert.equal(项.length, 1, '缺车时只应有一条失败记录');
+  assert.equal(项[0].名称, '载具驾驶入口');
+  assert.equal(项[0].通过, false, '车 id 为 null 时必须判红');
+  assert.ok(String(项[0].失败原因).includes('快照里没有可登的载具'), `失败原因要指名前置失败，实测 ${项[0].失败原因}`);
+  assert.equal(项[0].记录, true);
+});
