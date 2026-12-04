@@ -25,12 +25,19 @@ function 读CSV(名: string): Array<Record<string, string>> {
   assert.ok(existsSync(路径), `缺证据文件 ${路径}：先跑 node scripts/载具取证.mjs 再跑本回归`);
   const 行 = readFileSync(路径, 'utf8').replace(/^\ufeff/, '').split(/\r?\n/).filter(行 => 行.length > 0);
   const 头 = 行.shift()!.split(',');
-  return 行.map(文 => {
+  const 行们 = 行.map(文 => {
     const 格 = 文.split(',');
     const 项: Record<string, string> = {};
     头.forEach((列, 序) => { 项[列] = 格[序] ?? ''; });
+    断言列对齐(名, 头, [项]);
     return 项;
   });
+  return 行们;
+}
+
+function 断言列对齐(名: string, 头: string[], 行们: Array<Record<string, string>>): void {
+  assert.deepEqual(Object.keys(行们[0]).length, 头.length, `${名} 表头 ${头.length} 列、数据行 ${Object.keys(行们[0]).length} 列，必须逐列相等`);
+  for (const 项 of 行们) assert.equal(Object.keys(项).length, 头.length, `${名} 有数据行落列数与表头不等`);
 }
 
 function 跳变帧数(行们: Array<Record<string, string>>, 列: string): number {
@@ -74,6 +81,18 @@ test('取证回归_上坡下坡坡顶单帧抬升低于 0.25 米且没有跳变�
     assert.equal(跳变帧数(行们, '车体y'), 0, `${名} 车体 y 出现跳变帧`);
     const 最大 = 最大单帧增量(行们, '车体y');
     assert.ok(最大 > 0.19 && 最大 < 0.25, `${名} 单帧最大 Δ车体y 应落在 0.1969 米附近，实测 ${最大}`);
+  }
+});
+
+test('取证回归_上坡 CSV 的相机y与x/z三列落在正确列位', () => {
+  const 行们 = 读CSV('car-uphill.csv');
+  for (const 项 of 行们) {
+    const 相机y = Number(项['相机y']);
+    const x = Number(项['x']);
+    const z = Number(项['z']);
+    assert.ok(Number.isFinite(相机y) && 相机y > 0 && 相机y < 40, `相机y 应落在 (0, 40) 米，实测 ${项['相机y']}`);
+    assert.ok(Math.abs(x + 200) < 4, `断面线 x 应在 −200 附近，实测 ${项['x']}`);
+    assert.ok(z > -44 && z < 124, `断面线 z 应落在 −40 到 120 米之间，实测 ${项['z']}`);
   }
 });
 
