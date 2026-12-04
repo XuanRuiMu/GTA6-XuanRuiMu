@@ -432,6 +432,20 @@ function missionFailed(ctx, seed) {
   }, 0.6);
 }
 
+function punchThud(ctx, seed) {
+  const random = randomSource(seed);
+  const coefficient = 1 - Math.exp(-TAU * (620 + random() * 320) / ctx.sampleRate);
+  let band = 0;
+  return makeBuffer(ctx, 0.24, (t) => {
+    const noise = random() * 2 - 1;
+    band += (noise - band) * coefficient;
+    const contact = (1 - Math.exp(-t * 2400)) * Math.exp(-t / 0.035);
+    const body = Math.sin(TAU * (124 - t * 96) * t) * Math.exp(-t * 44);
+    const slap = band * Math.exp(-t / 0.015) * 0.42;
+    return body * contact * 0.92 + slap;
+  }, 0.62);
+}
+
 function pickupBlip(ctx, seed) {
   const random = randomSource(seed);
   const notes = [{ frequency: 880, time: 0, length: 0.08 }, { frequency: 1320, time: 0.075, length: 0.10 }];
@@ -511,6 +525,7 @@ export function createEventResources(ctx, resources) {
     missionStarts: [missionStart(ctx, 991)],
     missionFailures: [missionFailed(ctx, 992)],
     pickups: [pickupBlip(ctx, 981)],
+    punches: Array.from({ length: 2 }, (_, i) => punchThud(ctx, i + 1001)),
     gusts: gustBuffer(ctx),
     signalTick: signal(ctx, false),
     signalWalk: signal(ctx, true),
@@ -639,6 +654,8 @@ export function playEvent(ctx, resources, kind, output, options = {}) {
     play(resources.missionFailures[0], start);
   } else if (kind === 'pickup') {
     play(resources.pickups[0], start, 0.97 + random() * 0.08);
+  } else if (kind === 'punch') {
+    play(resources.punches[Math.floor(random() * resources.punches.length)], start, 0.94 + random() * 0.12);
   } else {
     play(options.walk ? resources.signalWalk : resources.signalTick, start);
   }

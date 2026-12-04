@@ -81,6 +81,7 @@ export type 事件种类 =
   | 'signal'
   | 'crash'
   | 'gunshot'
+  | 'punch'
   | 'reload'
   | 'shell'
   | 'door'
@@ -104,6 +105,7 @@ export const 事件音量表: Readonly<Record<事件种类, 事件音量定义>>
   signal: Object.freeze({ 分组: '环境' as const, 层级: 0.13, 最长: 0.6 }),
   crash: Object.freeze({ 分组: '事件' as const, 层级: 0.35, 最长: 0.9 }),
   gunshot: Object.freeze({ 分组: '事件' as const, 层级: 0.55, 最长: 0.5 }),
+  punch: Object.freeze({ 分组: '事件' as const, 层级: 0.24, 最长: 0.35 }),
   reload: Object.freeze({ 分组: '事件' as const, 层级: 0.18, 最长: 0.9 }),
   shell: Object.freeze({ 分组: '事件' as const, 层级: 0.10, 最长: 0.4 }),
   door: Object.freeze({ 分组: '事件' as const, 层级: 0.24, 最长: 1.0 }),

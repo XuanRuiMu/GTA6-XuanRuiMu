@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 创建战斗输入总线, 合并战斗输入, 扳机判定开火, 武器可连发, 武器连发间隔毫秒, 战斗视角灵敏度, 开火扳机阈值, 瞄准续命毫秒, type 战斗派发事件 } from '../../client/ui/战斗输入.js';
+import { 创建战斗输入总线, 合并战斗输入, 扳机判定开火, 武器可连发, 武器连发间隔毫秒, 开火事件名, 战斗视角灵敏度, 开火扳机阈值, 瞄准续命毫秒, type 战斗派发事件 } from '../../client/ui/战斗输入.js';
 import { 默认手柄参数 } from '../../client/ui/手柄参数.js';
 
 function 建总线(武器 = 'smg', 事件: 战斗派发事件[] = []) {
@@ -120,4 +120,13 @@ test('战斗输入_销毁后不再派发', () => {
   总线.设置键鼠({ 射击: true });
   总线.每帧(1000);
   assert.equal(事件.filter(事 => 事.类型 === '开火').length, 1);
+});
+
+test('战斗输入_空手开火走挥拳事件，持械才发枪声事件', () => {
+  assert.equal(开火事件名('fists'), 'leonida:punch');
+  assert.equal(开火事件名('pistol'), 'leonida:fire');
+  assert.equal(开火事件名('smg'), 'leonida:fire');
+  assert.equal(开火事件名('grenade'), 'leonida:fire');
+  assert.equal(开火事件名(undefined), 'leonida:fire');
+  assert.equal(开火事件名(null), 'leonida:fire');
 });

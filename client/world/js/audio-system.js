@@ -19,7 +19,7 @@ const smooth = (param, value, now, time = 0.035, immediate = false) => {
 
 const 音效分组 = new Set(['环境', '事件', '引擎']);
 
-const 空间事件 = new Set(['footstep', 'talk', 'chatter', 'horn', 'signal', 'crash', 'gunshot', 'reload', 'shell', 'door', 'enterVehicle', 'exitVehicle', 'brake', 'sirenNear', 'sirenFar']);
+const 空间事件 = new Set(['footstep', 'talk', 'chatter', 'horn', 'signal', 'crash', 'gunshot', 'punch', 'reload', 'shell', 'door', 'enterVehicle', 'exitVehicle', 'brake', 'sirenNear', 'sirenFar']);
 
 class SpatialEmitter {
   constructor(context, dry, reflections, acoustics, refDistance, height = 0, directional = false, wet = 1) {
@@ -95,6 +95,7 @@ const 事件空间 = {
   signal: { 参考: 1.8, 距离: 35, 湿: 0.6 },
   crash: { 参考: 6, 距离: 120, 湿: 0.9 },
   gunshot: { 参考: 3.5, 距离: 90, 湿: 0.8 },
+  punch: { 参考: 1.6, 距离: 22, 湿: 0.55 },
   reload: { 参考: 1.6, 距离: 24, 湿: 0.6 },
   shell: { 参考: 1.2, 距离: 18, 湿: 0.5 },
   door: { 参考: 2.2, 距离: 32, 湿: 1.1 },
@@ -625,6 +626,13 @@ class CityAudioSystem {
     const now = this.context.currentTime;
     if (now - this.lastHorn < 0.8) return;
     if (this.emit('horn', { id: entity, ...entity.position, heading: entity.heading, seed: 4 }, { intensity: 0.7 })) this.lastHorn = now;
+  }
+
+  拳头(entity) {
+    if (!this.ready || !this.enabled || this.context?.state !== 'running' || !entity?.position) return;
+    const position = entity.position;
+    if (![position.x, position.y, position.z].every(Number.isFinite)) return;
+    this.emit('punch', { id: entity, x: position.x, y: position.y + 1.2, z: position.z, seed: ++this.collisionSequence }, { intensity: 0.7 });
   }
 
   gunshot(entity) {

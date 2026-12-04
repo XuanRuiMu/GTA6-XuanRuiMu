@@ -19,7 +19,8 @@ import { buildRoadPaint } from './road-paint.js';
 import { ThirdPersonControllerManager } from './controllers.js';
 import { TouchControls } from './touch-controls.js';
 import { GamepadControls } from './gamepad-controls.js';
-import { 创建战斗输入总线, 安装键鼠战斗输入 } from '../../ui/战斗输入.js';
+import { 创建战斗输入总线, 安装键鼠战斗输入, 开火事件名 } from '../../ui/战斗输入.js';
+import * as 意图 from '../../input/意图.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
 import { LightingSystem } from './lighting.js';
 import { NYCMapSystem } from './nyc-map.js';
@@ -309,13 +310,14 @@ async function initApp() {
   globalThis.__game.quality.应用设置(获取画质设置());
 
   const elLocation = document.getElementById('hud-location');
+  const 取武器 = () => globalThis.__leonidaWorld?.快照?.self?.weapon;
   const 战斗输入 = 创建战斗输入总线({
     派发(事件) {
-      if (事件.类型 === '开火') window.dispatchEvent(new CustomEvent('leonida:fire', { detail: { held: 事件.held } }));
+      if (事件.类型 === '开火') window.dispatchEvent(new CustomEvent(开火事件名(取武器()), { detail: { held: 事件.held } }));
       else if (事件.类型 === '瞄准') window.dispatchEvent(new CustomEvent('leonida:character-action', { detail: 'aim' }));
       else window.dispatchEvent(new Event('leonida:reload'));
     },
-    取武器: () => globalThis.__leonidaWorld?.快照?.self?.weapon
+    取武器
   });
   安装键鼠战斗输入({ 总线: 战斗输入 });
   globalThis.__game.战斗输入 = 战斗输入;
@@ -414,17 +416,22 @@ async function initApp() {
     场景: scene,
     相机系统: cameraSystem,
     控制器: controllerManager,
-    音频: audioSystem,
-    敌人表: 任务实体模型
+    音频: audioSystem
   });
   dynamicRoots.push(射击反馈系统.组);
   globalThis.__game.射击反馈 = 射击反馈系统;
   globalThis.__game.相机系统 = cameraSystem;
-  window.addEventListener('leonida:fire', (事件) => {
+  window.addEventListener('leonida:fire', () => {
     const 实体 = controllerManager.getActiveEntity();
     if (实体?.type !== 'person') return;
     audioSystem.gunshot(实体);
-    射击反馈系统.开火(实体, 事件?.detail?.targetId);
+    射击反馈系统.开火(实体);
+    controllerManager.播放上半身('fire');
+  });
+  window.addEventListener('leonida:punch', () => {
+    const 实体 = controllerManager.getActiveEntity();
+    if (实体?.type !== 'person') return;
+    audioSystem.拳头(实体);
     controllerManager.播放上半身('fire');
   });
   window.addEventListener('leonida:reload', () => {
@@ -611,53 +618,55 @@ async function initApp() {
 
   window.addEventListener('keydown', (e) => {
     if (isTypingInField(e)) return;
-    switch (e.code) {
-      case 'Digit1':
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    switch (意图.命中动作(e)) {
+      case '切模式人':
         selectMode('person');
         break;
-      case 'Digit2':
+      case '切模式车':
         selectMode('car');
         break;
-      case 'Digit3':
+      case '切模式自行车':
         selectMode('cyclist');
         break;
-      case 'Digit4':
+      case '切模式直升机':
         selectMode('helicopter');
         break;
-      case 'Digit5':
+      case '相机跟随':
         selectCamera('chase', true);
         break;
-      case 'Digit6':
+      case '相机动作':
         selectCamera('action', true);
         break;
-      case 'Digit7':
+      case '相机第一人称':
         selectCamera('pov', true);
         break;
-      case 'Digit8':
+      case '相机塔楼大道':
         selectCamera('towerRoad', true);
         break;
-      case 'Digit9':
+      case '相机光明广场':
         selectCamera('lumina', true);
         break;
-      case 'Digit0':
+      case '相机中央车站':
         selectCamera('central', true);
         break;
-      case 'KeyV':
+      case '切相机':
         cycleCamera(e.shiftKey ? -1 : 1);
         break;
-      case 'KeyH':
+      case '纯净视图':
         切换纯净视图();
         break;
-      case 'KeyN':
-        if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
-          audioSystem.setEnabled(!audioSystem.enabled);
-          try { localStorage.setItem('leonida.sound', audioSystem.enabled ? '1' : '0'); } catch {   }
-        }
+      case '声音开关':
+        audioSystem.setEnabled(!audioSystem.enabled);
+        try { localStorage.setItem('leonida.sound', audioSystem.enabled ? '1' : '0'); } catch {   }
         break;
-      case 'KeyB':
-        if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen) audioSystem.honk(controllerManager.getActiveEntity());
+      case '喇叭':
+        if (!mapSystem.isFullMapOpen) audioSystem.honk(controllerManager.getActiveEntity());
         break;
+      default:
+        return;
     }
+    e.preventDefault();
   });
 
   window.addEventListener('resize', () => {

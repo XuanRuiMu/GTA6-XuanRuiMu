@@ -72,12 +72,11 @@ function 生成红边图层() {
 }
 
 class 射击反馈 {
-  constructor({ 场景, 相机系统, 控制器, 音频, 敌人表 }) {
+  constructor({ 场景, 相机系统, 控制器, 音频 }) {
     this.场景 = 场景;
     this.相机系统 = 相机系统;
     this.控制器 = 控制器;
     this.音频 = 音频;
-    this.敌人表 = 敌人表;
     this.组 = new THREE.Group();
     this.组.name = '射击反馈';
     场景.add(this.组);

@@ -78,7 +78,22 @@ test('输入绑定_解析按上下文与优先级选动作', () => {
   assert.equal(解析为('Mouse2', ['战斗']), '瞄准');
   assert.equal(解析为('Mouse2', []), '使用');
   assert.equal(解析为('Digit3', []), '快捷栏3');
-  assert.equal(解析为('F2', []), null);
+  assert.equal(解析为('F1', []), '切模式人');
+  assert.equal(解析为('F2', []), '切模式车');
+  assert.equal(解析为('F3', []), '切模式自行车');
+  assert.equal(解析为('F4', []), '切模式直升机');
+  assert.equal(解析为('F5', []), null);
+  assert.equal(解析为('F6', []), '相机跟随');
+  assert.equal(解析为('F7', []), '相机动作');
+  assert.equal(解析为('F8', []), '相机第一人称');
+  assert.equal(解析为('F9', []), '相机塔楼大道');
+  assert.equal(解析为('F10', []), '相机光明广场');
+  assert.equal(解析为('F11', []), '相机中央车站');
+  assert.equal(解析为('F12', []), null);
+  assert.equal(解析为('KeyV', []), '切相机');
+  assert.equal(解析为('KeyH', []), '纯净视图');
+  assert.equal(解析为('KeyN', []), '声音开关');
+  assert.equal(解析为('KeyB', []), '喇叭');
 });
 
 test('输入绑定_上下文门让一键不多义', () => {
@@ -106,9 +121,9 @@ test('输入绑定_尝试绑定被占键失败并给出占用动作', () => {
   const 成功 = 绑定.尝试绑定(甲, '跳跃', ['KeyJ']);
   assert.equal(成功.成功, false);
   assert.equal(成功.冲突动作, '挑战面板');
-  const 可用 = 绑定.尝试绑定(甲, '跳跃', ['KeyN']);
+  const 可用 = 绑定.尝试绑定(甲, '跳跃', ['F12']);
   assert.equal(可用.成功, true);
-  assert.deepEqual(可用.绑定.跳跃, ['KeyN']);
+  assert.deepEqual(可用.绑定.跳跃, ['F12']);
 });
 
 test('输入绑定_归一化丢弃非法键码与未知动作并补默认', () => {
@@ -239,16 +254,49 @@ test('输入参数_写入后重新读取仍生效', () => {
 test('输入绑定_写入后重新读取仍生效', () => {
   const 存储 = 假存储();
   const 甲 = 装表(绑定.恢复默认绑定());
-  const 结果 = 绑定.尝试绑定(甲, '跳跃', ['KeyN']);
+  const 结果 = 绑定.尝试绑定(甲, '跳跃', ['F12']);
   assert.equal(结果.成功, true);
   绑定.保存绑定(结果.绑定, 存储);
   const 读回 = 装表(绑定.读取绑定(存储));
-  assert.deepEqual(读回.跳跃, ['KeyN']);
+  assert.deepEqual(读回.跳跃, ['F12']);
   绑定.设置当前绑定(读回);
-  assert.equal(解析为('KeyN', []), '跳跃');
+  assert.equal(解析为('F12', []), '跳跃');
   assert.equal(解析为('Space', []), null);
   绑定.设置当前绑定(绑定.恢复默认绑定());
   assert.equal(解析为('Space', []), '跳跃');
+});
+
+test('输入绑定_改键后切模式与相机预设立即生效', () => {
+  const 甲 = 装表(绑定.恢复默认绑定());
+  const 改模式 = 绑定.尝试绑定(甲, '切模式人', ['KeyL']);
+  assert.equal(改模式.成功, true);
+  const 改相机 = 绑定.尝试绑定(改模式.绑定, '相机跟随', ['KeyU']);
+  assert.equal(改相机.成功, true);
+  绑定.保存绑定(改相机.绑定, 假存储());
+  assert.equal(解析为('KeyL', []), '切模式人');
+  assert.equal(解析为('F1', []), null);
+  assert.equal(解析为('KeyU', []), '相机跟随');
+  assert.equal(解析为('F6', []), null);
+  assert.equal(意图.命中动作({ code: 'KeyL' }), '切模式人');
+  assert.equal(意图.命中动作({ code: 'KeyU' }), '相机跟随');
+  assert.equal(意图.命中动作({ code: 'F1' }), null);
+  绑定.设置当前绑定(绑定.恢复默认绑定());
+  assert.equal(解析为('F1', []), '切模式人');
+  assert.equal(解析为('KeyL', []), null);
+  assert.equal(意图.命中动作({ code: 'F1' }), '切模式人');
+  assert.equal(意图.命中动作({ code: 'F6' }), '相机跟随');
+  assert.equal(意图.命中动作({ code: 'Digit1' }), '快捷栏1');
+  assert.equal(意图.命中动作({ code: 'KeyL' }), null);
+});
+
+test('输入绑定_main 无键码字面量且切模式与相机预设已接入', async () => {
+  const { readFileSync } = await import('node:fs');
+  const 源码 = readFileSync(new URL('../../client/world/js/main.js', import.meta.url), 'utf8');
+  assert.equal(/'Key[A-Z]|'Digit[0-9]|'Space'|'Mouse[0-9]|event\.code/.test(源码), false);
+  for (const 动作 of ['切模式人', '切模式车', '切模式自行车', '切模式直升机', '相机跟随', '相机动作', '相机第一人称', '相机塔楼大道', '相机光明广场', '相机中央车站', '切相机', '纯净视图', '声音开关', '喇叭']) {
+    assert.ok(可改键动作.includes(动作), `${动作} 未进可改键列表`);
+    assert.equal(取动作定义(动作)?.接入, true, `${动作} 未接入`);
+  }
 });
 
 test('意图_多源取最大且互不清零', () => {

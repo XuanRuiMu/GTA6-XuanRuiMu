@@ -54,6 +54,10 @@ export function 武器可连发(武器: unknown): boolean {
   return 是武器编号(武器) ? 武器表[武器].automatic === true : false;
 }
 
+export function 开火事件名(武器: unknown): 'leonida:fire' | 'leonida:punch' {
+  return 武器 === 'fists' ? 'leonida:punch' : 'leonida:fire';
+}
+
 export function 武器连发间隔毫秒(武器: unknown): number {
   if (!是武器编号(武器)) return 默认连发间隔毫秒;
   return Math.max(40, Math.round(射击间隔(武器表[武器]) * 1000));
