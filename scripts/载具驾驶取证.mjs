@@ -356,12 +356,50 @@ export async function 驾驶取证({ 页, 车, 证据目录, 记, 原始发送, 
     window.removeEventListener('error', 监听);
     return { 同步, 异步: 记录 };
   });
-  const 读到码 = [...传送码.同步, ...传送码.异步].filter(项 => 项.码);
+  const 注入 = await 页.evaluate(async () => {
+    const 游戏 = window.__game;
+    const 管理 = 游戏?.controllerManager;
+    const 公开传送 = 游戏?.界面回调?.onTeleport ?? 游戏?.onTeleport ?? null;
+    if (!管理?.teleportActiveTo || typeof 公开传送 !== 'function') return { 跳过: true, 有管理: Boolean(管理?.teleportActiveTo), 有公开传送: typeof 公开传送 };
+    const 原 = 管理.teleportActiveTo;
+    const 记录 = [];
+    const 监听 = 事 => { const 值 = 事?.error; 记录.push({ 名称: 值?.name ?? null, 码: 值?.码 ?? 值?.code ?? null, 消息: 值?.message ?? null, 是Error: 值 instanceof Error, 类型: typeof 值, 挂原始对象: /\[object Object\]|native code/.test(String(值?.message ?? '')) }); };
+    window.addEventListener('error', 监听);
+    管理.teleportActiveTo = () => { throw { 注入: '裸对象', socket: 管理 }; };
+    let 同步 = null;
+    try { 公开传送(120, -260, 0, 'helipad'); 同步 = { 抛错: false }; } catch (错) { 同步 = { 抛错: true, 名称: 错?.name ?? null, 码: 错?.码 ?? 错?.code ?? null, 消息: 错?.message ?? null, 是Error: 错 instanceof Error }; }
+    await new Promise(完成 => setTimeout(完成, 1200));
+    管理.teleportActiveTo = 原;
+    let 换回 = false;
+    try { const 落 = 管理.teleportActiveTo(100, -200, 0); 换回 = Boolean(落); } catch {}
+    window.removeEventListener('error', 监听);
+    return { 跳过: false, 注入位置: 'main.teleportTo 内的 PoV:controllerManager.teleportActiveTo', 同步, 异步: 记录, 换回 };
+  });
+  const 注入判 = (() => {
+    if (注入?.跳过) return { 通过: false, 缺: `找不到公开 teleportTo 路径（有管理=${String(注入.有管理)} / 有公开传送=${String(注入.有公开传送)}）` };
+    const 全部 = [注入.同步, ...(注入.异步 ?? [])].filter(Boolean);
+    const 命中 = 全部.filter(项 => 项.码 === 'TELEPORT_ACTIVE_FAILED');
+    const 缺 = [];
+    if (!命中.length) 缺.push('没读到 TELEPORT_ACTIVE_FAILED');
+    if (!命中.some(项 => 项.名称 === '传送失败')) 缺.push('名称不是「传送失败」');
+    if (!命中.some(项 => 项.是Error === true)) 缺.push('包装后不是 Error');
+    if (!命中.some(项 => String(项.消息 ?? '').trim())) 缺.push('消息为空');
+    if (命中.some(项 => 项.挂原始对象)) 缺.push('消息里挂了原始对象');
+    if (!注入.换回) 缺.push('桩没换回（复位传送失败）');
+    return { 通过: 缺.length === 0, 缺: 缺.join('；') };
+  })();
+  项.push({
+    名称: '传送故障注入',
+    通过: 注入判.通过,
+    证据: { 口径: '页内把 controllerManager.teleportActiveTo 换成抛裸对象的桩，走公开 teleportTo（main.js onTeleport）路径，读包装后的 name/code/message；桩只在探针页上下文里换，产品代码不进版本库；finally 换回并用一次正常传送证明换回', 注入位置: 注入?.注入位置 ?? null, 同步: 注入?.同步 ?? null, 异步页错误: 注入?.异步 ?? null, 换回: 注入?.换回 ?? null, 缺: 注入判.缺 },
+    失败原因: 注入判.通过 ? '' : `故障注入未证明：${注入判.缺}`
+  });
+  const 传送判 = 判传送错误码(传送码);
   项.push({
     名称: '传送错误码',
-    通过: 读到码.length > 0,
-    证据: { 口径: '包一层带 name/code/message 的 Error：世界客户端 处理传送 → TELEPORT_REQUEST_FAILED，main.teleportTo → TELEPORT_ACTIVE_FAILED；包装里不挂原始对象（挂原始对象照样序列化失败）', 同步: 传送码.同步, 异步页错误: 传送码.异步, 读到码: 读到码.slice(0, 4) },
-    失败原因: 读到码.length ? '' : `两个目的地都没读到 code：同步 ${JSON.stringify(传送码.同步)}，异步页错误 ${JSON.stringify(传送码.异步)}`
+    通过: 传送判.通过,
+    证据: { 口径: '包一层带 name/code/message 的 Error：世界客户端 处理传送 → TELEPORT_REQUEST_FAILED，main.teleportTo → TELEPORT_ACTIVE_FAILED；包装里不挂原始对象（挂原始对象照样序列化失败）；判据读内容：读到空 / 名称或码不符 / 消息为空 / 消息里挂原始对象，任一条都算红', 同步: 传送码.同步, 异步页错误: 传送码.异步, 读到: 传送判.读到.slice(0, 4), 缺: 传送判.缺 },
+    失败原因: 传送判.通过 ? '' : `传送错误码未证明：${传送判.缺 || '读到空'}（同步 ${JSON.stringify(传送码.同步)}，异步页错误 ${JSON.stringify(传送码.异步)}）`
   });
   记('传送错误码', { 读到: 读到码.map(项 => ({ 目的地: 项.目的地 ?? '异步', 名称: 项.名称, 码: 项.码, 消息: 项.消息 })), 同步: 传送码.同步 });
   await 安装轨道(页);

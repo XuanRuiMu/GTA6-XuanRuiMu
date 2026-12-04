@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { spawn, execSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { 驾驶取证, 走近载具 } from './载具驾驶取证.mjs';
+import { 判传送错误码, 判靠近探针 } from '../../shared/domain/取证判据.js';
 
 const 端口世界 = Number(process.env.GTA6_WORLD_PORT || 8789);
 const 端口页面 = Number(process.env.GTA6_DEV_PORT || 5177);
@@ -274,21 +275,23 @@ try {
   const 零速 = 入库.filter(条 => Number(条.移动速度) === 0);
   const 位移列 = 积分.map(条 => Number(条.位移) || 0);
   const 有位移 = 位移列.filter(值 => 值 > 0.0001);
-  const 定性 = !收到.length ? '输入未到服务端' : 坐定.length ? '坐定玩法把移动速度按 0 处理' : 零速.length === 入库.length ? '移动速度全程为 0' : !积分.length ? '积分分支未执行（移动剩余未生效）' : !有位移.length ? '积分执行但位移为 0' : '偶发停滞';
+  const 探针判 = 判靠近探针(探针记录, 甲票源);
+  const 定性 = 探针判.定性 || (坐定.length ? '坐定玩法把移动速度按 0 处理' : 零速.length === 入库.length && 入库.length ? '移动速度全程为 0' : !有位移.length ? '积分执行但位移为 0' : '偶发停滞');
   await writeFile(resolve(驾驶证据目录, 'car-move-probe.json'), JSON.stringify({ 玩家: 甲票源, 收到条数: 收到.length, 入库条数: 入库.length, 积分条数: 积分.length, 记录: 探针记录 }, null, 2), 'utf8');
   结果.push({
     名称: '靠近脚本走不动',
-    通过: false,
+    通过: 探针判.通过,
     证据: {
       口径: '服务端逐帧探针：GTA6_MOVE_PROBE 指定玩家，提交输入时记「收到」「入库」（含坐定玩法与移动速度），步行积分分支记「积分」（含积分前后坐标与位移）；上限 1200 条',
       收到条数: 收到.length, 入库条数: 入库.length, 积分条数: 积分.length,
       坐定玩法条数: 坐定.length, 零速条数: 零速.length,
       有正位移的积分帧: 有位移.length, 最大单帧位移米: 位移列.length ? Number(Math.max(...位移列).toFixed(4)) : null,
       定性,
+      挂载证明: { 探针玩家: 甲票源, 记录里的玩家: 探针判.挂载玩家 ?? [] },
       收到样例: 收到.slice(0, 3), 入库样例: 入库.slice(0, 3), 积分样例: 积分.slice(0, 3),
       证据文件: ['car-move-probe.json']
     },
-    失败原因: `实车入口仍被挡：定性=${定性}（收到 ${收到.length} / 入库 ${入库.length} / 积分 ${积分.length} / 坐定 ${坐定.length} / 零速 ${零速.length} / 有位移 ${有位移.length}）`
+    失败原因: 探针判.通过 ? '' : `实车入口仍被挡：定性=${定性}（收到 ${收到.length} / 入库 ${入库.length} / 积分 ${积分.length} / 坐定 ${坐定.length} / 零速 ${零速.length} / 有位移 ${有位移.length}）`
   });
   记('靠近脚本走不动', { 定性, 收到: 收到.length, 入库: 入库.length, 积分: 积分.length, 坐定: 坐定.length, 零速: 零速.length, 有位移: 有位移.length });
 

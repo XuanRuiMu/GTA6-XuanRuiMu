@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import os from 'node:os';
+import * as 判据 from '../../shared/domain/取证判据.js';
 
 const 证据目录 = resolve(process.env.GTA6_取证目录 || resolve(process.env.USERPROFILE || os.homedir(), '.capy/drive/captain-gta6/renders/CAPY-53'));
 const 结果文件 = resolve(process.env.GTA6_取证结果 || '临时文件/载具取证/结果.json');
@@ -116,4 +117,35 @@ test('取证回归_四档急转车辆画面偏移不超过 0.65 度、超阈帧�
     assert.ok(Number(档.指标.最大画面偏移度) <= 0.65, `${档.档位} 车辆画面偏移必须 ≤ 0.65°`);
     assert.equal(档.指标.画面偏移超阈帧数, 0, `${档.档位} 画面偏移超过 ${画面偏移判据}° 的帧数应为 0`);
   }
+});
+
+test('判据_传送错误码有内容必须绿、读到空必须红并指名缺哪项', () => {
+  const 好 = 判据.判传送错误码({ 同步: [{ 目的地: 'helipad', 抛错: true, 名称: '传送失败', 码: 'TELEPORT_ACTIVE_FAILED', 消息: '载具传送失败：helipad（对象：注入）', 是Error: true }], 异步: [] });
+  assert.equal(好.通过, true, `有内容应绿，缺=${好.缺}`);
+  const 空 = 判据.判传送错误码({ 同步: [{ 目的地: 'helipad', 抛错: false }, { 目的地: 'shizhongxin', 抛错: false }], 异步: [] });
+  assert.equal(空.通过, false, '读到空必须红');
+  assert.equal(空.缺, '传送错误码', '空证据必须指名是哪一项空');
+  const 名称错 = 判据.判传送错误码({ 同步: [{ 目的地: 'helipad', 抛错: true, 名称: 'Error', 码: 'TELEPORT_ACTIVE_FAILED', 消息: 'x', 是Error: true }], 异步: [] });
+  assert.equal(名称错.通过, false, '名称不是「传送失败」必须红');
+  assert.ok(名称错.缺.includes('名称不是'), `缺项要写清：${名称错.缺}`);
+  const 挂对象 = 判据.判传送错误码({ 同步: [{ 目的地: 'helipad', 抛错: true, 名称: '传送失败', 码: 'TELEPORT_ACTIVE_FAILED', 消息: '[object Object]', 是Error: true }], 异步: [] });
+  assert.equal(挂对象.通过, false, '消息里挂原始对象必须红');
+});
+
+test('判据_靠近探针全 0 必须红并写 probe_not_attached、不是「输入未到服务端」', () => {
+  const 全空 = 判据.判靠近探针([], '甲');
+  assert.equal(全空.通过, false);
+  assert.equal(全空.定性, 'probe_not_attached', `探针没挂上要写 probe_not_attached，实测 ${全空.定性}`);
+  const 挂上没发 = 判据.判靠近探针([{ 阶段: '收到', 玩家: '甲' }], '甲');
+  assert.equal(挂上没发.通过, false);
+  const 只收到 = 判据.判靠近探针([{ 阶段: '收到', 玩家: '甲' }], '甲');
+  assert.equal(只收到.定性, 'input_rejected', `收到但没入库要写 input_rejected，实测 ${只收到.定性}`);
+  const 身份错 = 判据.判靠近探针([{ 阶段: '收到', 玩家: '乙' }], '甲');
+  assert.equal(身份错.通过, false);
+  assert.equal(身份错.定性, 'probe_identity_mismatch', `id 对不上要写 probe_identity_mismatch，实测 ${身份错.定性}`);
+  const 好 = 判据.判靠近探针([{ 阶段: '收到', 玩家: '甲' }, { 阶段: '入库', 玩家: '甲', 坐定玩法: false, 移动速度: 6 }, { 阶段: '积分', 玩家: '甲', 位移: 0.36 }], '甲');
+  assert.equal(好.通过, true, `收到/入库/积分都有且位移 0.36 应绿，实测定性=${好.定性}`);
+  const 零位移 = 判据.判靠近探针([{ 阶段: '收到', 玩家: '甲' }, { 阶段: '入库', 玩家: '甲', 移动速度: 6 }, { 阶段: '积分', 玩家: '甲', 位移: 0 }], '甲');
+  assert.equal(零位移.通过, false);
+  assert.equal(零位移.定性, 'integration_zero_move');
 });
