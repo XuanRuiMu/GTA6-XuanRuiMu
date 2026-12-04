@@ -673,28 +673,29 @@ try {
     })).filter(项 => 项.距离 !== null && 项.距离 <= 200).sort((甲, 乙) => 甲.距离 - 乙.距离).slice(0, 10);
   }, { x: 甲态.车?.x ?? 0, z: 甲态.车?.z ?? 0 }) : [];
   let 放置 = null;
-  if (!锁定行人) {
+  const 试过 = [];
+  if (!锁定行人 && 甲态.车) {
+    const 车 = 甲态.车, 朝向 = 车.heading || 0;
     const 近 = 行人候选[0];
-    if (近 && 甲态.车) {
-      const 朝向 = 甲态.车.heading || 0;
-      const 试过 = [];
-      let 放点 = null;
-      for (const 距 of [8, 6, 10, 4, 12]) {
-        const 点 = { x: 甲态.车.x + Math.sin(朝向) * 距, z: 甲态.车.z + Math.cos(朝向) * 距 };
-        let 好 = 0;
-        for (let 次 = 0; 次 < 3; 次++) {
-          const 高 = await 甲.页.evaluate(({ x, z }) => Number(window.__game?.controllerManager?.getGroundHeight(x, z, 'person')), 点);
-          if (高 === 0) 好 += 1;
-          await 等(60);
+    for (const 距 of [6, 7, 8, 9, 10, 12]) {
+      if (!近) break;
+      const 点 = { x: 车.x + Math.sin(朝向) * 距, z: 车.z + Math.cos(朝向) * 距 };
+      const 静态 = await 甲.页.evaluate(({ x, z }) => {
+        const 管理 = window.__game?.controllerManager;
+        const 高 = Number(管理.getGroundHeight(x, z, 'person'));
+        let 最小 = Infinity;
+        for (const c of 管理.nearColliders(x, z, 6) || []) {
+          const dx = Math.max(0, Number(c.minX) - x, x - Number(c.maxX));
+          const dz = Math.max(0, Number(c.minZ) - z, z - Number(c.maxZ));
+          最小 = Math.min(最小, Math.hypot(dx, dz));
         }
-        试过.push({ 距, x: 数(点.x, 2), z: 数(点.z, 2), 三帧地面高0次数: 好, 可行走陆地: Boolean(是可行走陆地({ x: 点.x, z: 点.z })) });
-        if (好 >= 3) { 放点 = 点; break; }
-      }
-      if (!放点) {
-        放置 = { 成: false, 原因: '放不到路面（5 个点连续三帧地面高=0 都不成立）', 试过 };
-        目标来源 = '放不到路面';
-      } else {
-      放置 = await 甲.页.evaluate(({ 序号, x, z }) => {
+        return { 地面高: 高, 最近碰撞体距离: Number.isFinite(最小) ? Number(最小.toFixed(2)) : null };
+      }, 点);
+      const 可行走 = Boolean(是可行走陆地({ x: 点.x, z: 点.z }));
+      const 判定 = 静态.地面高 === 0 && 可行走 && 静态.最近碰撞体距离 !== null && 静态.最近碰撞体距离 > 0.6;
+      试过.push({ 距, x: 数(点.x, 2), z: 数(点.z, 2), 地面高: 静态.地面高, 可行走陆地: 可行走, 最近碰撞体距离: 静态.最近碰撞体距离, 判定: 判定 ? '可放' : '跳过' });
+      if (!判定) continue;
+      const 放 = await 甲.页.evaluate(({ 序号, x, z }) => {
         const 取数 = (值, 位 = 2) => Number.isFinite(Number(值)) ? Number(Number(值).toFixed(位)) : null;
         const 管理 = window.__game?.controllerManager;
         const 交通 = window.__game?.trafficSystem;
@@ -711,19 +712,38 @@ try {
         const 成 = Math.hypot(后.x - x, 后.z - z) < 0.05 && 后.地面高 === 0 && 后.在路面 === true;
         const 原因 = 成 ? '' : Math.hypot(后.x - x, 后.z - z) >= 0.05 ? '写进去被回弹' : 后.地面高 !== 0 ? `地面高=${后.地面高}` : '在路面=false';
         return { 成, 前, 后, 原因 };
-      }, { 序号: 近.序号, x: 放点.x, z: 放点.z });
-      if (放置) { 放置.试过 = 试过; 放置.放点 = { x: 数(放点.x, 2), z: 数(放点.z, 2) }; }
-      if (放置?.成) {
-        目标来源 = '脚本放到路面';
-        锁定行人 = { ...近, x: 放点.x, z: 放点.z, 在路面: true, 地面高: 0 };
-        await 等(900);
-      } else {
-        目标来源 = '放置失败';
-      }
-      }
-    } else {
-      目标来源 = '无可达目标';
+      }, { 序号: 近.序号, x: 点.x, z: 点.z });
+      if (!放?.成) { 试过[试过.length - 1].判定 = `放置失败：${String(放?.原因 ?? '未知')}`; continue; }
+      await 等(200);
+      const 验 = await 甲.页.evaluate(({ 序号 }) => {
+        const p = window.__game?.trafficSystem?.peds?.find(项 => 项.index === 序号);
+        if (!p) return { 成: false, 原因: '找不到行人' };
+        const 高 = Number(window.__game.controllerManager.getGroundHeight(p.x, p.z, 'person'));
+        return { 成: 高 === 0 && !p.node, 地面高: 高, 在路面: 高 === 0, node类型: p.node ? '人行道节点' : '无(路面)' };
+      }, { 序号: 近.序号 });
+      if (!验.成) { 试过[试过.length - 1].判定 = `放置后验不过：${JSON.stringify(验)}`; continue; }
+      放置 = { ...放, 试过, 放点: { x: 数(点.x, 2), z: 数(点.z, 2) }, 行人序号: 近.序号, 放置后验: 验 };
+      目标来源 = '脚本放到路面';
+      锁定行人 = { ...近, x: 点.x, z: 点.z, 在路面: true, 地面高: 0 };
+      await 等(900);
+      break;
     }
+    if (!放置?.成) {
+      const 可走 = await 甲.页.evaluate(({ x, z }) => {
+        const 管理 = window.__game?.controllerManager;
+        const 点们 = [];
+        for (let dx = -60; dx <= 60; dx += 10) for (let dz = -60; dz <= 60; dz += 10) {
+          const px = x + dx, pz = z + dz;
+          if (Number(管理.getGroundHeight(px, pz, 'person')) === 0) 点们.push({ x: Number(px.toFixed(1)), z: Number(pz.toFixed(1)) });
+        }
+        return 点们.slice(0, 80);
+      }, { x: 车.x, z: 车.z });
+      const 可走点 = (可走 || []).filter(项 => 是可行走陆地(项)).slice(0, 20);
+      放置 = { 成: false, 原因: '放不到路面（6 个点均不满足 地面高=0 且 可行走陆地 且 最近碰撞体距离>0.6）', 试过, 车起: { x: 数(车.x, 2), z: 数(车.z, 2), heading: 数(朝向, 3) }, '60米内可行走点': 可走点 };
+      目标来源 = '放不到路面';
+    }
+  } else if (!锁定行人) {
+    目标来源 = '无可达目标';
   }
   let 锁定序号 = 锁定行人?.序号 ?? null;
   const 行人帧 = [];
