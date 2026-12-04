@@ -1,3 +1,10 @@
+import type { 反馈视图, 反馈玩家状态 } from '../../shared/domain/反馈领域.js';
+import {
+  反馈列表上限,
+  解析反馈列表结果,
+  解析反馈撤回结果
+} from '../../shared/domain/反馈领域.js';
+
 export type 反馈类别 = '缺陷' | '建议' | '其他';
 
 export const 反馈类别表: ReadonlyArray<{ 值: 反馈类别; 标题键: string }> = [
@@ -83,6 +90,34 @@ export function 解析相册(原文: unknown): 相册条目[] {
   } catch { return []; }
 }
 
+export function 类别文案键(类别: 反馈类别): string {
+  return 反馈类别表.find(项 => 项.值 === 类别)?.标题键 ?? '设置.反馈.其他';
+}
+
+export function 状态文案键(状态: 反馈玩家状态): string {
+  return `设置.反馈.状态.${状态}`;
+}
+
+export function 撤回失败文案键(原因: unknown): string {
+  if (原因 === '反馈已处理') return '设置.反馈.撤回被拒.已处理';
+  if (原因 === '反馈不存在') return '设置.反馈.撤回被拒.不存在';
+  if (原因 === '反馈过于频繁') return '设置.反馈.撤回被拒.频繁';
+  if (原因 === '未认证') return '设置.反馈.撤回被拒.未认证';
+  return '设置.反馈.撤回被拒.参数不合法';
+}
+
+export function 反馈时间文本(毫秒: number, 语言?: string): string {
+  const 时刻 = Number(毫秒);
+  if (!Number.isFinite(时刻) || 时刻 < 0) return '';
+  const 日期 = new Date(时刻);
+  if (Number.isNaN(日期.getTime())) return '';
+  try {
+    return 日期.toLocaleString(语言, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return 日期.toISOString().slice(0, 16).replace('T', ' ');
+  }
+}
+
 export type 反馈发送端 = { 发送(type: string, payload: Record<string, unknown>): void; socket?: WebSocket | null };
 
 export const 反馈等待毫秒 = 8000;
@@ -97,6 +132,7 @@ export type 意见反馈选项 = {
   订阅语言(回调: () => void): () => void;
   发送(): 反馈发送端 | null;
   相册(): 相册条目[];
+  更新未读?(未读: number): void;
 };
 
 function 建<K extends keyof HTMLElementTagNameMap>(标签名: K, 类名 = ''): HTMLElementTagNameMap[K] {
@@ -107,7 +143,9 @@ function 建<K extends keyof HTMLElementTagNameMap>(标签名: K, 类名 = ''): 
 
 function 文案(选项: 意见反馈选项, 键: string): string { return 选项.取文本(键); }
 
-export type 意见反馈控制器 = { 元素(): HTMLElement; 刷新文案(): void; 销毁(): void };
+export type 意见反馈控制器 = { 元素(): HTMLElement; 刷新文案(): void; 刷新列表(): void; 销毁(): void };
+
+type 列表阶段 = '空闲' | '加载中' | '就绪' | '失败';
 
 export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控制器 {
   const 类别标题 = 建('h3');
@@ -162,17 +200,42 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
   const 说明 = 建('p', 'settings-note');
   说明.id = 'rz-feedback-note';
 
+  const 列表标题 = 建('h3');
+  列表标题.id = 'rz-feedback-list-title';
+  const 未读徽章 = 建('span', '意见反馈-未读');
+  未读徽章.id = 'rz-feedback-unread';
+  未读徽章.setAttribute('aria-live', 'polite');
+  未读徽章.hidden = true;
+  const 刷新钮 = 建('button', '意见反馈-刷新');
+  刷新钮.id = 'rz-feedback-refresh';
+  刷新钮.type = 'button';
+  const 列表头 = 建('div', '意见反馈-列表头');
+  列表头.append(列表标题, 未读徽章, 刷新钮);
+
+  const 列表提示 = 建('p', 'settings-note 意见反馈-列表提示');
+  列表提示.id = 'rz-feedback-list-note';
+  列表提示.setAttribute('aria-live', 'polite');
+
+  const 列表容器 = 建('ul', '意见反馈-列表');
+  列表容器.id = 'rz-feedback-list';
+  列表容器.hidden = true;
+
+  const 列表区 = 建('section', '意见反馈-列表区');
+  列表区.append(列表头, 列表提示, 列表容器);
+
   const 静态文案: Array<{ 元: HTMLElement; 键: string }> = [
     { 元: 类别标题, 键: '设置.反馈.类别' },
     { 元: 正文标题, 键: '设置.反馈.正文' },
     { 元: 联系标题, 键: '设置.反馈.联系方式' },
     { 元: 画面标题, 键: '设置.反馈.画面' },
-    { 元: 说明, 键: '设置.反馈.说明' }
+    { 元: 说明, 键: '设置.反馈.说明' },
+    { 元: 列表标题, 键: '设置.反馈.列表标题' },
+    { 元: 刷新钮, 键: '设置.反馈.刷新' }
   ];
 
   const 根 = 建('div', '意见反馈');
   根.id = 'rz-feedback';
-  根.append(类别标题, 类别选择, 正文标题, 正文输入, 字数, 联系标题, 联系输入, 画面标题, 画面选择, 画面预览, 画面说明, 说明, 提交钮, 错误行, 徽章);
+  根.append(类别标题, 类别选择, 正文标题, 正文输入, 字数, 联系标题, 联系输入, 画面标题, 画面选择, 画面预览, 画面说明, 说明, 提交钮, 错误行, 徽章, 列表区);
 
   let 状态: 反馈状态 = { 种类: '待提交' };
   let 相册条目们: 相册条目[] = [];
@@ -180,6 +243,17 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
   let 挂着的套接字: WebSocket | null = null;
   let 解订阅: (() => void) | null = null;
   let 等待定时器: ReturnType<typeof setTimeout> | null = null;
+
+  let 列表: 反馈视图[] = [];
+  let 列表未读 = 0;
+  let 列表阶段: 列表阶段 = '空闲';
+  let 列表文案键 = '';
+  let 列表定时器: ReturnType<typeof setTimeout> | null = null;
+  const 撤回中 = new Set<string>();
+  const 撤回定时器 = new Map<string, ReturnType<typeof setTimeout>>();
+  const 行错误 = new Map<string, string>();
+  const 已发已读 = new Set<string>();
+  let 刷新定时器: ReturnType<typeof setTimeout> | null = null;
 
   function 同步画面列表(): void {
     相册条目们 = 选项.相册();
@@ -230,8 +304,83 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     if (状态.种类 === '已收到') 徽章.textContent = `${文案(选项, '设置.反馈.已收到')} · ${文案(选项, '设置.反馈.编号')} ${状态.编号}`;
   }
 
+  function 渲染列表提示(): void {
+    列表提示.hidden = false;
+    if (列表阶段 === '加载中') { 列表提示.textContent = 文案(选项, '设置.反馈.加载中'); return; }
+    if (列表阶段 === '失败') { 列表提示.textContent = 文案(选项, 列表文案键 || '设置.反馈.加载失败'); return; }
+    if (列表.length === 0) { 列表提示.textContent = 文案(选项, '设置.反馈.空列表'); return; }
+    列表提示.hidden = true;
+  }
+
+  function 渲染条(记录: 反馈视图): HTMLElement {
+    const 条 = 建('li', '意见反馈-条');
+    条.dataset.编号 = 记录.编号;
+    条.dataset.状态 = 记录.状态;
+
+    const 头 = 建('div', '意见反馈-条头');
+    const 类别 = 建('span', '意见反馈-类别');
+    类别.textContent = 文案(选项, 类别文案键(记录.类别));
+    const 时间 = 建('time', '意见反馈-时间');
+    时间.textContent = 反馈时间文本(记录.服务器时间);
+    const 状态标 = 建('span', '意见反馈-状态');
+    状态标.dataset.状态 = 记录.状态;
+    状态标.textContent = 文案(选项, 状态文案键(记录.状态));
+    头.append(类别, 时间, 状态标);
+    if (记录.未读) {
+      const 新 = 建('span', '意见反馈-新');
+      新.textContent = 文案(选项, '设置.反馈.新回复');
+      头.append(新);
+    }
+    条.appendChild(头);
+
+    const 正文 = 建('p', '意见反馈-条正文');
+    正文.textContent = 记录.正文;
+    条.appendChild(正文);
+
+    if (记录.回复) {
+      const 回复 = 建('div', '意见反馈-回复');
+      const 回复头 = 建('span', '意见反馈-回复头');
+      回复头.textContent = 文案(选项, '设置.反馈.管理员回复');
+      const 回复文 = 建('p', '意见反馈-回复文');
+      回复文.textContent = 记录.回复;
+      回复.append(回复头, 回复文);
+      条.appendChild(回复);
+    }
+
+    if (记录.状态 === '已收到') {
+      const 撤回钮 = 建('button', '意见反馈-撤回');
+      撤回钮.type = 'button';
+      const 撤回中态 = 撤回中.has(记录.编号);
+      撤回钮.disabled = 撤回中态;
+      撤回钮.textContent = 文案(选项, 撤回中态 ? '设置.反馈.撤回中' : '设置.反馈.撤回');
+      撤回钮.addEventListener('click', () => 撤回反馈(记录.编号));
+      条.appendChild(撤回钮);
+    }
+
+    const 错误 = 行错误.get(记录.编号);
+    if (错误) {
+      const 错误元 = 建('p', 'rz-错 意见反馈-条错');
+      错误元.setAttribute('role', 'alert');
+      错误元.textContent = 文案(选项, 错误);
+      条.appendChild(错误元);
+    }
+    return 条;
+  }
+
+  function 渲染列表(): void {
+    列表容器.textContent = '';
+    列表容器.hidden = 列表.length === 0;
+    for (const 记录 of 列表) 列表容器.appendChild(渲染条(记录));
+    渲染列表提示();
+    刷新钮.disabled = 列表阶段 === '加载中';
+    未读徽章.hidden = 列表未读 === 0;
+    未读徽章.textContent = 列表未读 === 0 ? '' : 文案(选项, '设置.反馈.未读').replace('{数}', String(列表未读));
+    选项.更新未读?.(列表未读);
+  }
+
   function 刷新文案(): void {
     for (const 项 of 静态文案) 项.元.textContent = 文案(选项, 项.键);
+    刷新钮.setAttribute('aria-label', 文案(选项, '设置.反馈.刷新'));
     for (const [索引, 项] of 反馈类别表.entries()) {
       const 选项元 = 类别选择.options[索引];
       if (选项元) 选项元.textContent = 文案(选项, 项.标题键);
@@ -245,11 +394,122 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     同步画面列表();
     渲染字数();
     渲染状态();
+    渲染列表();
   }
 
   function 停等待(): void {
     if (等待定时器 !== null) clearTimeout(等待定时器);
     等待定时器 = null;
+  }
+
+  function 停列表等待(): void {
+    if (列表定时器 !== null) clearTimeout(列表定时器);
+    列表定时器 = null;
+  }
+
+  function 停撤回等待(编号: string): void {
+    const 定时器 = 撤回定时器.get(编号);
+    if (定时器 !== undefined) clearTimeout(定时器);
+    撤回定时器.delete(编号);
+  }
+
+  function 断开列表(文案键: string): void {
+    停列表等待();
+    if (列表阶段 === '加载中') { 列表阶段 = '失败'; 列表文案键 = 文案键; 渲染列表(); }
+  }
+
+  function 处理列表结果(解析: Record<string, unknown>): void {
+    const 结果 = 解析反馈列表结果(解析);
+    if (!结果) return;
+    停列表等待();
+    列表 = 结果.记录;
+    列表未读 = 结果.未读;
+    列表阶段 = '就绪';
+    列表文案键 = '';
+    渲染列表();
+    标记已读();
+  }
+
+  function 标记已读(): void {
+    const 待读 = 列表.filter(项 => 项.未读 && !已发已读.has(项.编号)).map(项 => 项.编号).slice(0, 反馈列表上限);
+    if (待读.length === 0) return;
+    const 发送端 = 选项.发送();
+    if (!连接可用(发送端)) return;
+    挂收信(发送端);
+    for (const 编号 of 待读) 已发已读.add(编号);
+    try { 发送端!.发送('反馈:已读', { 编号们: 待读 }); } catch { for (const 编号 of 待读) 已发已读.delete(编号); }
+  }
+
+  function 处理撤回结果(解析: Record<string, unknown>): void {
+    const 结果 = 解析反馈撤回结果(解析);
+    if (!结果) return;
+    停撤回等待(结果.编号);
+    撤回中.delete(结果.编号);
+    行错误.delete(结果.编号);
+    列表 = 列表.map(项 => 项.编号 === 结果.编号 ? { ...项, 状态: '已撤回' as const, 未读: false } : 项);
+    渲染列表();
+  }
+
+  function 处理撤回拒绝(解析: Record<string, unknown>): void {
+    const 编号 = typeof 解析.编号 === 'string' ? 解析.编号 : '';
+    const 原因 = typeof 解析.原因 === 'string' ? 解析.原因 : String(解析.code ?? '');
+    停撤回等待(编号);
+    if (编号) {
+      撤回中.delete(编号);
+      行错误.set(编号, 撤回失败文案键(原因 === '' ? 解析.code : 原因));
+    }
+    渲染列表();
+  }
+
+  function 撤回反馈(编号: string): void {
+    if (撤回中.has(编号)) return;
+    const 发送端 = 选项.发送();
+    if (!连接可用(发送端)) {
+      行错误.set(编号, '设置.反馈.断线');
+      渲染列表();
+      return;
+    }
+    撤回中.add(编号);
+    行错误.delete(编号);
+    渲染列表();
+    挂收信(发送端);
+    停撤回等待(编号);
+    撤回定时器.set(编号, setTimeout(() => {
+      撤回定时器.delete(编号);
+      if (!撤回中.has(编号)) return;
+      撤回中.delete(编号);
+      行错误.set(编号, '设置.反馈.断线');
+      渲染列表();
+    }, 反馈等待毫秒));
+    try {
+      发送端!.发送('反馈:撤回', { 编号 });
+    } catch {
+      停撤回等待(编号);
+      撤回中.delete(编号);
+      行错误.set(编号, '设置.反馈.断线');
+      渲染列表();
+    }
+  }
+
+  function 发列表请求(): void {
+    const 发送端 = 选项.发送();
+    if (!连接可用(发送端)) { 列表阶段 = '失败'; 列表文案键 = '设置.反馈.断线'; 渲染列表(); return; }
+    挂收信(发送端);
+    列表阶段 = '加载中';
+    列表文案键 = '';
+    渲染列表();
+    停列表等待();
+    列表定时器 = setTimeout(() => { 列表定时器 = null; if (列表阶段 === '加载中') { 列表阶段 = '失败'; 列表文案键 = '设置.反馈.断线'; 渲染列表(); } }, 反馈等待毫秒);
+    try {
+      发送端!.发送('反馈:列表', {});
+    } catch {
+      断开列表('设置.反馈.断线');
+    }
+  }
+
+  function 刷新列表(): void {
+    if (列表阶段 === '加载中') return;
+    发列表请求();
   }
 
   function 收信(事件: MessageEvent): void {
@@ -265,6 +525,17 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
       联系输入.value = '';
       渲染字数();
       渲染状态();
+      if (刷新定时器 !== null) clearTimeout(刷新定时器);
+      刷新定时器 = setTimeout(() => { 刷新定时器 = null; if (列表阶段 !== '加载中') 发列表请求(); }, 900);
+      return;
+    }
+    if (解析.type === '反馈:列表结果') { 处理列表结果(解析); return; }
+    if (解析.type === '反馈:撤回结果') { 处理撤回结果(解析); return; }
+    if (解析.type === '反馈:已读结果') return;
+    if (解析.type === 'error' && 解析.code === 'FEEDBACK_UNAVAILABLE') {
+      断开列表('设置.反馈.服务不可用');
+      for (const 编号 of [...撤回中]) { 停撤回等待(编号); 撤回中.delete(编号); 行错误.set(编号, '设置.反馈.服务不可用'); }
+      渲染列表();
       return;
     }
     if (解析.type === 'action:rejected' && 解析.action === '反馈:提交') {
@@ -273,6 +544,12 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
       const 剩余毫秒 = typeof 解析.剩余毫秒 === 'number' && Number.isFinite(解析.剩余毫秒) && 解析.剩余毫秒 > 0 ? 解析.剩余毫秒 : null;
       状态 = { 种类: '失败', 文案键: 失败文案键(原因, 剩余毫秒 !== null), 原因, 剩余毫秒 };
       渲染状态();
+      return;
+    }
+    if (解析.type === 'action:rejected' && 解析.action === '反馈:撤回') { 处理撤回拒绝(解析); return; }
+    if (解析.type === 'action:rejected' && 解析.action === '反馈:列表') {
+      if (列表阶段 !== '加载中') return;
+      断开列表(解析.code === '反馈过于频繁' ? '设置.反馈.限流' : '设置.反馈.加载失败');
     }
   }
 
@@ -295,6 +572,7 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
   正文输入.addEventListener('input', () => { if (状态.种类 !== '提交中') 状态 = { 种类: '待提交' }; 渲染字数(); 渲染状态(); });
   联系输入.addEventListener('input', () => { if (状态.种类 !== '提交中') 状态 = { 种类: '待提交' }; 渲染状态(); });
   画面选择.addEventListener('change', () => { 同步预览(); if (状态.种类 !== '提交中') { 状态 = { 种类: '待提交' }; 渲染状态(); } });
+  刷新钮.addEventListener('click', () => 刷新列表());
   提交钮.addEventListener('click', () => {
     if (状态.种类 === '提交中' || !可提交反馈(类别选择.value, 正文输入.value)) return;
     const 发送端 = 选项.发送();
@@ -324,10 +602,23 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
 
   刷新文案();
   解订阅 = 选项.订阅语言(刷新文案);
+  刷新列表();
 
   return {
     元素: () => 根,
     刷新文案,
-    销毁: () => { 停等待(); 摘收信(); 解订阅?.(); 解订阅 = null; 根.remove(); }
+    刷新列表,
+    销毁: () => {
+      停等待();
+      停列表等待();
+      if (刷新定时器 !== null) clearTimeout(刷新定时器);
+      刷新定时器 = null;
+      for (const 定时器 of 撤回定时器.values()) clearTimeout(定时器);
+      撤回定时器.clear();
+      摘收信();
+      解订阅?.();
+      解订阅 = null;
+      根.remove();
+    }
   };
 }

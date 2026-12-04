@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import type { 账号资料 } from '../网络/账号接口.js';
 import { 初始玩家存档, type 玩家存档 } from '../../shared/domain/玩家状态.js';
-import type { 反馈记录 } from '../../shared/domain/反馈领域.js';
+import { 判定撤回, 反馈列表上限, type 反馈存档记录, type 反馈记录, type 撤回反馈结果 } from '../../shared/domain/反馈领域.js';
 
 const require = createRequire(import.meta.url);
 const { verify, sign } = require('jsonwebtoken') as typeof import('jsonwebtoken');
@@ -22,6 +22,9 @@ export interface 账号桥 {
   是好友(a: string, b: string): Promise<boolean>;
   设置在线?(id: string, online: boolean): Promise<void>;
   保存反馈?(记录: 反馈记录): Promise<void>;
+  读取反馈?(id: string, 上限: number): Promise<反馈存档记录[]>;
+  撤回反馈?(id: string, 编号: string, 时刻: number): Promise<撤回反馈结果>;
+  标记反馈已读?(id: string, 编号们: readonly string[], 时刻: number): Promise<number>;
   关闭(): void | Promise<void>;
 }
 
@@ -62,7 +65,12 @@ function 打开数据库(): DatabaseSync {
       画面 TEXT,
       客户端时间 REAL NOT NULL,
       服务器时间 INTEGER NOT NULL,
-      状态 TEXT NOT NULL
+      状态 TEXT NOT NULL,
+      管理员回复 TEXT,
+      回复时间 INTEGER,
+      回复管理员 TEXT,
+      玩家已读时间 INTEGER,
+      玩家撤回时间 INTEGER
     );
     CREATE INDEX IF NOT EXISTS 反馈按用户时间 ON "GTA6玩家反馈"(用户ID, 服务器时间);
     CREATE TABLE IF NOT EXISTS 好友关系 (
@@ -72,7 +80,15 @@ function 打开数据库(): DatabaseSync {
       CHECK (用户甲 < 用户乙)
     );
   `);
+  补齐反馈列(database);
   return database;
+}
+
+function 补齐反馈列(database: DatabaseSync): void {
+  const 已有 = new Set((database.prepare('PRAGMA table_info("GTA6玩家反馈")').all() as Array<{ name: string }>).map(行 => 行.name));
+  for (const [列, 类型] of [['管理员回复', 'TEXT'], ['回复时间', 'INTEGER'], ['回复管理员', 'TEXT'], ['玩家已读时间', 'INTEGER'], ['玩家撤回时间', 'INTEGER']] as const) {
+    if (!已有.has(列)) database.exec(`ALTER TABLE "GTA6玩家反馈" ADD COLUMN "${列}" ${类型}`);
+  }
 }
 
 function 本地资料(database: DatabaseSync, id: string, viewer: string): 账号资料 | null {
@@ -167,6 +183,28 @@ export function 本地账号桥(): 账号桥 & { sign: (id: string, name: string
     async 保存反馈(记录) {
       database.prepare(`INSERT INTO "GTA6玩家反馈"(编号, 用户ID, 类别, 正文, 联系, 画面, 客户端时间, 服务器时间, 状态)
         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(记录.编号, 记录.用户id, 记录.类别, 记录.正文, 记录.联系, 记录.画面, 记录.客户端时间, 记录.服务器时间, 记录.状态);
+    },
+    async 读取反馈(id, 上限) {
+      const 条数 = Number.isSafeInteger(上限) && 上限 > 0 ? Math.min(上限, 反馈列表上限) : 反馈列表上限;
+      return database.prepare(`SELECT 编号, 用户ID AS "用户id", 类别, 正文, 联系, 画面, 客户端时间, 服务器时间, 状态, 管理员回复, 回复时间, 玩家已读时间, 玩家撤回时间
+        FROM "GTA6玩家反馈" WHERE 用户ID = ? ORDER BY 服务器时间 DESC LIMIT ?`).all(id, 条数) as unknown as 反馈存档记录[];
+    },
+    async 撤回反馈(id, 编号, 时刻) {
+      const 结果 = database.prepare(`UPDATE "GTA6玩家反馈" SET 玩家撤回时间 = COALESCE(玩家撤回时间, ?), 状态 = '已关闭'
+        WHERE 编号 = ? AND 用户ID = ? AND 管理员回复 IS NULL AND 状态 NOT IN ('处理中', '已回复', '已关闭')`).run(时刻, 编号, id);
+      if (Number(结果.changes) > 0) return { ok: true, 状态: '已撤回' };
+      const 行 = database.prepare('SELECT 状态, 管理员回复, 玩家撤回时间 FROM "GTA6玩家反馈" WHERE 编号 = ? AND 用户ID = ? LIMIT 1').get(编号, id) as { 状态: string | null; 管理员回复: string | null; 玩家撤回时间: number | null } | undefined;
+      const 结论 = 判定撤回(行 ?? null);
+      if (结论 === '已撤回') return { ok: true, 状态: '已撤回' };
+      return { ok: false, 原因: 结论 === '已处理' ? '已处理' : '不存在' };
+    },
+    async 标记反馈已读(id, 编号们, 时刻) {
+      const 列表 = [...new Set(编号们)].slice(0, 反馈列表上限);
+      if (列表.length === 0) return 0;
+      const 占位 = 列表.map(() => '?').join(', ');
+      const 结果 = database.prepare(`UPDATE "GTA6玩家反馈" SET 玩家已读时间 = ?
+        WHERE 用户ID = ? AND 管理员回复 IS NOT NULL AND 玩家已读时间 IS NULL AND 编号 IN (${占位})`).run(时刻, id, ...列表);
+      return Number(结果.changes);
     },
     关闭() { database.close(); },
   };

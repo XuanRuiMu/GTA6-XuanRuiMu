@@ -1,5 +1,6 @@
 import { 解析目的地 } from '../domain/罪恶都市世界.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
+import { 反馈列表上限, 是反馈编号, type 反馈视图 } from '../domain/反馈领域.js';
 
 export const 模拟步长 = 1 / 20;
 export const 协议版本 = 15;
@@ -61,15 +62,21 @@ export type 客户端消息 =
   | { type: 'basketball:start' }
   | { type: 'basketball:shoot'; release: number }
   | { type: '反馈:提交'; 类别: string; 正文: string; 联系?: string; 画面?: string; 客户端时间: number }
+  | { type: '反馈:列表' }
+  | { type: '反馈:撤回'; 编号: string }
+  | { type: '反馈:已读'; 编号们: string[] }
   | { type: 'ping'; clientTime: number };
 
 export type 服务端消息 =
   | { type: 'welcome'; playerId: string; sessionToken: string; expiresAt: number; tickRate: number; snapshot: unknown; missionCatalog: unknown[]; 协议版本: number }
   | { type: 'snapshot'; tick: number; serverTime: number; self?: unknown; players: unknown[]; entities: unknown[]; room?: Record<string, unknown>; missions?: unknown[]; casino?: unknown; events?: unknown[] }
   | { type: 'event'; event: string; actorId?: string; payload?: Record<string, unknown> }
-  | { type: 'action:rejected'; code: string; messageKey: string; action: string; 原因?: string; 说明?: string }
+  | { type: 'action:rejected'; code: string; messageKey: string; action: string; 原因?: string; 说明?: string; 编号?: string }
   | { type: 'pong'; clientTime: number; serverTime: number }
   | { type: '反馈:已收'; 编号: string; 状态: string; 时间: number }
+  | { type: '反馈:列表结果'; 记录: 反馈视图[]; 未读: number; 时间: number }
+  | { type: '反馈:撤回结果'; 编号: string; 状态: string; 时间: number }
+  | { type: '反馈:已读结果'; 已读: number }
   | { type: 'error'; code: string; messageKey: string };
 
 function 是字符串(value: unknown, 最大长度: number): value is string {
@@ -184,6 +191,13 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
     if (data.画面 !== undefined && typeof data.画面 !== 'string') return null;
     if (typeof data.客户端时间 !== 'number' || !Number.isFinite(data.客户端时间)) return null;
     return { type: '反馈:提交', 类别: data.类别, 正文: data.正文, ...(data.联系 === undefined ? {} : { 联系: data.联系 }), ...(data.画面 === undefined ? {} : { 画面: data.画面 }), 客户端时间: data.客户端时间 };
+  }
+  if (data.type === '反馈:列表') return Object.keys(data).every(key => key === 'type') ? { type: '反馈:列表' } : null;
+  if (data.type === '反馈:撤回') return 是反馈编号(data.编号) ? { type: '反馈:撤回', 编号: data.编号 } : null;
+  if (data.type === '反馈:已读') {
+    if (!Array.isArray(data.编号们) || data.编号们.length > 反馈列表上限) return null;
+    if (!data.编号们.every(编号 => 是反馈编号(编号))) return null;
+    return { type: '反馈:已读', 编号们: [...new Set(data.编号们 as string[])] };
   }
   if (data.type === 'ping') return typeof data.clientTime === 'number' && Number.isFinite(data.clientTime) ? { type: 'ping', clientTime: data.clientTime } : null;
   return null;

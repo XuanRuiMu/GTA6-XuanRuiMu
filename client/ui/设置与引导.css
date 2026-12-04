@@ -484,3 +484,127 @@ body.高对比度 .settings-panel select {
   font-size: calc(13px * var(--ui-scale, 1));
   font-variant-numeric: tabular-nums;
 }
+
+.意见反馈-列表区 {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, .1);
+  padding-top: 12px;
+}
+
+.意见反馈-列表头 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.意见反馈-列表头 h3 {
+  flex: 1;
+  margin: 0;
+}
+
+.意见反馈-未读 {
+  border: 1px solid var(--认证-金-线);
+  border-radius: 999px;
+  padding: 2px 9px;
+  color: var(--认证-金-亮);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.意见反馈-刷新 {
+  align-self: center;
+  padding: 4px 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.意见反馈-列表 {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.意见反馈-条 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--认证-金-线);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: rgba(0, 0, 0, .18);
+}
+
+.意见反馈-条头 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--认证-字-三);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.意见反馈-类别 {
+  color: var(--认证-金-亮);
+}
+
+.意见反馈-时间 {
+  font-variant-numeric: tabular-nums;
+}
+
+.意见反馈-状态 {
+  margin-left: auto;
+  border: 1px solid var(--认证-金-线);
+  border-radius: 999px;
+  padding: 1px 8px;
+  color: var(--认证-字-二);
+}
+
+.意见反馈-状态[data-状态='已撤回'] {
+  opacity: .72;
+}
+
+.意见反馈-新 {
+  border-radius: 999px;
+  padding: 1px 8px;
+  background: var(--认证-金-平);
+  color: var(--认证-金-亮);
+}
+
+.意见反馈-条正文,
+.意见反馈-回复文 {
+  margin: 0;
+  color: var(--认证-字-主);
+  font-size: calc(13px * var(--ui-scale, 1));
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.意见反馈-回复 {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-left: 2px solid var(--认证-金-线);
+  padding-left: 10px;
+}
+
+.意见反馈-回复头 {
+  color: var(--认证-金-亮);
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.意见反馈-撤回 {
+  align-self: flex-start;
+  padding: 4px 12px;
+  font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.意见反馈-列表提示 {
+  margin: 0;
+}

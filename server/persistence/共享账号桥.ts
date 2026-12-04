@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import type { Pool, PoolClient } from 'pg';
 import type { 账号桥, 会话用户 } from './账号桥接.js';
-import type { 反馈记录 } from '../../shared/domain/反馈领域.js';
+import { 判定撤回, 反馈列表上限, type 反馈存档记录, type 反馈记录, type 撤回反馈结果 } from '../../shared/domain/反馈领域.js';
 import type { 账号资料 } from '../网络/账号接口.js';
 import { 初始玩家存档 } from '../../shared/domain/玩家状态.js';
 
@@ -11,6 +11,42 @@ const { verify } = require('jsonwebtoken') as typeof import('jsonwebtoken');
 function 文本(value: unknown, 长度 = 50): string {
   return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, 长度) : '';
 }
+
+function 可空文本(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value);
+}
+
+function 可空时间(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const 数 = value instanceof Date ? value.getTime() : Number(value);
+  return Number.isFinite(数) ? Math.trunc(数) : null;
+}
+
+function 转反馈记录(row: Record<string, unknown>): 反馈存档记录 {
+  return {
+    编号: String(row['编号'] ?? ''),
+    用户id: String(row['用户id'] ?? ''),
+    类别: String(row['类别'] ?? '') as 反馈存档记录['类别'],
+    正文: String(row['正文'] ?? ''),
+    联系: 可空文本(row['联系']),
+    画面: 可空文本(row['画面']),
+    客户端时间: Number(row['客户端时间'] ?? 0),
+    服务器时间: Number(row['服务器时间'] ?? 0),
+    状态: String(row['状态'] ?? ''),
+    管理员回复: 可空文本(row['管理员回复']),
+    回复时间: 可空时间(row['回复时间']),
+    玩家已读时间: 可空时间(row['玩家已读时间']),
+    玩家撤回时间: 可空时间(row['玩家撤回时间'])
+  };
+}
+
+const 反馈列 = [
+  ['管理员回复', 'TEXT'],
+  ['回复时间', 'TIMESTAMPTZ'],
+  ['回复管理员', 'UUID'],
+  ['玩家已读时间', 'BIGINT'],
+  ['玩家撤回时间', 'BIGINT']
+] as const;
 
 export function 默认账号日志(级别: 'info' | 'warn' | 'error', 事件: string, 细节: Record<string, unknown> = {}): void {
   console[级别](`[账号] ${事件} ${JSON.stringify(细节)}`);
@@ -62,6 +98,19 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
   const 运行 = async (client: PoolClient, sql: string, values: unknown[] = []): Promise<Record<string, unknown>[]> => {
     const result = await client.query(sql, values);
     return result.rows as Record<string, unknown>[];
+  };
+  let 反馈列已补齐: Promise<void> | null = null;
+  const 确保反馈列 = (): Promise<void> => {
+    if (!反馈列已补齐) {
+      反馈列已补齐 = (async () => {
+        try {
+          await query(`ALTER TABLE "GTA6玩家反馈" ${反馈列.map(([列, 类型]) => `ADD COLUMN IF NOT EXISTS "${列}" ${类型}`).join(', ')}`, []);
+        } catch (错误) {
+          日志('warn', '反馈列补齐失败', { 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+        }
+      })();
+    }
+    return 反馈列已补齐;
   };
   const 确保用户编号 = async (id: string): Promise<void> => {
     try {
@@ -142,8 +191,31 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
     async 保存签名(id, signature) { await query(`UPDATE "${用户表}" SET "签名" = $1, "更新时间" = NOW() WHERE "ID" = $2`, [signature || null, id]); },
     async 是好友(a, b) { return 好友存在(a, b); },
     async 保存反馈(记录: 反馈记录): Promise<void> {
+      await 确保反馈列();
       await 确保用户编号(记录.用户id);
       await query(`INSERT INTO "GTA6玩家反馈"("编号", "用户id", "类别", "正文", "联系", "画面", "客户端时间", "服务器时间", "状态") VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [记录.编号, 记录.用户id, 记录.类别, 记录.正文, 记录.联系, 记录.画面, 记录.客户端时间, 记录.服务器时间, 记录.状态]);
+    },
+    async 读取反馈(id: string, 上限: number): Promise<反馈存档记录[]> {
+      await 确保反馈列();
+      const 条数 = Number.isSafeInteger(上限) && 上限 > 0 ? Math.min(上限, 反馈列表上限) : 反馈列表上限;
+      const rows = await query<Record<string, unknown>>(`SELECT "编号", "用户id", "类别", "正文", "联系", "画面", "客户端时间", "服务器时间", "状态", "管理员回复", "回复时间", "玩家已读时间", "玩家撤回时间" FROM "GTA6玩家反馈" WHERE "用户id" = $1 ORDER BY "服务器时间" DESC LIMIT $2`, [id, 条数]);
+      return rows.map(转反馈记录);
+    },
+    async 撤回反馈(id: string, 编号: string, 时刻: number): Promise<撤回反馈结果> {
+      await 确保反馈列();
+      const 更新 = await query<{ 编号: string }>(`UPDATE "GTA6玩家反馈" SET "玩家撤回时间" = COALESCE("玩家撤回时间", $3), "状态" = '已关闭' WHERE "编号" = $1 AND "用户id" = $2 AND "管理员回复" IS NULL AND "状态" NOT IN ('处理中', '已回复', '已关闭') RETURNING "编号"`, [编号, id, 时刻]);
+      if (更新.length > 0) return { ok: true, 状态: '已撤回' };
+      const 行 = await query<Record<string, unknown>>('SELECT "状态", "管理员回复", "玩家撤回时间" FROM "GTA6玩家反馈" WHERE "编号" = $1 AND "用户id" = $2 LIMIT 1', [编号, id]);
+      const 结论 = 判定撤回(行[0] ? { 状态: 行[0]['状态'], 管理员回复: 行[0]['管理员回复'], 玩家撤回时间: 行[0]['玩家撤回时间'] } : null);
+      if (结论 === '已撤回') return { ok: true, 状态: '已撤回' };
+      return { ok: false, 原因: 结论 === '已处理' ? '已处理' : '不存在' };
+    },
+    async 标记反馈已读(id: string, 编号们: readonly string[], 时刻: number): Promise<number> {
+      await 确保反馈列();
+      const 列表 = [...new Set(编号们)].slice(0, 反馈列表上限);
+      if (列表.length === 0) return 0;
+      const 结果 = await query<{ 编号: string }>(`UPDATE "GTA6玩家反馈" SET "玩家已读时间" = $3 WHERE "用户id" = $1 AND "编号" = ANY($2::text[]) AND "管理员回复" IS NOT NULL AND "玩家已读时间" IS NULL RETURNING "编号"`, [id, 列表, 时刻]);
+      return 结果.length;
     },
     async 设置在线(id, online) { await 确保用户编号(id); await query(`INSERT INTO "GTA6在线状态"(用户ID, 在线, 更新时间) VALUES($1, $2, NOW()) ON CONFLICT(用户ID) DO UPDATE SET 在线 = excluded.在线, 更新时间 = excluded.更新时间`, [id, online]); },
     关闭() { void 结束(); },

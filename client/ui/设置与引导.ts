@@ -122,6 +122,8 @@ export class 设置与引导 {
   private 当前标签: 设置标签编号 = '显示';
   private readonly 标签按钮 = new Map<设置标签编号, HTMLButtonElement>();
   private 反馈控制器: 意见反馈控制器 | null = null;
+  private 反馈未读 = 0;
+  private 反馈标签钮: HTMLButtonElement | null = null;
   private readonly 标签页面 = new Map<设置标签编号, HTMLElement>();
   private 文字缩放 = 读取文字缩放();
   private 对比度 = 读取开关(对比度存储键, false);
@@ -236,6 +238,15 @@ export class 设置与引导 {
     for (const 绑定 of this.文案绑定) this.应用文案项(绑定.元素, 绑定.键, 绑定.属性);
     if (this.引导面板) this.渲染步骤();
     this.渲染手柄状态();
+    this.渲染反馈未读();
+  }
+
+  private 渲染反馈未读(): void {
+    const 按钮 = this.反馈标签钮;
+    if (!按钮) return;
+    const 标题 = 取文本('设置.标签.反馈');
+    按钮.textContent = this.反馈未读 > 0 ? `${标题} · ${this.反馈未读}` : 标题;
+    按钮.setAttribute('aria-label', this.反馈未读 > 0 ? `${标题} (${this.反馈未读})` : 标题);
   }
 
   private 应用视觉设置(): void {
@@ -284,8 +295,6 @@ export class 设置与引导 {
   }
 
   private 关闭设置(): void {
-    this.反馈控制器?.销毁();
-    this.反馈控制器 = null;
     this.面板?.classList.add('hidden');
     window.dispatchEvent(new Event('leonida:map-close'));
   }
@@ -304,6 +313,7 @@ export class 设置与引导 {
       this.应用视觉设置();
       this.选择标签(this.当前标签, false);
       this.聚焦当前标签();
+      this.反馈控制器?.刷新列表();
     }
     window.dispatchEvent(new Event(open ? 'leonida:map-open' : 'leonida:map-close'));
   }
@@ -337,6 +347,7 @@ export class 设置与引导 {
       this.绑定文案(tab, 定义.标题键);
       tab.addEventListener('click', () => this.选择标签(定义.编号, false));
       this.标签按钮.set(定义.编号, tab);
+      if (定义.编号 === '反馈') this.反馈标签钮 = tab;
       tabs.appendChild(tab);
     }
     const pages = document.createElement('div');
@@ -865,7 +876,12 @@ export class 设置与引导 {
       取文本: 键 => 取文本(键),
       订阅语言: 回调 => 订阅语言变更(回调),
       发送: () => (window as unknown as { __leonidaWorld?: { 发送(type: string, payload: Record<string, unknown>): void; socket?: WebSocket } }).__leonidaWorld ?? null,
-      相册: () => 解析相册(读取文本值(相册存储键, ''))
+      相册: () => 解析相册(读取文本值(相册存储键, '')),
+      更新未读: 数 => {
+        if (this.反馈未读 === 数) return;
+        this.反馈未读 = 数;
+        this.渲染反馈未读();
+      }
     });
     this.反馈控制器 = 控制器;
     return 控制器.元素();

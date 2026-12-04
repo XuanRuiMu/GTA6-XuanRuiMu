@@ -9,6 +9,7 @@ import { mkdirSync, unlinkSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { 解析客户端消息, 协议版本, 协议兼容, type 服务端消息 } from '../../shared/protocol/消息协议.js';
+import { 反馈不存在原因, 反馈列表上限, 反馈已处理原因, 反馈频繁原因, 生成反馈列表, 统计未读 } from '../../shared/domain/反馈领域.js';
 import { 世界房间 } from '../world/世界房间.js';
 import { 本地账号桥, type 账号桥, type 会话用户 } from '../persistence/账号桥接.js';
 import { 共享账号桥 } from '../persistence/共享账号桥.js';
@@ -29,7 +30,7 @@ const 默认音色 = 'zh-CN-XiaoxiaoNeural';
 interface 连接状态 { id?: string; 已认证: boolean; 认证中: boolean; 会话令牌?: string }
 const 玩法日志 = (级别: 'info' | 'warn' | 'error', 事件: string, 细节: Record<string, unknown> = {}) => console[级别](`[世界] ${事件} ${JSON.stringify(细节)}`);
 
-export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 账号接口?: Partial<账号接口依赖>; 语音合成?: (文本: string, 音色: string) => Promise<Buffer>; 语音限流上限?: number } = {}) {
+export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 账号接口?: Partial<账号接口依赖>; 语音合成?: (文本: string, 音色: string) => Promise<Buffer>; 语音限流上限?: number; 反馈操作间隔毫秒?: number } = {}) {
   const app = express();
   const 账号模式 = process.env.GTA6_ACCOUNT_MODE ?? (process.env.GTA6_DATABASE_URL || process.env.DATABASE_URL ? 'shared' : 'local');
   if (!['shared', 'local'].includes(账号模式)) throw new Error('GTA6_ACCOUNT_MODE_INVALID');
@@ -178,6 +179,27 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   if (process.env.GTA6_MOVE_PROBE) app.get('/调试/移动探针', (_req, res) => res.status(200).json({ status: 'ok', 记录: room.取移动探针() }));
   room.离线存档保存 = (id, save) => { 入队(async () => { await 桥.保存存档(id, save); }); };
   const 保存反馈 = 桥.保存反馈 ? 桥.保存反馈.bind(桥) : null;
+  const 读取反馈 = 桥.读取反馈 ? 桥.读取反馈.bind(桥) : null;
+  const 撤回反馈 = 桥.撤回反馈 ? 桥.撤回反馈.bind(桥) : null;
+  const 标记反馈已读 = 桥.标记反馈已读 ? 桥.标记反馈已读.bind(桥) : null;
+  const 反馈操作间隔毫秒 = options.反馈操作间隔毫秒 !== undefined && Number.isFinite(options.反馈操作间隔毫秒) && options.反馈操作间隔毫秒 >= 0 ? options.反馈操作间隔毫秒 : 800;
+  const 反馈操作时刻 = new Map<string, number>();
+  const 允许反馈操作 = (id: string): boolean => {
+    const 现在 = Date.now();
+    const 上次 = 反馈操作时刻.get(id);
+    if (上次 !== undefined && 现在 - 上次 < 反馈操作间隔毫秒) return false;
+    反馈操作时刻.set(id, 现在);
+    if (反馈操作时刻.size > 1024) {
+      for (const [键, 时刻] of 反馈操作时刻) if (现在 - 时刻 > 60_000) 反馈操作时刻.delete(键);
+    }
+    return true;
+  };
+  const 反馈拒绝 = (socket: WebSocket, action: string, code: string, 原因?: string, 编号?: string): void => {
+    send(socket, { type: 'action:rejected', code, messageKey: '操作失败', action, ...(原因 === undefined ? {} : { 原因 }), ...(编号 === undefined ? {} : { 编号 }) });
+  };
+  const 反馈异常 = (事件: string, 用户: string, 错误: unknown): void => {
+    玩法日志('error', 事件, { 用户, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+  };
   room.反馈落库 = 记录 => {
     if (!保存反馈) { 玩法日志('warn', '反馈落库不可用', { 编号: 记录.编号 }); return; }
     入队(async () => { await 保存反馈(记录); }, '反馈落库失败');
@@ -337,6 +359,63 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
           const 结果 = room.提交反馈(state.id, message);
           if (结果.ok) return send(socket, { type: '反馈:已收', 编号: 结果.回执.编号, 状态: 结果.回执.状态, 时间: 结果.回执.时间 });
           send(socket, { type: 'action:rejected', code: 结果.原因, messageKey: '操作失败', action: '反馈:提交', 原因: 结果.原因, ...(结果.剩余毫秒 === undefined ? {} : { 剩余毫秒: 结果.剩余毫秒 }) });
+          return;
+        }
+        if (message.type === '反馈:列表') {
+          const id = state.id;
+          if (!允许反馈操作(id)) { 反馈拒绝(socket, '反馈:列表', 反馈频繁原因); return; }
+          void (async () => {
+            try {
+              if (!读取反馈) { send(socket, { type: 'error', code: 'FEEDBACK_UNAVAILABLE', messageKey: '网络错误' }); return; }
+              const 视图 = 生成反馈列表(await 读取反馈(id, 反馈列表上限));
+              if (已关闭 || socket.readyState !== socket.OPEN) return;
+              const 未读 = 统计未读(视图);
+              send(socket, { type: '反馈:列表结果', 记录: 视图, 未读, 时间: Date.now() });
+              玩法日志('info', '反馈列表', { 玩家: id, 条数: 视图.length, 未读 });
+            } catch (错误) {
+              反馈异常('反馈列表失败', id, 错误);
+              if (!已关闭 && socket.readyState === socket.OPEN) send(socket, { type: 'error', code: 'FEEDBACK_UNAVAILABLE', messageKey: '网络错误' });
+            }
+          })();
+          return;
+        }
+        if (message.type === '反馈:撤回') {
+          const id = state.id;
+          if (!允许反馈操作(id)) { 反馈拒绝(socket, '反馈:撤回', 反馈频繁原因); return; }
+          void (async () => {
+            try {
+              if (!撤回反馈) { send(socket, { type: 'error', code: 'FEEDBACK_UNAVAILABLE', messageKey: '网络错误' }); return; }
+              const 结果 = await 撤回反馈(id, message.编号, Date.now());
+              if (已关闭 || socket.readyState !== socket.OPEN) return;
+              if (结果.ok) {
+                send(socket, { type: '反馈:撤回结果', 编号: message.编号, 状态: '已撤回', 时间: Date.now() });
+                玩法日志('info', '反馈撤回', { 玩家: id, 编号: message.编号, 结果: '已撤回' });
+                return;
+              }
+              const code = 结果.原因 === '已处理' ? 反馈已处理原因 : 反馈不存在原因;
+              玩法日志('warn', '反馈撤回被拒', { 玩家: id, 编号: message.编号, 结果: 结果.原因 });
+              反馈拒绝(socket, '反馈:撤回', code, 结果.原因, message.编号);
+            } catch (错误) {
+              反馈异常('反馈撤回失败', id, 错误);
+              if (!已关闭 && socket.readyState === socket.OPEN) send(socket, { type: 'error', code: 'FEEDBACK_UNAVAILABLE', messageKey: '网络错误' });
+            }
+          })();
+          return;
+        }
+        if (message.type === '反馈:已读') {
+          const id = state.id;
+          void (async () => {
+            try {
+              if (!标记反馈已读) { send(socket, { type: 'error', code: 'FEEDBACK_UNAVAILABLE', messageKey: '网络错误' }); return; }
+              const 已读 = await 标记反馈已读(id, message.编号们, Date.now());
+              if (已关闭 || socket.readyState !== socket.OPEN) return;
+              send(socket, { type: '反馈:已读结果', 已读 });
+              玩法日志('info', '反馈已读', { 玩家: id, 条数: 已读 });
+            } catch (错误) {
+              反馈异常('反馈已读失败', id, 错误);
+              if (!已关闭 && socket.readyState === socket.OPEN) send(socket, { type: 'error', code: 'FEEDBACK_UNAVAILABLE', messageKey: '网络错误' });
+            }
+          })();
           return;
         }
         if (message.type === 'basketball:start') return void 执行动作('basketball:start');
