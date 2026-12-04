@@ -124,10 +124,8 @@ export const 反馈等待毫秒 = 8000;
 
 export type 列表待发原因 = '断线' | '等待认证' | null;
 
-export function 列表待发原因(已认证: boolean, 连接开着: boolean): 列表待发原因 {
-  if (!连接开着) return '断线';
-  if (!已认证) return '等待认证';
-  return null;
+export function 列表待发原因(连接开着: boolean): 列表待发原因 {
+  return 连接开着 ? null : '断线';
 }
 
 export function 世界已认证(发送端: 反馈发送端 | null): boolean {
@@ -259,7 +257,6 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
   let 列表: 反馈视图[] = [];
   let 列表未读 = 0;
   let 列表阶段: 列表阶段 = '空闲';
-  let 已看到认证 = false;
   let 待发列表 = false;
   let 等认证定时器: ReturnType<typeof setTimeout> | null = null;
   let 解挂关断: (() => void) | null = null;
@@ -514,19 +511,13 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
 
   function 发列表请求(): void {
     const 发送端 = 选项.发送();
-    if (世界已认证(发送端)) 已看到认证 = true;
-    const 待发 = 列表待发原因(已看到认证, 连接可用(发送端));
+    const 待发 = 列表待发原因(连接可用(发送端));
     if (待发 === '断线') { 待发列表 = false; 列表阶段 = '失败'; 列表文案键 = '设置.反馈.断线'; 渲染列表(); return; }
     挂收信(发送端);
     列表阶段 = '加载中';
     列表文案键 = '';
     渲染列表();
     停列表等待();
-    if (待发 === '等待认证') {
-      待发列表 = true;
-      if (等认证定时器 === null) 等认证定时器 = setTimeout(() => { 等认证定时器 = null; if (待发列表 && 列表阶段 === '加载中') 发列表请求(); }, 1500);
-      return;
-    }
     停等认证();
     待发列表 = false;
     列表定时器 = setTimeout(() => { 列表定时器 = null; if (列表阶段 === '加载中') { 列表阶段 = '失败'; 列表文案键 = '设置.反馈.断线'; 渲染列表(); } }, 反馈等待毫秒);
@@ -547,7 +538,6 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     try { 解析 = JSON.parse(String(事件.data)) as Record<string, unknown>; } catch { return; }
     if (!解析 || typeof 解析.type !== 'string') return;
     if (解析.type === 'welcome' || 解析.type === 'snapshot') {
-      已看到认证 = true;
       if (待发列表 && 列表阶段 === '加载中') 发列表请求();
       return;
     }
@@ -567,6 +557,11 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     if (解析.type === '反馈:列表结果') { 处理列表结果(解析); return; }
     if (解析.type === '反馈:撤回结果') { 处理撤回结果(解析); return; }
     if (解析.type === '反馈:已读结果') return;
+    if (解析.type === 'error' && (解析.code === 'NOT_AUTHENTICATED' || 解析.code === 'AUTH_FAILED') && 列表阶段 === '加载中') {
+      待发列表 = true;
+      if (等认证定时器 === null) 等认证定时器 = setTimeout(() => { 等认证定时器 = null; if (待发列表 && 列表阶段 === '加载中') 发列表请求(); }, 1500);
+      return;
+    }
     if (解析.type === 'error' && 解析.code === 'FEEDBACK_UNAVAILABLE') {
       断开列表('设置.反馈.服务不可用');
       for (const 编号 of [...撤回中]) { 停撤回等待(编号); 撤回中.delete(编号); 行错误.set(编号, '设置.反馈.服务不可用'); }
@@ -596,7 +591,6 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     收信者 = 收信;
     套接字.addEventListener('message', 收信者);
     const 关断 = () => {
-      已看到认证 = false;
       待发列表 = 列表阶段 === '加载中';
     };
     套接字.addEventListener('close', 关断);
@@ -609,7 +603,6 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     解挂关断 = null;
     挂着的套接字 = null;
     收信者 = null;
-    已看到认证 = false;
     待发列表 = false;
   }
 

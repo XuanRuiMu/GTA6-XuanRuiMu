@@ -183,23 +183,18 @@ test('反馈时间文本_坏时间回空字符串且好时间可读', () => {
 
 const { 列表待发原因 } = await import('../../client/ui/意见反馈.js');
 
-test('反馈列表_连接没开先报断线_握手未完成就等认证', () => {
-  assert.equal(列表待发原因(false, false), '断线');
-  assert.equal(列表待发原因(true, false), '断线');
-  assert.equal(列表待发原因(false, true), '等待认证');
-  assert.equal(列表待发原因(true, true), null);
+test('反馈列表_只看连接开没开_认证交给服务端裁决', () => {
+  assert.equal(列表待发原因(false), '断线');
+  assert.equal(列表待发原因(true), null);
 });
 
-test('反馈列表_源码里先等welcome再发请求_连接关断要重置认证', async () => {
+test('反馈列表_未认证回执触发重试_连接关断保留排队', async () => {
   const { readFileSync } = await import('node:fs');
   const 源 = readFileSync(new URL('../../client/ui/意见反馈.ts', import.meta.url), 'utf8');
-  assert.ok(源.includes("if (待发 === '等待认证') {"), '握手未完成时走等待分支');
-  assert.ok(源.includes('待发列表 = true;'), '握手未完成时只排队，不立刻发');
-  assert.ok(源.includes("if (解析.type === 'welcome' || 解析.type === 'snapshot')"), '要能从 welcome 与快照认出认证完成');
-  assert.ok(源.includes('if (待发列表 && 列表阶段 === \'加载中\') 发列表请求()'), '认证完成后要补发排队中的列表请求');
-  assert.ok(源.includes('已看到认证 = false;'), '连接关断要清掉认证');
-  assert.ok(源.includes('待发列表 = false;'), '整体销毁时要清掉排队');
+  assert.ok(源.includes("if (解析.type === 'error' && (解析.code === 'NOT_AUTHENTICATED' || 解析.code === 'AUTH_FAILED') && 列表阶段 === '加载中')"), '服务端说未认证时要接着重试，不能一直卡加载');
   assert.ok(源.includes("待发列表 = 列表阶段 === '加载中';"), '连接关断时若正在加载，要留成排队等重连后补发');
+  assert.ok(源.includes('待发列表 = false;'), '整体销毁时要清掉排队');
+  assert.ok(源.includes("if (待发 === '断线') {"), '连接没开要直接报断线');
 });
 
 test('反馈列表_等认证时每1.5秒重挂一次_换到重连后的套接字', async () => {
