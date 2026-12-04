@@ -121,6 +121,10 @@ export function 反馈时间文本(毫秒: number, 语言?: string): string {
 export type 反馈发送端 = { 发送(type: string, payload: Record<string, unknown>): void; socket?: WebSocket | null; 会话令牌?: string | null };
 
 export const 反馈等待毫秒 = 8000;
+export const 认证重试上限 = 3;
+export const 认证重试间隔毫秒 = 1500;
+export const 认证重试总时长毫秒 = 6000;
+export const 刷新防抖毫秒 = 800;
 
 export type 列表待发原因 = '断线' | '等待认证' | null;
 
@@ -259,6 +263,10 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
   let 列表阶段: 列表阶段 = '空闲';
   let 待发列表 = false;
   let 等认证定时器: ReturnType<typeof setTimeout> | null = null;
+  let 认证重试次数 = 0;
+  let 认证重试累计毫秒 = 0;
+  let 刷新防抖定时器: ReturnType<typeof setTimeout> | null = null;
+  let 强制刷新已排 = false;
   let 解挂关断: (() => void) | null = null;
   let 列表文案键 = '';
   let 列表定时器: ReturnType<typeof setTimeout> | null = null;
@@ -385,7 +393,7 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     列表容器.hidden = 列表.length === 0;
     for (const 记录 of 列表) 列表容器.appendChild(渲染条(记录));
     渲染列表提示();
-    刷新钮.disabled = 列表阶段 === '加载中';
+    刷新钮.disabled = false;
     未读徽章.hidden = 列表未读 === 0;
     未读徽章.textContent = 列表未读 === 0 ? '' : 文案(选项, '设置.反馈.未读').replace('{数}', String(列表未读));
     选项.更新未读?.(列表未读);
@@ -431,15 +439,44 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     撤回定时器.delete(编号);
   }
 
+  function 重置认证重试(): void {
+    认证重试次数 = 0;
+    认证重试累计毫秒 = 0;
+    待发列表 = false;
+  }
+
   function 断开列表(文案键: string): void {
     停列表等待();
+    停等认证();
+    待发列表 = false;
+    强制刷新已排 = false;
     if (列表阶段 === '加载中') { 列表阶段 = '失败'; 列表文案键 = 文案键; 渲染列表(); }
+  }
+
+  function 安排列表重试(): void {
+    if (认证重试次数 >= 认证重试上限 || 认证重试累计毫秒 >= 认证重试总时长毫秒) {
+      断开列表('设置.反馈.重试用尽');
+      return;
+    }
+    认证重试次数 += 1;
+    认证重试累计毫秒 += 认证重试间隔毫秒;
+    待发列表 = true;
+    if (等认证定时器 !== null) return;
+    等认证定时器 = setTimeout(() => {
+      等认证定时器 = null;
+      if (!待发列表 || 列表阶段 !== '加载中') return;
+      const 发送端 = 选项.发送();
+      if (!连接可用(发送端)) { 安排列表重试(); return; }
+      发列表请求(true);
+    }, 认证重试间隔毫秒);
   }
 
   function 处理列表结果(解析: Record<string, unknown>): void {
     const 结果 = 解析反馈列表结果(解析);
     if (!结果) return;
     停列表等待();
+    停等认证();
+    重置认证重试();
     列表 = 结果.记录;
     列表未读 = 结果.未读;
     列表阶段 = '就绪';
@@ -509,18 +546,19 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     }
   }
 
-  function 发列表请求(): void {
+  function 发列表请求(续接重试 = false): void {
     const 发送端 = 选项.发送();
     const 待发 = 列表待发原因(连接可用(发送端));
     if (待发 === '断线') { 待发列表 = false; 列表阶段 = '失败'; 列表文案键 = '设置.反馈.断线'; 渲染列表(); return; }
+    if (!续接重试) 重置认证重试();
     挂收信(发送端);
-    列表阶段 = '加载中';
-    列表文案键 = '';
-    渲染列表();
     停列表等待();
     停等认证();
     待发列表 = false;
+    列表阶段 = '加载中';
+    列表文案键 = '';
     列表定时器 = setTimeout(() => { 列表定时器 = null; if (列表阶段 === '加载中') { 列表阶段 = '失败'; 列表文案键 = '设置.反馈.断线'; 渲染列表(); } }, 反馈等待毫秒);
+    渲染列表();
     try {
       发送端!.发送('反馈:列表', {});
     } catch {
@@ -529,7 +567,12 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
   }
 
   function 刷新列表(): void {
-    if (列表阶段 === '加载中') return;
+    if (列表阶段 === '加载中') {
+      if (强制刷新已排) return;
+      强制刷新已排 = true;
+      if (刷新防抖定时器 !== null) clearTimeout(刷新防抖定时器);
+      刷新防抖定时器 = setTimeout(() => { 刷新防抖定时器 = null; 强制刷新已排 = false; }, 刷新防抖毫秒);
+    }
     发列表请求();
   }
 
@@ -557,9 +600,10 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     if (解析.type === '反馈:列表结果') { 处理列表结果(解析); return; }
     if (解析.type === '反馈:撤回结果') { 处理撤回结果(解析); return; }
     if (解析.type === '反馈:已读结果') return;
-    if (解析.type === 'error' && (解析.code === 'NOT_AUTHENTICATED' || 解析.code === 'AUTH_FAILED') && 列表阶段 === '加载中') {
-      待发列表 = true;
-      if (等认证定时器 === null) 等认证定时器 = setTimeout(() => { 等认证定时器 = null; if (待发列表 && 列表阶段 === '加载中') 发列表请求(); }, 1500);
+    if (解析.type === 'error' && (解析.code === 'NOT_AUTHENTICATED' || 解析.code === 'AUTH_FAILED')) {
+      if (列表阶段 !== '加载中') return;
+      if (解析.code === 'AUTH_FAILED') { 断开列表('设置.反馈.列表未认证'); return; }
+      安排列表重试();
       return;
     }
     if (解析.type === 'error' && 解析.code === 'FEEDBACK_UNAVAILABLE') {
@@ -591,7 +635,9 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     收信者 = 收信;
     套接字.addEventListener('message', 收信者);
     const 关断 = () => {
-      待发列表 = 列表阶段 === '加载中';
+      if (列表阶段 !== '加载中') return;
+      待发列表 = true;
+      安排列表重试();
     };
     套接字.addEventListener('close', 关断);
     解挂关断 = () => 套接字.removeEventListener('close', 关断);
@@ -651,6 +697,9 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
       停等待();
       停列表等待();
       停等认证();
+      if (刷新防抖定时器 !== null) clearTimeout(刷新防抖定时器);
+      刷新防抖定时器 = null;
+      强制刷新已排 = false;
       if (刷新定时器 !== null) clearTimeout(刷新定时器);
       刷新定时器 = null;
       for (const 定时器 of 撤回定时器.values()) clearTimeout(定时器);

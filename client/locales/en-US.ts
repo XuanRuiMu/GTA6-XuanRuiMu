@@ -324,6 +324,8 @@ export const 文本 = {
   '设置.反馈.刷新': 'Refresh',
   '设置.反馈.加载中': 'Loading feedback...',
   '设置.反馈.加载失败': 'Could not load the list. Press Refresh to try again.',
+  '设置.反馈.列表未认证': 'Your sign-in has expired. Sign in again to see the list.',
+  '设置.反馈.重试用尽': 'The list keeps failing to connect. Press Refresh to try once more.',
   '设置.反馈.空列表': 'No feedback submitted yet.',
   '设置.反馈.未读': 'New replies: {数}',
   '设置.反馈.新回复': 'New reply',
