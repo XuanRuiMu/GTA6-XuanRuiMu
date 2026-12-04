@@ -257,6 +257,7 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
   let 列表阶段: 列表阶段 = '空闲';
   let 世界已认证 = false;
   let 待发列表 = false;
+  let 等认证定时器: ReturnType<typeof setTimeout> | null = null;
   let 解挂关断: (() => void) | null = null;
   let 列表文案键 = '';
   let 列表定时器: ReturnType<typeof setTimeout> | null = null;
@@ -413,6 +414,11 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     等待定时器 = null;
   }
 
+  function 停等认证(): void {
+    if (等认证定时器 !== null) clearTimeout(等认证定时器);
+    等认证定时器 = null;
+  }
+
   function 停列表等待(): void {
     if (列表定时器 !== null) clearTimeout(列表定时器);
     列表定时器 = null;
@@ -511,7 +517,12 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     列表文案键 = '';
     渲染列表();
     停列表等待();
-    if (待发 === '等待认证') { 待发列表 = true; return; }
+    if (待发 === '等待认证') {
+      待发列表 = true;
+      if (等认证定时器 === null) 等认证定时器 = setTimeout(() => { 等认证定时器 = null; if (待发列表 && 列表阶段 === '加载中') 发列表请求(); }, 1500);
+      return;
+    }
+    停等认证();
     待发列表 = false;
     列表定时器 = setTimeout(() => { 列表定时器 = null; if (列表阶段 === '加载中') { 列表阶段 = '失败'; 列表文案键 = '设置.反馈.断线'; 渲染列表(); } }, 反馈等待毫秒);
     try {
@@ -641,6 +652,7 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     销毁: () => {
       停等待();
       停列表等待();
+      停等认证();
       if (刷新定时器 !== null) clearTimeout(刷新定时器);
       刷新定时器 = null;
       for (const 定时器 of 撤回定时器.values()) clearTimeout(定时器);
