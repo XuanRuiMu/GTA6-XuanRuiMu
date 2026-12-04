@@ -2,18 +2,19 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as 骨骼克隆 } from 'three/addons/utils/SkeletonUtils.js';
 import { 容错加载, 命中故障, 占位人物 } from './资产容错.js';
+import { 资源地址 } from '../../../shared/domain/资源地址.js';
 
 const 加载器 = new GLTFLoader();
 const 缓存 = new Map();
 
 export const 人物资源 = Object.freeze({
-  jason: Object.freeze({ 地址: '/models/Jason.glb', 名称: 'Jason (GTA VI)', 作者: 'mukaloko73', 许可: 'CC BY-NC 4.0', 来源: 'https://sketchfab.com/3d-models/jason-gta-vi-43ae0a8fe4df424eaf9c920e67b74b00' }),
-  lucia: Object.freeze({ 地址: '/models/Lucia.glb', 名称: 'GTA 6 Lucia', 作者: 'Uususykoolaid', 许可: 'CC BY 4.0', 来源: 'https://sketchfab.com/3d-models/gta-6-lucia-0779acd8ff374ed989be27fb2e3aaccc' })
+  jason: Object.freeze({ 地址: 资源地址('models/Jason.glb'), 名称: 'Jason (GTA VI)', 作者: 'mukaloko73', 许可: 'CC BY-NC 4.0', 来源: 'https://sketchfab.com/3d-models/jason-gta-vi-43ae0a8fe4df424eaf9c920e67b74b00' }),
+  lucia: Object.freeze({ 地址: 资源地址('models/Lucia.glb'), 名称: 'GTA 6 Lucia', 作者: 'Uususykoolaid', 许可: 'CC BY 4.0', 来源: 'https://sketchfab.com/3d-models/gta-6-lucia-0779acd8ff374ed989be27fb2e3aaccc' })
 });
 
 export const 人群资源 = Object.freeze({
-  jason: Object.freeze({ 地址: '/models/CasualMan.glb', 名称: 'Casual Man', 作者: 'vinish.dev', 许可: 'CC BY 4.0', 来源: 'https://vinish.dev/free-3d-models/people' }),
-  lucia: Object.freeze({ 地址: '/models/CasualWoman.glb', 名称: 'Casual Woman', 作者: 'vinish.dev', 许可: 'CC BY 4.0', 来源: 'https://vinish.dev/free-3d-models/people' })
+  jason: Object.freeze({ 地址: 资源地址('models/CasualMan.glb'), 名称: 'Casual Man', 作者: 'vinish.dev', 许可: 'CC BY 4.0', 来源: 'https://vinish.dev/free-3d-models/people' }),
+  lucia: Object.freeze({ 地址: 资源地址('models/CasualWoman.glb'), 名称: 'Casual Woman', 作者: 'vinish.dev', 许可: 'CC BY 4.0', 来源: 'https://vinish.dev/free-3d-models/people' })
 });
 
 let 动作源 = null;

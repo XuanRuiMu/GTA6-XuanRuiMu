@@ -3,12 +3,13 @@ import { 容错加载, 命中故障, 占位车辆 } from './资产容错.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { 资源地址 } from '../../../shared/domain/资源地址.js';
 
 let 加载器实例;
 export function 模型加载器() {
   if (加载器实例) return 加载器实例;
   const draco = new DRACOLoader();
-  draco.setDecoderPath('/models/decoders/');
+  draco.setDecoderPath(资源地址('models/decoders/'));
   const loader = new GLTFLoader();
   loader.setDRACOLoader(draco);
   loader.setMeshoptDecoder(MeshoptDecoder);
@@ -21,7 +22,7 @@ export async function 读取车辆模型() {
     名称: '车辆模型',
     模块: '资产',
     强制失败: 命中故障('模型'),
-    加载: () => 模型加载器().loadAsync('/models/CarConcept.glb'),
+    加载: () => 模型加载器().loadAsync(资源地址('models/CarConcept.glb')),
     造占位: () => null
   });
   if (加载.占位) return 占位车辆();

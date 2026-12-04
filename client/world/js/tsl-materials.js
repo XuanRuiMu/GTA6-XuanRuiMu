@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { 资源地址 } from '../../../shared/domain/资源地址.js';
 import { 广告文案, 橱窗招牌槽位 } from './广告文案.js';
 import {
   Fn,
@@ -263,10 +264,10 @@ export function 设置各向异性上限(上限) {
   各向异性上限 = Math.max(1, Math.floor(Number(上限) || 16));
   for (const 纹理 of _漫反射纹理缓存.values()) 纹理.anisotropy = 各向异性上限;
 }
-const 沥青纹理 = () => 取漫反射纹理('/textures/asphalt-diffuse.jpg');
-const 铺装纹理 = () => 取漫反射纹理('/textures/pavement-diffuse.jpg');
-const 树皮纹理 = () => 取漫反射纹理('/textures/bark-diffuse.jpg');
-const 抹灰纹理 = () => 取漫反射纹理('/textures/plaster-diffuse.jpg');
+const 沥青纹理 = () => 取漫反射纹理(资源地址('textures/asphalt-diffuse.jpg'));
+const 铺装纹理 = () => 取漫反射纹理(资源地址('textures/pavement-diffuse.jpg'));
+const 树皮纹理 = () => 取漫反射纹理(资源地址('textures/bark-diffuse.jpg'));
+const 抹灰纹理 = () => 取漫反射纹理(资源地址('textures/plaster-diffuse.jpg'));
 
 const facadeNormalVertex = normalize(modelNormalMatrix.mul(normalLocal));
 const facadeWorldNormal = varying(facadeNormalVertex, 'vFacadeWorldNormal').normalize();
