@@ -211,6 +211,17 @@ async function 打开页面(票值, 角色) {
       const 项 = 事件?.detail;
       if (项 && ['vehicle:hit', 'vehicle:impact', 'player:damaged', 'player:died', 'police:damaged'].includes(项.type)) window.__撞人事件.push({ type: 项.type, actorId: 项.actorId, payload: 项.payload, 时刻: performance.now() });
     });
+    window.__震动调用 = [];
+    const 相机 = window.__game?.cameraSystem;
+    if (相机 && typeof 相机.震动分级 === 'function' && !相机.__撞人震动包裹) {
+      const 原震 = 相机.震动分级.bind(相机);
+      相机.震动分级 = (...参数) => {
+        window.__震动调用.push({ 种类: 参数[0], 强度: Number(参数[1]) || 0, 时刻: performance.now() });
+        if (window.__震动调用.length > 200) window.__震动调用.splice(0, window.__震动调用.length - 200);
+        return 原震(...参数);
+      };
+      相机.__撞人震动包裹 = true;
+    }
     window.__车碰撞 = [];
     const 控制 = window.__game?.controllerManager;
     if (控制 && typeof 控制.reportCollision === 'function' && !控制.__撞人碰撞包裹) {
@@ -292,7 +303,10 @@ async function 状态(页) {
     const 车 = 管理?.entities?.car;
     const 相机 = window.__game?.cameraSystem;
     const 行人 = window.__game?.trafficSystem?.peds || [];
-    const 最近 = 行人.filter(p => p.placed).map(p => ({ x: p.x, z: p.z, 倒地: Boolean(p.fall), 倒地模式: p.fall?.mode ?? null, 距离: 车 ? Math.hypot(p.x - 车.position.x, p.z - 车.position.z) : null })).sort((甲, 乙) => (甲.距离 ?? 1e9) - (乙.距离 ?? 1e9)).slice(0, 6);
+    const 最近 = 行人.filter(p => p.placed).map(p => {
+      const 地面高 = Number(管理.getGroundHeight(p.x, p.z, 'person'));
+      return { 序号: p.index, x: p.x, z: p.z, 倒地: Boolean(p.fall), 倒地模式: p.fall?.mode ?? null, 在路面: 地面高 === 0, 地面高, node类型: p.node ? '人行道节点' : '无(路面)', 距离: 车 ? Math.hypot(p.x - 车.position.x, p.z - 车.position.z) : null };
+    }).sort((甲, 乙) => (甲.距离 ?? 1e9) - (乙.距离 ?? 1e9)).slice(0, 12);
     return {
       自己: { id: 自己.id, x: 自己.position?.x, y: 自己.position?.y, z: 自己.position?.z, health: 自己.health, alive: 自己.alive, vehicleId: 自己.vehicleId, vehicleSeat: 自己.vehicleSeat ?? null, 本地模式: 自己.本地模式, 撞击: 自己.撞击 ? { 状态: 自己.撞击.状态, 次数: 自己.撞击.次数 } : null },
       模式: 管理?.activeMode ?? null,
@@ -301,6 +315,8 @@ async function 状态(页) {
       keys: { 前: Boolean(管理?.keys?.forward), 后: Boolean(管理?.keys?.backward), 左: Boolean(管理?.keys?.left), 右: Boolean(管理?.keys?.right), 手刹: Boolean(管理?.keys?.up) },
       车碰撞事件: (window.__车碰撞 || []).length,
       车碰撞明细: (window.__车碰撞 || []).slice(-10),
+      震动调用: (window.__震动调用 || []).length,
+      震动调用明细: (window.__震动调用 || []).slice(-10),
       最近行人: 最近,
       倒地总数: 行人.filter(p => p.fall).length,
       帧计数: Number(世界?.快照?.tick ?? 0),
@@ -412,6 +428,7 @@ try {
   let 扣血次数 = 0;
   let 上一碰撞事件数 = Number(甲态.车碰撞事件 ?? 0);
   let 下跌帧 = null;
+  let 撞帧毫秒 = null;
   let 上一车id = 甲态.自己.vehicleId ?? null;
   let 中途下车 = null;
   const 玩家状态集 = new Set();
@@ -428,7 +445,7 @@ try {
     const 本车id = 甲态.自己.vehicleId ?? null;
     if (上一车id && !本车id && !中途下车) 中途下车 = { 帧: 玩家帧.length, 毫秒: Date.now() - 玩家起, 前车id: 上一车id, 后车id: 本车id, 模式: 甲态.模式 ?? null };
     上一车id = 本车id;
-    玩家帧.push({ 毫秒: Date.now() - 玩家起, 车id: 本车id, 模式: 甲态.模式 ?? null, 座: 甲态.自己.vehicleSeat ?? null, 车x: 数(甲态.车?.x, 2), 车z: 数(甲态.车?.z, 2), 车速: 数(本帧车速, 3), 车速_上一帧: 数(上一帧车速, 3), 车速_本帧: 数(本帧车速, 3), Δ车速, keys: `${甲态.keys?.前 ? 1 : 0}${甲态.keys?.后 ? 1 : 0}${甲态.keys?.左 ? 1 : 0}${甲态.keys?.右 ? 1 : 0}`, 刹停标志: Boolean(甲态.keys?.后 || 甲态.keys?.手刹), 碰撞事件: 新碰撞.length ? 新碰撞.map(项 => `${项.kind}#${项.碰撞体序号}@${数(项.速度, 1)}`).join('|') : '', 人x: 数(乙.position?.x, 2), 人y: 数(乙.position?.y, 2), 人z: 数(乙.position?.z, 2), 人血: 乙.health, 人存活: 乙.alive, 人状态: 乙.撞击?.状态 ?? null, 人撞击次数: 乙.撞击?.次数 ?? 0, 甲方震动: 数(甲态.震动峰值, 4) });
+    玩家帧.push({ 毫秒: Date.now() - 玩家起, 车id: 本车id, 模式: 甲态.模式 ?? null, 座: 甲态.自己.vehicleSeat ?? null, 车x: 数(甲态.车?.x, 2), 车z: 数(甲态.车?.z, 2), 车速: 数(本帧车速, 3), 车速_上一帧: 数(上一帧车速, 3), 车速_本帧: 数(本帧车速, 3), Δ车速, keys: `${甲态.keys?.前 ? 1 : 0}${甲态.keys?.后 ? 1 : 0}${甲态.keys?.左 ? 1 : 0}${甲态.keys?.右 ? 1 : 0}`, 刹停标志: Boolean(甲态.keys?.后 || 甲态.keys?.手刹), 碰撞事件: 新碰撞.length ? 新碰撞.map(项 => `${项.kind}#${项.碰撞体序号}@${数(项.速度, 1)}`).join('|') : '', 人x: 数(乙.position?.x, 2), 人y: 数(乙.position?.y, 2), 人z: 数(乙.position?.z, 2), 人血: 乙.health, 人存活: 乙.alive, 人状态: 乙.撞击?.状态 ?? null, 人撞击次数: 乙.撞击?.次数 ?? 0, 甲方震动: 数(甲态.震动峰值, 4), 震动调用: 甲态.震动调用 ?? 0 });
     if (!下跌帧 && Δ车速 < -5) 下跌帧 = { 毫秒: Date.now() - 玩家起, 车位: 甲态.车 ? { x: 数(甲态.车.x, 2), z: 数(甲态.车.z, 2), heading: 数(甲态.车.heading, 3) } : null, Δ车速, 碰撞事件: 新碰撞.map(项 => ({ kind: 项.kind, 碰撞体序号: 项.碰撞体序号, 速度: 数(项.速度, 2) })) };
     上一碰撞事件数 = Number(甲态.车碰撞事件 ?? 上一碰撞事件数);
     if (现血 < 上一血) { 扣血次数 += 1; 上一血 = 现血; }
@@ -441,6 +458,7 @@ try {
     }
     if (!玩家撞到 && (现血 < 100 || 乙.撞击?.状态 === '硬直' || 乙.撞击?.状态 === '倒地' || 乙.撞击?.状态 === '死亡')) {
       玩家撞到 = true;
+      撞帧毫秒 = Date.now() - 玩家起;
       撞前车速 = 上一帧车速;
       玩家撞后截图 = await 截图(甲.页, '载具撞玩家瞬间');
       采样间隔 = 16;
@@ -480,6 +498,11 @@ try {
     : !玩家撞到
       ? '已开跑但 15 秒内没有撞到玩家'
       : `扣血=${玩家状态通过} 状态序列=${状态机通过} 撞击次数=${乙.撞击?.次数 ?? 0}`;
+  const 震动序列 = 撞帧毫秒 === null ? [] : 玩家帧.filter(帧 => 帧.毫秒 >= 撞帧毫秒 - 200 && 帧.毫秒 <= 撞帧毫秒 + 1500).map(帧 => ({ 毫秒: 帧.毫秒, 峰值: 帧.甲方震动, 调用: 帧.震动调用 }));
+  const 有震动峰值 = 震动序列.some(项 => Number(项.峰值) > 0);
+  const 有震动调用 = 震动序列.some(项 => Number(项.调用) > 0);
+  const 震动诊断 = 有震动峰值 ? '' : 有震动调用 ? `震动分级已被调用但峰值序列全 0（共 ${甲态.震动调用 ?? 0} 次）：查 CameraSystem 震动状态是否同帧被清零` : '震动分级 0 次：查 vehicle:impact 事件是否走到相机';
+  推入('玩家段_震动读取', 有震动峰值, { 读取行: 'window.__game.cameraSystem.震动参数?.峰值（每帧 状态() 采样；震动分级调用另记 __震动调用）', 撞帧毫秒, 震动序列, 震动调用次数: 甲态.震动调用 ?? 0, 震动调用明细: 甲态.震动调用明细 ?? [] }, 震动诊断);
   const 撞帧审计 = 下跌帧?.车位 ? await 审计(甲.页, 下跌帧.车位.x, 下跌帧.车位.z, 下跌帧.车位.heading) : null;
   const 帧们 = 玩家帧;
   const 最大车速 = Math.max(0, ...帧们.map(帧 => Number(帧.车速_本帧) || 0));
@@ -491,13 +514,15 @@ try {
   const 刹停漏 = 最大车速 >= 5 && 最大车速 <= 12 && 末车速 < 1 && 帧们.some(帧 => 帧.刹停标志 === true || 帧.刹停标志 === 'true');
   const 油门被抬 = 帧们.some((帧, 序) => 序 > 0 && Number(帧们[序 - 1].车速_本帧) > 5 && String(帧.keys)[0] === '0');
   const 中途帧们 = 中途下车 ? 玩家帧.slice(Math.max(0, 中途下车.帧 - 3), Math.min(玩家帧.length, 中途下车.帧 + 4)) : null;
+  const 未卡住 = 最大车速 > 5 && 末车速 > 5 && !下跌帧;
   const 定性 = !上车前.成 ? '没上车'
     : 中途下车 ? '中途被下车'
       : 清路前.车id && !清路后.车id ? '清路是凶手'
-        : 撞到东西 ? '撞到东西'
-          : 输入没进 ? '油门读取源不是 keys'
-            : 刹停漏 ? '行人段刹停漏到玩家段'
-              : 油门被抬 ? '油门被抬了' : '未分类';
+        : 未卡住 ? '未卡住'
+          : 撞到东西 ? '撞到东西'
+            : 输入没进 ? '油门读取源不是 keys'
+              : 刹停漏 ? '行人段刹停漏到玩家段'
+                : 油门被抬 ? '油门被抬了' : '未分类';
   const 三米内 = 撞帧审计?.三米内 ?? [];
   const 最近体 = 撞帧审计?.最近碰撞体?.[0] ?? null;
   const 定性失败 = 撞到东西
@@ -548,29 +573,49 @@ try {
     const 近 = 行人候选[0];
     if (近 && 甲态.车) {
       const 朝向 = 甲态.车.heading || 0;
-      const 放点 = { x: 甲态.车.x + Math.sin(朝向) * 15, z: 甲态.车.z + Math.cos(朝向) * 15 };
+      const 试过 = [];
+      let 放点 = null;
+      for (const 距 of [6, 8, 4, 10, 12]) {
+        const 点 = { x: 甲态.车.x + Math.sin(朝向) * 距, z: 甲态.车.z + Math.cos(朝向) * 距 };
+        let 好 = 0;
+        for (let 次 = 0; 次 < 3; 次++) {
+          const 高 = await 甲.页.evaluate(({ x, z }) => Number(window.__game?.controllerManager?.getGroundHeight(x, z, 'person')), 点);
+          if (高 === 0) 好 += 1;
+          await 等(60);
+        }
+        试过.push({ 距, x: 数(点.x, 2), z: 数(点.z, 2), 三帧地面高0次数: 好 });
+        if (好 >= 3) { 放点 = 点; break; }
+      }
+      if (!放点) {
+        放置 = { 成: false, 原因: '放不到路面（5 个点连续三帧地面高=0 都不成立）', 试过 };
+        目标来源 = '放不到路面';
+      } else {
       放置 = await 甲.页.evaluate(({ 序号, x, z }) => {
         const 取数 = (值, 位 = 2) => Number.isFinite(Number(值)) ? Number(Number(值).toFixed(位)) : null;
         const 管理 = window.__game?.controllerManager;
         const 交通 = window.__game?.trafficSystem;
         const p = 交通?.peds?.find(项 => 项.index === 序号);
         if (!p) return { 成: false, 原因: '找不到行人' };
-        const 前 = { x: 取数(p.x), z: 取数(p.z), 在路面: !p.node, 地面高: 取数(管理.getGroundHeight(p.x, p.z, 'person')) };
+        const 前高 = 取数(管理.getGroundHeight(p.x, p.z, 'person'));
+        const 前 = { x: 取数(p.x), z: 取数(p.z), 在路面: 前高 === 0, 地面高: 前高 };
         p.node = null; p.route = null; p.nextRoute = null; p.nextLeg = 0;
         p.x = x; p.z = z; p.placed = true; p.fall = null; p.pause = 20;
         p.waiting = false; p.walkAt = -1; p.v = 0; p.avoidUntil = 0; p.blocked = 0;
         if (p.rig) p.rig.placed = true;
-        const 后 = { x: 取数(p.x), z: 取数(p.z), 在路面: !p.node, 地面高: 取数(管理.getGroundHeight(p.x, p.z, 'person')) };
+        const 后高 = 取数(管理.getGroundHeight(p.x, p.z, 'person'));
+        const 后 = { x: 取数(p.x), z: 取数(p.z), 在路面: 后高 === 0, 地面高: 后高 };
         const 成 = Math.hypot(后.x - x, 后.z - z) < 0.05 && 后.地面高 === 0 && 后.在路面 === true;
         const 原因 = 成 ? '' : Math.hypot(后.x - x, 后.z - z) >= 0.05 ? '写进去被回弹' : 后.地面高 !== 0 ? `地面高=${后.地面高}` : '在路面=false';
         return { 成, 前, 后, 原因 };
       }, { 序号: 近.序号, x: 放点.x, z: 放点.z });
+      if (放置) { 放置.试过 = 试过; 放置.放点 = { x: 数(放点.x, 2), z: 数(放点.z, 2) }; }
       if (放置?.成) {
         目标来源 = '脚本放到路面';
         锁定行人 = { ...近, x: 放点.x, z: 放点.z, 在路面: true, 地面高: 0 };
         await 等(900);
       } else {
         目标来源 = '放置失败';
+      }
       }
     } else {
       目标来源 = '无可达目标';
@@ -634,17 +679,20 @@ try {
   甲态 = await 状态(甲.页);
   const 倒地帧数 = 行人帧.filter(帧 => Number(帧.倒地总数) > 起倒地).length;
   const 行人震动 = 行人帧.some(帧 => Number(帧.震动) > 0);
-  const 行人通过 = 行人撞到 && 倒地帧数 >= 2 && 行人震动 && 倒地峰值 > 起倒地;
+  const 撞到相对毫秒 = 行人撞到 ? 撞到时刻 - 行人起 : 0;
+  const 撞前帧 = 行人撞到 ? 行人帧.filter(帧 => Number(帧.毫秒) <= 撞到相对毫秒) : 行人帧;
+  const 撞前最大车速 = Math.max(0, ...撞前帧.map(帧 => Number(帧.车速) || 0));
+  const 行人通过 = 行人撞到 && 倒地帧数 >= 2 && 行人震动 && 倒地峰值 > 起倒地 && 撞前最大车速 >= 15;
   const 无路面目标 = !锁定行人;
   const 行人失败 = 无路面目标
     ? `未撞上（无可达目标：最近 ${数(最近人行道距离, 2)} m 在人行道高 0.22；放置=${JSON.stringify(放置)}）`
     : !曾进1_5
       ? `未撞上（最小 ${数(最小距离, 2)} m，判决要求车真进到 ≤1.5 m；目标来源 ${目标来源}；最后行人 ${JSON.stringify(最后目标)}，最后车 ${JSON.stringify(最后车位)}）`
       : !行人撞到
-        ? `进入 1.5 米但没有在近距倒地（最小 ${数(最小距离, 2)} m；目标来源 ${目标来源}；最后行人 ${JSON.stringify(最后目标)}，最后车 ${JSON.stringify(最后车位)}）`
-        : `倒地帧=${倒地帧数} 震动=${行人震动}`;
+        ? `进入 1.5 米但没有在近距倒地（最小 ${数(最小距离, 2)} m；撞前最大车速 ${数(撞前最大车速, 2)}；目标来源 ${目标来源}；最后行人 ${JSON.stringify(最后目标)}，最后车 ${JSON.stringify(最后车位)}）`
+        : `倒地帧=${倒地帧数} 震动=${行人震动} 撞前最大车速=${数(撞前最大车速, 2)}`;
   await 写CSV('行人撞击.csv', 行人帧);
-  推入('载具撞行人_倒地与镜头抖动', 行人通过, { 观察毫秒: 行人撞到 ? Date.now() - 撞到时刻 : Date.now() - 行人起, 目标来源, 行人候选, 放置, 最小距离: 数(最小距离, 2), 曾进1_5, 倒地帧数, 倒地峰值, 起倒地, 最大震动: 数(Math.max(0, ...行人帧.map(帧 => Number(帧.震动) || 0)), 4), 行人撞击事件: 甲态.行人撞击事件, 最后目标, 最后车位 }, 行人失败, [行人撞后截图, await 截图(甲.页, '行人被撞后的画面')].filter(Boolean));
+  推入('载具撞行人_倒地与镜头抖动', 行人通过, { 观察毫秒: 行人撞到 ? Date.now() - 撞到时刻 : Date.now() - 行人起, 目标来源, 行人候选, 放置, 撞前最大车速: 数(撞前最大车速, 2), 最小距离: 数(最小距离, 2), 曾进1_5, 倒地帧数, 倒地峰值, 起倒地, 最大震动: 数(Math.max(0, ...行人帧.map(帧 => Number(帧.震动) || 0)), 4), 行人撞击事件: 甲态.行人撞击事件, 最后目标, 最后车位 }, 行人失败, [行人撞后截图, await 截图(甲.页, '行人被撞后的画面')].filter(Boolean));
   推入('载具撞行人_恢复后可再被撞', 恢复过, { 倒地帧数, 倒地峰值, 起倒地, 最终倒地总数: 甲态.倒地总数 }, 恢复过 ? '' : '观察窗内没有看到倒地人数回落（恢复）');
   const 帧回调异常 = 浏览器错误.filter(文本 => 文本.includes('帧回调异常')).length;
   const 其它错误 = 浏览器错误.filter(文本 => !文本.includes('帧回调异常') && !/next\.reset is not a function/.test(文本));
