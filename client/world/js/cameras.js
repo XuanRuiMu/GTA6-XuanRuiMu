@@ -6,7 +6,8 @@ import { 演出偏移 } from '../../../shared/domain/动画分层.js';
 import { 安装鼠标输入 } from '../../input/设备/鼠标.js';
 import * as 意图 from '../../input/意图.js';
 import { 读取鼠标参数 } from '../../input/输入参数.js';
-import { 灵敏度倍率, 夹俯仰 } from '../../input/灵敏度.js';
+import { 灵敏度倍率, 夹俯仰, 角度位移 } from '../../input/灵敏度.js';
+import { 归一化角, 推进移动基准 } from './移动朝向.js';
 import {
   瞄准过渡, 瞄准视野, 瞄准距离缩放, 肩位幅度, 肩位横移量, 切换肩位,
   跟随速率, 高度跟随, 贴地相机高度, 扇面遮挡比例, 遮挡逼近, 遮挡参数默认,
@@ -55,7 +56,10 @@ class CameraSystem {
     );
 
     this.activePresetId = 'chase';
-    this.orbitYawOffset = 0.0;
+    this.相机偏航 = null;
+    this._偏航参照 = 0;
+    this.移动基准 = { 基准偏航: 0, 累计拖拽: 0, 上帧有输入: false };
+    this._本帧视角弧度 = 0;
     this.orbitPitchOffset = 0.09;
     this.zoomMultiplier = 1.0;
     this.isDragging = false;
@@ -91,9 +95,38 @@ class CameraSystem {
     this.bindCollisionShake();
   }
 
+  get orbitYawOffset() {
+    if (!Number.isFinite(this.相机偏航)) return 0;
+    return 归一化角(this.相机偏航 - this._偏航参照);
+  }
+
+  set orbitYawOffset(值) {
+    const 偏移 = Number.isFinite(Number(值)) ? Number(值) : 0;
+    this.相机偏航 = 归一化角((Number.isFinite(this._偏航参照) ? this._偏航参照 : 0) + 偏移);
+    this.移动基准 = { 基准偏航: this.相机偏航, 累计拖拽: 0, 上帧有输入: false };
+  }
+
+  取视角偏航() {
+    if (Number.isFinite(this.相机偏航)) return this.相机偏航;
+    return Number.isFinite(this._偏航参照) ? this._偏航参照 : 0;
+  }
+
   取水平朝向(实体朝向 = 0) {
-    const 基准 = Number.isFinite(实体朝向) ? 实体朝向 : 0;
-    return 基准 + this.orbitYawOffset;
+    if (Number.isFinite(this.移动基准?.基准偏航)) return this.移动基准.基准偏航;
+    if (Number.isFinite(this.相机偏航)) return this.相机偏航;
+    return Number.isFinite(实体朝向) ? 实体朝向 : 0;
+  }
+
+  更新移动基准() {
+    const 有移动 = 意图.按下('前进') || 意图.按下('后退') || 意图.按下('左移') || 意图.按下('右移');
+    const 阈值 = 有移动 ? 角度位移(12, 读取鼠标参数().鼠标灵敏度) : 12;
+    this.移动基准 = 推进移动基准(this.移动基准, {
+      相机偏航: this.取视角偏航(),
+      有输入: 有移动,
+      拖拽量: this._本帧视角弧度,
+      阈值
+    });
+    this._本帧视角弧度 = 0;
   }
 
   同步指针状态() {
@@ -113,9 +146,11 @@ class CameraSystem {
     const 增量 = 意图.取视角增量();
     if (增量.源) 意图.设活跃源(增量.源);
     if (增量.偏航 !== 0 || 增量.俯仰 !== 0) {
-      this.orbitYawOffset += 增量.偏航;
+      const 基准 = Number.isFinite(this.相机偏航) ? this.相机偏航 : this._偏航参照;
+      this.相机偏航 = 归一化角((Number.isFinite(基准) ? 基准 : 0) + 增量.偏航);
       this.orbitPitchOffset = 夹俯仰(this.orbitPitchOffset + 增量.俯仰);
       this.userOrbitTimer = 4.0;
+      this._本帧视角弧度 += Math.abs(增量.偏航);
     }
     if (增量.缩放 !== 0) {
       this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + 增量.缩放));
@@ -182,6 +217,8 @@ class CameraSystem {
   }
 
   resetOrbit() {
+    const 实体 = this.controllerManager?.getActiveEntity?.();
+    if (实体 && Number.isFinite(实体.heading)) this._偏航参照 = 实体.heading;
     this.orbitYawOffset = 0;
     this.orbitPitchOffset = 0.09;
     this.zoomMultiplier = 1;
@@ -204,6 +241,10 @@ class CameraSystem {
     const 参数 = 分级震动(种类, 强度);
     if (参数.峰值 <= 0) return;
     this.震动(参数.峰值, 参数.时长);
+  }
+
+  跟随朝向可用(entity) {
+    return entity?.type !== 'person';
   }
 
   静止回中可用() {
@@ -274,11 +315,14 @@ class CameraSystem {
     }
     this.时钟 += dt;
     this.同步指针状态();
-    this.消耗视角增量();
     const desiredPos = this._desiredPos;
     const desiredLook = this._desiredLook;
     const 安全dt = Number.isFinite(dt) && dt > 0 ? dt : 0;
     const 朝向 = Number.isFinite(entity.heading) ? entity.heading : 0;
+    this._偏航参照 = 朝向;
+    if (!Number.isFinite(this.相机偏航)) this.相机偏航 = 朝向;
+    this.消耗视角增量();
+    this.更新移动基准();
 
     if (this._上一朝向 !== null && 安全dt > 0) {
       const 差 = Math.atan2(Math.sin(朝向 - this._上一朝向), Math.cos(朝向 - this._上一朝向));
@@ -292,9 +336,12 @@ class CameraSystem {
       this.userOrbitTimer = Math.max(0, this.userOrbitTimer - dt);
     }
 
-    if (!this.isDragging && this.userOrbitTimer <= 0 && Math.abs(entity.speed) > 0.5) {
-      this.orbitYawOffset -= Math.round(this.orbitYawOffset / (Math.PI * 2)) * (Math.PI * 2);
-      this.orbitYawOffset += (0.0 - this.orbitYawOffset) * (1 - Math.exp(-dt * 2.2));
+    if (this.跟随朝向可用(entity)) {
+      let 偏移 = 归一化角(this.取视角偏航() - 朝向);
+      if (!this.isDragging && this.userOrbitTimer <= 0 && Math.abs(entity.speed) > 0.5) {
+        偏移 *= 1 - Math.exp(-dt * 2.2);
+      }
+      this.相机偏航 = 归一化角(朝向 + 偏移);
     } else if (this.静止回中可用()) {
       const 速率 = 回中参数默认.回中速率 * 回中权重(this.静止秒);
       this.orbitYawOffset = 回中逼近(this.orbitYawOffset, 回中参数默认.偏航目标, 安全dt, 速率);
@@ -312,7 +359,7 @@ class CameraSystem {
       this.camera.updateProjectionMatrix();
     }
 
-    const totalYaw = entity.heading + this.orbitYawOffset;
+    const totalYaw = this.取视角偏航();
 
     switch (this.activePresetId) {
       case 'chase': {

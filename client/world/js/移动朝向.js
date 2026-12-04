@@ -41,6 +41,21 @@ export function 点积(甲, 乙) {
   return 甲.x * 乙.x + 甲.z * 乙.z;
 }
 
+export function 推进移动基准(状态, 选项) {
+  const 相机偏航 = Number.isFinite(Number(选项?.相机偏航)) ? Number(选项.相机偏航) : 0;
+  const 有输入 = 选项?.有输入 === true;
+  const 拖拽量 = Math.abs(数(选项?.拖拽量));
+  const 阈值 = Math.max(1e-9, 数(选项?.阈值 ?? 12));
+  const 原基准 = Number.isFinite(Number(状态?.基准偏航)) ? Number(状态.基准偏航) : 相机偏航;
+  const 累计 = Math.max(0, 数(状态?.累计拖拽));
+  const 原上帧有输入 = 状态?.上帧有输入 === true;
+  if (!有输入) return { 基准偏航: 相机偏航, 累计拖拽: 0, 上帧有输入: false };
+  if (!原上帧有输入) return { 基准偏航: 相机偏航, 累计拖拽: 0, 上帧有输入: true };
+  const 新累计 = 累计 + 拖拽量;
+  if (新累计 >= 阈值) return { 基准偏航: 相机偏航, 累计拖拽: 0, 上帧有输入: true };
+  return { 基准偏航: 原基准, 累计拖拽: 新累计, 上帧有输入: true };
+}
+
 function 数(值) {
   const 数 = Number(值);
   return Number.isFinite(数) ? 数 : 0;

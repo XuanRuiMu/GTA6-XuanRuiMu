@@ -1291,6 +1291,8 @@ body[data-mode='helicopter'] .gauge-alt {
 }
 
 #touch-controls {
+  --快捷栏宽: 334px;
+  --菜单组宽: 86px;
   position: fixed;
   z-index: 12;
   left: max(var(--edge), env(safe-area-inset-left));
@@ -1408,6 +1410,7 @@ body[data-mode='helicopter'] .gauge-alt {
   display: flex;
   gap: 8px;
   padding-bottom: 6px;
+  margin-bottom: 48px;
 }
 .touch-action {
   width: 60px;
@@ -1428,6 +1431,59 @@ body[data-mode='helicopter'] .gauge-alt {
 }
 .touch-action > [aria-hidden] { font-size: 21px; line-height: 1; }
 .touch-action.is-pressed { color: var(--taxi-ink); background: var(--taxi); border-color: var(--taxi); }
+
+.touch-hotbar {
+  position: fixed;
+  z-index: 12;
+  right: calc(max(var(--edge), env(safe-area-inset-right)) + var(--菜单组宽) + 10px);
+  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 6px);
+  width: var(--快捷栏宽);
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: 32px;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  touch-action: none;
+}
+.touch-hotbar-slot {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: auto;
+  touch-action: none;
+}
+.touch-hotbar-slot.is-active {
+  color: var(--taxi-ink);
+  background: var(--taxi);
+  border-color: var(--taxi);
+}
+
+.touch-corner {
+  display: flex;
+  gap: 6px;
+}
+.touch-corner-button {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: var(--glass-strong);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: auto;
+  touch-action: none;
+}
 
 body.touch-enabled .controls-hint,
 body.touch-enabled .gauge,
