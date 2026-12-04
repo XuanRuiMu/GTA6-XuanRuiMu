@@ -1,12 +1,17 @@
 import { 订阅语言变更, 取文本 } from '../../locales/index.js';
 import { 读取失焦释放 } from './输入设置.js';
 import { 现在锁竖屏 } from '../../ui/竖屏闸门.js';
+import { 开火事件名 } from '../../ui/战斗输入.js';
 import { 读取触屏参数 } from '../../input/输入参数.js';
 import { 摇杆向量, 摇杆意图, 夹死区, 是满推 } from '../../input/摇杆.js';
 import * as 意图 from '../../input/意图.js';
 
 const 满推冲刺毫秒 = 200;
 const 面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'entry-screen', 'auth-screen', 'death-screen'];
+
+function 取当前武器() {
+  return globalThis.__leonidaWorld?.快照?.self?.weapon ?? null;
+}
 
 function 有打开面板() {
   return 面板编号.some(id => {
@@ -258,7 +263,7 @@ class TouchControls {
     const 动作 = 按键动作[action];
     if (!动作) return;
     if (action === 'attack') {
-      if (pressed) window.dispatchEvent(new CustomEvent('leonida:fire', { detail: { held: true } }));
+      if (pressed) window.dispatchEvent(new CustomEvent(开火事件名(取当前武器()), { detail: { held: true } }));
       return;
     }
     意图.设(意图.输入源.触屏, 动作, pressed ? 1 : 0);
