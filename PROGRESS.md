@@ -86,7 +86,7 @@
 
 ## 2026-12-04 23:35 追加（由总管转交，下一 AI 处理）
 
-9. **浅色主题上线未完成，线上已前滚到新版本**：本轮产物已全部落到服务器（`index.html`、`assets/index-D0um1oF4.css`、`assets/index-CLn0FV0H.js`、`main-DeeTJEHA.js`、`竖屏闸门-D_GUA24X.js`），旧 chunk 已被覆盖、**回滚不可行**。上线后需验：`8787/readyz` 200、公网首页非 SPA 兜底、两个 chunk 回 `application/javascript`、真浏览器控制台 0 error、深/浅两套截图。
+9. **浅色主题上线未完成，线上是旧版**（更正：旧 chunk 未被覆盖，回滚可行且已回滚）：本轮五个入口级产物都已落到服务器（`index.html`、`assets/index-D0um1oF4.css`、`assets/index-CLn0FV0H.js`、`main-DeeTJEHA.js`、`竖屏闸门-D_GUA24X.js`），但新 index 引用的 53 个块里 35 个不存在，换上新 index 会白屏。现已把 index.html 换回按旧入口重建的 `863f410ef33ea261`，线上旧版可用；下次上线先全量对齐产物再换 `index.html.浅色前备份`（见第 12、13 条）。
 10. **nginx 版本差口不再处理**：服务器 1.31.8（Ubuntu 包）vs 本地镜像 `nginx:1.30-alpine`；Docker Hub 无 `1.31-alpine` 标签，对齐需自编镜像。用户已拍板不做，无行为差异。
 11. **发布事故根因留档**：一次发布在窗口期把 `server/`+`shared/` 与产物分两次落地，导致世界服务崩溃重启循环（`Started` 后无 `leonida world on :8787`）。结论：`three` 在 devDependencies 只参与客户端构建、服务端 import 为 0 处，**不是缺包**；发布必须"产物 + 依赖清单同批、重启后验 readyz 再放流量"。
 12. **为什么"只传差异"对这套产物无效（下次上线必读）**：vite 每块哈希带构建时间戳，每次构建整批改名；新 `index.html` 引用 53 个块，其中 35 个在服务器上不存在，换上就 35 条 `Failed to load module script … text/html` 白屏。**上线必须全量对齐 `dist/client`（JS/CSS 约 5MB，模型贴图另算），不能只补"变化的文件"。**
