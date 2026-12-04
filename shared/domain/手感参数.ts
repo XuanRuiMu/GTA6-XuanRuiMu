@@ -197,6 +197,143 @@ export function 音乐淡入(进度: number): number {
   return 比例 * 比例 * (3 - 2 * 比例);
 }
 
+export type 抓地型号 = '轿车' | '出租车' | '跑车' | '巴士' | '卡车';
+
+export type 抓地参数 = Readonly<{
+  型号: 抓地型号;
+  横向加速度上限: number;
+  推头掉速: number;
+  滑移系数: number;
+  操控横滚上限: number;
+  撞击横滚系数: number;
+  落地横滚系数: number;
+  撞击翻覆速度: number;
+  落地翻覆速度: number;
+  冲击窗口秒: number;
+}>;
+
+export type 抓地数值键 = Exclude<keyof 抓地参数, '型号'>;
+
+export const 抓地参数范围: Readonly<Record<抓地数值键, Readonly<{ 最小: number; 最大: number }>>> = Object.freeze({
+  横向加速度上限: Object.freeze({ 最小: 6, 最大: 14 }),
+  推头掉速: Object.freeze({ 最小: 0.4, 最大: 6 }),
+  滑移系数: Object.freeze({ 最小: 0, 最大: 3 }),
+  操控横滚上限: Object.freeze({ 最小: 0.6, 最大: 1.12 }),
+  撞击横滚系数: Object.freeze({ 最小: 0.05, 最大: 0.6 }),
+  落地横滚系数: Object.freeze({ 最小: 0.5, 最大: 4 }),
+  撞击翻覆速度: Object.freeze({ 最小: 3, 最大: 14 }),
+  落地翻覆速度: Object.freeze({ 最小: 1, 最大: 6 }),
+  冲击窗口秒: Object.freeze({ 最小: 0.4, 最大: 3 })
+});
+
+export const 抓地参数表: Readonly<Record<抓地型号, 抓地参数>> = Object.freeze({
+  轿车: Object.freeze({ 型号: '轿车' as const, 横向加速度上限: 9.5, 推头掉速: 2.4, 滑移系数: 1.6, 操控横滚上限: 1.02, 撞击横滚系数: 0.45, 落地横滚系数: 2.6, 撞击翻覆速度: 6, 落地翻覆速度: 2.6, 冲击窗口秒: 1.2 }),
+  出租车: Object.freeze({ 型号: '出租车' as const, 横向加速度上限: 9.2, 推头掉速: 2.5, 滑移系数: 1.7, 操控横滚上限: 1.02, 撞击横滚系数: 0.45, 落地横滚系数: 2.6, 撞击翻覆速度: 6, 落地翻覆速度: 2.6, 冲击窗口秒: 1.2 }),
+  跑车: Object.freeze({ 型号: '跑车' as const, 横向加速度上限: 12.0, 推头掉速: 2.0, 滑移系数: 1.9, 操控横滚上限: 1.06, 撞击横滚系数: 0.42, 落地横滚系数: 2.4, 撞击翻覆速度: 7, 落地翻覆速度: 3.0, 冲击窗口秒: 1.2 }),
+  巴士: Object.freeze({ 型号: '巴士' as const, 横向加速度上限: 6.2, 推头掉速: 1.4, 滑移系数: 1.1, 操控横滚上限: 0.96, 撞击横滚系数: 0.38, 落地横滚系数: 2.2, 撞击翻覆速度: 5, 落地翻覆速度: 2.2, 冲击窗口秒: 1.4 }),
+  卡车: Object.freeze({ 型号: '卡车' as const, 横向加速度上限: 6.8, 推头掉速: 1.6, 滑移系数: 1.2, 操控横滚上限: 0.98, 撞击横滚系数: 0.40, 落地横滚系数: 2.3, 撞击翻覆速度: 5, 落地翻覆速度: 2.4, 冲击窗口秒: 1.4 })
+});
+
+export const 抓地默认: 抓地参数 = 抓地参数表.轿车;
+
+export const 抓地型号清单: readonly 抓地型号[] = Object.freeze(['轿车', '出租车', '跑车', '巴士', '卡车'] as const);
+
+export function 取抓地参数(型号?: string | null): 抓地参数 {
+  if (!型号) return 抓地默认;
+  const 命中 = (抓地参数表 as Readonly<Record<string, 抓地参数>>)[型号];
+  return 命中 ?? 抓地默认;
+}
+
+export function 夹取抓地数值(键: 抓地数值键, 值: number): number {
+  const 范围 = 抓地参数范围[键];
+  return Math.max(范围.最小, Math.min(范围.最大, 有限数(值, 抓地默认[键])));
+}
+
+export function 夹取抓地参数(源: Partial<抓地参数> & { 型号?: 抓地型号 }): 抓地参数 {
+  const 型号 = 源.型号 && 抓地参数表[源.型号] ? 源.型号 : 抓地默认.型号;
+  const 基 = 抓地参数表[型号];
+  const 取值 = (键: 抓地数值键): number => 夹取抓地数值(键, 有限数(源[键] ?? 基[键], 基[键]));
+  return Object.freeze({
+    型号,
+    横向加速度上限: 取值('横向加速度上限'),
+    推头掉速: 取值('推头掉速'),
+    滑移系数: 取值('滑移系数'),
+    操控横滚上限: 取值('操控横滚上限'),
+    撞击横滚系数: 取值('撞击横滚系数'),
+    落地横滚系数: 取值('落地横滚系数'),
+    撞击翻覆速度: 取值('撞击翻覆速度'),
+    落地翻覆速度: 取值('落地翻覆速度'),
+    冲击窗口秒: 取值('冲击窗口秒')
+  });
+}
+
+export type 过弯结算结果 = Readonly<{
+  需求: number;
+  上限: number;
+  抓地: number;
+  超出比例: number;
+  掉速: number;
+  横向滑移: number;
+  打滑: boolean;
+}>;
+
+export function 结算过弯(横向加速度: number, 参数: 抓地参数 = 抓地默认): 过弯结算结果 {
+  const 需求 = Math.abs(有限数(横向加速度, 0));
+  const 上限 = Math.max(0, 有限数(参数.横向加速度上限, 抓地默认.横向加速度上限));
+  const 超出比例 = 需求 > 上限 && 需求 > 0 ? Math.min(1, (需求 - 上限) / 需求) : 0;
+  const 掉速率 = Math.max(0, 有限数(参数.推头掉速, 抓地默认.推头掉速));
+  const 滑移系数 = Math.max(0, 有限数(参数.滑移系数, 抓地默认.滑移系数));
+  return Object.freeze({
+    需求,
+    上限,
+    抓地: Math.min(需求, 上限),
+    超出比例,
+    掉速: 超出比例 * 掉速率,
+    横向滑移: 超出比例 * 滑移系数,
+    打滑: 超出比例 > 0.02
+  });
+}
+
+export function 侧向撞击横滚(冲击速度: number, 参数: 抓地参数 = 抓地默认): number {
+  const 速度 = Math.max(0, 有限数(冲击速度, 0));
+  const 阈值 = Math.max(0, 有限数(参数.撞击翻覆速度, 抓地默认.撞击翻覆速度));
+  if (速度 < 阈值) return 0;
+  return 速度 * Math.max(0, 有限数(参数.撞击横滚系数, 抓地默认.撞击横滚系数));
+}
+
+export function 落地横滚(竖直冲击: number, 参数: 抓地参数 = 抓地默认): number {
+  const 冲击 = Math.abs(有限数(竖直冲击, 0));
+  const 阈值 = Math.max(0, 有限数(参数.落地翻覆速度, 抓地默认.落地翻覆速度));
+  if (冲击 < 阈值) return 0;
+  return 冲击 * Math.max(0, 有限数(参数.落地横滚系数, 抓地默认.落地横滚系数));
+}
+
+export function 推进冲击余量(余量秒: number, 间隔秒: number): number {
+  return Math.max(0, 有限数(余量秒, 0) - Math.max(0, 有限数(间隔秒, 0)));
+}
+
+export function 冲击可翻覆(余量秒: number): boolean {
+  return 有限数(余量秒, 0) > 0;
+}
+
+export type 姿态角 = Readonly<{ 横滚: number; 俯仰: number; 横滚速度: number; 俯仰速度: number; 状态?: string }>;
+
+export function 夹操控姿态(姿态: 姿态角, 冲击余量秒: number, 参数: 抓地参数 = 抓地默认): 姿态角 {
+  if (冲击可翻覆(冲击余量秒) || 姿态.状态 === '翻覆') return 姿态;
+  const 上限 = Math.max(0, 有限数(参数.操控横滚上限, 抓地默认.操控横滚上限));
+  const 夹 = (角: number, 速: number): Readonly<{ 角: number; 速: number }> => {
+    const 角值 = 有限数(角, 0);
+    const 速值 = 有限数(速, 0);
+    if (角值 > 上限) return { 角: 上限, 速: Math.min(0, 速值) };
+    if (角值 < -上限) return { 角: -上限, 速: Math.max(0, 速值) };
+    return { 角: 角值, 速: 速值 };
+  };
+  const 横 = 夹(姿态.横滚, 姿态.横滚速度);
+  const 俯 = 夹(姿态.俯仰, 姿态.俯仰速度);
+  if (横.角 === 姿态.横滚 && 俯.角 === 姿态.俯仰) return 姿态;
+  return Object.freeze({ 横滚: 横.角, 俯仰: 俯.角, 横滚速度: 横.速, 俯仰速度: 俯.速 });
+}
+
 export type 枪口参数 = Readonly<{ 火光秒: number; 弹壳寿命: number; 弹壳初速: number; 抖动峰值: number; 抖动秒: number }>;
 
 export const 开枪默认: 枪口参数 = Object.freeze({ 火光秒: 0.055, 弹壳寿命: 1.6, 弹壳初速: 3.4, 抖动峰值: 0.045, 抖动秒: 0.26 });
