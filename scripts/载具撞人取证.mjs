@@ -566,7 +566,7 @@ try {
   const 有震动调用 = 震动序列.some(项 => Number(项.调用) > 0);
   const 震动诊断 = 有震动峰值 ? '' : 有震动调用 ? `震动分级已被调用但峰值序列全 0（共 ${甲态.震动调用 ?? 0} 次）：查 CameraSystem 震动状态是否同帧被清零` : '震动分级 0 次：查 vehicle:impact 事件是否走到相机';
   const 震动计算 = (甲态.事件 || []).filter(项 => 项.type === 'vehicle:impact').map(项 => {
-    const 速 = 数字(项.payload?.速度);
+    const 速 = 数(项.payload?.速度);
     return { 事件: 'vehicle:impact', 速度: 速, 强度: Math.min(1, Math.max(0.12, 速 / 28)) };
   });
   推入('玩家段_震动读取', 有震动峰值, { 读取行: 'window.__game.cameraSystem.震动参数?.峰值（每帧 状态() 采样；震动分级调用另记 __震动调用）', 峰值写入: 'client/world/js/cameras.js:251 震动参数 = {峰值: 震动叠加(剩余, 峰值), 起始, 时长}', 峰值清零: 'client/world/js/cameras.js:545-547 每帧 抖动强度<=0 时 震动参数=null', 撞帧毫秒, 震动计算, 震动序列, 震动调用次数: 甲态.震动调用 ?? 0, 震动调用明细: 甲态.震动调用明细 ?? [] }, 震动诊断);

@@ -10,5 +10,21 @@ export default tseslint.config(
   {
     files: ['**/*.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off', '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }] }
+  },
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        window: 'readonly', document: 'readonly', globalThis: 'readonly', localStorage: 'readonly',
+        navigator: 'readonly', WebSocket: 'readonly', fetch: 'readonly', process: 'readonly',
+        Buffer: 'readonly', console: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly',
+        setInterval: 'readonly', clearInterval: 'readonly', AbortSignal: 'readonly', URL: 'readonly',
+        performance: 'readonly', AudioContext: 'readonly', AudioDestinationNode: 'readonly', AudioNode: 'readonly',
+        CustomEvent: 'readonly', Event: 'readonly', Image: 'readonly', getComputedStyle: 'readonly',
+        history: 'readonly', innerHeight: 'readonly', innerWidth: 'readonly', location: 'readonly',
+        matchMedia: 'readonly', requestAnimationFrame: 'readonly', sessionStorage: 'readonly'
+      }
+    },
+    rules: { 'no-undef': 'error' }
   }
 );
