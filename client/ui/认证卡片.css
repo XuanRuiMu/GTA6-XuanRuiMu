@@ -1038,7 +1038,7 @@
   border: 1px solid var(--认证-浮边);
   border-radius: 16px;
   box-shadow: var(--认证-浮影);
-  color: var(--认证-字-主);
+  color: #F5F5F7;
   overflow: hidden;
 }
 
@@ -1065,11 +1065,12 @@
 
 .rz-窗题 {
   margin: 0;
+  font-family: inherit;
   font-size: var(--认证-字号-大);
   font-weight: 700;
   line-height: 1.4;
   letter-spacing: 0.04em;
-  color: var(--认证-字-主);
+  color: #FFFFFF;
 }
 
 .rz-关 {
@@ -1085,7 +1086,7 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--认证-卡圆角);
-  color: var(--认证-字-三);
+  color: #B0B0B0;
 }
 
 .rz-关::before {
@@ -1137,7 +1138,7 @@
   margin: 0 0 16px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--认证-浮边);
-  color: var(--认证-字-三);
+  color: #B0B0B0;
   font-size: var(--认证-字号-小);
   line-height: 1.6;
   letter-spacing: 0.02em;
@@ -1159,7 +1160,7 @@
   font-size: var(--认证-字号-中);
   font-weight: 700;
   line-height: 1.5;
-  color: var(--认证-字-主);
+  color: #F5F5F7;
 }
 
 .rz-段 {
@@ -1167,7 +1168,7 @@
   margin: 0;
   font-size: var(--认证-字号-中);
   line-height: 1.8;
-  color: var(--认证-字-主);
+  color: #F5F5F7;
   white-space: pre-line;
   overflow-wrap: break-word;
   word-break: normal;
@@ -1184,6 +1185,7 @@
 
 .rz-知 {
   width: 100%;
+  font-family: inherit;
   min-height: var(--认证-触控);
   padding: 12px 24px;
   background: #ffffff;
