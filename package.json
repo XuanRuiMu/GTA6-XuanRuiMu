@@ -21,7 +21,7 @@
     "smoke:postgres": "node scripts/数据库实库联调.mjs",
     "门禁": "node scripts/门禁.mjs",
     "门禁:历史": "node scripts/门禁.mjs --历史",
-    "校验协议": "node ../燃烧之陨公共文件/协议/工具/校验派生文本.mjs"
+    "校验协议": "node scripts/校验协议.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "latest",
