@@ -10,7 +10,8 @@
 - 成功响应：`{ cheng_gong: true, shu_ju: { 令牌, 刷新令牌, 刷新令牌ID, 用户 } }`。
 - 受保护接口使用 `Authorization: Bearer <令牌>`。
 - JWT 为 HS256，用户身份取 `sub`，兼容 `用户ID`；只接受 `tokenType=access`，拒绝刷新令牌和过期令牌。
-- 开发环境的世界服务将 `/api/认证/*` 转发到 `GTA6_AUTH_ORIGIN`，默认 `http://127.0.0.1:3000`。
+- 开发环境的世界服务将 `/api/认证/*` 转发到 `GTA6_AUTH_ORIGIN`，默认 `http://127.0.0.1:3000`；浏览器侧地址是 `/GTA6/api/认证/*`，vite 开发代理与服务端反代都带同前缀，线上由 nginx 剥掉 `/GTA6`。
+- 反代透传入站请求的 `x-forwarded-for` / `x-real-ip`（缺失时回落到直连对端地址），恋爱吧侧才能拿到真实 IP 做风控与协议留痕。
 
 ## GTA6 账号接口
 
@@ -26,6 +27,18 @@
 | GET | `/api/账号/存档` | 当前玩家最近持久化存档 |
 
 好友项字段：`id`、`name`、`yong_hu_ming`、`signature`、`online`、`isFriend`。共享 PostgreSQL 桥直接读取“用户”和“好友申请”表，签名遵循 `gong_kai`、`jin_hao_you`、`jin_bu_fen_ren`。
+
+## 切库（三库同实例）
+
+- `GTA6_DATABASE_URL` 指向 `GTA6` 库，不再指 `HeWoLianAiBa`。账号表 `用户`、`好友申请`、`账号封禁` 在该库里是同名外部表（`postgres_fdw` 映射自 `RanShaoZhiYun`），桥对它们的读写就是普通 SQL。
+- 三张 GTA6 表（`GTA6玩家存档`、`GTA6在线状态`、`GTA6玩家反馈`）的外键一律指向 `用户编号`(uuid) 镜像表，不指向 `用户`（外部表不能当外键目标，PG 报 42809）。`docs/数据库迁移.sql` 与 `server/persistence/数据库迁移.ts` 已同步。
+- `docs/数据库迁移.sql` 会先建 `用户编号`，再用 `to_regclass` 判定 `用户` 存在时从 `用户` 回填镜像；注册时账号库插 `用户`、项目库插 `用户编号` 各一行，注销时删 `用户编号` 一行由外键级联清 GTA6 数据。
+- 封禁校验：验证令牌时查 `账号封禁`，`解封时间` 为空或晚于当前时间即拒绝，返回 401（HTTP）或 `AUTH_FAILED`（WebSocket）。
+
+## 已登记缺口
+
+- 恋爱吧吊销的令牌在 GTA6 侧仍可用到过期：GTA6 没有 Redis 黑名单，只校验签名与 `exp`，两边登录态各存各的。
+- `/GTA6/world` 在浏览器侧带前缀，服务端 `WebSocketServer` 的 path 仍是 `/world`，由 nginx 剥前缀；直连 8787 时地址是 `/world`。
 
 ## 存档
 

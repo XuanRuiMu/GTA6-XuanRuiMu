@@ -1,16 +1,20 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { 共享账号桥, 默认账号日志 } from '../../server/persistence/共享账号桥.js';
+import { 共享账号桥, 默认账号日志, 封禁生效 } from '../../server/persistence/共享账号桥.js';
 import { 读取数据库迁移, 玩家存档建表语句 } from '../../server/persistence/数据库迁移.js';
 
 test('数据库迁移_共享用户主键为UUID_存档在线与反馈三张表一致', () => {
   const 语句 = 读取数据库迁移();
   assert.equal((语句.match(/"用户id" UUID PRIMARY KEY/g) || []).length, 2);
   assert.doesNotMatch(语句, /"用户id" TEXT PRIMARY KEY/);
-  assert.equal((语句.match(/REFERENCES "用户"\("ID"\)/g) || []).length, 3);
-  assert.ok(玩家存档建表语句.includes('"用户id" UUID PRIMARY KEY REFERENCES "用户"("ID")'));
-  assert.ok(/"GTA6玩家反馈"[\s\S]*"用户id" UUID NOT NULL REFERENCES "用户"\("ID"\)/.test(语句), '反馈表必须以 UUID 外键指向用户');
+  assert.equal((语句.match(/REFERENCES "用户编号"\("ID"\)/g) || []).length, 3);
+  assert.doesNotMatch(语句, /REFERENCES "用户"\(/);
+  assert.ok(玩家存档建表语句.includes('"用户id" UUID PRIMARY KEY REFERENCES "用户编号"("ID")'));
+  assert.ok(/"GTA6玩家反馈"[\s\S]*"用户id" UUID NOT NULL REFERENCES "用户编号"\("ID"\)/.test(语句), '反馈表必须以 UUID 外键指向用户编号镜像');
   assert.ok(/"GTA6玩家反馈"[\s\S]*"编号" TEXT PRIMARY KEY/.test(语句), '反馈表必须以服务端编号做主键');
+  assert.ok(/INSERT INTO "用户编号"\("ID"\) SELECT "ID" FROM "用户"/.test(语句), '用户编号镜像必须从账号用户回填');
   const 归一 = (文本: string) => 文本.replace(/\s+/g, ' ').trim();
   const 去索引 = (文本: string) => 文本.split('\n').filter(行 => !行.trim().startsWith('CREATE INDEX')).join('\n');
   assert.equal(归一(去索引(语句)), 归一(去索引(玩家存档建表语句)));
@@ -49,4 +53,31 @@ test('共享账号桥_默认日志把旧存档覆盖告警写进控制台', () =
   assert.ok(采样[0].includes('账号-甲'));
   assert.ok(!采样[0].includes('password'));
   assert.ok(!采样[0].includes('token'));
+});
+
+test('共享账号桥_封禁判定_空解封时间为永久封禁_过期放行', () => {
+  const 现在 = Date.parse('2026-12-03T00:00:00Z');
+  assert.equal(封禁生效(null, 现在), true);
+  assert.equal(封禁生效(undefined, 现在), true);
+  assert.equal(封禁生效('', 现在), true);
+  assert.equal(封禁生效(new Date('2026-12-03T08:00:00Z'), 现在), true);
+  assert.equal(封禁生效('2026-12-03T08:00:00Z', 现在), true);
+  assert.equal(封禁生效(new Date('2026-12-02T00:00:00Z'), 现在), false);
+  assert.equal(封禁生效('2026-12-02T00:00:00Z', 现在), false);
+  assert.equal(封禁生效('不是时间', 现在), true);
+});
+
+test('共享账号桥_验证令牌时按账号封禁拒绝', () => {
+  const 源码 = readFileSync(fileURLToPath(new URL('../../server/persistence/共享账号桥.ts', import.meta.url)), 'utf8');
+  assert.ok(源码.includes("options.封禁表 ?? process.env.GTA6_BAN_TABLE ?? '账号封禁'"));
+  assert.ok(源码.includes('FROM \"${封禁表}\"'));
+  assert.ok(源码.includes('if (封禁行[0] && 封禁生效(封禁行[0].解封时间))'));
+  const 原密钥 = process.env.GTA6_JWT_SECRET;
+  const 原连接 = process.env.GTA6_DATABASE_URL;
+  process.env.GTA6_JWT_SECRET = 'test-secret';
+  process.env.GTA6_DATABASE_URL = 'postgresql://test:test@127.0.0.1:1/test';
+  try { assert.throws(() => 共享账号桥({ 封禁表: '账号"封禁' }), /GTA6_TABLE_NAME_INVALID/); } finally {
+    if (原密钥 === undefined) delete process.env.GTA6_JWT_SECRET; else process.env.GTA6_JWT_SECRET = 原密钥;
+    if (原连接 === undefined) delete process.env.GTA6_DATABASE_URL; else process.env.GTA6_DATABASE_URL = 原连接;
+  }
 });

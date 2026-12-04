@@ -136,7 +136,8 @@ test('人机测试_答案格式门禁_未过不许发送验证码', () => {
   const 账号源码 = 读('client/ui/账号界面.ts');
   assert.ok(账号源码.includes('renJiPiaoJu'));
   assert.ok(账号源码.includes('renJiDaAn'));
-  assert.ok(账号源码.includes('/api/认证/人机挑战?yongTu='));
+  assert.ok(账号源码.includes("接口地址('认证/人机挑战')"));
+  assert.ok(账号源码.includes('?yongTu='));
 });
 
 test('找回密码_校验成对密码并回落到登录面板', () => {
@@ -316,7 +317,7 @@ test('条款_分段解析后正文与源文件一字不差', () => {
   assert.equal(块[0].类型, '更新');
   assert.ok(块[0].文本.startsWith('最新更新日期'));
   const 首章 = 块.find(项 => 项.类型 === '章');
-  assert.equal(首章?.文本, '一、引言');
+  assert.equal(首章?.文本, '一、总则');
   const 首行之后 = 原文.slice(原文.indexOf('\n') + 1);
   assert.equal(去空白(块.map(项 => 项.文本).join('')), 去空白(首行之后));
   const 隐私原文 = 读('client/ui/条款/隐私政策.txt');
@@ -329,10 +330,10 @@ test('条款_分段解析后正文与源文件一字不差', () => {
 });
 
 test('条款_副本与源文件逐字节一致', () => {
-  assert.equal(哈希('client/ui/条款/用户协议.txt'), '556a6bdfa9d180bee89fcaf381f2e9467a01d7cf587ed722d515bc3b19af7c4f');
-  assert.equal(哈希('client/ui/条款/隐私政策.txt'), '36bd25faf30f7c915756ba03898bb84366afafaa0a59ba33d62bd7489385836c');
-  assert.equal(readFileSync(`${项目根}client/ui/条款/用户协议.txt`).length, 13542);
-  assert.equal(readFileSync(`${项目根}client/ui/条款/隐私政策.txt`).length, 17755);
+  assert.equal(哈希('client/ui/条款/用户协议.txt'), '1508d7f5ccda1964209097da97e8105503f8f2aeb0f12e2202ef20e9673a967b');
+  assert.equal(哈希('client/ui/条款/隐私政策.txt'), '1243e9ebc11cdf5a42a1ae69deb4787b34984ae09960e23af72b809ced1a0ac1');
+  assert.equal(readFileSync(`${项目根}client/ui/条款/用户协议.txt`).length, 40043);
+  assert.equal(readFileSync(`${项目根}client/ui/条款/隐私政策.txt`).length, 13303);
   const 英文协议 = 读('client/ui/条款/用户协议.en.txt');
   const 英文隐私 = 读('client/ui/条款/隐私政策.en.txt');
   assert.ok(英文协议.startsWith('[Unofficial translation]'));

@@ -1,21 +1,15 @@
-services:
-  gta6-pg:
-    image: postgres:16-alpine
-    container_name: gta6-pg
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${GTA6_PG_USER:-gta6}
-      POSTGRES_PASSWORD: ${GTA6_PG_PASSWORD:-gta6}
-      POSTGRES_DB: ${GTA6_PG_DB:-gta6}
-    ports:
-      - "${GTA6_PG_PORT:-5433}:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${GTA6_PG_USER:-gta6} -d ${GTA6_PG_DB:-gta6}"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
-    volumes:
-      - gta6-pg-data:/var/lib/postgresql/data
-
-volumes:
-  gta6-pg-data:
+# 已下线：本文件原先是「第二个 PostgreSQL 实例」（容器 gta6-pg，宿主 5433，镜像 postgres:16-alpine）。
+# 它与「同一 PG 18 实例三库」的定案冲突，镜像版本也落后于服务器的 18.7，故选「改成注释保留、不删除」，
+# 留一份历史记录给下个改动线程，同时保证 `docker compose -f docker-compose.db.yml up` 起不来任何东西。
+#
+# 现行口径：GTA6 库不再单独起实例。世界服务、和我恋爱吧、恋爱吧管理中心共用服务器上 5432 的同一个 PG 18 实例：
+#   RanShaoZhiYun（账号库）/ HeWoLianAiBa（项目库）/ GTA6（游戏库）
+# 账号表 用户 / 账号公开设置 / 好友申请 / 账号封禁 / 协议留痕 在项目库与游戏库里是同名外部表（postgres_fdw 映射自 RanShaoZhiYun）。
+#
+# 原 5433 实例里三张表 GTA6玩家存档 / GTA6在线状态 / GTA6玩家反馈 的处置：
+# BuShu/拆分账号库/执行.sh 只负责在 GTA6 库建空表（03_建游戏库.sql）和回填「用户编号」镜像，
+# 它不搬任何旧数据。确实要保留 5433 上的旧存档时，先自己 pg_dump 那三张表、拆分完再灌进 GTA6 库，
+# 然后才停掉并删除 gta6-pg 容器与 gta6-pg-data 卷；不保留旧存档就直接删卷。
+#
+# 本地等价环境不再由本文件启动：直接用已经在跑的 5432 实例（三库齐全），
+# 或按 BuShu/备份与恢复.md 恢复三份 dump 到该实例。

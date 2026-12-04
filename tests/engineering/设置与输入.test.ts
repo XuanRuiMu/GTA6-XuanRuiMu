@@ -267,3 +267,17 @@ test('账号页签_改密码入口跳现有找回页且不新开页面', () => {
   assert.notEqual(中文表['设置.改密码'], '设置.改密码');
   assert.notEqual(英文表['设置.改密码'], '设置.改密码');
 });
+
+test('认证卡片_登录注册与找回各用各自源文件的阴影', () => {
+  const 令牌 = readFileSync(`${项目根}client/ui/认证令牌.css`, 'utf8');
+  const 卡片样式 = readFileSync(`${项目根}client/ui/认证卡片.css`, 'utf8');
+  const 认证源码 = readFileSync(`${项目根}client/ui/认证卡片.ts`, 'utf8');
+  assert.ok(令牌.includes('--认证-卡影-登录: 0 18px 48px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);'));
+  assert.ok(令牌.includes('--认证-卡影-找回: 0 24px 48px rgba(2, 4, 14, 0.42), 0 6px 14px rgba(2, 4, 14, 0.34);'));
+  assert.ok(卡片样式.includes('box-shadow: var(--认证-卡影-登录);'));
+  assert.ok(卡片样式.includes(".rz-ka[data-认证模式='找回']"));
+  assert.ok(卡片样式.includes('box-shadow: var(--认证-卡影-找回);'));
+  assert.ok(!卡片样式.includes('var(--认证-卡影)'));
+  assert.ok(认证源码.includes('卡.dataset.认证模式 = 模式;'));
+  assert.ok(!令牌.includes('inset') || !/--认证-卡影-找回: [^;]*inset/.test(令牌));
+});

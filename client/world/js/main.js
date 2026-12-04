@@ -583,6 +583,7 @@ async function initApp() {
     },
     onTeleport: teleportTo
   });
+  globalThis.__game.mapSystem = mapSystem;
 
   window.addEventListener('keydown', (e) => {
     if (isTypingInField(e)) return;

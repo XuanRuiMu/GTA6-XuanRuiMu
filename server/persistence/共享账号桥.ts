@@ -16,13 +16,39 @@ export function 默认账号日志(级别: 'info' | 'warn' | 'error', 事件: st
   console[级别](`[账号] ${事件} ${JSON.stringify(细节)}`);
 }
 
-export function 共享账号桥(options: { 连接串?: string; 用户表?: string; 好友表?: string; 日志?: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void } = {}): 账号桥 & { 设置在线(id: string, online: boolean): Promise<void>; 结束(): Promise<void> } {
+export const 最低准入年龄 = 18;
+
+export function 计算周岁(生日: unknown, 现在: Date = new Date()): number | null {
+  if (生日 === null || 生日 === undefined || 生日 === '') return null;
+  const 出生 = 生日 instanceof Date ? 生日 : new Date(String(生日));
+  if (Number.isNaN(出生.getTime())) return null;
+  let 周岁 = 现在.getUTCFullYear() - 出生.getUTCFullYear();
+  const 月差 = 现在.getUTCMonth() - 出生.getUTCMonth();
+  if (月差 < 0 || (月差 === 0 && 现在.getUTCDate() < 出生.getUTCDate())) 周岁 -= 1;
+  return 周岁 >= 0 && 周岁 < 150 ? 周岁 : null;
+}
+
+export function 年龄未达准入(生日: unknown, 最低年龄: number = 最低准入年龄): boolean {
+  const 周岁 = 计算周岁(生日);
+  return 周岁 === null || 周岁 < 最低年龄;
+}
+
+export function 封禁生效(解封时间: unknown, 现在毫秒 = Date.now()): boolean {
+  if (解封时间 === null || 解封时间 === undefined || 解封时间 === '') return true;
+  const 时间 = 解封时间 instanceof Date ? 解封时间.getTime() : typeof 解封时间 === 'number' || typeof 解封时间 === 'string' ? new Date(解封时间).getTime() : NaN;
+  if (!Number.isFinite(时间)) return true;
+  return 时间 > 现在毫秒;
+}
+
+export function 共享账号桥(options: { 连接串?: string; 用户表?: string; 好友表?: string; 封禁表?: string; 日志?: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void } = {}): 账号桥 & { 设置在线(id: string, online: boolean): Promise<void>; 结束(): Promise<void> } {
   const 日志 = options.日志 ?? 默认账号日志;
   const 连接串 = options.连接串 ?? process.env.GTA6_DATABASE_URL ?? process.env.DATABASE_URL ?? '';
   if (!连接串) throw new Error('GTA6_DATABASE_URL_REQUIRED');
   const 用户表 = options.用户表 ?? process.env.GTA6_ACCOUNT_TABLE ?? '用户';
   const 好友表 = options.好友表 ?? process.env.GTA6_FRIEND_TABLE ?? '好友申请';
-  if (!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(用户表) || !/^[\p{L}_][\p{L}\p{N}_]*$/u.test(好友表)) throw new Error('GTA6_TABLE_NAME_INVALID');
+  const 封禁表 = options.封禁表 ?? process.env.GTA6_BAN_TABLE ?? '账号封禁';
+  const 表名合法 = (名称: string): boolean => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(名称);
+  if (!表名合法(用户表) || !表名合法(好友表) || !表名合法(封禁表)) throw new Error('GTA6_TABLE_NAME_INVALID');
   const 密钥 = process.env.GTA6_JWT_SECRET ?? process.env.JWT_SECRET ?? '';
   if (!密钥) throw new Error('GTA6_JWT_SECRET_REQUIRED');
   const { Pool: 连接池 } = require('pg') as typeof import('pg');
@@ -36,6 +62,15 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
   const 运行 = async (client: PoolClient, sql: string, values: unknown[] = []): Promise<Record<string, unknown>[]> => {
     const result = await client.query(sql, values);
     return result.rows as Record<string, unknown>[];
+  };
+  const 确保用户编号 = async (id: string): Promise<void> => {
+    try {
+      await query('INSERT INTO "用户编号"("ID") VALUES($1) ON CONFLICT DO NOTHING', [id]);
+    } catch (error) {
+      const 代码 = (error as { code?: string }).code;
+      if (代码 !== '42P01') throw error;
+      日志('warn', '用户编号镜像表缺失', { 用户: id });
+    }
   };
   const 好友存在 = async (a: string, b: string): Promise<boolean> => {
     if (a === b) return true;
@@ -62,8 +97,17 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
         if (claims.tokenType !== 'access' || typeof claims.exp !== 'number' || claims.exp * 1000 <= Date.now()) return null;
         const id = typeof claims.sub === 'string' ? claims.sub : typeof claims.用户ID === 'string' ? claims.用户ID : '';
         if (!id || id.length > 64) return null;
-        const rows = await query<Record<string, unknown>>(`SELECT "用户名", "昵称" FROM "${用户表}" WHERE "ID" = $1 LIMIT 1`, [id]);
+        const rows = await query<Record<string, unknown>>(`SELECT "用户名", "昵称", "生日" FROM "${用户表}" WHERE "ID" = $1 LIMIT 1`, [id]);
         if (!rows[0]) return null;
+        if (年龄未达准入(rows[0]['生日'])) {
+          日志('warn', '账号年龄未达准入拒绝', { 用户: id, 周岁: 计算周岁(rows[0]['生日']), 最低: 最低准入年龄 });
+          return null;
+        }
+        const 封禁行 = await query<{ 解封时间: unknown }>(`SELECT "解封时间" FROM "${封禁表}" WHERE "用户ID" = $1 LIMIT 1`, [id]);
+        if (封禁行[0] && 封禁生效(封禁行[0].解封时间)) {
+          日志('warn', '账号封禁拒绝', { 用户: id, 解封时间: 封禁行[0].解封时间 instanceof Date ? 封禁行[0].解封时间.toISOString() : String(封禁行[0].解封时间) });
+          return null;
+        }
         return { id, name: 文本(rows[0]['昵称']) || 文本(rows[0]['用户名']) || id };
       } catch { return null; }
     },
@@ -72,6 +116,7 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
       return rows[0]?.数据 ?? null;
     },
     async 保存存档(id, save): Promise<void> {
+      await 确保用户编号(id);
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -97,9 +142,10 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
     async 保存签名(id, signature) { await query(`UPDATE "${用户表}" SET "签名" = $1, "更新时间" = NOW() WHERE "ID" = $2`, [signature || null, id]); },
     async 是好友(a, b) { return 好友存在(a, b); },
     async 保存反馈(记录: 反馈记录): Promise<void> {
+      await 确保用户编号(记录.用户id);
       await query(`INSERT INTO "GTA6玩家反馈"("编号", "用户id", "类别", "正文", "联系", "画面", "客户端时间", "服务器时间", "状态") VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [记录.编号, 记录.用户id, 记录.类别, 记录.正文, 记录.联系, 记录.画面, 记录.客户端时间, 记录.服务器时间, 记录.状态]);
     },
-    async 设置在线(id, online) { await query(`INSERT INTO "GTA6在线状态"(用户ID, 在线, 更新时间) VALUES($1, $2, NOW()) ON CONFLICT(用户ID) DO UPDATE SET 在线 = excluded.在线, 更新时间 = excluded.更新时间`, [id, online]); },
+    async 设置在线(id, online) { await 确保用户编号(id); await query(`INSERT INTO "GTA6在线状态"(用户ID, 在线, 更新时间) VALUES($1, $2, NOW()) ON CONFLICT(用户ID) DO UPDATE SET 在线 = excluded.在线, 更新时间 = excluded.更新时间`, [id, online]); },
     关闭() { void 结束(); },
     async 结束() { await 结束(); },
   };

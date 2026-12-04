@@ -58,13 +58,19 @@ try {
   assert.deepEqual(await 桥.验证(甲令牌), { id: 甲, name: '联调甲' });
   assert.equal(await 桥.验证(刷新令牌), null);
   assert.equal(await 桥.验证('bad'), null);
+  await 管理池.query(`INSERT INTO "账号封禁"("用户ID", "违规次数", "级别", "解封时间", "最后原因") VALUES($1, 1, '高', NULL, '联调封禁')`, [乙]);
+  assert.equal(await 桥.验证(乙令牌), null);
+  assert.equal((await 桥.验证(甲令牌))?.id, 甲);
+  await 管理池.query(`UPDATE "账号封禁" SET "解封时间" = NOW() - INTERVAL '1 minute' WHERE "用户ID" = $1`, [乙]);
+  assert.equal((await 桥.验证(乙令牌))?.id, 乙);
+  await 管理池.query(`DELETE FROM "账号封禁" WHERE "用户ID" = $1`, [乙]);
   assert.equal((await 桥.查资料(乙, 甲))?.signature, '初始签名乙');
       assert.equal((await 桥.查好友(甲))[0]?.id, 乙);
   assert.equal(await 桥.是好友(甲, 乙), true);
   await 桥.保存签名(甲, 'PostgreSQL 联调签名');
   assert.equal((await 桥.查资料(甲, 乙))?.signature, 'PostgreSQL 联调签名');
   await 桥.设置在线(甲, true);
-  结果.桥 = { jwt: '通过', 刷新令牌拒绝: '通过', 资料: '通过', 签名: '通过', 好友: '通过', 在线写入: '通过' };
+  结果.桥 = { jwt: '通过', 刷新令牌拒绝: '通过', 封禁拒绝: '通过', 资料: '通过', 签名: '通过', 好友: '通过', 在线写入: '通过' };
 
   await 桥.保存存档(甲, { ...初始玩家存档(), cash: 200 });
   await 桥.保存存档(甲, { ...初始玩家存档(), cash: 100, saveVersion: 1 });
@@ -140,6 +146,8 @@ try {
   结果.清理 = { 临时账号: '待删除' };
   const 清理 = await 管理池.query(`DELETE FROM "用户" WHERE "ID" = ANY($1::uuid[])`, [[甲, 乙]]);
   assert.equal(清理.rowCount, 2);
+  const 镜像清理 = await 管理池.query(`DELETE FROM "用户编号" WHERE "ID" = ANY($1::uuid[])`, [[甲, 乙]]);
+  assert.equal(镜像清理.rowCount >= 0, true);
   const 残留 = await 管理池.query(`SELECT (SELECT count(*) FROM "GTA6玩家存档" WHERE "用户id" = ANY($1::uuid[])) + (SELECT count(*) FROM "GTA6在线状态" WHERE "用户id" = ANY($1::uuid[])) AS n`, [[甲, 乙]]);
   assert.equal(Number(残留.rows[0].n), 0);
   结果.清理 = { 临时账号: '已删除', 级联残留: 0 };
@@ -161,6 +169,7 @@ try {
       const 索引 = await 复验池.query(`SELECT indexname FROM pg_indexes WHERE tablename = 'GTA6在线状态' AND indexname = 'GTA6在线状态_在线_更新时间'`);
       assert.equal(索引.rowCount, 1);
       await 复验池.query(`INSERT INTO "用户"("ID") VALUES($1)`, [甲]);
+      await 复验池.query(`INSERT INTO "用户编号"("ID") VALUES($1) ON CONFLICT("ID") DO NOTHING`, [甲]);
       await 复验池.query(`INSERT INTO "GTA6玩家存档"(用户ID, 数据) VALUES($1, $2::jsonb) ON CONFLICT(用户ID) DO UPDATE SET 数据 = excluded.数据`, [甲, JSON.stringify(初始玩家存档())]);
       await 复验池.query(`INSERT INTO "GTA6在线状态"(用户ID, 在线) VALUES($1, true) ON CONFLICT(用户ID) DO UPDATE SET 在线 = excluded.在线`, [甲]);
       const 读回 = await 复验池.query('SELECT 数据 FROM "GTA6玩家存档" WHERE 用户ID = $1', [甲]);

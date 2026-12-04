@@ -1,6 +1,11 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createRequire as 建需 } from 'node:module';
+const 需 = 建需(import.meta.url);
+const { tsImport: 载ts } = await import(pathToFileURL(需.resolve('tsx/esm/api')).href);
+const { 判传送错误码 } = await 载ts(pathToFileURL(resolve('shared/domain/取证判据.ts')).href, import.meta.url);
 
 export const 驾驶阈值 = Object.freeze({
   单帧高度跳变米: 0.25,
@@ -401,7 +406,7 @@ export async function 驾驶取证({ 页, 车, 证据目录, 记, 原始发送, 
     证据: { 口径: '包一层带 name/code/message 的 Error：世界客户端 处理传送 → TELEPORT_REQUEST_FAILED，main.teleportTo → TELEPORT_ACTIVE_FAILED；包装里不挂原始对象（挂原始对象照样序列化失败）；判据读内容：读到空 / 名称或码不符 / 消息为空 / 消息里挂原始对象，任一条都算红', 同步: 传送码.同步, 异步页错误: 传送码.异步, 读到: 传送判.读到.slice(0, 4), 缺: 传送判.缺 },
     失败原因: 传送判.通过 ? '' : `传送错误码未证明：${传送判.缺 || '读到空'}（同步 ${JSON.stringify(传送码.同步)}，异步页错误 ${JSON.stringify(传送码.异步)}）`
   });
-  记('传送错误码', { 读到: 读到码.map(项 => ({ 目的地: 项.目的地 ?? '异步', 名称: 项.名称, 码: 项.码, 消息: 项.消息 })), 同步: 传送码.同步 });
+  记('传送错误码', { 读到: 传送判.读到.map(项 => ({ 目的地: 项.目的地 ?? '异步', 名称: 项.名称, 码: 项.码, 消息: 项.消息 })), 同步: 传送码.同步 });
   await 安装轨道(页);
 
   const 细线 = { ...预设坡线.线, 步米: 0.25 };

@@ -1019,6 +1019,19 @@ export class 世界客户端 {
       const 名称 = this.任务快照列表.find(任务 => 任务.id === 任务id)?.名称 ?? '';
       this.HUD.显示任务完成(名称, 数字(event.payload?.reward ?? event.payload?.现金));
     }
+    if (event.type === 'vehicle:hit') {
+      const 速 = 数字(event.payload?.速度);
+      const 相机 = (window as unknown as { __game?: { cameraSystem?: { 震动分级?(种类: string, 强度?: number): void } } }).__game?.cameraSystem;
+      if (相机 && typeof 相机.震动分级 === 'function') { try { 相机.震动分级(速 >= 14 ? '碰撞' : '擦碰', Math.min(1, Math.max(0.12, 速 / 28))); } catch {} }
+      const 音频 = (window as unknown as { __game?: { audioSystem?: { crash?(impact: Record<string, unknown>): boolean } } }).__game?.audioSystem;
+      if (音频 && typeof 音频.crash === 'function') {
+        const 载具 = event.payload?.vehicleId;
+        try { 音频.crash({ a: { id: 文本(载具, 'vehicle'), type: 'vehicle' }, b: { id: 文本(event.actorId, 'person'), type: 'pedestrian' }, x: 数字(event.payload?.x), y: 数字(event.payload?.y, 0.9), z: 数字(event.payload?.z), speed: 速 }); } catch {}
+      }
+      日志实例().追踪('战斗', '被载具撞击', { 玩家: 文本(event.actorId), 载具: 文本(event.payload?.vehicleId), 车手: 文本(event.payload?.车手), 速度: 速, 伤害: 数字(event.payload?.伤害), 血量: 数字(event.payload?.health) });
+      this.闪烁提示(取文本('提示.被车撞'));
+      return;
+    }
     if (event.type === 'player:damaged') {
       日志实例().追踪('战斗', '伤害结算', { 玩家: 文本(event.actorId), 来源: 文本(event.payload?.来源, '未知'), 伤害: 数字(event.payload?.伤害), 血量: 数字(event.payload?.health), 护甲: 数字(event.payload?.armor) });
       this.闪烁提示(取文本('提示.受伤'));

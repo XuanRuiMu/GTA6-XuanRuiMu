@@ -531,6 +531,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const speed = Math.hypot(m.vx, m.vz);
     const dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz) || 1;
     reportCollision(m.ref, p, p.x, 0.9, p.z, dx / d, dz / d, speed, 'pedestrian');
+    镜头撞击(speed);
+    if (m.ref === player.entity && player.entity) player.entity.speed = (player.entity.speed || 0) * (1 - Math.min(0.18, speed * 0.004));
   });
   group.add(...pedestrianSystem.meshes);
   const realPedestrians = new 近景人物池(scene);
@@ -1513,6 +1515,12 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     if (speed > 2.2) spawnCollisionSparks(hit.x, y, hit.z, hit.nx, hit.nz, speed);
   }
 
+  function 镜头撞击(speed) {
+    const 相机 = globalThis.__game?.cameraSystem;
+    if (!相机 || typeof 相机.震动分级 !== 'function') return;
+    try { 相机.震动分级(speed >= 14 ? '碰撞' : '擦碰', Math.min(1, Math.max(0.12, speed / 28))); } catch {}
+  }
+
   function collideWithPlayer(v) {
     const pe = player.entity;
     const reach = v.half + player.halfL + player.halfW;
@@ -1557,6 +1565,10 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     }
     impact(v, -hit.nx, -hit.nz, hit.impulse / b.mass);
     if (pe.type !== 'person') crunch(pe, v, 0.58, speed);
+    else {
+      镜头撞击(speed);
+      reportCollision(v, pe, hit.bx, 0.9, hit.bz, hit.nx, hit.nz, speed, 'pedestrian');
+    }
   }
 
   function collideTraffic() {

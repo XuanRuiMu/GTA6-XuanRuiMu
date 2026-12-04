@@ -1,4 +1,5 @@
 import { 取文本, 当前语言 } from '../locales/index.js';
+import { 接口地址 } from '../network/接口地址.js';
 import { 保存登录凭据, 读取登录凭据, 清除登录凭据, 读取账号选项, 保存账号选项, 认证文案键, 提取登录令牌, 冷却剩余毫秒, 登录退避毫秒, 认证超时毫秒, 时区 } from './账号数据.js';
 import { 挂载认证卡片, 默认选项, type 认证服务, type 认证结果, type 人机挑战 as 卡片人机挑战, type 验证码用途 } from './认证卡片.js';
 import 用户协议中文 from './条款/用户协议.txt?raw';
@@ -109,7 +110,7 @@ const 服务: 认证服务 = {
     const 现在 = Date.now();
     if (现在 < 退避到) return { 成功: false, 文案: 取文本('登录过于频繁').replace('{秒}', String(Math.ceil((退避到 - 现在) / 1000))) };
     try {
-      const 数据 = await 请求('/api/认证/登录', { shouJiHao: 手机号, miMa: 密码 });
+      const 数据 = await 请求(接口地址('认证/登录'), { shouJiHao: 手机号, miMa: 密码 });
       const 凭据 = 提取登录令牌(取响应(数据));
       if (!数据.ok || !凭据) { 记录登录失败(); return { 成功: false, 文案: 错误文案(数据, '认证失败') }; }
       保存登录凭据(凭据, 读取账号选项().自动登录);
@@ -124,7 +125,7 @@ const 服务: 认证服务 = {
   },
   async 注册(载荷): Promise<认证结果> {
     try {
-      const 数据 = await 请求('/api/认证/注册', { shouJiHao: 载荷.手机号, yanZhengMa: 载荷.验证码, yongHuMing: 载荷.用户名, miMa: 载荷.密码, tongYiXieYi: true, chuShengRiQi: 载荷.出生日期, jingWai: 载荷.境外, shiQu: 时区() });
+      const 数据 = await 请求(接口地址('认证/注册'), { shouJiHao: 载荷.手机号, yanZhengMa: 载荷.验证码, yongHuMing: 载荷.用户名, miMa: 载荷.密码, tongYiXieYi: true, chuShengRiQi: 载荷.出生日期, jingWai: 载荷.境外, shiQu: 时区() });
       const 凭据 = 提取登录令牌(取响应(数据));
       if (!数据.ok || !凭据) return { 成功: false, 文案: 错误文案(数据, '认证失败') };
       return 接收登录(数据, 读取账号选项().自动登录);
@@ -136,7 +137,7 @@ const 服务: 认证服务 = {
     const 剩余 = 冷却剩余毫秒(上次发码, Date.now());
     if (剩余 > 0) return { 成功: false, 文案: 取文本('验证码重发').replace('{秒}', String(Math.ceil(剩余 / 1000))) };
     try {
-      const 数据 = await 请求('/api/认证/发送码', { shouJiHao: 手机号, yongTu: 用途, ...(人机 ? { renJiPiaoJu: 人机.票据, renJiDaAn: 人机.答案 } : {}) });
+      const 数据 = await 请求(接口地址('认证/发送码'), { shouJiHao: 手机号, yongTu: 用途, ...(人机 ? { renJiPiaoJu: 人机.票据, renJiDaAn: 人机.答案 } : {}) });
       if (数据.ok) { 上次发码 = Date.now(); return { 成功: true, 文案: 取文本('验证码已发送') }; }
       if (认证文案键(取响应(数据)) === '操作频繁') 上次发码 = Date.now();
       return { 成功: false, 文案: 错误文案(数据, '验证码发送失败') };
@@ -146,7 +147,7 @@ const 服务: 认证服务 = {
   },
   async 重置密码(载荷): Promise<认证结果> {
     try {
-      const 数据 = await 请求('/api/认证/重置密码', { shouJiHao: 载荷.手机号, yanZhengMa: 载荷.验证码, xinMiMa: 载荷.新密码, queRenXinMiMa: 载荷.确认密码 });
+      const 数据 = await 请求(接口地址('认证/重置密码'), { shouJiHao: 载荷.手机号, yanZhengMa: 载荷.验证码, xinMiMa: 载荷.新密码, queRenXinMiMa: 载荷.确认密码 });
       if (数据.ok) return { 成功: true, 文案: 取文本('密码已重置') };
       return { 成功: false, 文案: 错误文案(数据, '密码重置失败') };
     } catch (error) {
@@ -155,7 +156,7 @@ const 服务: 认证服务 = {
   },
   async 人机挑战(用途: 验证码用途): Promise<卡片人机挑战 | null> {
     try {
-      const 数据 = await 请求(`/api/认证/人机挑战?yongTu=${encodeURIComponent(用途)}`);
+      const 数据 = await 请求(`${接口地址('认证/人机挑战')}?yongTu=${encodeURIComponent(用途)}`);
       if (!数据.ok) return null;
       const 内容 = 取响应(数据);
       const 票据 = 内容.id;
@@ -180,7 +181,7 @@ async function 恢复会话(): Promise<void> {
     启动加载();
     if (!凭据.refreshToken && !凭据.refreshTokenId) return;
     try {
-      const data = await 请求('/api/认证/刷新', { refreshToken: 凭据.refreshTokenId || 凭据.refreshToken });
+      const data = await 请求(接口地址('认证/刷新'), { refreshToken: 凭据.refreshTokenId || 凭据.refreshToken });
       if (data.ok) { 接收登录(data, true); return; }
     } catch {}
     已认证 = false;

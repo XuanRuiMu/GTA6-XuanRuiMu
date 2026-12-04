@@ -50,6 +50,7 @@ import { 取楼顶高度 } from './城市高度.js';
 import { 建钓鱼会话, 钓鱼脉冲, 钓鱼推进, 钓鱼结算, 钓鱼快照, 钓鱼时限毫秒, type 钓鱼会话 } from '../../shared/domain/钓鱼领域.js';
 import { 建街机会话, 街机推进, 街机结算, 街机快照, 街机时限毫秒, 街机总波数, type 街机会话 } from '../../shared/domain/电子游戏领域.js';
 import { 解析存档恢复, 恢复说明, type 恢复回执 } from '../../shared/domain/存档恢复.js';
+import { 载具撞人参数, 初始化撞击状态, 扫掠撞人, 计算撞人反应, 撞人后状态, 推进撞击状态, 推进被撞位移, 可再次撞, 下次冷却 } from '../../shared/domain/载具撞人领域.js';
 import { 校验反馈, 生成反馈编号, 建反馈限流, 反馈状态, 反馈频繁原因, 反馈未认证原因, type 反馈记录, type 反馈结果 } from '../../shared/domain/反馈领域.js';
 
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
@@ -130,6 +131,7 @@ export class 世界房间 {
   private readonly 通缉 = new Map<string, 通缉领域>();
   private readonly 车辆 = new Map<string, 网络实体>();
   private readonly 载具损伤时间 = new Map<string, number>();
+  private readonly 撞人冷却 = new Map<string, number>();
   private readonly 物品变化记录 = new Map<string, 物品变化[]>();
   private readonly 开放储物 = new Map<string, string>();
   private readonly 载具储物表 = new Map<string, 物品栏类型>();
@@ -797,7 +799,17 @@ export class 世界房间 {
   private 推进子步(dt: number): void {
     this.tickCount += Math.max(1, Math.round(dt / 模拟步长));
     this.time += dt;
+    const 车辆前位 = new Map<string, 向量>();
+    for (const [id, 载具] of this.车辆) 车辆前位.set(id, { x: 载具.position.x, y: 载具.position.y, z: 载具.position.z });
+    const 玩家前位 = new Map<string, 向量>();
+    for (const [id, 玩家] of this.玩家) 玩家前位.set(id, { x: 玩家.position.x, y: 玩家.position.y, z: 玩家.position.z });
     for (const player of this.玩家.values()) {
+      const 撞击 = player.撞击 ?? (player.撞击 = 初始化撞击状态(player.health));
+      if (!player.alive && (Math.abs(撞击.冲击X) > 0.01 || Math.abs(撞击.冲击Z) > 0.01 || 撞击.冲击Y > 0.01)) {
+        const 位移 = 推进被撞位移(player.position.x, player.position.y, player.position.z, 撞击, dt);
+        player.position = this.边界({ x: 位移.x, y: 0, z: 位移.z });
+        player.撞击 = 推进撞击状态(撞击, dt, this.时钟());
+      }
       if (player.alive && player.vehicleId) {
         const vehicle = this.车辆.get(player.vehicleId);
         if (vehicle) {
@@ -866,6 +878,13 @@ export class 世界房间 {
             this.浮出(player, 'surface');
           }
         }
+      } else if (player.alive && player.本地模式 === 'person' && player.撞击 && (player.撞击.状态 === '硬直' || player.撞击.状态 === '倒地' || player.撞击.状态 === '恢复')) {
+        const 位移 = 推进被撞位移(player.position.x, player.position.y, player.position.z, player.撞击, dt);
+        player.position = this.边界({ x: 位移.x, y: 0, z: 位移.z });
+        player.移动剩余 = 0;
+        player.移动速度 = 0;
+        player.移动方向 = { x: 0, y: 0, z: 0 };
+        player.撞击 = 推进撞击状态(player.撞击, dt, this.时钟());
       } else if (player.alive && player.本地模式 === 'swim') {
         const 长度 = Math.hypot(player.移动方向.x, player.移动方向.z);
         if (长度 > 0 && player.移动速度 > 0) {
@@ -886,7 +905,7 @@ export class 世界房间 {
           }
         } else player.position = 约束水域坐标(player.position);
         player.heading = Math.atan2(player.移动方向.x, player.移动方向.z);
-      } else if (player.alive && player.移动剩余 > 0) {
+      } else if (player.alive && player.移动剩余 > 0 && (!player.撞击 || player.撞击.状态 === '站立')) {
         const 步长 = Math.min(dt, player.移动剩余);
         const 探针前位 = player.id === this.移动探针玩家 ? { x: player.position.x, z: player.position.z } : null;
         const 长度 = Math.hypot(player.移动方向.x, player.移动方向.z);
@@ -925,6 +944,7 @@ export class 世界房间 {
       }
       this.自动推进任务(player);
     }
+    this.推进载具撞人(dt, 车辆前位, 玩家前位);
     this.动物.推进(dt);
     this.推进抢劫(dt);
     this.推进玩法会话();
@@ -939,6 +959,75 @@ export class 世界房间 {
       for (const player of this.玩家.values()) if (player.alive) this.触发随机事件(player);
     }
     this.更新警察(dt);
+  }
+
+  private 推进载具撞人(dt: number, 车辆前位: Map<string, 向量>, 玩家前位: Map<string, 向量>): void {
+    const 现在 = this.时钟();
+    for (const [vehicleId, 载具] of this.车辆) {
+      if (载具.position.y >= 2.6) continue;
+      const 前 = 车辆前位.get(vehicleId);
+      if (!前) continue;
+      const 车速X = (载具.position.x - 前.x) / dt, 车速Z = (载具.position.z - 前.z) / dt;
+      const 车速 = Math.hypot(车速X, 车速Z);
+      if (车速 < 载具撞人参数.最低相对速度 * 0.35) continue;
+      const 车体 = { id: vehicleId, x: 载具.position.x, z: 载具.position.z, prevX: 前.x, prevZ: 前.z, heading: 载具.heading, halfW: 0.86, halfL: 2.18, vx: 车速X, vz: 车速Z };
+      const 车手 = [...this.玩家.values()].find(其他 => 其他.vehicleId === vehicleId && 其他.vehicleSeat === 'driver');
+      for (const 玩家 of this.玩家.values()) {
+        if (!玩家.alive || 玩家.vehicleId || 玩家.本地模式 !== 'person') continue;
+        const 人前 = 玩家前位.get(玩家.id);
+        if (!人前) continue;
+        const 人体 = { id: 玩家.id, x: 玩家.position.x, z: 玩家.position.z, prevX: 人前.x, prevZ: 人前.z, radius: 0.45, vx: (玩家.position.x - 人前.x) / dt, vz: (玩家.position.z - 人前.z) / dt };
+        const 结果 = 扫掠撞人(车体, 人体, dt);
+        if (!结果) continue;
+        const 反应 = 计算撞人反应(结果);
+        if (反应.速度 <= 0) continue;
+        const 键 = `${vehicleId}|${玩家.id}`;
+        if (反应.硬直毫秒 <= 0) {
+          玩家.position = this.边界({ x: 玩家.position.x + 反应.推力X * dt, y: 0, z: 玩家.position.z + 反应.推力Z * dt });
+          continue;
+        }
+        if (!可再次撞(现在, this.撞人冷却.get(键) ?? -Infinity)) continue;
+        const 状态 = 玩家.撞击 ?? 初始化撞击状态(玩家.health);
+        if (状态.状态 === '死亡') continue;
+        this.撞人冷却.set(键, 下次冷却(现在));
+        if (反应.伤害 > 0) {
+          if (车手) this.造成伤害(车手, 玩家, 反应.伤害);
+          else {
+            玩家.health = Math.max(0, 玩家.health - 反应.伤害);
+            this.events.push({ type: 'player:damaged', actorId: 玩家.id, payload: { attackerId: vehicleId, damage: 反应.伤害, absorbed: 0, health: 玩家.health, armor: 玩家.armor, 来源: '载具' } });
+            if (玩家.health <= 0) this.死亡(玩家.id, 'player');
+          }
+        }
+        玩家.撞击 = 撞人后状态({ ...状态, 血量: 玩家.health }, 反应, 现在);
+        if (!玩家.alive) 玩家.撞击 = { ...玩家.撞击, 状态: '死亡' };
+        玩家.移动剩余 = 0;
+        玩家.移动速度 = 0;
+        this.events.push({ type: 'vehicle:hit', actorId: 玩家.id, payload: { vehicleId, 车手: 车手?.id ?? '', 车速: 结果.车速, 速度: 结果.相对速度, 伤害: 反应.伤害, 硬直毫秒: 反应.硬直毫秒, 倒地毫秒: 反应.倒地毫秒, 方向X: 反应.方向X, 方向Z: 反应.方向Z, x: 结果.接触X, y: 0.9, z: 结果.接触Z, health: 玩家.health } });
+        this.日志('info', '载具撞人', { 载具: vehicleId, 车手: 车手?.id ?? '', 被撞: 玩家.id, 车速: 结果.车速, 伤害: 反应.伤害, 状态: 玩家.撞击.状态 });
+      }
+      for (const [ownerId, 警组] of this.警察) {
+        for (const [index, 警] of 警组) {
+          const 人体 = { id: `police-${ownerId}-${index}`, x: 警.position.x, z: 警.position.z, prevX: 警.position.x, prevZ: 警.position.z, radius: 0.45, vx: 0, vz: 0 };
+          const 结果 = 扫掠撞人(车体, 人体, dt);
+          if (!结果) continue;
+          const 反应 = 计算撞人反应(结果);
+          if (反应.硬直毫秒 <= 0 || 反应.伤害 <= 0) continue;
+          const 键 = `${vehicleId}|police|${ownerId}|${index}`;
+          if (!可再次撞(现在, this.撞人冷却.get(键) ?? -Infinity)) continue;
+          this.撞人冷却.set(键, 下次冷却(现在));
+          警.生命 = Math.max(0, 警.生命 - 反应.伤害);
+          警.position = this.边界({ x: 警.position.x + 反应.推力X * 0.09, y: 0, z: 警.position.z + 反应.推力Z * 0.09 });
+          this.events.push({ type: 'police:damaged', actorId: ownerId, payload: { 编号: index, damage: 反应.伤害, health: 警.生命, 载具: vehicleId, 车速: 结果.车速 } });
+          if (警.生命 <= 0) {
+            警组.delete(index);
+            this.增援等级.set(ownerId, 警组.size);
+            this.events.push({ type: 'police:down', actorId: ownerId, payload: { 编号: index, 剩余: 警组.size, 载具: vehicleId } });
+            if (车手) this.通缉.get(车手.id)?.犯罪('kill_cop', 载具.position, true, this.events);
+            this.日志('info', '警察被载具撞倒', { 载具: vehicleId, 车手: 车手?.id ?? '', 编号: index, 剩余: 警组.size });
+          } else if (车手) this.通缉.get(车手.id)?.犯罪('hit_cop', 载具.position, true, this.events);
+        }
+      }
+    }
   }
 
   取出事件(forId?: string): 领域事件[] {
@@ -1235,6 +1324,7 @@ export class 世界房间 {
     this.清理潜水(玩家);
     玩家.alive = false;
     玩家.health = 0;
+    玩家.撞击 = { ...(玩家.撞击 ?? 初始化撞击状态(0)), 状态: '死亡', 血量: 0, 硬直到: 0, 倒地直到: 0, 恢复直到: 0 };
     玩家.vehicleId = null;
     玩家.vehicleSeat = 'driver';
     玩家.移动速度 = 0;
@@ -1262,6 +1352,7 @@ export class 世界房间 {
     玩家.health = 100;
     玩家.armor = 0;
     玩家.position = this.边界({ ...玩家.position, y: 0 });
+    玩家.撞击 = 初始化撞击状态(玩家.health);
     玩家.本地模式 = 'person';
     玩家.氧气 = 潜水参数.最大氧气;
     玩家.垂直输入 = 0;
@@ -1431,6 +1522,7 @@ export class 世界房间 {
     if (占用.length >= 座位总数) return false;
     if (座位 === 'passenger' && 座位总数 < 2) return false;
     this.清理潜水(player);
+    player.撞击 = 初始化撞击状态(player.health);
     player.vehicleId = vehicleId;
     player.vehicleSeat = 座位;
     player.本地模式 = 座位 === 'passenger' ? 'person' : vehicle.variant === 'boat' ? 'boat' : vehicle.variant === 'helicopter' || vehicle.variant === 'plane' ? 'helicopter' : vehicle.variant === 'bicycle' ? 'cyclist' : 'car';
@@ -1459,6 +1551,7 @@ export class 世界房间 {
     const 占用 = [...this.玩家.values()].filter(其他 => 其他.id !== player.id && 其他.vehicleId === 载具.id);
     if (想坐 === 'driver' && 占用.some(项 => 项.vehicleSeat === 'driver')) return;
     if (占用.length >= Math.max(1, Number(载具.seats ?? 2))) return;
+    player.撞击 = 初始化撞击状态(player.health);
     player.vehicleId = 载具.id;
     player.vehicleSeat = 想坐;
     player.本地模式 = this.座位模式(载具, 想坐);

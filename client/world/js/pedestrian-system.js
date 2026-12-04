@@ -1,7 +1,8 @@
 import { blockAt } from './city-config.js';
 import { createPedestrianRoutes } from './pedestrian-routes.js';
 import { PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './pedestrians.js';
-import { Ragdoll, RAGDOLL_POINTS, moverLocal } from './ragdoll.js';
+import { Ragdoll, RAGDOLL_POINTS } from './ragdoll.js';
+import { 载具撞人参数, 扫掠撞人, 计算撞人反应 } from '../../../shared/domain/载具撞人领域.js';
 import { prand } from './random.js';
 
 const NUM_PEDS = 480; 
@@ -50,7 +51,7 @@ function crowdDensity(x, z) {
 }
 const roadBusyness = (e) => (e.axis === 'ave' || e.general ? 1.3 : e.half >= 7 ? 1.15 : 0.8);
 
-const KNOCK_SPEED = 1.8;
+const KNOCK_SPEED = 载具撞人参数.最低相对速度;
 const LIE_MIN = 1.2, LIE_MAX = 6, LIE_LIMIT = 14;
 const RAGDOLL_RANGE = 160; 
 
@@ -988,11 +989,14 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       if (!mv.knocks) continue;
       const dx = p.x - mv.x, dz = p.z - mv.z, reach = mv.shape.reach + 0.6;
       if (dx * dx + dz * dz > reach * reach) continue;
-      moverLocal(mv, 1, p.x, 1, p.z, _local);
-      const shape = mv.shape;
-      if (Math.abs(_local.x) > shape.xHalf + 0.9 || _local.z > shape.zFront + 0.9 || _local.z < shape.zRear - 0.9) continue;
-      const rvx = mv.vx + mv.yawRate * dz - rig.vx, rvz = mv.vz - mv.yawRate * dx - rig.vz;
-      if (rvx * rvx + rvz * rvz < KNOCK_SPEED * KNOCK_SPEED) continue;
+      const dt = Number.isFinite(mv.dt) && mv.dt > 0 ? mv.dt : 1 / 60;
+      const 半长 = Math.max(Math.abs(mv.shape.zFront), Math.abs(mv.shape.zRear), 1);
+      const 车体 = { x: mv.x, z: mv.z, prevX: mv.x - mv.vx * dt, prevZ: mv.z - mv.vz * dt,
+        heading: mv.heading, halfW: mv.shape.xHalf, halfL: 半长, vx: mv.vx, vz: mv.vz };
+      const 人体 = { x: p.x, z: p.z, prevX: p.x - rig.vx * dt, prevZ: p.z - rig.vz * dt,
+        radius: 载具撞人参数.人半径, vx: rig.vx, vz: rig.vz };
+      const 结果 = 扫掠撞人(车体, 人体, dt, 载具撞人参数);
+      if (!结果 || 结果.车速 < KNOCK_SPEED) continue;
       if (!posed) {
         if (hasView && !visible(p.x, p.z, 7)) {
           if (p.fall) return null;
@@ -1001,23 +1005,22 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
         rig.ragdollPoints(_points);
         posed = true;
       }
-      for (let k = 0; k < 17; k++) {
-        moverLocal(mv, 1, _points[k * 3], _points[k * 3 + 1], _points[k * 3 + 2], _local);
-        if (mv.shape.inside(_local.x, _local.y, _local.z, k === RAGDOLL_POINTS.HEAD ? 0.1 : 0.06)) return mv;
-      }
+      return { mover: mv, 结果 };
     }
     return null;
   }
 
-  function knockDown(p, mover) {
+  function knockDown(p, hit) {
     if (p.conversation) endConversation(p.conversation);
     const rig = p.rig;
     const ragdoll = p.ragdoll || (p.ragdoll = new Ragdoll());
+    const mover = hit.mover;
+    const 反应 = 计算撞人反应(hit.结果, 载具撞人参数);
     if (!p.fall || p.fall.mode !== 'tumble') {
       rig.ragdollPoints(_points);
       const vx = p.fall ? 0 : rig.vx, vz = p.fall ? 0 : rig.vz;
       ragdoll.start(_points, rig.ragdollBind(_bind), rig.s, vx, 0, vz);
-      ragdoll.kick(mover.vx - vx, mover.vz - vz, Math.hypot(mover.vx - vx, mover.vz - vz));
+      ragdoll.kick(反应.推力X, 反应.推力Z, Math.hypot(反应.推力X, 反应.推力Z));
     }
     ragdoll.wake();
     const f = p.fall || (p.fall = p.fallState || (p.fallState = { mode: '', time: 0, lie: 0, start: 0, x: 0, z: 0, yaw: 0, ground: 0, rise: null, pose: null }));

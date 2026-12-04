@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import os from 'node:os';
 
 const 看守阈值MB = 2500;
+const 窗口阈值MB = Number(process.env.GTA6_WINDOW_MB || 10000);
 const 证据目录 = resolve(process.env.USERPROFILE || os.homedir(), '.capy/drive/captain-gta6/renders', process.env.GTA6_THREAD_CODE || 'CAPY-53');
 const 曲线文件 = resolve(证据目录, '内存曲线.csv');
 const 端口世界 = String(process.env.GTA6_WORLD_PORT || 8812);
@@ -113,7 +114,7 @@ function 检查窗口干净() {
     const 内存 = 可用MB();
     const chrome = chrome进程数();
     采样.push({ 第几次: 次, 可用内存MB: 内存, chrome进程数: chrome });
-    if (!(Number.isFinite(内存) && 内存 >= 10000 && chrome === 0)) return { 干净: false, 采样, 原因: `第 ${次} 次采样未达标（可用 ${String(内存)}MB / chrome ${String(chrome)}）` };
+    if (!(Number.isFinite(内存) && 内存 >= 窗口阈值MB && chrome === 0)) return { 干净: false, 采样, 原因: `第 ${次} 次采样未达标（可用 ${String(内存)}MB / chrome ${String(chrome)}）` };
     if (次 < 3) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000);
   }
   return { 干净: true, 采样, 原因: '' };
@@ -125,7 +126,7 @@ if (!窗口.干净) {
   console.log(JSON.stringify({ 结果: [{ 阶段: '窗口前提', 码: 92, 说明: 窗口.原因, 采样: 窗口.采样 }] }, null, 2));
   process.exit(92);
 }
-console.log(`窗口干净：${JSON.stringify(窗口.采样)}`);
+console.log(`窗口干净（判据 ≥${String(窗口阈值MB)} MB）：${JSON.stringify(窗口.采样)}`);
 
 const 结果 = [];
 for (const 阶段 of 阶段表) {

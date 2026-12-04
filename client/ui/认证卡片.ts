@@ -364,6 +364,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   function 同步卷轴杆(模式: 认证模式): void {
     const 卡 = 元素('rz-card');
     if (!卡) return;
+    卡.dataset.认证模式 = 模式;
     for (const 位置 of ['上', '下'] as const) {
       const 已有 = 卡.querySelector(`.rz-卷轴-${位置}`);
       if (模式 !== '找回') { 已有?.remove(); continue; }

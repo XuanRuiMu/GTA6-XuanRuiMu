@@ -9,7 +9,7 @@ import { 确保端口可用, 收尾清理, 检查验收前提 } from './浏览�
 
 const QA端口 = Number(process.env.GTA6_DEV_PORT || 5175);
 const 世界端口 = Number(process.env.GTA6_WORLD_PORT || 8787);
-const 地址 = process.env.GTA6_QA_URL || `http://127.0.0.1:${QA端口}/`;
+const 地址 = process.env.GTA6_QA_URL || `http://127.0.0.1:${QA端口}/GTA6/`;
 const 输出 = '临时文件/认证截图/字可读';
 const 字号下限 = 14;
 const 字重下限 = 600;

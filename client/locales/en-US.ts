@@ -161,6 +161,7 @@ export const 文本 = {
   '任务.步骤.完成一局': 'Finish a round',
   '好友.暂无': 'No friends yet.',
   '提示.受伤': 'INJURED',
+  '提示.被车撞': 'HIT BY A VEHICLE',
   '提示.任务完成': 'MISSION PASSED',
   '提示.任务开始': 'MISSION STARTED',
   '任务.抉择提示': 'This mission needs a choice - open the mission panel and pick one',
