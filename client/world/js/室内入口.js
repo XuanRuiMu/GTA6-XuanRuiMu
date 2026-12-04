@@ -16,6 +16,7 @@ import {
   房间门高,
   室外离开位置,
   解算房间移动,
+  室内后撤距离,
   陈设列表,
   阻挡矩形,
   门口判定距离
@@ -92,6 +93,8 @@ export class 室内入口 {
     this.门面池 = null;
     this.统计 = { 程序化门数: 0, 候选建筑: 0, 规划成功: 0 };
     this.临时向量 = new THREE.Vector3();
+    this.室内相机位 = new THREE.Vector3();
+    this.室内目标位 = new THREE.Vector3();
     this.门组 = this.创建门面(场景);
     this.灯池 = this.建立灯池(场景);
     this.建筑表 = this.建立建筑表();
@@ -99,8 +102,11 @@ export class 室内入口 {
     this.道路距离 = this.建立道路距离();
     this.原相机更新 = 相机.update.bind(相机);
     this.相机.update = (dt, elapsed) => {
+      if (this.当前室内) {
+        this.修正室内相机(dt);
+        return;
+      }
       this.原相机更新(dt, elapsed);
-      if (this.当前室内) this.修正室内相机(dt);
     };
     this.按键处理 = (event) => this.处理按键(event);
     this.触屏处理 = (event) => this.处理触屏(event);
@@ -614,25 +620,26 @@ export class 室内入口 {
     const 位 = 实体.position;
     const 角度 = 实体.heading + (this.相机.orbitYawOffset || 0);
     const 偏移 = this.相机.zoomMultiplier || 1;
-    const 距离 = 相机距离 * Math.max(0.7, Math.min(1.6, 偏移));
+    const 期望距离 = 相机距离 * Math.max(0.7, Math.min(1.6, 偏移));
+    const 距离 = 室内后撤距离(规格, 位.x, 位.z, 角度, 期望距离);
     const 局部 = 世界位置转局部(规格, 位.x - Math.sin(角度) * 距离, 位.z - Math.cos(角度) * 距离);
     const 半宽 = 房间内净半宽(规格.房间) - 0.28;
     const 半深 = 房间内净半深(规格.房间) - 0.28;
     const 世界 = 局部位置转世界(规格, Math.max(-半宽, Math.min(半宽, 局部.x)), Math.max(-半深, Math.min(半深, 局部.z)));
     const 高度 = Math.max(当前.室内.地面Y + 0.8, Math.min(当前.室内.地面Y + 规格.房间.层高 - 0.3, 位.y + 相机高度));
-    const 相机 = this.相机.camera;
+    this.室内目标位.set(世界.x, 高度, 世界.z);
     if (!this.相机就位) {
-      相机.position.set(世界.x, 高度, 世界.z);
+      this.室内相机位.copy(this.室内目标位);
       this.相机就位 = true;
     } else {
       const 系数 = 1 - Math.exp(-Math.max(0.001, dt) * 14);
-      相机.position.x += (世界.x - 相机.position.x) * 系数;
-      相机.position.y += (高度 - 相机.position.y) * 系数;
-      相机.position.z += (世界.z - 相机.position.z) * 系数;
+      this.室内相机位.lerp(this.室内目标位, 系数);
     }
+    const 相机 = this.相机.camera;
+    相机.position.copy(this.室内相机位);
     this.临时向量.set(位.x + Math.sin(角度) * 2.6, 位.y + 1.32, 位.z + Math.cos(角度) * 2.6);
     相机.lookAt(this.临时向量);
-    this.相机.currentPos.copy(相机.position);
+    this.相机.currentPos.copy(this.室内相机位);
     this.相机.currentLookAt.copy(this.临时向量);
   }
 

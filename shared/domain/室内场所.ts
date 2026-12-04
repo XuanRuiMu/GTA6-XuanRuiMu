@@ -48,6 +48,8 @@ export const 出口容差 = 1.5;
 export const 门厅深度 = 2.4;
 export const 人物半径 = 0.48;
 export const 门口判定距离 = 3.4;
+export const 室内相机贴墙余量 = 0.45;
+export const 室内相机最近距离 = 1.0;
 
 export interface 阻挡矩形 {
   x0: number;
@@ -485,6 +487,27 @@ export function 局部位置转世界(场所: 室内场所定义, x: number, z: 
   const 余 = Math.cos(角);
   const 正 = Math.sin(角);
   return { x: 中心.x + x * 余 + z * 正, z: 中心.z - x * 正 + z * 余 };
+}
+
+export function 室内后撤距离(场所: 室内场所定义, x: number, z: number, 角度: number, 期望距离: number, 余量 = 室内相机贴墙余量): number {
+  if (!(期望距离 > 0)) return 0;
+  const 局部 = 世界位置转局部(场所, x, z);
+  const 旋 = 房间旋转(场所);
+  const 反x = -Math.sin(角度);
+  const 反z = -Math.cos(角度);
+  const 余弦 = Math.cos(旋);
+  const 正弦 = Math.sin(旋);
+  const 局反x = 反x * 余弦 - 反z * 正弦;
+  const 局反z = 反x * 正弦 + 反z * 余弦;
+  const 半宽 = 房间内净半宽(场所.房间) - 余量;
+  const 半深 = 房间内净半深(场所.房间) - 余量;
+  let 限制 = Number.POSITIVE_INFINITY;
+  if (局反x > 1e-6) 限制 = Math.min(限制, (半宽 - 局部.x) / 局反x);
+  else if (局反x < -1e-6) 限制 = Math.min(限制, (-半宽 - 局部.x) / 局反x);
+  if (局反z > 1e-6) 限制 = Math.min(限制, (半深 - 局部.z) / 局反z);
+  else if (局反z < -1e-6) 限制 = Math.min(限制, (-半深 - 局部.z) / 局反z);
+  if (!Number.isFinite(限制)) return 期望距离;
+  return Math.max(室内相机最近距离, Math.min(期望距离, Math.max(0, 限制)));
 }
 
 export function 出生位置(场所: 室内场所定义): { x: number; z: number; 朝向: number } {

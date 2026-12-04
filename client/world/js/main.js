@@ -260,6 +260,27 @@ async function initApp() {
   const sceneColor = fsr1(scenePassColor).getTextureNode();
   const colorGrade = createPostProcessing(renderer, sceneColor, reflections, occlusion.r);
   const renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);
+  const 已报帧异常 = new Set();
+  const 安全调用 = (名称, 执行) => {
+    try {
+      执行();
+    } catch (错误) {
+      if (!已报帧异常.has(名称)) {
+        已报帧异常.add(名称);
+        console.error(`[帧] ${名称} 异常，本帧继续渲染`, 错误 instanceof Error ? 错误.message : 错误, 错误 instanceof Error ? 错误.stack : '');
+      }
+    }
+  };
+  const 渲染一帧 = () => {
+    const 映射 = renderer.toneMapping;
+    const 色域 = renderer.outputColorSpace;
+    try {
+      renderPipeline.render();
+    } finally {
+      if (renderer.toneMapping !== 映射) renderer.toneMapping = 映射;
+      if (renderer.outputColorSpace !== 色域) renderer.outputColorSpace = 色域;
+    }
+  };
   const 任务演出系统 = new 任务演出({ 相机系统: cameraSystem, 音频: audioSystem, 后期: colorGrade });
   globalThis.__game.任务演出 = 任务演出系统;
   let activeQuality = { frameInterval: 0 };
@@ -658,7 +679,7 @@ async function initApp() {
   async function precompileShaders() {
     await showLoadingStage(取文本('加载.反射辉光'), 'postFX');
     scene.visible = false;
-    renderPipeline.render();
+    渲染一帧();
     scene.visible = true;
     markInit('postFX');
 
@@ -740,7 +761,7 @@ async function initApp() {
     战斗输入.每帧(now);
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     controllerManager.poseCharacters(dt, cameraSystem.initialized ? cameraSystem.currentPos : null);
-    室内系统.每帧(dt);
+    安全调用('室内系统', () => 室内系统.每帧(dt));
     街道家具系统.每帧(dt, cameraSystem.currentPos, lightingSystem.activePresetId === 'midnight' || lightingSystem.activePresetId === 'twilight');
     audioSystem.设置室内(室内系统.在室内());
     射击反馈系统.每帧(dt);
@@ -748,7 +769,7 @@ async function initApp() {
     检测篮球场();
     水下生态.更新(dt, cameraSystem.camera);
     globalThis.__leonidaRemotePlayers?.更新(globalThis.__leonidaLatestPlayers || [], globalThis.__leonidaSelfId || '', cameraSystem.camera, dt);
-    cameraSystem.update(dt, elapsed);
+    安全调用('相机系统', () => cameraSystem.update(dt, elapsed));
     派发每帧(dt, elapsed);
     streetDetails.signalClock.value = elapsed;
     trafficSystem.update(
@@ -787,11 +808,11 @@ async function initApp() {
           o.frustumCulled = false;
         }
       });
-      renderPipeline.render();
+      渲染一帧();
       for (const o of culled) o.frustumCulled = true;
       markInit('warmup');
     }
-    renderPipeline.render();
+    渲染一帧();
     if (!warmedUp) {
       warmedUp = true;
       markInit('firstFrame');
