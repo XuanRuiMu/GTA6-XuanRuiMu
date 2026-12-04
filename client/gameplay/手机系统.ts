@@ -1,4 +1,5 @@
 import { 取文本, 订阅语言变更 } from '../locales/index.js';
+import * as 意图 from '../input/意图.js';
 import { CAMERA_PRESETS } from '../world/js/cameras.js';
 import { 音乐播放器 } from '../audio/音乐目录.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
@@ -35,8 +36,6 @@ function 取文本或(键: string, 备用 = ''): string {
   const 值 = 取文本(键);
   return 值 === 键 ? 备用 : 值;
 }
-const 已确认按键 = new Set(['Enter', 'NumpadEnter', 'Space', 'KeyJ']);
-const 返回按键 = new Set(['KeyK', 'Backspace']);
 function 有效相册记录(item: unknown): item is 相册记录 {
   if (!item || typeof item !== 'object') return false;
   const 记录 = item as Partial<相册记录>;
@@ -118,7 +117,7 @@ export class 手机系统 {
       else this.隐藏();
       return;
     }
-    if (返回按键.has(按键)) {
+    if (意图.是(event, '返回')) {
       event.preventDefault();
       event.stopImmediatePropagation();
       this.页面栈.返回();
@@ -155,7 +154,7 @@ export class 手机系统 {
       this.应用焦点();
       return;
     }
-    if (已确认按键.has(按键)) {
+    if (意图.是(event, '确认')) {
       event.preventDefault();
       event.stopImmediatePropagation();
       this.焦点.确认();
@@ -212,7 +211,7 @@ export class 手机系统 {
       this.关闭取款机();
       return;
     }
-    if (event.code !== 'KeyE' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!意图.是按下(event, '交互') || event.ctrlKey || event.metaKey || event.altKey) return;
     const 目标 = event.target as HTMLElement | null;
     if (目标 && (目标.tagName === 'INPUT' || 目标.tagName === 'TEXTAREA' || 目标.tagName === 'SELECT')) return;
     if (this.取款机打开 || !this.取款机可用()) return;

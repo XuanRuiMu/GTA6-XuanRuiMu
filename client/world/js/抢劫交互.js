@@ -11,6 +11,7 @@ function 标记字形(事件名) {
   return 事件字形[事件名] || '◈';
 }
 import { 世界交互按键 } from './按键配置.js';
+import * as 意图 from '../../input/意图.js';
 import { 读取字幕设置, 字幕可见 } from '../../ui/设置数据.js';
 
 const 抢劫阶段文案键 = {
@@ -32,7 +33,6 @@ const 商店状态集合 = new Set(['营业', '警报', '关门补货']);
 const 抢劫阶段集合 = new Set(['收银', '监控', '保险箱', '赃物', '逃亡']);
 const 收集半径 = 5;
 const 场景阻塞名单 = ['phone-system', 'fullmap-modal', 'pause-panel', 'settings-panel', 'tutorial-panel', 'social-panel'];
-const 控场按键 = 'KeyF';
 const 控场请求 = 'control';
 const 过场节点表 = Object.freeze({
   开始: Object.freeze({ 字幕键: '过场.开始', 机位: 'action', 时长毫秒: 3200 }),
@@ -279,6 +279,7 @@ export class 抢劫交互 {
       过场标题: document.getElementById('heist-cinematic-title')
     };
     this.按键处理 = event => this.处理按键(event);
+    意图.注册上下文(() => (this.抢劫 ? ['抢劫'] : []));
     this.触屏处理 = event => this.处理触屏(event);
     this.刷新处理 = () => this.刷新();
     this.快照处理 = event => { this.原始 = event.detail && typeof event.detail === 'object' ? event.detail : null; this.原始时刻 = performance.now(); this.刷新(); };
@@ -442,7 +443,7 @@ export class 抢劫交互 {
   }
 
   处理按键(event) {
-    if (event.code === 控场按键 && !event.repeat && !输入中(event) && this.界面可交互() && this.抢劫 && !this.载具) {
+    if (意图.是按下(event, '控场') && !输入中(event) && this.界面可交互() && this.抢劫 && !this.载具) {
       const 小游戏 = 构建抢劫小游戏(this.抢劫, 商店表[this.抢劫.商店id], this.位置);
       if (小游戏?.控场.可用) {
         event.preventDefault();
@@ -451,7 +452,7 @@ export class 抢劫交互 {
       }
       return;
     }
-    if (event.code !== 世界交互按键.交互 || event.repeat || 输入中(event)) return;
+    if (!意图.是按下(event, '交互') || 输入中(event)) return;
     if (!this.界面可交互()) return;
     if (this.抢劫) {
       event.preventDefault();

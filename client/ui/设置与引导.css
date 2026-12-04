@@ -253,6 +253,49 @@
   gap: 5px;
 }
 
+.输入设置区块 {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.输入刻度 {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  color: var(--外观-字-55);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+
+.输入冲突提示:empty {
+  display: none;
+}
+
+.输入改键键 {
+  min-height: 44px;
+  min-width: 96px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--外观-面-203);
+  background: var(--外观-面-183);
+  color: var(--外观-字-04);
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.输入改键键.is-capturing {
+  border-color: var(--taxi);
+  color: var(--taxi);
+}
+
+.输入改键键.is-conflict,
+.输入改键表 tr.is-conflict .输入改键键 {
+  border-color: var(--外观-线-05);
+  color: var(--外观-线-05);
+}
+
 .settings-panel kbd {
   font-size: calc(10.5px * var(--ui-scale, 1));
 }

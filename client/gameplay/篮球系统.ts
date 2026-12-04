@@ -1,10 +1,10 @@
 import { 取文本, 订阅语言变更 } from '../locales/index.js';
+import * as 意图 from '../input/意图.js';
 
 type 篮球发送 = (type: string, payload: Record<string, unknown>) => void;
 type 提示回调 = (value: string) => void;
 type 篮球状态 = { 篮球得分: number; 篮球剩余毫秒: number; 篮球投篮数: number; 篮球目标: number; 篮球进行中: boolean; 篮球冷却到: number };
 
-const 蓄力键 = ['Space', 'Enter', 'KeyE'];
 const 蓄力周期 = 1400;
 
 export class 篮球系统 {
@@ -12,6 +12,7 @@ export class 篮球系统 {
   private 提示: 提示回调;
   private 状态: 篮球状态 = { 篮球得分: 0, 篮球剩余毫秒: 0, 篮球投篮数: 0, 篮球目标: 0.5, 篮球进行中: false, 篮球冷却到: 0 };
   private 激活 = false;
+  private 退出上下文: (() => void) | null = null;
   private 蓄力中 = false;
   private 蓄力进度 = 0;
   private 蓄力方向 = 1;
@@ -78,6 +79,7 @@ export class 篮球系统 {
     this.蓄力方向 = 1;
     this.上次时间 = 0;
     document.body.dataset.basketball = 'on';
+    this.退出上下文 = 意图.注册上下文(() => (this.激活 ? ['篮球'] : []));
     window.addEventListener('keydown', this.键处理);
     window.addEventListener('keyup', this.键处理);
     if (this.触屏按钮) this.触屏按钮.hidden = false;
@@ -95,6 +97,8 @@ export class 篮球系统 {
     if (this.帧循环) cancelAnimationFrame(this.帧循环);
     this.帧循环 = 0;
     delete document.body.dataset.basketball;
+    this.退出上下文?.();
+    this.退出上下文 = null;
     window.removeEventListener('keydown', this.键处理);
     window.removeEventListener('keyup', this.键处理);
     if (this.触屏按钮) this.触屏按钮.hidden = true;
@@ -121,7 +125,7 @@ export class 篮球系统 {
   }
 
   private 处理键(e: KeyboardEvent): void {
-    if (!蓄力键.includes(e.code) || e.repeat) return;
+    if (!意图.是(e, '蓄力') || e.repeat) return;
     e.preventDefault();
     if (e.type === 'keydown') this.开始蓄力();
     else this.结束蓄力();

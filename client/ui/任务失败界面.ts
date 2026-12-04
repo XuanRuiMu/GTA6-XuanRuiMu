@@ -1,3 +1,4 @@
+import * as 意图 from '../input/意图.js';
 import { 取文本 } from '../locales/index.js';
 
 export const 失败选项表 = Object.freeze([
@@ -89,7 +90,7 @@ export class 任务失败界面 {
       this.选择(this.按钮表.indexOf(下一个));
       return;
     }
-    if (event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Space') {
+    if (意图.是按下(event, '确认')) {
       event.preventDefault();
       event.stopImmediatePropagation();
       this.按钮表[this.选中]?.click();

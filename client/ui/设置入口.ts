@@ -1,3 +1,4 @@
+import * as 意图 from '../input/意图.js';
 const 面板编号们 = ['pause-panel', 'settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel'];
 
 const 暂停面板 = (): HTMLElement | null => document.getElementById('pause-panel');
@@ -40,7 +41,7 @@ export function 安装设置入口(): void {
   document.getElementById('设置齿轮')?.addEventListener('click', () => 打开暂停到设置());
   window.addEventListener('leonida:world-ready', 压守卫);
   window.addEventListener('keydown', 事件 => {
-    if (事件.code !== 'Escape' || 事件.repeat || 事件.ctrlKey || 事件.metaKey || 事件.altKey) return;
+    if (!意图.是按下(事件, '暂停') || 事件.ctrlKey || 事件.metaKey || 事件.altKey) return;
     const 目标 = 事件.target as HTMLElement | null;
     if (目标 && /INPUT|TEXTAREA|SELECT/.test(目标.tagName)) return;
     if (有面板开()) return;

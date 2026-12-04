@@ -1,0 +1,125 @@
+export const 鼠标参数存储键 = 'leonida.input.mouse';
+export const 触屏参数存储键 = 'leonida.input.touch';
+export const 输入参数版本 = 1;
+
+export const 默认鼠标参数 = Object.freeze({
+  鼠标灵敏度: 1,
+  反转Y: false,
+  指针锁: true
+});
+
+export const 默认触屏参数 = Object.freeze({
+  触屏灵敏度: 1,
+  摇杆直径: 124,
+  摇杆死区: 0.15,
+  摇杆左手: true,
+  分屏控制: true,
+  双击冲刺: true,
+  潜行切换: false
+});
+
+export const 默认输入参数 = Object.freeze({ ...默认鼠标参数, ...默认触屏参数 });
+
+export const 鼠标灵敏度刻度 = Object.freeze([0.2, 1, 3]);
+export const 灵敏度三档比例 = Object.freeze([1, 5, 15]);
+
+export const 输入参数范围 = Object.freeze({
+  鼠标灵敏度: { 最小: 0.2, 最大: 3, 步长: 0.05 },
+  触屏灵敏度: { 最小: 0.2, 最大: 3, 步长: 0.05 },
+  摇杆直径: { 最小: 96, 最大: 160, 步长: 4 },
+  摇杆死区: { 最小: 0, 最大: 0.3, 步长: 0.01 }
+});
+
+function 夹(值, 键) {
+  const 范围 = 输入参数范围[键];
+  const 回退 = 默认输入参数[键];
+  if (值 === null || 值 === undefined || 值 === '') return 回退;
+  const 数 = Number(值);
+  if (!Number.isFinite(数)) return 回退;
+  return Math.max(范围.最小, Math.min(范围.最大, 数));
+}
+
+function 布尔(值, 回退) {
+  if (值 === null || 值 === undefined || 值 === '') return 回退;
+  if (typeof 值 === 'string') return 值 !== '0' && 值 !== 'false';
+  return 值 === true;
+}
+
+export function 归一化鼠标参数(原) {
+  const 源 = 原 && typeof 原 === 'object' ? 原 : {};
+  return {
+    鼠标灵敏度: 夹(源.鼠标灵敏度, '鼠标灵敏度'),
+    反转Y: 布尔(源.反转Y, 默认鼠标参数.反转Y),
+    指针锁: 布尔(源.指针锁, 默认鼠标参数.指针锁)
+  };
+}
+
+export function 归一化触屏参数(原) {
+  const 源 = 原 && typeof 原 === 'object' ? 原 : {};
+  return {
+    触屏灵敏度: 夹(源.触屏灵敏度, '触屏灵敏度'),
+    摇杆直径: 夹(源.摇杆直径, '摇杆直径'),
+    摇杆死区: 夹(源.摇杆死区, '摇杆死区'),
+    摇杆左手: 布尔(源.摇杆左手, 默认触屏参数.摇杆左手),
+    分屏控制: 布尔(源.分屏控制, 默认触屏参数.分屏控制),
+    双击冲刺: 布尔(源.双击冲刺, 默认触屏参数.双击冲刺),
+    潜行切换: 布尔(源.潜行切换, 默认触屏参数.潜行切换)
+  };
+}
+
+export function 归一化输入参数(原) {
+  return { ...归一化鼠标参数(原), ...归一化触屏参数(原) };
+}
+
+function 读取文本(存储, 键) {
+  try {
+    if (存储 && typeof 存储.读取 === 'function') return 存储.读取(键);
+    return globalThis.localStorage?.getItem(键) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function 写入文本(存储, 键, 值) {
+  try {
+    if (存储 && typeof 存储.保存 === 'function') 存储.保存(键, 值);
+    else globalThis.localStorage?.setItem(键, 值);
+  } catch {}
+}
+
+function 解析(文本) {
+  if (!文本) return null;
+  try {
+    return JSON.parse(文本);
+  } catch {
+    return null;
+  }
+}
+
+export function 读取鼠标参数(存储) {
+  return 归一化鼠标参数(解析(读取文本(存储, 鼠标参数存储键)));
+}
+
+export function 读取触屏参数(存储) {
+  return 归一化触屏参数(解析(读取文本(存储, 触屏参数存储键)));
+}
+
+export function 读取输入参数(存储) {
+  return { ...读取鼠标参数(存储), ...读取触屏参数(存储) };
+}
+
+export function 保存鼠标参数(参数, 存储) {
+  const 归一 = 归一化鼠标参数(参数);
+  写入文本(存储, 鼠标参数存储键, JSON.stringify({ 版本: 输入参数版本, ...归一 }));
+  return 归一;
+}
+
+export function 保存触屏参数(参数, 存储) {
+  const 归一 = 归一化触屏参数(参数);
+  写入文本(存储, 触屏参数存储键, JSON.stringify({ 版本: 输入参数版本, ...归一 }));
+  return 归一;
+}
+
+export function 灵敏度百分比(倍率, 键 = '鼠标灵敏度') {
+  return Math.round(夹(倍率, 键) * 100);
+}

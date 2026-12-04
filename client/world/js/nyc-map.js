@@ -1,4 +1,5 @@
 import { GEO } from './nyc-geodata.js';
+import * as 意图 from '../../input/意图.js';
 import { 罪恶都市地名, 罪恶都市路名 } from './vice-city-names.js';
 import {
   ROADS,
@@ -726,7 +727,7 @@ class NYCMapSystem {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.isFullMapOpen) {
         this.toggleFullMap(false);
-      } else if (e.code === 'KeyM' && !isTypingInField(e)) {
+      } else if (意图.是按下(e, '地图') && !isTypingInField(e)) {
         this.toggleFullMap(!this.isFullMapOpen);
       }
     });

@@ -6,7 +6,6 @@ import type { 篮筐进度 } from '../../shared/domain/篮筐点位.js';
 import { 取文本 } from '../locales/index.js';
 import { 建元素, 夹取, 确保玩法样式 } from './玩法样式.js';
 
-export const 挑战面板键 = 'KeyJ';
 
 export type 挑战行 = {
   id: string;

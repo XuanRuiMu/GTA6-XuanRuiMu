@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { 取文本 } from '../../locales/index.js';
 import { 世界交互按键 } from './按键配置.js';
+import * as 意图 from '../../input/意图.js';
 import { districtAt, blockAt } from './city-config.js';
 import { 室内场所表 } from '../../../shared/domain/室内场所.js';
 import {
@@ -341,7 +342,7 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
   }
 
   function 按键处理(event) {
-    if (event.code !== 世界交互按键.交互 || event.repeat) return;
+    if (!意图.是按下(event, '交互')) return;
     if (!状态.最近摊点) return;
     const 焦点 = document.activeElement;
     if (焦点 && (焦点.tagName === 'INPUT' || 焦点.tagName === 'TEXTAREA')) return;

@@ -1,5 +1,7 @@
 import { 武器表, 是武器编号, 射击间隔 } from '../../shared/domain/武器定义.js';
 import { 视角灵敏度 as 取视角灵敏度, type 手柄参数 } from './手柄参数.js';
+import * as 意图 from '../input/意图.js';
+import { 读取鼠标参数 } from '../input/输入参数.js';
 
 export const 开火扳机阈值 = 0.35;
 export const 瞄准续命毫秒 = 100;
@@ -154,12 +156,21 @@ export function 安装键鼠战斗输入(选项: { 总线: 战斗输入总线; �
     return Boolean(元素.closest('button, input, textarea, select, [data-phone-app], [data-touch-action]'));
   };
 
+  const 将请求锁定 = (事件: PointerEvent): boolean => {
+    const 目标 = 事件.target as (HTMLCanvasElement & { requestPointerLock?: () => unknown }) | null;
+    if (!目标 || 目标.tagName !== 'CANVAS') return false;
+    if (读取鼠标参数().指针锁 !== true) return false;
+    if (文档?.pointerLockElement === 目标) return false;
+    return typeof 目标.requestPointerLock === 'function';
+  };
   const 按下 = (事件: PointerEvent) => {
     if (!可操作()) return;
-    if (事件.button === 0) {
+    if (意图.是锁定请求点击(事件)) return;
+    if (将请求锁定(事件)) return;
+    if (意图.是(事件, '攻击')) {
       if (在界面里(事件.target)) return;
       选项.总线.设置键鼠({ 射击: true });
-    } else if (事件.button === 2) {
+    } else if (意图.是(事件, '瞄准')) {
       选项.总线.设置键鼠({ 瞄准: true });
     }
   };

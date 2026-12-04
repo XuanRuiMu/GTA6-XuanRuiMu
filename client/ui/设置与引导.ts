@@ -2,6 +2,7 @@ import { 读取音频设置, 保存音频设置, 引导步骤列表, 读取字�
 import { 应用画质输入, 画质输入, type 画质档位, type 画质开关 } from './画质设置.js';
 import { 当前语言, 设置语言, 取文本, 订阅语言变更 } from '../locales/index.js';
 import { 读取登录凭据 } from './账号数据.js';
+import { 创建输入设置 } from './输入设置界面.js';
 import { 键位提示, 手柄提示, 触屏提示 } from '../world/js/按键配置.js';
 import { 绑定输入安全清理, 读取失焦释放, 保存失焦释放 } from '../world/js/输入设置.js';
 import { 读取雷达形状, 读取距离单位, 保存雷达形状, 保存距离单位, 派发显示设置 } from './游戏HUD.js';
@@ -661,7 +662,7 @@ export class 设置与引导 {
     const 释放开关 = this.开关('settings-release-blur', 取文本('设置.失焦释放'), 读取失焦释放(), checked => 保存失焦释放(checked));
     this.绑定文案(释放开关, '设置.失焦释放');
     this.渲染手柄状态();
-    return [说明, 键位标题, this.创建提示表(键位提示), 手柄头, this.创建提示表(手柄提示), ...this.创建手柄内容(), 触屏标题, this.创建提示表(触屏提示), 释放开关];
+    return [说明, 创建输入设置(), 键位标题, this.创建提示表(键位提示), 手柄头, this.创建提示表(手柄提示), ...this.创建手柄内容(), 触屏标题, this.创建提示表(触屏提示), 释放开关];
   }
 
   private 创建手柄内容(): HTMLElement[] {

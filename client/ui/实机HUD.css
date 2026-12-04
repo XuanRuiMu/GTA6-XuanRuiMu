@@ -1517,3 +1517,23 @@ body.touch-portrait-gate .economy-hint,
 body.touch-portrait-gate .robbery-hud,
 body.touch-portrait-gate .play-hud,
 body.touch-portrait-gate .basketball-hud { display: none !important; }
+
+.输入锁定提示 {
+  position: fixed;
+  z-index: 70;
+  top: calc(max(var(--edge, 14px), env(safe-area-inset-top)) + 74px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--外观-面-191);
+  background: var(--外观-面-41);
+  color: var(--外观-字-01);
+  font-size: 12.5px;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.输入锁定提示.is-visible { opacity: 1; }

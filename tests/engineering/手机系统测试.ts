@@ -261,8 +261,9 @@ test('手机系统源码_覆盖真实页面与资产接线且不伪造余额', (
   assert.ok(源码.includes('event.stopImmediatePropagation()'));
   assert.ok(源码.includes("'ArrowDown'"));
   assert.ok(源码.includes("'ArrowUp'"));
-  assert.ok(源码.includes("'KeyJ'"));
-  assert.ok(源码.includes("'KeyK'"));
+  assert.ok(源码.includes("意图.是(event, '确认')"));
+  assert.ok(源码.includes("意图.是(event, '返回')"));
+  assert.ok(!/event\.code === 'Key[A-Z]'/.test(源码));
   assert.ok(源码.includes('this.页面滚动'));
   assert.ok(源码.includes('任务列表()'));
   assert.ok(源码.includes('任务类型键'));

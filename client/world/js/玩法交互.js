@@ -1,5 +1,7 @@
 import { 玩法定义表 } from '../../../shared/domain/玩法领域.js';
 import { 世界交互按键 } from './按键配置.js';
+import { 动作键 } from '../../input/绑定.js';
+import * as 意图 from '../../input/意图.js';
 import { 取文本 } from '../../locales/index.js';
 import { 取文本或 } from './抢劫交互.js';
 import { 台球界面 } from '../../ui/台球界面.js';
@@ -7,14 +9,14 @@ import { 高尔夫界面 } from '../../ui/高尔夫界面.js';
 import { 竞速界面 } from '../../ui/竞速界面.js';
 import { 电子游戏界面 } from '../../ui/电子游戏界面.js';
 import { 挑战注册表 } from '../../../shared/domain/挑战领域.js';
-import { 挑战面板, 挑战面板键 } from '../../ui/挑战面板.js';
+import { 挑战面板 } from '../../ui/挑战面板.js';
 import { 台球状态条, 高尔夫状态条, 竞速状态条, 射击靶状态条, 无人机状态条, 钓鱼状态条, 挑战状态条, 篮筐状态条, 渲染状态条, 取状态条容器, 注入状态条样式 } from '../../ui/玩法状态条.js';
 import { 显示结果卡, 格式化毫秒 } from '../../ui/玩法样式.js';
 
 const 场地半径 = 8;
 const 蓄力周期 = 1400;
 const 阻碍界面 = ['phone-system', 'fullmap-modal', 'pause-panel', 'settings-panel', 'tutorial-panel', 'social-panel'];
-const 方向键 = { 左: ['KeyA', 'ArrowLeft'], 右: ['KeyD', 'ArrowRight'] };
+const 方向键 = { get 左() { return 动作键('左移'); }, get 右() { return 动作键('右移'); } };
 
 function 输入中(event) {
   const 标签 = event.target?.tagName;
@@ -150,6 +152,7 @@ export class 玩法交互 {
     this.计量条 = document.getElementById('play-meter');
     this.充能条 = document.getElementById('play-charge');
     this.按键处理 = event => this.处理按下(event);
+    意图.注册上下文(() => (this.界面类型 || this.玩法 ? ['玩法'] : []));
     this.按键松开处理 = event => this.处理松开(event);
     this.刷新处理 = () => this.刷新();
     this.快照处理 = event => { this.原始自身 = event.detail?.self ?? null; this.刷新(); };
@@ -427,8 +430,7 @@ export class 玩法交互 {
 
   处理按下(event) {
     if (输入中(event)) return;
-    if (event.code === 挑战面板键 && !this.界面类型 && !this.手机面板可见()) {
-      if (event.repeat) return;
+    if (意图.是按下(event, '挑战面板') && !this.界面类型 && !this.手机面板可见()) {
       event.preventDefault();
       event.stopImmediatePropagation();
       this.挑战.切换();
@@ -447,15 +449,15 @@ export class 玩法交互 {
     }
     if (this.玩法) {
       if (this.玩法.类型 === '钓鱼') {
-        if (event.code === 世界交互按键.交互 || event.code === 世界交互按键.玩法提交) {
+        if (意图.是(event, '交互') || 意图.是(event, '玩法提交')) {
           event.preventDefault();
           event.stopImmediatePropagation();
           this.拉线();
-        } else if (event.code === 世界交互按键.玩法结算) {
+        } else if (意图.是(event, '玩法结算')) {
           event.preventDefault();
           event.stopImmediatePropagation();
           this.结算();
-        } else if (event.code === 世界交互按键.玩法放弃) {
+        } else if (意图.是(event, '玩法放弃')) {
           event.preventDefault();
           event.stopImmediatePropagation();
           this.放弃();
@@ -463,38 +465,38 @@ export class 玩法交互 {
         return;
       }
       if (this.玩法.类型 === '射击靶' || this.玩法.类型 === '无人机') {
-        if (event.code === 世界交互按键.玩法结算) {
+        if (意图.是(event, '玩法结算')) {
           event.preventDefault();
           event.stopImmediatePropagation();
           this.结算();
-        } else if (event.code === 世界交互按键.玩法放弃) {
+        } else if (意图.是(event, '玩法放弃')) {
           event.preventDefault();
           event.stopImmediatePropagation();
           this.放弃();
         }
         return;
       }
-      if (event.code === 世界交互按键.玩法提交 || event.code === 世界交互按键.交互) {
+      if (意图.是(event, '玩法提交') || 意图.是(event, '交互')) {
         if (event.repeat) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         this.开始蓄力();
         return;
       }
-      if (event.code === 世界交互按键.玩法结算) {
+      if (意图.是(event, '玩法结算')) {
         event.preventDefault();
         event.stopImmediatePropagation();
         this.结算();
         return;
       }
-      if (event.code === 世界交互按键.玩法放弃) {
+      if (意图.是(event, '玩法放弃')) {
         event.preventDefault();
         event.stopImmediatePropagation();
         this.放弃();
       }
       return;
     }
-    if (event.code !== 世界交互按键.交互 || event.repeat || !this.可开始()) return;
+    if (!意图.是按下(event, '交互') || !this.可开始()) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     this.开始玩法(this.最近场地);
@@ -502,7 +504,7 @@ export class 玩法交互 {
 
   引擎按键按下(event) {
     const 键 = event.code;
-    if (键 === 世界交互按键.玩法放弃) {
+    if (意图.是(event, '玩法放弃')) {
       event.preventDefault();
       event.stopImmediatePropagation();
       this.放弃();
@@ -511,7 +513,7 @@ export class 玩法交互 {
     if (this.界面类型 === '台球') {
       if (方向键.左.includes(键)) { event.preventDefault(); event.stopImmediatePropagation(); this.台球.调整角度(-0.05); return; }
       if (方向键.右.includes(键)) { event.preventDefault(); event.stopImmediatePropagation(); this.台球.调整角度(0.05); return; }
-      if (键 === 世界交互按键.玩法提交) {
+      if (意图.是(event, '玩法提交')) {
         if (event.repeat) return;
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -521,7 +523,7 @@ export class 玩法交互 {
       return;
     }
     if (this.界面类型 === '电子游戏') {
-      if (世界交互按键.玩法结算 === 键) {
+      if (意图.是(event, '玩法结算')) {
         event.preventDefault();
         event.stopImmediatePropagation();
         this.结算();
@@ -545,7 +547,7 @@ export class 玩法交互 {
         this.高尔夫.设杆(['木杆', '铁杆', '挖起杆', '推杆'][杆号]);
         return;
       }
-      if (键 === 世界交互按键.玩法提交) {
+      if (意图.是(event, '玩法提交')) {
         if (event.repeat) return;
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -557,7 +559,7 @@ export class 玩法交互 {
 
   处理松开(event) {
     if (this.界面类型 === '台球') {
-      if (event.code !== 世界交互按键.玩法提交) return;
+      if (!意图.是(event, '玩法提交')) return;
       const 结果 = this.台球.松开蓄力();
       if (!结果) return;
       event.preventDefault();
@@ -566,7 +568,7 @@ export class 玩法交互 {
       return;
     }
     if (this.界面类型 === '高尔夫') {
-      if (event.code !== 世界交互按键.玩法提交) return;
+      if (!意图.是(event, '玩法提交')) return;
       const 结果 = this.高尔夫.松开蓄力();
       if (!结果) return;
       event.preventDefault();
@@ -583,7 +585,7 @@ export class 玩法交互 {
       return;
     }
     if (!this.玩法 || !this.蓄力中) return;
-    if (event.code !== 世界交互按键.玩法提交 && event.code !== 世界交互按键.交互) return;
+    if (!意图.是(event, '玩法提交') && !意图.是(event, '交互')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     this.结束蓄力();

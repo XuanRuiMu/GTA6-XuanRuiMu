@@ -1,6 +1,7 @@
 import { 取文本 } from '../locales/index.js';
 import { 商店表, 商店顺序, 店内距离, type 商店定义 } from '../../shared/domain/商店实体.js';
-import { 经济界面, 在赌场门口, 面板交互键, 买价文本 } from '../ui/经济界面.js';
+import { 经济界面, 在赌场门口, 买价文本 } from '../ui/经济界面.js';
+import * as 意图 from '../input/意图.js';
 import { 赌场锚点 } from '../../shared/domain/赌场领域.js';
 
 export const 商店交互余量 = 8;
@@ -93,7 +94,7 @@ export class 经济交互 {
       this.关闭();
       return;
     }
-    if (event.code !== 面板交互键 || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!意图.是按下(event, '面板交互') || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     if (this.界面.可见()) return;
     if (!this.可用入口()) return;

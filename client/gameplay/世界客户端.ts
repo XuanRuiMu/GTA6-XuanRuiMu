@@ -17,7 +17,6 @@ import type { 篮筐进度 } from '../../shared/domain/篮筐点位.js';
 import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
 import type { 抢劫阶段 } from '../../shared/domain/抢劫领域.js';
 import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
-import { 潜水按键, 世界交互按键 } from '../world/js/按键配置.js';
 import { 渲染任务界面, 任务导航点, type 任务界面项 } from '../ui/任务界面.js';
 import { 协议版本, 编码视角 } from '../../shared/protocol/消息协议.js';
 import { 校验服务端消息 } from '../../shared/domain/快照校验.js';
@@ -131,7 +130,8 @@ type 世界快照 = {
 };
 type 网络实体 = 世界快照['entities'][number];
 type 世界事件 = { type: string; actorId?: string; targetId?: string; payload?: Record<string, unknown> };
-import { 按键到移动方向 } from '../world/js/移动朝向.js';
+import { 相机相对方向 } from '../world/js/移动朝向.js';
+import * as 意图 from '../input/意图.js';
 
 type 游戏接口 = {
   cameraSystem?: { 取水平朝向?(实体朝向?: number): number };
@@ -437,10 +437,9 @@ export class 世界客户端 {
   private 主动手: 双持手 = '右';
   private 车斗: { 销毁(): void } | null = null;
   private readonly 处理双持键 = (event: Event) => {
-    const 键 = (event as KeyboardEvent).code;
     if (event.type !== 'keydown' || (event as KeyboardEvent).repeat) return;
     if (this.已暂停 || this.已注销) return;
-    if (键 === 'KeyG') {
+    if (意图.是(event, '双持')) {
       const 武器 = this.玩家武器();
       if (!双持可用(武器)) {
         this.双持开启 = false;
@@ -453,7 +452,7 @@ export class 世界客户端 {
       this.闪烁提示(this.双持开启 ? 主动手反馈(this.主动手) : 取文本('双持.已收起'));
       return;
     }
-    if (键 === 'KeyJ' && this.双持开启) {
+    if (意图.是(event, '换手') && this.双持开启) {
       this.主动手 = this.主动手 === '右' ? '左' : '右';
       this.刷新双持();
       this.闪烁提示(主动手反馈(this.主动手));
@@ -515,8 +514,15 @@ export class 世界客户端 {
     const 动作 = (event as CustomEvent<string>).detail;
     if (['jump', 'wave', 'crouch', 'aim', 'swim', 'climb', 'exitSwim'].includes(动作)) this.瞬时动作.set(动作, performance.now() + 180);
   };
+  private readonly 有世界交互目标 = () => {
+    const 按钮 = document.getElementById('world-action-touch');
+    if (按钮 && !按钮.hidden) return true;
+    const 提示 = document.getElementById('world-hint');
+    return Boolean(提示 && !提示.classList.contains('hidden') && (提示.textContent ?? '').trim().length > 0);
+  };
   private readonly 处理上车 = () => {
     const 当前车辆 = this.快照?.self?.vehicleId;
+    if (!当前车辆 && this.有世界交互目标()) return;
     if (当前车辆) this.发送('vehicle:exit');
     else {
       const position = this.快照?.self?.position as { x: number; z: number } | undefined;
@@ -534,22 +540,28 @@ export class 世界客户端 {
     if (this.快照?.self?.本地模式 === 'helicopter') this.发送('vehicle:parachute');
   };
   private readonly 处理任务键 = (event: Event) => {
-    const 键 = (event as KeyboardEvent).code;
-    if (event.type !== 'keydown' || 键 !== 世界交互按键.交互 || (event as KeyboardEvent).repeat) return;
+    if (event.type !== 'keydown' || !意图.是按下(event, '交互')) return;
+    this.尝试任务交互();
+  };
+  private readonly 处理使用键 = (event: Event) => {
+    if (!意图.是按下(event, '使用')) return;
+    this.尝试任务交互();
+  };
+  private 尝试任务交互(): void {
     if (this.已暂停 || this.已注销) return;
     const 任务 = this.任务快照列表.find(项 => 项.状态 === '进行中' && 项.原生);
     if (!任务) return;
     if (任务.原型 === '过场') this.任务继续();
     else if (任务.原型 === '抉择') this.闪烁提示(取文本('任务.抉择提示'));
     else this.任务互动();
-  };
+  }
   private readonly 处理潜水键 = (event: Event) => {
-    const 键 = (event as KeyboardEvent).code;
     if (event.type !== 'keydown') return;
     if (this.已暂停 || this.已注销) return;
+    if (!意图.是按下(event, '出入水')) return;
     const 模式 = this.快照?.self?.本地模式;
-    if (键 === 潜水按键.出入水 && (模式 === 'swim' || 模式 === 'person')) { this.本地模式 = 'diving'; this.发送('dive:enter'); return; }
-    if (键 === 潜水按键.出入水 && 模式 === 'diving') { this.本地模式 = 'swim'; this.发送('dive:exit'); return; }
+    if (模式 === 'swim' || 模式 === 'person') { this.本地模式 = 'diving'; this.发送('dive:enter'); return; }
+    if (模式 === 'diving') { this.本地模式 = 'swim'; this.发送('dive:exit'); }
   };
   private 已上报发现 = new Set<string>();
   private readonly 上报发现 = () => {
@@ -751,7 +763,18 @@ export class 世界客户端 {
     window.addEventListener('keydown', this.处理潜水键);
     window.addEventListener('keydown', this.处理任务键);
     window.addEventListener('keydown', this.处理双持键);
+    window.addEventListener('pointerdown', this.处理使用键);
     window.addEventListener('leonida:ready', this.确保车斗);
+    意图.注册上下文(() => {
+      const 模式 = this.快照?.self?.本地模式;
+      const 集: string[] = [];
+      if (模式 === 'diving') 集.push('潜水');
+      if (模式 === 'swim') 集.push('游泳');
+      if (模式 === 'parachute') 集.push('跳伞');
+      if (this.双持开启) 集.push('双持');
+      if (this.玩家武器() !== 'fists') 集.push('战斗');
+      return 集;
+    });
     this.确保车斗();
     window.addEventListener('beforeunload', () => { this.已注销 = true; this.socket?.close(); });
     this.连接();
@@ -779,6 +802,7 @@ export class 世界客户端 {
     window.removeEventListener('keydown', this.处理潜水键);
     window.removeEventListener('keydown', this.处理任务键);
     window.removeEventListener('keydown', this.处理双持键);
+    window.removeEventListener('pointerdown', this.处理使用键);
     window.removeEventListener('leonida:ready', this.确保车斗);
     this.双持.销毁();
     this.车斗?.销毁();
@@ -899,18 +923,23 @@ export class 世界客户端 {
       移动Y = 载具输入.纵;
       速度 = 载具输入.速度;
     } else if (!this.快照?.self?.vehicleId) {
-      const 冲刺 = keys.sprint === true;
+      const 冲刺 = Number(keys.sprint) > 0;
+      const 潜行 = Number(keys.crouch) > 0;
       if (this.快照?.self?.本地模式 === 'swim') {
         const 在移动 = 移动X !== 0 || 移动Y !== 0;
         速度 = 在移动 ? 冲刺 ? 3.5 : 1.5 : 0;
       } else if (this.快照?.self?.本地模式 === 'diving') {
         速度 = 4;
       } else {
-        const 前进 = Number(!!keys.forward) - Number(!!keys.backward);
-        const 移动方向 = 按键到移动方向(Number.isFinite(相机偏航) ? 相机偏航 : 实体朝向, Math.sign(前进));
-        移动X = 移动方向.x;
-        移动Y = 移动方向.z;
-        速度 = 前进 === 0 ? 0 : 冲刺 ? 6 : 4;
+        const 前进 = Number(keys.forward) - Number(keys.backward);
+        const 横移 = Number(keys.right) - Number(keys.left);
+        const 长度 = Math.hypot(前进, 横移);
+        const 单位 = 长度 > 1 ? 1 / 长度 : 1;
+        const 方向 = 相机相对方向(Number.isFinite(相机偏航) ? Number(相机偏航) : 实体朝向, 横移 * 单位, 前进 * 单位);
+        const 幅度 = Math.min(1, 长度);
+        移动X = 方向.x * 幅度;
+        移动Y = 方向.z * 幅度;
+        速度 = 长度 === 0 ? 0 : 潜行 ? 1.5 : 冲刺 ? 6 : 4;
       }
     }
     const 现在 = performance.now();

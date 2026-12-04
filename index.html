@@ -161,6 +161,12 @@
       <span class="touch-caption" data-i18n="触控.移动转向">Move &amp; steer</span>
     </div>
     <div class="touch-actions" role="group" aria-label="Hold to perform an action" data-i18n-aria="界面.长按动作">
+      <button id="touch-crouch" class="touch-action touch-crouch" type="button" aria-label="Sneak" data-i18n-aria="触控.潜行" aria-pressed="false">
+        <span aria-hidden="true">⇩</span><span data-touch-label="crouch">Sneak</span>
+      </button>
+      <button class="touch-action" data-touch-action="attack" type="button" aria-label="Attack" data-i18n-aria="触控.攻击" aria-pressed="false">
+        <span aria-hidden="true">✳</span><span data-touch-label="attack">Attack</span>
+      </button>
       <button class="touch-action" data-touch-action="up" type="button" aria-label="Jump" data-i18n-aria="触控.跳跃" aria-pressed="false" hidden>
         <span aria-hidden="true">↑</span><span data-touch-label="up">Jump</span>
       </button>
@@ -170,6 +176,21 @@
       <button id="btn-phone" class="touch-action touch-phone" type="button" aria-label="手机" data-i18n-aria="手机.手机品牌"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg></button>
       <button id="world-action-touch" class="touch-action world-action-touch" type="button" hidden></button>
       <button id="play-charge-touch" class="touch-action play-charge-touch" type="button" hidden></button>
+    </div>
+    <div class="touch-hotbar" role="group" aria-label="Hotbar" data-i18n-aria="界面.快捷栏">
+      <button class="touch-hotbar-slot" data-hotbar-slot="1" type="button" aria-pressed="true">1</button>
+      <button class="touch-hotbar-slot" data-hotbar-slot="2" type="button" aria-pressed="false">2</button>
+      <button class="touch-hotbar-slot" data-hotbar-slot="3" type="button" aria-pressed="false">3</button>
+      <button class="touch-hotbar-slot" data-hotbar-slot="4" type="button" aria-pressed="false">4</button>
+      <button class="touch-hotbar-slot" data-hotbar-slot="5" type="button" aria-pressed="false">5</button>
+      <button class="touch-hotbar-slot" data-hotbar-slot="6" type="button" aria-pressed="false">6</button>
+      <button class="touch-hotbar-slot" data-hotbar-slot="7" type="button" aria-pressed="false">7</button>
+      <button class="touch-hotbar-slot" data-hotbar-slot="8" type="button" aria-pressed="false">8</button>
+      <button class="touch-hotbar-slot" data-hotbar-slot="9" type="button" aria-pressed="false">9</button>
+    </div>
+    <div class="touch-corner" role="group" aria-label="Menu" data-i18n-aria="界面.菜单">
+      <button id="touch-map" class="touch-corner-button" type="button" aria-label="Map" data-i18n-aria="触控.地图">M</button>
+      <button id="touch-pause" class="touch-corner-button" type="button" aria-label="Pause" data-i18n-aria="触控.暂停">❚❚</button>
     </div>
   </section>
 

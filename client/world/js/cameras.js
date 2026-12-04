@@ -3,7 +3,10 @@ import { bryantParkLawn } from './landmarks.js';
 import { polygonContains } from './building-collision.js';
 import { 相机距离, 相机视野, 抖动偏移, 遮挡距离 } from '../../../shared/domain/手感参数.js';
 import { 演出偏移 } from '../../../shared/domain/动画分层.js';
-import { 安装指针锁定 } from './指针视角.js';
+import { 安装鼠标输入 } from '../../input/设备/鼠标.js';
+import * as 意图 from '../../input/意图.js';
+import { 读取鼠标参数 } from '../../input/输入参数.js';
+import { 灵敏度倍率, 夹俯仰 } from '../../input/灵敏度.js';
 import {
   瞄准过渡, 瞄准视野, 瞄准距离缩放, 肩位幅度, 肩位横移量, 切换肩位,
   跟随速率, 高度跟随, 贴地相机高度, 扇面遮挡比例, 遮挡逼近, 遮挡参数默认,
@@ -83,8 +86,7 @@ class CameraSystem {
     this._遮挡起点 = new THREE.Vector3();
 
     this.pointerLocked = false;
-    this.bindPointerControls();
-    this.bindPointerLock();
+    this.鼠标 = 安装鼠标输入({ 画布: domElement, 设锁定: (锁定) => { this.pointerLocked = 锁定; } });
     this.bindShoulderSwitch();
     this.bindCollisionShake();
   }
@@ -94,20 +96,31 @@ class CameraSystem {
     return 基准 + this.orbitYawOffset;
   }
 
-  bindPointerLock() {
-    this.指针视角 = 安装指针锁定({
-      画布: this.domElement,
-      取角: () => ({ 偏航: this.orbitYawOffset, 俯仰: this.orbitPitchOffset }),
-      设角: (偏航, 俯仰) => {
-        this.orbitYawOffset = 偏航;
-        this.orbitPitchOffset = 俯仰;
-        this.userOrbitTimer = 4.0;
-      },
-      设锁定: (锁定) => {
-        this.pointerLocked = 锁定;
-        document.body.classList.toggle('pointer-locked', 锁定);
-      }
-    });
+  同步指针状态() {
+    if (!this.鼠标) return;
+    this.isDragging = this.鼠标.已拖拽();
+  }
+
+  取指针锁定() {
+    return Boolean(this.鼠标 && this.鼠标.已锁定());
+  }
+
+  取指针降级() {
+    return Boolean(this.鼠标 && this.鼠标.已降级());
+  }
+
+  消耗视角增量() {
+    const 增量 = 意图.取视角增量();
+    if (增量.源) 意图.设活跃源(增量.源);
+    if (增量.偏航 !== 0 || 增量.俯仰 !== 0) {
+      this.orbitYawOffset += 增量.偏航;
+      this.orbitPitchOffset = 夹俯仰(this.orbitPitchOffset + 增量.俯仰);
+      this.userOrbitTimer = 4.0;
+    }
+    if (增量.缩放 !== 0) {
+      this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + 增量.缩放));
+      this.userOrbitTimer = 4.0;
+    }
   }
 
   切换肩位() {
@@ -117,7 +130,7 @@ class CameraSystem {
 
   bindShoulderSwitch() {
     const 处理 = (事件) => {
-      if (事件?.code !== 'KeyZ') return;
+      if (!意图.是按下(事件, '切肩位')) return;
       const 目标 = 事件.target;
       if (目标 && (目标.tagName === 'INPUT' || 目标.tagName === 'TEXTAREA' || 目标.isContentEditable)) return;
       事件.preventDefault?.();
@@ -148,68 +161,6 @@ class CameraSystem {
     控制.__镜头碰撞包裹 = true;
   }
 
-  bindPointerControls() {
-    const canvas = this.domElement;
-    const pointers = new Map();
-    canvas.style.touchAction = 'none';
-
-    canvas.addEventListener('pointerdown', (e) => {
-      if (this.pointerLocked) return;
-      if (e.button !== 0 || pointers.size >= 2) return;
-      if (pointers.size && (e.pointerType !== 'touch' || pointers.values().next().value.type !== 'touch')) return;
-      e.preventDefault();
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
-      canvas.setPointerCapture(e.pointerId);
-      this.isDragging = true;
-      this.userOrbitTimer = 4.0;
-    });
-
-    canvas.addEventListener('pointermove', (e) => {
-      const pointer = pointers.get(e.pointerId);
-      if (!pointer) return;
-      e.preventDefault();
-      const dx = e.clientX - pointer.x;
-      const dy = e.clientY - pointer.y;
-      const pair = pointers.size === 2 ? [...pointers.values()] : null;
-      const previousDistance = pair ? Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y) : 0;
-      pointer.x = e.clientX;
-      pointer.y = e.clientY;
-
-      if (pair) {
-        const distance = Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y);
-        if (previousDistance > 1 && distance > 1) {
-          this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier * previousDistance / distance));
-        }
-      } else {
-        this.orbitYawOffset -= dx * 0.0065;
-        this.orbitPitchOffset = Math.max(-0.32, Math.min(0.68, this.orbitPitchOffset + dy * 0.005));
-      }
-      this.userOrbitTimer = 4.0;
-    });
-
-    const releasePointer = (id) => {
-      if (!pointers.delete(id)) return;
-      this.isDragging = pointers.size > 0;
-      if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
-    };
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      canvas.addEventListener(type, (e) => releasePointer(e.pointerId));
-    }
-    const clearPointers = () => {
-      for (const id of pointers.keys()) releasePointer(id);
-    };
-    this._clearPointers = clearPointers;
-    window.addEventListener('blur', clearPointers);
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) clearPointers();
-    });
-
-    canvas.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + e.deltaY * 0.001));
-    }, { passive: false });
-  }
-
   setCameraPreset(presetId, snapImmediately = false) {
     const preset = CAMERA_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
@@ -226,10 +177,8 @@ class CameraSystem {
     if (this.activePresetId !== 'chase' && this.activePresetId !== 'pov') return;
     if (this.activePresetId !== 'chase') zoom = 0;
     if (!lookX && !lookY && !zoom) return;
-    this.orbitYawOffset -= lookX * 2.0 * dt;
-    this.orbitPitchOffset = Math.max(-0.32, Math.min(0.68, this.orbitPitchOffset + lookY * 1.25 * dt));
-    this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + zoom * 0.9 * dt));
-    this.userOrbitTimer = 4.0;
+    const 倍率 = 灵敏度倍率(读取鼠标参数().鼠标灵敏度);
+    意图.视角累加(意图.输入源.手柄, -lookX * 2.0 * dt * 倍率, lookY * 1.25 * dt * 倍率, zoom * 0.9 * dt * 倍率);
   }
 
   resetOrbit() {
@@ -282,7 +231,7 @@ class CameraSystem {
   }
 
   resetForTeleport() {
-    this._clearPointers();
+    this.鼠标?.清空指针?.();
     this.isDragging = false;
     this.resetOrbit();
     this.smoothedSpeed = 0;
@@ -324,6 +273,8 @@ class CameraSystem {
       return;
     }
     this.时钟 += dt;
+    this.同步指针状态();
+    this.消耗视角增量();
     const desiredPos = this._desiredPos;
     const desiredLook = this._desiredLook;
     const 安全dt = Number.isFinite(dt) && dt > 0 ? dt : 0;

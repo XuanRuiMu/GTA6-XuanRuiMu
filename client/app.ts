@@ -16,6 +16,8 @@ import { 读取手柄映射 } from './ui/手柄映射.js';
 import { 安装竖屏闸门 } from './ui/竖屏闸门.js';
 import { 安装设置入口 } from './ui/设置入口.js';
 import { 初始化外观 } from './ui/主题.js';
+import * as 意图 from './input/意图.js';
+import { 安装键盘输入 } from './input/设备/键盘.js';
 
 初始化外观();
 const 世界 = new 世界客户端();
@@ -108,16 +110,15 @@ function 切换暂停(目标?: boolean): void {
   window.dispatchEvent(new Event(暂停 ? 'leonida:map-open' : 'leonida:map-close'));
 }
 window.addEventListener('leonida:pause-request', event => 切换暂停((event as CustomEvent<boolean | undefined>).detail));
+安装键盘输入();
 window.addEventListener('keydown', event => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-  if (event.code === 'ArrowUp') { event.preventDefault(); window.dispatchEvent(new Event('leonida:phone')); }
-  if (event.code === 'KeyF') window.dispatchEvent(new Event('leonida:fire'));
-  if (event.code === 'Tab') { event.preventDefault(); window.dispatchEvent(new Event('leonida:weapon-wheel')); }
-  if (event.code === 'KeyR') window.dispatchEvent(new Event('leonida:reload'));
-  if (event.code === 'KeyE' && document.body.dataset.basketball !== 'on') window.dispatchEvent(new Event('leonida:vehicle'));
-  if (event.code === 'KeyX') window.dispatchEvent(new Event('leonida:parachute'));
-  if (event.code === 'KeyG') window.dispatchEvent(new CustomEvent('leonida:player-action', { detail: 'wave' }));
-  if (event.code === 'KeyT') window.dispatchEvent(new CustomEvent('leonida:player-action', { detail: 世界.组队状态 === 'invited' ? 'team:accept' : 'team:invite' }));
+  if (意图.是(event, '手机')) { event.preventDefault(); window.dispatchEvent(new Event('leonida:phone')); return; }
+  if (意图.是(event, '武器轮盘')) { event.preventDefault(); window.dispatchEvent(new Event('leonida:weapon-wheel')); return; }
+  if (意图.是(event, '装填')) { window.dispatchEvent(new Event('leonida:reload')); return; }
+  if (意图.是(event, '交互')) { window.dispatchEvent(new Event('leonida:vehicle')); return; }
+  if (意图.是(event, '开伞')) { window.dispatchEvent(new Event('leonida:parachute')); return; }
+  if (意图.是(event, '组队')) window.dispatchEvent(new CustomEvent('leonida:player-action', { detail: 世界.组队状态 === 'invited' ? 'team:accept' : 'team:invite' }));
 });
 const 启动 = () => {
   填充界面();

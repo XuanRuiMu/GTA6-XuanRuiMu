@@ -11,6 +11,8 @@ import { 文本 as en文本 } from '../../client/locales/en-US.js';
 import { 查找最近玩法场地, 玩法回合文本, 玩法剩余时间, 构建玩法面板 } from '../../client/world/js/玩法交互.js';
 import { 手机应用注册表, 统计项目, 完成度百分比 } from '../../client/gameplay/手机应用.js';
 import { 规范化抢劫快照, 规范化玩法快照, 规范化商店快照, 规范化完成度 } from '../../client/gameplay/世界客户端.js';
+import { 取当前绑定 } from '../../client/input/绑定.js';
+import { 世界交互按键 as 世界交互按键 } from '../../client/world/js/按键配置.js';
 
 const 页面 = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const 主文件 = readFileSync(new URL('../../client/world/js/main.js', import.meta.url), 'utf8');
@@ -154,7 +156,11 @@ test('世界交互_页面样式挂载与发送封装齐全', () => {
   assert.equal(手机.includes('渲染统计'), true);
   assert.equal(手机.includes('更新统计页面'), true);
   for (const 选择器 of ['.world-hint', '.robbery-hud', '.play-hud', '.phone-stats', '.phone-stat-fill']) assert.equal(样式.includes(选择器), true, 选择器);
-  for (const 键 of ['KeyE', 'Space', 'KeyF', 'KeyQ', '世界交互按键']) assert.equal(按键.includes(键), true, 键);
+  for (const 动作 of ['交互', '玩法提交', '玩法结算', '玩法放弃']) assert.equal(按键.includes(`'${动作}'`), true, 动作);
+  const 交互键 = 世界交互按键 as Record<string, string>;
+  const 当前绑定 = 取当前绑定() as Record<string, string[]>;
+  for (const 动作 of ['交互', '玩法提交', '玩法结算', '玩法放弃']) assert.equal(交互键[动作], 当前绑定[动作][0], 动作);
+  assert.equal(/Key[A-Z]/.test(按键.replace(/\/\*[\s\S]*?\*\//g, '')), false, '按键配置.js 不应再出现键码字面量');
 });
 
 test('世界交互_保险箱指针按三角波来回扫动', () => {

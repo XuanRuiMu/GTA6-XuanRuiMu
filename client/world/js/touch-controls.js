@@ -1,9 +1,11 @@
-import { 取文本, 订阅语言变更 } from '../../locales/index.js';
+import { 订阅语言变更, 取文本 } from '../../locales/index.js';
 import { 读取失焦释放 } from './输入设置.js';
 import { 现在锁竖屏 } from '../../ui/竖屏闸门.js';
+import { 读取触屏参数 } from '../../input/输入参数.js';
+import { 摇杆向量, 摇杆意图, 夹死区, 是满推 } from '../../input/摇杆.js';
+import * as 意图 from '../../input/意图.js';
 
-const DEAD_ZONE = 0.15;
-const MAX_RADIUS = 44;
+const 满推冲刺毫秒 = 200;
 const 面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'entry-screen', 'auth-screen', 'death-screen'];
 
 function 有打开面板() {
@@ -12,6 +14,13 @@ function 有打开面板() {
     return Boolean(元素) && !元素.hidden && !元素.classList.contains('hidden');
   });
 }
+
+const 按键动作 = Object.freeze({
+  up: '跳跃',
+  down: '下降',
+  crouch: '潜行',
+  attack: '攻击'
+});
 
 class TouchControls {
   constructor(controllerManager) {
@@ -22,8 +31,9 @@ class TouchControls {
     this.buttons = this.root ? [...this.root.querySelectorAll('[data-touch-action]')] : [];
     this.buttonPointers = new Map();
     this.当前模式 = null;
-    订阅语言变更(() => this.应用按键文案());
     this.stickPointer = null;
+    this.满推起始 = 0;
+    this.冲刺中 = false;
     this.enabled = true;
     this.available = false;
     this.touchSeen = false;
@@ -33,10 +43,14 @@ class TouchControls {
     this.竖屏媒体 = window.matchMedia('(orientation: portrait)');
     this.hintStack = document.getElementById('touch-hint-stack');
 
+    订阅语言变更(() => this.应用按键文案());
+
     if (!this.root || !this.stick || !this.knob) return;
 
+    this.应用布局参数();
     this.竖屏媒体.addEventListener('change', () => this.刷新提示());
     window.addEventListener('orientationchange', () => this.刷新提示());
+    window.addEventListener('leonida:输入参数变更', () => this.应用布局参数());
 
     this.stick.addEventListener('pointerdown', (event) => {
       if (!this.canInteract() || event.button !== 0 || this.stickPointer !== null || this.buttonPointers.has(event.pointerId)) return;
@@ -44,7 +58,7 @@ class TouchControls {
       event.stopPropagation();
       const rect = this.stick.getBoundingClientRect();
       this.stickCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      this.stickRadius = Math.min(MAX_RADIUS, Math.min(rect.width, rect.height) / 2) || MAX_RADIUS;
+      this.stickRadius = Math.max(24, Math.min(rect.width, rect.height) / 2);
       this.stickPointer = event.pointerId;
       this.stick.setPointerCapture(event.pointerId);
       this.stick.classList.add('is-pressed');
@@ -75,6 +89,23 @@ class TouchControls {
       }
     }
 
+    for (const 槽 of this.root.querySelectorAll('[data-hotbar-slot]')) {
+      槽.addEventListener('pointerdown', (event) => {
+        if (!this.canInteract() || event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const 序号 = Number(槽.getAttribute('data-hotbar-slot'));
+        if (!Number.isFinite(序号)) return;
+        意图.设栏位(序号);
+        this.刷新快捷栏();
+        window.dispatchEvent(new CustomEvent('leonida:输入动作', { detail: { 动作: `快捷栏${意图.取栏位()}`, 栏位: 意图.取栏位() } }));
+      });
+    }
+
+    document.getElementById('touch-map')?.addEventListener('click', () => window.dispatchEvent(new Event('leonida:map-request')));
+    document.getElementById('touch-pause')?.addEventListener('click', () => window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: true })));
+    document.getElementById('touch-crouch')?.addEventListener('click', () => this.切换潜行());
+
     this.media.addEventListener('change', () => this.updateAvailability());
     document.addEventListener('pointerdown', (event) => {
       if (event.pointerType !== 'touch' || this.touchSeen) return;
@@ -94,6 +125,34 @@ class TouchControls {
 
     this.setMode(controllerManager.activeMode || 'car');
     this.updateAvailability();
+    this.刷新快捷栏();
+  }
+
+  应用布局参数() {
+    const 参数 = 读取触屏参数();
+    this.死区 = 夹死区(参数.摇杆死区);
+    if (this.root) {
+      this.root.style.setProperty('--摇杆直径', `${参数.摇杆直径}px`);
+      this.root.classList.toggle('摇杆右手', 参数.摇杆左手 === false);
+    }
+    if (this.stick) {
+      this.stick.style.width = `${参数.摇杆直径}px`;
+      this.stick.style.height = `${参数.摇杆直径}px`;
+    }
+  }
+
+  切换潜行() {
+    const 当前 = 意图.取('潜行') > 0;
+    意图.设(意图.输入源.触屏, '潜行', 当前 ? 0 : 1);
+  }
+
+  刷新快捷栏() {
+    const 选中 = 意图.取栏位();
+    for (const 槽 of this.root?.querySelectorAll('[data-hotbar-slot]') ?? []) {
+      const 序号 = Number(槽.getAttribute('data-hotbar-slot'));
+      槽.classList.toggle('is-active', 序号 === 选中);
+      槽.setAttribute('aria-pressed', String(序号 === 选中));
+    }
   }
 
   canInteract() {
@@ -133,30 +192,46 @@ class TouchControls {
   应用按键文案() {
     const mode = this.当前模式;
     if (!this.root || !mode) return;
-    const labels = { up: mode === 'helicopter' ? 取文本('触控.上升') : 取文本('触控.跳跃'), down: 取文本('触控.下降') };
+    const labels = { up: mode === 'helicopter' ? 取文本('触控.上升') : 取文本('触控.跳跃'), down: 取文本('触控.下降'), crouch: 取文本('触控.潜行'), attack: 取文本('触控.攻击') };
     for (const button of this.buttons) {
       const action = button.getAttribute('data-touch-action');
       button.hidden = (action === 'up' && mode !== 'person' && mode !== 'helicopter') || (action === 'down' && mode !== 'helicopter');
-      button.setAttribute('aria-label', labels[action]);
-      const label = this.root.querySelector(`[data-touch-label="${action}"]`);
-      if (label) label.textContent = labels[action];
+      if (labels[action]) {
+        button.setAttribute('aria-label', labels[action]);
+        const label = this.root.querySelector(`[data-touch-label="${action}"]`);
+        if (label) label.textContent = labels[action];
+      }
     }
   }
 
   moveStick(event) {
     const dx = event.clientX - this.stickCenter.x;
     const dy = event.clientY - this.stickCenter.y;
-    const distance = Math.hypot(dx, dy);
-    const reach = Math.min(distance / this.stickRadius, 1);
-    const strength = Math.max(0, (reach - DEAD_ZONE) / (1 - DEAD_ZONE));
-    const x = distance ? dx / distance : 0;
-    const y = distance ? dy / distance : 0;
-    this.knob.style.setProperty('--stick-x', `${x * reach * this.stickRadius}px`);
-    this.knob.style.setProperty('--stick-y', `${y * reach * this.stickRadius}px`);
-    this.controller.setTouchInput('left', Math.max(0, -x * strength));
-    this.controller.setTouchInput('right', Math.max(0, x * strength));
-    this.controller.setTouchInput('forward', Math.max(0, -y * strength));
-    this.controller.setTouchInput('backward', Math.max(0, y * strength));
+    const 向量 = 摇杆向量(dx, dy, this.stickRadius, this.死区);
+    const 分量 = 摇杆意图(向量);
+    this.knob.style.setProperty('--stick-x', `${向量.x * this.stickRadius}px`);
+    this.knob.style.setProperty('--stick-y', `${-向量.y * this.stickRadius}px`);
+    意图.设(意图.输入源.触屏, '前进', 分量.前进);
+    意图.设(意图.输入源.触屏, '后退', 分量.后退);
+    意图.设(意图.输入源.触屏, '左移', 分量.左移);
+    意图.设(意图.输入源.触屏, '右移', 分量.右移);
+    this.推导满推冲刺(向量);
+  }
+
+  推导满推冲刺(向量) {
+    if (!是满推(向量) || 分量为空(向量)) {
+      this.满推起始 = 0;
+      if (this.冲刺中) {
+        this.冲刺中 = false;
+        意图.清动作(意图.输入源.触屏, '冲刺');
+      }
+      return;
+    }
+    if (!this.满推起始) this.满推起始 = performance.now();
+    if (!this.冲刺中 && performance.now() - this.满推起始 >= 满推冲刺毫秒) {
+      this.冲刺中 = true;
+      意图.设(意图.输入源.触屏, '冲刺', 1);
+    }
   }
 
   releaseCapture(element, pointerId) {
@@ -170,7 +245,9 @@ class TouchControls {
     this.stick.classList.remove('is-pressed');
     this.knob.style.setProperty('--stick-x', '0px');
     this.knob.style.setProperty('--stick-y', '0px');
-    for (const action of ['forward', 'backward', 'left', 'right']) this.controller.setTouchInput(action, 0);
+    this.满推起始 = 0;
+    this.冲刺中 = false;
+    for (const 动作 of ['前进', '后退', '左移', '右移', '冲刺']) 意图.清动作(意图.输入源.触屏, 动作);
   }
 
   updateButton(button, action) {
@@ -178,7 +255,13 @@ class TouchControls {
     const pressed = held.some((pointer) => pointer.button === button);
     button.classList.toggle('is-pressed', pressed);
     button.setAttribute('aria-pressed', String(pressed));
-    this.controller.setTouchInput(action, held.some((pointer) => pointer.action === action) ? 1 : 0);
+    const 动作 = 按键动作[action];
+    if (!动作) return;
+    if (action === 'attack') {
+      if (pressed) window.dispatchEvent(new CustomEvent('leonida:fire', { detail: { held: true } }));
+      return;
+    }
+    意图.设(意图.输入源.触屏, 动作, pressed ? 1 : 0);
   }
 
   releaseButton(pointerId) {
@@ -196,8 +279,12 @@ class TouchControls {
       button.classList.remove('is-pressed');
       button.setAttribute('aria-pressed', 'false');
     }
-    this.controller.clearTouchInput();
+    意图.清源(意图.输入源.触屏);
   }
+}
+
+function 分量为空(向量) {
+  return (Number(向量?.x) || 0) === 0 && (Number(向量?.y) || 0) === 0;
 }
 
 export { TouchControls };

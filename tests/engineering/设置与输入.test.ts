@@ -21,6 +21,7 @@ const {
   创建点击节流, 解析账号名称, 计算应关闭面板, 应放行武器轮盘Tab, 应用文字缩放, 应用对比度
 } = await import('../../client/ui/设置与引导.js');
 const { 键位提示, 手柄提示, 触屏提示 } = await import('../../client/world/js/按键配置.js');
+const { 取当前绑定, 按键显示名 } = await import('../../client/input/绑定.js');
 const { 发现点提示文本 } = await import('../../client/ui/游戏HUD.js');
 const 中文模块 = await import('../../client/locales/zh-CN.js');
 const 英文模块 = await import('../../client/locales/en-US.js');
@@ -121,10 +122,15 @@ test('武器轮盘_只有轮盘在最上层时Tab交给游戏关闭', () => {
   assert.equal(应放行武器轮盘Tab({ 'weapon-wheel': true, 'death-screen': true }), true);
 });
 
-test('输入提示表_覆盖要求动作且翻译齐全', () => {
-  assert.deepEqual(键位提示.map(项 => 项.动作键), ['设置.移动', '设置.视角', '设置.跳跃', '设置.下蹲', '设置.冲刺', '设置.交互', '设置.武器', '设置.手机', '设置.地图', '设置.暂停']);
+test('输入提示表_覆盖要求动作且键位来自绑定表', () => {
+  assert.deepEqual(键位提示.map(项 => 项.动作键), ['设置.视角', '设置.动作.前进', '设置.动作.后退', '设置.动作.左移', '设置.动作.右移', '设置.动作.跳跃', '设置.动作.潜行', '设置.动作.冲刺', '设置.动作.交互', '设置.动作.攻击', '设置.动作.武器轮盘', '设置.动作.手机', '设置.动作.地图', '设置.动作.暂停']);
+  const 当前绑定 = 取当前绑定() as Record<string, string[]>;
+  for (const 项 of 键位提示 as unknown as Array<{ 动作?: string; 键位: readonly string[] }>) {
+    if (!项.动作 || 项.动作 === '视角') continue;
+    assert.deepEqual([...项.键位], 当前绑定[项.动作].map(按键显示名), `提示表与绑定表不一致：${项.动作}`);
+  }
   for (const 键 of ['设置.移动', '设置.视角', '设置.跳跃', '设置.交互', '设置.暂停']) assert.ok(手柄提示.some(项 => 项.动作键 === 键), `手柄缺少：${键}`);
-  for (const 键 of ['设置.移动', '设置.视角', '设置.跳跃']) assert.ok(触屏提示.some(项 => 项.动作键 === 键), `触屏缺少：${键}`);
+  for (const 键 of ['设置.移动', '设置.视角', '设置.跳跃', '设置.潜行', '设置.快捷栏']) assert.ok(触屏提示.some(项 => 项.动作键 === 键), `触屏缺少：${键}`);
   for (const 表 of [键位提示, 手柄提示, 触屏提示]) {
     for (const 项 of 表) {
       assert.notEqual(中文表[项.动作键], undefined, `缺少中文：${项.动作键}`);

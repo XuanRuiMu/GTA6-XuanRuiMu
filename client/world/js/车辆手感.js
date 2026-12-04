@@ -4,9 +4,11 @@ import { 空车况, 判定部位, 施加损伤, 触发项, 操控修正 } from '
 import { 安装NPC音效反应 } from './NPC音效反应.js';
 import { 安装任务演出 } from './任务演出时轴.js';
 import { 取文本 } from '../../locales/index.js';
+import * as 意图 from '../../input/意图.js';
+import { 键显示 } from '../../input/绑定.js';
 
-const 扶正键 = 'KeyR';
-const 扶正键名 = 'R';
+const 扶正键名 = () => 键显示('扶正');
+
 
 export function 安装车辆手感() {
   const 全局 = globalThis;
@@ -144,10 +146,10 @@ export function 安装车辆手感() {
     }
 
     window.addEventListener('keydown', 事件 => {
-      if (事件.code === 扶正键 && 姿态.状态 === '翻覆' && !扶正中 && 扶正按住 === 0) 扶正按住 = performance.now();
+      if (意图.是(事件, '扶正') && 姿态.状态 === '翻覆' && !扶正中 && 扶正按住 === 0) 扶正按住 = performance.now();
     });
     window.addEventListener('keyup', 事件 => {
-      if (事件.code === 扶正键 && !扶正中) 扶正按住 = 0;
+      if (意图.是(事件, '扶正') && !扶正中) 扶正按住 = 0;
     });
 
     const 循环 = () => {
@@ -184,7 +186,7 @@ export function 安装车辆手感() {
         if (进度 >= 1) { 扶正中 = false; 扶正播放 = 0; 扶正按住 = 0; 姿态 = { ...初始姿态 }; 派发提示(取文本('车辆.已扶正')); }
       } else if (姿态.状态 === '翻覆' && 扶正按住 > 0) {
         const 进度 = 扶正进度(现在 - 扶正按住);
-        派发提示(取文本('车辆.扶正中').replace('{百分比}', String(Math.round(进度 * 100))).replace('{键}', 扶正键名));
+        派发提示(取文本('车辆.扶正中').replace('{百分比}', String(Math.round(进度 * 100))).replace('{键}', 扶正键名()));
         if (进度 >= 1) { 扶正中 = true; 扶正播放起点 = 现在; 扶正播放 = 0; }
       } else {
         姿态 = 步进姿态(姿态, { 速度: 位移, 转向率, 纵向加速度, 横向加速度: 位移 * 转向率, 横滚冲击: 0, 俯仰冲击: 0 }, 间隔);
@@ -196,7 +198,7 @@ export function 安装车辆手感() {
         实体.speed = 锁定;
         实体.vx = 0;
         实体.vz = 0;
-        派发提示(取文本(朝天 ? '车辆.四轮朝天' : '车辆.翻倒').replace('{键}', 扶正键名));
+        派发提示(取文本(朝天 ? '车辆.四轮朝天' : '车辆.翻倒').replace('{键}', 扶正键名()));
       }
       const 修正 = 操控修正(车况);
       const 上限 = 36 * 修正.速度上限比例;

@@ -3,6 +3,7 @@ import { 商店目录 } from '../../../shared/domain/经济领域.js';
 import { 商店表 } from '../../../shared/domain/商店实体.js';
 import { 取文本 } from '../../locales/index.js';
 import { 注册每帧回调 } from './帧回调.js';
+import * as 意图 from '../../input/意图.js';
 
 export const 储物参数 = Object.freeze({
   格数上限: 6,
@@ -257,7 +258,7 @@ export function 安装载具储物(配置) {
   };
 
   const 处理按键 = (事件) => {
-    if (事件.type !== 'keydown' || 事件.repeat || 事件.code !== 'KeyK') return;
+    if (事件.type !== 'keydown' || !意图.是按下(事件, '后备箱')) return;
     if (!可见提示) return;
     设开合(!已打开);
   };

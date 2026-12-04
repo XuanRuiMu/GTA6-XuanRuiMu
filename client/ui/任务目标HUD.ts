@@ -1,9 +1,9 @@
+import * as 意图 from '../input/意图.js';
 import { 取文本 } from '../locales/index.js';
 import { 任务目标文本, type 任务界面项 } from './任务界面.js';
 
 export type 目标HUD内容 = { 任务名: string; 目标: string; 进度: string };
 
-export const 目标召回键 = 'KeyO';
 export const 目标召回毫秒 = 6000;
 export const 目标完成毫秒 = 2500;
 
@@ -33,7 +33,7 @@ export class 任务目标HUD {
   private 完成计时 = 0;
   private 完成闪现 = false;
   private readonly 召回监听 = (event: KeyboardEvent) => {
-    if (event.code !== 目标召回键 || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!意图.是按下(event, '召回目标') || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     this.召回();
   };

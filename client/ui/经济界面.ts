@@ -3,7 +3,6 @@ import { 商店目录, 收购目录, 经济领域 } from '../../shared/domain/�
 import { 是武器编号 } from '../../shared/domain/武器定义.js';
 import { 赌桌限额, 赌场锚点, type 赌场游戏 } from '../../shared/domain/赌场领域.js';
 
-export const 面板交互键 = 'KeyY';
 export const 最大筹码 = 1000000;
 
 export type 判定 = { 可做: boolean; 原因键: string };

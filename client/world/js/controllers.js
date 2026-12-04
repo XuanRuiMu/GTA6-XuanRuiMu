@@ -1,11 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { 潜水按键 } from './按键配置.js';
-import { 绑定输入安全清理 } from './输入设置.js';
+import * as 意图 from '../../input/意图.js';
+import { 推进移动 } from './移动朝向.js';
 import {
   ISLAND_BOUNDS,
   CENTRAL_PARK_BOUNDS,
   getIslandBoundsAtZ,
-  isTypingInField,
   blockAt,
   streetZ
 } from './city-config.js';
@@ -70,6 +69,26 @@ function driveSpeed(speed, throttle, dt, drive) {
 }
 
 const personGround = (controllers, x, z) => controllers.getGroundHeight(x, z, 'person');
+
+const 步行速度 = 4;
+const 冲刺速度 = 6;
+const 潜行速度 = 1.5;
+const 移动加速度 = 40;
+const 移动摩擦 = 40;
+const 转身速率 = 2.6;
+
+const 控制器键映射 = Object.freeze({
+  forward: '前进',
+  backward: '后退',
+  left: '左移',
+  right: '右移',
+  up: '跳跃',
+  down: '下降',
+  diveUp: '上浮',
+  diveDown: '下潜',
+  sprint: '冲刺',
+  crouch: '潜行'
+});
 
 function collisionBody(mode, radius, heading, margin = 0) {
   const car = mode === 'car';
@@ -198,15 +217,16 @@ class ThirdPersonControllerManager {
     this.activeMode = 'person'; 
 
     this.keys = {
-      forward: false,
-      backward: false,
-      left: false,
-      right: false,
-      up: false,
-      down: false,
-      diveUp: false,
-      diveDown: false,
-      sprint: false
+      forward: 0,
+      backward: 0,
+      left: 0,
+      right: 0,
+      up: 0,
+      down: 0,
+      diveUp: 0,
+      diveDown: 0,
+      sprint: 0,
+      crouch: 0
     };
 
     this.entities = {
@@ -233,7 +253,6 @@ class ThirdPersonControllerManager {
       }
     });
 
-    this.bindKeyboard();
   }
 
   setCollisionListener(listener) {
@@ -250,78 +269,33 @@ class ThirdPersonControllerManager {
     this._collisionListener(event);
   }
 
-  bindKeyboard() {
-    const bindings = {
-      forward: ['KeyW', 'ArrowUp'],
-      backward: ['KeyS', 'ArrowDown'],
-      left: ['KeyA', 'ArrowLeft'],
-      right: ['KeyD', 'ArrowRight'],
-      up: ['Space', 'KeyE'],
-      down: ['KeyQ', 'KeyC'],
-      diveUp: [潜水按键.上浮],
-      diveDown: [潜水按键.下潜],
-      sprint: ['ShiftLeft', 'ShiftRight']
-    };
-    const actionsByCode = new Map(Object.entries(bindings).flatMap(([action, codes]) => codes.map((code) => [code, action])));
-    this._pressedCodes = new Set();
-    this._keyboardKeys = {};
-    this._touchKeys = {};
-    this._gamepadKeys = {};
-
-    const onKey = (e, isDown) => {
-      const action = actionsByCode.get(e.code);
-      if (!action || (isDown && isTypingInField(e))) return;
-      if (document.body.dataset.basketball === 'on' && (e.code === 'Space' || e.code === 'KeyE')) return;
-      if (isDown) this._pressedCodes.add(e.code);
-      else this._pressedCodes.delete(e.code);
-      this._keyboardKeys[action] = bindings[action].some((code) => this._pressedCodes.has(code));
-      this._blendInput(action);
-    };
-
-    window.addEventListener('keydown', (e) => onKey(e, true));
-    window.addEventListener('keyup', (e) => onKey(e, false));
-    绑定输入安全清理(() => this.resetInput());
-  }
-
-  _blendInput(action) {
-    const keyboard = this._keyboardKeys[action] || false;
-    const touch = this._touchKeys[action] || false;
-    const gamepad = this._gamepadKeys[action] || false;
-    const strength = Math.max(keyboard, touch, gamepad);
-    this.keys[action] = keyboard === true || touch === true || gamepad === true ? true : strength || false;
-  }
-
-  _setAnalogInput(source, action, value) {
-    if (!Object.hasOwn(this.keys, action)) return;
-    const strength = Number(value);
-    source[action] = typeof value === 'boolean' ? value : Number.isFinite(strength) ? Math.max(0, Math.min(1, strength)) : 0;
-    this._blendInput(action);
+  同步意图() {
+    for (const [键名, 动作] of Object.entries(控制器键映射)) this.keys[键名] = 意图.取(动作);
   }
 
   setTouchInput(action, value) {
-    this._setAnalogInput(this._touchKeys, action, value);
+    意图.设(意图.输入源.触屏, 控制器键映射[action] ?? action, value);
+    this.同步意图();
   }
 
   setGamepadInput(action, value) {
-    this._setAnalogInput(this._gamepadKeys, action, value);
+    意图.设(意图.输入源.手柄, 控制器键映射[action] ?? action, value);
+    this.同步意图();
   }
 
   clearTouchInput() {
-    this._touchKeys = {};
-    for (const action of Object.keys(this.keys)) this._blendInput(action);
+    意图.清源(意图.输入源.触屏);
+    this.同步意图();
   }
 
   clearGamepadInput() {
-    this._gamepadKeys = {};
-    for (const action of Object.keys(this.keys)) this._blendInput(action);
+    意图.清源(意图.输入源.手柄);
+    this.同步意图();
   }
 
   resetInput() {
-    this._pressedCodes.clear();
-    this._keyboardKeys = {};
-    this._touchKeys = {};
-    this._gamepadKeys = {};
-    for (const action of Object.keys(this.keys)) this.keys[action] = false;
+    意图.重置();
+    this.同步意图();
   }
 
   设置室内碰撞(参数) {
@@ -1313,6 +1287,7 @@ class ThirdPersonControllerManager {
   }
 
   update(dt, elapsed, focusPos = null) {
+    this.同步意图();
     const heli = this.entities.helicopter;
     heli.mainRotorPivot.rotation.y += dt * 24.0;
     heli.tailRotorPivot.rotation.x += dt * 32.0;
@@ -1406,35 +1381,42 @@ class ThirdPersonControllerManager {
   updatePerson(dt) {
     if (dt <= 0) return;
     const p = this.entities.person;
-    const maxSpeed = this.keys.sprint ? 6 : 4;
-    const turnRate = 2.6;
+    this.同步意图();
+    const 前进 = Math.min(1, Math.max(0, Number(this.keys.forward) || 0));
+    const 后退 = Math.min(1, Math.max(0, Number(this.keys.backward) || 0));
+    const 左移 = Math.min(1, Math.max(0, Number(this.keys.left) || 0));
+    const 右移 = Math.min(1, Math.max(0, Number(this.keys.right) || 0));
+    const 潜行 = Number(this.keys.crouch) > 0;
+    const 冲刺 = Number(this.keys.sprint) > 0 && !潜行;
+    const 速度上限 = 潜行 ? 潜行速度 : 冲刺 ? 冲刺速度 : 步行速度;
+    const 相机偏航 = this.取移动基准偏航(p.heading);
 
-    let targetSpeed = 0;
-    if (this.keys.forward) targetSpeed = maxSpeed;
-    else if (this.keys.backward) targetSpeed = -maxSpeed;
-
-    if (this.keys.left) p.heading += turnRate * dt * this.keys.left;
-    if (this.keys.right) p.heading -= turnRate * dt * this.keys.right;
-
-    p.speed = targetSpeed;
+    const 推进 = 推进移动({
+      速度: { x: p.velX ?? 0, z: p.velZ ?? 0 },
+      朝向: p.heading,
+      输入: { 前进, 后退, 左移, 右移 },
+      相机偏航,
+      dt,
+      速度上限,
+      加速度: 移动加速度,
+      摩擦: 移动摩擦,
+      转身速率: 转身速率
+    });
 
     const prevX = p.position.x;
     const prevZ = p.position.z;
     p.prevX = prevX;
     p.prevZ = prevZ;
-    const sinH = Math.sin(p.heading);
-    const cosH = Math.cos(p.heading);
-    const nextX = prevX + sinH * p.speed * dt;
-    const nextZ = prevZ + cosH * p.speed * dt;
-    p.position.x = nextX;
-    p.position.z = nextZ;
+    p.heading = 推进.朝向;
+    p.position.x = prevX + 推进.速度x * dt;
+    p.position.z = prevZ + 推进.速度z * dt;
     this.resolveHorizontalCollision(p.position, 0.48, null, p);
 
-    if (Math.abs(p.position.x - nextX) > 1e-6 || Math.abs(p.position.z - nextZ) > 1e-6) {
-      const actualFwd = ((p.position.x - prevX) * sinH + (p.position.z - prevZ) * cosH) / dt;
-      if (p.speed > 0 && actualFwd < p.speed) p.speed = Math.max(0, actualFwd);
-      else if (p.speed < 0 && actualFwd > p.speed) p.speed = Math.min(0, actualFwd);
+    if (dt > 0) {
+      p.velX = (p.position.x - prevX) / dt;
+      p.velZ = (p.position.z - prevZ) / dt;
     }
+    p.speed = p.velX * Math.sin(p.heading) + p.velZ * Math.cos(p.heading);
 
     const groundY = this.getGroundHeight(p.position.x, p.position.z, 'person');
     const JumpLeadTime = 0.085;
@@ -1468,6 +1450,15 @@ class ThirdPersonControllerManager {
       p.verticalVel = 0;
       p.jumping = false;
     }
+  }
+
+  取移动基准偏航(实体朝向) {
+    const 相机 = globalThis.__game?.cameraSystem;
+    if (相机 && typeof 相机.取水平朝向 === 'function') {
+      const 值 = Number(相机.取水平朝向(实体朝向));
+      if (Number.isFinite(值)) return 值;
+    }
+    return Number.isFinite(实体朝向) ? 实体朝向 : 0;
   }
 
   updateServerCar(dt) {
