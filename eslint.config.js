@@ -25,6 +25,6 @@ export default tseslint.config(
         matchMedia: 'readonly', requestAnimationFrame: 'readonly', sessionStorage: 'readonly'
       }
     },
-    rules: { 'no-undef': 'error' }
+    rules: { 'no-undef': 'error', 'no-use-before-define': ['error', { variables: true, functions: false, classes: true }] }
   }
 );

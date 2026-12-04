@@ -64,6 +64,8 @@ export function 取进程表() {
   return 表;
 }
 
+export const 本次启动毫秒 = Date.now();
+
 export function 杀残留取证浏览器(归属profile) {
   if (process.platform !== 'win32') return 0;
   const 进程表 = 取进程表();
@@ -81,4 +83,3 @@ export function 杀残留取证浏览器(归属profile) {
   return 杀掉;
 }
 
-export const 本次启动毫秒 = Date.now();
