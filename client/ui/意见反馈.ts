@@ -118,7 +118,7 @@ export function 反馈时间文本(毫秒: number, 语言?: string): string {
   }
 }
 
-export type 反馈发送端 = { 发送(type: string, payload: Record<string, unknown>): void; socket?: WebSocket | null };
+export type 反馈发送端 = { 发送(type: string, payload: Record<string, unknown>): void; socket?: WebSocket | null; 会话令牌?: string | null };
 
 export const 反馈等待毫秒 = 8000;
 
@@ -128,6 +128,10 @@ export function 列表待发原因(已认证: boolean, 连接开着: boolean): �
   if (!连接开着) return '断线';
   if (!已认证) return '等待认证';
   return null;
+}
+
+export function 世界已认证(发送端: 反馈发送端 | null): boolean {
+  return Boolean(发送端 && typeof 发送端.会话令牌 === 'string' && 发送端.会话令牌.length > 0);
 }
 
 export function 连接可用(发送端: 反馈发送端 | null): boolean {
@@ -255,7 +259,7 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
   let 列表: 反馈视图[] = [];
   let 列表未读 = 0;
   let 列表阶段: 列表阶段 = '空闲';
-  let 世界已认证 = false;
+  let 已看到认证 = false;
   let 待发列表 = false;
   let 等认证定时器: ReturnType<typeof setTimeout> | null = null;
   let 解挂关断: (() => void) | null = null;
@@ -510,7 +514,8 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
 
   function 发列表请求(): void {
     const 发送端 = 选项.发送();
-    const 待发 = 列表待发原因(世界已认证, 连接可用(发送端));
+    if (世界已认证(发送端)) 已看到认证 = true;
+    const 待发 = 列表待发原因(已看到认证, 连接可用(发送端));
     if (待发 === '断线') { 待发列表 = false; 列表阶段 = '失败'; 列表文案键 = '设置.反馈.断线'; 渲染列表(); return; }
     挂收信(发送端);
     列表阶段 = '加载中';
@@ -542,7 +547,7 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     try { 解析 = JSON.parse(String(事件.data)) as Record<string, unknown>; } catch { return; }
     if (!解析 || typeof 解析.type !== 'string') return;
     if (解析.type === 'welcome' || 解析.type === 'snapshot') {
-      世界已认证 = true;
+      已看到认证 = true;
       if (待发列表 && 列表阶段 === '加载中') 发列表请求();
       return;
     }
@@ -591,7 +596,7 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     收信者 = 收信;
     套接字.addEventListener('message', 收信者);
     const 关断 = () => {
-      世界已认证 = false;
+      已看到认证 = false;
       待发列表 = 列表阶段 === '加载中';
     };
     套接字.addEventListener('close', 关断);
@@ -604,7 +609,7 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     解挂关断 = null;
     挂着的套接字 = null;
     收信者 = null;
-    世界已认证 = false;
+    已看到认证 = false;
     待发列表 = false;
   }
 
