@@ -904,7 +904,8 @@ export class 世界客户端 {
     列表.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   }
   private 发送输入(): void {
-    if (this.已暂停 || this.已进室内 || !this.快照?.self) return;
+    if (this.已暂停 || !this.快照?.self) return;
+    const 室内 = this.已进室内;
     const game = window.__game as 游戏接口 | undefined;
     const keys = game?.controllerManager?.keys || {};
     const profile = localStorage.getItem('leonida.profile');
@@ -942,10 +943,11 @@ export class 世界客户端 {
         速度 = 长度 === 0 ? 0 : 潜行 ? 1.5 : 冲刺 ? 6 : 4;
       }
     }
+    if (室内) { 移动X = 0; 移动Y = 0; 速度 = 0; }
     const 现在 = performance.now();
     for (const [动作, 到期] of this.瞬时动作) if (到期 <= 现在) this.瞬时动作.delete(动作);
-    const 动作 = [...this.瞬时动作.keys()];
-    if (keys.up && 模式 !== 'diving') 动作.push('jump');
+    const 动作 = 室内 ? [] : [...this.瞬时动作.keys()];
+    if (!室内 && keys.up && 模式 !== 'diving') 动作.push('jump');
     const 游泳 = this.快照?.self?.本地模式 === 'swim';
     if (游泳) 动作.push('swim');
     const 跳伞 = this.快照?.self?.本地模式 === 'parachute';
@@ -954,7 +956,7 @@ export class 世界客户端 {
     const 开无人机 = 玩法快照?.类型 === '无人机';
     const 垂直 = 开无人机 || this.快照?.self?.本地模式 === 'helicopter' ? Number(!!keys.up) - Number(!!keys.down) : 潜水 ? Number(!!keys.diveUp) - Number(!!keys.diveDown) : 0;
     if (潜水) { 动作.splice(0, 动作.length); this.上报发现(); }
-    this.发送('input', { sequence: ++this.序列, clientTime: Date.now(), moveX: 移动X, moveY: 移动Y, lookX: 视角.lookX, lookY: 视角.lookY, actions: [...new Set(动作)].slice(0, 8), speed: 速度, vehicleMode: 跳伞 ? 'parachute' : 游泳 ? 'swim' : 模式, ...(垂直 ? { vertical: 垂直 } : {}), character });
+    this.发送('input', { sequence: ++this.序列, clientTime: Date.now(), moveX: 移动X, moveY: 移动Y, lookX: 视角.lookX, lookY: 视角.lookY, actions: [...new Set(动作)].slice(0, 8), speed: 速度, vehicleMode: 室内 ? 'person' : 跳伞 ? 'parachute' : 游泳 ? 'swim' : 模式, ...(垂直 && !室内 ? { vertical: 垂直 } : {}), character });
   }
  设置暂停(paused: boolean): void { this.已暂停 = paused; if (paused) this.篮球.退出模式(); }
  设置室内(室内: boolean): void {
