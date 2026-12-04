@@ -129,7 +129,7 @@ export function 扫掠撞人(车: 撞人车体, 人: 被撞人体, 步长 = 1 / 
   const 局移Z = 相对移X * 余Z + 相对移Z * 余X;
   const 扩X = 半宽 + 半径, 扩Z = 半长 + 半径;
   let 进入 = -Infinity, 离开 = Infinity, 主轴 = 2;
-  let 已重叠 = Math.abs(局始X) <= 扩X && Math.abs(局始Z) <= 扩Z;
+  const 已重叠 = Math.abs(局始X) <= 扩X && Math.abs(局始Z) <= 扩Z;
   for (let 轴 = 0; 轴 < 2; 轴++) {
     const 始 = 轴 === 0 ? 局始X : 局始Z;
     const 移 = 轴 === 0 ? 局移X : 局移Z;
@@ -145,7 +145,7 @@ export function 扫掠撞人(车: 撞人车体, 人: 被撞人体, 步长 = 1 / 
     if (进入 > 离开) return null;
   }
   if (离开 < 0 || 进入 > 1) return null;
-  let 命中时 = 已重叠 ? 0 : 夹(进入, 0, 1);
+  const 命中时 = 已重叠 ? 0 : 夹(进入, 0, 1);
   const 局部X = 局始X + 局移X * 命中时;
   const 局部Z = 局始Z + 局移Z * 命中时;
   if (Math.abs(局部X) > 扩X + 1e-6 || Math.abs(局部Z) > 扩Z + 1e-6) return null;

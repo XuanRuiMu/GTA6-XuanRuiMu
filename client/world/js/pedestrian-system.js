@@ -976,7 +976,6 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   const fallen = []; 
   const _points = new Float64Array(17 * 3);
   const _bind = new Float64Array(17 * 3);
-  const _local = { x: 0, y: 0, z: 0 };
   const worldGround = (owner, x, z) => world.ground(x, z);
   let onHit = null; 
 

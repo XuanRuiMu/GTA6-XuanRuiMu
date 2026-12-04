@@ -120,7 +120,7 @@ test('服务端_恢复之后能再次被同一辆车撞', () => {
     room.提交输入('a', { ...停车, sequence: ++序号 });
     现在 += 50;
     room.推进(0.05);
-    if (行人.撞击.状态 === '站立') { 已恢复 = true; break; }
+    if ((行人.撞击.状态 as string) === '站立') { 已恢复 = true; break; }
   }
   assert.equal(已恢复, true, '硬直与倒地总时长内必须恢复到站立');
   车.position = { x: 行人.position.x, y: 0, z: 行人.position.z - 6 };
