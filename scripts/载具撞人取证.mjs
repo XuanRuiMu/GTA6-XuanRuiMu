@@ -384,7 +384,7 @@ async function 跑空跑对照(页) {
   await 页.keyboard.down('KeyW');
   const 帧 = [];
   const 起 = Date.now();
-  while (Date.now() - 起 < 3000) {
+  while (Date.now() - 起 < 6000) {
     await 等(100);
     const 态 = await 状态(页);
     const 速 = Number(态.车?.speed ?? 0);
@@ -392,14 +392,20 @@ async function 跑空跑对照(页) {
     帧.push({ 毫秒: Date.now() - 起, 车id: 态.自己.vehicleId ?? null, 模式: 态.模式 ?? null, 车z: 数(态.车?.z, 2), 车速: 数(速, 3), 前进: 数(前进, 2), keys: `${态.keys?.前 ? 1 : 0}${态.keys?.后 ? 1 : 0}${态.keys?.左 ? 1 : 0}${态.keys?.右 ? 1 : 0}`, 油门读: 态.油门读 ?? 0, 碰撞事件: 态.车碰撞事件 ?? 0 });
   }
   await 页.keyboard.up('KeyW').catch(() => {});
-  await 页.keyboard.down('KeyS').catch(() => {});
-  for (let 次 = 0; 次 < 30 && Math.abs(Number((await 状态(页)).车?.speed ?? 0)) > 1; 次++) await 等(100);
-  await 清空按键(页);
   const 最大车速 = Math.max(0, ...帧.map(帧 => Number(帧.车速) || 0));
   const 末帧 = 帧[帧.length - 1] ?? {};
   const 撞击次数 = Number(末帧.碰撞事件 ?? 0) - 起碰撞;
   const 前进 = Number(末帧.前进 ?? 0);
-  return { 最大车速: 数(最大车速, 2), 前进: 数(前进, 2), 撞击次数, 帧 };
+  await 页.keyboard.down('KeyS').catch(() => {});
+  let 回位距 = null;
+  for (let 次 = 0; 次 < 60; 次++) {
+    await 等(100);
+    const 态 = await 状态(页);
+    回位距 = 态.车 ? Number(Math.hypot(态.车.x - 起位.x, 态.车.z - 起位.z).toFixed(2)) : null;
+    if (回位距 !== null && 回位距 < 2) break;
+  }
+  await 清空按键(页);
+  return { 最大车速: 数(最大车速, 2), 前进: 数(前进, 2), 撞击次数, 回位距: 数(回位距, 2), 帧 };
 }
 
 async function 跑加速段(页, 标签, 清场) {
@@ -489,7 +495,7 @@ try {
   if (!上车前.成) throw new Error('PLAYER_NOT_IN_CAR');
   const 空跑 = await 跑空跑对照(甲.页);
   const 空跑定性 = 空跑.最大车速 > 12 ? '空跑能到 >12，车没问题' : 空跑.最大车速 < 5 ? '空跑也只有 <5，车本身加速有问题' : '空跑 5–12，部分';
-  推入('玩家段_空跑对照', 空跑.最大车速 > 12, { 最大车速: 空跑.最大车速, 前进: 空跑.前进, 撞击次数: 空跑.撞击次数, 帧: 空跑.帧 }, 空跑定性);
+  推入('玩家段_空跑对照', 空跑.最大车速 > 12, { 最大车速: 空跑.最大车速, 前进: 空跑.前进, 撞击次数: 空跑.撞击次数, 回位距: 空跑.回位距, 帧: 空跑.帧 }, 空跑定性);
   甲态 = await 状态(甲.页);
   const 乙车 = 甲态.车;
   const 乙车高 = 乙车 ? await 甲.页.evaluate(({ x, z }) => Number(window.__game?.controllerManager?.getGroundHeight(x, z, 'car')), { x: 乙车.x, z: 乙车.z }) : null;
@@ -504,7 +510,7 @@ try {
   };
   if (乙车) {
     const 朝向 = 乙车.heading || 0;
-    for (const 距 of [8, 7, 9, 6, 10, 12]) {
+    for (const 距 of [40, 35, 45, 30, 50]) {
       const 点 = { x: 乙车.x + Math.sin(朝向) * 距, z: 乙车.z + Math.cos(朝向) * 距 };
       const 检查 = await 点检查(甲.页, 点);
       const 可行走 = Boolean(是可行走陆地(点));
@@ -549,9 +555,9 @@ try {
   }, { x: 乙车.x, z: 乙车.z });
   const 可走点 = (可走 || []).map(项 => ({ ...项, 可行走陆地: Boolean(是可行走陆地(项)) })).filter(项 => 项.可行走陆地).slice(0, 20);
   乙放点汇报 = { 成: true, 车起, 档位: 乙放点档, 放点距: 乙放点距, 乙放点: { x: 数(乙放点.x, 2), z: 数(乙放点.z, 2) }, 正前方试过, 车旁试过, '60米内可行走点': 可走点, 落选原因: 正前方试过.filter(项 => 项.判定 !== '可放').map(项 => `${项.距}m：${项.判定}`).join('；') };
-  if (乙放点档 === '正前方' && (乙放点距 === null || 乙放点距 < 6 || 乙放点距 > 12)) {
-    推入('玩家段_乙放点', false, { ...乙放点汇报, 证据: '放点太近', 放点距: 乙放点距 }, `放点太近（${String(乙放点距)} 米；硬门槛 [6,12]）`);
-    throw new Error('B_PLACE_TOO_NEAR');
+  if (乙放点档 === '正前方' && (乙放点距 === null || 乙放点距 < 30 || 乙放点距 > 50)) {
+    推入('玩家段_乙放点', false, { ...乙放点汇报, 证据: '放点距越界', 放点距: 乙放点距 }, `放点太远或太近（${String(乙放点距)} 米；硬门槛 [30,50]）`);
+    throw new Error('B_PLACE_TOO_FAR_OR_NEAR');
   }
   await 桥.保存存档(乙票源, { version: 1, 位置: { x: 乙放点.x, y: 0, z: 乙放点.z } });
   陪撞 = await 连接陪撞(乙票);
@@ -608,6 +614,8 @@ try {
   const 起点车位 = { x: 甲态.车?.x ?? 0, z: 甲态.车?.z ?? 0 };
   let 速度过5帧数 = 0, 已开跑 = false;
   const 玩家起 = Date.now();
+  const 给油到 = 玩家起 + 6000;
+  let 已松油 = false;
   let 上一血 = Number(乙己().health ?? 100);
   let 扣血次数 = 0;
   let 上一碰撞事件数 = Number(甲态.车碰撞事件 ?? 0);
@@ -674,6 +682,7 @@ try {
       密到 = Date.now() + 2500;
     }
     上一帧车速 = 本帧车速;
+    if (!已松油 && !玩家撞到 && Date.now() >= 给油到) { await 甲.页.keyboard.up('KeyW').catch(() => {}); 已松油 = true; }
     if (玩家撞到 && Date.now() >= 密到) break;
     if (!玩家撞到 && Date.now() > 密到 && 采样间隔 < 100) 采样间隔 = 100;
     if (!玩家撞到 && 甲态.车) {
@@ -701,6 +710,9 @@ try {
     const 间 = 前 && Number.isFinite(项.服务端时间) && Number.isFinite(前.服务端时间) ? Number(((项.服务端时间 - 前.服务端时间) * 1000).toFixed(0)) : null;
     return { 序号: 序 + 1, 帧号: 项.tick ?? null, 服务端时间: 项.服务端时间 ?? null, 撞击速度: 数(速, 3), 阈值: 载具撞人参数.轻撞速度, 是否扣血: Number.isFinite(伤害) && 伤害 > 0, 血量前: 前 ? Number(前.payload?.health ?? 100) : 100, 血量后: Number(项.payload?.health ?? 100), 伤害: 数(伤害, 0), 间隔毫秒: 间, 冷却毫秒: 载具撞人参数.冷却毫秒, 冷却窗内: 间 !== null ? 间 < 载具撞人参数.冷却毫秒 : null };
   });
+  const 撞击相对速度 = 乙事件.length ? Number(乙事件[0].payload?.速度) : null;
+  const 过阈 = Number.isFinite(撞击相对速度) && 撞击相对速度 >= 载具撞人参数.轻撞速度;
+  推入('玩家段_撞击速度归因', 过阈, { 撞击相对速度: 数(撞击相对速度, 3), 阈值: 载具撞人参数.轻撞速度, 归因: 过阈 ? '过阈，按原四格判' : '场景太短，不是产品' }, 过阈 ? '' : Number.isFinite(撞击相对速度) ? `撞击速度未过阈（${数(撞击相对速度, 2)} < ${载具撞人参数.轻撞速度}）：场景太短，不是产品` : '未撞上，不能归因');
   推入('玩家段_撞击明细', 撞击明细.length >= 1 && 撞击明细.every(项 => (Number(项.撞击速度) < 项.阈值) === (项.是否扣血 === false)), { 阈值: 载具撞人参数.轻撞速度, 明细: 撞击明细 }, 撞击明细.length ? `撞击 ${撞击明细.length} 次；扣血 ${撞击明细.filter(项 => 项.是否扣血).length} 次` : '零撞击，不能判扣血门槛');
   const 甲事件 = 甲态.事件.filter(项 => 项.type === 'vehicle:impact');
   const 乙位移 = 乙.position && Number.isFinite(乙位.x) ? Math.hypot(Number(乙.position.x) - 乙位.x, Number(乙.position.z) - 乙位.z) : 0;
