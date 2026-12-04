@@ -161,8 +161,8 @@ test('设置与输入源码_触屏判定收紧且冻结与失焦清理齐全', (
   const 主样式 = readFileSync(`${项目根}client/styles/css/style.css`, 'utf8');
   const 设置样式 = readFileSync(`${项目根}client/ui/设置与引导.css`, 'utf8');
   const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
-  const 触屏源码 = readFileSync(`${项目根}client/world/js/touch-controls.js`, 'utf8');
-  const 手柄源码 = readFileSync(`${项目根}client/world/js/gamepad-controls.js`, 'utf8');
+  const 触屏源码 = readFileSync(`${项目根}client/world/js/触屏控制.js`, 'utf8');
+  const 手柄源码 = readFileSync(`${项目根}client/world/js/手柄控制.js`, 'utf8');
   const 游戏HUD源码 = readFileSync(`${项目根}client/ui/游戏HUD.ts`, 'utf8');
   const 页面 = readFileSync(`${项目根}index.html`, 'utf8');
   assert.ok(!界面样式.includes('any-pointer'));
@@ -292,7 +292,7 @@ test('改键捕获_面板按键守卫让路且捕获指针调用有保护', () =
   const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
   const 输入界面源码 = readFileSync(`${项目根}client/ui/输入设置界面.ts`, 'utf8');
   const 鼠标源码 = readFileSync(`${项目根}client/input/设备/鼠标.js`, 'utf8');
-  const 触屏源码 = readFileSync(`${项目根}client/world/js/touch-controls.js`, 'utf8');
+  const 触屏源码 = readFileSync(`${项目根}client/world/js/触屏控制.js`, 'utf8');
   const 实机样式 = readFileSync(`${项目根}client/ui/实机HUD.css`, 'utf8');
   assert.ok(输入界面源码.includes('export function 是否正在捕获改键'));
   assert.ok(输入界面源码.includes("document.querySelector('.输入改键键.is-capturing') !== null"));

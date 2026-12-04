@@ -95,7 +95,7 @@ try {
       localStorage.setItem('leonida.tutorial.enabled', '0');
       localStorage.setItem('leonida.language', 'zh-CN');
     });
-    await 上下文.route('**/client/app.ts', 路由 => 路由.abort());
+    await 上下文.route('**/client/入口.ts', 路由 => 路由.abort());
     const 页 = await 上下文.newPage();
     const 记录 = { 名称: 项.名称, 视口: 项.视口 };
     try {

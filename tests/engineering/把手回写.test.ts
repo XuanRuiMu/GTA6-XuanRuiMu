@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const 源 = readFileSync(resolve('client/world/js/main.js'), 'utf8');
+const 源 = readFileSync(resolve('client/world/js/主入口.js'), 'utf8');
 const 行们 = 源.split('\n');
 
 function 取装配行(): { 行号: number; 文本: string } {

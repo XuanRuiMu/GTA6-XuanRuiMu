@@ -10,7 +10,7 @@ const 端口页面 = Number(process.env.GTA6_DEV_PORT || 5194);
 const 基址 = process.env.GTA6_BASE_URL;
 const 地址 = `http://127.0.0.1:${端口页面}${基址}`;
 const 输出目录 = resolve('临时文件/资源路径取证');
-const 来源 = ['client/world/js/character-assets.js', 'client/world/js/vehicle-assets.js', 'client/world/js/tsl-materials.js'];
+const 来源 = ['client/world/js/character-assets.js', 'client/world/js/载具资源.js', 'client/world/js/tsl-materials.js'];
 const 资源 = [
   'models/Jason.glb',
   'models/Lucia.glb',

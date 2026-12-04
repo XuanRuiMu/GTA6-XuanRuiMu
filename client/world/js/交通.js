@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { buildRoadNetwork } from './road-network.js';
-import { createPedestrianSystem } from './pedestrian-system.js';
-import { 近景人物池 } from './real-pedestrians.js';
+import { createPedestrianSystem } from './行人系统.js';
+import { 近景人物池 } from './真实行人.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
 import { createMover, vehicleShape } from './ragdoll.js';
 import { signalPhase, walkSignal } from './city-config.js';
@@ -34,7 +34,7 @@ import {
   buildBusWheelGeo,
   createBusWheelMaterial,
   createLoftedBusMaterial
-} from './bus.js';
+} from './公交车.js';
 
 
 const NUM_CARS = 200;

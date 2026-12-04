@@ -7,7 +7,7 @@ await mkdir(输出目录, { recursive: true });
 
 const 浏览器 = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--no-first-run'] });
 const 上下文 = await 浏览器.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, locale: 'zh-CN' });
-await 上下文.route('**/client/app.ts', 路由 => 路由.abort());
+await 上下文.route('**/client/入口.ts', 路由 => 路由.abort());
 const 页 = await 上下文.newPage();
 await 页.goto('http://127.0.0.1:5192/', { waitUntil: 'domcontentloaded', timeout: 30000 });
 await 页.evaluate(() => document.body.classList.add('touch-portrait-gate'));

@@ -55,7 +55,7 @@ async function 启动世界(): Promise<void> {
   }
   try {
     console.info('WORLD_START_阶段', '导入渲染模块');
-    const { 启动世界渲染 } = await import('./world/js/main.js');
+    const { 启动世界渲染 } = await import('./world/js/主入口.js');
     console.info('WORLD_START_阶段', '渲染模块已导入');
     await 启动世界渲染();
     console.info('WORLD_START_阶段', '渲染完成');

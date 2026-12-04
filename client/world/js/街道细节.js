@@ -15,11 +15,11 @@ import {
   LANDMARK_SITES
 } from './city-config.js';
 import { cityUniforms, createSteamMaterial, createTreeGrateMaterial, createGodRayMaterial } from './tsl-materials.js';
-import { createTreeField } from './trees.js';
-import { REAL_TREES } from './tree-geodata.js';
-import { placeStreetTrees } from './tree-placements.js';
-import { createSubwayEntranceParts, createFoodCartParts } from './street-props.js';
-import { createSubwayEntrances } from './subway-entrances.js';
+import { createTreeField } from './树木.js';
+import { REAL_TREES } from './树木地理数据.js';
+import { placeStreetTrees } from './树木布点.js';
+import { createSubwayEntranceParts, createFoodCartParts } from './街道道具.js';
+import { createSubwayEntrances } from './地铁入口.js';
 import { 罪恶都市路名 } from './vice-city-names.js';
 import { pavedPlazaRects, centralParkClearings, parkTreeSites, parkLampSites } from './city-grid.js';
 import { pointInPolygon, polygonBounds, distToSegment } from './polygon.js';

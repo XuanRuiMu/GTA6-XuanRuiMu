@@ -26,7 +26,7 @@ test('文案_语言包文件不再重复导出取文本', () => {
 });
 
 test('文案_状态栏与手机品牌走翻译键且篮球aria挂翻译属性', () => {
-  const app源码 = readFileSync(new URL('../../client/app.ts', import.meta.url), 'utf8');
+  const app源码 = readFileSync(new URL('../../client/入口.ts', import.meta.url), 'utf8');
   assert.equal(app源码.includes("'PAUSED'"), false);
   assert.equal(app源码.includes("'ONLINE'"), false);
   assert.equal(app源码.includes("'暂停.已暂停'"), true);

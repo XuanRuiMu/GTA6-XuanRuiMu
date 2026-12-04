@@ -9,7 +9,7 @@ import { 发现清单条目列表 } from '../../client/ui/游戏HUD.js';
 
 const 页面 = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const 客户端 = readFileSync(new URL('../../client/gameplay/世界客户端.ts', import.meta.url), 'utf8');
-const 控制器 = readFileSync(new URL('../../client/world/js/controllers.js', import.meta.url), 'utf8');
+const 控制器 = readFileSync(new URL('../../client/world/js/控制器.js', import.meta.url), 'utf8');
 const 界面 = readFileSync(new URL('../../client/ui/游戏HUD.ts', import.meta.url), 'utf8');
 const 样式 = readFileSync(new URL('../../client/ui/潜水HUD.css', import.meta.url), 'utf8');
 const 生态 = readFileSync(new URL('../../client/world/js/水下生态.js', import.meta.url), 'utf8');

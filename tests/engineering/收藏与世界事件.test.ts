@@ -12,7 +12,7 @@ import { 文本 as zh文本 } from '../../client/locales/zh-CN.js';
 import { 文本 as en文本 } from '../../client/locales/en-US.js';
 
 const 交互文件 = readFileSync(new URL('../../client/world/js/抢劫交互.js', import.meta.url), 'utf8');
-const 地图文件 = readFileSync(new URL('../../client/world/js/nyc-map.js', import.meta.url), 'utf8');
+const 地图文件 = readFileSync(new URL('../../client/world/js/纽约地图.js', import.meta.url), 'utf8');
 const 允许形状 = ['卡片', '书本', '蛋', '石台', '观察牌', '火烈鸟'];
 interface 兴趣点 { 类别: string; id: string; x: number; z: number; 名称键: string }
 interface 假场景接口 { add(项: unknown): number; remove(项: unknown): void; 容器: unknown[] }

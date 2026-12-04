@@ -291,7 +291,7 @@ test('输入绑定_改键后切模式与相机预设立即生效', () => {
 
 test('输入绑定_main 无键码字面量且切模式与相机预设已接入', async () => {
   const { readFileSync } = await import('node:fs');
-  const 源码 = readFileSync(new URL('../../client/world/js/main.js', import.meta.url), 'utf8');
+  const 源码 = readFileSync(new URL('../../client/world/js/主入口.js', import.meta.url), 'utf8');
   assert.equal(/'Key[A-Z]|'Digit[0-9]|'Space'|'Mouse[0-9]|event\.code/.test(源码), false);
   for (const 动作 of ['切模式人', '切模式车', '切模式自行车', '切模式直升机', '相机跟随', '相机动作', '相机第一人称', '相机塔楼大道', '相机光明广场', '相机中央车站', '切相机', '纯净视图', '声音开关', '喇叭']) {
     assert.ok(可改键动作.includes(动作), `${动作} 未进可改键列表`);

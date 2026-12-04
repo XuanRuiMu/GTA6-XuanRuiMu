@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { createEventResources, playEvent } = await import('../../client/world/js/audio-events.js');
+const { createEventResources, playEvent } = await import('../../client/world/js/音频事件.js');
 const { 事件音量表 } = await import('../../shared/domain/手感参数.js');
 
 class 假节点 {

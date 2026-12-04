@@ -1,7 +1,7 @@
 import { createSynthResources, createMotorVoice, setControlRate } from './audio-synthesis.js';
-import { createEventResources, playEvent, createWindVoice } from './audio-events.js';
-import { CityAudioSources } from './audio-sources.js';
-import { CityAcoustics } from './audio-acoustics.js';
+import { createEventResources, playEvent, createWindVoice } from './音频事件.js';
+import { CityAudioSources } from './音频声源.js';
+import { CityAcoustics } from './音频声学.js';
 import { getIslandBoundsAtZ, nearestRoads, blockAt } from './city-config.js';
 import {
   判定地面材质, 事件分组, 分组增益, 脚步参数

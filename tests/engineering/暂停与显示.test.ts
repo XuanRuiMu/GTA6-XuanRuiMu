@@ -64,8 +64,8 @@ const 英文表: Record<string, string> = (await import('../../client/locales/en
 
 const 页面 = readFileSync(`${项目根}index.html`, 'utf8');
 const 暂停源码 = readFileSync(`${项目根}client/ui/暂停菜单.ts`, 'utf8');
-const 地图源码 = readFileSync(`${项目根}client/world/js/nyc-map.js`, 'utf8');
-const 手柄源码 = readFileSync(`${项目根}client/world/js/gamepad-controls.js`, 'utf8');
+const 地图源码 = readFileSync(`${项目根}client/world/js/纽约地图.js`, 'utf8');
+const 手柄源码 = readFileSync(`${项目根}client/world/js/手柄控制.js`, 'utf8');
 const 样式 = readFileSync(`${项目根}client/ui/实机HUD.css`, 'utf8');
 
 test('暂停标签_八项顺序页面与翻译齐全', () => {

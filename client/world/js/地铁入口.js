@@ -1,6 +1,6 @@
 import { BLOCKS, blockAt } from './city-config.js';
 import { getStreetGroundHeight } from './city-grid.js';
-import { SUBWAY_ENTRANCES } from './subway-geodata.js';
+import { SUBWAY_ENTRANCES } from './地铁地理数据.js';
 import { polygonBoxOverlaps } from './building-collision.js';
 
 const HALF_WIDTH = 1.26;

@@ -24,7 +24,7 @@ import {
   buildHelicopterMainRotorGeometry,
   buildHelicopterTailRotorGeometry,
   createLoftedHelicopterMaterial
-} from './helicopter.js';
+} from './直升机.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBeamScale } from './vehicle-lights.js';
 import { bryantParkLawn } from './landmarks.js';
@@ -34,7 +34,7 @@ import { 拆分片段表, 分层播放器 } from './动作分层.js';
 import { 角度差, 转身滞后, 坡地倾角, 落地冲击强度, 缓冲衰减, 落地缓冲下降 } from '../../../shared/domain/动画分层.js';
 import { 取动画步长 } from './程序化动作.js';
 import { 追加程序化动作 } from './程序化动作.js';
-import { 读取车辆模型 } from './vehicle-assets.js';
+import { 读取车辆模型 } from './载具资源.js';
 import { 当前动作播放, 清洗动作 } from '../../../shared/domain/角色动作.js';
 import { 载具冲击速度 } from './vehicle-physics.js';
 

@@ -15,7 +15,7 @@ import { 取当前绑定 } from '../../client/input/绑定.js';
 import { 世界交互按键 as 世界交互按键 } from '../../client/world/js/按键配置.js';
 
 const 页面 = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-const 主文件 = readFileSync(new URL('../../client/world/js/main.js', import.meta.url), 'utf8');
+const 主文件 = readFileSync(new URL('../../client/world/js/主入口.js', import.meta.url), 'utf8');
 const 客户端 = readFileSync(new URL('../../client/gameplay/世界客户端.ts', import.meta.url), 'utf8');
 const 抢劫文件 = readFileSync(new URL('../../client/world/js/抢劫交互.js', import.meta.url), 'utf8');
 const 手机 = readFileSync(new URL('../../client/gameplay/手机系统.ts', import.meta.url), 'utf8');

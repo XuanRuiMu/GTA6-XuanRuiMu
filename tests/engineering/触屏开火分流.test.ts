@@ -46,7 +46,7 @@ const 全局 = globalThis as unknown as Record<string, unknown>;
   return true;
 };
 
-const { TouchControls } = await import('../../client/world/js/touch-controls.js');
+const { TouchControls } = await import('../../client/world/js/触屏控制.js');
 
 const 造触屏 = (武器: unknown) => {
   (globalThis as unknown as { __leonidaWorld?: unknown }).__leonidaWorld = { 快照: { self: { weapon: 武器 } } };
