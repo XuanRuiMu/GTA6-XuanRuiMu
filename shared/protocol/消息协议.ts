@@ -3,8 +3,23 @@ import { 解析水域目的地 } from '../domain/潜水领域.js';
 import { 反馈列表上限, 是反馈编号, type 反馈视图 } from '../domain/反馈领域.js';
 
 export const 模拟步长 = 1 / 20;
-export const 协议版本 = 15;
-export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14, 15]);
+export const 协议版本 = 16;
+export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14, 15, 16]);
+export const 视角偏航满量 = Math.PI;
+export const 视角俯仰满量 = Math.PI / 2;
+export function 编码视角(偏航: number, 俯仰: number): { lookX: number; lookY: number } {
+  const 横 = Number.isFinite(偏航) ? 偏航 : 0;
+  const 纵 = Number.isFinite(俯仰) ? 俯仰 : 0;
+  return {
+    lookX: Math.max(-1, Math.min(1, 横 / 视角偏航满量)),
+    lookY: Math.max(-1, Math.min(1, 纵 / 视角俯仰满量))
+  };
+}
+export function 解码视角(lookX: number, lookY: number): { 偏航: number; 俯仰: number } {
+  const 横 = Number.isFinite(lookX) ? Math.max(-1, Math.min(1, lookX)) : 0;
+  const 纵 = Number.isFinite(lookY) ? Math.max(-1, Math.min(1, lookY)) : 0;
+  return { 偏航: 横 * 视角偏航满量, 俯仰: 纵 * 视角俯仰满量 };
+}
 export function 协议兼容(版本: unknown): boolean {
   return typeof 版本 === 'number' && 兼容协议版本.includes(版本);
 }
@@ -17,7 +32,7 @@ export type 客户端消息 =
   | { type: 'weapon:reload' }
   | { type: 'weapon:fire'; held: boolean }
   | { type: 'weapon:cycle'; direction: 1 | -1 }
-  | { type: 'combat:shoot'; targetId: string }
+  | { type: 'combat:shoot'; held?: boolean }
   | { type: 'player:respawn' }
   | { type: 'vehicle:enter'; vehicleId: string; seat?: 'driver' | 'passenger' }
   | { type: 'vehicle:exit' }
@@ -108,7 +123,11 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'weapon:reload') return { type: 'weapon:reload' };
   if (data.type === 'weapon:fire') return typeof data.held === 'boolean' ? { type: 'weapon:fire', held: data.held } : null;
   if (data.type === 'weapon:cycle') return data.direction === 1 || data.direction === -1 ? { type: 'weapon:cycle', direction: data.direction } : null;
-  if (data.type === 'combat:shoot') return 是字符串(data.targetId, 64) ? { type: 'combat:shoot', targetId: data.targetId } : null;
+  if (data.type === 'combat:shoot') {
+    if ('targetId' in data) return null;
+    if (data.held !== undefined && typeof data.held !== 'boolean') return null;
+    return { type: 'combat:shoot', ...(data.held === undefined ? {} : { held: data.held as boolean }) };
+  }
   if (data.type === 'player:respawn') return { type: 'player:respawn' };
   if (data.type === 'vehicle:enter') return 是字符串(data.vehicleId, 64) && (data.seat === undefined || data.seat === 'driver' || data.seat === 'passenger') ? { type: 'vehicle:enter', vehicleId: data.vehicleId, ...(data.seat === undefined ? {} : { seat: data.seat }) } : null;
   if (data.type === 'vehicle:exit') return { type: 'vehicle:exit' };

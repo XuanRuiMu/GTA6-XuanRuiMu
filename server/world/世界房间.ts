@@ -1,9 +1,9 @@
 import type { 玩家输入, 玩家状态, 玩家存档, 领域事件, 网络实体, 房间快照, 向量, 武器槽 } from '../../shared/domain/玩家状态.js';
 import { 从存档创建玩家, 导出玩家存档, 初始玩家存档, 最大筹码, 最大现金 } from '../../shared/domain/玩家状态.js';
-import { 应用撞击, 规范化损伤, 空损伤, 是车损区域, 损伤等级, 汇总损伤 } from '../../shared/domain/车辆损伤.js';
+import { 应用撞击, 规范化损伤, 空损伤, 是车损区域, 损伤等级, 汇总损伤, type 车损区域 as 车损区域类型 } from '../../shared/domain/车辆损伤.js';
 import { 空物品栏, 加入物品, 取出物品, 物品栏快照, 总件数, 取数量, type 物品栏 as 物品栏类型, type 物品变化 } from '../../shared/domain/物品栏.js';
 import { 篮球场地, 篮球投篮上限, 专注单次增益, 专注值上限, 专注增益窗口毫秒, 专注增益窗口上限 } from '../../shared/domain/篮球场地.js';
-import { 武器领域, 护甲吸收 } from '../../shared/domain/武器领域.js';
+import { 武器领域, 护甲吸收, 解算弹道, 受击击退距离, 受击硬直毫秒, 枪口高度米, 命中柱半径米, 命中身高米, 旁听广播半径米, type 弹道柱体, type 弹道盒体 } from '../../shared/domain/武器领域.js';
 import { 武器表, 是武器编号, 射击间隔, type 武器编号 } from '../../shared/domain/武器定义.js';
 import { 通缉领域 } from '../../shared/domain/通缉领域.js';
 import { 赌场领域, type 赌场游戏 } from '../../shared/domain/赌场领域.js';
@@ -15,8 +15,8 @@ import { 按编号取锚点, 按类型取锚点 } from '../../shared/domain/地�
 import { 原生任务表 } from '../../shared/domain/任务数据.js';
 import type { 原生任务定义, 原型参数, 原型标识 } from '../../shared/domain/任务数据.js';
 import { 动物领域 } from '../../shared/domain/动物领域.js';
-import { 取掩体, 掩体挡枪, 警力配置, type 掩体裁剪 } from '../../shared/domain/战斗领域.js';
-import { 模拟步长 } from '../../shared/protocol/消息协议.js';
+import { 取掩体, 掩体表, 掩体高度值, 警力配置, type 掩体裁剪 } from '../../shared/domain/战斗领域.js';
+import { 模拟步长, 解码视角 } from '../../shared/protocol/消息协议.js';
 import { 约束世界坐标, 约束水域坐标, 约束潜水坐标, 解析目的地, 水面高度, 潜水入水高度, 是水域坐标, 步行入水点, 游泳上岸点, 游泳冲刺速度 } from '../../shared/domain/罪恶都市世界.js';
 import { 创建动作状态, 解析角色动作输入, 求解角色动作, 取地面速度档, 地面速度上限, type 动作状态 } from '../../shared/domain/角色动作.js';
 import { 发现注册表, 解析水域目的地, 潜水领域, 潜水参数, type 潜水参与者 } from '../../shared/domain/潜水领域.js';
@@ -173,6 +173,9 @@ export class 世界房间 {
   private readonly 动物 = new 动物领域();
   private readonly 商店库存 = new 商店库存领域();
   private readonly 战姿态 = new Map<string, { 蹲伏: boolean; 瞄准: boolean }>();
+  private readonly 视角 = new Map<string, { 偏航: number; 俯仰: number }>();
+  private readonly 受击硬直到 = new Map<string, number>();
+  private readonly 收件人缓存 = new WeakMap<领域事件, string[]>();
   private readonly 移动探针玩家 = process.env.GTA6_MOVE_PROBE ?? '';
   private readonly 移动探针记录: Array<Record<string, unknown>> = [];
   取移动探针(): Array<Record<string, unknown>> { const 列 = this.移动探针记录.splice(0, this.移动探针记录.length); return 列; }
@@ -344,6 +347,8 @@ export class 世界房间 {
     this.玩家.delete(id);
     this.赌场任务记录.delete(id);
     this.角色动作.delete(id);
+    this.视角.delete(id);
+    this.受击硬直到.delete(id);
     this.通缉.delete(id);
     this.增援等级.delete(id);
     this.警察.delete(id);
@@ -401,6 +406,9 @@ export class 世界房间 {
     if (id === this.移动探针玩家) this.记移动探针({ 阶段: '收到', 玩家: id, moveX: input.moveX, moveY: input.moveY, speed: input.speed, vehicleMode: input.vehicleMode ?? null, 载具: player.vehicleId ?? null, 模式: player.本地模式 });
     player.lastInputSequence = input.sequence;
     player.character = input.character ?? player.character;
+    const 视角 = 解码视角(input.lookX, input.lookY);
+    this.视角.set(id, 视角);
+    player.heading = 视角.偏航;
     const 动作集 = Array.isArray(input.actions) ? input.actions : [];
     this.战姿态.set(id, { 蹲伏: 动作集.includes('crouch'), 瞄准: 动作集.includes('aim') });
     const 坐定玩法 = this.台球会话.has(id) || this.高尔夫会话.has(id) || this.射击靶会话.has(id) || this.无人机会话.has(id);
@@ -433,7 +441,7 @@ export class 世界房间 {
     if (id === this.移动探针玩家) this.记移动探针({ 阶段: '入库', 玩家: id, 坐定玩法, 移动速度: player.移动速度, 载具: player.vehicleId ?? null, 模式: player.本地模式, 位置: { ...player.position } });
     const 当前动作 = this.角色动作.get(id) ?? 创建动作状态(player.character);
     this.角色动作.set(id, 求解角色动作({ ...解析角色动作输入(input), speed: player.移动速度, vehicleMode: player.本地模式, character: player.character, health: player.health, vehicleId: player.vehicleId, vehicleSeat: player.vehicleSeat, reloadUntil: player.reloadUntil, lastFireAt: player.lastFireAt }, 当前动作, Date.now()));
-    player.移动剩余 = player.vehicleId ? 0 : 模拟步长;
+    player.移动剩余 = player.vehicleId || this.在受击硬直(id) ? 0 : 模拟步长;
     if (player.本地模式 === 'diving') this.潜水.输入(player.id, this.潜水参与者(player), 'vertical', player.垂直输入);
     return true;
   }
@@ -452,7 +460,7 @@ export class 世界房间 {
       if (开火 && player.weapon === 'grenade') this.范围伤害(player, player.position, 武器表[player.weapon].range, 武器表[player.weapon].damage);
       return 开火;
     }
-    if (action === 'combat:shoot' && typeof arg === 'string') return this.射击(id, arg);
+    if (action === 'combat:shoot') return this.射击(id, arg === true);
     if (action === 'vehicle:damage' && typeof arg === 'string') return this.载具撞击(player, arg, 下注);
     if (action === 'storage:open' && typeof arg === 'string') return this.打开储物(player, arg);
     if (action === 'storage:close') return this.关闭储物(player);
@@ -855,7 +863,7 @@ export class 世界房间 {
         if (长度 > 0 && player.移动速度 > 0 && player.氧气 > 0) {
           player.position.x += player.移动方向.x * Math.min(4, player.移动速度) / 长度 * dt;
           player.position.z += player.移动方向.z * Math.min(4, player.移动速度) / 长度 * dt;
-          player.heading = Math.atan2(player.移动方向.x, player.移动方向.z);
+          this.定向(player, player.移动方向);
         }
         const 水平 = 约束水域坐标({ ...player.position, y: player.position.y });
         player.position.x = 水平.x;
@@ -905,8 +913,8 @@ export class 世界房间 {
             player.position = 约束水域坐标(目标);
           }
         } else player.position = 约束水域坐标(player.position);
-        player.heading = Math.atan2(player.移动方向.x, player.移动方向.z);
-      } else if (player.alive && player.移动剩余 > 0 && (!player.撞击 || player.撞击.状态 === '站立')) {
+        this.定向(player, player.移动方向);
+      } else if (player.alive && player.移动剩余 > 0 && (!player.撞击 || player.撞击.状态 === '站立') && !this.在受击硬直(player.id)) {
         const 步长 = Math.min(dt, player.移动剩余);
         const 探针前位 = player.id === this.移动探针玩家 ? { x: player.position.x, z: player.position.z } : null;
         const 长度 = Math.hypot(player.移动方向.x, player.移动方向.z);
@@ -929,7 +937,7 @@ export class 世界房间 {
           } else {
             player.position = this.边界(目标);
           }
-          player.heading = Math.atan2(player.移动方向.x, player.移动方向.z);
+          this.定向(player, player.移动方向);
         }
         player.移动剩余 = Math.max(0, player.移动剩余 - 步长);
         if (探针前位) this.记移动探针({ 阶段: '积分', 玩家: player.id, 积分前: 探针前位, 积分后: { x: player.position.x, z: player.position.z }, 位移: Number(Math.hypot(player.position.x - 探针前位.x, player.position.z - 探针前位.z).toFixed(4)), 移动速度: player.移动速度, 步长: Number(步长.toFixed(4)) });
@@ -1035,6 +1043,25 @@ export class 世界房间 {
     }
   }
 
+  private 事件收件人(event: 领域事件): string[] {
+    const 缓存 = this.收件人缓存.get(event);
+    if (缓存) return 缓存;
+    const 集合 = new Set(事件收件人(event));
+    if (event.type === 'combat:hit' || event.type === 'combat:shot') {
+      if (typeof event.targetId === 'string') 集合.add(event.targetId);
+      const x = Number(event.payload?.x);
+      const z = Number(event.payload?.z);
+      if (Number.isFinite(x) && Number.isFinite(z)) {
+        for (const 玩家 of this.玩家.values()) {
+          if (Math.hypot(玩家.position.x - x, 玩家.position.z - z) <= 旁听广播半径米) 集合.add(玩家.id);
+        }
+      }
+    }
+    const 结果 = [...集合].filter(id => typeof id === 'string' && id.length > 0);
+    this.收件人缓存.set(event, 结果);
+    return 结果;
+  }
+
   取出事件(forId?: string): 领域事件[] {
     if (forId === undefined) {
       const out = this.events;
@@ -1042,7 +1069,7 @@ export class 世界房间 {
       this.事件已送达.clear();
       return out;
     }
-    const out = this.events.filter(event => 事件收件人(event).includes(forId) && !this.事件已送达.get(event)?.has(forId));
+    const out = this.events.filter(event => this.事件收件人(event).includes(forId) && !this.事件已送达.get(event)?.has(forId));
     for (const event of out) {
       const 已送达 = this.事件已送达.get(event) ?? new Set<string>();
       已送达.add(forId);
@@ -1054,7 +1081,7 @@ export class 世界房间 {
 
   private 回收事件(): void {
     this.events = this.events.filter(event => {
-      const 待送达 = 事件收件人(event).filter(id => this.玩家.has(id) && !this.事件已送达.get(event)?.has(id));
+      const 待送达 = this.事件收件人(event).filter(id => this.玩家.has(id) && !this.事件已送达.get(event)?.has(id));
       if (待送达.length) return true;
       this.事件已送达.delete(event);
       return false;
@@ -1065,60 +1092,174 @@ export class 世界房间 {
     return 约束世界坐标(position);
   }
 
-  射击(id: string, targetId?: string): boolean {
+  射击(id: string, held = false): boolean {
     const 玩家 = this.玩家.get(id);
-    const 目标 = targetId ? this.玩家.get(targetId) : 玩家 ? this.选择射击目标(玩家) : undefined;
-    if (!目标 && 玩家) return this.射击警察(玩家, targetId);
-    if (目标?.id === 玩家?.id) return false;
-    if (!玩家?.alive || !目标?.alive || 玩家.vehicleId || 目标.vehicleId) return false;
+    if (!玩家?.alive || 玩家.vehicleId) return false;
     const 武器 = 武器表[玩家.weapon];
-    const 距离 = Math.hypot(目标.position.x - 玩家.position.x, 目标.position.y - 玩家.position.y, 目标.position.z - 玩家.position.z);
-    if (距离 > 武器.range) return false;
-    const 方向角 = Math.atan2(目标.position.x - 玩家.position.x, 目标.position.z - 玩家.position.z);
-    if (Math.abs(Math.atan2(Math.sin(方向角 - 玩家.heading), Math.cos(方向角 - 玩家.heading))) > Math.PI / 3) return false;
-    if (!this.武器.开火(玩家, this.时钟(), false, this.events)) return false;
-    if (是武器编号(玩家.weapon) && 玩家.weapon !== 'fists' && 玩家.weapon !== 'grenade') this.通缉.get(玩家.id)?.犯罪('shot_fired', 玩家.position, true, this.events);
-    const 遮挡 = 掩体挡枪({ 开火者: 玩家.position, 目标: 目标.position, 开火者蹲伏: this.战姿态.get(玩家.id)?.蹲伏 === true, 目标蹲伏: this.战姿态.get(目标.id)?.蹲伏 === true });
-    if (遮挡) {
-      this.events.push({ type: 'combat:blocked', actorId: 玩家.id, payload: { targetId: 目标.id, coverId: 遮挡.id, 高度: 遮挡.高度 } });
-      this.日志('info', '掩体挡下子弹', { 玩家: 玩家.id, 目标: 目标.id, 掩体: 遮挡.id });
+    const 视角 = this.视角.get(id);
+    const 朝向 = 视角 ? 视角.偏航 : 玩家.heading;
+    const 俯仰 = 视角 ? 视角.俯仰 : 0;
+    if (!this.武器.开火(玩家, this.时钟(), held === true, this.events)) return false;
+    if (玩家.weapon !== 'fists' && 玩家.weapon !== 'grenade') this.通缉.get(玩家.id)?.犯罪('shot_fired', 玩家.position, true, this.events);
+    const 蹲伏 = this.战姿态.get(id)?.蹲伏 === true;
+    const 起点 = { x: 玩家.position.x, y: 玩家.position.y + (蹲伏 ? 枪口高度米.蹲 : 枪口高度米.站), z: 玩家.position.z };
+    const 结果 = 解算弹道({ 起点, 朝向, 俯仰, 射程: 武器.range, 柱体: this.射击柱体(玩家), 盒体: this.射击盒体() });
+    const 命中 = 结果.命中;
+    const 方向 = { x: Math.sin(朝向), z: Math.cos(朝向) };
+    if (玩家.weapon === 'grenade') {
+      this.范围伤害(玩家, 结果.落点, 武器.range, 武器.damage);
+      this.广播射击(玩家, '爆炸', 结果.落点, 结果.距离);
+      return true;
+    }
+    if (!命中) {
+      this.广播射击(玩家, 结果.距离 < 武器.range ? '地面' : '空', 结果.落点, 结果.距离);
       return false;
     }
+    if (命中.类别 === '掩体') {
+      this.events.push({ type: 'combat:blocked', actorId: 玩家.id, payload: { coverId: 命中.id, x: 命中.点.x, y: 命中.点.y, z: 命中.点.z } });
+      this.广播射击(玩家, '掩体', 命中.点, 命中.距离);
+      this.日志('info', '掩体挡下子弹', { 玩家: 玩家.id, 掩体: 命中.id });
+      return false;
+    }
+    if (命中.类别 === '载具') return this.射击载具(玩家, 命中, 武器.damage * 武器.pellets);
+    if (命中.类别 === '警察') return this.射击警察(玩家, 命中, 武器.damage * 武器.pellets);
+    if (命中.类别 === '敌人') return this.射击任务实体(玩家, 命中, 武器.damage * 武器.pellets);
+    const 目标 = this.玩家.get(命中.id);
+    if (!目标?.alive) return false;
     const 伤害 = Math.round(武器.damage * 武器.pellets * (this.战姿态.get(目标.id)?.蹲伏 === true ? 0.85 : 1));
     this.造成伤害(玩家, 目标, 伤害);
-    if (玩家.weapon === 'grenade') this.范围伤害(玩家, 玩家.position, 武器.range, 武器.damage);
+    if (目标.alive) this.施加受击(目标, 方向, 伤害);
+    this.广播命中(玩家, 目标.id, '玩家', 伤害, 目标.health, 命中.点, 命中.距离);
+    this.广播射击(玩家, '玩家', 命中.点, 命中.距离);
+    this.日志('info', '枪械命中玩家', { 玩家: 玩家.id, 目标: 目标.id, 武器: 玩家.weapon, 伤害, 血量: 目标.health, 距离: Number(命中.距离.toFixed(2)) });
     return true;
   }
 
-  private 射击警察(玩家: 玩家状态, targetId?: string): boolean {
-    if (!玩家.alive || 玩家.vehicleId) return false;
-    const 警组 = this.警察.get(玩家.id);
-    if (!警组 || 警组.size === 0) return false;
-    const 武器 = 武器表[玩家.weapon];
-    let 命中: { 编号: number; 警: { position: 向量; heading: number; cooldown: number; 生命: number } } | null = null;
-    let 最近距离 = Infinity;
-    for (const [编号, 警] of 警组) {
-      if (targetId && targetId !== `police:${编号}`) continue;
-      const 距离 = Math.hypot(警.position.x - 玩家.position.x, 警.position.z - 玩家.position.z);
-      if (距离 > 武器.range || 距离 >= 最近距离) continue;
-      const 方向角 = Math.atan2(警.position.x - 玩家.position.x, 警.position.z - 玩家.position.z);
-      if (Math.abs(Math.atan2(Math.sin(方向角 - 玩家.heading), Math.cos(方向角 - 玩家.heading))) > Math.PI / 3) continue;
-      最近距离 = 距离;
-      命中 = { 编号, 警 };
+  private 射击柱体(攻击者: 玩家状态): 弹道柱体[] {
+    const 列表: 弹道柱体[] = [];
+    for (const 玩家 of this.玩家.values()) {
+      if (玩家.id === 攻击者.id || !玩家.alive || 玩家.vehicleId || 玩家.本地模式 !== 'person') continue;
+      列表.push({ id: 玩家.id, 类别: '玩家', x: 玩家.position.x, y: 玩家.position.y, z: 玩家.position.z, 半径: 命中柱半径米, 身高: this.战姿态.get(玩家.id)?.蹲伏 === true ? 命中身高米.蹲 : 命中身高米.站 });
     }
-    if (!命中) return false;
-    if (!this.武器.开火(玩家, this.时钟(), false, this.events)) return false;
-    if (玩家.weapon !== 'fists' && 玩家.weapon !== 'grenade') this.通缉.get(玩家.id)?.犯罪('shot_fired', 玩家.position, true, this.events);
-    const 伤害 = Math.round(武器.damage * 武器.pellets);
-    命中.警.生命 -= 伤害;
-    this.events.push({ type: 'police:damaged', actorId: 玩家.id, payload: { 编号: 命中.编号, damage: 伤害, health: Math.max(0, 命中.警.生命) } });
-    if (命中.警.生命 > 0) return true;
-    警组.delete(命中.编号);
-    this.增援等级.set(玩家.id, 警组.size);
-    this.events.push({ type: 'police:down', actorId: 玩家.id, payload: { 编号: 命中.编号, 剩余: 警组.size } });
-    this.日志('info', '警察被击倒', { 玩家: 玩家.id, 编号: 命中.编号, 剩余: 警组.size });
-    this.通缉.get(玩家.id)?.犯罪('kill_cop', 命中.警.position, true, this.events);
+    for (const [编号, 警] of this.警察.get(攻击者.id) ?? []) {
+      列表.push({ id: `police:${编号}`, 类别: '警察', x: 警.position.x, y: 警.position.y, z: 警.position.z, 半径: 命中柱半径米, 身高: 命中身高米.站 });
+    }
+    for (const 项 of this.任务实体列表(攻击者.id)) {
+      if (!项.存活 || (项.kind !== 'enemy' && 项.kind !== 'ped')) continue;
+      列表.push({ id: 项.id, 类别: '敌人', x: 项.position.x, y: 项.position.y, z: 项.position.z, 半径: 0.5, 身高: 命中身高米.站 });
+    }
+    return 列表;
+  }
+
+  private 任务实体列表(玩家id: string): 任务实体项[] {
+    const 前缀 = `${玩家id}:`;
+    const 结果: 任务实体项[] = [];
+    for (const [键, 列表] of this.任务实体) if (键.startsWith(前缀)) 结果.push(...列表);
+    return 结果;
+  }
+
+  private 射击盒体(): 弹道盒体[] {
+    const 列表: 弹道盒体[] = 掩体表.map(掩体 => ({ id: 掩体.id, 类别: '掩体' as const, x: 掩体.x, y: 0, z: 掩体.z, 朝向: 掩体.朝向, 半长: 掩体.长度 / 2, 半厚: 掩体.厚度 / 2, 高: 掩体高度值[掩体.高度] }));
+    for (const 载具 of this.车辆.values()) {
+      列表.push({ id: 载具.id, 类别: '载具', x: 载具.position.x, y: 载具.position.y, z: 载具.position.z, 朝向: 载具.heading, 半长: 2.18, 半厚: 0.86, 高: 1.65 });
+    }
+    return 列表;
+  }
+
+  private 广播射击(玩家: 玩家状态, 命中: string, 点: 向量, 距离: number): void {
+    if (玩家.weapon === 'fists') return;
+    this.events.push({ type: 'combat:shot', actorId: 玩家.id, payload: { weaponId: 玩家.weapon, 命中, x: 点.x, y: 点.y, z: 点.z, 距离: Math.round(距离 * 100) / 100 } });
+  }
+
+  private 广播命中(攻击者: 玩家状态, targetId: string, 目标类型: string, 伤害: number, health: number, 点: 向量, 距离: number): void {
+    this.events.push({
+      type: 'combat:hit',
+      actorId: 攻击者.id,
+      targetId,
+      payload: { weaponId: 攻击者.weapon, 目标类型, 伤害, health, x: 点.x, y: 点.y, z: 点.z, 距离: Math.round(距离 * 100) / 100 }
+    });
+  }
+
+  private 射击警察(攻击者: 玩家状态, 命中: { id: string; 点: 向量; 距离: number }, 伤害值: number): boolean {
+    const 警组 = this.警察.get(攻击者.id);
+    if (!警组) return false;
+    const 编号 = Number(命中.id.slice('police:'.length));
+    const 警 = 警组.get(编号);
+    if (!警) return false;
+    const 伤害 = Math.round(伤害值);
+    警.生命 -= 伤害;
+    this.events.push({ type: 'police:damaged', actorId: 攻击者.id, payload: { 编号, damage: 伤害, health: Math.max(0, 警.生命) } });
+    this.广播命中(攻击者, 命中.id, '警察', 伤害, Math.max(0, 警.生命), 命中.点, 命中.距离);
+    this.广播射击(攻击者, '警察', 命中.点, 命中.距离);
+    if (警.生命 > 0) return true;
+    警组.delete(编号);
+    this.增援等级.set(攻击者.id, 警组.size);
+    this.events.push({ type: 'police:down', actorId: 攻击者.id, payload: { 编号, 剩余: 警组.size } });
+    this.日志('info', '警察被击倒', { 玩家: 攻击者.id, 编号, 剩余: 警组.size });
+    this.通缉.get(攻击者.id)?.犯罪('kill_cop', 警.position, true, this.events);
     return true;
+  }
+
+  private 射击任务实体(攻击者: 玩家状态, 命中: { id: string; 点: 向量; 距离: number }, 伤害值: number): boolean {
+    const 项 = this.任务实体列表(攻击者.id).find(候选 => 候选.id === 命中.id);
+    if (!项?.存活) return false;
+    项.生命 = Math.max(0, 项.生命 - 伤害值);
+    if (项.生命 <= 0) 项.存活 = false;
+    this.判定清场(攻击者);
+    this.推进原生任务(攻击者);
+    this.广播命中(攻击者, 项.id, '敌人', Math.round(伤害值), 项.生命, 命中.点, 命中.距离);
+    this.广播射击(攻击者, '敌人', 命中.点, 命中.距离);
+    this.日志('info', '枪械命中任务实体', { 玩家: 攻击者.id, 实体: 项.id, 伤害: Math.round(伤害值), 生命: 项.生命, 存活: 项.存活 });
+    return true;
+  }
+
+  private 射击载具(攻击者: 玩家状态, 命中: { id: string; 点: 向量; 距离: number }, 伤害值: number): boolean {
+    const 载具 = this.车辆.get(命中.id);
+    if (!载具) return false;
+    const 强度 = Math.max(0.04, Math.min(1, 伤害值 / 200));
+    const 区域 = this.命中车损区域(载具, 命中.点);
+    const 损伤 = 应用撞击(规范化损伤(载具.损伤), 区域, 强度);
+    载具.损伤 = 损伤;
+    this.events.push({ type: 'vehicle:damaged', actorId: 攻击者.id, payload: { vehicleId: 载具.id, 区域, 强度, 损伤, 等级: 损伤等级(损伤), 损坏度: 汇总损伤(损伤) } });
+    this.广播命中(攻击者, 载具.id, '载具', Math.round(伤害值), 0, 命中.点, 命中.距离);
+    this.广播射击(攻击者, '载具', 命中.点, 命中.距离);
+    this.日志('info', '枪械击中载具', { 玩家: 攻击者.id, 载具: 载具.id, 区域, 强度, 损坏度: 汇总损伤(损伤) });
+    return true;
+  }
+
+  private 命中车损区域(载具: 网络实体, 点: 向量): 车损区域类型 {
+    if (点.y > 载具.position.y + 1.2) return '顶';
+    const dx = 点.x - 载具.position.x;
+    const dz = 点.z - 载具.position.z;
+    const 纵向 = dx * Math.sin(载具.heading) + dz * Math.cos(载具.heading);
+    const 横向 = dx * Math.cos(载具.heading) - dz * Math.sin(载具.heading);
+    if (Math.abs(纵向) >= Math.abs(横向)) return 纵向 >= 0 ? '前' : '后';
+    return 横向 >= 0 ? '右' : '左';
+  }
+
+  private 施加受击(目标: 玩家状态, 方向: { x: number; z: number }, 伤害: number): void {
+    const 现在 = this.时钟();
+    const 距离 = 受击击退距离(伤害);
+    目标.position = this.边界({ x: 目标.position.x + 方向.x * 距离, y: 目标.position.y, z: 目标.position.z + 方向.z * 距离 });
+    目标.移动剩余 = 0;
+    目标.移动速度 = 0;
+    目标.移动方向 = { x: 0, y: 0, z: 0 };
+    this.受击硬直到.set(目标.id, 现在 + 受击硬直毫秒);
+    const 当前 = this.角色动作.get(目标.id) ?? 创建动作状态(目标.character);
+    this.角色动作.set(目标.id, 求解角色动作({ moveX: 0, moveY: 0, speed: 0, vehicleMode: 'person', actions: ['hit'], character: 目标.character, health: 目标.health, reloadUntil: 目标.reloadUntil, lastFireAt: 目标.lastFireAt }, 当前, 现在));
+  }
+
+  private 在受击硬直(id: string): boolean {
+    const 到期 = this.受击硬直到.get(id);
+    if (到期 === undefined) return false;
+    if (到期 > this.时钟()) return true;
+    this.受击硬直到.delete(id);
+    return false;
+  }
+
+  private 定向(player: 玩家状态, 移动方向: { x: number; z: number }): void {
+    const 视角 = this.视角.get(player.id);
+    player.heading = 视角 ? 视角.偏航 : Math.atan2(移动方向.x, 移动方向.z);
   }
 
   private 造成伤害(来源: 玩家状态, 目标: 玩家状态, 伤害: number): void {
@@ -1311,16 +1452,6 @@ export class 世界房间 {
       if (Math.abs(Math.atan2(Math.sin(视角 - 目击者.heading), Math.cos(视角 - 目击者.heading))) <= Math.PI / 3) return true;
     }
     return false;
-  }
-
-  private 选择射击目标(玩家: 玩家状态): 玩家状态 | undefined {
-    return [...this.玩家.values()].filter(目标 => {
-      if (目标.id === 玩家.id || !目标.alive || 目标.vehicleId) return false;
-      const 距离 = Math.hypot(目标.position.x - 玩家.position.x, 目标.position.z - 玩家.position.z);
-      if (距离 > 武器表[玩家.weapon].range) return false;
-      const 角度 = Math.atan2(目标.position.x - 玩家.position.x, 目标.position.z - 玩家.position.z);
-      return Math.abs(Math.atan2(Math.sin(角度 - 玩家.heading), Math.cos(角度 - 玩家.heading))) <= Math.PI / 6;
-    }).sort((甲, 乙) => Math.hypot(甲.position.x - 玩家.position.x, 甲.position.z - 玩家.position.z) - Math.hypot(乙.position.x - 玩家.position.x, 乙.position.z - 玩家.position.z))[0];
   }
 
   private 死亡(id: string, 原因: 'player' | 'police'): void {
@@ -3236,14 +3367,25 @@ export class 世界房间 {
       目标.生命 = Math.max(0, 目标.生命 - 武器.damage * 武器.pellets);
       if (目标.生命 <= 0) 目标.存活 = false;
     }
-    const 状态 = this.取任务临时(player.id, `${快照.任务}:${快照.当前步骤}`);
-    if (原型 === '清场' && !状态.清场 && 列表.every(项 => 项.kind !== 'enemy' || !项.存活)) {
-      状态.清场 = true;
-      const 下一步 = 定义?.步骤[快照.当前步骤];
-      if (下一步?.原型 === '送达' && 下一步.参数.物品) this.待发任务物品.set(player.id, { 任务id: 快照.任务, 物品: 下一步.参数.物品 });
-    }
+    if (原型 === '清场') this.判定清场(player);
     this.推进原生任务(player);
     return true;
+  }
+
+  private 判定清场(player: 玩家状态): void {
+    const 领域 = this.原生任务.get(player.id);
+    const 快照 = 领域?.快照();
+    if (!领域 || !快照) return;
+    const 定义 = 领域.任务定义(快照.任务);
+    const 步骤 = 定义?.步骤[快照.当前步骤 - 1];
+    if (步骤?.原型 !== '清场') return;
+    const 状态 = this.取任务临时(player.id, `${快照.任务}:${快照.当前步骤}`);
+    if (状态.清场) return;
+    const 列表 = this.任务实体.get(this.任务实体键(player.id, 快照.任务, 快照.当前步骤)) ?? [];
+    if (列表.some(项 => 项.kind === 'enemy' && 项.存活)) return;
+    状态.清场 = true;
+    const 下一步 = 定义?.步骤[快照.当前步骤];
+    if (下一步?.原型 === '送达' && 下一步.参数.物品) this.待发任务物品.set(player.id, { 任务id: 快照.任务, 物品: 下一步.参数.物品 });
   }
 
   private 任务确认(player: 玩家状态): boolean {

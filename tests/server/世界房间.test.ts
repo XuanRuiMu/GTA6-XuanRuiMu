@@ -285,12 +285,12 @@ test('战斗_命中由服务端距离和方向判定且死亡拒绝操作', () =
   甲.position = { x: 0, y: 0, z: 0 };
   乙.position = { x: 0, y: 0, z: 10 };
   甲.heading = 0;
-  assert.equal(room.射击('a', 'b'), true);
+  assert.equal(room.射击('a'), true);
   assert.equal(乙.health, 75);
-  assert.equal(room.射击('a', 'b'), false);
+  assert.equal(room.射击('a'), false);
   乙.health = 20;
   现在 += 400;
-  assert.equal(room.射击('a', 'b'), true);
+  assert.equal(room.射击('a'), true);
   assert.equal(乙.alive, false);
   assert.equal(room.动作('b', 'mission:accept'), false);
   assert.equal(room.动作('b', 'respawn'), true);
@@ -418,7 +418,7 @@ test('潜水_死亡清理模式氧气并重连不漂移', () => {
   const 原位置 = { ...玩家.position };
   const 原现金 = 玩家.cash;
   玩家.health = 1;
-  room.射击('a', 'a');
+  room.射击('a');
   assert.equal(玩家.alive, true);
   (room as unknown as { 死亡(id: string, 原因: 'player'): void }).死亡('a', 'player');
   assert.equal(玩家.alive, false);

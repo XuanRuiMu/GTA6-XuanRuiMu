@@ -311,7 +311,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'weapon:reload') return void 执行动作('reload');
         if (message.type === 'weapon:fire') return void 执行动作('fire', message.held);
         if (message.type === 'weapon:cycle') return void 执行动作('weapon:cycle', message.direction);
-        if (message.type === 'combat:shoot') return void 执行动作('combat:shoot', message.targetId);
+        if (message.type === 'combat:shoot') return void 执行动作('combat:shoot', message.held === true);
         if (message.type === 'player:respawn') return void 执行动作('respawn');
         if (message.type === 'vehicle:enter') return void 执行动作('enter', message.vehicleId, message.seat === 'passenger' ? 1 : 0);
         if (message.type === 'vehicle:exit') return void 执行动作('exit');

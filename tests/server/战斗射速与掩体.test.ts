@@ -405,7 +405,7 @@ test('警察_可被击伤击倒且击倒后增援补人', () => {
   let 击杀 = 0;
   for (let 次 = 0; 次 < 60 && 击杀 === 0; 次++) {
     现在 += 200;
-    const 命中 = 房间.射击('a', 'police:0');
+    const 命中 = 房间.射击('a');
     if (!命中) continue;
     if (!(房间 as unknown as { 警察: Map<string, Map<number, unknown>> }).警察.get('a')?.has(0)) 击杀 += 1;
   }

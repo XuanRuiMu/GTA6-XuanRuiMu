@@ -19,7 +19,7 @@ import type { 抢劫阶段 } from '../../shared/domain/抢劫领域.js';
 import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
 import { 潜水按键, 世界交互按键 } from '../world/js/按键配置.js';
 import { 渲染任务界面, 任务导航点, type 任务界面项 } from '../ui/任务界面.js';
-import { 协议版本 } from '../../shared/protocol/消息协议.js';
+import { 协议版本, 编码视角 } from '../../shared/protocol/消息协议.js';
 import { 校验服务端消息 } from '../../shared/domain/快照校验.js';
 import { 日志实例 } from '../../shared/domain/日志.js';
 import { 双持HUD, 双持视图, 双持可用, 主动手反馈, type 双持手 } from '../ui/双持HUD.js';
@@ -29,6 +29,8 @@ import { 登车半径米 } from '../../shared/domain/登车载具.js';
 
 const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
 const 武器目录 = [...武器顺序];
+
+type 射击反馈接口 = { 命中标记?(目标类型: string): void; 受击?(): void; 落点?(点: { x: number; y: number; z: number }, 命中: string): void };
 
 type 玩家资料 = { id: string; name: string; signature?: string; character?: 'lucia' | 'jason'; online?: boolean };
 export type 任务快照项 = 任务界面项;
@@ -128,7 +130,7 @@ type 世界快照 = {
   events?: Array<{ type: string; actorId?: string; payload?: Record<string, unknown> }>;
 };
 type 网络实体 = 世界快照['entities'][number];
-type 世界事件 = { type: string; actorId?: string; payload?: Record<string, unknown> };
+type 世界事件 = { type: string; actorId?: string; targetId?: string; payload?: Record<string, unknown> };
 import { 按键到移动方向 } from '../world/js/移动朝向.js';
 
 type 游戏接口 = {
@@ -505,7 +507,7 @@ export class 世界客户端 {
       this.发送('play:fire', { pitch: 取相机俯仰() });
       return;
     }
-    this.发送(detail.targetId ? 'combat:shoot' : 'weapon:fire', detail.targetId ? { targetId: String(detail.targetId) } : { held: detail.held === true });
+    this.发送('combat:shoot', { held: detail.held === true });
   };
   private readonly 处理轮盘 = () => this.切换轮盘();
   private readonly 处理装填 = () => this.发送('weapon:reload');
@@ -807,7 +809,7 @@ export class 世界客户端 {
       try { message = JSON.parse(String(event.data)) as Record<string, unknown>; } catch { return; }
       if (message.type === 'error') { this.设置状态(取文本(message.code === 'AUTH_FAILED' ? '认证失败' : '离线')); return; }
       if (message.type === 'action:rejected') {
-        this.闪烁提示(取文本(文本(message.messageKey, '操作失败')));
+        if (message.action !== 'combat:shoot') this.闪烁提示(取文本(文本(message.messageKey, '操作失败')));
         window.dispatchEvent(new CustomEvent('leonida:action-rejected', { detail: message }));
         return;
       }
@@ -888,6 +890,9 @@ export class 世界客户端 {
     let 移动X = Number(!!keys.right) - Number(!!keys.left);
     let 移动Y = Number(!!keys.forward) - Number(!!keys.backward);
     let 速度 = Math.abs(Number(game?.controllerManager?.getActiveEntity()?.speed) || 0);
+    const 实体朝向 = Number(game?.controllerManager?.getActiveEntity()?.heading) || 0;
+    const 相机偏航 = game?.cameraSystem?.取水平朝向?.(实体朝向);
+    const 视角 = 编码视角(Number.isFinite(相机偏航) ? Number(相机偏航) : 实体朝向, 取相机俯仰());
     const 载具输入 = game?.controllerManager?.服务器载具移动输入?.();
     if (载具输入) {
       移动X = 载具输入.横;
@@ -902,8 +907,6 @@ export class 世界客户端 {
         速度 = 4;
       } else {
         const 前进 = Number(!!keys.forward) - Number(!!keys.backward);
-        const 实体朝向 = Number(game?.controllerManager?.getActiveEntity()?.heading) || 0;
-        const 相机偏航 = game?.cameraSystem?.取水平朝向?.(实体朝向);
         const 移动方向 = 按键到移动方向(Number.isFinite(相机偏航) ? 相机偏航 : 实体朝向, Math.sign(前进));
         移动X = 移动方向.x;
         移动Y = 移动方向.z;
@@ -922,7 +925,7 @@ export class 世界客户端 {
     const 开无人机 = 玩法快照?.类型 === '无人机';
     const 垂直 = 开无人机 || this.快照?.self?.本地模式 === 'helicopter' ? Number(!!keys.up) - Number(!!keys.down) : 潜水 ? Number(!!keys.diveUp) - Number(!!keys.diveDown) : 0;
     if (潜水) { 动作.splice(0, 动作.length); this.上报发现(); }
-    this.发送('input', { sequence: ++this.序列, clientTime: Date.now(), moveX: 移动X, moveY: 移动Y, lookX: 0, lookY: 0, actions: [...new Set(动作)].slice(0, 8), speed: 速度, vehicleMode: 跳伞 ? 'parachute' : 游泳 ? 'swim' : 模式, ...(垂直 ? { vertical: 垂直 } : {}), character });
+    this.发送('input', { sequence: ++this.序列, clientTime: Date.now(), moveX: 移动X, moveY: 移动Y, lookX: 视角.lookX, lookY: 视角.lookY, actions: [...new Set(动作)].slice(0, 8), speed: 速度, vehicleMode: 跳伞 ? 'parachute' : 游泳 ? 'swim' : 模式, ...(垂直 ? { vertical: 垂直 } : {}), character });
   }
  设置暂停(paused: boolean): void { this.已暂停 = paused; if (paused) this.篮球.退出模式(); }
  设置室内(室内: boolean): void {
@@ -1042,6 +1045,26 @@ export class 世界客户端 {
       if (音频 && typeof 音频.crash === 'function') { try { 音频.crash({ a: { id: 文本(event.payload?.vehicleId, 'vehicle'), type: 'vehicle' }, b: { id: 文本(event.payload?.被撞, 'person'), type: 'pedestrian' }, x: 数字(event.payload?.x), y: 数字(event.payload?.y, 0.9), z: 数字(event.payload?.z), speed: 速 }); } catch {} }
       return;
     }
+    if (event.type === 'combat:hit') {
+      const 自己id = 文本((this.快照?.self as Record<string, unknown> | undefined)?.id);
+      const 目标id = 文本(event.targetId);
+      const 类型 = 文本(event.payload?.目标类型, '玩家');
+      const 点 = { x: 数字(event.payload?.x), y: 数字(event.payload?.y), z: 数字(event.payload?.z) };
+      const 反馈 = (window as unknown as { __game?: { 射击反馈?: 射击反馈接口 } }).__game?.射击反馈;
+      if (文本(event.actorId) === 自己id) 反馈?.命中标记?.(类型);
+      if (目标id === 自己id) this.播放受击音(点);
+      if (类型 === '玩家' || 类型 === '警察' || 类型 === '敌人') 反馈?.落点?.(点, 类型);
+      日志实例().追踪('战斗', '命中回执', { 攻击者: 文本(event.actorId), 目标: 目标id, 类型, 伤害: 数字(event.payload?.伤害), 血量: 数字(event.payload?.health) });
+      return;
+    }
+    if (event.type === 'combat:shot') {
+      const 命中 = 文本(event.payload?.命中);
+      if (命中 !== '玩家' && 命中 !== '警察' && 命中 !== '敌人') {
+        const 反馈 = (window as unknown as { __game?: { 射击反馈?: 射击反馈接口 } }).__game?.射击反馈;
+        反馈?.落点?.({ x: 数字(event.payload?.x), y: 数字(event.payload?.y), z: 数字(event.payload?.z) }, 命中);
+      }
+      return;
+    }
     if (event.type === 'player:damaged') {
       日志实例().追踪('战斗', '伤害结算', { 玩家: 文本(event.actorId), 来源: 文本(event.payload?.来源, '未知'), 伤害: 数字(event.payload?.伤害), 血量: 数字(event.payload?.health), 护甲: 数字(event.payload?.armor) });
       this.闪烁提示(取文本('提示.受伤'));
@@ -1075,6 +1098,11 @@ export class 世界客户端 {
     }
     else if (event.type === 'play:finished') this.闪烁提示(`${取文本或('玩法.结算', '结算')} ${Math.max(0, Math.floor(数字(event.payload?.得分)))}`);
     else if (event.type === 'play:aborted') this.闪烁提示(取文本或('玩法.放弃', '放弃'));
+  }
+  private 播放受击音(点: { x: number; y: number; z: number }): void {
+    const 音频 = (window as unknown as { __game?: { audioSystem?: { emit?(kind: string, source: Record<string, unknown>, options?: Record<string, unknown>): boolean } } }).__game?.audioSystem;
+    if (!音频 || typeof 音频.emit !== 'function') return;
+    try { 音频.emit('crash', { id: '受击', x: 点.x, y: 点.y, z: 点.z, seed: Math.floor(Math.random() * 10000) }, { severity: 0.12, intensity: 0.4 }); } catch { }
   }
   private 闪烁提示(value: string): void {
     const toast = 元素('game-toast');

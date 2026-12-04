@@ -1,11 +1,111 @@
 import { 武器顺序, 武器表, 是武器编号, 射击间隔, 切换时长, type 武器编号 } from './武器定义.js';
-import type { 玩家状态, 领域事件 } from './玩家状态.js';
+import type { 玩家状态, 领域事件, 向量 } from './玩家状态.js';
 
 import { 日志实例 } from './日志.js';
 
 export const 双持武器表: readonly string[] = Object.freeze(['pistol', 'smg']);
 
 export type 射击拒绝原因 = '无武器' | '已死亡' | '换弹中' | '切换中' | '超出射速' | '弹匣为空' | '连发武器要求按下';
+
+export const 视角俯仰上限 = 1.2;
+export const 枪口高度米: Readonly<Record<'站' | '蹲', number>> = Object.freeze({ 站: 1.55, 蹲: 1.05 });
+export const 命中柱半径米 = 0.45;
+export const 命中身高米: Readonly<Record<'站' | '蹲', number>> = Object.freeze({ 站: 1.8, 蹲: 1.0 });
+export const 受击硬直毫秒 = 320;
+export const 旁听广播半径米 = 80;
+export const 受击击退表 = Object.freeze({ 基础米: 0.32, 每点伤害米: 0.0036, 上限米: 1.2 });
+
+export function 受击击退距离(伤害: number): number {
+  const 值 = Number.isFinite(伤害) && 伤害 > 0 ? 伤害 : 0;
+  return Math.max(受击击退表.基础米, Math.min(受击击退表.上限米, 受击击退表.基础米 + 值 * 受击击退表.每点伤害米));
+}
+
+export type 弹道类别 = '玩家' | '警察' | '敌人';
+export type 弹道盒类别 = '掩体' | '载具';
+export type 弹道柱体 = { id: string; 类别: 弹道类别; x: number; y: number; z: number; 半径: number; 身高: number };
+export type 弹道盒体 = { id: string; 类别: 弹道盒类别; x: number; y: number; z: number; 朝向: number; 半长: number; 半厚: number; 高: number };
+export type 弹道命中 = { id: string; 类别: 弹道类别 | 弹道盒类别; 距离: number; 点: 向量 };
+export type 弹道输入 = { 起点: 向量; 朝向: number; 俯仰: number; 射程: number; 柱体?: readonly 弹道柱体[]; 盒体?: readonly 弹道盒体[] };
+export type 弹道结果 = { 命中: 弹道命中 | null; 落点: 向量; 距离: number };
+
+export function 弹道方向(朝向: number, 俯仰: number): 向量 {
+  const 偏 = Number.isFinite(朝向) ? 朝向 : 0;
+  const 俯 = Math.max(-视角俯仰上限, Math.min(视角俯仰上限, Number.isFinite(俯仰) ? 俯仰 : 0));
+  const 水平 = Math.cos(俯);
+  return { x: Math.sin(偏) * 水平, y: Math.sin(俯), z: Math.cos(偏) * 水平 };
+}
+
+function 线上点(起点: 向量, 方向: 向量, 距离: number): 向量 {
+  return { x: 起点.x + 方向.x * 距离, y: 起点.y + 方向.y * 距离, z: 起点.z + 方向.z * 距离 };
+}
+
+function 柱体交点(起点: 向量, 方向: 向量, 射程: number, 柱: 弹道柱体): number | null {
+  if (![柱.x, 柱.z].every(Number.isFinite)) return null;
+  const 半径 = Math.max(0.05, Number.isFinite(柱.半径) ? 柱.半径 : 命中柱半径米);
+  const 身高 = Math.max(0.2, Number.isFinite(柱.身高) ? 柱.身高 : 命中身高米.站);
+  const a = 方向.x * 方向.x + 方向.z * 方向.z;
+  if (a < 1e-9) return null;
+  const b = 2 * ((起点.x - 柱.x) * 方向.x + (起点.z - 柱.z) * 方向.z);
+  const c = (起点.x - 柱.x) ** 2 + (起点.z - 柱.z) ** 2 - 半径 * 半径;
+  const 判别 = b * b - 4 * a * c;
+  if (判别 < 0) return null;
+  const 根 = Math.sqrt(判别);
+  for (const t of [(-b - 根) / (2 * a), (-b + 根) / (2 * a)]) {
+    if (!(t > 0) || t > 射程) continue;
+    const y = 起点.y + 方向.y * t;
+    if (y < 柱.y - 0.05 || y > 柱.y + 身高) continue;
+    return t;
+  }
+  return null;
+}
+
+function 盒体交点(起点: 向量, 方向: 向量, 射程: number, 盒: 弹道盒体): number | null {
+  if (![盒.x, 盒.z, 盒.朝向].every(Number.isFinite)) return null;
+  const 横轴 = { x: Math.cos(盒.朝向), z: Math.sin(盒.朝向) };
+  const 纵轴 = { x: -Math.sin(盒.朝向), z: Math.cos(盒.朝向) };
+  const dx = 起点.x - 盒.x;
+  const dz = 起点.z - 盒.z;
+  const 起 = { 横: dx * 横轴.x + dz * 横轴.z, 纵: dx * 纵轴.x + dz * 纵轴.z, 高: 起点.y - 盒.y };
+  const 段 = { 横: 方向.x * 横轴.x + 方向.z * 横轴.z, 纵: 方向.x * 纵轴.x + 方向.z * 纵轴.z, 高: 方向.y };
+  const 半长 = Math.max(0.05, 盒.半长);
+  const 半厚 = Math.max(0.02, 盒.半厚);
+  const 高 = Math.max(0.05, 盒.高);
+  let 近端 = 0;
+  let 远端 = 射程;
+  for (const [起点值, 方向值, 下限, 上限] of [[起.横, 段.横, -半长, 半长], [起.纵, 段.纵, -半厚, 半厚], [起.高, 段.高, 0, 高]] as const) {
+    if (Math.abs(方向值) < 1e-9) {
+      if (起点值 < 下限 || 起点值 > 上限) return null;
+      continue;
+    }
+    const t1 = (下限 - 起点值) / 方向值;
+    const t2 = (上限 - 起点值) / 方向值;
+    近端 = Math.max(近端, Math.min(t1, t2));
+    远端 = Math.min(远端, Math.max(t1, t2));
+    if (近端 > 远端) return null;
+  }
+  return 近端 > 0 ? 近端 : null;
+}
+
+export function 解算弹道(输入: 弹道输入): 弹道结果 {
+  const 射程 = Number.isFinite(输入?.射程) && 输入.射程 > 0 ? 输入.射程 : 0;
+  const 方向 = 弹道方向(输入?.朝向 ?? 0, 输入?.俯仰 ?? 0);
+  const 起点 = { x: Number(输入?.起点?.x) || 0, y: Number(输入?.起点?.y) || 0, z: Number(输入?.起点?.z) || 0 };
+  let 最佳: 弹道命中 | null = null;
+  const 比较 = (id: string, 类别: 弹道命中['类别'], t: number | null) => {
+    if (t === null || !Number.isFinite(t)) return;
+    if (最佳 && t >= 最佳.距离) return;
+    最佳 = { id, 类别, 距离: t, 点: 线上点(起点, 方向, t) };
+  };
+  for (const 柱 of 输入?.柱体 ?? []) 比较(柱.id, 柱.类别, 柱体交点(起点, 方向, 射程, 柱));
+  for (const 盒 of 输入?.盒体 ?? []) 比较(盒.id, 盒.类别, 盒体交点(起点, 方向, 射程, 盒));
+  if (!最佳) {
+    const 地面 = 方向.y < -1e-6 ? -起点.y / 方向.y : Infinity;
+    const 距离 = Math.max(0, Math.min(射程, 地面));
+    return { 命中: null, 落点: 线上点(起点, 方向, 距离), 距离 };
+  }
+  const 命中 = 最佳 as 弹道命中;
+  return { 命中, 落点: 命中.点, 距离: 命中.距离 };
+}
 
 export function 护甲吸收(伤害: number, 护甲: number): { 甲损: number; 血损: number } {
   if (!Number.isFinite(伤害) || 伤害 <= 0 || !Number.isFinite(护甲) || 护甲 <= 0) return { 甲损: 0, 血损: Math.max(0, Number.isFinite(伤害) ? 伤害 : 0) };

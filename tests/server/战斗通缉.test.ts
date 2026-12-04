@@ -33,25 +33,27 @@ test('战斗_射击伤害走护甲曲线且甲破后直伤', () => {
   乙.position = { x: 0, y: 0, z: 10 };
   甲.heading = 0;
   乙.armor = 100;
-  assert.equal(房间.射击('a', 'b'), true);
+  assert.equal(房间.射击('a'), true);
   assert.equal(Math.round(乙.armor), 80);
   assert.equal(Math.round(乙.health), 95);
   乙.armor = 0;
   现在 += 1000;
-  assert.equal(房间.射击('a', 'b'), true);
+  assert.equal(房间.射击('a'), true);
   assert.equal(乙.health, 70);
 });
 
 test('战斗_近战需贴近目标且造成拳击伤害', () => {
-  const 房间 = new 世界房间();
+  let 现在 = 1_700_000_000_000;
+  const 房间 = new 世界房间('战斗房近战', () => 现在);
   const 甲 = 房间.加入('a', '甲', null);
   const 乙 = 房间.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
   乙.position = { x: 0, y: 0, z: 10 };
   甲.heading = 0;
-  assert.equal(房间.射击('a', 'b'), false);
+  assert.equal(房间.射击('a'), false);
   乙.position = { x: 0, y: 0, z: 1.2 };
-  assert.equal(房间.射击('a', 'b'), true);
+  现在 += 700;
+  assert.equal(房间.射击('a'), true);
   assert.equal(Math.round(乙.health), 85);
 });
 
@@ -80,9 +82,9 @@ test('战斗_死亡后不再受击且复活恢复', () => {
   甲.heading = 0;
   乙.health = 10;
   乙.armor = 0;
-  assert.equal(房间.射击('a', 'b'), true);
+  assert.equal(房间.射击('a'), true);
   assert.equal(乙.alive, false);
-  assert.equal(房间.射击('a', 'b'), false);
+  assert.equal(房间.射击('a'), false);
   assert.equal(房间.动作('b', 'respawn'), true);
   assert.equal(乙.alive, true);
   assert.equal(乙.health, 100);
