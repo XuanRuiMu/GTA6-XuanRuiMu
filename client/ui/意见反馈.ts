@@ -122,6 +122,14 @@ export type 反馈发送端 = { 发送(type: string, payload: Record<string, unk
 
 export const 反馈等待毫秒 = 8000;
 
+export type 列表待发原因 = '断线' | '等待认证' | null;
+
+export function 列表待发原因(已认证: boolean, 连接开着: boolean): 列表待发原因 {
+  if (!连接开着) return '断线';
+  if (!已认证) return '等待认证';
+  return null;
+}
+
 export function 连接可用(发送端: 反馈发送端 | null): boolean {
   const 套接字 = 发送端?.socket ?? null;
   return Boolean(套接字) && 套接字!.readyState === 1;
@@ -247,6 +255,9 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
   let 列表: 反馈视图[] = [];
   let 列表未读 = 0;
   let 列表阶段: 列表阶段 = '空闲';
+  let 世界已认证 = false;
+  let 待发列表 = false;
+  let 解挂关断: (() => void) | null = null;
   let 列表文案键 = '';
   let 列表定时器: ReturnType<typeof setTimeout> | null = null;
   const 撤回中 = new Set<string>();
@@ -493,12 +504,15 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
 
   function 发列表请求(): void {
     const 发送端 = 选项.发送();
-    if (!连接可用(发送端)) { 列表阶段 = '失败'; 列表文案键 = '设置.反馈.断线'; 渲染列表(); return; }
+    const 待发 = 列表待发原因(世界已认证, 连接可用(发送端));
+    if (待发 === '断线') { 待发列表 = false; 列表阶段 = '失败'; 列表文案键 = '设置.反馈.断线'; 渲染列表(); return; }
     挂收信(发送端);
     列表阶段 = '加载中';
     列表文案键 = '';
     渲染列表();
     停列表等待();
+    if (待发 === '等待认证') { 待发列表 = true; return; }
+    待发列表 = false;
     列表定时器 = setTimeout(() => { 列表定时器 = null; if (列表阶段 === '加载中') { 列表阶段 = '失败'; 列表文案键 = '设置.反馈.断线'; 渲染列表(); } }, 反馈等待毫秒);
     try {
       发送端!.发送('反馈:列表', {});
@@ -516,6 +530,11 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     let 解析: Record<string, unknown> | null = null;
     try { 解析 = JSON.parse(String(事件.data)) as Record<string, unknown>; } catch { return; }
     if (!解析 || typeof 解析.type !== 'string') return;
+    if (解析.type === 'welcome' || 解析.type === 'snapshot') {
+      世界已认证 = true;
+      if (待发列表 && 列表阶段 === '加载中') 发列表请求();
+      return;
+    }
     if (解析.type === '反馈:已收') {
       const 编号 = typeof 解析.编号 === 'string' ? 解析.编号 : '';
       if (!编号) return;
@@ -560,12 +579,19 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
     挂着的套接字 = 套接字;
     收信者 = 收信;
     套接字.addEventListener('message', 收信者);
+    const 关断 = () => { 世界已认证 = false; 待发列表 = false; };
+    套接字.addEventListener('close', 关断);
+    解挂关断 = () => 套接字.removeEventListener('close', 关断);
   }
 
   function 摘收信(): void {
     if (挂着的套接字 && 收信者) 挂着的套接字.removeEventListener('message', 收信者);
+    解挂关断?.();
+    解挂关断 = null;
     挂着的套接字 = null;
     收信者 = null;
+    世界已认证 = false;
+    待发列表 = false;
   }
 
   类别选择.addEventListener('change', () => { if (状态.种类 !== '提交中') { 状态 = { 种类: '待提交' }; 渲染状态(); } });
@@ -602,6 +628,7 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
 
   刷新文案();
   解订阅 = 选项.订阅语言(刷新文案);
+  挂收信(选项.发送());
   刷新列表();
 
   return {

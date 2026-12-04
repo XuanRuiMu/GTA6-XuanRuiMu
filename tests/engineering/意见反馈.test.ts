@@ -180,3 +180,21 @@ test('反馈时间文本_坏时间回空字符串且好时间可读', () => {
   assert.equal(文本.includes('{'), false);
   assert.equal(反馈时间文本(1767225600000, 'bad-locale').length > 0, true);
 });
+
+const { 列表待发原因 } = await import('../../client/ui/意见反馈.js');
+
+test('反馈列表_连接没开先报断线_握手未完成就等认证', () => {
+  assert.equal(列表待发原因(false, false), '断线');
+  assert.equal(列表待发原因(true, false), '断线');
+  assert.equal(列表待发原因(false, true), '等待认证');
+  assert.equal(列表待发原因(true, true), null);
+});
+
+test('反馈列表_源码里先等welcome再发请求_连接关断要重置认证', async () => {
+  const { readFileSync } = await import('node:fs');
+  const 源 = readFileSync(new URL('../../client/ui/意见反馈.ts', import.meta.url), 'utf8');
+  assert.ok(源.includes("if (待发 === '等待认证') { 待发列表 = true; return; }"), '握手未完成时只排队，不立刻发');
+  assert.ok(源.includes("if (解析.type === 'welcome' || 解析.type === 'snapshot')"), '要能从 welcome 与快照认出认证完成');
+  assert.ok(源.includes('if (待发列表 && 列表阶段 === \'加载中\') 发列表请求()'), '认证完成后要补发排队中的列表请求');
+  assert.ok(源.includes('世界已认证 = false; 待发列表 = false;'), '连接关断要清掉认证与排队');
+});
