@@ -45,7 +45,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
-import { part, mirrorSection, roundedRectShape, roundedBox } from './vehicles.js';
+import { part, mirrorSection, roundedRectShape, roundedBox } from './载具.js';
 
 
 const CAR_PARTS = {

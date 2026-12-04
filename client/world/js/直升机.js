@@ -18,7 +18,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
-import { part } from './vehicles.js';
+import { part } from './载具.js';
 
 
 const _down = new THREE.Vector3(0, -1, 0);

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { bryantParkLawn } from './landmarks.js';
+import { bryantParkLawn } from './地标.js';
 import { polygonContains } from './building-collision.js';
 import { 相机距离, 相机视野, 抖动偏移, 遮挡距离 } from '../../../shared/domain/手感参数.js';
 import { 演出偏移 } from '../../../shared/domain/动画分层.js';

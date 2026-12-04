@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { 读取人物资源, 准备人物模型 } from '../world/js/character-assets.js';
+import { 读取人物资源, 准备人物模型 } from '../world/js/人物资源.js';
 import { 追加程序化动作, 程序化循环 } from '../world/js/程序化动作.js';
 import { 当前动作播放, 清洗动作 } from '../../shared/domain/角色动作.js';
 

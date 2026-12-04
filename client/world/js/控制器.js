@@ -18,25 +18,25 @@ import {
   carTipZ,
   createCarWheelMaterial,
   createLoftedCarMaterial
-} from './cars.js';
+} from './汽车.js';
 import {
   buildHelicopterBodyGeometry,
   buildHelicopterMainRotorGeometry,
   buildHelicopterTailRotorGeometry,
   createLoftedHelicopterMaterial
 } from './直升机.js';
-import { PersonCrowd, PersonRig } from './pedestrians.js';
-import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBeamScale } from './vehicle-lights.js';
-import { bryantParkLawn } from './landmarks.js';
+import { PersonCrowd, PersonRig } from './行人.js';
+import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBeamScale } from './车灯.js';
+import { bryantParkLawn } from './地标.js';
 import { polygonContact } from './building-collision.js';
-import { 读取人物资源, 准备人物模型 } from './character-assets.js';
+import { 读取人物资源, 准备人物模型 } from './人物资源.js';
 import { 拆分片段表, 分层播放器 } from './动作分层.js';
 import { 角度差, 转身滞后, 坡地倾角, 落地冲击强度, 缓冲衰减, 落地缓冲下降 } from '../../../shared/domain/动画分层.js';
 import { 取动画步长 } from './程序化动作.js';
 import { 追加程序化动作 } from './程序化动作.js';
 import { 读取车辆模型 } from './载具资源.js';
 import { 当前动作播放, 清洗动作 } from '../../../shared/domain/角色动作.js';
-import { 载具冲击速度 } from './vehicle-physics.js';
+import { 载具冲击速度 } from './车辆物理.js';
 
 
 const SPAWN_Z = streetZ(37);

@@ -20,7 +20,7 @@ globalThis.document = {
   removeEventListener() {}
 } as unknown as Document;
 
-const { CameraSystem } = await import('../../client/world/js/cameras.js');
+const { CameraSystem } = await import('../../client/world/js/摄像机.js');
 const THREE = await import('three/webgpu');
 
 type 墙 = { minX: number; maxX: number; minZ: number; maxZ: number; minY: number; maxY: number };

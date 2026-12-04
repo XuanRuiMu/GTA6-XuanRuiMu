@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as 骨骼克隆 } from 'three/addons/utils/SkeletonUtils.js';
-import { 准备人物模型 } from '/client/world/js/character-assets.js';
+import { 准备人物模型 } from '/client/world/js/人物资源.js';
 import { 程序化动作清单, 程序化动作定义 } from '/client/world/js/程序化动作.js';
 
 const 场景 = new THREE.Scene();
@@ -34,7 +34,7 @@ async function 构建(角色) {
   if (旧的) { 场景.remove(旧的.模型); }
   const gltf = await 加载器.loadAsync(`/models/${角色 === 'jason' ? 'Jason' : 'Lucia'}.glb`);
   const 模型 = 准备人物模型(骨骼克隆(gltf.scene));
-  const { 读取人物资源 } = await import('/client/world/js/character-assets.js');
+  const { 读取人物资源 } = await import('/client/world/js/人物资源.js');
   const { gltf: 真实 } = await 读取人物资源(角色);
   场景.add(模型);
   const mixer = new THREE.AnimationMixer(模型);

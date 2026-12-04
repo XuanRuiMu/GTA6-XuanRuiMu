@@ -1,4 +1,4 @@
-import { setControlRate } from './audio-synthesis.js';
+import { setControlRate } from './音频合成.js';
 import { 脚步材质参数表, 事件音量表, 事件增益 } from '../../../shared/domain/手感参数.js';
 
 const TAU = Math.PI * 2;

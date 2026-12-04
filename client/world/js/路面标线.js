@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CROSSWALK } from './road-network.js';
+import { CROSSWALK } from './路网.js';
 import { createRoadPaintMaterial } from './tsl-materials.js';
 
 

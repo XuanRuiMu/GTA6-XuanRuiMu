@@ -34,8 +34,8 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
-import { part, mirrorSection, roundedBox } from './vehicles.js';
-import { CAR_PARTS, buildBodyLoft, carBodyHalfWidthAt, viewRayDerivatives, objectViewRay, throughGlass } from './cars.js';
+import { part, mirrorSection, roundedBox } from './载具.js';
+import { CAR_PARTS, buildBodyLoft, carBodyHalfWidthAt, viewRayDerivatives, objectViewRay, throughGlass } from './汽车.js';
 
 const BUS_PARTS = {
   BODY: 0,

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { 读取人群资源, 准备人物模型 } from './character-assets.js';
+import { 读取人群资源, 准备人物模型 } from './人物资源.js';
 
 const 池容量 = 48;
 const 远距 = 120;

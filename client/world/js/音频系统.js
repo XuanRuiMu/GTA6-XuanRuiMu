@@ -1,4 +1,4 @@
-import { createSynthResources, createMotorVoice, setControlRate } from './audio-synthesis.js';
+import { createSynthResources, createMotorVoice, setControlRate } from './音频合成.js';
 import { createEventResources, playEvent, createWindVoice } from './音频事件.js';
 import { CityAudioSources } from './音频声源.js';
 import { CityAcoustics } from './音频声学.js';

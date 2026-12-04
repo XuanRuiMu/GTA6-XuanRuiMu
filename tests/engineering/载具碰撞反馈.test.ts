@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 载具冲击速度 } from '../../client/world/js/vehicle-physics.js';
+import { 载具冲击速度 } from '../../client/world/js/车辆物理.js';
 
 test('载具冲击速度_正撞墙_取前进速度', () => {
   const entity = { heading: 0, speed: 20, vx: 0, vz: 0 };

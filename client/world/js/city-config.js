@@ -1,5 +1,5 @@
 import { GEO } from './nyc-geodata.js';
-import { pointInPolygon } from './polygon.js';
+import { pointInPolygon } from './多边形.js';
 import { 罪恶都市地名, 罪恶都市标签, 罪恶都市路名 } from './vice-city-names.js';
 import { 取文本 } from '../../locales/index.js';
 

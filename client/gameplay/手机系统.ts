@@ -1,6 +1,6 @@
 import { 取文本, 订阅语言变更 } from '../locales/index.js';
 import * as 意图 from '../input/意图.js';
-import { CAMERA_PRESETS } from '../world/js/cameras.js';
+import { CAMERA_PRESETS } from '../world/js/摄像机.js';
 import { 音乐播放器 } from '../audio/音乐目录.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';

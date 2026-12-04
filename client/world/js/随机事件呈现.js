@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { 取事件表现 } from '../../../shared/domain/收藏世界表现.js';
 import { 日志实例 } from '../../../shared/domain/日志.js';
-import { 读取人群资源, 准备人物模型 } from './character-assets.js';
+import { 读取人群资源, 准备人物模型 } from './人物资源.js';
 
 function 建材质(颜色, 参数 = {}) {
   return new THREE.MeshStandardMaterial({ color: 颜色, roughness: 0.52, metalness: 0.22, ...参数 });

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 广告文案 } from './广告文案.js';
-import { createFireEscapes } from './fire-escapes.js';
+import { createFireEscapes } from './消防梯.js';
 import { addBuildingDetails } from './建筑细节.js';
 import {
   Fn,
@@ -39,7 +39,7 @@ import { REAL_BUILDINGS } from './建筑地理数据.js';
 import { createBuildingFootprints } from './建筑占地.js';
 import { 规划屋顶广告块数, 广告离顶高, 水塔底部高度, 屋顶物件落地 } from '../../../shared/domain/屋顶物件.js';
 import { polygonContains, polygonBoxOverlaps } from './building-collision.js';
-import { pavedPlazaRects, parkTreeSites, sidewalkBlocks } from './city-grid.js';
+import { pavedPlazaRects, parkTreeSites, sidewalkBlocks } from './城市网格.js';
 import { mulberry32 } from './random.js';
 
 

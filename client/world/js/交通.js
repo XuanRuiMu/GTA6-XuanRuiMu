@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { buildRoadNetwork } from './road-network.js';
+import { buildRoadNetwork } from './路网.js';
 import { createPedestrianSystem } from './行人系统.js';
 import { 近景人物池 } from './真实行人.js';
-import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
-import { createMover, vehicleShape } from './ragdoll.js';
+import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './车辆物理.js';
+import { createMover, vehicleShape } from './布娃娃.js';
 import { signalPhase, walkSignal } from './city-config.js';
 import { cityUniforms, createContactShadowMaterial, createCarFlareMaterial } from './tsl-materials.js';
 import {
@@ -13,7 +13,7 @@ import {
   parkHeadlights,
   headlightBeamScale,
   headlightDistance
-} from './vehicle-lights.js';
+} from './车灯.js';
 import { minStdRandom } from './random.js';
 import {
   BODY_SPECS,
@@ -26,7 +26,7 @@ import {
   withCarSeed,
   buildLightbarGeometry,
   createLightbarMaterial
-} from './cars.js';
+} from './汽车.js';
 import {
   BUS_SPEC,
   buildLoftedBusBodyGeometry,

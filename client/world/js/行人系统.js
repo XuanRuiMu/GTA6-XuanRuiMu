@@ -1,7 +1,7 @@
 import { blockAt } from './city-config.js';
 import { createPedestrianRoutes } from './行人路线.js';
-import { PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './pedestrians.js';
-import { Ragdoll, RAGDOLL_POINTS } from './ragdoll.js';
+import { PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './行人.js';
+import { Ragdoll, RAGDOLL_POINTS } from './布娃娃.js';
 import { 载具撞人参数, 扫掠撞人, 计算撞人反应 } from '../../../shared/domain/载具撞人领域.js';
 import { prand } from './random.js';
 

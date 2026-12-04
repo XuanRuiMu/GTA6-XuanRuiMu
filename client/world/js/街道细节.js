@@ -21,10 +21,10 @@ import { placeStreetTrees } from './树木布点.js';
 import { createSubwayEntranceParts, createFoodCartParts } from './街道道具.js';
 import { createSubwayEntrances } from './地铁入口.js';
 import { 罪恶都市路名 } from './vice-city-names.js';
-import { pavedPlazaRects, centralParkClearings, parkTreeSites, parkLampSites } from './city-grid.js';
-import { pointInPolygon, polygonBounds, distToSegment } from './polygon.js';
+import { pavedPlazaRects, centralParkClearings, parkTreeSites, parkLampSites } from './城市网格.js';
+import { pointInPolygon, polygonBounds, distToSegment } from './多边形.js';
 import { hashPos } from './random.js';
-import { bryantParkLawn } from './landmarks.js';
+import { bryantParkLawn } from './地标.js';
 
 
 function createStreetSignBladeTexture(label) {

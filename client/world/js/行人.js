@@ -34,7 +34,7 @@ import {
   positionViewDirection
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RAGDOLL_POINTS } from './ragdoll.js';
+import { RAGDOLL_POINTS } from './布娃娃.js';
 import { prand } from './random.js';
 
 

@@ -51,10 +51,10 @@ import {
   streetZ
 } from './city-config.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pointInPolygon, polygonBounds, distToSegment } from './polygon.js';
+import { pointInPolygon, polygonBounds, distToSegment } from './多边形.js';
 import { mulberry32 } from './random.js';
 import { 岛屿树冠色调 } from '../../../shared/domain/树冠图谱.js';
-import { createPartCollector } from './batching.js';
+import { createPartCollector } from './批处理.js';
 
 
 function LL(lon, lat) {

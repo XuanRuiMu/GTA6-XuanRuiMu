@@ -55,11 +55,11 @@ import {
   createParkLampPoolMaterial,
   createTunnelShadeMaterial
 } from './tsl-materials.js';
-import { createRoadPaintChunkBuilder } from './road-paint.js';
-import { pointInPolygon, polygonArea, polygonBounds } from './polygon.js';
+import { createRoadPaintChunkBuilder } from './路面标线.js';
+import { pointInPolygon, polygonArea, polygonBounds } from './多边形.js';
 import { prand, minStdRandom } from './random.js';
 import { 罪恶都市标签 } from './vice-city-names.js';
-import { batchStaticGroupMeshes, geometryFromArrays } from './batching.js';
+import { batchStaticGroupMeshes, geometryFromArrays } from './批处理.js';
 import { GEO } from './nyc-geodata.js';
 
 let centralParkClearings;

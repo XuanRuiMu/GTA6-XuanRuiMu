@@ -4,7 +4,7 @@ import { 安装界面模拟, type 假元素 } from './测试用界面模拟.js';
 import { 设置语言 } from '../../client/locales/index.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文 } from '../../client/locales/en-US.js';
-import { CAMERA_PRESETS } from '../../client/world/js/cameras.js';
+import { CAMERA_PRESETS } from '../../client/world/js/摄像机.js';
 
 const 界面 = 安装界面模拟();
 const { 手机系统 } = await import('../../client/gameplay/手机系统.js');

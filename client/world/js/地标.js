@@ -7,7 +7,7 @@ import {
   createChryslerCrownMaterial,
   createBillboardMaterial
 } from './tsl-materials.js';
-import { batchStaticGroupMeshes } from './batching.js';
+import { batchStaticGroupMeshes } from './批处理.js';
 import { 广告文案 } from './广告文案.js';
 
 let bryantParkLawn;

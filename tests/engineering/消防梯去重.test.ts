@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFireEscapes, 取消防梯键 } from '../../client/world/js/fire-escapes.js';
+import { createFireEscapes, 取消防梯键 } from '../../client/world/js/消防梯.js';
 
 const 一架 = { x: 12.5, y: 3, z: -40.25, ry: 0.4, facing: 0, storey: 5, h: 12 };
 
