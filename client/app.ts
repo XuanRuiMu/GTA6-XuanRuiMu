@@ -15,7 +15,9 @@ import { 安装输入设备切换 } from './ui/输入提示.js';
 import { 读取手柄映射 } from './ui/手柄映射.js';
 import { 安装竖屏闸门 } from './ui/竖屏闸门.js';
 import { 安装设置入口 } from './ui/设置入口.js';
+import { 初始化外观 } from './ui/主题.js';
 
+初始化外观();
 const 世界 = new 世界客户端();
 const 手机 = new 手机系统();
 let 世界已启动 = false;

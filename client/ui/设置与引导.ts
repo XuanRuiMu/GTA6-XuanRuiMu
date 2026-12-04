@@ -9,6 +9,7 @@ import { 读取手柄参数, 保存手柄参数, 手柄参数范围, type 手柄
 import { 读取手柄映射, 保存手柄映射, 恢复默认映射, 尝试绑定, 按键名, 手柄动作列表, 手柄按键名 } from './手柄映射.js';
 import { 读取震动设置, 保存震动设置, type 震动设置 } from './手柄震动.js';
 import { 挂载意见反馈, 解析相册, 相册存储键, type 意见反馈控制器 } from './意见反馈.js';
+import { 外观模式列表, 读取外观模式, 保存外观模式, 订阅外观变更, type 外观模式 } from './主题.js';
 
 function 读取开关(key: string, fallback = true): boolean {
   try { const value = localStorage.getItem(key); return value === null ? fallback : value === '1'; } catch { return fallback; }
@@ -137,6 +138,8 @@ export class 设置与引导 {
   private 输入冻结 = false;
   private 同步已安排 = false;
   private 取消语言订阅: (() => void) | null = null;
+  private 取消外观订阅: (() => void) | null = null;
+  private readonly 外观控件: HTMLSelectElement[] = [];
   private 放行退出 = false;
   private readonly 破坏操作节流 = 创建点击节流(300);
   private readonly 开关监听 = (event: Event) => {
@@ -197,6 +200,7 @@ export class 设置与引导 {
     this.取消输入清理 = 绑定输入安全清理(() => this.重置控制器输入());
     document.addEventListener('click', this.点击守卫, true);
     this.取消语言订阅 = 订阅语言变更(() => this.应用全部文案());
+    this.取消外观订阅 = 订阅外观变更(() => this.同步外观控件());
     this.应用视觉设置();
     this.启动面板观察();
     this.应用音频();
@@ -214,6 +218,8 @@ export class 设置与引导 {
     document.removeEventListener('click', this.点击守卫, true);
     this.取消语言订阅?.();
     this.取消语言订阅 = null;
+    this.取消外观订阅?.();
+    this.取消外观订阅 = null;
     this.面板观察器?.disconnect();
     this.面板观察器 = null;
   }
@@ -352,7 +358,7 @@ export class 设置与引导 {
     }
     const pages = document.createElement('div');
     pages.className = 'settings-pages';
-    this.页面填充(pages, '显示', [this.创建引导开关(), this.创建文字缩放行('display-ui-scale'), this.创建对比度开关('display-contrast'), this.创建坐标开关(), this.创建雷达形状行(), this.创建距离单位行(), this.创建雷达说明(), ...this.创建字幕内容()]);
+    this.页面填充(pages, '显示', [this.创建外观行('display-theme'), this.创建引导开关(), this.创建文字缩放行('display-ui-scale'), this.创建对比度开关('display-contrast'), this.创建坐标开关(), this.创建雷达形状行(), this.创建距离单位行(), this.创建雷达说明(), ...this.创建字幕内容()]);
     this.页面填充(pages, '画面', this.创建画质内容());
     this.页面填充(pages, '音量', this.创建音量内容());
     this.页面填充(pages, '控制', this.创建控制内容());
@@ -435,6 +441,28 @@ export class 设置与引导 {
     this.缩放控件.push({ 输入, 输出 });
     this.同步缩放控件();
     return 行;
+  }
+
+  private 创建外观行(id: string): HTMLElement {
+    const 选择 = document.createElement('select');
+    选择.id = id;
+    for (const 模式 of 外观模式列表) {
+      const option = 选项(模式, 取文本(`设置.外观.${模式}`));
+      if (读取外观模式() === 模式) option.selected = true;
+      this.绑定文案(option, `设置.外观.${模式}`);
+      选择.appendChild(option);
+    }
+    const 行 = 标签(取文本('设置.外观'), 选择);
+    this.绑定文案(行, '设置.外观');
+    this.绑定文案(选择, '设置.外观', 'aria-label');
+    this.外观控件.push(选择);
+    选择.addEventListener('change', () => 保存外观模式(选择.value as 外观模式));
+    return 行;
+  }
+
+  private 同步外观控件(): void {
+    const 当前 = 读取外观模式();
+    for (const 选择 of this.外观控件) 选择.value = 当前;
   }
 
   private 创建对比度开关(id: string): HTMLLabelElement {
