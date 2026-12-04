@@ -1358,16 +1358,23 @@ function createCarPaintMaterial(baseHex = 0xffc218) {
   return mat;
 }
 
+const 叶面镜面保留 = 0.35;
+
 class FoliageLightingModel extends THREE.PhysicalLightingModel {
   direct(lightData, builder) {
     const { lightDirection, lightColor, reflectedLight } = lightData;
     const translucency = builder.material.translucencyNode;
+    const 叶面权重 = attribute('aTree', 'vec4').x;
+    const 镜面基线 = vec3(reflectedLight.directSpecular).toVar('叶镜面基线');
     if (translucency) {
       const scatter = normalize(lightDirection.add(normalView.mul(0.3)));
       const through = pow(clamp(dot(positionViewDirection, scatter.negate()), 0.0, 1.0), 3.0);
       reflectedLight.directDiffuse.addAssign(lightColor.mul(translucency).mul(through));
     }
     super.direct(lightData, builder);
+    reflectedLight.directSpecular.assign(
+      镜面基线.add(reflectedLight.directSpecular.sub(镜面基线).mul(mix(float(1.0), float(叶面镜面保留), 叶面权重)))
+    );
   }
 }
 
