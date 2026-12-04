@@ -10,3 +10,6 @@ SlopNewYork/node_modules/
 *.sqlite-wal
 .DS_Store
 Thumbs.db
+
+# 本地助手说明（含服务器与账号信息，勿入库）
+AGENTS.md
