@@ -244,3 +244,94 @@ test('集成_走路时人物朝向变化不带动相机偏航', () => {
   assert.ok(Math.abs(甲.相机.取视角偏航() - 前) < 1e-9, `偏航 ${甲.相机.取视角偏航()}`);
   assert.ok(Math.abs(甲.相机.取水平朝向() - 前) < 1e-9);
 });
+
+const 意图 = await import('../../client/input/意图.js');
+const 输入参数 = await import('../../client/input/输入参数.js');
+
+function 滚轮(档数: number) {
+  const 方向 = 档数 > 0 ? -1 : 1;
+  for (let 次 = 0; 次 < Math.abs(档数); 次 += 1) {
+    意图.视角累加(意图.输入源.键盘, 0, 0, 方向 * 输入参数.滚轮缩放步长);
+  }
+}
+
+test('滚轮_向上拉近、向下拉远，且单帧不一步到位', () => {
+  const 近 = 造相机();
+  意图.重置();
+  近.跑(60);
+  const 基准 = 近.水平距离();
+  滚轮(5);
+  近.跑(1);
+  const 一帧 = 近.水平距离();
+  assert.ok(一帧 < 基准, `单帧应开始拉近：${基准} → ${一帧}`);
+  assert.ok(基准 - 一帧 < 基准 * 0.3, `单帧拉近过多：${基准} → ${一帧}`);
+  近.跑(90);
+  const 近距 = 近.水平距离();
+  assert.ok(Math.abs(近.相机.zoomMultiplier - 0.6) < 0.01, `倍率 ${近.相机.zoomMultiplier}`);
+  assert.ok(Math.abs(近距 - 基准 * 0.6) < 0.12, `拉近后距离 ${近距}，基准 ${基准}`);
+
+  const 远 = 造相机();
+  意图.重置();
+  远.跑(60);
+  const 远基准 = 远.水平距离();
+  滚轮(-5);
+  远.跑(90);
+  const 远距 = 远.水平距离();
+  assert.ok(Math.abs(远.相机.zoomMultiplier - 1.4) < 0.01, `倍率 ${远.相机.zoomMultiplier}`);
+  assert.ok(远距 > 远基准 * 1.25, `拉远后距离 ${远距}，基准 ${远基准}`);
+  assert.ok(远距 < 远基准 * 1.6);
+  意图.重置();
+});
+
+test('滚轮_距离夹在最小与最大之间', () => {
+  const 甲 = 造相机();
+  意图.重置();
+  甲.跑(30);
+  滚轮(40);
+  甲.跑(120);
+  assert.ok(Math.abs(甲.相机.zoomMultiplier - 输入参数.镜头距离范围.最小) < 1e-6);
+  assert.equal(甲.相机.目标镜距倍率, 输入参数.镜头距离范围.最小);
+  滚轮(-80);
+  甲.跑(120);
+  assert.ok(Math.abs(甲.相机.zoomMultiplier - 输入参数.镜头距离范围.最大) < 1e-6);
+  滚轮(400);
+  甲.跑(120);
+  assert.equal(甲.相机.目标镜距倍率, 输入参数.镜头距离范围.最小);
+  意图.重置();
+});
+
+test('滚轮_贴墙时在期望距离上继续拉近，离墙回到滚轮距离', () => {
+  const 甲 = 造相机();
+  意图.重置();
+  甲.跑(60);
+  滚轮(-5);
+  甲.跑(90);
+  const 期望距离 = 甲.水平距离();
+  assert.ok(Math.abs(甲.相机.zoomMultiplier - 1.4) < 0.01);
+  甲.状态.墙 = { minX: -6, maxX: 6, minZ: -3.0, maxZ: -2.6, minY: 0, maxY: 8 };
+  甲.跑(90);
+  const 贴墙 = 甲.水平距离();
+  assert.ok(贴墙 < 期望距离 - 0.8, `贴墙没有拉近：期望 ${期望距离}，实际 ${贴墙}`);
+  assert.ok(甲.相机.zoomMultiplier > 1.35, `遮挡不该改期望倍率：${甲.相机.zoomMultiplier}`);
+  甲.状态.墙 = null;
+  甲.跑(180);
+  assert.ok(Math.abs(甲.水平距离() - 期望距离) < 0.15, `离墙后没回到滚轮距离：${甲.水平距离()}`);
+  意图.重置();
+});
+
+test('滚轮_第一人称不吃滚轮缩放', () => {
+  const 甲 = 造相机();
+  意图.重置();
+  甲.相机.setCameraPreset('pov');
+  甲.跑(30);
+  滚轮(5);
+  甲.跑(30);
+  assert.equal(甲.相机.目标镜距倍率, 输入参数.镜头距离默认倍率);
+  assert.equal(甲.相机.zoomMultiplier, 输入参数.镜头距离默认倍率);
+  甲.相机.setCameraPreset('chase', true);
+  甲.跑(30);
+  滚轮(5);
+  甲.跑(90);
+  assert.ok(甲.相机.zoomMultiplier < 0.95, `切回第三人称应能吃滚轮：${甲.相机.zoomMultiplier}`);
+  意图.重置();
+});

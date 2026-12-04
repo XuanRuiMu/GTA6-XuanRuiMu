@@ -555,3 +555,100 @@ test('移动推进_非法输入不产生位移也不炸', () => {
   assert.equal(结果.速度z, 0);
   assert.equal(结果.朝向, 0);
 });
+
+test('滚轮缩放_动作目录登记镜头拉近拉远并挂滚轮键', () => {
+  const 拉近 = 取动作定义('镜头拉近');
+  const 拉远 = 取动作定义('镜头拉远');
+  assert.ok(拉近 && 拉远);
+  assert.deepEqual([...拉近.默认键], ['WheelUp']);
+  assert.deepEqual([...拉远.默认键], ['WheelDown']);
+  assert.equal(拉近.分组, '视角');
+  assert.equal(拉近.类别, '边沿');
+  assert.equal(拉近.缩放方向, -1);
+  assert.equal(拉远.缩放方向, 1);
+  assert.ok(拉近.上下文.includes('世界') && 拉近.上下文.includes('载具'));
+  assert.equal(可改键动作.includes('镜头拉近'), true);
+  assert.equal(可改键动作.includes('镜头拉远'), true);
+  const 默认 = 装表(绑定.恢复默认绑定());
+  assert.deepEqual(默认.镜头拉近, ['WheelUp']);
+  assert.deepEqual(默认.镜头拉远, ['WheelDown']);
+  assert.deepEqual(绑定.检测冲突(默认), []);
+});
+
+test('滚轮缩放_滚轮事件换成键码并按绑定表解析', () => {
+  绑定.设置当前绑定(装表(绑定.恢复默认绑定()));
+  assert.equal(绑定.滚轮键码({ deltaY: -100 }), 'WheelUp');
+  assert.equal(绑定.滚轮键码({ deltaY: 120 }), 'WheelDown');
+  assert.equal(绑定.滚轮键码({ deltaY: 0 }), null);
+  assert.equal(绑定.滚轮键码({ deltaY: Number.NaN }), null);
+  assert.equal(绑定.滚轮键码(null), null);
+  assert.equal(绑定.是可用键码('WheelUp'), true);
+  assert.equal(绑定.按键显示名('WheelUp'), '滚轮↑');
+  assert.equal(绑定.按键显示名('WheelDown'), '滚轮↓');
+  assert.equal(解析为('WheelUp', []), '镜头拉近');
+  assert.equal(解析为('WheelDown', []), '镜头拉远');
+  assert.equal(解析为('WheelUp', ['载具']), '镜头拉近');
+  assert.equal(解析为('WheelDown', ['载具']), '镜头拉远');
+  const 占用 = 绑定.尝试绑定(装表(绑定.恢复默认绑定()), '镜头拉近', ['WheelDown']);
+  assert.equal(占用.成功, false);
+  assert.equal(占用.冲突动作, '镜头拉远');
+  const 腾空 = { ...装表(绑定.恢复默认绑定()), 镜头拉远: [] };
+  const 改绑 = 绑定.尝试绑定(腾空, '镜头拉近', ['WheelDown']);
+  assert.equal(改绑.成功, true);
+  绑定.设置当前绑定(装表(改绑.绑定));
+  assert.equal(解析为('WheelDown', []), '镜头拉近');
+  assert.equal(解析为('WheelUp', []), null);
+  绑定.设置当前绑定(装表(绑定.恢复默认绑定()));
+});
+
+test('滚轮缩放_距离参数具名且夹紧、逼近跨多帧', () => {
+  assert.deepEqual({ ...参数.镜头距离范围 }, { 最小: 0.45, 最大: 2.4, 步长: 0.08 });
+  assert.equal(参数.镜头距离默认倍率, 1);
+  assert.equal(参数.滚轮缩放步长, 参数.镜头距离范围.步长);
+  assert.equal(参数.夹镜头倍率(9), 2.4);
+  assert.equal(参数.夹镜头倍率(0.1), 0.45);
+  assert.equal(参数.夹镜头倍率(Number.NaN), 1);
+  const 一帧 = 参数.推进镜头倍率(1, 1.4, 1 / 60);
+  assert.ok(一帧 > 1 && 一帧 < 1.4, `单帧应只走一部分：${一帧}`);
+  let 现 = 1;
+  for (let 帧 = 0; 帧 < 60; 帧 += 1) 现 = 参数.推进镜头倍率(现, 1.4, 1 / 60);
+  assert.ok(Math.abs(现 - 1.4) < 0.01, `一秒内应逼近目标：${现}`);
+  assert.equal(参数.推进镜头倍率(1, 1.4, 0), 1);
+  assert.equal(参数.推进镜头倍率(Number.NaN, 1.4, 1 / 60) > 0, true);
+});
+
+test('滚轮缩放_设备层滚轮转成视角缩放进意图层', async () => {
+  const { 安装鼠标输入 } = await import('../../client/input/设备/鼠标.js');
+  绑定.设置当前绑定(装表(绑定.恢复默认绑定()));
+  意图.重置();
+  const 监听 = new Map<string, Array<(事件: Record<string, unknown>) => void>>();
+  const 记录 = (类型: string, 函数: (事件: Record<string, unknown>) => void) => {
+    const 列表 = 监听.get(类型) ?? [];
+    列表.push(函数);
+    监听.set(类型, 列表);
+  };
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { innerWidth: 1280, addEventListener() {}, removeEventListener() {} } });
+  const 文档 = { addEventListener: 记录, removeEventListener() {}, hidden: false, body: { classList: { toggle() {}, add() {}, remove() {} } } };
+  const 画布 = {
+    style: {},
+    addEventListener: 记录,
+    removeEventListener() {},
+    hasPointerCapture: () => false,
+    releasePointerCapture() {},
+    setPointerCapture() {}
+  };
+  (globalThis as { __leonida鼠标输入?: unknown }).__leonida鼠标输入 = null;
+  const 设备 = 安装鼠标输入({ 画布, 文档 }) as { 销毁(): void };
+  assert.ok(设备);
+  const 派发 = (事件: Record<string, unknown>) => {
+    for (const 函数 of 监听.get('wheel') ?? []) 函数(事件);
+  };
+  派发({ deltaY: -100, preventDefault() {} });
+  assert.equal(意图.取视角增量().缩放.toFixed(4), (-参数.滚轮缩放步长).toFixed(4));
+  派发({ deltaY: 100, preventDefault() {} });
+  assert.equal(意图.取视角增量().缩放.toFixed(4), 参数.滚轮缩放步长.toFixed(4));
+  派发({ deltaY: 0, preventDefault() {} });
+  assert.equal(意图.取视角增量().缩放, 0);
+  设备.销毁();
+  意图.重置();
+});

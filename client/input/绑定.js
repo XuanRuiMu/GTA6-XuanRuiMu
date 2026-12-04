@@ -34,7 +34,9 @@ const 特殊键名 = {
   CapsLock: 'Caps',
   PageUp: 'PgUp',
   PageDown: 'PgDn',
-  Insert: 'Ins'
+  Insert: 'Ins',
+  WheelUp: '滚轮↑',
+  WheelDown: '滚轮↓'
 };
 
 export const 默认绑定 = Object.freeze(Object.fromEntries(动作表.map((项) => [项.动作, 项.默认键])));
@@ -67,6 +69,13 @@ export function 事件键码(事件) {
   const 类型 = String(事件.type ?? '');
   if ((类型.startsWith('pointer') || 类型.startsWith('mouse')) && Number.isInteger(事件.button) && 事件.button >= 0) return `Mouse${事件.button}`;
   return null;
+}
+
+export function 滚轮键码(事件) {
+  if (!事件 || typeof 事件 !== 'object') return null;
+  const 纵 = Number(事件.deltaY);
+  if (!Number.isFinite(纵) || 纵 === 0) return null;
+  return 纵 < 0 ? 'WheelUp' : 'WheelDown';
 }
 
 function 取键列表(值) {

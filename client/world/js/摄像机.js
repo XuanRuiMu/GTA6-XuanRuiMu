@@ -5,7 +5,7 @@ import { 相机距离, 相机视野, 抖动偏移, 遮挡距离 } from '../../..
 import { 演出偏移 } from '../../../shared/domain/动画分层.js';
 import { 安装鼠标输入 } from '../../input/设备/鼠标.js';
 import * as 意图 from '../../input/意图.js';
-import { 读取鼠标参数 } from '../../input/输入参数.js';
+import { 读取鼠标参数, 镜头距离默认倍率, 手柄缩放系数, 夹镜头倍率, 推进镜头倍率 } from '../../input/输入参数.js';
 import { 灵敏度倍率, 夹俯仰, 角度位移 } from '../../input/灵敏度.js';
 import { 归一化角, 推进移动基准 } from './移动朝向.js';
 import {
@@ -61,7 +61,8 @@ class CameraSystem {
     this.移动基准 = { 基准偏航: 0, 累计拖拽: 0, 上帧有输入: false };
     this._本帧视角弧度 = 0;
     this.orbitPitchOffset = 0.09;
-    this.zoomMultiplier = 1.0;
+    this.zoomMultiplier = 镜头距离默认倍率;
+    this.目标镜距倍率 = 镜头距离默认倍率;
     this.isDragging = false;
     this.userOrbitTimer = 0;
     this.肩位 = '右';
@@ -152,8 +153,8 @@ class CameraSystem {
       this.userOrbitTimer = 4.0;
       this._本帧视角弧度 += Math.abs(增量.偏航);
     }
-    if (增量.缩放 !== 0) {
-      this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + 增量.缩放));
+    if (增量.缩放 !== 0 && this.支持镜距调节()) {
+      this.目标镜距倍率 = 夹镜头倍率(this.目标镜距倍率 + 增量.缩放);
       this.userOrbitTimer = 4.0;
     }
   }
@@ -213,7 +214,7 @@ class CameraSystem {
     if (this.activePresetId !== 'chase') zoom = 0;
     if (!lookX && !lookY && !zoom) return;
     const 倍率 = 灵敏度倍率(读取鼠标参数().鼠标灵敏度);
-    意图.视角累加(意图.输入源.手柄, -lookX * 2.0 * dt * 倍率, lookY * 1.25 * dt * 倍率, zoom * 0.9 * dt * 倍率);
+    意图.视角累加(意图.输入源.手柄, -lookX * 2.0 * dt * 倍率, lookY * 1.25 * dt * 倍率, zoom * 手柄缩放系数 * dt * 倍率);
   }
 
   resetOrbit() {
@@ -221,7 +222,8 @@ class CameraSystem {
     if (实体 && Number.isFinite(实体.heading)) this._偏航参照 = 实体.heading;
     this.orbitYawOffset = 0;
     this.orbitPitchOffset = 0.09;
-    this.zoomMultiplier = 1;
+    this.zoomMultiplier = 镜头距离默认倍率;
+    this.目标镜距倍率 = 镜头距离默认倍率;
     this.userOrbitTimer = 0;
   }
 
@@ -289,6 +291,10 @@ class CameraSystem {
     this.setCameraPreset('chase', true);
   }
 
+  支持镜距调节() {
+    return this.activePresetId === 'chase';
+  }
+
   getActivePreset() {
     return CAMERA_PRESETS.find((p) => p.id === this.activePresetId) || CAMERA_PRESETS[0];
   }
@@ -322,6 +328,7 @@ class CameraSystem {
     this._偏航参照 = 朝向;
     if (!Number.isFinite(this.相机偏航)) this.相机偏航 = 朝向;
     this.消耗视角增量();
+    this.zoomMultiplier = 推进镜头倍率(this.zoomMultiplier, this.目标镜距倍率, 安全dt);
     this.更新移动基准();
 
     if (this._上一朝向 !== null && 安全dt > 0) {

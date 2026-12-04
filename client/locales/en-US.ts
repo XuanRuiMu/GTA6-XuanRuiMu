@@ -2093,6 +2093,8 @@ export const 文本 = {
   '设置.动作.快捷栏7': 'Hotbar 7',
   '设置.动作.快捷栏8': 'Hotbar 8',
   '设置.动作.快捷栏9': 'Hotbar 9',
+  '设置.动作.镜头拉近': 'Camera: zoom in',
+  '设置.动作.镜头拉远': 'Camera: zoom out',
   '设置.动作.切相机': 'Camera: cycle',
   '设置.动作.相机跟随': 'Camera: chase',
   '设置.动作.相机动作': 'Camera: action',

@@ -1,11 +1,10 @@
 import { 安装指针锁定 } from '../../world/js/指针视角.js';
-import { 读取鼠标参数, 读取触屏参数 } from '../输入参数.js';
+import { 读取鼠标参数, 读取触屏参数, 滚轮缩放步长, 捏合缩放系数 } from '../输入参数.js';
 import { 鼠标视角增量, 触屏视角增量 } from '../灵敏度.js';
+import { 取动作定义 } from '../动作.js';
+import { 滚轮键码, 解析 as 解析键 } from '../绑定.js';
 import * as 意图 from '../意图.js';
 import { 取文本 } from '../../locales/index.js';
-
-const 滚轮缩放系数 = 0.001;
-const 捏合缩放系数 = 0.004;
 
 function 显示提示(文本) {
   if (typeof document === 'undefined' || !document.body) return;
@@ -119,8 +118,13 @@ export function 安装鼠标输入(选项 = {}) {
   };
 
   画布.addEventListener('wheel', (事件) => {
+    if (意图.有打开面板()) return;
+    const 码 = 滚轮键码(事件);
+    const 动作 = 码 ? 解析键(码, 意图.取上下文()) : null;
+    const 方向 = Number(取动作定义(动作)?.缩放方向);
+    if (!Number.isFinite(方向)) return;
     事件.preventDefault();
-    意图.视角累加(意图.输入源.键盘, 0, 0, 事件.deltaY * 滚轮缩放系数);
+    意图.视角累加(意图.输入源.键盘, 0, 0, 方向 * 滚轮缩放步长);
   }, { passive: false });
 
   window.addEventListener('blur', 失焦);

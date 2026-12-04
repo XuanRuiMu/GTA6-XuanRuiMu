@@ -27,8 +27,33 @@ export const 输入参数范围 = Object.freeze({
   鼠标灵敏度: { 最小: 0.2, 最大: 3, 步长: 0.05 },
   触屏灵敏度: { 最小: 0.2, 最大: 3, 步长: 0.05 },
   摇杆直径: { 最小: 96, 最大: 160, 步长: 4 },
-  摇杆死区: { 最小: 0, 最大: 0.3, 步长: 0.01 }
+  摇杆死区: { 最小: 0, 最大: 0.3, 步长: 0.01 },
+  镜头距离倍率: { 最小: 0.45, 最大: 2.4, 步长: 0.08 }
 });
+
+export const 镜头距离范围 = 输入参数范围.镜头距离倍率;
+export const 镜头距离默认倍率 = 1;
+export const 滚轮缩放步长 = 镜头距离范围.步长;
+export const 捏合缩放系数 = 0.004;
+export const 手柄缩放系数 = 0.9;
+export const 镜头距离逼近速率 = 9;
+
+export function 夹镜头倍率(倍率) {
+  const 数 = Number(倍率);
+  if (!Number.isFinite(数)) return 镜头距离默认倍率;
+  return Math.max(镜头距离范围.最小, Math.min(镜头距离范围.最大, 数));
+}
+
+export function 推进镜头倍率(当前, 目标, dt, 速率 = 镜头距离逼近速率) {
+  const 现 = 夹镜头倍率(当前);
+  const 目 = 夹镜头倍率(目标);
+  const 秒 = Number(dt);
+  const 速 = Number(速率);
+  if (!Number.isFinite(秒) || 秒 <= 0) return 现;
+  const 系数 = 1 - Math.exp(-秒 * (Number.isFinite(速) ? Math.max(0, 速) : 镜头距离逼近速率));
+  const 新 = 现 + (目 - 现) * 系数;
+  return 目 > 现 ? Math.min(目, 新) : Math.max(目, 新);
+}
 
 function 夹(值, 键) {
   const 范围 = 输入参数范围[键];
