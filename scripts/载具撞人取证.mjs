@@ -35,6 +35,7 @@ let 浏览器 = null;
 let 图序 = 0;
 let 最低可用MB = Math.round(os.freemem() / 1024 / 1024);
 let 采样计时 = null;
+let 残留汇总 = null;
 进程表.日志 = [];
 
 await mkdir(输出目录, { recursive: true });
@@ -48,7 +49,17 @@ const 乙票 = 桥.sign(乙票源, 'JASON_D06');
 function 记(内容, 细节 = {}) { console.log(`[载具撞人取证] ${内容} ${JSON.stringify(细节)}`); }
 function 数(值, 位 = 3) { return Number.isFinite(Number(值)) ? Number(Number(值).toFixed(位)) : null; }
 function 端口占用(端口) {
-  try { const 输出 = execSync(`netstat -ano | findstr ":${端口} .*LISTENING"`, { encoding: 'utf8', shell: 'cmd.exe' }); return [...new Set(输出.split('\n').map(行 => 行.trim().split(/\s+/).pop()).filter(值 => /^\d+$/.test(值)))]; } catch { return []; }
+  try {
+    const 输出 = execSync('netstat -ano', { encoding: 'utf8', shell: 'cmd.exe', timeout: 20000, windowsHide: true });
+    const 结果 = [];
+    for (const 行 of 输出.split(String.fromCharCode(10))) {
+      const 格 = 行.trim().split(/\s+/);
+      if (格.length < 5 || 格[3] !== 'LISTENING') continue;
+      if (!格[1].endsWith(`:${端口}`)) continue;
+      if (/^\d+$/.test(格[4])) 结果.push(格[4]);
+    }
+    return [...new Set(结果)];
+  } catch { return []; }
 }
 function 命令行(进程号) { try { return execSync(`powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter 'ProcessId=${进程号}').CommandLine"`, { encoding: 'utf8' }); } catch { return ''; } }
 function 清理端口(端口) {
@@ -108,6 +119,15 @@ async function 等页面(超时毫秒 = 30000) {
   }
   return { 成: false, 耗时毫秒: Date.now() - 起点, 原因: 'HTTP 未返 200' };
 }
+function 就绪汇报(世界, 页面) {
+  return { 地址, 世界端口号: 端口世界, 页面端口号: 端口页面, 世界, 页面, 世界pid: 进程表.世界?.pid ?? null, 页面pid: 进程表.页面?.pid ?? null, 世界exitCode: 进程表.世界?.exitCode ?? null, 页面exitCode: 进程表.页面?.exitCode ?? null };
+}
+function 未就绪消息(死, 尾) {
+  const 换 = String.fromCharCode(10);
+  return `${死.名}未就绪（端口 ${死.端口}）：${JSON.stringify(死.结果)} pid=${String(死.进程?.pid)} exitCode=${String(死.进程?.exitCode)} signal=${String(死.进程?.signalCode)}${换}--- ${死.日志} 尾 ${尾.length} 行 ---${换}${尾.join(换)}`;
+}
+记('汇报构造自检', 就绪汇报({ 成: false, 原因: '自检' }, { 成: false, 原因: '自检' }));
+记('未就绪构造自检', 未就绪消息({ 名: '自检', 端口: 0, 结果: { 成: false }, 进程: { pid: 1, exitCode: 0, signalCode: null }, 日志: '自检.log' }, ['行1']));
 async function 启动服务() {
   清理端口(端口世界); 清理端口(端口页面);
   await new Promise(完成 => setTimeout(完成, 800));
@@ -124,11 +144,10 @@ async function 启动服务() {
       ? { 名: '世界服务', 日志: '世界服务.log', 结果: 世界, 进程: 进程表.世界, 端口: 端口世界 }
       : { 名: '页面服务', 日志: '页面服务.log', 结果: 页面, 进程: 进程表.页面, 端口: 端口页面 };
     const 尾 = 尾行(resolve(输出目录, 死.日志), 20);
-    const 换 = String.fromCharCode(10);
-    throw new Error(`${死.名}未就绪（端口 ${死.端口}）：${JSON.stringify(死.结果)} pid=${String(死.进程?.pid)} exitCode=${String(死.进程?.exitCode)} signal=${String(死.进程?.signalCode)}${换}--- ${死.日志} 尾 ${尾.length} 行 ---${换}${尾.join(换)}`);
+    throw new Error(未就绪消息(死, 尾));
   }
   const 另一 = 世界.成 ? 页面 : 世界;
-  记('服务就绪', { 地址, 世界端口, 页面端口: 页面端口, 世界: 世界.成 ? 世界 : 另一, 页面: 页面.成 ? 页面 : 另一 });
+  记('服务就绪', 就绪汇报(世界.成 ? 世界 : 另一, 页面.成 ? 页面 : 另一));
 }
 async function 连接陪撞(票) {
   const ws地址 = `${地址.replace(/^http/, 'ws').replace(/\/$/, '')}/world`;
@@ -376,8 +395,13 @@ try {
     console.log(`[载具撞人取证] 清理后 ${名} pid=${子.pid} alive=${进程还活着(子.pid)} exitCode=${String(子.exitCode)}`);
   }
   for (const 项 of 进程表.日志) { try { closeSync(项.句柄); } catch {} }
-  const 残留 = 端口占用(端口世界).length + 端口占用(端口页面).length;
-  console.log(`[载具撞人取证] 残留进程：${残留}`, 清理记录);
+  const 残留项 = [
+    ...端口占用(端口世界).map(进程号 => ({ 端口: 端口世界, 进程号 })),
+    ...端口占用(端口页面).map(进程号 => ({ 端口: 端口页面, 进程号 }))
+  ];
+  const 残留 = 残留项.length;
+  残留汇总 = { 数量: 残留, 明细: 残留项 };
+  console.log(`[载具撞人取证] 残留进程：${残留}`, { 明细: 残留项, 清理记录 });
 }
 
 const 汇总 = {
@@ -385,6 +409,7 @@ const 汇总 = {
   生成时间: new Date().toISOString(),
   视口: { 宽: 480, 高: 320, deviceScaleFactor: 1 },
   窗口: { 下限MB: 窗口下限MB, 最低可用MB, 结束可用MB: Math.round(os.freemem() / 1024 / 1024) },
+  残留: 残留汇总,
   结果,
   截图: 截图记录,
   浏览器错误,
@@ -396,3 +421,4 @@ for (const 名 of ['结果.json', '玩家撞击.csv', '行人撞击.csv', ...截
   try { const 信息 = await stat(resolve(输出目录, 名)); console.log(`[载具撞人取证] 产物 ${名} mtime=${信息.mtime.toISOString()} size=${信息.size}`); } catch {}
 }
 console.log(JSON.stringify({ 通过: 汇总.通过, 失败: 汇总.失败, 窗口: 汇总.窗口, 结果: 结果.map(项 => ({ 名称: 项.名称, 通过: 项.通过, 失败原因: 项.失败原因, 数值: 项.数值 })), 截图: 截图记录 }, null, 2));
+process.exitCode = 汇总.失败 > 0 ? 1 : 0;
