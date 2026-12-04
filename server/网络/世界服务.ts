@@ -11,6 +11,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { 解析客户端消息, 协议版本, 协议兼容, type 服务端消息 } from '../../shared/protocol/消息协议.js';
 import { 反馈不存在原因, 反馈列表上限, 反馈已处理原因, 反馈频繁原因, 生成反馈列表, 统计未读 } from '../../shared/domain/反馈领域.js';
 import { 世界房间 } from '../world/世界房间.js';
+import { 登车拒绝文本键 } from '../../shared/domain/登车载具.js';
 import { 本地账号桥, type 账号桥, type 会话用户 } from '../persistence/账号桥接.js';
 import { 共享账号桥 } from '../persistence/共享账号桥.js';
 import { 创建账号应用, type 账号接口依赖 } from './账号接口.js';
@@ -176,7 +177,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/world', maxPayload: 64 * 1024 });
   const room = options.房间 ?? new 世界房间();
-  if (process.env.GTA6_MOVE_PROBE) app.get('/调试/移动探针', (_req, res) => res.status(200).json({ status: 'ok', 记录: room.取移动探针() }));
+  if (process.env.GTA6_MOVE_PROBE) app.get('/debug/move-probe', (_req, res) => res.status(200).json({ status: 'ok', 记录: room.取移动探针() }));
   room.离线存档保存 = (id, save) => { 入队(async () => { await 桥.保存存档(id, save); }); };
   const 保存反馈 = 桥.保存反馈 ? 桥.保存反馈.bind(桥) : null;
   const 读取反馈 = 桥.读取反馈 ? 桥.读取反馈.bind(桥) : null;
@@ -299,8 +300,10 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         const 执行动作 = (动作: string, ...参数: Array<string | number | boolean | undefined>): boolean => {
           const 成功 = room.动作(state.id!, 动作, ...参数);
           if (!成功) {
-            玩法日志('warn', '动作拒绝', { 用户: state.id, 动作 });
-            send(socket, { type: 'action:rejected', code: 'ACTION_REJECTED', messageKey: '操作失败', action: 动作 });
+            const 登车 = 动作 === 'enter' ? room.登车拒绝(state.id!, String(参数[0] ?? ''), 参数[1] === 1 ? 'passenger' : 'driver') : null;
+            const 码 = 登车?.码 ?? 'ACTION_REJECTED';
+            玩法日志('warn', '动作拒绝', { 用户: state.id, 动作, 码, ...(typeof 登车?.距离米 === 'number' ? { 平面距离: Number(登车.距离米.toFixed(2)) } : {}) });
+            send(socket, { type: 'action:rejected', code: 码, messageKey: 动作 === 'enter' && 登车 ? 登车拒绝文本键(登车.码) : '操作失败', action: 动作 });
           }
           return 成功;
         };

@@ -555,7 +555,10 @@ async function initApp() {
   function teleportTo(x, z, heading = Math.PI, destinationKey = '') {
     if (destinationKey) globalThis.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: destinationKey }));
     let destination;
-    try { destination = controllerManager.teleportActiveTo(x, z, heading); } catch (错误) { throw teleport失败(x, z, destinationKey, 错误); }
+    try {
+      destination = controllerManager.teleportActiveTo(x, z, heading);
+      if (!destination || !Number.isFinite(destination.x) || !Number.isFinite(destination.z)) throw new Error('没有可用落点');
+    } catch (错误) { throw teleport失败(x, z, destinationKey, 错误); }
     touchControls.reset();
     gamepadControls.reset();
     cameraSystem.resetForTeleport();

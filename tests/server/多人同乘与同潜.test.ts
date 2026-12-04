@@ -293,6 +293,45 @@ test('快照_远处载具有人乘坐时照样下发', () => {
   assert.ok(实体表.includes('boat-1'));
 });
 
+test('上车拒绝_每类拒绝回明确码', () => {
+  const { 房间 } = 新建房间();
+  房间.加入('a', '甲', null);
+  房间.加入('b', '乙', null);
+  const 车 = 内部载具(房间, 'car-1');
+  const 远 = 房间.登车拒绝('a', 'car-1', 'driver');
+  assert.equal(远?.码, 'TOO_FAR');
+  assert.ok((远?.距离米 ?? 0) > 100, `平面距离应远大于登车半径：${String(远?.距离米)}`);
+  assert.equal(房间.登车拒绝('a', 'no-such-vehicle', 'driver')?.码, 'VEHICLE_NOT_FOUND');
+  就位(房间, 'a', 车.position);
+  就位(房间, 'b', 车.position);
+  assert.equal(房间.登车拒绝('a', 'car-1', 'driver'), null);
+  房间.动作('a', 'enter', 'car-1');
+  assert.equal(房间.登车拒绝('a', 'car-1', 'driver')?.码, 'ALREADY_IN_VEHICLE');
+  assert.equal(房间.登车拒绝('b', 'car-1', 'driver')?.码, 'SEAT_TAKEN');
+  assert.equal(房间.动作('b', 'enter', 'car-1', 1), true);
+  assert.equal(房间.登车拒绝('b', 'car-1', 'passenger')?.码, 'ALREADY_IN_VEHICLE');
+});
+
+test('传送_驾车中被拒_下车后落到地图点且一帧后不被拉回', () => {
+  const { 房间 } = 新建房间();
+  房间.加入('a', '甲', null);
+  const 车 = 内部载具(房间, 'car-1');
+  就位(房间, 'a', 车.position);
+  assert.equal(房间.动作('a', 'enter', 'car-1'), true);
+  assert.equal(房间.动作('a', 'world:teleport', 'shizhongxin'), false, '驾车时传送应被拒');
+  assert.equal(房间.动作('a', 'exit'), true);
+  assert.equal(房间.动作('a', 'world:teleport', 'shizhongxin'), true);
+  const 甲 = 房间.玩家.get('a')!;
+  assert.equal(甲.vehicleId, null);
+  assert.equal(甲.本地模式, 'person');
+  assert.equal(Math.round(甲.position.x), 4);
+  assert.equal(Math.round(甲.position.z), 480);
+  房间.推进(0.05);
+  assert.equal(Math.round(房间.玩家.get('a')!.position.x), 4, '传送后一帧仍应停在落点');
+  就位(房间, 'a', 车.position);
+  assert.equal(房间.动作('a', 'enter', 'car-1'), true, '完全可以走回载具再上');
+});
+
 test('协议_版本升到十且兼容上一版', () => {
   assert.equal(协议版本, 15);
   assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15]);

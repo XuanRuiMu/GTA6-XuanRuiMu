@@ -315,7 +315,7 @@ export function 建世界适配器(): 存档世界 {
       const 管理 = 取管理();
       const 传送 = 管理?.teleportActiveTo as undefined | ((x: number, z: number, 朝向: number) => void);
       if (typeof 传送 !== 'function') return false;
-      try { 传送.call(管理, 位置.x, 位置.z, 朝向); return true; } catch { return false; }
+      try { return 传送.call(管理, 位置.x, 位置.z, 朝向) !== null; } catch { return false; }
     },
     取现金: () => Math.max(0, Math.floor(Number((globalThis as unknown as { __leonidaSelfCash?: number }).__leonidaSelfCash) || 0)),
     设现金: () => false,

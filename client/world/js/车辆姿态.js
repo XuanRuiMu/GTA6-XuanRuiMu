@@ -17,6 +17,24 @@ export function 是否朝天(横滚, 俯仰) {
   return Math.max(Math.abs(横滚), Math.abs(俯仰)) >= 朝天角度;
 }
 
+export const 帧间转向率上限 = 3.5;
+export const 帧间位移余量 = 6;
+
+function 夹(值, 下限, 上限) {
+  const 数 = Number.isFinite(值) ? 值 : 下限;
+  return Math.max(下限, Math.min(上限, 数));
+}
+
+export function 帧间行驶量({ 前位置, 位置, 前朝向, 朝向, 速度, 间隔秒 }) {
+  if (!Number.isFinite(间隔秒) || 间隔秒 <= 0) return { 位移: 0, 转向率: 0, 跳变: false };
+  const 速 = Math.abs(Number.isFinite(速度) ? 速度 : 0);
+  const 直线 = Math.hypot((位置?.x ?? 0) - (前位置?.x ?? 0), (位置?.z ?? 0) - (前位置?.z ?? 0)) / 间隔秒;
+  const 上限 = 速 * 1.5 + 帧间位移余量;
+  const 跳变 = !Number.isFinite(直线) || 直线 > 上限;
+  const 差角 = Number.isFinite(前朝向) ? Math.atan2(Math.sin((Number(朝向) || 0) - 前朝向), Math.cos((Number(朝向) || 0) - 前朝向)) : 0;
+  return { 位移: 跳变 ? 速 : Math.max(0, 直线), 转向率: 夹(差角 / 间隔秒, -帧间转向率上限, 帧间转向率上限), 跳变 };
+}
+
 export function 步进姿态(前, 输入, dt) {
   if (!Number.isFinite(dt) || dt <= 0) return 前;
   const 步 = Math.min(dt, 0.05);
@@ -43,9 +61,10 @@ export function 步进姿态(前, 输入, dt) {
     俯仰速度 *= 1 - Math.min(1, 步 * 9);
   }
 
-  const 横滚 = 前.横滚 + 横滚速度 * 步;
-  const 俯仰 = 前.俯仰 + 俯仰速度 * 步;
-  return { 横滚, 俯仰, 横滚速度, 俯仰速度, 状态: 判定姿态状态(横滚, 俯仰) };
+  const 角度上限 = 朝天角度 + 0.35;
+  const 横滚 = 夹(前.横滚 + 横滚速度 * 步, -角度上限, 角度上限);
+  const 俯仰 = 夹(前.俯仰 + 俯仰速度 * 步, -角度上限, 角度上限);
+  return { 横滚, 俯仰, 横滚速度: 夹(横滚速度, -角度上限 * 12, 角度上限 * 12), 俯仰速度: 夹(俯仰速度, -角度上限 * 12, 角度上限 * 12), 状态: 判定姿态状态(横滚, 俯仰) };
 }
 
 export function 翻覆锁定速度(速度, 姿态, 朝天) {

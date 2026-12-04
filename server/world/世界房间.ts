@@ -39,6 +39,7 @@ import {
   type 竞速局面, type 竞速开始状态, type 赛道定义
 } from '../../shared/domain/竞速领域.js';
 import { 东西道路X, 东西道路Z } from '../../shared/domain/罪恶都市世界.js';
+import { 校验登车, type 登车拒绝码, type 登车结论 } from '../../shared/domain/登车载具.js';
 import {
   结算挑战, 结算金牌, 挑战完成数, 金牌完成数, 挑战总数, 金牌总数,
   type 挑战判定输入, type 挑战玩法id
@@ -397,7 +398,7 @@ export class 世界房间 {
     if (player.vehicleId && 载具 && 载具.variant !== 'bicycle' && 载具.variant !== 'boat' && 载具.variant !== 'helicopter') {
       if (input.vehicleMode !== undefined && !['car', 'person'].includes(input.vehicleMode)) return false;
     }
-    this.记移动探针({ 阶段: '收到', 玩家: id, moveX: input.moveX, moveY: input.moveY, speed: input.speed, vehicleMode: input.vehicleMode ?? null, 载具: player.vehicleId ?? null, 模式: player.本地模式 });
+    if (id === this.移动探针玩家) this.记移动探针({ 阶段: '收到', 玩家: id, moveX: input.moveX, moveY: input.moveY, speed: input.speed, vehicleMode: input.vehicleMode ?? null, 载具: player.vehicleId ?? null, 模式: player.本地模式 });
     player.lastInputSequence = input.sequence;
     player.character = input.character ?? player.character;
     const 动作集 = Array.isArray(input.actions) ? input.actions : [];
@@ -1514,17 +1515,30 @@ export class 世界房间 {
     this.日志('info', '载具报废转移车斗物品', { 玩家: 责任玩家.id, 载具: 载具.id, 转移件数: 转走, 留下件数 });
   }
 
-  private 上车(player: 玩家状态, vehicleId: string, 座位: 'driver' | 'passenger' = 'driver'): boolean {
-    if (this.竞速会话.has(player.id) && vehicleId !== 'race-1') return false;
-    if ((this.台球会话.has(player.id) || this.高尔夫会话.has(player.id)) && vehicleId !== 'race-1') return false;
+  登车拒绝(id: string, vehicleId: string, 座位: 'driver' | 'passenger'): { 码: 登车拒绝码; 距离米: number | null } | null {
+    const player = this.玩家.get(id);
+    if (!player) return null;
+    const 结论 = this.登车结论(player, vehicleId, 座位);
+    return 结论.允许 ? null : { 码: 结论.码, 距离米: 结论.距离米 };
+  }
+
+  private 登车结论(player: 玩家状态, vehicleId: string, 座位: 'driver' | 'passenger'): 登车结论 {
     const vehicle = this.车辆.get(vehicleId);
-    if (!vehicle || player.vehicleId || 距离(player.position, vehicle.position) > 4) return false;
-    if (vehicle.任务归属 && vehicle.任务归属 !== player.id) return false;
-    const 占用 = [...this.玩家.values()].filter(other => other.id !== player.id && other.vehicleId === vehicleId);
-    const 座位总数 = Math.max(1, Number(vehicle.seats ?? 2));
-    if (座位 === 'driver' && 占用.some(other => other.vehicleSeat === 'driver')) return false;
-    if (占用.length >= 座位总数) return false;
-    if (座位 === 'passenger' && 座位总数 < 2) return false;
+    return 校验登车({
+      载具: vehicle ? { id: vehicle.id, seats: vehicle.seats, 任务归属: vehicle.任务归属 } : null,
+      玩家id: player.id,
+      在座载具: player.vehicleId,
+      平面距离米: vehicle ? 距离(player.position, vehicle.position) : Number.NaN,
+      占用座位: [...this.玩家.values()].filter(other => other.id !== player.id && other.vehicleId === vehicleId).map(other => other.vehicleSeat),
+      座位,
+      玩法锁定: (this.竞速会话.has(player.id) || this.台球会话.has(player.id) || this.高尔夫会话.has(player.id)) && vehicleId !== 'race-1'
+    });
+  }
+
+  private 上车(player: 玩家状态, vehicleId: string, 座位: 'driver' | 'passenger' = 'driver'): boolean {
+    const 结论 = this.登车结论(player, vehicleId, 座位);
+    if (!结论.允许) return false;
+    const vehicle = this.车辆.get(vehicleId)!;
     this.清理潜水(player);
     player.撞击 = 初始化撞击状态(player.health);
     player.vehicleId = vehicleId;

@@ -457,17 +457,16 @@ class ThirdPersonControllerManager {
 
   teleportActiveTo(x, z, heading = Math.PI, savedAltitude = null) {
     const ent = this.getActiveEntity();
-    this.resetInput();
     if (!Number.isFinite(heading)) heading = ent.heading;
     const heli = this.activeMode === 'helicopter';
     const altitude = heli ? Math.max(0.25, Math.min(380, savedAltitude ?? Math.max(92, ent.position.y))) : 0;
     const destination = this.findTeleportPosition(x, z, heading, altitude);
-    if (destination) {
-      ent.position.x = destination.x;
-      ent.position.z = destination.z;
-      ent.heading = heading;
-      ent.position.y = heli ? altitude : this.getGroundHeight(destination.x, destination.z, this.activeMode);
-    }
+    if (!destination) return null;
+    this.resetInput();
+    ent.position.x = destination.x;
+    ent.position.z = destination.z;
+    ent.heading = heading;
+    ent.position.y = heli ? altitude : this.getGroundHeight(destination.x, destination.z, this.activeMode);
     ent.speed = 0;
     if (this.activeMode === 'person') {
       ent.verticalVel = 0;

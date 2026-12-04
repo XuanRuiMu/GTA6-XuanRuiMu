@@ -115,6 +115,40 @@ test('服务端_存档恢复动作走网络_成功后快照带已恢复回执', 
   await 关闭服务器(instance);
 });
 
+test('服务端_上车被拒回明确码_太远带平面距离且靠近后能上', async () => {
+  let 票 = '';
+  const { instance, port } = await 启动(bridge => { 票 = bridge.sign(用户甲, '甲'); });
+  const client = await 连接(port, 票);
+  try {
+  const welcome = await client.next();
+  assert.equal(welcome.type, 'welcome', JSON.stringify(welcome));
+  const 玩家 = await 取玩家(instance, 用户甲) as { position: { x: number; y: number; z: number }; vehicleId: string | null };
+  玩家.position = { x: 480, y: 0, z: 480 };
+  client.ws.send(JSON.stringify({ type: 'vehicle:enter', vehicleId: 'car-1', seat: 'driver' }));
+  let 拒绝: 消息 | null = null;
+  for (let 次数 = 0; 次数 < 60 && !拒绝; 次数++) {
+    const 消息体 = await client.next();
+    if (消息体.type === 'action:rejected' && 消息体.action === 'enter') 拒绝 = 消息体;
+  }
+  assert.ok(拒绝, '未收到上车拒绝回执');
+  assert.equal(拒绝!.code, 'TOO_FAR');
+  assert.equal(拒绝!.messageKey, '载具.太远');
+  assert.equal(玩家.vehicleId, null);
+  const 车 = (instance.room as unknown as { 车辆: Map<string, { position: { x: number; y: number; z: number } }> }).车辆.get('car-1')!;
+  玩家.position = { ...车.position };
+  client.ws.send(JSON.stringify({ type: 'vehicle:enter', vehicleId: 'car-1', seat: 'driver' }));
+  let 入座 = false;
+  for (let 次数 = 0; 次数 < 60 && !入座; 次数++) {
+    const 消息体 = await client.next();
+    if (消息体.type === 'snapshot' && 消息体.self?.vehicleId === 'car-1') 入座 = true;
+  }
+  assert.equal(入座, true, '靠近后仍未上车');
+  } finally {
+    client.ws.close();
+    await 关闭服务器(instance);
+  }
+});
+
 test('服务端_存档恢复动作走网络_非法存档回明确拒绝', async () => {
   const { instance, port } = await 启动();
   const client = await 连接(port, token());

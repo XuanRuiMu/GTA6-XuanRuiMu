@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { 初始姿态, 步进姿态, 翻覆锁定速度, 是否朝天, 扶正进度, 扶正插值, 判定姿态状态, 扶正动画毫秒, 扶正需要毫秒 } from './车辆姿态.js';
+import { 初始姿态, 步进姿态, 翻覆锁定速度, 是否朝天, 扶正进度, 扶正插值, 判定姿态状态, 帧间行驶量, 扶正动画毫秒, 扶正需要毫秒 } from './车辆姿态.js';
 import { 空车况, 判定部位, 施加损伤, 触发项, 操控修正 } from './车辆损伤.js';
 import { 安装NPC音效反应 } from './NPC音效反应.js';
 import { 安装任务演出 } from './任务演出时轴.js';
@@ -30,6 +30,7 @@ export function 安装车辆手感() {
     let 损件组 = null;
     let 上一朝向 = NaN;
     let 上一位置 = { x: NaN, z: NaN };
+    let 上一速度 = NaN;
     let 上一时间 = 0;
     let 扶正按住 = 0;
     let 扶正播放 = 0;
@@ -158,6 +159,7 @@ export function 安装车辆手感() {
       if (!实体 || 控制.activeMode !== 'car') {
         姿态 = { ...初始姿态 };
         上一朝向 = NaN;
+        上一速度 = NaN;
         扶正按住 = 0;
         扶正中 = false;
         return;
@@ -165,10 +167,13 @@ export function 安装车辆手感() {
       const 朝向 = Number(实体.heading) || 0;
       const 速度 = Number(实体.speed) || 0;
       const 位置 = 实体.position || { x: 0, z: 0 };
-      const 位移 = Number.isFinite(上一位置.x) && 间隔 > 0 ? Math.hypot(位置.x - 上一位置.x, 位置.z - 上一位置.z) / 间隔 : 0;
-      const 转向率 = Number.isFinite(上一朝向) && 间隔 > 0 ? (朝向 - 上一朝向) / 间隔 : 0;
+      const 行驶 = 帧间行驶量({ 前位置: 上一位置, 位置, 前朝向: 上一朝向, 朝向, 速度, 间隔秒: 间隔 });
+      const 位移 = 行驶.位移;
+      const 转向率 = 行驶.转向率;
+      const 纵向加速度 = Number.isFinite(上一速度) && 间隔 > 0 ? Math.max(-12, Math.min(12, (速度 - 上一速度) / 间隔)) : 0;
       上一朝向 = 朝向;
       上一位置 = { x: 位置.x, z: 位置.z };
+      上一速度 = 速度;
 
       if (扶正中) {
         扶正播放 += (现在 - 扶正播放起点) / 扶正动画毫秒;
@@ -182,7 +187,7 @@ export function 安装车辆手感() {
         派发提示(取文本('车辆.扶正中').replace('{百分比}', String(Math.round(进度 * 100))).replace('{键}', 扶正键名));
         if (进度 >= 1) { 扶正中 = true; 扶正播放起点 = 现在; 扶正播放 = 0; }
       } else {
-        姿态 = 步进姿态(姿态, { 速度: 位移, 转向率, 纵向加速度: 0, 横向加速度: 位移 * 转向率, 横滚冲击: 0, 俯仰冲击: 0 }, 间隔);
+        姿态 = 步进姿态(姿态, { 速度: 位移, 转向率, 纵向加速度, 横向加速度: 位移 * 转向率, 横滚冲击: 0, 俯仰冲击: 0 }, 间隔);
       }
 
       const 朝天 = 是否朝天(姿态.横滚, 姿态.俯仰);

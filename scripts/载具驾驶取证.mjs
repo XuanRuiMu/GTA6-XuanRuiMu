@@ -147,10 +147,10 @@ export function 驾驶CSV(采样) {
   return [String.fromCharCode(0xfeff) + 驾驶列.join(','), ...行].join(String.fromCharCode(13, 10));
 }
 
-export async function 走近载具({ 页, 目标x, 目标z, 停止 = 2.4, 超时毫秒 = 300000 }) {
+export async function 走近载具({ 页, 原始发送, 序号, 目标x, 目标z, 停止 = 2.4, 超时毫秒 = 300000 }) {
   const 起时 = Date.now();
   const 读位 = () => 页.evaluate(() => window.__leonidaWorld?.快照?.self?.position ?? null);
-  const 发步 = (横, 纵, 序) => 页.evaluate(({ 横值, 纵值, 序号 }) => window.__leonidaWorld?.发送({ type: 'input', sequence: 序号, clientTime: Date.now(), moveX: 横值, moveY: 纵值, lookX: 0, lookY: 0, actions: [], speed: 6, character: 'lucia' }), { 横值: 横, 纵值: 纵, 序号: 序 });
+  const 发步 = (横, 纵) => 原始发送(页, { type: 'input', sequence: 序号.值++, clientTime: Date.now(), moveX: 横, moveY: 纵, lookX: 0, lookY: 0, actions: [], speed: 6, character: 'lucia' });
   let 末 = await 读位();
   if (!末) return { 到达: false, 距离: null, 步: 0, 原因: '没有自己位置' };
   const 距离 = () => Math.hypot(目标x - 末.x, 目标z - 末.z);
@@ -170,7 +170,7 @@ export async function 走近载具({ 页, 目标x, 目标z, 停止 = 2.4, 超时
       纵 = (差x / 距) * 侧向;
       侧移余 -= 1;
     }
-    await 发步(横, 纵, 900000 + 步);
+    await 发步(横, 纵);
     步 += 1;
     await 页.waitForTimeout(60);
     末 = (await 读位()) ?? 末;
@@ -188,6 +188,40 @@ export async function 走近载具({ 页, 目标x, 目标z, 停止 = 2.4, 超时
     }
   }
   return { 到达: 距离() <= 停止, 距离: Number(距离().toFixed(2)), 步, 用时秒: Number(((Date.now() - 起时) / 1000).toFixed(1)) };
+}
+
+export async function 找到车辆({ 页, 原始发送, 序号, 车辆类型 = 'taxi', 途经 = { x: 4, z: 0 }, 超时毫秒 = 240000 }) {
+  const 读 = () => 页.evaluate(类型 => {
+    const 快 = window.__leonidaWorld?.快照;
+    return { 自己: 快?.self?.position ?? null, 车: (快?.entities || []).filter(体 => 体.kind === 'vehicle' && 体.variant === 类型).map(体 => ({ id: 体.id, position: 体.position ? { ...体.position } : null })).filter(体 => 体.position) };
+  }, 车辆类型);
+  const 起时 = Date.now();
+  let 现 = await 读();
+  let 步 = 0;
+  let 段 = null;
+  while (Date.now() - 起时 < 超时毫秒) {
+    现 = await 读();
+    if (现.车.length) {
+      const 车 = 现.车[0];
+      if (现.自己) {
+        const 距 = Math.hypot(车.position.x - 现.自己.x, 车.position.z - 现.自己.z);
+        if (距 <= 2.2) return { 车辆: 车, 步, 距: Number(距.toFixed(2)), 途经: 途经 };
+      }
+      段 = await 走近载具({ 页, 原始发送, 序号, 目标x: 车.position.x, 目标z: 车.position.z, 停止: 2.2, 超时毫秒: 180000 });
+      步 += 段.步 ?? 0;
+      continue;
+    }
+    const 距途经 = 现.自己 ? Math.hypot(途经.x - 现.自己.x, 途经.z - 现.自己.z) : null;
+    if (距途经 !== null && 距途经 <= 2.4) {
+      段 = await 走近载具({ 页, 原始发送, 序号, 目标x: 途经.x + 120, 目标z: 途经.z, 停止: 2.2, 超时毫秒: 120000 });
+      步 += 段.步 ?? 0;
+      continue;
+    }
+    段 = await 走近载具({ 页, 原始发送, 序号, 目标x: 途经.x, 目标z: 途经.z, 停止: 2.2, 超时毫秒: 240000 });
+    步 += 段.步 ?? 0;
+    if (!段.到达) return { 车辆: null, 步, 段, 原因: '途经点未到达' };
+  }
+  return { 车辆: null, 步, 段, 原因: '超时未遇到该类型载具' };
 }
 
 async function 安装轨道(页) {
@@ -308,63 +342,73 @@ async function 安装轨道(页) {
   });
 }
 
-export async function 驾驶取证({ 页, 车, 证据目录, 记, 原始发送, 等条件 }) {
+export async function 驾驶取证({ 页, 车, 证据目录, 记, 原始发送, 序号, 等条件 }) {
   const 项 = [];
   await mkdir(证据目录, { recursive: true });
-  const 车id = 车?.id ?? 'car-1';
-  let 落位 = null;
-  记('入口步', { 步: '开始', 车: 车id, 车坐标: 车?.position ?? null });
-  if (车?.position && Number.isFinite(车.position.x) && Number.isFinite(车.position.z)) {
-    落位 = await 页.evaluate(({ x值, z值 }) => {
-      const 管理 = window.__game?.controllerManager;
-      if (!管理?.teleportActiveTo) return false;
-      管理.setMode?.('person');
-      管理.teleportActiveTo(x值, z值, 0, 0);
-      return true;
-    }, { x值: 车.position.x + 1.6, z值: 车.position.z + 0.9 }).catch(() => false);
-    if (落位) await 页.waitForTimeout(1200);
-  }
-  记('入口步', { 步: '落位完成', 落位 });
-  await 原始发送(页, { type: 'vehicle:enter', vehicleId: 车id, seat: 'driver' });
-  记('入口步', { 步: '已发 vehicle:enter' });
-  let 上车 = await 等条件(页, 值 => 值.自己.vehicleId === 车id, 12000);
-  let 入座车 = 上车.自己.vehicleId === 车id;
+  const 车id = 车?.id ?? null;
+  const 起点 = await 页.evaluate(() => window.__leonidaWorld?.快照?.self?.position ?? null);
+  const 起距 = 起点 && 车?.position ? Number(Math.hypot(起点.x - 车.position.x, 起点.z - 车.position.z).toFixed(2)) : null;
+  记('入口步', { 步: '开始', 车: 车id, 车坐标: 车?.position ?? null, 自己: 起点, 距车: 起距 });
+  const 走近 = !车id ? { 到达: false, 距离: null, 步: 0, 原因: '快照里没有可登的载具' } : 起距 !== null && 起距 <= 2.4 ? { 到达: true, 距离: 起距, 步: 0, 说明: '已在登车半径内' } : await 走近载具({ 页, 原始发送, 序号, 目标x: 车.position.x, 目标z: 车.position.z, 停止: 2.2 });
+  记('入口步', { 步: '走近完成', 走近 });
+  const 拒绝 = await 页.evaluate(async () => {
+    const 收集 = [];
+    const 监听 = 事 => 收集.push(事?.detail ?? null);
+    window.addEventListener('leonida:action-rejected', 监听);
+    window.dispatchEvent(new Event('leonida:vehicle'));
+    await new Promise(完成 => setTimeout(完成, 1600));
+    window.removeEventListener('leonida:action-rejected', 监听);
+    return 收集.filter(项 => 项 && 项.action === 'enter');
+  });
+  const 落位后自己 = await 页.evaluate(() => window.__leonidaWorld?.快照?.self?.position ?? null);
+  const 落位距车 = 落位后自己 && 车?.position ? Number(Math.hypot(落位后自己.x - 车.position.x, 落位后自己.z - 车.position.z).toFixed(2)) : null;
+  记('入口步', { 步: '已按 E 上车', 落位距车, 拒绝 });
+  let 上车 = await 等条件(页, 值 => Boolean(车id) && 值.自己.vehicleId === 车id, 12000);
+  const 入座 = 上车.自己.vehicleId === 车id;
   记('入口步', { 步: '等条件返回', 自己: { vehicleId: 上车.自己.vehicleId ?? null, 控制模式: 上车.控制模式 } });
-  let 实测车 = { 车辆: 车id, 入座: 入座车, 控制模式: 上车.控制模式, 自己: { vehicleId: 上车.自己.vehicleId ?? null, vehicleSeat: 上车.自己.vehicleSeat ?? null, position: 上车.自己.position ?? null, 本地模式: 上车.自己.本地模式 ?? null }, 落位传送: 落位 };
-  const 入座 = 入座车;
+  const 实测车 = { 车辆: 车id, 入座, 控制模式: 上车.控制模式, 自己: { vehicleId: 上车.自己.vehicleId ?? null, vehicleSeat: 上车.自己.vehicleSeat ?? null, position: 上车.自己.position ?? null, 本地模式: 上车.自己.本地模式 ?? null }, 走近, 落位距车, 拒绝 };
   项.push({
     名称: '载具驾驶入口',
     记录: true,
     通过: 入座,
-    证据: { 首选车辆: 实测车, 服务器实体: 上车.实体, 记录: '实车 car-1 位于 (−3, 0)，最近传送落点市中心 (4, 480) 距车 480 m；脚本走近在 (61.98, −5.88) 被城市几何顶死（四次跑同一坐标，300 s 无位移），因此入口改由与传送落点重合的 heli-1 证明；坡道与急转数据由轨道复现提供' },
-    失败原因: 入座 ? '' : `vehicle:enter 被拒：self.vehicleId=${String(实测车.自己.vehicleId)}，控制模式=${String(实测车.控制模式)}，落位传送=${String(落位)}`
+    证据: { 首选车辆: 实测车, 服务器实体: 上车.实体, 口径: '走近走服务端权威步行（input 报文，服务端积分位移），到 2.2 m 内按产品键 E 触发 leonida:vehicle，读 action:rejected 的码；客户端本地传送不属于产品路径，不再使用' },
+    失败原因: 入座 ? '' : `vehicle:enter 被拒：self.vehicleId=${String(实测车.自己.vehicleId)}，距车 ${String(落位距车)} m，拒绝码 ${String(拒绝[0]?.code ?? '无')}`
   });
   记('载具驾驶入口', 实测车);
+  if (入座) {
+    await 原始发送(页, { type: 'vehicle:exit' });
+    await 等条件(页, 值 => 值.自己.vehicleId === null, 8000);
+  }
 
   const 传送码 = await 页.evaluate(async () => {
     const 记录 = [];
     const 监听 = (事件) => {
       const 值 = 事件?.error;
-      记录.push({ 名称: 值?.name ?? null, 码: 值?.code ?? null, 消息: 值?.message ?? null, 类型: typeof 值, 是Error: 值 instanceof Error });
+      记录.push({ 目的地: '异步页错误', 名称: 值?.name ?? null, 码: 值?.code ?? null, 消息: 值?.message ?? null, 类型: typeof 值, 是Error: 值 instanceof Error });
     };
     window.addEventListener('error', 监听);
     const 同步 = [];
-    for (const 目的地 of ['helipad', 'shizhongxin']) {
+    const 地图 = window.__game?.mapSystem;
+    const 落点 = [
+      { 目的地: 'helipad', x: -310.3, z: 477, 键: 'helipad' },
+      { 目的地: '非法坐标', x: Number.NaN, z: Number.NaN, 键: '' }
+    ];
+    for (const 点 of 落点) {
       try {
-        window.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: 目的地 }));
-        同步.push({ 目的地, 抛错: false });
+        地图?.onTeleport?.(点.x, 点.z, Math.PI, 点.键);
+        同步.push({ 目的地: 点.目的地, 抛错: false });
       } catch (错误) {
-        同步.push({ 目的地, 抛错: true, 名称: 错误?.name ?? null, 码: 错误?.code ?? null, 消息: 错误?.message ?? null, 类型: typeof 错误, 是Error: 错误 instanceof Error });
+        同步.push({ 目的地: 点.目的地, 抛错: true, 名称: 错误?.name ?? null, 码: 错误?.code ?? null, 消息: 错误?.message ?? null, 类型: typeof 错误, 是Error: 错误 instanceof Error, 挂原始对象: /\[object Object\]|native code/.test(String(错误?.message ?? '')) });
       }
     }
-    await new Promise(完成 => setTimeout(完成, 1500));
+    await new Promise(完成 => setTimeout(完成, 1200));
     window.removeEventListener('error', 监听);
-    return { 同步, 异步: 记录 };
+    return { 同步, 异步: 记录, 有地图: typeof 地图?.onTeleport };
   });
   const 注入 = await 页.evaluate(async () => {
     const 游戏 = window.__game;
     const 管理 = 游戏?.controllerManager;
-    const 公开传送 = 游戏?.界面回调?.onTeleport ?? 游戏?.onTeleport ?? null;
+    const 公开传送 = 游戏?.mapSystem?.onTeleport ?? null;
     if (!管理?.teleportActiveTo || typeof 公开传送 !== 'function') return { 跳过: true, 有管理: Boolean(管理?.teleportActiveTo), 有公开传送: typeof 公开传送 };
     const 原 = 管理.teleportActiveTo;
     const 记录 = [];
@@ -376,7 +420,7 @@ export async function 驾驶取证({ 页, 车, 证据目录, 记, 原始发送, 
     await new Promise(完成 => setTimeout(完成, 1200));
     管理.teleportActiveTo = 原;
     let 换回 = false;
-    try { const 落 = 管理.teleportActiveTo(100, -200, 0); 换回 = Boolean(落); } catch {}
+    try { 换回 = Boolean(公开传送(-310.3, 477, 0, '')); } catch (错) { 换回 = { 抛错: true, 名称: 错?.name ?? null, 消息: 错?.message ?? null }; }
     window.removeEventListener('error', 监听);
     return { 跳过: false, 注入位置: 'main.teleportTo 内的 PoV:controllerManager.teleportActiveTo', 同步, 异步: 记录, 换回 };
   });
@@ -396,14 +440,14 @@ export async function 驾驶取证({ 页, 车, 证据目录, 记, 原始发送, 
   项.push({
     名称: '传送故障注入',
     通过: 注入判.通过,
-    证据: { 口径: '页内把 controllerManager.teleportActiveTo 换成抛裸对象的桩，走公开 teleportTo（main.js onTeleport）路径，读包装后的 name/code/message；桩只在探针页上下文里换，产品代码不进版本库；finally 换回并用一次正常传送证明换回', 注入位置: 注入?.注入位置 ?? null, 同步: 注入?.同步 ?? null, 异步页错误: 注入?.异步 ?? null, 换回: 注入?.换回 ?? null, 缺: 注入判.缺 },
+    证据: { 口径: '页内把 controllerManager.teleportActiveTo 换成抛裸对象的桩，走公开路径 __game.mapSystem.onTeleport（main.js 把 teleportTo 挂在 mapSystem 上，地图点击就调它），读包装后的 name/code/message；桩只在探针页上下文里换，产品代码不进版本库；finally 换回并用一次正常传送证明换回', 注入位置: 注入?.注入位置 ?? null, 同步: 注入?.同步 ?? null, 异步页错误: 注入?.异步 ?? null, 换回: 注入?.换回 ?? null, 缺: 注入判.缺 },
     失败原因: 注入判.通过 ? '' : `故障注入未证明：${注入判.缺}`
   });
   const 传送判 = 判传送错误码(传送码);
   项.push({
     名称: '传送错误码',
     通过: 传送判.通过,
-    证据: { 口径: '包一层带 name/code/message 的 Error：世界客户端 处理传送 → TELEPORT_REQUEST_FAILED，main.teleportTo → TELEPORT_ACTIVE_FAILED；包装里不挂原始对象（挂原始对象照样序列化失败）；判据读内容：读到空 / 名称或码不符 / 消息为空 / 消息里挂原始对象，任一条都算红', 同步: 传送码.同步, 异步页错误: 传送码.异步, 读到: 传送判.读到.slice(0, 4), 缺: 传送判.缺 },
+    证据: { 口径: '包一层带 name/code/message 的 Error：main.teleportTo → TELEPORT_ACTIVE_FAILED（世界客户端 处理传送 → TELEPORT_REQUEST_FAILED 的断线分支在入口取证单独跑，避免本趟断线影响后续快艇/双人取证）；走真产品入口 __game.mapSystem.onTeleport：先跑合法落点（不抛错），再给非法坐标（NaN）让 findTeleportPosition 返回 null，必须抛「传送失败」且带码与消息；包装里不挂原始对象；判据读内容：读到空 / 名称或码不符 / 消息为空 / 消息里挂原始对象，任一条都算红', 同步: 传送码.同步, 异步页错误: 传送码.异步, 读到: 传送判.读到.slice(0, 4), 缺: 传送判.缺, 有地图: 传送码.有地图 },
     失败原因: 传送判.通过 ? '' : `传送错误码未证明：${传送判.缺 || '读到空'}（同步 ${JSON.stringify(传送码.同步)}，异步页错误 ${JSON.stringify(传送码.异步)}）`
   });
   记('传送错误码', { 读到: 传送判.读到.map(项 => ({ 目的地: 项.目的地 ?? '异步', 名称: 项.名称, 码: 项.码, 消息: 项.消息 })), 同步: 传送码.同步 });

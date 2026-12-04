@@ -1,0 +1,46 @@
+export const 登车半径米 = 4;
+
+export type 登车拒绝码 =
+  | 'VEHICLE_NOT_FOUND'
+  | 'ALREADY_IN_VEHICLE'
+  | 'TOO_FAR'
+  | 'MISSION_OWNED'
+  | 'SEAT_TAKEN'
+  | 'SEAT_FULL'
+  | 'SEAT_UNAVAILABLE'
+  | 'SESSION_LOCKED';
+
+export type 登车校验输入 = {
+  载具: { id: string; seats?: number; 任务归属?: string } | null;
+  玩家id: string;
+  在座载具: string | null;
+  平面距离米: number;
+  占用座位: readonly string[];
+  座位: 'driver' | 'passenger';
+  玩法锁定: boolean;
+};
+
+export type 登车结论 = { 允许: true } | { 允许: false; 码: 登车拒绝码; 距离米: number | null };
+
+export function 校验登车(输入: 登车校验输入): 登车结论 {
+  const 距离米 = Number.isFinite(输入.平面距离米) ? 输入.平面距离米 : null;
+  if (输入.玩法锁定) return { 允许: false, 码: 'SESSION_LOCKED', 距离米 };
+  if (!输入.载具) return { 允许: false, 码: 'VEHICLE_NOT_FOUND', 距离米: null };
+  if (输入.在座载具) return { 允许: false, 码: 'ALREADY_IN_VEHICLE', 距离米 };
+  if (距离米 === null || 距离米 > 登车半径米) return { 允许: false, 码: 'TOO_FAR', 距离米 };
+  if (输入.载具.任务归属 && 输入.载具.任务归属 !== 输入.玩家id) return { 允许: false, 码: 'MISSION_OWNED', 距离米 };
+  if (输入.座位 === 'driver' && 输入.占用座位.includes('driver')) return { 允许: false, 码: 'SEAT_TAKEN', 距离米 };
+  const 座位总数 = Math.max(1, Number(输入.载具.seats ?? 2));
+  if (输入.占用座位.length >= 座位总数) return { 允许: false, 码: 'SEAT_FULL', 距离米 };
+  if (输入.座位 === 'passenger' && 座位总数 < 2) return { 允许: false, 码: 'SEAT_UNAVAILABLE', 距离米 };
+  return { 允许: true };
+}
+
+export function 登车拒绝文本键(码: 登车拒绝码): string {
+  if (码 === 'TOO_FAR') return '载具.太远';
+  if (码 === 'VEHICLE_NOT_FOUND') return '载具.不存在';
+  if (码 === 'ALREADY_IN_VEHICLE') return '载具.已在车上';
+  if (码 === 'MISSION_OWNED') return '载具.任务专属';
+  if (码 === 'SESSION_LOCKED') return '载具.玩法进行中';
+  return '载具.没有空座';
+}
