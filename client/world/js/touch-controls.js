@@ -60,7 +60,7 @@ class TouchControls {
       this.stickCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       this.stickRadius = Math.max(24, Math.min(rect.width, rect.height) / 2);
       this.stickPointer = event.pointerId;
-      this.stick.setPointerCapture(event.pointerId);
+      try { this.stick.setPointerCapture(event.pointerId); } catch {}
       this.stick.classList.add('is-pressed');
       this.moveStick(event);
     });
@@ -81,7 +81,7 @@ class TouchControls {
         event.preventDefault();
         event.stopPropagation();
         this.buttonPointers.set(event.pointerId, { button, action });
-        button.setPointerCapture(event.pointerId);
+        try { button.setPointerCapture(event.pointerId); } catch {}
         this.updateButton(button, action);
       });
       for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {

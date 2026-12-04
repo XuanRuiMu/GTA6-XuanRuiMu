@@ -1465,7 +1465,7 @@ body[data-game-state='diving'] #minimap-card { display: none !important; }
     font-size: 11.5px;
     max-width: 30vw;
   }
-  .touch-hint-stack { top: auto; bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 44px); }
+  .touch-hint-stack { left: max(var(--edge), env(safe-area-inset-left)); transform: none; align-items: flex-start; max-width: 34vw; }
   body.touch-enabled .subtitle-line { max-width: min(88vw, calc(100vw - 420px)); font-size: 17px; }
   body.touch-enabled .robbery-hud,
   body.touch-enabled .play-hud,

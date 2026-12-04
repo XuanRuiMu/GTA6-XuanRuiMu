@@ -2,7 +2,7 @@ import { 读取音频设置, 保存音频设置, 引导步骤列表, 读取字�
 import { 应用画质输入, 画质输入, type 画质档位, type 画质开关 } from './画质设置.js';
 import { 当前语言, 设置语言, 取文本, 订阅语言变更 } from '../locales/index.js';
 import { 读取登录凭据 } from './账号数据.js';
-import { 创建输入设置 } from './输入设置界面.js';
+import { 创建输入设置, 是否正在捕获改键 } from './输入设置界面.js';
 import { 键位提示, 手柄提示, 触屏提示 } from '../world/js/按键配置.js';
 import { 绑定输入安全清理, 读取失焦释放, 保存失焦释放 } from '../world/js/输入设置.js';
 import { 读取雷达形状, 读取距离单位, 保存雷达形状, 保存距离单位, 派发显示设置 } from './游戏HUD.js';
@@ -150,6 +150,7 @@ export class 设置与引导 {
   };
   private readonly 按键 = (event: KeyboardEvent) => {
     if (!this.有面板打开()) return;
+    if (是否正在捕获改键()) return;
     if (event.code === 'Escape') {
       if (this.关闭最上层面板()) { event.preventDefault(); event.stopImmediatePropagation(); }
       return;

@@ -287,3 +287,23 @@ test('认证卡片_登录注册与找回各用各自源文件的阴影', () => {
   assert.ok(认证源码.includes('卡.dataset.认证模式 = 模式;'));
   assert.ok(!令牌.includes('inset') || !/--认证-卡影-找回: [^;]*inset/.test(令牌));
 });
+
+test('改键捕获_面板按键守卫让路且捕获指针调用有保护', () => {
+  const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
+  const 输入界面源码 = readFileSync(`${项目根}client/ui/输入设置界面.ts`, 'utf8');
+  const 鼠标源码 = readFileSync(`${项目根}client/input/设备/鼠标.js`, 'utf8');
+  const 触屏源码 = readFileSync(`${项目根}client/world/js/touch-controls.js`, 'utf8');
+  const 实机样式 = readFileSync(`${项目根}client/ui/实机HUD.css`, 'utf8');
+  assert.ok(输入界面源码.includes('export function 是否正在捕获改键'));
+  assert.ok(输入界面源码.includes("document.querySelector('.输入改键键.is-capturing') !== null"));
+  assert.ok(设置源码.includes("import { 创建输入设置, 是否正在捕获改键 } from './输入设置界面.js';"));
+  const 守卫位置 = 设置源码.indexOf('if (是否正在捕获改键()) return;');
+  const 吞键位置 = 设置源码.indexOf('event.stopImmediatePropagation();\n  };');
+  assert.ok(守卫位置 > 0 && 吞键位置 > 守卫位置);
+  assert.ok(鼠标源码.includes('try { 画布.setPointerCapture(事件.pointerId); } catch {}'));
+  assert.ok(触屏源码.includes('try { this.stick.setPointerCapture(event.pointerId); } catch {}'));
+  assert.ok(触屏源码.includes('try { button.setPointerCapture(event.pointerId); } catch {}'));
+  const 短屏段 = 实机样式.slice(实机样式.indexOf('@media (max-height: 500px)'));
+  assert.ok(短屏段.includes('.touch-hint-stack { left: max(var(--edge), env(safe-area-inset-left)); transform: none; align-items: flex-start; max-width: 34vw; }'), '短屏提示栈移到左上角避开动作键组');
+  assert.ok(!/\.touch-hint-stack \{ top: auto; bottom:/.test(短屏段), '短屏提示栈不再压在底部动作键组上');
+});

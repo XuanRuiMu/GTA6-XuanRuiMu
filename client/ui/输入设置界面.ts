@@ -106,6 +106,10 @@ function 保存触屏(部分: Record<string, unknown>): void {
   window.dispatchEvent(new Event('leonida:输入参数变更'));
 }
 
+export function 是否正在捕获改键(): boolean {
+  return typeof document !== 'undefined' && document.querySelector('.输入改键键.is-capturing') !== null;
+}
+
 export function 创建输入设置(): HTMLElement {
   const 区块 = document.createElement('div');
   区块.className = '输入设置区块';

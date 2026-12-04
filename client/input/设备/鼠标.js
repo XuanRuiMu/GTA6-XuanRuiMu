@@ -71,7 +71,7 @@ export function 安装鼠标输入(选项 = {}) {
     if (指针表.size && (事件.pointerType !== 'touch' || 指针表.values().next().value.type !== 'touch')) return;
     事件.preventDefault();
     指针表.set(事件.pointerId, { x: 事件.clientX, y: 事件.clientY, type: 事件.pointerType });
-    画布.setPointerCapture(事件.pointerId);
+    try { 画布.setPointerCapture(事件.pointerId); } catch {}
     拖拽中 = true;
     意图.设活跃源(意图.输入源.键盘);
   });
