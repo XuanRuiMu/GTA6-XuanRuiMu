@@ -11,10 +11,11 @@ type 行高违例 = { 文件: string; 行: number; 选择器: string; 行高: st
 type 定高违例 = { 文件: string; 行: number; 选择器: string; 高: number; 高属性: string; 溢出: string; 类: string };
 
 function 取规则块(样式: string, 选择器: string) {
-  const 起 = 样式.indexOf(`${选择器} {`);
+  const 归一 = 样式.replace(/\r\n/g, '\n');
+  const 起 = 归一.indexOf(`${选择器} {`);
   assert.ok(起 >= 0, `找不到规则块 ${选择器}`);
-  const 止 = 样式.indexOf('}', 起);
-  return 样式.slice(起, 止 + 1);
+  const 止 = 归一.indexOf('}', 起);
+  return 归一.slice(起, 止 + 1);
 }
 
 function 取唯一违例<T extends { 类: string }>(结果: { 违例: unknown[] }, 类: string): T {

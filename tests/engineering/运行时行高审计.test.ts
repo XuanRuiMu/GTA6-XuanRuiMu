@@ -52,10 +52,11 @@ function 扫运行时写死行高(源: string, 文件 = '（内存样本）'): �
 const 命中清单 = (命中: 运行时命中[]): string => 命中.map(项 => `${项.文件}:${项.行}\t${项.写法}\t${项.代码}`).join('\n');
 
 function 取规则块(样式: string, 选择器: string) {
-  const 起 = 样式.indexOf(`${选择器} {`);
+  const 归一 = 样式.replace(/\r\n/g, '\n');
+  const 起 = 归一.indexOf(`${选择器} {`);
   assert.ok(起 >= 0, `找不到规则块 ${选择器}`);
-  const 止 = 样式.indexOf('}', 起);
-  return 样式.slice(起, 止 + 1);
+  const 止 = 归一.indexOf('}', 起);
+  return 归一.slice(起, 止 + 1);
 }
 
 test('运行时行高审计_脚本里没有写死的 px 行高', () => {

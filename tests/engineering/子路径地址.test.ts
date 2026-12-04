@@ -40,7 +40,7 @@ test('子路径_前端不再写死绝对 /api 与 location.host', () => {
 
 test('子路径_vite 基址与开发代理同前缀', () => {
   const 配置 = 读('vite.config.ts');
-  assert.ok(配置.includes("const 前缀 = '/GTA6'"));
+  assert.ok(配置.includes("const 前缀 = process.env.GTA6_PREFIX ?? '/GTA6'"), '前缀必须取自 GTA6_PREFIX，默认 /GTA6');
   assert.ok(配置.includes('base: `${前缀}/`'));
   assert.ok(配置.includes('[`${前缀}/api`]'));
   assert.ok(配置.includes('[`${前缀}/world`]'));
@@ -48,6 +48,24 @@ test('子路径_vite 基址与开发代理同前缀', () => {
   assert.ok(配置.includes("name: 'gta6认证代理'"));
   assert.ok(配置.includes('plugins: [认证代理插件]'));
   assert.ok(配置.includes("认证路径.startsWith('/api/认证/')"));
+});
+
+test('子路径_vite 前缀取自环境变量、空值退化为根路径', async () => {
+  const 原值 = process.env.GTA6_PREFIX;
+  try {
+    delete process.env.GTA6_PREFIX;
+    const 默认 = (await import(`../../vite.config.ts?probe=默认&n=${Date.now()}`)).default;
+    assert.equal(默认.base, '/GTA6/', `未设 GTA6_PREFIX 时 base 应为 /GTA6/，实测 ${默认.base}`);
+    assert.deepEqual(Object.keys(默认.server.proxy), ['/GTA6/api', '/GTA6/world'], '未设 GTA6_PREFIX 时两个代理键应带 /GTA6 前缀');
+    process.env.GTA6_PREFIX = '';
+    const 根 = (await import(`../../vite.config.ts?probe=根&n=${Date.now()}`)).default;
+    assert.equal(根.base, '/', `GTA6_PREFIX 为空串时 base 应退化为 /，实测 ${根.base}`);
+    assert.deepEqual(Object.keys(根.server.proxy), ['/api', '/world'], 'GTA6_PREFIX 为空串时两个代理键不应带前缀');
+    assert.equal(根.server.port, 5173, '开发端口被改动');
+  } finally {
+    if (原值 === undefined) delete process.env.GTA6_PREFIX;
+    else process.env.GTA6_PREFIX = 原值;
+  }
 });
 
 test('子路径_服务端认证反代透传真实地址', () => {
