@@ -3,7 +3,7 @@ import { mergeConfig } from 'vitest/config';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 type 开发服务器 = { middlewares: { use(handler: (req: IncomingMessage & { originalUrl?: string }, res: ServerResponse, next: () => void) => void): void } };
 const 世界端口 = process.env.GTA6_WORLD_PORT || '8787';
-const 前缀 = '/GTA6';
+const 前缀 = process.env.GTA6_PREFIX ?? '/GTA6';
 const 上游 = `http://127.0.0.1:${世界端口}`;
 const 共享认证地址 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3000';
 const 去前缀 = (路径: string): string => {
