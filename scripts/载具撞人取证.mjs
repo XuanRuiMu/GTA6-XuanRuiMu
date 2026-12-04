@@ -227,6 +227,41 @@ async function 打开页面(票值, 角色) {
   });
   return { 上下文, 页 };
 }
+async function 审计(页, x, z, heading) {
+  return 页.evaluate(({ x, z, heading }) => {
+    const 取数 = (值, 位 = 2) => Number.isFinite(Number(值)) ? Number(Number(值).toFixed(位)) : null;
+    const 管理 = window.__game?.controllerManager;
+    const 交通 = window.__game?.trafficSystem;
+    const 近 = 管理?.nearColliders ? [...管理.nearColliders(x, z, 3)] : [];
+    const 近表 = 近.slice(0, 20).map((c, 序) => ({
+      序号: 序,
+      minX: 取数(c.minX), maxX: 取数(c.maxX), minZ: 取数(c.minZ), maxZ: 取数(c.maxZ),
+      minY: 取数(c.minY), maxY: 取数(c.maxY), 多边形: Boolean(c.polygon), obb: Boolean(c.obb)
+    }));
+    const fx = Math.sin(heading), fz = Math.cos(heading);
+    const 车表 = (交通?.cars || []).filter(v => v.edge).map(v => ({
+      序号: v.slot, x: 取数(v.x), z: 取数(v.z),
+      沿: 取数((v.x - x) * fx + (v.z - z) * fz), 横: 取数((v.x - x) * fz - (v.z - z) * fx),
+      速度: 取数(v.speed), 在路面: 取数(管理.getGroundHeight(v.x, v.z, 'car')) === 0
+    })).filter(v => Math.abs(v.横) <= 8 && v.沿 >= -5 && v.沿 <= 60).slice(0, 20);
+    const 地面 = (px, pz) => 管理.getGroundHeight(px, pz, 'car');
+    const 畅通 = (px, pz) => 地面(px, pz) === 0 && (管理.nearColliders(px, pz, 2.6) || []).length === 0;
+    let 最佳 = { 度: 0, 清距: 0, 角度差: 0 };
+    for (let 度 = 0; 度 < 360; 度 += 15) {
+      const h = 度 * Math.PI / 180, hx = Math.sin(h), hz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
+      let d = 0;
+      for (; d <= 60; d += 2) {
+        let ok = true;
+        for (const 偏 of [-1.5, 0, 1.5]) if (!畅通(x + hx * d + rx * 偏, z + hz * d + rz * 偏)) { ok = false; break; }
+        if (!ok) break;
+      }
+      const 角度差 = Math.abs(((h + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI);
+      if (d > 最佳.清距 + 4 || (Math.abs(d - 最佳.清距) <= 4 && 角度差 < 最佳.角度差)) 最佳 = { 度, 清距: d, 角度差 };
+    }
+    return { 车x: 取数(x), 车z: 取数(z), 车heading: 取数(heading), 当前地面高: 取数(地面(x, z)), 近表, 车表, 最佳 };
+  }, { x, z, heading });
+}
+
 async function 状态(页) {
   const 数据 = await 页.evaluate(() => {
     const 世界 = window.__leonidaWorld;
@@ -304,18 +339,21 @@ try {
   const 撞前车距 = 甲态.车 ? Math.hypot(甲态.车.x - 乙位.x, 甲态.车.z - 乙位.z) : null;
   await 甲.页.evaluate(() => window.__game?.trafficSystem?.setDensity?.(0.08));
   await 等(700);
-  const 清路 = 甲态.车 ? await 甲.页.evaluate(({ x, z, heading }) => {
+  const 起跑审计 = await 审计(甲.页, 甲态.车?.x ?? 0, 甲态.车?.z ?? 0, 甲态.车?.heading || 0);
+  const 清路结果 = 甲态.车 ? await 甲.页.evaluate(({ x, z, heading }) => {
     const 交通 = window.__game?.trafficSystem;
     const fx = Math.sin(heading), fz = Math.cos(heading);
+    const 明细 = [];
     let 移走 = 0;
     for (const v of 交通?.cars || []) {
-      if (!v.edge) continue;
-      const dx = v.x - x, dz = v.z - z;
-      const along = dx * fx + dz * fz, across = dx * fz - dz * fx;
-      if (along > -2 && along < 60 && Math.abs(across) < 4) { v.edge = null; 移走++; }
+      if (!v.edge) { 明细.push({ 序号: v.slot, x: Number(v.x?.toFixed?.(2) ?? 0), z: Number(v.z?.toFixed?.(2) ?? 0), 沿: null, 横: null, 判定: '保留', 原因: '未上路/已隐藏' }); continue; }
+      const 沿 = (v.x - x) * fx + (v.z - z) * fz, 横 = (v.x - x) * fz - (v.z - z) * fx;
+      const 命中 = 沿 > -2 && 沿 < 60 && Math.abs(横) < 4;
+      if (命中) { v.edge = null; 移走++; }
+      明细.push({ 序号: v.slot, x: Number(v.x?.toFixed?.(2) ?? 0), z: Number(v.z?.toFixed?.(2) ?? 0), 沿: Number(沿.toFixed(2)), 横: Number(横.toFixed(2)), 判定: 命中 ? '剔除' : '保留', 原因: 命中 ? '沿在[-2,60)且横<4' : `沿=${沿.toFixed(1)} 横=${横.toFixed(1)}` });
     }
-    return 移走;
-  }, { x: 甲态.车.x, z: 甲态.车.z, heading: 甲态.车.heading || 0 }) : 0;
+    return { 移走, 明细: 明细.slice(0, 40) };
+  }, { x: 甲态.车.x, z: 甲态.车.z, heading: 甲态.车.heading || 0 }) : { 移走: 0, 明细: [] };
   await 等(400);
   await 截图(甲.页, '撞玩家前');
   await 甲.页.keyboard.down('KeyW');
@@ -370,6 +408,7 @@ try {
   await 等(600);
   甲态 = await 状态(甲.页);
   const 乙 = 乙己();
+  const 撞后审计 = (!已开跑 || Number(甲态.车?.speed ?? 0) <= 0.5) && 甲态.车 ? await 审计(甲.页, 甲态.车.x, 甲态.车.z, 甲态.车.heading || 0) : null;
   const 乙事件 = 陪撞.事件.filter(项 => 项.type === 'vehicle:hit');
   const 甲事件 = 甲态.事件.filter(项 => 项.type === 'vehicle:impact');
   const 乙位移 = 乙.position && Number.isFinite(乙位.x) ? Math.hypot(Number(乙.position.x) - 乙位.x, Number(乙.position.z) - 乙位.z) : 0;
@@ -381,12 +420,13 @@ try {
   const 冷却通过 = (乙.撞击?.次数 ?? 0) >= 1 && 扣血次数 === 1;
   const 车假摔通过 = 玩家帧.filter(帧 => Number(帧.人血) < 100).every(帧 => Number(帧.车速) > 0) && 甲态.车 && 甲态.车.speed > 0;
   const 玩家失败 = !已开跑
-    ? `玩家段未开跑（车速 ${数(甲态.车?.speed, 2)} / 前进 ${数(甲态.车 ? Math.hypot(甲态.车.x - 起点车位.x, 甲态.车.z - 起点车位.z) : 0, 2)} 米；清走挡路车 ${清路} 辆）`
+    ? `玩家段未开跑（车速 ${数(甲态.车?.speed, 2)} / 前进 ${数(甲态.车 ? Math.hypot(甲态.车.x - 起点车位.x, 甲态.车.z - 起点车位.z) : 0, 2)} 米；清走挡路车 ${清路结果.移走} 辆）`
     : !玩家撞到
       ? '已开跑但 15 秒内没有撞到玩家'
       : `扣血=${玩家状态通过} 状态序列=${状态机通过} 撞击次数=${乙.撞击?.次数 ?? 0}`;
   await 写CSV('玩家撞击.csv', 玩家帧);
-  推入('载具撞玩家_扣血与状态', 已开跑 && 玩家撞到 && 玩家状态通过 && 状态机通过 && (乙.撞击?.次数 ?? 0) >= 1, { 撞前距离: 数(撞前车距, 2), 撞前车速: 数(撞前车速, 2), 已开跑, 清走挡路车: 清路, 乙血量: 乙.health, 乙存活: 乙.alive, 乙状态序列: [...玩家状态集], 乙撞击次数: 乙.撞击?.次数 ?? 0, 观测扣血次数: 扣血次数 }, 玩家失败, [玩家撞后截图].filter(Boolean));
+  推入('载具撞玩家_扣血与状态', 已开跑 && 玩家撞到 && 玩家状态通过 && 状态机通过 && (乙.撞击?.次数 ?? 0) >= 1, { 撞前距离: 数(撞前车距, 2), 撞前车速: 数(撞前车速, 2), 已开跑, 清走挡路车: 清路结果.移走, 起跑审计, 清路明细: 清路结果.明细, 乙血量: 乙.health, 乙存活: 乙.alive, 乙状态序列: [...玩家状态集], 乙撞击次数: 乙.撞击?.次数 ?? 0, 观测扣血次数: 扣血次数 }, 玩家失败, [玩家撞后截图].filter(Boolean));
+  推入('玩家段_卡住现场', Boolean(撞后审计) === false || (撞后审计.近表.length === 0 && 撞后审计.车表.length === 0), { 撞后审计 }, 撞后审计 && (撞后审计.近表.length || 撞后审计.车表.length) ? `卡住点 3m 内 ${撞后审计.近表.length} 个碰撞体、60m 内 ${撞后审计.车表.length} 辆 AI 车` : '');
   推入('载具撞玩家_击退方向与位移', 击退通过, { 乙位移: 数(乙位移, 3), 人x: 数(乙.position?.x, 2), 人z: 数(乙.position?.z, 2) }, `乙位移=${数(乙位移, 3)}，需 > 0.1 米`);
   推入('载具撞玩家_冷却与只扣一次血', 冷却通过, { 观测扣血次数: 扣血次数, 撞击次数: 乙.撞击?.次数 ?? 0, 冷却毫秒: 800 }, (乙.撞击?.次数 ?? 0) < 1 ? '零撞击，不能判「只扣一次」' : `扣血次数=${扣血次数} 撞击次数=${乙.撞击?.次数 ?? 0}`);
   推入('载具撞玩家_广播、音效与镜头抖动', 广播通过 && 震动通过, { 乙方vehicle_hit: 乙事件.length, 甲方vehicle_impact: 甲事件.length, 甲方最大震动: 数(Math.max(0, ...玩家帧.map(帧 => Number(帧.甲方震动) || 0)), 4) }, 广播通过 ? `震动=${震动通过}` : '双方没有收到撞击广播');
@@ -410,28 +450,44 @@ try {
     if (路面) { 锁定行人 = 路面; 目标来源 = '自然路面'; break; }
     await 等(200);
   }
+  const 行人候选 = 甲态.车 ? await 甲.页.evaluate(({ x, z }) => {
+    const 取数 = (值, 位 = 2) => Number.isFinite(Number(值)) ? Number(Number(值).toFixed(位)) : null;
+    const 管理 = window.__game?.controllerManager;
+    const 交通 = window.__game?.trafficSystem;
+    return (交通?.peds || []).filter(p => p.placed).map(p => ({
+      序号: p.index, x: 取数(p.x), z: 取数(p.z), 距离: 取数(Math.hypot(p.x - x, p.z - z)),
+      地面高: 取数(管理.getGroundHeight(p.x, p.z, 'person')), 在路面: !p.node,
+      node类型: p.node ? '人行道节点' : '无(路面)', 可写: Object.isExtensible(p)
+    })).filter(项 => 项.距离 !== null && 项.距离 <= 200).sort((甲, 乙) => 甲.距离 - 乙.距离).slice(0, 10);
+  }, { x: 甲态.车?.x ?? 0, z: 甲态.车?.z ?? 0 }) : [];
+  let 放置 = null;
   if (!锁定行人) {
-    const 态 = await 状态(甲.页);
-    const 近 = 态.最近行人[0];
+    const 近 = 行人候选[0];
     if (近 && 甲态.车) {
       const 朝向 = 甲态.车.heading || 0;
       const 放点 = { x: 甲态.车.x + Math.sin(朝向) * 15, z: 甲态.车.z + Math.cos(朝向) * 15 };
-      const 放 = await 甲.页.evaluate(({ 序号, x, z }) => {
+      放置 = await 甲.页.evaluate(({ 序号, x, z }) => {
+        const 取数 = (值, 位 = 2) => Number.isFinite(Number(值)) ? Number(Number(值).toFixed(位)) : null;
+        const 管理 = window.__game?.controllerManager;
         const 交通 = window.__game?.trafficSystem;
         const p = 交通?.peds?.find(项 => 项.index === 序号);
-        if (!p) return false;
+        if (!p) return { 成: false, 原因: '找不到行人' };
+        const 前 = { x: 取数(p.x), z: 取数(p.z), 在路面: !p.node, 地面高: 取数(管理.getGroundHeight(p.x, p.z, 'person')) };
         p.node = null; p.route = null; p.nextRoute = null; p.nextLeg = 0;
         p.x = x; p.z = z; p.placed = true; p.fall = null; p.pause = 20;
         p.waiting = false; p.walkAt = -1; p.v = 0; p.avoidUntil = 0; p.blocked = 0;
         if (p.rig) p.rig.placed = true;
-        return true;
+        const 后 = { x: 取数(p.x), z: 取数(p.z), 在路面: !p.node, 地面高: 取数(管理.getGroundHeight(p.x, p.z, 'person')) };
+        const 成 = Math.hypot(后.x - x, 后.z - z) < 0.05 && 后.地面高 === 0 && 后.在路面 === true;
+        const 原因 = 成 ? '' : Math.hypot(后.x - x, 后.z - z) >= 0.05 ? '写进去被回弹' : 后.地面高 !== 0 ? `地面高=${后.地面高}` : '在路面=false';
+        return { 成, 前, 后, 原因 };
       }, { 序号: 近.序号, x: 放点.x, z: 放点.z });
-      if (放) {
+      if (放置?.成) {
         目标来源 = '脚本放到路面';
         锁定行人 = { ...近, x: 放点.x, z: 放点.z, 在路面: true, 地面高: 0 };
         await 等(900);
       } else {
-        目标来源 = '无可达目标';
+        目标来源 = '放置失败';
       }
     } else {
       目标来源 = '无可达目标';
@@ -498,14 +554,14 @@ try {
   const 行人通过 = 行人撞到 && 倒地帧数 >= 2 && 行人震动 && 倒地峰值 > 起倒地;
   const 无路面目标 = !锁定行人;
   const 行人失败 = 无路面目标
-    ? `未撞上（无可达目标：最近 ${数(最近人行道距离, 2)} m 在人行道高 0.22）`
+    ? `未撞上（无可达目标：最近 ${数(最近人行道距离, 2)} m 在人行道高 0.22；放置=${JSON.stringify(放置)}）`
     : !曾进1_5
       ? `未撞上（最小 ${数(最小距离, 2)} m，判决要求车真进到 ≤1.5 m；目标来源 ${目标来源}；最后行人 ${JSON.stringify(最后目标)}，最后车 ${JSON.stringify(最后车位)}）`
       : !行人撞到
         ? `进入 1.5 米但没有在近距倒地（最小 ${数(最小距离, 2)} m；目标来源 ${目标来源}；最后行人 ${JSON.stringify(最后目标)}，最后车 ${JSON.stringify(最后车位)}）`
         : `倒地帧=${倒地帧数} 震动=${行人震动}`;
   await 写CSV('行人撞击.csv', 行人帧);
-  推入('载具撞行人_倒地与镜头抖动', 行人通过, { 观察毫秒: 行人撞到 ? Date.now() - 撞到时刻 : Date.now() - 行人起, 目标来源, 最小距离: 数(最小距离, 2), 曾进1_5, 倒地帧数, 倒地峰值, 起倒地, 最大震动: 数(Math.max(0, ...行人帧.map(帧 => Number(帧.震动) || 0)), 4), 行人撞击事件: 甲态.行人撞击事件, 最后目标, 最后车位 }, 行人失败, [行人撞后截图, await 截图(甲.页, '行人被撞后的画面')].filter(Boolean));
+  推入('载具撞行人_倒地与镜头抖动', 行人通过, { 观察毫秒: 行人撞到 ? Date.now() - 撞到时刻 : Date.now() - 行人起, 目标来源, 行人候选, 放置, 最小距离: 数(最小距离, 2), 曾进1_5, 倒地帧数, 倒地峰值, 起倒地, 最大震动: 数(Math.max(0, ...行人帧.map(帧 => Number(帧.震动) || 0)), 4), 行人撞击事件: 甲态.行人撞击事件, 最后目标, 最后车位 }, 行人失败, [行人撞后截图, await 截图(甲.页, '行人被撞后的画面')].filter(Boolean));
   推入('载具撞行人_恢复后可再被撞', 恢复过, { 倒地帧数, 倒地峰值, 起倒地, 最终倒地总数: 甲态.倒地总数 }, 恢复过 ? '' : '观察窗内没有看到倒地人数回落（恢复）');
   const 帧回调异常 = 浏览器错误.filter(文本 => 文本.includes('帧回调异常')).length;
   const 其它错误 = 浏览器错误.filter(文本 => !文本.includes('帧回调异常') && !/next\.reset is not a function/.test(文本));
