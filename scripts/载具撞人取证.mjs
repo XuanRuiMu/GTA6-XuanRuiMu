@@ -20,6 +20,7 @@ const 转码入口 = 引入.resolve('tsx/esm/api');
 const { tsImport } = await import(pathToFileURL(转码入口).href);
 const { 本地账号桥 } = await tsImport(pathToFileURL(resolve('server/persistence/账号桥接.ts')).href, import.meta.url);
 const { 是可行走陆地 } = await tsImport(pathToFileURL(resolve('shared/domain/罪恶都市世界.ts')).href, import.meta.url);
+const { 载具撞人参数 } = await tsImport(pathToFileURL(resolve('shared/domain/载具撞人领域.ts')).href, import.meta.url);
 
 const 端口世界 = Number(process.env.GTA6_WORLD_PORT || 8814);
 const 端口页面 = Number(process.env.GTA6_DEV_PORT || 5193);
@@ -175,7 +176,7 @@ async function 连接陪撞(票) {
     const 消息 = JSON.parse(事件.data);
     if (消息.type === 'snapshot') {
       连接.快照 = 消息;
-      for (const 项 of 消息.events || []) 连接.事件.push({ type: 项.type, actorId: 项.actorId, payload: 项.payload });
+      for (const 项 of 消息.events || []) 连接.事件.push({ type: 项.type, actorId: 项.actorId, payload: 项.payload, 服务端时间: 消息.serverTime ?? null, tick: 消息.tick ?? null });
       if (连接.事件.length > 300) 连接.事件.splice(0, 连接.事件.length - 300);
     }
     if (消息.type === 'error') 连接.错误.push(消息.code);
@@ -371,6 +372,36 @@ async function 检查上车(页, 标签) {
   return { 标签, 成: 连 >= 2, 车id: 态.自己.vehicleId ?? null, 模式: 态.模式 ?? null, 座: 态.自己.vehicleSeat ?? null };
 }
 
+async function 跑空跑对照(页) {
+  await 清空按键(页);
+  await 页.keyboard.down('KeyS').catch(() => {});
+  for (let 次 = 0; 次 < 30 && Math.abs(Number((await 状态(页)).车?.speed ?? 0)) > 1; 次++) await 等(100);
+  await 清空按键(页);
+  const 起态 = await 状态(页);
+  const 起位 = 起态.车 ? { x: 起态.车.x, z: 起态.车.z } : { x: 0, z: 0 };
+  const 起碰撞 = Number(起态.车碰撞事件 ?? 0);
+  await 页.evaluate(() => { window.__油门读 = 0; });
+  await 页.keyboard.down('KeyW');
+  const 帧 = [];
+  const 起 = Date.now();
+  while (Date.now() - 起 < 3000) {
+    await 等(100);
+    const 态 = await 状态(页);
+    const 速 = Number(态.车?.speed ?? 0);
+    const 前进 = 态.车 ? Math.hypot(态.车.x - 起位.x, 态.车.z - 起位.z) : 0;
+    帧.push({ 毫秒: Date.now() - 起, 车id: 态.自己.vehicleId ?? null, 模式: 态.模式 ?? null, 车z: 数(态.车?.z, 2), 车速: 数(速, 3), 前进: 数(前进, 2), keys: `${态.keys?.前 ? 1 : 0}${态.keys?.后 ? 1 : 0}${态.keys?.左 ? 1 : 0}${态.keys?.右 ? 1 : 0}`, 油门读: 态.油门读 ?? 0, 碰撞事件: 态.车碰撞事件 ?? 0 });
+  }
+  await 页.keyboard.up('KeyW').catch(() => {});
+  await 页.keyboard.down('KeyS').catch(() => {});
+  for (let 次 = 0; 次 < 30 && Math.abs(Number((await 状态(页)).车?.speed ?? 0)) > 1; 次++) await 等(100);
+  await 清空按键(页);
+  const 最大车速 = Math.max(0, ...帧.map(帧 => Number(帧.车速) || 0));
+  const 末帧 = 帧[帧.length - 1] ?? {};
+  const 撞击次数 = Number(末帧.碰撞事件 ?? 0) - 起碰撞;
+  const 前进 = Number(末帧.前进 ?? 0);
+  return { 最大车速: 数(最大车速, 2), 前进: 数(前进, 2), 撞击次数, 帧 };
+}
+
 async function 跑加速段(页, 标签, 清场) {
   await 清空按键(页);
   await 页.keyboard.down('KeyS');
@@ -456,6 +487,10 @@ try {
   const 上车前 = await 检查上车(甲.页, '进玩家段前');
   推入('玩家段_上车前置', 上车前.成, 上车前, `玩家段未上车（车id=${String(上车前.车id)} / 模式=${String(上车前.模式)}）`);
   if (!上车前.成) throw new Error('PLAYER_NOT_IN_CAR');
+  const 空跑 = await 跑空跑对照(甲.页);
+  const 空跑定性 = 空跑.最大车速 > 12 ? '空跑能到 >12，车没问题' : 空跑.最大车速 < 5 ? '空跑也只有 <5，车本身加速有问题' : '空跑 5–12，部分';
+  推入('玩家段_空跑对照', 空跑.最大车速 > 12, { 最大车速: 空跑.最大车速, 前进: 空跑.前进, 撞击次数: 空跑.撞击次数, 帧: 空跑.帧 }, 空跑定性);
+  甲态 = await 状态(甲.页);
   const 乙车 = 甲态.车;
   const 乙车高 = 乙车 ? await 甲.页.evaluate(({ x, z }) => Number(window.__game?.controllerManager?.getGroundHeight(x, z, 'car')), { x: 乙车.x, z: 乙车.z }) : null;
   const 车起 = { x: 数(乙车?.x, 2), z: 数(乙车?.z, 2), heading: 数(乙车?.heading || 0, 3), 地面高: 乙车高 };
@@ -617,7 +652,7 @@ try {
     const 本车id = 甲态.自己.vehicleId ?? null;
     if (上一车id && !本车id && !中途下车) 中途下车 = { 帧: 玩家帧.length, 毫秒: Date.now() - 玩家起, 前车id: 上一车id, 后车id: 本车id, 模式: 甲态.模式 ?? null };
     上一车id = 本车id;
-    玩家帧.push({ 毫秒: Date.now() - 玩家起, 车id: 本车id, 模式: 甲态.模式 ?? null, 座: 甲态.自己.vehicleSeat ?? null, 车x: 数(甲态.车?.x, 2), 车z: 数(甲态.车?.z, 2), 车速: 数(本帧车速, 3), 车速_上一帧: 数(上一帧车速, 3), 车速_本帧: 数(本帧车速, 3), Δ车速, 前进: 数(前进, 2), keys: `${甲态.keys?.前 ? 1 : 0}${甲态.keys?.后 ? 1 : 0}${甲态.keys?.左 ? 1 : 0}${甲态.keys?.右 ? 1 : 0}`, 刹停标志: Boolean(甲态.keys?.后 || 甲态.keys?.手刹), 碰撞事件: 新碰撞.length ? 新碰撞.map(项 => `${项.kind}#${项.碰撞体序号}@${数(项.速度, 1)}`).join('|') : '', 人x: 数(乙.position?.x, 2), 人y: 数(乙.position?.y, 2), 人z: 数(乙.position?.z, 2), 人血: 乙.health, 人存活: 乙.alive, 人状态: 乙.撞击?.状态 ?? null, 人撞击次数: 乙.撞击?.次数 ?? 0, 甲方震动: 数(甲态.震动峰值, 4), 震动调用: 甲态.震动调用 ?? 0, 油门读: 甲态.油门读 ?? 0, 最近AI车距离: 甲态.最近AI车距离 ?? null, 乙车速, 乙到车距离, keys乙: 陪撞.朝向目标 ? '1000' : '0000', 本帧清走, 累计清走 });
+    玩家帧.push({ 毫秒: Date.now() - 玩家起, 车id: 本车id, 模式: 甲态.模式 ?? null, 座: 甲态.自己.vehicleSeat ?? null, 车x: 数(甲态.车?.x, 2), 车z: 数(甲态.车?.z, 2), 车速_甲: 数(本帧车速, 3), 车速_上一帧: 数(上一帧车速, 3), 车速_本帧: 数(本帧车速, 3), Δ车速, 前进_甲: 数(前进, 2), keys_甲: `${甲态.keys?.前 ? 1 : 0}${甲态.keys?.后 ? 1 : 0}${甲态.keys?.左 ? 1 : 0}${甲态.keys?.右 ? 1 : 0}`, 刹停标志: Boolean(甲态.keys?.后 || 甲态.keys?.手刹), 碰撞事件: 新碰撞.length ? 新碰撞.map(项 => `${项.kind}#${项.碰撞体序号}@${数(项.速度, 1)}`).join('|') : '', 人x: 数(乙.position?.x, 2), 人y: 数(乙.position?.y, 2), 人z: 数(乙.position?.z, 2), 人血: 乙.health, 人存活: 乙.alive, 人状态: 乙.撞击?.状态 ?? null, 人撞击次数: 乙.撞击?.次数 ?? 0, 甲方震动: 数(甲态.震动峰值, 4), 震动调用: 甲态.震动调用 ?? 0, 油门读: 甲态.油门读 ?? 0, 最近AI车距离: 甲态.最近AI车距离 ?? null, 乙车速, 乙到车距离, keys乙: 陪撞.朝向目标 ? '1000' : '0000', 本帧清走, 累计清走 });
     if (!下跌帧 && Δ车速 < -5) 下跌帧 = { 帧: 玩家帧.length, 毫秒: Date.now() - 玩家起, 车位: 甲态.车 ? { x: 数(甲态.车.x, 2), z: 数(甲态.车.z, 2), heading: 数(甲态.车.heading, 3) } : null, Δ车速, 碰撞事件: 新碰撞.map(项 => ({ kind: 项.kind, 对象类型: 项.对象类型, 对象序号: 项.对象序号, 碰撞体序号: 项.碰撞体序号, 速度: 数(项.速度, 2) })) };
     上一碰撞事件数 = Number(甲态.车碰撞事件 ?? 上一碰撞事件数);
     if (现血 < 上一血) { 扣血次数 += 1; 上一血 = 现血; }
@@ -659,6 +694,14 @@ try {
   const 乙 = 乙己();
   const 撞后审计 = (!已开跑 || Number(甲态.车?.speed ?? 0) <= 0.5) && 甲态.车 ? await 审计(甲.页, 甲态.车.x, 甲态.车.z, 甲态.车.heading || 0) : null;
   const 乙事件 = 陪撞.事件.filter(项 => 项.type === 'vehicle:hit');
+  const 撞击明细 = 乙事件.map((项, 序) => {
+    const 前 = 序 > 0 ? 乙事件[序 - 1] : null;
+    const 速 = Number(项.payload?.速度);
+    const 伤害 = Number(项.payload?.伤害);
+    const 间 = 前 && Number.isFinite(项.服务端时间) && Number.isFinite(前.服务端时间) ? Number(((项.服务端时间 - 前.服务端时间) * 1000).toFixed(0)) : null;
+    return { 序号: 序 + 1, 帧号: 项.tick ?? null, 服务端时间: 项.服务端时间 ?? null, 撞击速度: 数(速, 3), 阈值: 载具撞人参数.轻撞速度, 是否扣血: Number.isFinite(伤害) && 伤害 > 0, 血量前: 前 ? Number(前.payload?.health ?? 100) : 100, 血量后: Number(项.payload?.health ?? 100), 伤害: 数(伤害, 0), 间隔毫秒: 间, 冷却毫秒: 载具撞人参数.冷却毫秒, 冷却窗内: 间 !== null ? 间 < 载具撞人参数.冷却毫秒 : null };
+  });
+  推入('玩家段_撞击明细', 撞击明细.length >= 1 && 撞击明细.every(项 => (Number(项.撞击速度) < 项.阈值) === (项.是否扣血 === false)), { 阈值: 载具撞人参数.轻撞速度, 明细: 撞击明细 }, 撞击明细.length ? `撞击 ${撞击明细.length} 次；扣血 ${撞击明细.filter(项 => 项.是否扣血).length} 次` : '零撞击，不能判扣血门槛');
   const 甲事件 = 甲态.事件.filter(项 => 项.type === 'vehicle:impact');
   const 乙位移 = 乙.position && Number.isFinite(乙位.x) ? Math.hypot(Number(乙.position.x) - 乙位.x, Number(乙.position.z) - 乙位.z) : 0;
   const 玩家状态通过 = 扣血次数 > 0 || Number(乙.health) < 100 || 乙.alive === false;
@@ -849,13 +892,15 @@ try {
   let 撞到时刻 = 0;
   let 最后目标 = 锁定行人 ? { x: 锁定行人.x, z: 锁定行人.z } : null;
   let 最后车位 = 甲态.车 ? { x: 甲态.车.x, z: 甲态.车.z } : null;
+  const 目标起位 = 锁定行人 ? { x: 锁定行人.x, z: 锁定行人.z } : null;
+  let 上一目标位 = 目标起位 ? { ...目标起位 } : null;
   const 行人起 = Date.now();
   await 甲.页.keyboard.down('KeyW').catch(() => {});
   采样间隔 = 100; 密到 = 0;
   上一帧车速 = 0;
   let 行人速度过5帧数 = 0, 行人已开跑 = false;
   const 行人起车位 = 甲态.车 ? { x: 甲态.车.x, z: 甲态.车.z } : { x: 0, z: 0 };
-  let 补按次数 = 0, 已按次数 = 0, 最后前进 = 0;
+  let 补按次数 = 0, 已按次数 = 0, 最后前进 = 0, 最后前进_乙 = null, 最后车速_乙 = null;
   while (Date.now() - 行人起 < 46000) {
     await 等(采样间隔);
     甲态 = await 状态(甲.页);
@@ -869,6 +914,12 @@ try {
     最后前进 = 前进;
     let 目标 = 甲态.最近行人.find(项 => 项.序号 === 锁定序号) ?? 甲态.最近行人[0] ?? null;
     if (!目标 && 甲态.最近行人.length) { 目标 = 甲态.最近行人[0]; 锁定序号 = 目标.序号; }
+    const 目标移 = 目标 && 上一目标位 && Number.isFinite(目标.x) ? Math.hypot(目标.x - 上一目标位.x, 目标.z - 上一目标位.z) : 0;
+    const 车速_乙 = 采样间隔 > 0 ? 数(目标移 / (采样间隔 / 1000), 2) : null;
+    const 前进_乙 = 目标 && 目标起位 ? 数(Math.hypot(目标.x - 目标起位.x, 目标.z - 目标起位.z), 2) : null;
+    if (目标) 上一目标位 = { x: 目标.x, z: 目标.z };
+    最后前进_乙 = 前进_乙;
+    最后车速_乙 = 车速_乙;
     if (目标) {
       锁定行人 = 目标;
       最后目标 = { x: 目标.x, z: 目标.z };
@@ -882,7 +933,7 @@ try {
     if (甲态.车) 最后车位 = { x: 甲态.车.x, z: 甲态.车.z };
     if (甲态.倒地总数 > 倒地峰值) 倒地峰值 = 甲态.倒地总数;
     if (倒地峰值 > 起倒地 && 甲态.倒地总数 < 倒地峰值) 恢复过 = true;
-    行人帧.push({ 毫秒: Date.now() - 行人起, 车id: 甲态.自己.vehicleId ?? null, 模式: 甲态.模式 ?? null, 座: 甲态.自己.vehicleSeat ?? null, 补按, 车x: 数(甲态.车?.x, 2), 车z: 数(甲态.车?.z, 2), 车速: 数(本帧车速, 3), 车速_上一帧: 数(上一帧车速, 3), 车速_本帧: 数(本帧车速, 3), Δ车速, keys: `${甲态.keys?.前 ? 1 : 0}${甲态.keys?.后 ? 1 : 0}${甲态.keys?.左 ? 1 : 0}${甲态.keys?.右 ? 1 : 0}`, 刹停标志: Boolean(甲态.keys?.后 || 甲态.keys?.手刹), 目标来源, 目标序号: 目标?.序号 ?? null, 最近行人x: 数(目标?.x, 2), 最近行人z: 数(目标?.z, 2), 在路面: 目标?.在路面 ?? null, 地面高: 目标?.地面高 ?? null, 最近行人距离: 数(目标?.距离, 2), 最近行人倒地: 目标?.倒地 ?? null, 最近行人模式: 目标?.倒地模式 ?? null, 倒地总数: 甲态.倒地总数, 行人撞击事件: 甲态.行人撞击事件, 震动: 数(甲态.震动峰值, 4) });
+    行人帧.push({ 毫秒: Date.now() - 行人起, 车id: 甲态.自己.vehicleId ?? null, 模式: 甲态.模式 ?? null, 座: 甲态.自己.vehicleSeat ?? null, 补按_甲: 补按, 车x: 数(甲态.车?.x, 2), 车z: 数(甲态.车?.z, 2), 车速: 数(本帧车速, 3), 车速_上一帧: 数(上一帧车速, 3), 车速_本帧: 数(本帧车速, 3), Δ车速, keys: `${甲态.keys?.前 ? 1 : 0}${甲态.keys?.后 ? 1 : 0}${甲态.keys?.左 ? 1 : 0}${甲态.keys?.右 ? 1 : 0}`, 刹停标志: Boolean(甲态.keys?.后 || 甲态.keys?.手刹), 前进_乙, 车速_乙, 目标来源, 目标序号: 目标?.序号 ?? null, 最近行人x: 数(目标?.x, 2), 最近行人z: 数(目标?.z, 2), 在路面: 目标?.在路面 ?? null, 地面高: 目标?.地面高 ?? null, 最近行人距离: 数(目标?.距离, 2), 最近行人倒地: 目标?.倒地 ?? null, 最近行人模式: 目标?.倒地模式 ?? null, 倒地总数: 甲态.倒地总数, 行人撞击事件: 甲态.行人撞击事件, 震动: 数(甲态.震动峰值, 4) });
     上一帧车速 = 本帧车速;
     if (!行人撞到 && 行人已开跑 && 曾进1_5 && (甲态.倒地总数 > 起倒地 || 甲态.行人撞击事件 > 0)) {
       行人撞到 = true;
@@ -930,7 +981,7 @@ try {
         ? `进入 1.5 米但没有在近距倒地（最小 ${数(最小距离, 2)} m；撞前最大车速 ${数(撞前最大车速, 2)}；目标来源 ${目标来源}；最后行人 ${JSON.stringify(最后目标)}，最后车 ${JSON.stringify(最后车位)}）`
         : `倒地帧=${倒地帧数} 震动=${行人震动} 撞前最大车速=${数(撞前最大车速, 2)}`;
   await 写CSV('行人撞击.csv', 行人帧);
-  推入('载具撞行人_倒地与镜头抖动', 行人通过, { 观察毫秒: 行人撞到 ? Date.now() - 撞到时刻 : Date.now() - 行人起, 行人已开跑, 前进: 数(最后前进, 2), 补按次数, 已按次数, 目标来源, 字段来源: { 在路面: 'scripts/载具撞人取证.mjs 状态() 与 行人候选 同一行：在路面 = 地面高 === 0', 地面高: "controllerManager.getGroundHeight(p.x, p.z, 'person')", 可行走陆地: 'shared/domain/罪恶都市世界.ts:68 是可行走陆地({x,z}) 原样' }, 行人候选: 行人候选.map(项 => ({ ...项, 可行走陆地: Boolean(是可行走陆地({ x: 项.x, z: 项.z })) })), 放置, 撞前最大车速: 数(撞前最大车速, 2), 最小距离: 数(最小距离, 2), 曾进1_5, 倒地帧数, 倒地峰值, 起倒地, 最大震动: 数(Math.max(0, ...行人帧.map(帧 => Number(帧.震动) || 0)), 4), 行人撞击事件: 甲态.行人撞击事件, 最后目标, 最后车位 }, 行人失败, [行人撞后截图, await 截图(甲.页, '行人被撞后的画面')].filter(Boolean));
+  推入('载具撞行人_倒地与镜头抖动', 行人通过, { 观察毫秒: 行人撞到 ? Date.now() - 撞到时刻 : Date.now() - 行人起, 行人已开跑, 前进_甲: 数(最后前进, 2), 前进_乙: 数(最后前进_乙, 2), 车速_甲: 数(甲态.车?.speed, 3), 车速_乙: 数(最后车速_乙, 2), 补按次数, 已按次数, 目标来源, 字段来源: { 在路面: 'scripts/载具撞人取证.mjs 状态() 与 行人候选 同一行：在路面 = 地面高 === 0', 地面高: "controllerManager.getGroundHeight(p.x, p.z, 'person')", 可行走陆地: 'shared/domain/罪恶都市世界.ts:68 是可行走陆地({x,z}) 原样' }, 行人候选: 行人候选.map(项 => ({ ...项, 可行走陆地: Boolean(是可行走陆地({ x: 项.x, z: 项.z })) })), 放置, 撞前最大车速: 数(撞前最大车速, 2), 最小距离: 数(最小距离, 2), 曾进1_5, 倒地帧数, 倒地峰值, 起倒地, 最大震动: 数(Math.max(0, ...行人帧.map(帧 => Number(帧.震动) || 0)), 4), 行人撞击事件: 甲态.行人撞击事件, 最后目标, 最后车位 }, 行人失败, [行人撞后截图, await 截图(甲.页, '行人被撞后的画面')].filter(Boolean));
   推入('载具撞行人_恢复后可再被撞', 恢复过, { 倒地帧数, 倒地峰值, 起倒地, 最终倒地总数: 甲态.倒地总数 }, 恢复过 ? '' : '观察窗内没有看到倒地人数回落（恢复）');
   const 帧回调异常 = 浏览器错误.filter(文本 => 文本.includes('帧回调异常')).length;
   const 其它错误 = 浏览器错误.filter(文本 => !文本.includes('帧回调异常') && !/next\.reset is not a function/.test(文本));
