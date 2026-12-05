@@ -20,6 +20,15 @@ import * as 意图 from './input/意图.js';
 import { 安装键盘输入 } from './input/设备/键盘.js';
 
 初始化外观();
+const 玩法系统 = () => (window.__game as unknown as { worldInteractions?: { 玩法?: { 可登车优先?: () => boolean } } } | undefined)?.worldInteractions?.玩法 ?? null;
+window.addEventListener('keydown', event => {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!意图.是按下(event, '交互')) return;
+  if (!玩法系统()?.可登车优先?.()) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  window.dispatchEvent(new Event('leonida:vehicle'));
+}, true);
 const 世界 = new 世界客户端();
 const 手机 = new 手机系统();
 let 世界已启动 = false;

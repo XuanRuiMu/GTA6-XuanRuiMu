@@ -1,4 +1,5 @@
 import { 玩法定义表 } from '../../../shared/domain/玩法领域.js';
+import { 选最近登车候选 } from '../../../shared/domain/登车载具.js';
 import { 世界交互按键 } from './按键配置.js';
 import { 动作键 } from '../../input/绑定.js';
 import * as 意图 from '../../input/意图.js';
@@ -42,6 +43,27 @@ export function 查找最近玩法场地(位置) {
     }
   }
   return 最近;
+}
+
+export function 提取登车候选(实体们) {
+  if (!Array.isArray(实体们)) return [];
+  const 候选 = [];
+  for (const 实体 of 实体们) {
+    if (!实体 || 实体.kind !== 'vehicle' || typeof 实体.id !== 'string' || !实体.position) continue;
+    const x = Number(实体.position.x);
+    const z = Number(实体.position.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    候选.push({ id: 实体.id, x, z });
+  }
+  return 候选;
+}
+
+export function 可登车优先(输入) {
+  const { 位置, 实体们, 抢劫, 载具, 模式 } = 输入 ?? {};
+  if (抢劫 || 载具) return false;
+  if (模式 !== 'person') return false;
+  if (!位置 || !Number.isFinite(位置.x) || !Number.isFinite(位置.z)) return false;
+  return Boolean(选最近登车候选(位置, 提取登车候选(实体们)));
 }
 
 export function 玩法回合文本(回合, 总数) {
@@ -261,8 +283,20 @@ export class 玩法交互 {
     return true;
   }
 
+  可登车优先() {
+    if (this.挑战.可见()) return false;
+    this.读取位置();
+    return 可登车优先({
+      位置: this.位置,
+      实体们: this.取客户端()?.快照?.entities,
+      抢劫: this.抢劫,
+      载具: this.载具,
+      模式: this.控制器?.activeMode ?? null
+    });
+  }
+
   可开始() {
-    return Boolean(this.最近场地) && !this.抢劫 && !this.载具 && this.控制器?.activeMode === 'person' && this.界面可交互() && !this.挑战.可见();
+    return Boolean(this.最近场地) && !this.抢劫 && !this.载具 && !this.可登车优先() && this.控制器?.activeMode === 'person' && this.界面可交互() && !this.挑战.可见();
   }
 
   刷新() {
@@ -316,7 +350,7 @@ export class 玩法交互 {
     if (this.触屏按钮) this.触屏按钮.hidden = true;
     if (this.出招按钮) this.出招按钮.disabled = true;
     this.最近场地 = this.抢劫 || this.载具 || this.控制器?.activeMode !== 'person' ? null : 查找最近玩法场地(this.位置);
-    if (可交互 && this.最近场地) {
+    if (this.可开始()) {
       const 名称 = 玩法名称(this.最近场地.定义);
       const 提示文本 = `${取文本('玩法.开始')}${名称}`;
       this.设置提示({ 文本: 提示文本, 按键: 世界交互按键.交互, 优先级: 20 });

@@ -8,7 +8,8 @@ import { 查找最近商店, 查找最近收藏, 商店状态文案, 抢劫倒�
 import { 保险箱指针, 构建抢劫小游戏, 过场状态 } from '../../client/world/js/抢劫交互.js';
 import { 文本 as zh文本 } from '../../client/locales/zh-CN.js';
 import { 文本 as en文本 } from '../../client/locales/en-US.js';
-import { 查找最近玩法场地, 玩法回合文本, 玩法剩余时间, 构建玩法面板 } from '../../client/world/js/玩法交互.js';
+import { 查找最近玩法场地, 玩法回合文本, 玩法剩余时间, 构建玩法面板, 提取登车候选, 可登车优先 } from '../../client/world/js/玩法交互.js';
+import { 登车半径米 } from '../../shared/domain/登车载具.js';
 import { 手机应用注册表, 统计项目, 完成度百分比 } from '../../client/gameplay/手机应用.js';
 import { 规范化抢劫快照, 规范化玩法快照, 规范化商店快照, 规范化完成度 } from '../../client/gameplay/世界客户端.js';
 import { 取当前绑定 } from '../../client/input/绑定.js';
@@ -236,4 +237,58 @@ test('世界交互_抢劫小游戏与字幕层挂载齐全且文案齐全', () =
     assert.notEqual(zh文本[键 as keyof typeof zh文本], undefined, 键);
     assert.notEqual(en文本[键 as keyof typeof en文本], undefined, 键);
   }
+});
+
+const 入口文件 = readFileSync(new URL('../../client/入口.ts', import.meta.url), 'utf8');
+const 玩法文件 = readFileSync(new URL('../../client/world/js/玩法交互.js', import.meta.url), 'utf8');
+
+test('世界交互_登车候选只保留有效载具坐标', () => {
+  const 候选 = 提取登车候选([
+    { id: 'heli-1', kind: 'vehicle', position: { x: -310.3, z: 477 } },
+    { id: 'sy-2', kind: 'vehicle', position: { x: 4, z: 5 } },
+    { id: 'player', kind: 'player', position: { x: 1, z: 2 } },
+    { id: 'bad', kind: 'vehicle', position: { x: Number.NaN, z: 2 } },
+    { id: 'no-pos', kind: 'vehicle' },
+    null
+  ]);
+  assert.deepEqual(候选, [{ id: 'heli-1', x: -310.3, z: 477 }, { id: 'sy-2', x: 4, z: 5 }]);
+  assert.deepEqual(提取登车候选(null), []);
+});
+
+test('世界交互_可登车优先只认步行态与四米内的载具', () => {
+  const 位置 = { x: 0, z: 0 };
+  const 实体们 = [{ id: 'heli-1', kind: 'vehicle', position: { x: 3.9, z: 0 } }];
+  assert.equal(可登车优先({ 位置, 实体们, 模式: 'person' }), true);
+  assert.equal(可登车优先({ 位置, 实体们: [{ id: 'heli-1', kind: 'vehicle', position: { x: 登车半径米, z: 0 } }], 模式: 'person' }), false);
+  assert.equal(可登车优先({ 位置, 实体们: [], 模式: 'person' }), false);
+  assert.equal(可登车优先({ 位置: null, 实体们, 模式: 'person' }), false);
+  assert.equal(可登车优先({ 位置, 实体们, 模式: 'car' }), false);
+  assert.equal(可登车优先({ 位置, 实体们, 模式: 'person', 载具: 'heli-1' }), false);
+  assert.equal(可登车优先({ 位置, 实体们, 模式: 'person', 抢劫: { 商店id: 'BianLiDian' } }), false);
+});
+
+test('世界交互_停机坪落点让位给登车而四米外让位给玩法', () => {
+  const 场地 = 玩法定义表.无人机.场地[0];
+  const 实体们 = [{ id: 'heli-1', kind: 'vehicle', position: { x: 场地.x, z: 场地.z } }];
+  assert.equal(可登车优先({ 位置: { x: 场地.x, z: 场地.z }, 实体们, 模式: 'person' }), true);
+  assert.ok(查找最近玩法场地({ x: 场地.x, z: 场地.z }));
+  const 走开 = { x: 场地.x + 5.826, z: 场地.z + 2.321 };
+  assert.equal(可登车优先({ 位置: 走开, 实体们, 模式: 'person' }), false);
+  assert.ok(查找最近玩法场地(走开));
+  assert.equal(可登车优先({ 位置: 走开, 实体们: [], 模式: 'person' }), false);
+});
+
+test('世界交互_入口登车抢占先于手机取款机与玩法交互', () => {
+  const 抢占 = 入口文件.indexOf("window.addEventListener('keydown', event => {");
+  assert.ok(抢占 > 0);
+  const 抢占块 = 入口文件.slice(抢占, 抢占 + 400);
+  assert.ok(抢占块.includes("意图.是按下(event, '交互')"));
+  assert.ok(抢占块.includes('可登车优先'));
+  assert.ok(抢占块.includes('stopImmediatePropagation'));
+  assert.ok(抢占块.includes("new Event('leonida:vehicle')"));
+  assert.ok(抢占块.includes('}, true);'));
+  assert.ok(抢占 < 入口文件.indexOf('const 手机 = new 手机系统();'), '登车抢占必须注册在手机系统之前');
+  assert.ok(抢占 < 入口文件.indexOf("意图.是(event, '手机')"), '登车抢占必须先于入口常规按键路由');
+  assert.ok(玩法文件.includes('可登车优先()'));
+  assert.ok(!玩法文件.includes('转交登车'));
 });
