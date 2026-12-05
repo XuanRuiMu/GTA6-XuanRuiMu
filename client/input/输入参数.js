@@ -34,6 +34,19 @@ export const 输入参数范围 = Object.freeze({
 export const 镜头距离范围 = 输入参数范围.镜头距离倍率;
 export const 镜头距离默认倍率 = 1;
 export const 滚轮缩放步长 = 镜头距离范围.步长;
+
+export const 跟随镜头参数默认 = Object.freeze({
+  转向速率: 1.2,
+  接入角: 0.3,
+  让路秒: 0.4
+});
+
+export const 跟随镜头参数范围 = Object.freeze({
+  转向速率: Object.freeze({ 最小: 0, 最大: 6, 步长: 0.1 }),
+  接入角: Object.freeze({ 最小: 0, 最大: Math.PI / 2, 步长: 0.02 }),
+  让路秒: Object.freeze({ 最小: 0, 最大: 2, 步长: 0.05 })
+});
+
 export const 捏合缩放系数 = 0.004;
 export const 手柄缩放系数 = 0.9;
 export const 镜头距离逼近速率 = 9;

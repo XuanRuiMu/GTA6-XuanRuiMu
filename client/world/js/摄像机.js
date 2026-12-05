@@ -5,9 +5,9 @@ import { 相机距离, 相机视野, 抖动偏移, 遮挡距离 } from '../../..
 import { 演出偏移 } from '../../../shared/domain/动画分层.js';
 import { 安装鼠标输入 } from '../../input/设备/鼠标.js';
 import * as 意图 from '../../input/意图.js';
-import { 读取鼠标参数, 镜头距离默认倍率, 手柄缩放系数, 夹镜头倍率, 推进镜头倍率 } from '../../input/输入参数.js';
-import { 灵敏度倍率, 夹俯仰, 角度位移 } from '../../input/灵敏度.js';
-import { 归一化角, 推进移动基准 } from './移动朝向.js';
+import { 读取鼠标参数, 镜头距离默认倍率, 手柄缩放系数, 夹镜头倍率, 推进镜头倍率, 跟随镜头参数默认 } from '../../input/输入参数.js';
+import { 灵敏度倍率, 夹俯仰 } from '../../input/灵敏度.js';
+import { 归一化角, 推进偏航 } from './移动朝向.js';
 import {
   瞄准过渡, 瞄准视野, 瞄准距离缩放, 肩位幅度, 肩位横移量, 切换肩位,
   跟随速率, 高度跟随, 贴地相机高度, 扇面遮挡比例, 遮挡逼近, 遮挡参数默认,
@@ -58,8 +58,7 @@ class CameraSystem {
     this.activePresetId = 'chase';
     this.相机偏航 = null;
     this._偏航参照 = 0;
-    this.移动基准 = { 基准偏航: 0, 累计拖拽: 0, 上帧有输入: false };
-    this._本帧视角弧度 = 0;
+    this._视角空闲秒 = 跟随镜头参数默认.让路秒;
     this.orbitPitchOffset = 0.09;
     this.zoomMultiplier = 镜头距离默认倍率;
     this.目标镜距倍率 = 镜头距离默认倍率;
@@ -104,7 +103,6 @@ class CameraSystem {
   set orbitYawOffset(值) {
     const 偏移 = Number.isFinite(Number(值)) ? Number(值) : 0;
     this.相机偏航 = 归一化角((Number.isFinite(this._偏航参照) ? this._偏航参照 : 0) + 偏移);
-    this.移动基准 = { 基准偏航: this.相机偏航, 累计拖拽: 0, 上帧有输入: false };
   }
 
   取视角偏航() {
@@ -113,21 +111,37 @@ class CameraSystem {
   }
 
   取水平朝向(实体朝向 = 0) {
-    if (Number.isFinite(this.移动基准?.基准偏航)) return this.移动基准.基准偏航;
     if (Number.isFinite(this.相机偏航)) return this.相机偏航;
-    return Number.isFinite(实体朝向) ? 实体朝向 : 0;
+    if (Number.isFinite(this._偏航参照)) return this._偏航参照;
+    return Number.isFinite(实体朝向) ? Number(实体朝向) : 0;
   }
 
-  更新移动基准() {
-    const 有移动 = 意图.按下('前进') || 意图.按下('后退') || 意图.按下('左移') || 意图.按下('右移');
-    const 阈值 = 有移动 ? 角度位移(12, 读取鼠标参数().鼠标灵敏度) : 12;
-    this.移动基准 = 推进移动基准(this.移动基准, {
-      相机偏航: this.取视角偏航(),
-      有输入: 有移动,
-      拖拽量: this._本帧视角弧度,
-      阈值
-    });
-    this._本帧视角弧度 = 0;
+  有移动输入() {
+    return 意图.按下('前进') || 意图.按下('后退') || 意图.按下('左移') || 意图.按下('右移');
+  }
+
+  有前进输入() {
+    return 意图.取('前进') > 0.5;
+  }
+
+  跟随镜头可用(entity) {
+    if (!entity) return false;
+    if (this.刚性跟随可用(entity)) return false;
+    if (this.activePresetId !== 'chase' && this.activePresetId !== 'action') return false;
+    if (this.isDragging) return false;
+    if (this._视角空闲秒 < 跟随镜头参数默认.让路秒) return false;
+    if (this.瞄准进度 > 0.01) return false;
+    if (!this.有移动输入() || !this.有前进输入()) return false;
+    const 差 = 归一化角((Number.isFinite(entity.heading) ? entity.heading : 0) - this.取视角偏航());
+    return Math.abs(差) <= 跟随镜头参数默认.接入角;
+  }
+
+  推进跟随镜头(dt, entity) {
+    if (!(dt > 0)) return;
+    this._视角空闲秒 += dt;
+    if (!this.跟随镜头可用(entity)) return;
+    const 朝向 = Number.isFinite(entity.heading) ? entity.heading : 0;
+    this.相机偏航 = 推进偏航(this.取视角偏航(), 朝向, dt, 跟随镜头参数默认.转向速率);
   }
 
   同步指针状态() {
@@ -151,7 +165,7 @@ class CameraSystem {
       this.相机偏航 = 归一化角((Number.isFinite(基准) ? 基准 : 0) + 增量.偏航);
       this.orbitPitchOffset = 夹俯仰(this.orbitPitchOffset + 增量.俯仰);
       this.userOrbitTimer = 4.0;
-      this._本帧视角弧度 += Math.abs(增量.偏航);
+      this._视角空闲秒 = 0;
     }
     if (增量.缩放 !== 0 && this.支持镜距调节()) {
       this.目标镜距倍率 = 夹镜头倍率(this.目标镜距倍率 + 增量.缩放);
@@ -245,7 +259,7 @@ class CameraSystem {
     this.震动(参数.峰值, 参数.时长);
   }
 
-  跟随朝向可用(entity) {
+  刚性跟随可用(entity) {
     return entity?.type !== 'person';
   }
 
@@ -329,7 +343,6 @@ class CameraSystem {
     if (!Number.isFinite(this.相机偏航)) this.相机偏航 = 朝向;
     this.消耗视角增量();
     this.zoomMultiplier = 推进镜头倍率(this.zoomMultiplier, this.目标镜距倍率, 安全dt);
-    this.更新移动基准();
 
     if (this._上一朝向 !== null && 安全dt > 0) {
       const 差 = Math.atan2(Math.sin(朝向 - this._上一朝向), Math.cos(朝向 - this._上一朝向));
@@ -343,7 +356,9 @@ class CameraSystem {
       this.userOrbitTimer = Math.max(0, this.userOrbitTimer - dt);
     }
 
-    if (this.跟随朝向可用(entity)) {
+    this.推进跟随镜头(安全dt, entity);
+
+    if (this.刚性跟随可用(entity)) {
       let 偏移 = 归一化角(this.取视角偏航() - 朝向);
       if (!this.isDragging && this.userOrbitTimer <= 0 && Math.abs(entity.speed) > 0.5) {
         偏移 *= 1 - Math.exp(-dt * 2.2);
