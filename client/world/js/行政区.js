@@ -39,14 +39,14 @@ import {
   斯塔滕岛轮廓,
   韦斯特切斯特轮廓,
   拿骚轮廓,
-  RANDALLS_ISLAND_POLYGON,
-  LIBERTY_ISLAND_POLYGON,
+  兰德尔岛轮廓,
+  自由岛轮廓,
   自由女神位置,
-  ELLIS_ISLAND_POLYGON,
+  埃利斯岛轮廓,
   ROOSEVELT_ISLAND_POLYGON,
-  GOVERNORS_ISLAND_POLYGON,
-  MILL_ROCK_POLYGON,
-  EAST_RIVER_BRIDGES,
+  总督岛轮廓,
+  磨石岛轮廓,
+  东河桥梁,
   OUTER_BRIDGES,
   取街道纵坐标
 } from './城市配置.js';
@@ -207,12 +207,12 @@ addLand('li', 长岛轮廓集[1], 0.0, { borough: 'queens' });
 addLand('upper', 上曼哈顿轮廓, -0.02, { borough: 'upper' });
 addLand('bronx', 布朗克斯轮廓, 0.0, { borough: 'bronx' });
 addLand('si', 斯塔滕岛轮廓, 0.0, { borough: 'si' });
-addLand('randalls', RANDALLS_ISLAND_POLYGON, 0.35);
+addLand('randalls', 兰德尔岛轮廓, 0.35);
 addLand('roosevelt', ROOSEVELT_ISLAND_POLYGON, 0.3);
-addLand('governors', GOVERNORS_ISLAND_POLYGON, 0.45);
-addLand('liberty', LIBERTY_ISLAND_POLYGON, 0.6);
-addLand('ellis', ELLIS_ISLAND_POLYGON, 0.6);
-addLand('millrock', MILL_ROCK_POLYGON, 0.3);
+addLand('governors', 总督岛轮廓, 0.45);
+addLand('liberty', 自由岛轮廓, 0.6);
+addLand('ellis', 埃利斯岛轮廓, 0.6);
+addLand('millrock', 磨石岛轮廓, 0.3);
 for (const [rings, borough] of [[布鲁克林轮廓集, 'brooklyn'], [皇后区轮廓集, 'queens'], [布朗克斯轮廓集, 'bronx']]) {
   if (!rings || !rings.length) continue;
   const main = mainRing(rings);
@@ -472,7 +472,7 @@ function paintLandUse() {
   luPaintPolygon(韦斯特切斯特轮廓, SUBURB, 200);           
   luRect(-4000, -24000, 9000, -19500, SUBURB, 120);           
 
-  for (const pts of [RANDALLS_ISLAND_POLYGON, GOVERNORS_ISLAND_POLYGON, LIBERTY_ISLAND_POLYGON, ELLIS_ISLAND_POLYGON, ROOSEVELT_ISLAND_POLYGON, MILL_ROCK_POLYGON]) {
+  for (const pts of [兰德尔岛轮廓, 总督岛轮廓, 自由岛轮廓, 埃利斯岛轮廓, ROOSEVELT_ISLAND_POLYGON, 磨石岛轮廓]) {
     if (!pts || pts.length < 3) continue;
     luPaintPolygon(pts, PARK, 255);
     luStroke(pts, PARK, 255, 60);
@@ -1819,7 +1819,7 @@ function buildEllisIsland(parts, mats, list) {
     const w = 16;
     const d = 30;
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => ({ x: x + p * w * 0.5 * ux - q * d * 0.5 * uz, z: z + p * w * 0.5 * uz + q * d * 0.5 * ux }));
-    if (!corners.every((c) => 点是否在多边形内(ELLIS_ISLAND_POLYGON, c.x, c.z))) continue;
+    if (!corners.every((c) => 点是否在多边形内(埃利斯岛轮廓, c.x, c.z))) continue;
     list.push({ x, y: top, z, w, h: 11 + rand() * 4, d, rot, tint: [0.5, 0.29, 0.21], style: 4, seed: rand() * 100 });
   }
 }
@@ -1896,7 +1896,7 @@ function addIslandBuildings(list) {
 }
 
 function buildRooseveltTram(group, parts, lm) {
-  const QB = EAST_RIVER_BRIDGES.find((b) => b.id === 'queensboro') || EAST_RIVER_BRIDGES[0];
+  const QB = 东河桥梁.find((b) => b.id === 'queensboro') || 东河桥梁[0];
   const qbLen = Math.hypot(QB.b.x - QB.a.x, QB.b.z - QB.a.z);
   const dx = (QB.b.x - QB.a.x) / qbLen;
   const dz = (QB.b.z - QB.a.z) / qbLen;
@@ -2112,12 +2112,12 @@ function buildIslandTrees(group) {
       }
     }
   };
-  scatter(GOVERNORS_ISLAND_POLYGON, 900, 0.45);
-  scatter(LIBERTY_ISLAND_POLYGON, 60, 0.6);
-  scatter(ELLIS_ISLAND_POLYGON, 40, 0.6);
+  scatter(总督岛轮廓, 900, 0.45);
+  scatter(自由岛轮廓, 60, 0.6);
+  scatter(埃利斯岛轮廓, 40, 0.6);
   scatter(ROOSEVELT_ISLAND_POLYGON, 380, 0.3);
-  scatter(RANDALLS_ISLAND_POLYGON, 1200, 0.35);
-  if (MILL_ROCK_POLYGON && MILL_ROCK_POLYGON.length > 2) scatter(MILL_ROCK_POLYGON, 30, 0.3);
+  scatter(兰德尔岛轮廓, 1200, 0.35);
+  if (磨石岛轮廓 && 磨石岛轮廓.length > 2) scatter(磨石岛轮廓, 30, 0.3);
 
   const crownGeo = makeCanopyGeometry(77);
   const crownMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0.0 });
@@ -2179,7 +2179,7 @@ const LANDMARK_SITES = {
 
 function registerLandmarkExclusions() {
   for (const s of Object.values(LANDMARK_SITES)) addExclusionCircle(s.x, s.z, s.r);
-  for (const b of EAST_RIVER_BRIDGES) {
+  for (const b of 东河桥梁) {
     addExclusionCapsule(b.a.x + (b.b.x - b.a.x) * 0.55, b.a.z + (b.b.z - b.a.z) * 0.55, b.b.x, b.b.z, b.width * 0.5 + 7);
   }
   for (const b of OUTER_BRIDGES) addExclusionCapsule(b.a.x, b.a.z, b.b.x, b.b.z, b.width * 0.5 + 9);
@@ -2979,7 +2979,7 @@ function 构建行政区(scene, { sidewalks = [] } = {}) {
   const bridgeParts = 创建部件收集器();
   const tram = buildRooseveltTram(group, bridgeParts, lm);
   buildIslandTrees(group);
-  for (const spec of EAST_RIVER_BRIDGES) {
+  for (const spec of 东河桥梁) {
     if (spec.type === 'suspension') buildSuspensionBridge(group, bridgeParts, spec, bridgeMats);
     else if (spec.type === 'brooklyn') buildBrooklynBridge(group, bridgeParts, spec, bridgeMats);
     else if (spec.type === 'cantilever') buildQueensboroBridge(group, spec, bridgeMats);

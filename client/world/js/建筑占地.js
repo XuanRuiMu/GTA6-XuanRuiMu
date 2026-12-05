@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { WALL_KINDS } from './TSL材质.js';
+import { 墙面种类表 } from './TSL材质.js';
 import { 多边形包含点 } from './建筑碰撞.js';
 
 function partyWallHeight(record, a, b, neighbours) {
@@ -45,8 +45,8 @@ function 创建建筑占地(material, records, getNeighbours) {
           if (width === 0) continue;
           const offset = cell.positions.length / 3;
           const adjacentHeight = !i && neighbours.length ? partyWallHeight(record, a, b, neighbours) : 0;
-          const kind = i ? WALL_KINDS.rear : adjacentHeight ? WALL_KINDS.lotLine
-            : record.storefronts ? WALL_KINDS.shop : WALL_KINDS.front;
+          const kind = i ? 墙面种类表.rear : adjacentHeight ? 墙面种类表.lotLine
+            : record.storefronts ? 墙面种类表.shop : 墙面种类表.front;
           const exposedHeight = adjacentHeight ? Math.max(0, top - adjacentHeight) : height;
           const reverse = (Math.abs(dz) >= Math.abs(dx) ? dz : dx) < 0;
           cell.positions.push(a.x, 0.22, a.y, b.x, 0.22, b.y, a.x, top, a.y, b.x, top, b.y);
@@ -64,7 +64,7 @@ function 创建建筑占地(material, records, getNeighbours) {
         cell.positions.push(p.x, top, p.y);
         cell.normals.push(0, 1, 0);
         cell.boxes.push(1, height, height, seed);
-        cell.walls.push(0, 0, WALL_KINDS.front);
+        cell.walls.push(0, 0, 墙面种类表.front);
       }
       for (const [a, b, c] of triangles) cell.indices.push(offset + a, offset + c, offset + b);
     }

@@ -2,13 +2,13 @@ import { GEO } from './纽约地理数据.js';
 import * as 意图 from '../../input/意图.js';
 import { 罪恶都市地名, 罪恶都市路名 } from './罪恶都市地名.js';
 import {
-  ROADS,
+  道路表,
   BLOCKS,
-  NYC_LANDMARKS,
+  纽约地标表,
   LANDMARK_SITES,
   ISLAND_BOUNDS,
   MANHATTAN_COASTLINE,
-  WATERFRONT_PIERS,
+  滨水码头表,
   新泽西岸线轮廓,
   布鲁克林轮廓集,
   皇后区轮廓集,
@@ -18,12 +18,12 @@ import {
   韦斯特切斯特轮廓,
   拿骚轮廓,
   ROOSEVELT_ISLAND_POLYGON,
-  GOVERNORS_ISLAND_POLYGON,
-  RANDALLS_ISLAND_POLYGON,
-  LIBERTY_ISLAND_POLYGON,
-  ELLIS_ISLAND_POLYGON,
-  MILL_ROCK_POLYGON,
-  EAST_RIVER_BRIDGES,
+  总督岛轮廓,
+  兰德尔岛轮廓,
+  自由岛轮廓,
+  埃利斯岛轮廓,
+  磨石岛轮廓,
+  东河桥梁,
   OUTER_BRIDGES,
   取地点标签,
   是否在输入框打字
@@ -259,13 +259,13 @@ function mapLayers() {
   L.fillers = new Path2D();
   for (const ring of rings([韦斯特切斯特轮廓, 拿骚轮廓])) addRing(L.fillers, ring);
   L.islands = new Path2D();
-  for (const ring of rings([RANDALLS_ISLAND_POLYGON, ROOSEVELT_ISLAND_POLYGON, GOVERNORS_ISLAND_POLYGON, LIBERTY_ISLAND_POLYGON,
-    ELLIS_ISLAND_POLYGON, MILL_ROCK_POLYGON])) addRing(L.islands, ring);
+  for (const ring of rings([兰德尔岛轮廓, ROOSEVELT_ISLAND_POLYGON, 总督岛轮廓, 自由岛轮廓,
+    埃利斯岛轮廓, 磨石岛轮廓])) addRing(L.islands, ring);
 
   L.manhattan = new Path2D();
   addRing(L.manhattan, MANHATTAN_COASTLINE);
   L.piers = new Path2D();
-  for (const p of WATERFRONT_PIERS) if (p.ring) addRing(L.piers, p.ring);
+  for (const p of 滨水码头表) if (p.ring) addRing(L.piers, p.ring);
 
   L.parkLand = new TiledLayer();
   for (const park of GEO.parks || []) for (const ring of park.rings || []) L.parkLand.ring(ring);
@@ -285,7 +285,7 @@ function mapLayers() {
 
   L.mainRoads = new TiledLayer(1000);
   L.highways = new Path2D();
-  for (const r of ROADS) {
+  for (const r of 道路表) {
     if (r.highway) {
       if (!/Underpass|Tunnel/.test(r.name)) addLine(L.highways, r.pts);
     } else if (r.w >= 15) L.mainRoads.line(r.pts);
@@ -297,7 +297,7 @@ function mapLayers() {
     if (s && s.ring) addRing(L.landmarks, s.ring);
   }
 
-  L.bridges = [...EAST_RIVER_BRIDGES, ...OUTER_BRIDGES].map((br) => {
+  L.bridges = [...东河桥梁, ...OUTER_BRIDGES].map((br) => {
     const path = new Path2D();
     path.moveTo(br.a.x, br.a.z);
     path.lineTo(br.b.x, br.b.z);
@@ -324,7 +324,7 @@ function footprintLayers(all) {
 }
 
 const ROAD_LABELS = [];
-for (const r of ROADS) {
+for (const r of 道路表) {
   const text = 罪恶都市路名(LABEL_ALIAS[r.name] || r.name);
   if (!text || /^Unnamed/.test(text)) continue;
   const anchors = [];
@@ -832,7 +832,7 @@ class 纽约地图系统 {
     this.searchHighlight = q;
     this.searchPath = null;
     if (q.length > 0) {
-      const lmMatch = NYC_LANDMARKS.find((l) => l.name.toLowerCase().includes(q) || l.short.toLowerCase().includes(q));
+      const lmMatch = 纽约地标表.find((l) => l.name.toLowerCase().includes(q) || l.short.toLowerCase().includes(q));
       const roads = ROAD_LABELS.filter((l) => l.lower.includes(q) || l.raw.includes(q));
       if (roads.length) {
         this.searchPath = new Path2D();
@@ -1224,7 +1224,7 @@ class 纽约地图系统 {
     const 附近警察 = globalThis.__leonidaWorld?.附近警察?.();
     if (Array.isArray(附近警察) && 附近警察.length) drawPolice(ctx, 附近警察, toX, toY, w, h);
 
-    for (const lm of NYC_LANDMARKS) {
+    for (const lm of 纽约地标表) {
       const lx = toX(lm.x);
       const ly = toY(lm.z);
       if (Math.abs(lx) < w * 0.48 && Math.abs(ly) < h * 0.48) {
@@ -1437,7 +1437,7 @@ class 纽约地图系统 {
     ctx.font = `700 11px ${FONT}`;
     const placed = [];
     const pins = [];
-    for (const lm of NYC_LANDMARKS) {
+    for (const lm of 纽约地标表) {
       const lx = toX(lm.x);
       const ly = toY(lm.z);
       if (Math.abs(lx) > w * 0.48 || Math.abs(ly) > h * 0.48) continue;

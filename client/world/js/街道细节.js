@@ -3,14 +3,14 @@ import { Fn, float, color, positionWorld, uniform, mod, fract, step, smoothstep,
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   主大道表,
-  STREETS,
+  主横街表,
   ALL_AVENUES,
   ALL_STREETS,
   取街道纵坐标,
   信号灯时序,
   取街块,
   旧帧坐标换算,
-  CENTRAL_PARK_BOUNDS as CPB,
+  中央公园范围 as CPB,
   BLOCKS,
   LANDMARK_SITES
 } from './城市配置.js';
@@ -706,8 +706,8 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   const hydrantPositions = [];
   const mailboxPositions = [];
   for (const ave of 主大道表) {
-    for (let row = 0; row < STREETS.length - 1; row++) {
-      const zMid = (STREETS[row].z + STREETS[row + 1].z) * 0.5;
+    for (let row = 0; row < 主横街表.length - 1; row++) {
+      const zMid = (主横街表[row].z + 主横街表[row + 1].z) * 0.5;
       const h1 = [ave.x - ave.width * 0.5 - 0.8, zMid - 16];
       const h2 = [ave.x + ave.width * 0.5 + 0.8, zMid + 16];
       const mb = [ave.x + ave.width * 0.5 + 1.2, zMid - 22];

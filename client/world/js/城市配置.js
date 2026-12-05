@@ -102,7 +102,7 @@ const coreSt = (n, name, extra = {}) => {
   const seg = s.segs.reduce((m, q) => (q[1] - q[0] > m[1] - m[0] ? q : m), s.segs[0]);
   return { z: s.z, name: 罪恶都市路名(name), dir: seg[2], width: seg[3], sidewalk: 4.6, number: n, ...extra };
 };
-const STREETS = [
+const 主横街表 = [
   coreSt(58, '58th St'),
   coreSt(53, '53rd St'),
   coreSt(48, '48th St'),
@@ -114,7 +114,7 @@ const STREETS = [
   coreSt(23, '23rd St', { isMajor: true })
 ];
 
-const CENTRAL_PARK_BOUNDS = { ...GEO.centralPark.bounds };
+const 中央公园范围 = { ...GEO.centralPark.bounds };
 
 const MANHATTAN_COASTLINE = toPts(GEO.manhattan);
 const SHORE = (() => {
@@ -203,22 +203,22 @@ const PIER_KINDS = [
   ['Pier 15', 'Pier 15 · Seaport Esplanade', 'pier15'],
   ['Pier 11', 'Pier 11 · Wall St Ferry', 'ferryPier', { ferries: 2 }]
 ];
-const WATERFRONT_PIERS = [];
+const 滨水码头表 = [];
 for (const [osm, name, kind, extra] of PIER_KINDS) {
   const cands = GEO.piers.filter((p) => p.name === osm);
   if (!cands.length) continue;
   const p = cands.reduce((a, b) => (b.len * b.wid > a.len * a.wid ? b : a));
   const side = p.cx < 取岛屿边界纵坐标(p.cz).westX + 200 ? 'west' : 'east';
-  WATERFRONT_PIERS.push({ side, name, kind, cx: p.cx, cz: p.cz, z: p.cz, length: p.len, width: p.wid, angle: p.ang, ring: toPts(p.ring), ...(extra || {}) });
+  滨水码头表.push({ side, name, kind, cx: p.cx, cz: p.cz, z: p.cz, length: p.len, width: p.wid, angle: p.ang, ring: toPts(p.ring), ...(extra || {}) });
 }
 
 const islandPts = (k) => (GEO.islands[k] ? toPts(GEO.islands[k]) : []);
 const ROOSEVELT_ISLAND_POLYGON = islandPts('roosevelt');
-const GOVERNORS_ISLAND_POLYGON = islandPts('governors');
-const RANDALLS_ISLAND_POLYGON = islandPts('randalls');
-const LIBERTY_ISLAND_POLYGON = islandPts('liberty');
-const ELLIS_ISLAND_POLYGON = islandPts('ellis');
-const MILL_ROCK_POLYGON = islandPts('millRock');
+const 总督岛轮廓 = islandPts('governors');
+const 兰德尔岛轮廓 = islandPts('randalls');
+const 自由岛轮廓 = islandPts('liberty');
+const 埃利斯岛轮廓 = islandPts('ellis');
+const 磨石岛轮廓 = islandPts('millRock');
 const 自由女神位置 = { x: GEO.points.statueOfLiberty[0], z: GEO.points.statueOfLiberty[1] };
 const biggestRing = (rings) => rings.reduce((a, r) => (r.length > a.length ? r : a), rings[0]);
 const 新泽西岸线轮廓 = toPts(GEO.boroughs.newJersey[0]);
@@ -262,7 +262,7 @@ function makeBridge(id, name, short, type, spec) {
   const towers = spec.towers(tShore).map((t) => Math.round((t / L) * 10000) / 10000);
   return { id, name: 罪恶都市路名(name), short: 罪恶都市路名(short), type, a: { x: ax, z: az }, b, towers, ...spec.extra };
 }
-const EAST_RIVER_BRIDGES = [
+const 东河桥梁 = [
   makeBridge('queensboro', 'Queensboro (59th St) Bridge', 'Queensboro Br', 'cantilever', {
     length: 1720,
     towers: (s) => [s - 60, s + 300, s + 480, s + 780],
@@ -334,12 +334,12 @@ for (const s of GEO.streets) {
     westX,
     eastX,
     runs,
-    splitByCentralPark: s.z > CENTRAL_PARK_BOUNDS.minZ && s.z < CENTRAL_PARK_BOUNDS.maxZ
+    splitByCentralPark: s.z > 中央公园范围.minZ && s.z < 中央公园范围.maxZ
   });
 }
 ALL_STREETS.sort((a, b) => a.z - b.z);
 
-const ROADS = GEO.roads.map(([name, w, dir, lanes, hw, flat]) => ({ name: 道路名称映射(prettyName(name)), raw: name, w, dir, lanes, highway: !!hw, pts: toPts(flat) }));
+const 道路表 = GEO.roads.map(([name, w, dir, lanes, hw, flat]) => ({ name: 道路名称映射(prettyName(name)), raw: name, w, dir, lanes, highway: !!hw, pts: toPts(flat) }));
 const LOWER_MANHATTAN_NAMES = [
   ['E  HOUSTON ST', 'Houston St (SoHo / East Village)', 'Houston St', true], ['BLEECKER ST', 'Bleecker St (Greenwich Village)', 'Bleecker St'],
   ['PRINCE ST', 'Prince St (SoHo)', 'Prince St'], ['SPRING ST', 'Spring St (SoHo)', 'Spring St'], ['DELANCEY ST', 'Delancey St (Williamsburg Br)', 'Delancey St', true],
@@ -353,7 +353,7 @@ const LOWER_MANHATTAN_NAMES = [
   ['BATTERY PL', 'Battery Pl (Battery Park)', 'Battery Pl', true], ['STATE ST', 'State St (Battery Park)', 'State St']
 ];
 for (const [raw, name, short, isMajor] of LOWER_MANHATTAN_NAMES) {
-  const rs = ROADS.filter((r) => r.raw === raw);
+  const rs = 道路表.filter((r) => r.raw === raw);
   if (!rs.length) continue;
   let n = 0, sz = 0, x0 = Infinity, x1 = -Infinity;
   for (const r of rs) for (const p of r.pts) { n++; sz += p.z; x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
@@ -362,7 +362,7 @@ for (const [raw, name, short, isMajor] of LOWER_MANHATTAN_NAMES) {
 
 const ROAD_CELL = 64;
 const ROAD_GRID = new Map();
-for (const r of ROADS) {
+for (const r of 道路表) {
   for (let i = 0; i + 1 < r.pts.length; i++) {
     const a = r.pts[i];
     const b = r.pts[i + 1];
@@ -442,7 +442,7 @@ const HOUSTON_Z = 3376;
 const CANAL_Z = 4169;
 const CHAMBERS_Z = 4859;
 function 取分区(x, z) {
-  const cp = CENTRAL_PARK_BOUNDS;
+  const cp = 中央公园范围;
   if (x > cp.minX && x < cp.maxX && z > cp.minZ && z < cp.maxZ) return 'central_park';
   if (z < Z(110)) {
     if (x < XA('manhattan') - 30) return 'morningside';
@@ -503,7 +503,7 @@ const 传送点表 = {
   owtc: { x: -305.7, z: 5210, heading: Math.atan2(owtc.x + 305.7, owtc.z - 5210) }
 };
 const site = (name, fallback) => LANDMARK_SITES[name] || fallback;
-const NYC_LANDMARKS = [
+const 纽约地标表 = [
   ['esb', 'Empire State Building', 'Empire State', 'Empire State Building', 'Midtown South'],
   ['chrysler', 'Chrysler Building', 'Chrysler Bldg', 'Chrysler Building', 'Midtown East'],
   ['gct', 'Grand Central & MetLife', 'Grand Central', 'Grand Central Terminal', 'Midtown East'],
@@ -520,9 +520,9 @@ const NYC_LANDMARKS = [
   const s = site(osm, { x: 0, z: 0 });
   return { id, name: 罪恶都市地名(name), short: 罪恶都市地名(short), x: s.x, z: s.z, district: 罪恶都市地名(district) };
 });
-NYC_LANDMARKS.push(
+纽约地标表.push(
   { id: 'centralpark', name: 罪恶都市地名('Central Park & The Lake'), short: 罪恶都市地名('Central Park'), x: -560, z: -2630, district: 'North Vice City' },
-  { id: 'brooklynbr', name: 罪恶都市地名('Brooklyn Bridge'), short: 罪恶都市地名('Brooklyn Bridge'), x: EAST_RIVER_BRIDGES[3].a.x + 700, z: EAST_RIVER_BRIDGES[3].a.z + 200, district: 'Vice City Bay' },
+  { id: 'brooklynbr', name: 罪恶都市地名('Brooklyn Bridge'), short: 罪恶都市地名('Brooklyn Bridge'), x: 东河桥梁[3].a.x + 700, z: 东河桥梁[3].a.z + 200, district: 'Vice City Bay' },
   { id: 'queensborobr', name: 罪恶都市地名('Queensboro 59th St Bridge'), short: 罪恶都市地名('59th St Bridge'), x: 1500, z: -1410, district: 'Leonida Keys' }
 );
 
@@ -537,8 +537,8 @@ const ISLAND_BOUNDS = (() => {
 function 取街块边界(col, row) {
   const westAve = 主大道表[col];
   const eastAve = 主大道表[col + 1];
-  const northSt = STREETS[row];
-  const southSt = STREETS[row + 1];
+  const northSt = 主横街表[row];
+  const southSt = 主横街表[row + 1];
   const minX = westAve.x + westAve.width * 0.5 + westAve.sidewalk;
   const maxX = eastAve.x - eastAve.width * 0.5 - eastAve.sidewalk;
   const minZ = northSt.z + northSt.width * 0.5 + northSt.sidewalk;
@@ -557,7 +557,7 @@ function 取街块边界(col, row) {
 }
 
 function 取地点标签(x, z) {
-  for (const lm of NYC_LANDMARKS) {
+  for (const lm of 纽约地标表) {
     if (Math.hypot(x - lm.x, z - lm.z) < 80) {
       const near = 最近道路(x, z, 120);
       const ave = near.find((r) => !r.horizontal);
@@ -565,7 +565,7 @@ function 取地点标签(x, z) {
       return `${罪恶都市地名(lm.name)}${ave && st ? ` · ${ave.road.name} & ${st.road.name}` : ''}`;
     }
   }
-  const cp = CENTRAL_PARK_BOUNDS;
+  const cp = 中央公园范围;
   if (x > cp.minX && x < cp.maxX && z > cp.minZ && z < cp.maxZ) {
     const st = ALL_STREETS.reduce((a, s) => (s.number && Math.abs(s.z - z) < Math.abs(a.z - z) ? s : a), ALL_STREETS[0]);
     return 罪恶都市标签(`Central Park · ${取文本('位置.附近')} ${st.short}`);
@@ -625,14 +625,14 @@ function 行人过街信号(time, isAvenue) {
 export {
   主大道表,
   ALL_AVENUES,
-  CENTRAL_PARK_BOUNDS,
+  中央公园范围,
   取岛屿边界纵坐标,
   MANHATTAN_COASTLINE,
   取百老汇横坐标,
   百老汇线,
-  WATERFRONT_PIERS,
+  滨水码头表,
   ROOSEVELT_ISLAND_POLYGON,
-  GOVERNORS_ISLAND_POLYGON,
+  总督岛轮廓,
   新泽西岸线轮廓,
   长岛轮廓集,
   布鲁克林轮廓集,
@@ -643,17 +643,17 @@ export {
   上曼哈顿轮廓,
   布朗克斯轮廓,
   斯塔滕岛轮廓,
-  RANDALLS_ISLAND_POLYGON,
-  LIBERTY_ISLAND_POLYGON,
+  兰德尔岛轮廓,
+  自由岛轮廓,
   自由女神位置,
-  ELLIS_ISLAND_POLYGON,
-  MILL_ROCK_POLYGON,
-  EAST_RIVER_BRIDGES,
+  埃利斯岛轮廓,
+  磨石岛轮廓,
+  东河桥梁,
   OUTER_BRIDGES,
-  STREETS,
+  主横街表,
   ALL_STREETS,
-  ROADS,
-  NYC_LANDMARKS,
+  道路表,
+  纽约地标表,
   LANDMARK_SITES,
   传送点表,
   ISLAND_BOUNDS,

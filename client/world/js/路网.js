@@ -13,7 +13,7 @@ const CELL = 32;
 const Z_MIN = Math.floor(ISLAND_BOUNDS.minZ) - 20; 
 const Z_MAX = Math.ceil(ISLAND_BOUNDS.maxZ) + 20;
 const LANE_CLEAR = 1.2; 
-const CROSSWALK = 2.5; 
+const 人行横道宽 = 2.5; 
 const SHORE_MARGIN = 6;
 
 function 构建路网(sidewalks, obstacles, signalIntersections = []) {
@@ -654,14 +654,14 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
       const sin = Math.abs(a.ux * b.uz - a.uz * b.ux);
       ext = Math.max(ext, (b.wide + a.wide * Math.abs(cos)) / sin);
     }
-    return Math.max(ext > 0 ? Math.min(ext, 20) + CROSSWALK : 2, fork);
+    return Math.max(ext > 0 ? Math.min(ext, 20) + 人行横道宽 : 2, fork);
   }
   for (const e of edges) if (e.general) e.from.mixed = e.to.mixed = true;
 
   function place(e) {
     const back = (n, arm) => {
       if (e.general) return stopBack(n, arm);
-      const grid = (e.axis === 'ave' ? n.hz : n.hx) + CROSSWALK;
+      const grid = (e.axis === 'ave' ? n.hz : n.hx) + 人行横道宽;
       return n.mixed && !n.general ? Math.max(grid, stopBack(n, arm)) : grid;
     };
     let b0 = back(e.from, e.outArm);
@@ -1059,4 +1059,4 @@ function curvePoint(c, s, out) {
   return out;
 }
 
-export { 构建路网, CROSSWALK };
+export { 构建路网, 人行横道宽 };

@@ -4,7 +4,7 @@ import { 安装界面模拟, type 假元素 } from './测试用界面模拟.js';
 import { 设置语言 } from '../../client/locales/index.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文 } from '../../client/locales/en-US.js';
-import { CAMERA_PRESETS } from '../../client/world/js/摄像机.js';
+import { 镜头预设 } from '../../client/world/js/摄像机.js';
 
 const 界面 = 安装界面模拟();
 const { 手机系统 } = await import('../../client/gameplay/手机系统.js');
@@ -60,7 +60,7 @@ function 断言页面特征(编号: string): void {
   if (编号 === 'friends') assert.ok(内容().textContent.includes(中文表['好友.暂无']));
   if (编号 === 'missions') assert.ok(内容().textContent.includes(中文表['任务.暂无任务']));
   if (编号 === 'travel') assert.equal(内容().dataset.phoneTravelCount, '5');
-  if (编号 === 'camera') assert.equal(内容().dataset.phoneCameraCount, String(CAMERA_PRESETS.length));
+  if (编号 === 'camera') assert.equal(内容().dataset.phoneCameraCount, String(镜头预设.length));
   if (编号 === 'news') assert.ok(内容().textContent.includes(中文表['手机.新闻.海滨标题']));
   if (编号 === 'ringtones') assert.ok(内容().textContent.includes(中文表['手机.铃声.说明']));
   if (编号 === 'bank') assert.ok(内容().querySelector('.phone-bank'));

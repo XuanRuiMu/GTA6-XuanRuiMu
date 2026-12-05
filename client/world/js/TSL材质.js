@@ -62,7 +62,7 @@ import {
   specularF90
 } from 'three/tsl';
 import {
-  CENTRAL_PARK_BOUNDS,
+  中央公园范围,
   ISLAND_BOUNDS,
   取岛屿边界纵坐标,
   新泽西岸线轮廓,
@@ -235,7 +235,7 @@ const distantWindowLight = Fn(([grid, fw, probability, seed, lod]) => {
 
 const canyonSkyAONode = Fn(() => {
   const wp = positionWorld;
-  const cp = CENTRAL_PARK_BOUNDS;
+  const cp = 中央公园范围;
   const inParkX = smoothstep(cp.minX - 10.0, cp.minX + 20.0, wp.x).mul(float(1.0).sub(smoothstep(cp.maxX - 20.0, cp.maxX + 10.0, wp.x)));
   const inParkZ = smoothstep(cp.minZ - 10.0, cp.minZ + 30.0, wp.z).mul(float(1.0).sub(smoothstep(cp.maxZ - 30.0, cp.maxZ + 10.0, wp.z)));
   const inPark = inParkX.mul(inParkZ);
@@ -437,7 +437,7 @@ function apartmentInteriorBehind(coverage, uCoord, vCoord, winUV, cellId, winW, 
   })();
 }
 
-const WALL_KINDS = { shop: 0, front: 1, rear: 2, lotLine: 3 };
+const 墙面种类表 = { shop: 0, front: 1, rear: 2, lotLine: 3 };
 
 function facadeCell(windowWidth, floorHeight, boxLocal, cornerPier = 0, footprintLocal = false) {
   const nWall = boxLocal ? normalGeometry : facadeWorldNormal;
@@ -448,7 +448,7 @@ function facadeCell(windowWidth, floorHeight, boxLocal, cornerPier = 0, footprin
   let bayWidth = float(windowWidth);
   let gridU = uCoord.div(bayWidth);
   let inPier = float(0.0);
-  let kind = float(WALL_KINDS.front);
+  let kind = float(墙面种类表.front);
   let tone = float(0.5);
   let wallS = float(0.0);
   let wallW = float(1.0);
@@ -496,9 +496,9 @@ function facadeCell(windowWidth, floorHeight, boxLocal, cornerPier = 0, footprin
 
   const floor0 = step(0.0, gridV).mul(float(1.0).sub(step(1.0, gridV)));
   const wall = float(1.0).sub(isRoof);
-  const isGroundFloor = floor0.mul(float(1.0).sub(step(WALL_KINDS.shop + 0.5, kind)));
-  const blank = step(WALL_KINDS.lotLine - 0.5, kind).mul(wall);
-  const back = step(WALL_KINDS.rear - 0.5, kind).mul(wall);
+  const isGroundFloor = floor0.mul(float(1.0).sub(step(墙面种类表.shop + 0.5, kind)));
+  const blank = step(墙面种类表.lotLine - 0.5, kind).mul(wall);
+  const back = step(墙面种类表.rear - 0.5, kind).mul(wall);
   const 台基 = float(1.0).sub(step(首层窗台高, vCoord));
   const baseWall = floor0.sub(isGroundFloor).mul(float(1.0).sub(back)).mul(wall).mul(台基);
   let partial = float(0.0);
@@ -657,7 +657,7 @@ function createBuildingEntrance(facade, trim, local, modern = false) {
   const height = local ? min(2.48, vCoord.add(fromTop).sub(0.74)) : float(2.48);
   const grounded = local ? float(1).sub(step(0.35, vCoord.add(fromTop).sub(wallH))) : float(1);
   const mask = band(x, halfWidth.add(0.20).negate(), halfWidth.add(0.20), fw.x)
-    .mul(band(y, 0, height.add(0.20), fw.y)).mul(grounded).mul(step(WALL_KINDS.shop + 0.5, kind))
+    .mul(band(y, 0, height.add(0.20), fw.y)).mul(grounded).mul(step(墙面种类表.shop + 0.5, kind))
     .mul(float(1).sub(max(max(back, isRoof), coping))).mul(step(1.3, width)).mul(step(1.7, height)).toVar();
   const recess = band(x, halfWidth.add(0.07).negate(), halfWidth.add(0.07), fw.x)
     .mul(band(y, 0.06, height.add(0.07), fw.y));
@@ -2853,7 +2853,7 @@ function 创建水面材质() {
     }
     return terms[0];
   };
-  const CPB = CENTRAL_PARK_BOUNDS;
+  const CPB = 中央公园范围;
   const zSt = (n) => 取街道纵坐标(n);
   mat.emissiveNode = Fn(() => {
     const emit = vec3(0.0).toVar();
@@ -3242,7 +3242,7 @@ function 创建车灯光斑材质() {
 
 export {
   城市统一量,
-  WALL_KINDS,
+  墙面种类表,
   滤波器脉冲,
   创建幕墙材质,
   创建战前建筑材质,

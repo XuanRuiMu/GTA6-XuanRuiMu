@@ -8,7 +8,7 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { 创建后处理 } from './后处理.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
-import { 取地点标签, 取岛屿边界纵坐标, 是否在输入框打字, ROADS, BLOCKS, NYC_LANDMARKS } from './城市配置.js';
+import { 取地点标签, 取岛屿边界纵坐标, 是否在输入框打字, 道路表, BLOCKS, 纽约地标表 } from './城市配置.js';
 import { 构建城市网格 } from './城市网格.js';
 import { 构建行政区 } from './行政区.js';
 import { 构建地标 } from './地标.js';
@@ -21,7 +21,7 @@ import { 触屏控制 } from './触屏控制.js';
 import { 手柄控制 } from './手柄控制.js';
 import { 创建战斗输入总线, 安装键鼠战斗输入, 开火事件名 } from '../../ui/战斗输入.js';
 import * as 意图 from '../../input/意图.js';
-import { 摄像机系统, CAMERA_PRESETS } from './摄像机.js';
+import { 摄像机系统, 镜头预设 } from './摄像机.js';
 import { 光照系统 } from './光照.js';
 import { 纽约地图系统 } from './纽约地图.js';
 import { 创建水下生态 } from './水下生态.js';
@@ -182,7 +182,7 @@ async function initApp() {
   globalThis.__game.worldInteractions = { 抢劫: 抢劫交互系统, 玩法: 玩法交互系统 };
   globalThis.__game.室内 = 室内系统;
   globalThis.__game.街道家具 = 街道家具系统;
-  globalThis.__game.街道家具表 = { 人行道: cityGrid.sidewalks, 建筑: allColliders, 街区: BLOCKS, 道路: ROADS };
+  globalThis.__game.街道家具表 = { 人行道: cityGrid.sidewalks, 建筑: allColliders, 街区: BLOCKS, 道路: 道路表 };
   globalThis.__game.材质守护 = 创建材质守护({ 场景: scene });
   window.addEventListener('pagehide', () => { 抢劫交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 街道家具系统.销毁(); 射击反馈系统.销毁(); 任务演出系统.销毁(); 战斗输入.销毁(); globalThis.__game.材质守护.停止(); }, { once: true });
   globalThis.dispatchEvent(new CustomEvent('leonida:ready'));
@@ -490,9 +490,9 @@ async function initApp() {
   }
 
   function cycleCamera(step) {
-    const n = CAMERA_PRESETS.length;
-    const idx = CAMERA_PRESETS.findIndex((p) => p.id === cameraSystem.activePresetId);
-    selectCamera(CAMERA_PRESETS[(idx + step + n) % n].id, true);
+    const n = 镜头预设.length;
+    const idx = 镜头预设.findIndex((p) => p.id === cameraSystem.activePresetId);
+    selectCamera(镜头预设[(idx + step + n) % n].id, true);
   }
 
   const TIME_TRANSITION = 2;
@@ -525,8 +525,8 @@ async function initApp() {
     if (btn && e.detail > 0) btn.blur();
   });
 
-  const roadNames = new Set(ROADS.map((r) => r.name));
-  const placeNames = new Set(NYC_LANDMARKS.map((l) => l.name));
+  const roadNames = new Set(道路表.map((r) => r.name));
+  const placeNames = new Set(纽约地标表.map((l) => l.name));
   let locationText = '';
   function renderLocation(label) {
     if (!elLocation || label === locationText) return;

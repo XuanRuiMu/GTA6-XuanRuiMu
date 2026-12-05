@@ -1,6 +1,6 @@
 import { 取文本, 订阅语言变更 } from '../locales/index.js';
 import * as 意图 from '../input/意图.js';
-import { CAMERA_PRESETS } from '../world/js/摄像机.js';
+import { 镜头预设 } from '../world/js/摄像机.js';
 import { 音乐播放器 } from '../audio/音乐目录.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
@@ -949,7 +949,7 @@ export class 手机系统 {
 
   private 渲染镜头(创建按钮: (文本: string, 动作: () => void) => HTMLButtonElement, body: HTMLElement): void {
     const 当前 = (window as { __game?: { cameraSystem?: { activePresetId?: string } } }).__game?.cameraSystem?.activePresetId || 'chase';
-    for (const 预设 of CAMERA_PRESETS) {
+    for (const 预设 of 镜头预设) {
       const 名称 = 取文本(`相机.${预设.id}`);
       const 显示名称 = 名称 === `相机.${预设.id}` ? 预设.name : 名称;
       创建按钮(`${显示名称}${预设.id === 当前 ? ' · ' + 取文本('手机.铃声.已选') : ''}`, () => {
@@ -957,7 +957,7 @@ export class 手机系统 {
         window.dispatchEvent(new CustomEvent('leonida:camera-set', { detail: 预设.id }));
       });
     }
-    body.dataset.phoneCameraCount = String(CAMERA_PRESETS.length);
+    body.dataset.phoneCameraCount = String(镜头预设.length);
   }
 
   private 渲染相册(创建按钮: (文本: string, 动作: () => void) => HTMLButtonElement, body: HTMLElement): void {

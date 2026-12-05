@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CROSSWALK } from './路网.js';
+import { 人行横道宽 } from './路网.js';
 import { 创建路面标线材质 } from './TSL材质.js';
 
 
@@ -168,8 +168,8 @@ function 构建路面标线(scene, network, sharedBuilder = null) {
       across(f, f.len - 0.35, left + 0.1, f.half - 0.1, 0.45, WHITE);
     }
 
-    if (!e.from.shape) across(e, -CROSSWALK / 2, -e.half, e.half, CROSSWALK - 0.3, WHITE, 1.2, 0.5);
-    if (!e.to.shape) across(e, e.len + CROSSWALK / 2, -e.half, e.half, CROSSWALK - 0.3, WHITE, 1.2, 0.5);
+    if (!e.from.shape) across(e, -人行横道宽 / 2, -e.half, e.half, 人行横道宽 - 0.3, WHITE, 1.2, 0.5);
+    if (!e.to.shape) across(e, e.len + 人行横道宽 / 2, -e.half, e.half, 人行横道宽 - 0.3, WHITE, 1.2, 0.5);
 
     for (const [end, node] of [[0, e.from], [1, e.to]]) {
       if (!node.shape) continue;

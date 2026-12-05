@@ -11,13 +11,13 @@ type 街区条目 = { name: string; short: string };
 type 地标条目 = { name: string; short: string; district: string };
 type 桥梁条目 = { name: string; short: string };
 
-const 道路列表 = 城市数据.ROADS as 道路条目[];
+const 道路列表 = 城市数据.道路表 as 道路条目[];
 const 街区列表 = 城市数据.ALL_STREETS as 街区条目[];
 const 大道列表 = 城市数据.ALL_AVENUES as 街区条目[];
 const 主大道列表 = 城市数据.主大道表 as 道路条目[];
-const 主横街列表 = 城市数据.STREETS as 道路条目[];
-const 地标列表 = 城市数据.NYC_LANDMARKS as 地标条目[];
-const 桥梁列表 = [...(城市数据.EAST_RIVER_BRIDGES as 桥梁条目[]), ...(城市数据.OUTER_BRIDGES as 桥梁条目[])];
+const 主横街列表 = 城市数据.主横街表 as 道路条目[];
+const 地标列表 = 城市数据.纽约地标表 as 地标条目[];
+const 桥梁列表 = [...(城市数据.东河桥梁 as 桥梁条目[]), ...(城市数据.OUTER_BRIDGES as 桥梁条目[])];
 
 const 纽约词表: readonly string[] = [
   'new york', 'manhattan', 'nyc', 'broadway', 'times square', '5th ave', 'fifth avenue',

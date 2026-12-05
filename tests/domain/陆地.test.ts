@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { 在陆地内, 岸线夹持, 点在多边形内 } from '../../shared/domain/陆地.js';
 import {
   取岛屿边界纵坐标,
-  RANDALLS_ISLAND_POLYGON,
+  兰德尔岛轮廓,
   ROOSEVELT_ISLAND_POLYGON,
-  GOVERNORS_ISLAND_POLYGON,
-  LIBERTY_ISLAND_POLYGON,
-  ELLIS_ISLAND_POLYGON,
-  MILL_ROCK_POLYGON
+  总督岛轮廓,
+  自由岛轮廓,
+  埃利斯岛轮廓,
+  磨石岛轮廓
 } from '../../client/world/js/城市配置.js';
 
-const 外围陆地 = [ROOSEVELT_ISLAND_POLYGON, GOVERNORS_ISLAND_POLYGON, RANDALLS_ISLAND_POLYGON, LIBERTY_ISLAND_POLYGON, ELLIS_ISLAND_POLYGON, MILL_ROCK_POLYGON];
+const 外围陆地 = [ROOSEVELT_ISLAND_POLYGON, 总督岛轮廓, 兰德尔岛轮廓, 自由岛轮廓, 埃利斯岛轮廓, 磨石岛轮廓];
 
 test('在陆地内_曼哈顿带内为陆地', () => {
   assert.equal(在陆地内(-60, 480, 取岛屿边界纵坐标(480), 外围陆地), true);
@@ -24,7 +24,7 @@ test('在陆地内_曼哈顿东侧水面不是陆地', () => {
 
 test('在陆地内_兰德尔岛落在曼哈顿岸线之外但属陆地', () => {
   const 岸线 = 取岛屿边界纵坐标(-4860);
-  assert.equal(点在多边形内(RANDALLS_ISLAND_POLYGON, 2094.4, -4860), true);
+  assert.equal(点在多边形内(兰德尔岛轮廓, 2094.4, -4860), true);
   assert.ok(2094.4 > 岸线.eastX + 500);
   assert.equal(在陆地内(2094.4, -4860, 岸线, 外围陆地), true);
 });

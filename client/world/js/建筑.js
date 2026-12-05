@@ -21,7 +21,7 @@ import {
 } from 'three/tsl';
 import {
   ALL_AVENUES,
-  CENTRAL_PARK_BOUNDS,
+  中央公园范围,
   ISLAND_BOUNDS,
   LANDMARK_SITES,
   取街道纵坐标,
@@ -269,7 +269,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
     return Array.from(found, (index) => buildingReserves[index]);
   }
   function overlapsParkOrLandmark(minX, maxX, minZ, maxZ) {
-    const cp = CENTRAL_PARK_BOUNDS;
+    const cp = 中央公园范围;
     if (maxX > cp.minX && minX < cp.maxX && maxZ > cp.minZ && minZ < cp.maxZ) return true;
     return LANDMARK_RESERVE.some((h) => hitR(h, minX, maxX, minZ, maxZ));
   }

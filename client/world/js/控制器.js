@@ -3,16 +3,16 @@ import * as 意图 from '../../input/意图.js';
 import { 推进移动 } from './移动朝向.js';
 import {
   ISLAND_BOUNDS,
-  CENTRAL_PARK_BOUNDS,
+  中央公园范围,
   取岛屿边界纵坐标,
   取街块,
   取街道纵坐标,
   ROOSEVELT_ISLAND_POLYGON,
-  GOVERNORS_ISLAND_POLYGON,
-  RANDALLS_ISLAND_POLYGON,
-  LIBERTY_ISLAND_POLYGON,
-  ELLIS_ISLAND_POLYGON,
-  MILL_ROCK_POLYGON
+  总督岛轮廓,
+  兰德尔岛轮廓,
+  自由岛轮廓,
+  埃利斯岛轮廓,
+  磨石岛轮廓
 } from './城市配置.js';
 import { 在陆地内, 岸线夹持 } from '../../../shared/domain/陆地.js';
 import { 城市统一量, 创建车漆材质, 创建接触阴影材质 } from './TSL材质.js';
@@ -45,7 +45,7 @@ import { 读取车辆模型 } from './载具资源.js';
 import { 当前动作播放, 清洗动作 } from '../../../shared/domain/角色动作.js';
 import { 载具冲击速度 } from './车辆物理.js';
 
-const 外围陆地 = [ROOSEVELT_ISLAND_POLYGON, GOVERNORS_ISLAND_POLYGON, RANDALLS_ISLAND_POLYGON, LIBERTY_ISLAND_POLYGON, ELLIS_ISLAND_POLYGON, MILL_ROCK_POLYGON].filter(poly => poly.length > 2);
+const 外围陆地 = [ROOSEVELT_ISLAND_POLYGON, 总督岛轮廓, 兰德尔岛轮廓, 自由岛轮廓, 埃利斯岛轮廓, 磨石岛轮廓].filter(poly => poly.length > 2);
 
 
 const SPAWN_Z = 取街道纵坐标(37);
@@ -1026,7 +1026,7 @@ class 第三人称控制器管理 {
 
   getGroundHeight(x, z, mode = 'person') {
     if (this.室内碰撞 && mode === 'person') return this.室内碰撞.地面Y;
-    const 中央公园高 = 台地高度(x, z, CENTRAL_PARK_BOUNDS, 1.24);
+    const 中央公园高 = 台地高度(x, z, 中央公园范围, 1.24);
     if (中央公园高 !== null) return 中央公园高;
     const 草坪高 = 台地高度(x, z, 布莱恩特公园草坪, 布莱恩特公园草坪 ? 布莱恩特公园草坪.top : 0);
     if (草坪高 !== null) return 草坪高;

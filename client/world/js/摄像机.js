@@ -15,7 +15,7 @@ import {
 } from './镜头手感.js';
 
 
-const CAMERA_PRESETS = [
+const 镜头预设 = [
   { id: 'chase',       name: '第三人称跟随',            category: 'follow', fov: 56 },
   { id: 'action',      name: '低角度动作',              category: 'follow', fov: 60 },
   { id: 'pov',         name: '第一人称或驾驶舱',        category: 'follow', fov: 68 },
@@ -212,7 +212,7 @@ class 摄像机系统 {
   }
 
   setCameraPreset(presetId, snapImmediately = false) {
-    const preset = CAMERA_PRESETS.find((p) => p.id === presetId);
+    const preset = 镜头预设.find((p) => p.id === presetId);
     if (!preset) return;
     this.activePresetId = preset.id;
     this.camera.fov = preset.fov;
@@ -310,7 +310,7 @@ class 摄像机系统 {
   }
 
   getActivePreset() {
-    return CAMERA_PRESETS.find((p) => p.id === this.activePresetId) || CAMERA_PRESETS[0];
+    return 镜头预设.find((p) => p.id === this.activePresetId) || 镜头预设[0];
   }
 
   onResize(width, height) {
@@ -594,4 +594,4 @@ function 抖动强度(参数, 时钟) {
   return 参数.峰值 * 剩余 * 剩余 * 剩余;
 }
 
-export { CAMERA_PRESETS, 摄像机系统 };
+export { 镜头预设, 摄像机系统 };

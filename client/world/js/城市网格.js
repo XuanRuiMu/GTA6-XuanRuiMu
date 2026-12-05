@@ -29,14 +29,14 @@ import {
   ISLAND_BOUNDS,
   取岛屿边界纵坐标,
   MANHATTAN_COASTLINE,
-  WATERFRONT_PIERS,
+  滨水码头表,
   BLOCKS,
   取街道纵坐标,
   取大道横坐标,
   ALL_AVENUES,
   ALL_STREETS,
   取街块,
-  EAST_RIVER_BRIDGES,
+  东河桥梁,
   剖切纵坐标
 } from './城市配置.js';
 import {
@@ -1277,7 +1277,7 @@ function buildWaterfrontPiers(group) {
     ships.siFerry(F.sub(41, 22, Math.PI));
   };
 
-  for (const p of WATERFRONT_PIERS) (kinds[p.kind] || kinds.generic)(pierFrame(p), p);
+  for (const p of 滨水码头表) (kinds[p.kind] || kinds.generic)(pierFrame(p), p);
 
   if (trees.length) {
     const crownGeo = new THREE.IcosahedronGeometry(1, 1);
@@ -2228,7 +2228,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   const shoreX = (z, west) => { const b = 取岛屿边界纵坐标(z); return west ? b.westX : b.eastX; };
 
   const towers = []; 
-  for (const br of EAST_RIVER_BRIDGES) {
+  for (const br of 东河桥梁) {
     const dx = br.b.x - br.a.x;
     const dz = br.b.z - br.a.z;
     const L = Math.hypot(dx, dz);
@@ -2243,7 +2243,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   }
   const z79 = 取街道纵坐标(79);
   const gaps = [{ west: true, z0: z79 - 60, z1: z79 + 40, dMax: 4.5 }]; 
-  for (const p of WATERFRONT_PIERS) gaps.push({ west: p.side === 'west', z0: p.z - p.width / 2 - 2.5, z1: p.z + p.width / 2 + 2.5, dMax: 4.5 });
+  for (const p of 滨水码头表) gaps.push({ west: p.side === 'west', z0: p.z - p.width / 2 - 2.5, z1: p.z + p.width / 2 + 2.5, dMax: 4.5 });
   const X = (r, d) => r.s + r.sgn * d;
   const H = (r, o) => r.d0 + o * r.k; 
   const inBox = (o, x, z) => {
@@ -2509,7 +2509,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
 
   const iJoin = eastRows.findIndex((r) => r.via) - 1;
   const join = P(eastRows[iJoin], H(eastRows[iJoin], 7.6));
-  const pierBoxes = WATERFRONT_PIERS.filter((p) => p.side === 'east' && p.kind !== 'whitehall' && p.z > VIA_Z).map((p) => {
+  const pierBoxes = 滨水码头表.filter((p) => p.side === 'east' && p.kind !== 'whitehall' && p.z > VIA_Z).map((p) => {
     const th = Math.atan2(shoreX(p.z + 14, false) - shoreX(p.z - 14, false), 28); 
     const ux = Math.cos(th);
     const uz = -Math.sin(th);
