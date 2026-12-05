@@ -21,11 +21,16 @@ globalThis.document = {
 } as unknown as Document;
 
 const { 摄像机系统 } = await import('../../client/world/js/摄像机.js');
+const 视角参数 = await import('../../shared/domain/视角参数.js');
 const THREE = await import('three/webgpu');
 
 type 墙 = { minX: number; maxX: number; minZ: number; maxZ: number; minY: number; maxY: number };
 
-function 造相机(选项: { 墙?: 墙 | null; 取瞄准?: () => boolean; 地面?: (x: number, z: number) => number } = {}) {
+function 归一化角测试(角: number) {
+  return Math.atan2(Math.sin(角), Math.cos(角));
+}
+
+function 造相机(选项: { 墙?: 墙 | null; 取瞄准?: () => boolean; 地面?: (x: number, z: number) => number; 回中启用?: boolean } = {}) {
   const 实体 = {
     type: 'person',
     position: new THREE.Vector3(0, 0, 0),
@@ -44,7 +49,7 @@ function 造相机(选项: { 墙?: 墙 | null; 取瞄准?: () => boolean; 地面
     setCollisionListener: () => {}
   };
   const 画布 = { style: {}, addEventListener() {}, removeEventListener() {}, requestPointerLock() {}, hasPointerCapture: () => false, releasePointerCapture() {}, setPointerCapture() {} };
-  const 相机 = new 摄像机系统(画布, 控制, { 取瞄准: () => 状态.瞄准() });
+  const 相机 = new 摄像机系统(画布, 控制, { 取瞄准: () => 状态.瞄准(), 回中启用: 选项.回中启用 });
   const 跑 = (帧数: number, dt = 1 / 60) => {
     for (let i = 0; i < 帧数; i++) 相机.update(dt, i * dt);
   };
@@ -168,8 +173,8 @@ test('集成_震动分级越高位移越大但都收敛', () => {
   assert.equal(甲.相机.震动参数, null);
 });
 
-test('集成_静止一段时间后视角缓慢回中', () => {
-  const 甲 = 造相机();
+test('集成_开启回中后静止一段时间视角缓慢回中', () => {
+  const 甲 = 造相机({ 回中启用: true });
   甲.相机.orbitYawOffset = 0.5;
   甲.相机.orbitPitchOffset = 0.45;
   甲.相机.userOrbitTimer = 0;
@@ -181,6 +186,86 @@ test('集成_静止一段时间后视角缓慢回中', () => {
   甲.跑(300);
   assert.ok(Math.abs(甲.相机.orbitYawOffset) < 0.005);
   assert.ok(Math.abs(甲.相机.orbitPitchOffset - 0.09) < 0.005);
+});
+
+test('集成_按住Q每帧均匀左转且受交互候选门控', () => {
+  const 甲 = 造相机();
+  甲.跑(30);
+  const 初 = 甲.相机.取视角偏航();
+  甲.相机.视角键.add('KeyQ');
+  甲.跑(30);
+  const 半 = 甲.相机.取视角偏航();
+  甲.跑(30);
+  const 满 = 甲.相机.取视角偏航();
+  assert.ok(Math.abs((半 - 初) - 视角参数.视角键位偏航速率 * 0.5) < 0.05, `半秒转角 ${半 - 初}`);
+  assert.ok(Math.abs((满 - 半) - 视角参数.视角键位偏航速率 * 0.5) < 0.05, `后一秒转角 ${满 - 半}`);
+  const 乙 = 造相机();
+  乙.跑(30);
+  const 起点 = 乙.相机.取视角偏航();
+  乙.相机.视角键.add('KeyQ');
+  意图.设交互候选(true);
+  乙.跑(30);
+  assert.ok(乙.相机.取视角偏航() > 起点, '有交互候选时左转键 Q 仍必须转视角');
+  const 左后 = 乙.相机.取视角偏航();
+  乙.相机.视角键.delete('KeyQ');
+  乙.相机.视角键.add('KeyE');
+  乙.跑(30);
+  assert.equal(乙.相机.取视角偏航(), 左后, '有交互候选时右转键 E 让位给交互');
+  意图.设交互候选(false);
+  乙.相机.视角键.delete('KeyE');
+  乙.相机.视角键.add('KeyQ');
+  乙.跑(30);
+  assert.ok(乙.相机.取视角偏航() > 左后);
+  const 丙 = 造相机();
+  丙.跑(30);
+  const 右起 = 丙.相机.取视角偏航();
+  丙.相机.视角键.add('KeyE');
+  丙.跑(30);
+  assert.ok(Math.abs((丙.相机.取视角偏航() - 右起) + 视角参数.视角键位偏航速率 * 0.5) < 0.05, `右转半秒 ${丙.相机.取视角偏航() - 右起}`);
+  意图.重置();
+});
+
+test('集成_俯仰到底时追尾相机注视脚下', () => {
+  const 甲 = 造相机();
+  甲.跑(30);
+  甲.相机.orbitPitchOffset = 1;
+  甲.跑(180);
+  const 眼 = 甲.相机.currentPos;
+  const 看 = 甲.相机.currentLookAt;
+  const 长 = Math.hypot(看.x - 眼.x, 看.y - 眼.y, 看.z - 眼.z);
+  assert.ok(眼.y > 甲.实体.position.y + 3, `俯视时相机应抬高，实际 ${眼.y}`);
+  assert.ok(看.y < 甲.实体.position.y, `俯视时注视点应落到地面，实际 ${看.y}`);
+  assert.ok((看.y - 眼.y) / 长 < -0.8, '视线向下');
+});
+
+test('集成_动作预设同样吃偏航与俯仰', () => {
+  const 甲 = 造相机();
+  甲.相机.setCameraPreset('action', true);
+  甲.相机.视角键.add('KeyQ');
+  甲.跑(60);
+  甲.相机.视角键.delete('KeyQ');
+  甲.相机.orbitPitchOffset = 0.8;
+  甲.跑(120);
+  const 眼 = 甲.相机.currentPos;
+  const 看 = 甲.相机.currentLookAt;
+  const 长 = Math.hypot(看.x - 眼.x, 看.y - 眼.y, 看.z - 眼.z);
+  assert.ok(Math.abs(甲.相机.取视角偏航() - 视角参数.视角键位偏航速率) < 0.05, `Q 一秒后偏航 ${甲.相机.取视角偏航()}`);
+  const 视线方位 = Math.atan2(看.x - 甲.实体.position.x, 看.z - 甲.实体.position.z);
+  const 期望 = 归一化角测试(甲.相机.取视角偏航());
+  assert.ok(Math.abs(Math.atan2(Math.sin(视线方位 - 期望), Math.cos(视线方位 - 期望))) < 1e-6, `动作预设视线方位 ${视线方位} 期望 ${期望}`);
+  assert.ok(眼.y > 甲.实体.position.y + 1.5, `俯仰抬高相机 ${眼.y}`);
+  assert.ok((看.y - 眼.y) / 长 < -0.6, '动作预设视线向下');
+});
+
+test('集成_回中默认关闭时静止也不回中', () => {
+  const 甲 = 造相机();
+  assert.equal(甲.相机.回中启用, false);
+  甲.相机.orbitYawOffset = 0.5;
+  甲.相机.orbitPitchOffset = 0.45;
+  甲.相机.userOrbitTimer = 0;
+  甲.跑(600);
+  assert.ok(Math.abs(甲.相机.orbitYawOffset - 0.5) < 1e-6, `默认不应回中，偏航 ${甲.相机.orbitYawOffset}`);
+  assert.ok(Math.abs(甲.相机.orbitPitchOffset - 0.45) < 1e-6, `默认不应回中，俯仰 ${甲.相机.orbitPitchOffset}`);
 });
 
 test('集成_瞄准或指针锁定时不回中', () => {

@@ -107,9 +107,9 @@ test('触屏攻击键_接了战斗输入总线后按下松开走总线', () => {
   assert.deepEqual(记录, [{ 射击: true }, { 射击: false }]);
 });
 
-test('触屏攻击键_武器未知按开火事件处理且不派发挥拳', () => {
-  for (const 武器 of [null, undefined]) {
+test('触屏攻击键_武器未知时不派发任何开火事件', () => {
+  for (const 武器 of [null, undefined, 'rocket']) {
     const 结果 = 造触屏(武器);
-    assert.deepEqual(结果.map(项 => 项.类型), ['leonida:fire'], `武器 ${String(武器)} 应派发 leonida:fire，实测 ${JSON.stringify(结果)}`);
+    assert.deepEqual(结果, [], `武器 ${String(武器)} 不是武器编号，不得派发枪声或挥拳，实测 ${JSON.stringify(结果)}`);
   }
 });

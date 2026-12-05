@@ -47,9 +47,11 @@ test('浮动标签_空值收起_有值上浮_聚焦上浮', () => {
   assert.ok(样式.includes('.rz-组.有值 .rz-浮'));
   assert.ok(样式.includes('.rz-组:has(.rz-域:focus) .rz-浮'));
   assert.ok(样式.includes('.rz-组.上浮 .rz-浮'));
-  assert.ok(/\.rz-组\.有值 \.rz-浮,[\s\S]*?top: -9px;[\s\S]*?font-size: var\(--认证-假字号\);[\s\S]*?line-height: 1\.5;/.test(样式));
+  assert.ok(/\.rz-组\.有值 \.rz-浮,[\s\S]*?top: var\(--认证-浮标上浮\);[\s\S]*?font-size: var\(--认证-假字号\);[\s\S]*?line-height: var\(--认证-浮标行高\);/.test(样式));
   const 令牌 = 读('client/ui/认证令牌.css');
-  assert.ok(令牌.includes('--认证-假字号: 14px;'));
+  assert.ok(令牌.includes('--认证-假字号: 12px;'));
+  assert.ok(令牌.includes('--认证-浮标上浮: -5px;'));
+  assert.ok(令牌.includes('--认证-浮标行高: 1.08;'));
 });
 
 test('密码可见切换_类型在两种之间来回且不落盘', () => {
@@ -220,12 +222,18 @@ test('主角选择_保留浏览器门禁依赖的 character-select 钩子', () =
   assert.ok(门禁.includes(".character-select button"));
 });
 
-test('勾选行_按内容宽度排布不靠栅格叠放', () => {
+test('勾选行_三列栅格按母本对齐且同排不上下叠放', () => {
   const 样式 = 读('client/ui/认证卡片.css');
   const 段 = 样式.slice(样式.indexOf('.rz-记行 {'), 样式.indexOf('.rz-记行 + .rz-记行'));
-  assert.ok(段.includes('display: flex'));
-  assert.ok(段.includes('flex-wrap: wrap'));
-  assert.ok(!段.includes('grid-column'), '不能再出现跨列叠放');
+  assert.ok(段.includes('display: grid'));
+  assert.ok(段.includes('grid-template-columns: repeat(3, minmax(0, 1fr))'));
+  assert.ok(段.includes('grid-column: 1 / 3'), '首项要跨前两列居中');
+  assert.ok(段.includes('grid-column: 2 / 4'), '末项要跨后两列居中');
+  assert.equal((段.match(/grid-row: 1/g) ?? []).length, 2, '两项必须同排，不许上下叠放');
+  const 令牌 = 读('client/ui/认证令牌.css');
+  assert.ok(令牌.includes('--认证-选文缩进: 22px;'));
+  assert.ok(令牌.includes('--认证-记上移: -20px;'));
+  assert.ok(令牌.includes('--认证-记行距: -12px;'));
 });
 
 test('悬浮卡片_遮罩半透明_登录页留在下面且按钮仍在', () => {

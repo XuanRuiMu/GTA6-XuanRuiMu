@@ -2,6 +2,7 @@ import { 读取音频设置, 保存音频设置, 引导步骤列表, 读取字�
 import { 应用画质输入, 画质输入, type 画质档位, type 画质开关 } from './画质设置.js';
 import { 当前语言, 设置语言, 取文本, 订阅语言变更 } from '../locales/index.js';
 import { 读取登录凭据 } from './账号数据.js';
+import { 出血设置存储键, 断肢设置存储键 as 断肢存储键, 血腥度存储键, 血腥度上限, 夹血腥度 } from '../../shared/domain/血腥参数.js';
 import { 创建输入设置, 是否正在捕获改键 } from './输入设置界面.js';
 import { 键位提示, 手柄提示, 触屏提示 } from '../world/js/按键配置.js';
 import { 绑定输入安全清理, 读取失焦释放, 保存失焦释放 } from '../world/js/输入设置.js';
@@ -11,6 +12,32 @@ import { 读取手柄映射, 保存手柄映射, 恢复默认映射, 尝试绑�
 import { 读取震动设置, 保存震动设置, type 震动设置 } from './手柄震动.js';
 import { 挂载意见反馈, 解析相册, 相册存储键, type 意见反馈控制器 } from './意见反馈.js';
 import { 外观模式列表, 读取外观模式, 保存外观模式, 订阅外观变更, type 外观模式 } from './主题.js';
+
+export { 血腥度存储键, 断肢存储键, 血腥度上限 };
+
+export function 读取血腥度(): number {
+  try {
+    if (读取文本值(出血设置存储键, '1') === '0') return 0;
+    return 夹血腥度(读取文本值(血腥度存储键, String(血腥度上限)));
+  } catch { return 血腥度上限; }
+}
+
+export function 保存血腥度(等级: number): number {
+  const 值 = 夹血腥度(等级);
+  保存文本值(血腥度存储键, String(值));
+  保存开关(出血设置存储键, 值 > 0);
+  return 值;
+}
+
+export function 读取血腥设置(): { 开启: boolean; 等级: number; 断肢: boolean } {
+  const 等级 = 读取血腥度();
+  return { 开启: 等级 > 0, 等级, 断肢: 读取开关(断肢存储键, true) };
+}
+
+export function 派发血腥设置(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('leonida:gore', { detail: 读取血腥设置() }));
+}
 
 function 读取开关(key: string, fallback = true): boolean {
   try { const value = localStorage.getItem(key); return value === null ? fallback : value === '1'; } catch { return fallback; }
@@ -192,7 +219,6 @@ export class 设置与引导 {
 
   启动(): void {
     this.当前标签 = this.读取上次标签();
-    document.getElementById('pause-settings')?.addEventListener('click', () => this.切换设置(true));
     document.getElementById('pause-guide')?.addEventListener('click', () => this.显示引导());
     window.addEventListener('leonida:settings', this.开关监听);
     window.addEventListener('leonida:authenticated', this.认证);
@@ -360,7 +386,7 @@ export class 设置与引导 {
     }
     const pages = document.createElement('div');
     pages.className = 'settings-pages';
-    this.页面填充(pages, '显示', [this.创建外观行('display-theme'), this.创建引导开关(), this.创建文字缩放行('display-ui-scale'), this.创建对比度开关('display-contrast'), this.创建坐标开关(), this.创建雷达形状行(), this.创建距离单位行(), this.创建雷达说明(), ...this.创建字幕内容()]);
+    this.页面填充(pages, '显示', [this.创建外观行('display-theme'), this.创建引导开关(), this.创建文字缩放行('display-ui-scale'), this.创建对比度开关('display-contrast'), this.创建坐标开关(), this.创建血腥度行(), this.创建断肢开关(), this.创建雷达形状行(), this.创建距离单位行(), this.创建雷达说明(), ...this.创建字幕内容()]);
     this.页面填充(pages, '画面', this.创建画质内容());
     this.页面填充(pages, '音量', this.创建音量内容());
     this.页面填充(pages, '控制', this.创建控制内容());
@@ -473,6 +499,34 @@ export class 设置与引导 {
     const 输入 = 行.querySelector('input');
     if (输入) this.对比度控件.push(输入);
     return 行;
+  }
+
+  private 创建血腥度行(): HTMLElement {
+    const 选择 = document.createElement('select');
+    选择.id = 'settings-gore-level';
+    for (const 档位 of [0, 1, 2, 3] as const) {
+      const 项 = 选项(String(档位), 取文本(`设置.血腥度.${档位}`));
+      if (读取血腥度() === 档位) 项.selected = true;
+      this.绑定文案(项, `设置.血腥度.${档位}`);
+      选择.appendChild(项);
+    }
+    const 行 = 标签('', 选择);
+    this.绑定文案(行, '设置.血腥度');
+    this.绑定文案(选择, '设置.血腥度', 'aria-label');
+    选择.addEventListener('change', () => {
+      保存血腥度(Number(选择.value));
+      派发血腥设置();
+    });
+    return 行;
+  }
+
+  private 创建断肢开关(): HTMLLabelElement {
+    const 开关 = this.开关('settings-dismemberment', 取文本('设置.断肢'), 读取开关(断肢存储键, true), checked => {
+      保存开关(断肢存储键, checked);
+      派发血腥设置();
+    });
+    this.绑定文案(开关, '设置.断肢');
+    return 开关;
   }
 
   private 创建坐标开关(): HTMLLabelElement {

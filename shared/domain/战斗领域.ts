@@ -94,6 +94,41 @@ export function 暴露面积比(蹲伏: boolean): number {
   return 蹲伏 ? 蹲伏身高 / 直立身高 : 1;
 }
 
+export type 命中部位 = '头' | '躯干' | '手' | '腿' | '脚';
+export type 命中档位 = '白' | '黄' | '红';
+
+export const 命中部位分界_待校准 = Object.freeze({ 头下限: 0.88, 躯干下限: 0.35, 腿下限: 0.12, 手横向下限: 0.6 });
+export const 命中部位伤害倍率_待补充: Readonly<Record<命中部位, number>> = Object.freeze({ 头: 4, 手: 0.6, 躯干: 1, 腿: 0.7, 脚: 0.55 });
+export const 求饶血量比例_待校准 = 0.2;
+export const 断肢霰弹距离米_待补充 = 6;
+
+export function 判定命中部位(相对高度比: number, 横向偏移比 = 0): 命中部位 {
+  const 比 = Number.isFinite(相对高度比) ? Math.max(0, Math.min(1, 相对高度比)) : 0.55;
+  const 横 = Number.isFinite(横向偏移比) ? Math.max(0, Math.min(1, 横向偏移比)) : 0;
+  if (比 >= 命中部位分界_待校准.头下限) return '头';
+  if (比 >= 命中部位分界_待校准.躯干下限) return 横 >= 命中部位分界_待校准.手横向下限 ? '手' : '躯干';
+  if (比 >= 命中部位分界_待校准.腿下限) return '腿';
+  return '脚';
+}
+
+export function 命中部位伤害(基础伤害: number, 部位: 命中部位): number {
+  const 基 = Number.isFinite(基础伤害) && 基础伤害 > 0 ? 基础伤害 : 0;
+  return Math.max(0, Math.round(基 * (命中部位伤害倍率_待补充[部位] ?? 1)));
+}
+
+export function 判定命中档位(部位: 命中部位, 命中后血量: number, 最大血量 = 100): 命中档位 {
+  const 血 = Number.isFinite(命中后血量) ? 命中后血量 : 0;
+  const 上限 = Number.isFinite(最大血量) && 最大血量 > 0 ? 最大血量 : 100;
+  if (血 <= 0) return '红';
+  const 四肢 = 部位 === '手' || 部位 === '腿' || 部位 === '脚';
+  return 四肢 && 血 <= 上限 * 求饶血量比例_待校准 ? '黄' : '白';
+}
+
+export function 允许断肢(武器: string, 部位: 命中部位, 距离米: number): boolean {
+  if (部位 !== '头' || 武器 !== 'shotgun') return false;
+  return Number.isFinite(距离米) && 距离米 <= 断肢霰弹距离米_待补充;
+}
+
 export type 警力配置 = { 步行警员: number; 巡逻车: number; 空中单位: number; 拦截点: number };
 
 export function 警力配置(星级: number): 警力配置 {

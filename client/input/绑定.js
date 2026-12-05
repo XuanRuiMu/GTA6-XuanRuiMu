@@ -88,6 +88,10 @@ function 上下文相交(甲, 乙) {
   return (甲 ?? []).some((项) => (乙 ?? []).includes(项));
 }
 
+function 是软键(定义) {
+  return 定义?.软键 === true;
+}
+
 export function 是否冲突(甲动作, 甲键, 乙动作, 乙键) {
   if (甲动作 === 乙动作) return false;
   if (甲键 !== 乙键) return false;
@@ -95,6 +99,11 @@ export function 是否冲突(甲动作, 甲键, 乙动作, 乙键) {
   const 乙 = 取动作定义(乙动作);
   if (!甲 || !乙) return false;
   if (!上下文相交(甲.上下文, 乙.上下文)) return false;
+  if (是软键(甲) !== 是软键(乙)) {
+    const 软 = 是软键(甲) ? 甲 : 乙;
+    const 硬 = 是软键(甲) ? 乙 : 甲;
+    return !(硬.类别 === '边沿' || 硬.优先级 > 软.优先级);
+  }
   if (甲.优先级 === 乙.优先级) return true;
   const 高 = 甲.优先级 > 乙.优先级 ? 甲 : 乙;
   return 高.上下文.includes('世界');

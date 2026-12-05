@@ -14,8 +14,7 @@ export function 暂停已开(): boolean {
 
 export function 打开暂停到设置(): void {
   if (!暂停已开()) window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: true }));
-  const 设置签 = document.getElementById('pause-settings');
-  if (设置签) requestAnimationFrame(() => 设置签.click());
+  window.dispatchEvent(new CustomEvent('leonida:settings', { detail: 'settings' }));
 }
 
 const 关闭钮表 = [['settings-panel', 'settings-close'], ['tutorial-panel', 'tutorial-close'], ['phone-system', 'phone-close'], ['fullmap-modal', 'close-fullmap-btn'], ['social-panel', 'social-close']] as const;

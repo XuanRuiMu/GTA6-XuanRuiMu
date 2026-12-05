@@ -44,3 +44,18 @@ test('犯罪档案_只记录已发生犯罪且存档恢复', () => {
   assert.equal(player.crimeRecord.kill_cop, 0);
   assert.deepEqual(导出玩家存档(player).crimeRecord, player.crimeRecord);
 });
+
+test('武器_空手与空弹匣的拒绝原因分得开', () => {
+  const player = 从存档创建玩家('a', 'name', 初始玩家存档());
+  const domain = new 武器领域();
+  const events: 领域事件[] = [];
+  delete (player.weapons as Record<string, unknown>).fists;
+  assert.equal(domain.开火原因(player, 0, false), '无武器');
+  domain.给予(player, 'pistol', 1);
+  domain.切换(player, 'pistol', events, 0);
+  assert.equal(domain.开火原因(player, 1000, false), null);
+  assert.equal(domain.开火(player, 1000, false, events), true);
+  assert.equal(domain.开火原因(player, 1400, false), '弹匣为空');
+  assert.equal(domain.开火(player, 1400, false, events), false);
+  assert.equal(events.filter(项 => 项.type === 'combat:shot').length, 0, '开火域不得自行广播枪口事件');
+});

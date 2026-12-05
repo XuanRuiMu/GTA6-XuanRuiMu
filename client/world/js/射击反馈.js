@@ -1,10 +1,43 @@
 import * as THREE from 'three/webgpu';
 import { 开枪默认, 受击抖动 } from '../../../shared/domain/手感参数.js';
+import { 取文本 } from '../../locales/index.js';
+import { 世界飘字 } from './世界飘字.js';
+import { 出血设置存储键, 血腥度存储键, 断肢设置存储键, 血腥度上限, 夹血腥度 } from '../../../shared/domain/血腥参数.js';
 
 const 光斑尺寸 = 128;
 const 弹孔上限 = 64;
 const 弹孔寿命 = 30;
-const 命中标记时长 = 0.18;
+const 命中标记淡出秒_待校准 = 0.35;
+const 命中标记基准边长 = 34;
+const 命中部位放大 = 1.2;
+const 血液粒子上限 = 42;
+const 血迹上限 = 36;
+const 血迹寿命 = 26;
+const 干响最小间隔 = 0.22;
+const 火焰上限 = 8;
+const 烟雾上限 = 14;
+const 火焰时长 = 0.62;
+const 烟雾时长 = 2.1;
+
+export { 出血设置存储键, 血腥度存储键, 断肢设置存储键, 血腥度上限 };
+
+export const 命中档位色 = Object.freeze({ 白: '#f5f2ea', 黄: '#e8c24a', 红: '#d1323f' });
+export const 命中部位喷溅强度 = Object.freeze({ 头: 1.6, 躯干: 1, 手: 0.6, 腿: 0.8, 脚: 0.5 });
+
+export function 读取出血设置() {
+  try {
+    const 等级 = 夹血腥度(localStorage.getItem(血腥度存储键) ?? 血腥度上限);
+    const 开关 = localStorage.getItem(出血设置存储键);
+    const 开启 = (开关 === null || 开关 !== '0') && 等级 > 0;
+    return { 开启, 等级: 开启 ? 等级 : 0, 断肢: localStorage.getItem(断肢设置存储键) !== '0' };
+  } catch {
+    return { 开启: true, 等级: 血腥度上限, 断肢: true };
+  }
+}
+
+export function 读取出血开关() {
+  return 读取出血设置().开启;
+}
 
 function 生成光斑贴图() {
   const 画布 = document.createElement('canvas');
@@ -42,11 +75,57 @@ function 生成弹孔贴图() {
   return 贴图;
 }
 
+function 生成血液贴图() {
+  const 画布 = document.createElement('canvas');
+  画布.width = 画布.height = 64;
+  const 画笔 = 画布.getContext('2d');
+  if (!画笔) return null;
+  const 渐变 = 画笔.createRadialGradient(32, 32, 0, 32, 32, 30);
+  渐变.addColorStop(0, 'rgba(126,10,14,0.98)');
+  渐变.addColorStop(0.46, 'rgba(96,6,10,0.92)');
+  渐变.addColorStop(0.78, 'rgba(62,4,6,0.6)');
+  渐变.addColorStop(1, 'rgba(48,2,4,0)');
+  画笔.fillStyle = 渐变;
+  画笔.beginPath();
+  画笔.arc(32, 32, 30, 0, Math.PI * 2);
+  画笔.fill();
+  const 贴图 = new THREE.CanvasTexture(画布);
+  贴图.colorSpace = THREE.SRGBColorSpace;
+  return 贴图;
+}
+
+function 生成血迹贴图() {
+  const 画布 = document.createElement('canvas');
+  画布.width = 画布.height = 128;
+  const 画笔 = 画布.getContext('2d');
+  if (!画笔) return null;
+  画笔.clearRect(0, 0, 128, 128);
+  const 喷点 = (x, y, r, 透明度) => {
+    const 渐变 = 画笔.createRadialGradient(x, y, 0, x, y, r);
+    渐变.addColorStop(0, `rgba(88,5,8,${透明度})`);
+    渐变.addColorStop(0.62, `rgba(70,4,6,${透明度 * 0.82})`);
+    渐变.addColorStop(1, 'rgba(52,2,4,0)');
+    画笔.fillStyle = 渐变;
+    画笔.beginPath();
+    画笔.arc(x, y, r, 0, Math.PI * 2);
+    画笔.fill();
+  };
+  喷点(64, 64, 30, 0.94);
+  for (let 序 = 0; 序 < 14; 序++) {
+    const 角度 = Math.random() * Math.PI * 2;
+    const 半径 = 18 + Math.random() * 46;
+    喷点(64 + Math.cos(角度) * 半径, 64 + Math.sin(角度) * 半径, 3 + Math.random() * 9, 0.5 + Math.random() * 0.4);
+  }
+  const 贴图 = new THREE.CanvasTexture(画布);
+  贴图.colorSpace = THREE.SRGBColorSpace;
+  return 贴图;
+}
+
 function 生成命中标记() {
   const 层 = document.createElement('div');
   层.id = '命中标记';
   层.setAttribute('aria-hidden', 'true');
-  层.style.cssText = 'position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;opacity:0;z-index:10;';
+  层.style.cssText = `position:fixed;left:50%;top:50%;width:${命中标记基准边长}px;height:${命中标记基准边长}px;margin:${-命中标记基准边长 / 2}px 0 0 ${-命中标记基准边长 / 2}px;pointer-events:none;opacity:0;z-index:10;transition:none;`;
   const 线 = [
     'left:0;top:12px;width:9px;height:2px;transform:rotate(45deg);transform-origin:right center;',
     'right:0;top:12px;width:9px;height:2px;transform:rotate(-45deg);transform-origin:left center;',
@@ -69,6 +148,16 @@ function 生成红边图层() {
   层.style.cssText = 'position:fixed;inset:0;pointer-events:none;opacity:0;z-index:9;background:radial-gradient(ellipse at center,rgba(150,8,8,0) 42%,rgba(150,8,8,0.16) 66%,rgba(186,16,16,0.82) 100%);transition:none;';
   document.body.appendChild(层);
   return 层;
+}
+
+function 部位偏移(区域) {
+  switch (区域) {
+    case '前': return { 前: 1.9, 侧: 0 };
+    case '后': return { 前: -1.9, 侧: 0 };
+    case '左': return { 前: 0, 侧: -0.86 };
+    case '右': return { 前: 0, 侧: 0.86 };
+    default: return { 前: 0, 侧: 0 };
+  }
 }
 
 class 射击反馈 {
@@ -126,6 +215,57 @@ class 射击反馈 {
       this.弹壳.push({ 网格, 速度: new THREE.Vector3(), 角速: new THREE.Vector3(), 起始: -1, 存活: 0, 落地: 0 });
     }
     this.弹壳序号 = 0;
+    const 血液贴图 = 生成血液贴图();
+    this.血液 = [];
+    for (let i = 0; i < 血液粒子上限; i++) {
+      const 精灵 = new THREE.Sprite(new THREE.SpriteMaterial({ map: 血液贴图, transparent: true, depthWrite: false, opacity: 0, color: 0xffffff }));
+      精灵.scale.setScalar(0.001);
+      精灵.visible = false;
+      this.组.add(精灵);
+      this.血液.push({ 精灵, 起始: -1, 时长: 0, 速度: new THREE.Vector3() });
+    }
+    const 血迹贴图 = 生成血迹贴图();
+    const 血迹几何 = new THREE.PlaneGeometry(1, 1);
+    血迹几何.rotateX(-Math.PI / 2);
+    this.血迹 = [];
+    for (let i = 0; i < 血迹上限; i++) {
+      const 网格 = new THREE.Mesh(血迹几何, new THREE.MeshBasicMaterial({ map: 血迹贴图, transparent: true, depthWrite: false, opacity: 0, color: 0xffffff }));
+      网格.scale.setScalar(0.001);
+      网格.visible = false;
+      网格.renderOrder = 1;
+      this.组.add(网格);
+      this.血迹.push({ 网格, 起始: -1 });
+    }
+    this.血迹序号 = 0;
+    this.火焰 = [];
+    for (let i = 0; i < 火焰上限; i++) {
+      const 精灵 = new THREE.Sprite(new THREE.SpriteMaterial({ map: 贴图, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, color: 0xffa447 }));
+      精灵.scale.setScalar(0.001);
+      精灵.visible = false;
+      this.组.add(精灵);
+      this.火焰.push({ 精灵, 起始: -1 });
+    }
+    this.火焰序号 = 0;
+    this.烟雾 = [];
+    for (let i = 0; i < 烟雾上限; i++) {
+      const 精灵 = new THREE.Sprite(new THREE.SpriteMaterial({ map: 贴图, depthWrite: false, transparent: true, opacity: 0, color: 0x2c2b29 }));
+      精灵.scale.setScalar(0.001);
+      精灵.visible = false;
+      this.组.add(精灵);
+      this.烟雾.push({ 精灵, 起始: -1, 速度: new THREE.Vector3(), 基准: 1 });
+    }
+    this.烟雾序号 = 0;
+    this.干响时刻 = -Infinity;
+    this.血液设置 = 读取出血设置();
+    this.血迹寿命倍率 = 0.5 + 0.5 * (this.血液设置.等级 / 血腥度上限);
+    this.监听出血设置 = (事件) => {
+      const 详情 = 事件?.detail ?? {};
+      const 等级 = 夹血腥度(详情.等级 ?? 血腥度上限);
+      const 开启 = 详情.开启 !== false && 等级 > 0;
+      this.血液设置 = { 开启, 等级: 开启 ? 等级 : 0, 断肢: 详情.断肢 !== false };
+      this.血迹寿命倍率 = 0.5 + 0.5 * (this.血液设置.等级 / 血腥度上限);
+    };
+    if (typeof window !== 'undefined') window.addEventListener?.('leonida:gore', this.监听出血设置);
     this.时钟 = 0;
     this.红边 = null;
     this.红边起始 = -1;
@@ -150,10 +290,15 @@ class 射击反馈 {
     this.相机系统?.震动(开枪默认.抖动峰值, 开枪默认.抖动秒);
   }
 
-  落点(点, 命中) {
+  落点(点, 命中, 部位 = '躯干', 可断肢 = false) {
     if (!点 || ![点.x, 点.y, 点.z].every(Number.isFinite)) return;
+    if (命中 === '玩家' || 命中 === '警察' || 命中 === '敌人' || 命中 === '行人') {
+      this.血液喷溅(点, 命中部位喷溅强度[部位] ?? 1);
+      if (可断肢 === true) this.断肢喷发(点);
+      return;
+    }
     this.命中火花(点);
-    if (命中 === '掩体' || 命中 === '地面' || 命中 === '载具' || 命中 === '空') this.留弹孔(点);
+    if (命中 === '掩体' || 命中 === '地面' || 命中 === '载具' || 命中 === '街车' || 命中 === '空') this.留弹孔(点);
   }
 
   留弹孔(点) {
@@ -165,13 +310,15 @@ class 射击反馈 {
     槽.起始 = this.时钟;
   }
 
-  命中标记(目标类型) {
+  命中标记(档位 = '白', 部位 = '躯干') {
     if (!this.命中标记图) this.命中标记图 = 生成命中标记();
     if (!this.命中标记图) return;
-    const 致命 = 目标类型 === '玩家' || 目标类型 === '警察' || 目标类型 === '敌人';
-    for (const 段 of this.命中标记图.children) 段.style.background = 致命 ? '#f5f2ea' : '#b8b2a4';
+    const 色 = 命中档位色[档位] ?? 命中档位色.白;
+    for (const 段 of this.命中标记图.children) 段.style.background = 色;
+    this.命中标记图.style.transform = 部位 === '头' ? `scale(${命中部位放大})` : '';
     this.命中标记图.style.opacity = '1';
     this.命中标记起始 = this.时钟;
+    if (档位 === '黄') 世界飘字(取文本('HUD.命中.倒地'), { 位置: '上方', 强调: true, 时长毫秒: 1400 });
   }
 
   点火光(位置) {
@@ -227,6 +374,146 @@ class 射击反馈 {
     if (!this.红边) this.红边 = 生成红边图层();
     this.红边起始 = this.时钟;
     this.相机系统?.震动(受击抖动.抖动峰值, 受击抖动.抖动秒);
+  }
+
+  血液喷溅(位置, 强度 = 1) {
+    if (!this.血液设置.开启 || !位置) return;
+    const 原点 = this.临时点.set(位置.x, 位置.y, 位置.z);
+    const 档位 = this.血液设置.等级;
+    const 基数 = 3 + 档位 * 2;
+    const 发出 = Math.max(1, Math.round((基数 + Math.random() * (1 + 档位)) * Math.max(0.35, 强度)));
+    let 计 = 0;
+    for (const 槽 of this.血液) {
+      if (计 >= 发出) break;
+      if (槽.起始 >= 0 && this.时钟 - 槽.起始 < 槽.时长) continue;
+      槽.精灵.position.copy(原点);
+      槽.精灵.visible = true;
+      槽.精灵.material.opacity = 0.94;
+      槽.精灵.scale.setScalar((0.08 + Math.random() * 0.1) * (0.7 + 档位 * 0.15));
+      槽.速度.set(Math.random() * 2.4 - 1.2, 0.6 + Math.random() * 1.8, Math.random() * 2.4 - 1.2);
+      槽.起始 = this.时钟;
+      槽.时长 = 0.3 + Math.random() * 0.26;
+      计++;
+    }
+    this.留血迹(位置);
+  }
+
+  断肢喷发(位置) {
+    if (!this.血液设置.开启 || !this.血液设置.断肢 || !位置) return;
+    const 原点 = this.临时点.set(位置.x, 位置.y, 位置.z);
+    for (const 槽 of this.血液) {
+      槽.精灵.position.copy(原点);
+      槽.精灵.visible = true;
+      槽.精灵.material.opacity = 0.98;
+      槽.精灵.scale.setScalar(0.16 + Math.random() * 0.16);
+      槽.速度.set(Math.random() * 5 - 2.5, 1.2 + Math.random() * 3.2, Math.random() * 5 - 2.5);
+      槽.起始 = this.时钟;
+      槽.时长 = 0.45 + Math.random() * 0.3;
+    }
+    this.留血迹(位置);
+  }
+
+  留血迹(位置) {
+    if (!this.血液设置.开启 || !this.血迹.length) return;
+    const 槽 = this.血迹[this.血迹序号++ % this.血迹.length];
+    槽.网格.position.set(位置.x + (Math.random() - 0.5) * 0.6, Math.max(0.02, Math.min(0.12, 位置.y - 1.6)), 位置.z + (Math.random() - 0.5) * 0.6);
+    槽.网格.rotation.y = Math.random() * Math.PI * 2;
+    槽.网格.scale.setScalar(0.55 + Math.random() * 0.6);
+    槽.网格.material.opacity = 0.86;
+    槽.网格.visible = true;
+    槽.起始 = this.时钟;
+  }
+
+  干响(实体) {
+    if (this.时钟 - this.干响时刻 < 干响最小间隔) return;
+    this.干响时刻 = this.时钟;
+    this.播放干响音(实体);
+  }
+
+  播放干响音(实体) {
+    const 上下文 = this.音频?.context;
+    if (!上下文 || 上下文.state !== 'running') return;
+    try {
+      const 起点 = 上下文.currentTime;
+      const 位置 = 实体?.position;
+      const 距离 = 位置 && this.相机系统?.相机?.position ? this.相机系统.相机.position.distanceTo(位置) : 0;
+      const 音量 = Math.max(0.05, Math.min(0.2, 0.2 - 距离 * 0.002));
+      for (const [偏移, 频率] of [[0, 1720], [0.058, 860]]) {
+        const 振荡 = 上下文.createOscillator();
+        const 增益 = 上下文.createGain();
+        振荡.type = 'square';
+        振荡.frequency.value = 频率;
+        增益.gain.setValueAtTime(0.0001, 起点 + 偏移);
+        增益.gain.exponentialRampToValueAtTime(音量, 起点 + 偏移 + 0.004);
+        增益.gain.exponentialRampToValueAtTime(0.0001, 起点 + 偏移 + 0.042);
+        振荡.connect(增益).connect(上下文.destination);
+        振荡.start(起点 + 偏移);
+        振荡.stop(起点 + 偏移 + 0.06);
+      }
+    } catch {}
+  }
+
+  车辆受损(信息) {
+    if (!信息?.位置) return;
+    const 强度 = Number(信息.强度) || 0;
+    const 前向 = Number.isFinite(信息.朝向) ? 信息.朝向 : 0;
+    const 偏移 = 部位偏移(信息.区域);
+    const 点 = this.临时方向.set(
+      信息.位置.x + Math.sin(前向) * 偏移.前 + Math.cos(前向) * 偏移.侧,
+      信息.位置.y + 0.78,
+      信息.位置.z + Math.cos(前向) * 偏移.前 - Math.sin(前向) * 偏移.侧
+    );
+    this.命中火花(点);
+    if (强度 >= 0.18) this.起烟(点, 强度);
+    if (信息.等级 === '重损' || 信息.等级 === '报废') this.起烟(点, Math.min(1, 强度 + 0.4));
+  }
+
+  爆炸(位置) {
+    if (!位置 || ![位置.x, 位置.y, 位置.z].every(Number.isFinite)) return;
+    const 原点 = new THREE.Vector3(位置.x, 位置.y, 位置.z);
+    for (let 计 = 0; 计 < 6; 计++) {
+      const 槽 = this.火焰[this.火焰序号++ % this.火焰.length];
+      槽.精灵.position.copy(原点);
+      槽.精灵.position.x += (Math.random() - 0.5) * 1.6;
+      槽.精灵.position.y += Math.random() * 0.9;
+      槽.精灵.position.z += (Math.random() - 0.5) * 1.6;
+      槽.精灵.visible = true;
+      槽.精灵.material.opacity = 1;
+      槽.精灵.scale.setScalar(1.4 + Math.random() * 1.6);
+      槽.起始 = this.时钟 + 计 * 0.02;
+    }
+    for (let 计 = 0; 计 < 10; 计++) this.起烟(原点, 1);
+    for (const 槽 of this.火花) {
+      槽.原点.copy(原点);
+      槽.精灵.position.copy(原点);
+      槽.精灵.visible = true;
+      槽.精灵.material.opacity = 1;
+      槽.精灵.scale.setScalar(0.2 + Math.random() * 0.22);
+      槽.速度.set(Math.random() * 12 - 6, 3 + Math.random() * 7, Math.random() * 12 - 6);
+      槽.起始 = this.时钟;
+      槽.时长 = 0.4 + Math.random() * 0.3;
+    }
+    this.闪光.position.copy(原点);
+    this.闪光.position.y += 1;
+    this.闪光.intensity = 320;
+    this.火光起始 = this.时钟;
+    this.火光时长 = 0.3;
+    if (typeof this.相机系统?.震动分级 === 'function') this.相机系统.震动分级('爆炸', 1);
+    else this.相机系统?.震动?.(0.42, 0.55);
+  }
+
+  起烟(位置, 强度) {
+    if (!this.烟雾.length) return;
+    const 槽 = this.烟雾[this.烟雾序号++ % this.烟雾.length];
+    槽.精灵.position.copy(位置);
+    槽.精灵.position.x += (Math.random() - 0.5) * 1.2;
+    槽.精灵.position.z += (Math.random() - 0.5) * 1.2;
+    槽.精灵.visible = true;
+    槽.精灵.material.opacity = 0.34 + Math.min(0.3, Math.max(0, 强度) * 0.3);
+    槽.基准 = 0.9 + Math.random() * 0.9;
+    槽.精灵.scale.setScalar(槽.基准);
+    槽.速度.set((Math.random() - 0.5) * 0.7, 0.7 + Math.random() * 0.9, (Math.random() - 0.5) * 0.7);
+    槽.起始 = this.时钟;
   }
 
   每帧(dt) {
@@ -305,11 +592,11 @@ class 射击反馈 {
     }
     if (this.命中标记图 && this.命中标记起始 >= 0) {
       const 过 = this.时钟 - this.命中标记起始;
-      if (过 >= 命中标记时长) {
+      if (过 >= 命中标记淡出秒_待校准) {
         this.命中标记图.style.opacity = '0';
         this.命中标记起始 = -1;
       } else {
-        this.命中标记图.style.opacity = String(1 - 过 / 命中标记时长);
+        this.命中标记图.style.opacity = String(1 - 过 / 命中标记淡出秒_待校准);
       }
     }
     if (this.红边) {
@@ -326,6 +613,56 @@ class 射击反馈 {
         }
       }
     }
+    for (const 槽 of this.血液) {
+      if (槽.起始 < 0) continue;
+      const 过 = this.时钟 - 槽.起始;
+      if (过 >= 槽.时长) {
+        槽.精灵.visible = false;
+        槽.起始 = -1;
+        continue;
+      }
+      槽.速度.y -= 9.8 * dt;
+      槽.精灵.position.addScaledVector(槽.速度, dt);
+      槽.精灵.material.opacity = 0.94 * (1 - 过 / 槽.时长);
+    }
+    for (const 槽 of this.血迹) {
+      if (槽.起始 < 0) continue;
+      const 过 = this.时钟 - 槽.起始;
+      const 寿命 = 血迹寿命 * this.血迹寿命倍率;
+      if (过 >= 寿命) {
+        槽.网格.visible = false;
+        槽.起始 = -1;
+        continue;
+      }
+      if (过 > 寿命 - 4) 槽.网格.material.opacity = 0.86 * (寿命 - 过) / 4;
+    }
+    for (const 槽 of this.火焰) {
+      if (槽.起始 < 0) continue;
+      const 过 = this.时钟 - 槽.起始;
+      if (过 < 0) continue;
+      if (过 >= 火焰时长) {
+        槽.精灵.visible = false;
+        槽.起始 = -1;
+        continue;
+      }
+      const 比例 = 过 / 火焰时长;
+      槽.精灵.material.opacity = 1 - 比例;
+      槽.精灵.scale.setScalar((1.4 + 比例 * 2.6) * (1 - 比例 * 0.2));
+      槽.精灵.position.y += dt * 0.9;
+    }
+    for (const 槽 of this.烟雾) {
+      if (槽.起始 < 0) continue;
+      const 过 = this.时钟 - 槽.起始;
+      if (过 >= 烟雾时长) {
+        槽.精灵.visible = false;
+        槽.起始 = -1;
+        continue;
+      }
+      const 比例 = 过 / 烟雾时长;
+      槽.精灵.position.addScaledVector(槽.速度, dt);
+      槽.精灵.scale.setScalar(槽.基准 * (1 + 比例 * 1.9));
+      槽.精灵.material.opacity = (1 - 比例) * 0.4;
+    }
   }
 
   销毁() {
@@ -334,6 +671,11 @@ class 射击反馈 {
     for (const 槽 of this.火花) 槽.精灵.material.dispose();
     for (const 槽 of this.弹孔) 槽.精灵.material.dispose();
     for (const 槽 of this.弹壳) 槽.网格.geometry.dispose();
+    for (const 槽 of this.血液) 槽.精灵.material.dispose();
+    for (const 槽 of this.火焰) 槽.精灵.material.dispose();
+    for (const 槽 of this.烟雾) 槽.精灵.material.dispose();
+    for (const 槽 of this.血迹) 槽.网格.material.dispose();
+    if (typeof window !== 'undefined') window.removeEventListener?.('leonida:gore', this.监听出血设置);
     this.组.traverse(节点 => {
       if (节点.isSprite) 节点.material.map?.dispose();
       if (节点.isMaterial) 节点.dispose();

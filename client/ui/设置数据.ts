@@ -1,3 +1,10 @@
+import { 规范化玩家设置, type 玩家设置存档 } from '../../shared/domain/存档.js';
+import { 接口地址 } from '../network/接口地址.js';
+import { 读取登录凭据 } from './账号数据.js';
+import { 绑定存储键, 归一化绑定, 序列化绑定, 设置当前绑定, 取当前绑定 } from '../input/绑定.js';
+import { 鼠标参数存储键, 触屏参数存储键, 输入参数版本, 归一化鼠标参数, 归一化触屏参数, 读取鼠标参数, 读取触屏参数 } from '../input/输入参数.js';
+import { 画质输入, 应用画质输入 } from './画质设置.js';
+
 export type 音频设置 = { ambient: number; events: number; vehicles: number; people: number; music: number };
 export type 引导步骤 = { titleKey: string; bodyKey: string; actionKey: string };
 export const 引导步骤列表: readonly 引导步骤[] = [
@@ -51,4 +58,136 @@ export function 字幕可见(设置: 字幕设置, 来源: unknown): boolean {
   if (设置.时机 === '关闭') return false;
   if (设置.时机 === '全部') return true;
   return 来源 === '任务';
+}
+
+export function 采集设置包(): 玩家设置存档 {
+  const 画质 = 画质输入();
+  let 声音 = true;
+  try { 声音 = localStorage.getItem('leonida.sound') !== '0'; } catch {}
+  return 规范化玩家设置({
+    音频: 读取音频设置(),
+    字幕: 读取字幕设置(),
+    键位: 取当前绑定(),
+    鼠标: 读取鼠标参数(),
+    触屏: 读取触屏参数(),
+    画质: { 档位: 画质.档位, 帧率: 画质.帧率, 开关: 画质.开关 },
+    声音
+  }) ?? {};
+}
+
+let 应用进行中 = false;
+
+export function 应用设置包(原始: unknown): boolean {
+  const 设置 = 规范化玩家设置(原始);
+  if (!设置) return false;
+  应用进行中 = true;
+  try {
+    if (设置.音频) {
+      try { localStorage.setItem('leonida.audio', JSON.stringify(设置.音频)); } catch {}
+      window.dispatchEvent(new CustomEvent('leonida:audio-settings', { detail: 设置.音频 }));
+    }
+    if (设置.字幕) {
+      try { localStorage.setItem('leonida.subtitle', JSON.stringify(设置.字幕)); } catch {}
+      window.dispatchEvent(new CustomEvent('leonida:subtitle-settings', { detail: 设置.字幕 }));
+    }
+    if (设置.键位) {
+      const 归一 = 归一化绑定(设置.键位);
+      try { localStorage.setItem(绑定存储键, 序列化绑定(归一)); } catch {}
+      设置当前绑定(归一);
+    }
+    if (设置.鼠标) {
+      try { localStorage.setItem(鼠标参数存储键, JSON.stringify({ 版本: 输入参数版本, ...归一化鼠标参数(设置.鼠标) })); } catch {}
+    }
+    if (设置.触屏) {
+      try { localStorage.setItem(触屏参数存储键, JSON.stringify({ 版本: 输入参数版本, ...归一化触屏参数(设置.触屏) })); } catch {}
+    }
+    if (设置.鼠标 || 设置.触屏) window.dispatchEvent(new Event('leonida:输入参数变更'));
+    if (设置.画质) {
+      应用画质输入({
+        档位: String(设置.画质.档位 ?? ''),
+        帧率: Number(设置.画质.帧率 ?? 0),
+        开关: {
+          shadows: 设置.画质.开关?.shadows === true,
+          reflections: 设置.画质.开关?.reflections === true,
+          ao: 设置.画质.开关?.ao === true,
+          bloom: 设置.画质.开关?.bloom === true
+        }
+      });
+    }
+    if (typeof 设置.声音 === 'boolean') {
+      try { localStorage.setItem('leonida.sound', 设置.声音 ? '1' : '0'); } catch {}
+      window.dispatchEvent(new CustomEvent('leonida:sound-set', { detail: 设置.声音 }));
+    }
+    return true;
+  } finally {
+    应用进行中 = false;
+  }
+}
+
+const 设置同步间隔毫秒 = 5000;
+
+export async function 拉取服务端设置(令牌: string): Promise<boolean> {
+  const 响应 = await fetch(接口地址('settings'), { headers: { authorization: `Bearer ${令牌}` }, signal: AbortSignal.timeout(8000) });
+  if (!响应.ok) return false;
+  const 数据 = await 响应.json() as { shu_ju?: unknown };
+  if (!数据.shu_ju) return false;
+  return 应用设置包(数据.shu_ju);
+}
+
+export async function 上传服务端设置(令牌: string): Promise<boolean> {
+  const 响应 = await fetch(接口地址('settings'), {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${令牌}` },
+    body: JSON.stringify({ 设置: 采集设置包() }),
+    signal: AbortSignal.timeout(8000)
+  });
+  return 响应.ok;
+}
+
+let 同步已启动 = false;
+
+export function 启动设置同步(): void {
+  if (同步已启动 || typeof window === 'undefined') return;
+  同步已启动 = true;
+  let 已拉取令牌 = '';
+  let 上次同步文本 = '';
+  let 上报中 = false;
+  const 同步 = async (): Promise<void> => {
+    const 令牌 = 读取登录凭据()?.token ?? '';
+    if (!令牌) { 已拉取令牌 = ''; 上次同步文本 = ''; return; }
+    if (已拉取令牌 !== 令牌) {
+      let 成功 = false;
+      try { 成功 = await 拉取服务端设置(令牌); } catch {}
+      已拉取令牌 = 令牌;
+      上次同步文本 = 成功 ? JSON.stringify(采集设置包()) : '';
+      return;
+    }
+    if (应用进行中 || 上报中) return;
+    const 文本 = JSON.stringify(采集设置包());
+    if (文本 === 上次同步文本) return;
+    上报中 = true;
+    try {
+      if (await 上传服务端设置(令牌)) 上次同步文本 = 文本;
+    } catch {
+    } finally {
+      上报中 = false;
+    }
+  };
+  for (const 事件名 of ['leonida:audio-settings', 'leonida:subtitle-settings', 'leonida:quality', 'leonida:sound-set', 'leonida:输入参数变更']) {
+    window.addEventListener(事件名, () => { void 同步(); });
+  }
+  window.addEventListener('pagehide', () => {
+    const 令牌 = 读取登录凭据()?.token ?? '';
+    if (!令牌 || 应用进行中) return;
+    try {
+      fetch(接口地址('settings'), {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${令牌}` },
+        body: JSON.stringify({ 设置: 采集设置包() }),
+        keepalive: true
+      }).catch(() => {});
+    } catch {}
+  });
+  window.setInterval(() => { void 同步(); }, 设置同步间隔毫秒);
+  void 同步();
 }

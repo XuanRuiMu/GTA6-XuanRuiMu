@@ -7,6 +7,8 @@ import { 安装鼠标输入 } from '../../input/设备/鼠标.js';
 import * as 意图 from '../../input/意图.js';
 import { 读取鼠标参数, 镜头距离默认倍率, 手柄缩放系数, 夹镜头倍率, 推进镜头倍率, 跟随镜头参数默认 } from '../../input/输入参数.js';
 import { 灵敏度倍率, 夹俯仰 } from '../../input/灵敏度.js';
+import { 动作键 } from '../../input/绑定.js';
+import { 视角键位偏航速率, 视角注视前瞻, 视角默认俯仰, 视角回中默认 } from '../../../shared/domain/视角参数.js';
 import { 归一化角, 推进偏航 } from './移动朝向.js';
 import {
   瞄准过渡, 瞄准视野, 瞄准距离缩放, 肩位幅度, 肩位横移量, 切换肩位,
@@ -59,7 +61,7 @@ class 摄像机系统 {
     this.相机偏航 = null;
     this._偏航参照 = 0;
     this._视角空闲秒 = 跟随镜头参数默认.让路秒;
-    this.orbitPitchOffset = 0.09;
+    this.orbitPitchOffset = 视角默认俯仰;
     this.zoomMultiplier = 镜头距离默认倍率;
     this.目标镜距倍率 = 镜头距离默认倍率;
     this.isDragging = false;
@@ -90,8 +92,11 @@ class 摄像机系统 {
     this._遮挡起点 = new THREE.Vector3();
 
     this.pointerLocked = false;
+    this.回中启用 = 选项?.回中启用 ?? 视角回中默认.启用;
+    this.视角键 = new Set();
     this.鼠标 = 安装鼠标输入({ 画布: domElement, 设锁定: (锁定) => { this.pointerLocked = 锁定; } });
     this.bindShoulderSwitch();
+    this.绑定键位转向();
     this.bindCollisionShake();
   }
 
@@ -194,6 +199,33 @@ class 摄像机系统 {
     });
   }
 
+  绑定键位转向() {
+    const 视线键 = () => [...动作键('视角左转'), ...动作键('视角右转')];
+    const 记录 = (事件, 按下) => {
+      const 目标 = 事件?.target;
+      if (目标 && (目标.tagName === 'INPUT' || 目标.tagName === 'TEXTAREA' || 目标.isContentEditable)) return;
+      if (按下 && 意图.有打开面板()) return;
+      const 码 = typeof 事件?.code === 'string' ? 事件.code : '';
+      if (!码 || !视线键().includes(码)) return;
+      if (按下) this.视角键.add(码);
+      else this.视角键.delete(码);
+    };
+    const 按下 = (事件) => 记录(事件, true);
+    const 松开 = (事件) => 记录(事件, false);
+    const 清空 = () => this.视角键.clear();
+    window.addEventListener('keydown', 按下);
+    window.addEventListener('keyup', 松开);
+    window.addEventListener('blur', 清空);
+    this._视角键绑定 = { 按下, 松开, 清空 };
+  }
+
+  取键位转向() {
+    return {
+      左: 动作键('视角左转').some((码) => this.视角键.has(码)),
+      右: 动作键('视角右转').some((码) => this.视角键.has(码))
+    };
+  }
+
   bindCollisionShake() {
     const 控制 = this.controllerManager;
     if (typeof 控制?.reportCollision !== 'function' || 控制.__镜头碰撞包裹) return;
@@ -235,7 +267,7 @@ class 摄像机系统 {
     const 实体 = this.controllerManager?.getActiveEntity?.();
     if (实体 && Number.isFinite(实体.heading)) this._偏航参照 = 实体.heading;
     this.orbitYawOffset = 0;
-    this.orbitPitchOffset = 0.09;
+    this.orbitPitchOffset = 视角默认俯仰;
     this.zoomMultiplier = 镜头距离默认倍率;
     this.目标镜距倍率 = 镜头距离默认倍率;
     this.userOrbitTimer = 0;
@@ -264,6 +296,7 @@ class 摄像机系统 {
   }
 
   静止回中可用() {
+    if (this.回中启用 !== true) return false;
     return !this.isDragging && !this.pointerLocked && this.userOrbitTimer <= 0
       && this.瞄准进度 <= 0.01 && this.静止秒 > 0
       && (this.activePresetId === 'chase' || this.activePresetId === 'action');
@@ -341,6 +374,10 @@ class 摄像机系统 {
     const 朝向 = Number.isFinite(entity.heading) ? entity.heading : 0;
     this._偏航参照 = 朝向;
     if (!Number.isFinite(this.相机偏航)) this.相机偏航 = 朝向;
+    const 键位转向 = this.取键位转向();
+    const 键位步长 = 视角键位偏航速率 * 安全dt;
+    if (键位转向.左) 意图.键位视角累加(键位步长, 0);
+    if (键位转向.右) 意图.键位视角累加(-键位步长, 0, true);
     this.消耗视角增量();
     this.zoomMultiplier = 推进镜头倍率(this.zoomMultiplier, this.目标镜距倍率, 安全dt);
 
@@ -415,11 +452,12 @@ class 摄像机系统 {
           摆位(dist);
         }
 
-        const lookUpBias = entity.type === 'helicopter' ? 0.2 : (entity.type === 'car' ? 0.52 : 1.55);
+        const 视线俯角 = Math.sin(俯仰);
+        const 视线水平 = Math.cos(俯仰) * 视角注视前瞻;
         desiredLook.set(
-          entity.position.x + Math.sin(totalYaw) * 5.2,
-          entity.position.y + entity.cameraTargetOffset.y + lookUpBias,
-          entity.position.z + Math.cos(totalYaw) * 5.2
+          entity.position.x + Math.sin(totalYaw) * 视线水平,
+          entity.position.y + entity.cameraTargetOffset.y - 视线俯角 * 视角注视前瞻,
+          entity.position.z + Math.cos(totalYaw) * 视线水平
         );
         break;
       }
@@ -428,16 +466,18 @@ class 摄像机系统 {
         const sideOffset = entity.type === 'car' ? 2.65 : (entity.type === 'helicopter' ? 4.2 : entity.type === 'boat' ? 2.4 : 0.95);
         const backDist = entity.type === 'car' ? 3.6 : (entity.type === 'helicopter' ? 8.5 : entity.type === 'boat' ? 9.5 : 2.8);
         const lowY = entity.type === 'helicopter' ? entity.position.y + 1.2 : entity.position.y + (entity.type === 'boat' ? 1.4 : 0.92);
+        const 俯仰 = this.orbitPitchOffset;
+        const 水平 = Math.cos(俯仰) * backDist;
 
         desiredPos.set(
-          entity.position.x - Math.sin(entity.heading) * backDist + Math.cos(entity.heading) * sideOffset,
-          Math.max(0.55, lowY),
-          entity.position.z - Math.cos(entity.heading) * backDist - Math.sin(entity.heading) * sideOffset
+          entity.position.x - Math.sin(totalYaw) * 水平 + Math.cos(totalYaw) * sideOffset,
+          Math.max(0.55, lowY + Math.sin(俯仰) * backDist),
+          entity.position.z - Math.cos(totalYaw) * 水平 - Math.sin(totalYaw) * sideOffset
         );
         desiredLook.set(
-          entity.position.x + Math.sin(entity.heading) * 3.2,
-          entity.position.y + 1.05,
-          entity.position.z + Math.cos(entity.heading) * 3.2
+          entity.position.x + Math.sin(totalYaw) * Math.cos(俯仰) * 视角注视前瞻,
+          entity.position.y + 1.05 - Math.sin(俯仰) * 视角注视前瞻,
+          entity.position.z + Math.cos(totalYaw) * Math.cos(俯仰) * 视角注视前瞻
         );
         break;
       }

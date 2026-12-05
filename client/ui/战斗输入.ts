@@ -7,13 +7,16 @@ export const 开火扳机阈值 = 0.35;
 export const 瞄准续命毫秒 = 100;
 export const 换弹最小间隔毫秒 = 300;
 export const 默认连发间隔毫秒 = 120;
+export const 近战长按阈值毫秒 = 220;
 
 export type 战斗输入状态 = { 射击: boolean; 瞄准: boolean; 扳机量: number };
 export type 战斗输入来源 = '键鼠' | '手柄';
 
 export type 战斗派发事件 =
   | { 类型: '开火'; 来源: 战斗输入来源; held: boolean }
+  | { 类型: '近战'; 来源: 战斗输入来源; 招式: '轻击' | '重击' }
   | { 类型: '瞄准'; 来源: 战斗输入来源 }
+  | { 类型: '空弹匣'; 来源: 战斗输入来源 }
   | { 类型: '换弹'; 来源: 战斗输入来源 };
 
 export type 战斗输入派发 = (事件: 战斗派发事件) => void;
@@ -54,28 +57,36 @@ export function 武器可连发(武器: unknown): boolean {
   return 是武器编号(武器) ? 武器表[武器].automatic === true : false;
 }
 
-export function 开火事件名(武器: unknown): 'leonida:fire' | 'leonida:punch' {
-  return 武器 === 'fists' ? 'leonida:punch' : 'leonida:fire';
+export function 是枪械武器(武器: unknown): boolean {
+  return 是武器编号(武器) && 武器 !== 'fists';
+}
+
+export function 开火事件名(武器: unknown): 'leonida:fire' | 'leonida:punch' | null {
+  if (武器 === 'fists') return 'leonida:punch';
+  return 是枪械武器(武器) ? 'leonida:fire' : null;
 }
 
 export function 武器连发间隔毫秒(武器: unknown): number {
   if (!是武器编号(武器)) return 默认连发间隔毫秒;
-  return Math.max(40, Math.round(射击间隔(武器表[武器]) * 1000));
+  return Math.max(40, Math.ceil(射击间隔(武器表[武器]) * 1000));
 }
 
 export function 战斗视角灵敏度(参数: 手柄参数, 状态: 战斗输入状态): number {
   return 取视角灵敏度(参数, 状态?.瞄准 === true);
 }
 
-export function 创建战斗输入总线(选项: { 派发?: 战斗输入派发; 现在?: () => number; 取武器?: () => unknown; 换弹间隔毫秒?: number } = {}): 战斗输入总线 {
+export function 创建战斗输入总线(选项: { 派发?: 战斗输入派发; 现在?: () => number; 取武器?: () => unknown; 取弹药?: () => unknown; 换弹间隔毫秒?: number } = {}): 战斗输入总线 {
   const 派发: 战斗输入派发 = 选项.派发 ?? (() => {});
   const 取现在 = 选项.现在 ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
   const 取武器 = 选项.取武器 ?? (() => null);
+  const 取弹药 = 选项.取弹药 ?? (() => null);
   const 换弹间隔 = Number.isFinite(Number(选项.换弹间隔毫秒)) ? Math.max(0, Number(选项.换弹间隔毫秒)) : 换弹最小间隔毫秒;
 
   let 键鼠: 战斗输入状态 = 空战斗输入();
   let 手柄: 战斗输入状态 = 空战斗输入();
   let 上次射击 = false;
+  let 近战按下时刻 = Number.NEGATIVE_INFINITY;
+  let 已发重击 = false;
   let 上次开火时刻 = Number.NEGATIVE_INFINITY;
   let 上次瞄准时刻 = Number.NEGATIVE_INFINITY;
   let 上次换弹时刻 = Number.NEGATIVE_INFINITY;
@@ -85,17 +96,30 @@ export function 创建战斗输入总线(选项: { 派发?: 战斗输入派发; 
   const 应用 = (现在: number) => {
     if (已销毁) return;
     const 状态 = 合并战斗输入(键鼠, 手柄);
+    const 武器 = 取武器();
+    const 空手 = 武器 === 'fists';
+    const 弹药 = 取弹药();
+    const 有弹 = 弹药 === null || 弹药 === undefined || !Number.isFinite(Number(弹药)) || Number(弹药) > 0;
     if (状态.射击 !== 上次射击) {
       上次射击 = 状态.射击;
       if (状态.射击) {
         上次开火时刻 = 现在;
-        派发({ 类型: '开火', 来源: 最近来源, held: 武器可连发(取武器()) });
+        if (空手) { 近战按下时刻 = 现在; 已发重击 = false; }
+        else if (!有弹) 派发({ 类型: '空弹匣', 来源: 最近来源 });
+        else 派发({ 类型: '开火', 来源: 最近来源, held: 武器可连发(武器) });
+      } else if (近战按下时刻 >= 0) {
+        if (!已发重击) 派发({ 类型: '近战', 来源: 最近来源, 招式: '轻击' });
+        近战按下时刻 = Number.NEGATIVE_INFINITY;
+        已发重击 = false;
       }
     }
-    const 武器 = 取武器();
-    if (状态.射击 && 武器可连发(武器) && 现在 - 上次开火时刻 >= 武器连发间隔毫秒(武器)) {
+    if (空手 && 状态.射击 && 近战按下时刻 >= 0 && !已发重击 && 现在 - 近战按下时刻 >= 近战长按阈值毫秒) {
+      已发重击 = true;
+      派发({ 类型: '近战', 来源: 最近来源, 招式: '重击' });
+    }
+    if (!空手 && 状态.射击 && 武器可连发(武器) && 现在 - 上次开火时刻 >= 武器连发间隔毫秒(武器)) {
       上次开火时刻 = 现在;
-      派发({ 类型: '开火', 来源: 最近来源, held: true });
+      if (有弹) 派发({ 类型: '开火', 来源: 最近来源, held: true });
     }
     if (状态.瞄准 && 现在 - 上次瞄准时刻 >= 瞄准续命毫秒) {
       上次瞄准时刻 = 现在;
@@ -134,6 +158,8 @@ export function 创建战斗输入总线(选项: { 派发?: 战斗输入派发; 
       键鼠 = 空战斗输入();
       手柄 = 空战斗输入();
       上次射击 = false;
+      近战按下时刻 = Number.NEGATIVE_INFINITY;
+      已发重击 = false;
     }
   };
 }

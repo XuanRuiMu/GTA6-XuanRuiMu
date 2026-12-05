@@ -520,3 +520,12 @@ test('服务端_欢迎只下发一次静态任务目录且快照进度轻量', a
   client.ws.close();
   await 关闭服务器(instance);
 });
+
+test('服务端_导入世界服务不改写进程环境变量', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const 环境: Record<string, string> = {};
+  for (const [键, 值] of Object.entries(process.env)) if (值 !== undefined && 键 !== 'GTA6_JWT_SECRET') 环境[键] = 值;
+  const 结果 = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', "await import('./server/网络/世界服务.js'); process.stdout.write(String(process.env.GTA6_JWT_SECRET ?? '<unset>'))"], { cwd: process.cwd(), env: 环境, encoding: 'utf8' });
+  assert.equal(结果.status, 0, 结果.stderr);
+  assert.equal(结果.stdout.trim(), '<unset>', '模块导入不得把仓库 .env 注入进程环境');
+});

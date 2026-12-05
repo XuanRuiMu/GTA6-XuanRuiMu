@@ -29,7 +29,7 @@ const 认证代理插件 = {
       if (真实地址) 头部['x-real-ip'] = 真实地址;
       try {
         const 带体 = req.method !== 'GET' && req.method !== 'HEAD';
-        const upstream = await fetch(new URL(去前缀(原始路径), 共享认证地址), 带体
+        const upstream = await fetch(new URL(去前缀(原始路径).replace(/^\/api(?=\/)/, ''), 共享认证地址), 带体
           ? { method: req.method, headers: 头部, body: req as unknown as BodyInit, duplex: 'half' } as RequestInit
           : { method: req.method, headers: 头部 });
         res.statusCode = upstream.status;

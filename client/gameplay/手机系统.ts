@@ -16,8 +16,12 @@ import { 归一化短信, 归并短信, 未读总数, 标记联系人已读, 应
 import { 绘制手机地图, 拖动视图, 缩放视图, 钳制视图, 命中标记, 屏幕外标记数量, 世界距离, type 地图视图, type 地图标记, type 地图数据 } from './手机地图.js';
 import { 图文条目, 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃声列表, 铃声设置, 银行资产状态, 资讯条目, 计算任务进度, 任务类型键, 银行金额档位, 计算银行档位金额, 银行档位可用, 统计项目, 完成度百分比, 取款机点位, 最近取款机, 取款校验, 短视频播放器, 判定数据状态, 状态文案键, 状态可重试, type 手机应用编号, type 手机页面, type 手机数据状态, type 取款问题 } from './手机应用.js';
 import { 选最近登车候选, type 登车候选 } from '../../shared/domain/登车载具.js';
+import { 世界交互按键 } from '../world/js/按键配置.js';
 import type { 任务快照项, 完成度明细 } from './世界客户端.js';
 import type { 篮筐进度 } from '../../shared/domain/篮筐点位.js';
+
+const 取款机提示来源 = '取款机';
+const 取款机提示优先级 = 34;
 
 type 相册记录 = { id: string; image: string; createdAt: number; title: string };
 type 铃声存储适配 = { 读取(键: string): string | null; 保存(键: string, 值: string): void };
@@ -209,19 +213,14 @@ export class 手机系统 {
     else this.更新取款机面板();
   };
   private readonly 取款机按键 = (event: KeyboardEvent) => {
-    if (event.code === 'Escape' && this.取款机打开) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      this.关闭取款机();
-      return;
-    }
-    if (!意图.是按下(event, '交互') || event.ctrlKey || event.metaKey || event.altKey) return;
-    const 目标 = event.target as HTMLElement | null;
-    if (目标 && (目标.tagName === 'INPUT' || 目标.tagName === 'TEXTAREA' || 目标.tagName === 'SELECT')) return;
-    if (this.取款机打开 || !this.取款机可用()) return;
+    if (event.code !== 'Escape' || !this.取款机打开) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    this.打开取款机();
+    this.关闭取款机();
+  };
+  private readonly 取款机动作 = (event: Event) => {
+    if ((event as CustomEvent<{ 来源?: unknown }>).detail?.来源 !== 取款机提示来源) return;
+    this.取款机按钮打开();
   };
   private readonly 短视频循环 = () => {
     const 播放器 = this.短视频;
@@ -320,6 +319,7 @@ export class 手机系统 {
     window.addEventListener('leonida:phone', this.打开);
     window.addEventListener('keydown', this.按键, true);
     window.addEventListener('keydown', this.取款机按键, true);
+    window.addEventListener('leonida:world-action', this.取款机动作);
     window.addEventListener('leonida:assets', this.资产更新);
     window.addEventListener('leonida:assets-offline', this.资产离线);
     window.addEventListener('leonida:offline', this.资产离线);
@@ -342,6 +342,7 @@ export class 手机系统 {
     window.removeEventListener('leonida:phone', this.打开);
     window.removeEventListener('keydown', this.按键, true);
     window.removeEventListener('keydown', this.取款机按键, true);
+    window.removeEventListener('leonida:world-action', this.取款机动作);
     window.removeEventListener('leonida:assets', this.资产更新);
     window.removeEventListener('leonida:assets-offline', this.资产离线);
     window.removeEventListener('leonida:offline', this.资产离线);
@@ -1718,23 +1719,31 @@ export class 手机系统 {
 
   private 刷新取款机提示(): void {
     this.最近取款机项 = 最近取款机(this.位置);
+    const 项 = this.最近取款机项;
+    const 可提示 = Boolean(this.银行在线 && 项 && this.取款机可用() && !选最近登车候选(this.位置, this.载具候选));
+    const 文本 = 可提示 && 项 ? 取文本('取款机.靠近').replace('{名称}', 取文本(项.点位.名称键)) : '';
+    this.发布取款机提示(文本, 项?.距离);
     const 提示 = document.getElementById('atm-hint');
     if (!提示) return;
-    const 项 = this.最近取款机项;
-    if (!this.银行在线 || !项 || !this.取款机可用() || 选最近登车候选(this.位置, this.载具候选)) { 提示.classList.add('hidden'); return; }
-    提示.textContent = 取文本('取款机.靠近').replace('{名称}', 取文本(项.点位.名称键));
-    提示.setAttribute('aria-label', 提示.textContent);
-    提示.classList.remove('hidden');
+    if (可提示) { 提示.classList.add('hidden'); return; }
+    if (提示.dataset.来源 === '临时') return;
+    提示.classList.add('hidden');
+  }
+
+  private 发布取款机提示(文本: string, 距离?: unknown): void {
+    const 远 = Number(距离);
+    window.dispatchEvent(new CustomEvent('leonida:world-hint', { detail: { 来源: 取款机提示来源, 提示: 文本 ? { 文本, 按键: 世界交互按键.交互, 优先级: 取款机提示优先级, 距离: Number.isFinite(远) ? 远 : undefined } : null } }));
   }
 
   private 显示取款机提示(文案: string): void {
     const 提示 = document.getElementById('atm-hint');
     if (!提示) return;
     clearTimeout(this.取款机提示定时);
+    提示.dataset.来源 = '临时';
     提示.textContent = 文案;
     提示.setAttribute('aria-label', 文案);
     提示.classList.remove('hidden');
-    this.取款机提示定时 = window.setTimeout(() => this.刷新取款机提示(), 2600);
+    this.取款机提示定时 = window.setTimeout(() => { 提示.dataset.来源 = ''; this.刷新取款机提示(); }, 2600);
   }
 
   private 打开取款机(): void {

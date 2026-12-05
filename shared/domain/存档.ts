@@ -197,3 +197,86 @@ export type 恢复报告 = {
   已恢复: string[];
   未恢复: Array<{ 字段: string; 原因: string }>;
 };
+
+export type 玩家设置存档 = {
+  音频?: Record<string, number>;
+  字幕?: { 时机?: string; 大小?: string; 背景?: string; 说话人名?: boolean };
+  键位?: Record<string, string[]>;
+  鼠标?: Record<string, string | number | boolean>;
+  触屏?: Record<string, string | number | boolean>;
+  画质?: { 档位?: string; 帧率?: number; 开关?: Record<string, boolean> };
+  声音?: boolean;
+};
+
+const 设置危险键 = new Set(['__proto__', 'constructor', 'prototype']);
+const 设置音频键 = ['ambient', 'events', 'vehicles', 'people', 'music'] as const;
+const 设置字幕时机 = new Set(['关闭', '仅任务', '全部']);
+const 设置字幕大小 = new Set(['小', '中', '大']);
+const 设置字幕背景 = new Set(['无', '半透明', '实心']);
+const 设置画质档位 = new Set(['low', 'medium', 'high', 'ultra']);
+const 设置画质开关键 = ['shadows', 'reflections', 'ao', 'bloom'] as const;
+const 设置文本上限 = 32;
+const 设置条数上限 = 128;
+const 设置字节上限 = 8192;
+function 设置杂项表(原始: unknown): Record<string, string | number | boolean> | undefined {
+  if (!原始 || typeof 原始 !== 'object' || Array.isArray(原始)) return undefined;
+  const 结果: Record<string, string | number | boolean> = {};
+  for (const [键, 值] of Object.entries(原始).slice(0, 设置条数上限)) {
+    if (键.length === 0 || 键.length > 设置文本上限 || 设置危险键.has(键)) continue;
+    if (typeof 值 === 'boolean') 结果[键] = 值;
+    else if (typeof 值 === 'number' && Number.isFinite(值)) 结果[键] = Math.max(-1e6, Math.min(1e6, 值));
+  }
+  return Object.keys(结果).length > 0 ? 结果 : undefined;
+}
+export function 规范化玩家设置(原始: unknown): 玩家设置存档 | undefined {
+  if (!原始 || typeof 原始 !== 'object' || Array.isArray(原始)) return undefined;
+  const 源 = 原始 as Record<string, unknown>;
+  const 结果: 玩家设置存档 = {};
+  if (源.音频 && typeof 源.音频 === 'object' && !Array.isArray(源.音频)) {
+    const 音频源 = 源.音频 as Record<string, unknown>;
+    const 音频: Record<string, number> = {};
+    for (const 键 of 设置音频键) {
+      const 值 = 音频源[键];
+      if (typeof 值 === 'number' && Number.isFinite(值)) 音频[键] = Math.max(0, Math.min(1, 值));
+    }
+    if (Object.keys(音频).length > 0) 结果.音频 = 音频;
+  }
+  if (源.字幕 && typeof 源.字幕 === 'object' && !Array.isArray(源.字幕)) {
+    const 字幕源 = 源.字幕 as Record<string, unknown>;
+    const 字幕: NonNullable<玩家设置存档['字幕']> = {};
+    if (typeof 字幕源.时机 === 'string' && 设置字幕时机.has(字幕源.时机)) 字幕.时机 = 字幕源.时机;
+    if (typeof 字幕源.大小 === 'string' && 设置字幕大小.has(字幕源.大小)) 字幕.大小 = 字幕源.大小;
+    if (typeof 字幕源.背景 === 'string' && 设置字幕背景.has(字幕源.背景)) 字幕.背景 = 字幕源.背景;
+    if (typeof 字幕源.说话人名 === 'boolean') 字幕.说话人名 = 字幕源.说话人名;
+    if (Object.keys(字幕).length > 0) 结果.字幕 = 字幕;
+  }
+  if (源.键位 && typeof 源.键位 === 'object' && !Array.isArray(源.键位)) {
+    const 键位: Record<string, string[]> = {};
+    for (const [动作, 键表] of Object.entries(源.键位).slice(0, 设置条数上限)) {
+      if (动作.length === 0 || 动作.length > 设置文本上限 || 设置危险键.has(动作) || !Array.isArray(键表)) continue;
+      const 键 = 键表.filter((码): 码 is string => typeof 码 === 'string' && 码.length > 0 && 码.length <= 设置文本上限).slice(0, 8);
+      if (键.length > 0) 键位[动作] = 键;
+    }
+    if (Object.keys(键位).length > 0) 结果.键位 = 键位;
+  }
+  const 鼠标 = 设置杂项表(源.鼠标);
+  if (鼠标) 结果.鼠标 = 鼠标;
+  const 触屏 = 设置杂项表(源.触屏);
+  if (触屏) 结果.触屏 = 触屏;
+  if (源.画质 && typeof 源.画质 === 'object' && !Array.isArray(源.画质)) {
+    const 画质源 = 源.画质 as Record<string, unknown>;
+    const 画质: NonNullable<玩家设置存档['画质']> = {};
+    if (typeof 画质源.档位 === 'string' && 设置画质档位.has(画质源.档位)) 画质.档位 = 画质源.档位;
+    if (typeof 画质源.帧率 === 'number' && Number.isFinite(画质源.帧率)) 画质.帧率 = Math.max(0, Math.min(240, Math.round(画质源.帧率)));
+    if (画质源.开关 && typeof 画质源.开关 === 'object' && !Array.isArray(画质源.开关)) {
+      const 开关源 = 画质源.开关 as Record<string, unknown>;
+      const 开关: Record<string, boolean> = {};
+      for (const 键 of 设置画质开关键) if (typeof 开关源[键] === 'boolean') 开关[键] = 开关源[键] as boolean;
+      if (Object.keys(开关).length > 0) 画质.开关 = 开关;
+    }
+    if (Object.keys(画质).length > 0) 结果.画质 = 画质;
+  }
+  if (typeof 源.声音 === 'boolean') 结果.声音 = 源.声音;
+  if (Object.keys(结果).length === 0) return undefined;
+  return JSON.stringify(结果).length <= 设置字节上限 ? 结果 : undefined;
+}

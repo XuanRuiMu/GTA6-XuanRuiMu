@@ -59,11 +59,6 @@ const 布局名称键 = {
   酒店: '室内.酒店'
 };
 
-function 输入中(event) {
-  const 标签 = event.target?.tagName;
-  return 标签 === 'INPUT' || 标签 === 'TEXTAREA' || 标签 === 'SELECT';
-}
-
 function 界面可交互() {
   if (!document.body || document.body.classList.contains('game-paused')) return false;
   for (const 编号 of ['entry-screen', 'auth-screen']) {
@@ -111,10 +106,8 @@ export class 室内入口 {
       }
       this.原相机更新(dt, elapsed);
     };
-    this.按键处理 = (event) => this.处理按键(event);
     this.触屏处理 = (event) => this.处理触屏(event);
     this.卸载处理 = () => this.销毁();
-    window.addEventListener('keydown', this.按键处理, true);
     window.addEventListener('leonida:world-action', this.触屏处理);
     window.addEventListener('pagehide', this.卸载处理, { once: true });
   }
@@ -179,23 +172,6 @@ export class 室内入口 {
     const 位置 = 实体?.position;
     if (!位置 || !Number.isFinite(位置.x) || !Number.isFinite(位置.z)) return null;
     return { x: Number(位置.x), y: Number(位置.y) || 0, z: Number(位置.z) };
-  }
-
-  处理按键(event) {
-    if (event.code !== 世界交互按键.交互 || event.repeat) return;
-    if (输入中(event) || !界面可交互()) return;
-    if (this.当前室内) {
-      const 位置 = this.取位置();
-      if (!位置 || !在出口区域(this.当前室内.规格, 位置.x, 位置.z)) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      this.离开();
-      return;
-    }
-    if (!this.最近目标) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    this.进入(this.最近目标);
   }
 
   处理触屏(event) {
@@ -598,7 +574,7 @@ export class 室内入口 {
       this.刷新计时 += dt;
       if (this.刷新计时 < 刷新间隔) return;
       this.刷新计时 = 0;
-      if (在出口区域(规格, 位置.x, 位置.z)) {
+      if (在出口区域(规格, 位置.x, 位置.z) && 界面可交互()) {
         this.设置提示({ 文本: 取文本('室内.离开'), 按键: 世界交互按键.交互, 优先级: 提示优先级 });
         this.提示动作 = () => this.离开();
       } else {
@@ -610,7 +586,7 @@ export class 室内入口 {
     if (this.刷新计时 < 刷新间隔) return;
     this.刷新计时 = 0;
     if (位置) this.刷新门面(位置);
-    this.最近目标 = this.找附近目标(位置);
+    this.最近目标 = 界面可交互() ? this.找附近目标(位置) : null;
     if (this.最近目标) {
       const 名称 = 取文本(this.最近目标.名称键);
       this.设置提示({ 文本: `${取文本('室内.进入')}${名称}`, 按键: 世界交互按键.交互, 优先级: 提示优先级 });
@@ -662,7 +638,6 @@ export class 室内入口 {
   销毁() {
     if (this.已销毁) return;
     this.已销毁 = true;
-    window.removeEventListener('keydown', this.按键处理, true);
     window.removeEventListener('leonida:world-action', this.触屏处理);
     window.removeEventListener('pagehide', this.卸载处理);
     if (this.当前室内) {

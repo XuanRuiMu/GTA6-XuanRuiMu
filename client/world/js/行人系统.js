@@ -4,6 +4,8 @@ import { 行人群, 行人骨架, 俯卧起身时序, 仰卧起身时序, 起身
 import { 布娃娃, 布娃娃关节点 } from './布娃娃.js';
 import { 载具撞人参数, 扫掠撞人, 计算撞人反应 } from '../../../shared/domain/载具撞人领域.js';
 import { 伪随机 } from './随机.js';
+import { 射线命中行人 } from '../../../shared/domain/街面命中领域.js';
+import { 线段穿体比例 } from './建筑碰撞.js';
 
 const NUM_PEDS = 480; 
 const PED_BASE = 340;
@@ -1034,6 +1036,60 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     if (onHit) onHit(p, mover);
   }
 
+  function 射击命中(起点, 方向, 最远 = 120) {
+    let 最近 = null;
+    for (const p of peds) {
+      if (!p.rig.placed || p.fall) continue;
+      const 命中 = 射线命中行人(起点, 方向, { x: p.x, z: p.z }, 最远);
+      if (!命中) continue;
+      if (最近 && 命中.距离 >= 最近.距离) continue;
+      最近 = { 行人: p, 距离: 命中.距离, x: 命中.x, y: 命中.y, z: 命中.z, 部位: 命中.y > 1.3 ? '头' : '躯干' };
+    }
+    return 最近;
+  }
+
+  function 视线遮挡距离(起点, 方向, 最远) {
+    const 查询 = world.colliders;
+    if (!查询 || !起点 || !方向) return Infinity;
+    const 终点X = 起点.x + 方向.x * 最远;
+    const 终点Z = 起点.z + 方向.z * 最远;
+    const 终点Y = 起点.y + 方向.y * 最远;
+    const 半径 = Math.hypot(终点X - 起点.x, 终点Z - 起点.z) / 2 + 2;
+    let 最近 = Infinity;
+    for (const 体 of 查询((起点.x + 终点X) / 2, (起点.z + 终点Z) / 2, 半径)) {
+      if ((体.maxY ?? 0) < 1.5) continue;
+      const 比例 = 线段穿体比例(体, 起点.x, 起点.y, 起点.z, 终点X, 终点Y, 终点Z);
+      if (比例 === null || 比例 <= 0.001) continue;
+      const 距离 = 比例 * 最远;
+      if (距离 < 最近) 最近 = 距离;
+    }
+    return 最近;
+  }
+
+  function 射击倒下(p, 推力X, 推力Z) {
+    if (!p || !p.rig.placed) return false;
+    if (p.conversation) endConversation(p.conversation);
+    const rig = p.rig;
+    const ragdoll = p.ragdoll || (p.ragdoll = new 布娃娃());
+    if (!p.fall || p.fall.mode !== 'tumble') {
+      rig.ragdollPoints(_points);
+      const vx = p.fall ? 0 : rig.vx, vz = p.fall ? 0 : rig.vz;
+      ragdoll.start(_points, rig.ragdollBind(_bind), rig.s, vx, 0, vz);
+      ragdoll.kick(推力X, 推力Z, Math.hypot(推力X, 推力Z));
+    }
+    ragdoll.wake();
+    const f = p.fall || (p.fall = p.fallState || (p.fallState = { mode: '', time: 0, lie: 0, start: 0, x: 0, z: 0, yaw: 0, ground: 0, rise: null, pose: null }));
+    f.mode = 'tumble';
+    f.time = 0;
+    f.lie = 0;
+    p.v = 0;
+    p.pause = 0;
+    p.waiting = false;
+    p.walkAt = -1;
+    p.shift = p.shiftTarget = 0;
+    return true;
+  }
+
   function updateFall(p, dt) {
     if (p.fall.mode !== 'tumble' && movers.length) {
       const hit = struck(p);
@@ -1115,7 +1171,10 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     peds, meshes: pedCrowd.meshes, update, fallen,
     setWorld(w) { world = w; },
     setDensity(value) { densityScale = Math.max(0.1, Math.min(2, Number(value) || 1)); },
-    setHitListener(listener) { onHit = listener; }
+    setHitListener(listener) { onHit = listener; },
+    射击命中,
+    射击倒下,
+    视线遮挡距离
   };
 }
 

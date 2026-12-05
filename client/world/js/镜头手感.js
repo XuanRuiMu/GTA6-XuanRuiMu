@@ -1,3 +1,5 @@
+import { 视角回中默认 } from '../../../shared/domain/视角参数.js';
+
 const 有限 = (值, 回退 = 0) => (Number.isFinite(Number(值)) ? Number(值) : 回退);
 const 夹 = (值, 低, 高) => Math.max(低, Math.min(高, 有限(值, 低)));
 
@@ -152,7 +154,7 @@ export function 震动叠加(现峰值, 新峰值) {
   return Math.max(夹(现峰值, 0, 0.35), 夹(新峰值, 0, 0.35));
 }
 
-export const 回中参数默认 = Object.freeze({ 静止起算秒: 2.4, 过渡秒: 1.2, 回中速率: 1.35, 俯仰目标: 0.09, 偏航目标: 0 });
+export const 回中参数默认 = 视角回中默认;
 
 export function 回中权重(静止秒, 起算秒 = 回中参数默认.静止起算秒, 过渡秒 = 回中参数默认.过渡秒) {
   const 秒 = Math.max(0, 有限(静止秒, 0));

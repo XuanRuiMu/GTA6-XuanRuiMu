@@ -1,11 +1,10 @@
-import 'dotenv/config';
 import express from 'express';
 import type { Response } from 'express';
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
-import { mkdirSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { 解析客户端消息, 协议版本, 协议兼容, type 服务端消息 } from '../../shared/protocol/消息协议.js';
@@ -38,7 +37,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const 桥 = options.桥 ?? (账号模式 === 'shared' ? 共享账号桥({ 日志: 玩法日志 }) : 本地账号桥());
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
-  app.get('/readyz', (_req, res) => res.status(200).json({ status: 'ok', version: 协议版本 }));
+  app.get('/readyz', (_req, res) => res.status(200).json({ status: 'ok', version: 协议版本, 存档: { 失败次数: 存档失败统计.总数, 按错误码: { ...存档失败统计.按错误码 }, 最后错误: 存档失败统计.最后 } }));
   app.get('/health', (_req, res) => res.status(200).json({ status: 'ok' }));
   const 语音目录 = join(process.cwd(), '临时文件', '语音');
   mkdirSync(语音目录, { recursive: true });
@@ -174,13 +173,63 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
       res.send(Buffer.from(await upstream.arrayBuffer()));
     } catch { res.status(503).json({ cheng_gong: false, shu_ju: null, code: 'AUTH_UPSTREAM_UNAVAILABLE', messageKey: '网络错误' }); }
   });
+  const 设置写入时刻 = new Map<string, number>();
+  const 取请求用户 = async (req: { headers: Record<string, string | string[] | undefined> }): Promise<会话用户 | null> => {
+    const 授权头 = req.headers.authorization;
+    const 令牌值 = typeof 授权头 === 'string' && 授权头.startsWith('Bearer ') ? 授权头.slice(7) : '';
+    if (!令牌值) return null;
+    try { return await 桥.验证(令牌值); } catch { return null; }
+  };
+  app.get('/api/settings', async (req, res) => {
+    const 用户 = await 取请求用户(req);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!用户) return res.status(401).json({ cheng_gong: false, shu_ju: null, code: 'AUTHENTICATION_REQUIRED', messageKey: '认证失败' });
+    const 在线玩家 = room.玩家.get(用户.id);
+    if (在线玩家) return res.status(200).json({ cheng_gong: true, shu_ju: 在线玩家.设置 });
+    try {
+      const 存档 = await 桥.读取存档(用户.id);
+      const 设置 = 世界房间.规范化设置((存档 as { 设置?: unknown } | null)?.设置) ?? null;
+      return res.status(200).json({ cheng_gong: true, shu_ju: 设置 });
+    } catch (错误) {
+      玩法日志('warn', '设置读取失败', { 用户: 用户.id, 错误码: 存档错误码(错误) });
+      return res.status(503).json({ cheng_gong: false, shu_ju: null, code: 'SETTINGS_UNAVAILABLE', messageKey: '网络错误' });
+    }
+  });
+  app.put('/api/settings', async (req, res) => {
+    const 用户 = await 取请求用户(req);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!用户) return res.status(401).json({ cheng_gong: false, shu_ju: null, code: 'AUTHENTICATION_REQUIRED', messageKey: '认证失败' });
+    const 设置 = 世界房间.规范化设置((req.body as { 设置?: unknown } | null)?.设置);
+    if (!设置) return res.status(400).json({ cheng_gong: false, shu_ju: null, code: 'SETTINGS_INVALID', messageKey: '操作失败' });
+    const 玩家 = room.玩家.get(用户.id);
+    if (!玩家) return res.status(409).json({ cheng_gong: false, shu_ju: null, code: 'SETTINGS_OFFLINE', messageKey: '离线' });
+    const 现在 = Date.now();
+    const 上次 = 设置写入时刻.get(用户.id);
+    if (上次 !== undefined && 现在 - 上次 < 设置写入间隔毫秒) return res.status(429).json({ cheng_gong: false, shu_ju: null, code: 'RATE_LIMITED', messageKey: '操作频繁' });
+    设置写入时刻.set(用户.id, 现在);
+    if (设置写入时刻.size > 1024) {
+      for (const [键, 时刻] of 设置写入时刻) if (现在 - 时刻 > 60000) 设置写入时刻.delete(键);
+    }
+    玩家.设置 = 设置;
+    持久化(用户.id);
+    return res.status(200).json({ cheng_gong: true, shu_ju: 设置 });
+  });
   const 账号接口 = 创建账号应用({ 验证令牌: 桥.验证, 查资料: 桥.查资料, 查好友: 桥.查好友, 保存签名: 桥.保存签名, 读存档: 桥.读取存档, ...options.账号接口 });
   app.use(账号接口.app);
+  const 存档错误码 = (错误: unknown): string => {
+    const 码 = (错误 as { code?: unknown } | null)?.code;
+    if (typeof 码 === 'string' && /^[A-Z0-9_]{2,32}$/.test(码)) return 码;
+    const 消息 = 错误 instanceof Error ? 错误.message : '';
+    for (const 网络码 of ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'ETIMEDOUT', 'EHOSTUNREACH', 'EPIPE']) if (消息.includes(网络码)) return 网络码;
+    return 错误 instanceof Error && 错误.name === 'AbortError' ? 'TIMEOUT' : 'UNKNOWN';
+  };
+  const 存档失败统计 = { 总数: 0, 按错误码: {} as Record<string, number>, 最后: null as { 错误码: string; 时间: number } | null };
+  const 设置写入间隔毫秒 = 300;
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/world', maxPayload: 64 * 1024 });
   const room = options.房间 ?? new 世界房间();
   if (process.env.GTA6_MOVE_PROBE) app.get('/debug/move-probe', (_req, res) => res.status(200).json({ status: 'ok', 记录: room.取移动探针() }));
-  room.离线存档保存 = (id, save) => { 入队(async () => { await 桥.保存存档(id, save); }); };
+  room.离线存档保存 = (id, save) => { 入队(async () => { await 桥.保存存档(id, save); }, '存档失败', { 用户: id, 来源: '离线' }); };
   const 保存反馈 = 桥.保存反馈 ? 桥.保存反馈.bind(桥) : null;
   const 读取反馈 = 桥.读取反馈 ? 桥.读取反馈.bind(桥) : null;
   const 撤回反馈 = 桥.撤回反馈 ? 桥.撤回反馈.bind(桥) : null;
@@ -205,7 +254,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   };
   room.反馈落库 = 记录 => {
     if (!保存反馈) { 玩法日志('warn', '反馈落库不可用', { 编号: 记录.编号 }); return; }
-    入队(async () => { await 保存反馈(记录); }, '反馈落库失败');
+    入队(async () => { await 保存反馈(记录); }, '反馈落库失败', { 编号: 记录.编号 }, false);
   };
   const sockets = new Map<WebSocket, 连接状态>();
   const 连接数 = new Map<string, number>();
@@ -223,12 +272,19 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     }
   };
   let 持久化队列: Promise<void> = Promise.resolve();
-  const 入队 = (任务: () => Promise<void>, 事件 = '存档失败') => {
-    持久化队列 = 持久化队列.then(任务).catch(错误 => { 玩法日志('error', 事件, { 原因: 错误 instanceof Error ? 错误.message : '未知错误' }); });
+  const 记录存档失败 = (错误: unknown, 事件: string, 细节: Record<string, unknown>) => {
+    const 错误码 = 存档错误码(错误);
+    存档失败统计.总数 += 1;
+    存档失败统计.按错误码[错误码] = (存档失败统计.按错误码[错误码] ?? 0) + 1;
+    存档失败统计.最后 = { 错误码, 时间: Date.now() };
+    玩法日志('error', 事件, { 错误码, 原因: 错误 instanceof Error ? 错误.message : '未知错误', ...细节 });
+  };
+  const 入队 = (任务: () => Promise<void>, 事件 = '存档失败', 细节: Record<string, unknown> = {}, 计入失败 = 事件 === '存档失败') => {
+    持久化队列 = 持久化队列.then(任务).catch(错误 => { if (计入失败) 记录存档失败(错误, 事件, 细节); else 玩法日志('error', 事件, { 错误码: 存档错误码(错误), 原因: 错误 instanceof Error ? 错误.message : '未知错误', ...细节 }); });
   };
   const 持久化 = (id: string) => {
     const save = room.存档(id);
-    if (save) 入队(async () => { await 桥.保存存档(id, save); });
+    if (save) 入队(async () => { await 桥.保存存档(id, save); }, '存档失败', { 用户: id });
   };
   const 设置在线 = async (id: string, online: boolean) => {
     if (!桥.设置在线) return;
@@ -302,10 +358,12 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         const 执行动作 = (动作: string, ...参数: Array<string | number | boolean | undefined>): boolean => {
           const 成功 = room.动作(state.id!, 动作, ...参数);
           if (!成功) {
+            const 射击原因 = 动作 === 'combat:shoot' ? room.射击拒绝(state.id!) : null;
+            if (动作 === 'combat:shoot' && 射击原因 === null) return false;
             const 登车 = 动作 === 'enter' ? room.登车拒绝(state.id!, String(参数[0] ?? ''), 参数[1] === 1 ? 'passenger' : 'driver') : null;
-            const 码 = 登车?.码 ?? 'ACTION_REJECTED';
-            玩法日志('warn', '动作拒绝', { 用户: state.id, 动作, 码, ...(typeof 登车?.距离米 === 'number' ? { 平面距离: Number(登车.距离米.toFixed(2)) } : {}) });
-            send(socket, { type: 'action:rejected', code: 码, messageKey: 动作 === 'enter' && 登车 ? 登车拒绝文本键(登车.码) : '操作失败', action: 动作 });
+            const 码 = 登车?.码 ?? (射击原因 === null ? 'ACTION_REJECTED' : 'SHOT_REJECTED');
+            玩法日志('warn', '动作拒绝', { 用户: state.id, 动作, 码, ...(射击原因 === null ? {} : { 射击原因 }), ...(typeof 登车?.距离米 === 'number' ? { 平面距离: Number(登车.距离米.toFixed(2)) } : {}) });
+            send(socket, { type: 'action:rejected', code: 码, messageKey: 登车 ? 登车拒绝文本键(登车.码) : 射击原因 === null ? '操作失败' : `战斗.${射击原因}`, action: 动作, ...(射击原因 === null ? {} : { 原因: 射击原因 }) });
           }
           return 成功;
         };
@@ -314,6 +372,16 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'weapon:fire') return void 执行动作('fire', message.held);
         if (message.type === 'weapon:cycle') return void 执行动作('weapon:cycle', message.direction);
         if (message.type === 'combat:shoot') return void 执行动作('combat:shoot', message.held === true);
+        if (message.type === 'combat:melee') return void 执行动作('combat:melee', message.招式);
+        if (message.type === 'traffic:explosion') return void 执行动作('traffic:explosion', message.x, message.z);
+        if (message.type === 'traffic:struck') {
+          room.街面撞击(state.id!, message.x, message.z, message.speed);
+          return;
+        }
+        if (message.type === 'traffic:street-kill') {
+          room.街面击杀(state.id!, message.x, message.z);
+          return;
+        }
         if (message.type === 'player:respawn') return void 执行动作('respawn');
         if (message.type === 'vehicle:enter') return void 执行动作('enter', message.vehicleId, message.seat === 'passenger' ? 1 : 0);
         if (message.type === 'vehicle:exit') return void 执行动作('exit');
@@ -490,6 +558,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('server/网络/世界服务.ts')) {
+  if (existsSync('.env')) process.loadEnvFile('.env');
   const { server } = 创建应用();
   const port = Number(process.env.PORT || 8787);
   server.listen(port, '0.0.0.0', () => console.log(`leonida world on :${port}`));

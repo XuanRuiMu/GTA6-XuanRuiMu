@@ -1,6 +1,7 @@
 import { 取文本 } from '../../locales/index.js';
 import * as THREE from 'three/webgpu';
 import { 创建材质守护 } from './材质守护.js';
+import { 街面命中参数, 街面击杀上报冷却毫秒 } from '../../../shared/domain/街面命中领域.js';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, smoothstep, max } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -27,15 +28,18 @@ import { 纽约地图系统 } from './纽约地图.js';
 import { 创建水下生态 } from './水下生态.js';
 import { 布置场景剔除, 更新场景剔除 } from './场景剔除.js';
 import { 分块剔除半径 } from '../../../shared/domain/距离剔除.js';
+import { 世界飘字 } from './世界飘字.js';
 import { 城市音频系统 } from './音频系统.js';
 import { 城市统一量, 设置各向异性上限 } from './TSL材质.js';
 import { 获取画质设置 } from '../../ui/画质设置.js';
+import { 启动设置同步 } from '../../ui/设置数据.js';
 import { 篮球场地 } from '../../../shared/domain/篮球场地.js';
 import { 抢劫交互 } from './抢劫交互.js';
 import { 玩法交互 } from './玩法交互.js';
 import { 室内入口 } from './室内入口.js';
 import { 创建街道家具 } from './街道家具.js';
 import { 射击反馈 } from './射击反馈.js';
+import { 由服务端损伤, 触发项, 应爆炸, 空车况 } from './车辆损伤.js';
 import { 任务演出 } from './任务演出.js';
 import { 射击靶呈现 } from './射击靶呈现.js';
 import { 无人机呈现 } from './无人机呈现.js';
@@ -311,13 +315,29 @@ async function initApp() {
 
   const elLocation = document.getElementById('hud-location');
   const 取武器 = () => globalThis.__leonidaWorld?.快照?.self?.weapon;
+  const 取弹药 = () => {
+    const 武器 = 取武器();
+    if (!武器 || 武器 === 'fists') return null;
+    const 槽 = globalThis.__leonidaWorld?.快照?.self?.weapons?.[String(武器)];
+    const 数量 = Number(槽?.magazine);
+    return Number.isFinite(数量) ? 数量 : null;
+  };
   const 战斗输入 = 创建战斗输入总线({
     派发(事件) {
-      if (事件.类型 === '开火') window.dispatchEvent(new CustomEvent(开火事件名(取武器()), { detail: { held: 事件.held } }));
+      if (事件.类型 === '开火') {
+        const 事件名 = 开火事件名(取武器());
+        if (事件名) window.dispatchEvent(new CustomEvent(事件名, { detail: { held: 事件.held } }));
+      }
+      else if (事件.类型 === '空弹匣') {
+        globalThis.__game?.射击反馈?.干响(controllerManager.getActiveEntity());
+        世界飘字(取文本('战斗.弹匣为空'), { 位置: '下方', 时长毫秒: 1200 });
+      }
+      else if (事件.类型 === '近战') window.dispatchEvent(new CustomEvent('leonida:punch', { detail: { 招式: 事件.招式 } }));
       else if (事件.类型 === '瞄准') window.dispatchEvent(new CustomEvent('leonida:character-action', { detail: 'aim' }));
       else window.dispatchEvent(new Event('leonida:reload'));
     },
-    取武器
+    取武器,
+    取弹药
   });
   安装键鼠战斗输入({ 总线: 战斗输入 });
   touchControls.设置战斗输入(战斗输入);
@@ -422,12 +442,35 @@ async function initApp() {
   dynamicRoots.push(射击反馈系统.组);
   globalThis.__game.射击反馈 = 射击反馈系统;
   globalThis.__game.相机系统 = cameraSystem;
-  window.addEventListener('leonida:fire', () => {
+  const 取自己编号 = () => globalThis.__leonidaWorld?.快照?.self?.id;
+  const 在射击靶玩法 = () => globalThis.__leonidaWorld?.快照?.self?.玩法?.类型 === '射击靶';
+  const 播放开火 = () => {
     const 实体 = controllerManager.getActiveEntity();
     if (实体?.type !== 'person') return;
     audioSystem.gunshot(实体);
     射击反馈系统.开火(实体);
     controllerManager.播放上半身('fire');
+  };
+  window.addEventListener('leonida:fire', () => {
+    if (在射击靶玩法()) 播放开火();
+  });
+  const 街面射线 = new THREE.Vector3();
+  let 街面击杀上报时刻 = Number.NEGATIVE_INFINITY;
+  window.addEventListener('leonida:fire', () => {
+    const 相机 = cameraSystem.camera;
+    const 方向 = 相机.getWorldDirection(街面射线);
+    const 命中 = trafficSystem.街面射击(
+      { x: 相机.position.x, y: 相机.position.y, z: 相机.position.z },
+      { x: 方向.x, y: 方向.y, z: 方向.z },
+      街面命中参数.射程
+    );
+    if (!命中) return;
+    射击反馈系统.落点({ x: 命中.x, y: 命中.y, z: 命中.z }, 命中.类型, 命中.部位);
+    if (命中.类型 !== '行人') return;
+    const 现在 = performance.now();
+    if (现在 - 街面击杀上报时刻 < 街面击杀上报冷却毫秒) return;
+    街面击杀上报时刻 = 现在;
+    globalThis.__leonidaWorld?.发送?.('traffic:street-kill', { x: Number(命中.x.toFixed(2)), z: Number(命中.z.toFixed(2)) });
   });
   window.addEventListener('leonida:punch', () => {
     const 实体 = controllerManager.getActiveEntity();
@@ -441,10 +484,59 @@ async function initApp() {
     audioSystem.换弹(实体);
     controllerManager.播放上半身('reload');
   });
+  window.addEventListener('leonida:action-rejected', (事件) => {
+    const 详情 = 事件?.detail;
+    if (详情?.action !== 'combat:shoot' || 详情?.原因 !== '弹匣为空') return;
+    射击反馈系统.干响(controllerManager.getActiveEntity());
+  });
+  const 载具车况 = new Map();
+  const 按编号取载具模型 = 编号 => 服务器船只.get(编号)?.网格 ?? null;
+  const 取载具位姿 = 编号 => {
+    const 网格 = 按编号取载具模型(编号);
+    if (网格) return { 位置: 网格.position, 朝向: 网格.rotation?.y ?? 0 };
+    if (globalThis.__leonidaServerSelfVehicle !== 编号) return null;
+    const 实体 = controllerManager.getActiveEntity();
+    if (!实体 || 实体.type === 'person' || !实体.position) return null;
+    return { 位置: 实体.position, 朝向: Number(实体.heading) || 0 };
+  };
+  const 处理载具受损 = (事件) => {
+    const 编号 = String(事件?.payload?.vehicleId ?? '');
+    if (!编号) return;
+    const 车况 = 由服务端损伤(事件.payload?.损伤);
+    const 之前 = 载具车况.get(编号) ?? 空车况;
+    载具车况.set(编号, 车况);
+    const 位姿 = 取载具位姿(编号);
+    if (!位姿) return;
+    const 旧触发 = 触发项(之前);
+    for (const 项 of 触发项(车况)) {
+      if (旧触发.includes(项)) continue;
+      射击反馈系统.车辆受损({ 位置: 位姿.位置, 朝向: 位姿.朝向, 区域: 项 === '轮胎' ? (车况.左 >= 车况.右 ? '左' : '右') : String(事件.payload?.区域 ?? '前'), 强度: Math.min(1, Number(事件.payload?.强度) || 0.2), 等级: String(事件.payload?.等级 ?? '轻损') });
+    }
+    if (事件.payload?.等级 === '报废' || 应爆炸(车况)) 射击反馈系统.爆炸(位姿.位置);
+  };
+  window.addEventListener('leonida:traffic-explosion', (事件) => {
+    const 点 = 事件?.detail;
+    if (!点 || !Number.isFinite(Number(点.x)) || !Number.isFinite(Number(点.z))) return;
+    射击反馈系统.爆炸({ x: Number(点.x), y: Number.isFinite(Number(点.y)) ? Number(点.y) : 0.6, z: Number(点.z) });
+    globalThis.__leonidaWorld?.发送?.('traffic:explosion', { x: Number(点.x), z: Number(点.z) });
+  });
   window.addEventListener('leonida:world-event', (事件) => {
     const 类型 = 事件?.detail?.type;
     if (类型 === 'player:damaged') 射击反馈系统.受击();
     else if (类型 === 'collection:found') audioSystem.拾取();
+    else if (类型 === 'combat:shot') {
+      const 详情 = 事件.detail;
+      if (详情?.actorId === 取自己编号() && 详情?.payload?.weaponId && 详情.payload.weaponId !== 'fists') 播放开火();
+    }
+    else if (类型 === 'vehicle:damaged') 处理载具受损(事件.detail);
+    else if (类型 === 'explosion') {
+      const 点 = 事件.detail?.payload;
+      if (点 && Number.isFinite(Number(点.x)) && Number.isFinite(Number(点.z))) 射击反馈系统.爆炸({ x: Number(点.x), y: 0.6, z: Number(点.z) });
+    }
+    else if (类型 === 'vehicle:exploded') {
+      const 位置 = 事件.detail?.payload;
+      if (位置 && Number.isFinite(Number(位置.x)) && Number.isFinite(Number(位置.z))) 射击反馈系统.爆炸({ x: Number(位置.x), y: Number(位置.y) || 0.6, z: Number(位置.z) });
+    }
     任务演出系统.处理(事件?.detail);
   });
   let 篮球模式 = false;
@@ -852,6 +944,8 @@ async function initApp() {
 }
 
 let 世界渲染已启动 = false;
+
+启动设置同步();
 
 export async function 启动世界渲染() {
   if (世界渲染已启动) return;

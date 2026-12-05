@@ -1,8 +1,12 @@
 import { 取文本 } from '../locales/index.js';
 import { 商店表, 商店顺序, 店内距离, type 商店定义 } from '../../shared/domain/商店实体.js';
 import { 经济界面, 在赌场门口, 买价文本 } from '../ui/经济界面.js';
-import * as 意图 from '../input/意图.js';
+import { 世界交互按键 } from '../world/js/按键配置.js';
 import { 赌场锚点 } from '../../shared/domain/赌场领域.js';
+
+const 经济提示来源 = '商店';
+const 商店提示优先级 = 30;
+const 动物提示优先级 = 28;
 
 export const 商店交互余量 = 8;
 export const 动物交互半径 = 4;
@@ -94,12 +98,10 @@ export class 经济交互 {
       this.关闭();
       return;
     }
-    if (!意图.是按下(event, '面板交互') || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-    if (this.界面.可见()) return;
-    if (!this.可用入口()) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+  };
+  private readonly 世界动作 = (event: Event) => {
+    if ((event as CustomEvent<{ 来源?: unknown }>).detail?.来源 !== 经济提示来源) return;
+    if (this.界面.可见() || !this.可用入口()) return;
     this.打开();
   };
   private readonly 拒绝监听 = (event: Event) => {
@@ -140,6 +142,7 @@ export class 经济交互 {
   启动(): void {
     this.界面.启动();
     window.addEventListener('keydown', this.按键, true);
+    window.addEventListener('leonida:world-action', this.世界动作);
     window.addEventListener('leonida:world-snapshot', this.快照监听);
     window.addEventListener('leonida:world-event', this.世界事件);
     window.addEventListener('leonida:action-rejected', this.拒绝监听);
@@ -150,6 +153,7 @@ export class 经济交互 {
   销毁(): void {
     window.clearInterval(this.定时器);
     window.removeEventListener('keydown', this.按键, true);
+    window.removeEventListener('leonida:world-action', this.世界动作);
     window.removeEventListener('leonida:world-snapshot', this.快照监听);
     window.removeEventListener('leonida:world-event', this.世界事件);
     window.removeEventListener('leonida:action-rejected', this.拒绝监听);
@@ -197,12 +201,13 @@ export class 经济交互 {
     候选.sort((左, 右) => 左.距离 - 右.距离);
     this.入口 = 候选[0]?.入口 ?? null;
     const 文本 = this.入口 && !this.界面.可见() ? 入口提示文本(this.入口, 商店 ? 取文本(商店.商店.titleKey) : '') : '';
+    const 节点 = document.getElementById('economy-hint');
+    if (节点 && !节点.classList.contains('hidden')) { 节点.textContent = ''; 节点.classList.add('hidden'); }
     if (文本 === this.上次刷新) return;
     this.上次刷新 = 文本;
-    const 节点 = document.getElementById('economy-hint');
-    if (!节点) return;
-    节点.textContent = 文本;
-    节点.classList.toggle('hidden', !文本);
+    const 优先级 = this.入口?.类型 === '动物' ? 动物提示优先级 : 商店提示优先级;
+    const 距离 = 候选[0]?.距离;
+    window.dispatchEvent(new CustomEvent('leonida:world-hint', { detail: { 来源: 经济提示来源, 提示: 文本 ? { 文本, 按键: 世界交互按键.交互, 优先级, 距离 } : null } }));
   }
 
   private 可用入口(): 经济入口 {

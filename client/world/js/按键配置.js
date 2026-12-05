@@ -15,7 +15,7 @@ function 提示行(动作) {
   return Object.freeze({ 动作键: 动作文案(动作), 动作, 键位: Object.freeze(键) });
 }
 
-const 键盘显示动作 = ['前进', '后退', '左移', '右移', '跳跃', '潜行', '冲刺', '交互', '攻击', '武器轮盘', '手机', '地图', '暂停'];
+const 键盘显示动作 = ['前进', '后退', '左移', '右移', '跳跃', '潜行', '冲刺', '交互', '攻击', '武器轮盘', '手机', '地图', '暂停', '视角左转', '视角右转'];
 
 export const 潜水按键 = Object.freeze({
   get 下潜() { return 按键('下潜'); },
@@ -37,6 +37,16 @@ export function 生成键位提示() {
 }
 
 export const 键位提示 = Object.freeze(生成键位提示());
+
+export function 生成近战提示() {
+  const 攻击键 = Object.freeze(动作键('攻击').map(按键显示名));
+  return Object.freeze([
+    Object.freeze({ 动作键: '设置.近战轻击', 动作: '攻击', 键位: 攻击键, 长按: false }),
+    Object.freeze({ 动作键: '设置.近战重击', 动作: '攻击', 键位: 攻击键, 长按: true })
+  ]);
+}
+
+export const 近战提示 = 生成近战提示();
 
 export const 手柄提示 = Object.freeze([
   Object.freeze({ 动作键: '设置.移动', 键位: Object.freeze(['L']) }),

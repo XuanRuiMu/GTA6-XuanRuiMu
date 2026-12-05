@@ -29,13 +29,15 @@ test('触屏_摇杆右手样式进的是被 index 引用的那份 CSS', () => {
   assert.ok(!死CSS.includes('摇杆右手'), '摇杆右手不许只留在没被引用的死文件里');
 });
 
-test('空手_世界客户端监听 leonida:punch 并发出近战射击', () => {
+test('空手_世界客户端监听 leonida:punch 并发出独立近战意图', () => {
   assert.ok(世界客户端文件.includes("addEventListener('leonida:punch', this.处理近战)"));
   assert.ok(世界客户端文件.includes("removeEventListener('leonida:punch', this.处理近战)"));
-  const 起点 = 世界客户端文件.indexOf('处理近战 = () =>');
+  const 起点 = 世界客户端文件.indexOf('处理近战 = (event: Event) =>');
   assert.ok(起点 > 0);
-  const 块 = 世界客户端文件.slice(起点, 起点 + 260);
-  assert.ok(块.includes("this.发送('combat:shoot', { held: false })"), '拳头必须以单击语义发给服务端');
+  const 块 = 世界客户端文件.slice(起点, 起点 + 400);
+  assert.ok(块.includes("this.发送('combat:melee', { 招式 })"), '拳头必须走独立近战事件');
+  assert.ok(!块.includes("combat:shoot"), '拳头不得复用枪械射击事件');
+  assert.ok(块.includes("detail?.招式 === '重击' ? '重击' : '轻击'"), '招式只认轻击与重击两档');
 });
 
 test('车辆_型号从服务端快照接进本地车实体并驱动抓地', () => {

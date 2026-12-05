@@ -1,7 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { 取文本 } from '../../locales/index.js';
 import { 世界交互按键 } from './按键配置.js';
-import * as 意图 from '../../input/意图.js';
 import { 取分区, 取街块 } from './城市配置.js';
 import { 室内场所表 } from '../../../shared/domain/室内场所.js';
 import {
@@ -18,6 +17,8 @@ import {
 
 const 提示来源 = '街道';
 const 提示优先级 = 32;
+const 座位提示优先级 = 30;
+const 座位半径 = 2.2;
 const 刷新间隔 = 0.25;
 const 圆柱容量 = 1400;
 const 方盒容量 = 1200;
@@ -113,6 +114,8 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
     物件数: 0,
     车位: 0,
     最近摊点: null,
+    最近长椅: null,
+    就座: null,
     上次提示文本: '',
     刷新计时: 0,
     已销毁: false
@@ -341,17 +344,48 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
     globalThis.__leonidaWorld?.提示?.(文本);
   }
 
-  function 按键处理(event) {
-    if (!意图.是按下(event, '交互')) return;
-    if (!状态.最近摊点) return;
-    const 焦点 = document.activeElement;
-    if (焦点 && (焦点.tagName === 'INPUT' || 焦点.tagName === 'TEXTAREA')) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    交互(状态.最近摊点);
+  function 最近长椅(位置) {
+    if (!位置) return null;
+    let 最优 = null;
+    let 最优距 = 座位半径 * 座位半径;
+    for (const 项 of 状态.物件清单) {
+      if (项.类型 !== '长椅') continue;
+      const dx = 项.x - 位置.x;
+      const dz = 项.z - 位置.z;
+      const 距 = dx * dx + dz * dz;
+      if (距 > 最优距) continue;
+      最优距 = 距;
+      最优 = 项;
+    }
+    return 最优;
   }
 
-  window.addEventListener('keydown', 按键处理, true);
+  function 发布座位(就座) {
+    window.dispatchEvent(new CustomEvent('leonida:seat', { detail: { 就座, ...(就座 ? { x: 就座.x, z: 就座.z, 朝向: 就座.朝向 } : {}) } }));
+  }
+
+  function 坐下(长椅) {
+    状态.就座 = { x: 长椅.x, z: 长椅.z, 朝向: 长椅.朝向 };
+    发布座位(状态.就座);
+    设置提示({ 文本: 取文本('交互.站起'), 按键: 世界交互按键.交互, 优先级: 座位提示优先级 });
+  }
+
+  function 起立() {
+    if (!状态.就座) return;
+    状态.就座 = null;
+    发布座位(null);
+    设置提示(null);
+  }
+
+  function 交互处理(event) {
+    const 来源 = event?.detail?.来源;
+    if (来源 !== 提示来源) return;
+    if (状态.就座) { 起立(); return; }
+    if (状态.最近长椅 && !状态.最近摊点) { 坐下(状态.最近长椅); return; }
+    if (状态.最近摊点) 交互(状态.最近摊点);
+  }
+
+  window.addEventListener('leonida:world-action', 交互处理);
 
   function 每帧(dt, 相机位置, 夜间 = false) {
     if (状态.已销毁) return;
@@ -367,11 +401,20 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
     状态.刷新计时 = 0;
     const 位置 = 取玩家位置();
     const 摊 = 最近摊点(位置, 摊点表);
+    状态.最近摊点 = 摊;
+    状态.最近长椅 = 摊 ? null : 最近长椅(位置);
+    const 距摊 = 摊 && 位置 ? Math.hypot(摊.x - 位置.x, 摊.z - 位置.z) : Infinity;
+    const 距椅 = 状态.最近长椅 && 位置 ? Math.hypot(状态.最近长椅.x - 位置.x, 状态.最近长椅.z - 位置.z) : Infinity;
+    if (状态.就座) {
+      if (!位置 || Math.hypot(位置.x - 状态.就座.x, 位置.z - 状态.就座.z) > 座位半径 + 1) 起立();
+      else 设置提示({ 文本: 取文本('交互.站起'), 按键: 世界交互按键.交互, 优先级: 座位提示优先级 });
+      return;
+    }
     if (摊) {
-      状态.最近摊点 = 摊;
-      设置提示({ 文本: 取文本('街道.摊位提示').replace('{名称}', 文案缓存[摊.类型] ?? ''), 按键: 世界交互按键.交互, 优先级: 提示优先级 });
+      设置提示({ 文本: 取文本('街道.摊位提示').replace('{名称}', 文案缓存[摊.类型] ?? ''), 按键: 世界交互按键.交互, 优先级: 提示优先级, 距离: 距摊 });
+    } else if (状态.最近长椅) {
+      设置提示({ 文本: 取文本('交互.坐下'), 按键: 世界交互按键.交互, 优先级: 座位提示优先级, 距离: 距椅 });
     } else {
-      状态.最近摊点 = null;
       设置提示(null);
     }
   }
@@ -399,7 +442,8 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
   function 销毁() {
     if (状态.已销毁) return;
     状态.已销毁 = true;
-    window.removeEventListener('keydown', 按键处理, true);
+    window.removeEventListener('leonida:world-action', 交互处理);
+    if (状态.就座) { 状态.就座 = null; 发布座位(null); }
     设置提示(null);
     for (const 网格 of Object.values(批)) {
       场景.remove(网格);

@@ -11,6 +11,12 @@ import { 存取参数 } from '../../shared/domain/经济领域.js';
 const 界面 = 安装界面模拟();
 const { 手机系统 } = await import('../../client/gameplay/手机系统.js');
 const 手机 = new 手机系统();
+const 提示记录: Array<{ 来源?: string; 提示?: { 文本?: string; 按键?: string } | null }> = [];
+(globalThis as unknown as { window: Window }).window.addEventListener('leonida:world-hint', (事件: Event) => { 提示记录.push((事件 as CustomEvent).detail); });
+function 最近提示(): { 文本?: string; 按键?: string } | null {
+  for (let i = 提示记录.length - 1; i >= 0; i--) if (提示记录[i].来源 === '取款机') return 提示记录[i].提示 ?? null;
+  return null;
+}
 const 中文表: Record<string, string> = 中文;
 const 取款记录: number[] = [];
 界面.世界客户端({ 任务列表: () => [], 发送动作: () => {}, 银行存款: () => true, 银行取款: (金额: number) => { 取款记录.push(金额); return true; }, 完成度: () => null });
@@ -36,9 +42,9 @@ function 取款(金额: number): void {
 
 function 打开取款机(): void {
   到达();
-  assert.equal(提示().classList.contains('hidden'), false, '靠近取款机应显示提示');
-  界面.按键('KeyE', { target: 界面.元素('phone-content') });
-  assert.equal(面板可见(), true, '按 E 应打开取款机面板');
+  assert.equal(Boolean(最近提示()?.文本), true, '靠近取款机应发布交互提示');
+  界面.派发({ type: 'leonida:world-action', detail: { 来源: '取款机' } });
+  assert.equal(面板可见(), true, '交互动作应打开取款机面板');
 }
 
 test('取款机点位_派生数据且落在商店校验半径内又避开抢劫触发区', () => {
@@ -98,9 +104,9 @@ test('短视频播放器_自动推进循环暂停与跳帧', () => {
 
 test('取款机界面_提示文案与面板金额来自服务端资产', () => {
   到达();
-  assert.ok(提示().textContent.includes(中文表['取款机.便利店']));
-  assert.ok(提示().textContent.includes('E'));
-  界面.按键('KeyE', { target: 界面.元素('phone-content') });
+  assert.ok(最近提示()?.文本?.includes(中文表['取款机.便利店']));
+  assert.equal(最近提示()?.按键, 'KeyE');
+  界面.派发({ type: 'leonida:world-action', detail: { 来源: '取款机' } });
   assert.equal(面板可见(), true);
   assert.ok(面板().textContent.includes('$5,000'));
   assert.ok(面板().textContent.includes('$300,000'));
@@ -152,22 +158,22 @@ test('取款机界面_离开范围自动关闭并提示已离开', () => {
   界面.派发({ type: 'leonida:location', detail: { x: 点位.x + 80, z: 点位.z + 80 } });
   assert.equal(面板可见(), false);
   assert.equal(提示().textContent, 中文表['取款机.离开']);
-  界面.按键('KeyE', { target: 界面.元素('phone-content') });
+  界面.派发({ type: 'leonida:world-action', detail: { 来源: '取款机' } });
   assert.equal(面板可见(), false);
 });
 
 test('取款机界面_四米内有可登载具时提示让位给上车', () => {
   到达();
-  assert.equal(提示().classList.contains('hidden'), false);
+  assert.equal(Boolean(最近提示()?.文本), true);
   const 载具事件 = (x: number, z: number) => ({ type: 'leonida:world-snapshot', detail: { self: { position: { x: 点位.x, z: 点位.z } }, entities: [{ id: 'heli-1', kind: 'vehicle', position: { x, z } }] } });
   界面.派发(载具事件(点位.x + 3.9, 点位.z));
-  assert.equal(提示().classList.contains('hidden'), true, '载具在 3.9 m 内应隐藏取款机提示');
+  assert.equal(最近提示(), null, '载具在 3.9 m 内应撤回取款机提示');
   界面.派发(载具事件(点位.x + 4.01, 点位.z));
-  assert.equal(提示().classList.contains('hidden'), false, '载具超出 4 m 应恢复取款机提示');
+  assert.equal(Boolean(最近提示()?.文本), true, '载具超出 4 m 应恢复取款机提示');
   界面.派发({ type: 'leonida:world-snapshot', detail: { self: { position: { x: 点位.x, z: 点位.z } }, entities: [{ id: 'ped-1', kind: 'ped', position: { x: 点位.x, z: 点位.z } }] } });
-  assert.equal(提示().classList.contains('hidden'), false, '行人不是可登载具，不应让位');
+  assert.equal(Boolean(最近提示()?.文本), true, '行人不是可登载具，不应让位');
   界面.派发({ type: 'leonida:world-snapshot', detail: { self: { position: { x: 点位.x, z: 点位.z } }, entities: [] } });
-  assert.equal(提示().classList.contains('hidden'), false);
+  assert.equal(Boolean(最近提示()?.文本), true);
 });
 
 test('取款机界面_离线关闭面板并提示离线', () => {

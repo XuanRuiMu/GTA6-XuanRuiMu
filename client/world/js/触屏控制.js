@@ -282,7 +282,8 @@ class 触屏控制 {
     }
     if (!按下) return;
     const 武器 = 取当前武器();
-    window.dispatchEvent(new CustomEvent(开火事件名(武器), { detail: { held: 武器可连发(武器) } }));
+    const 事件名 = 开火事件名(武器);
+    if (事件名) window.dispatchEvent(new CustomEvent(事件名, { detail: { held: 武器可连发(武器) } }));
   }
 
   releaseButton(pointerId) {

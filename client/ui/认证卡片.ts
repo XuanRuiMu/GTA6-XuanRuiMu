@@ -1,4 +1,5 @@
 import { 取文本 } from '../locales/index.js';
+import { 动效开启 } from './动效偏好.js';
 import { 区号列表, 国际手机号, 应用选项联动, 保存账号选项, 读取记住账号, 验证码冷却毫秒, type 账号选项 } from './账号数据.js';
 
 export type 认证模式 = '登录' | '注册' | '找回';
@@ -16,9 +17,30 @@ export type 认证服务 = {
   人机挑战(用途: 验证码用途): Promise<人机挑战 | null>;
 };
 export type 认证卡片选项 = { 关闭(): void; 登录成功(): void };
-export type 认证卡片控制器 = { 绑定(): void; 打开(模式?: 认证模式): void; 关闭(): void; 当前模式(): 认证模式 };
+export type 认证卡片控制器 = { 绑定(): void; 打开(模式?: 认证模式): void; 关闭(): void; 登录收束(): Promise<void>; 当前模式(): 认证模式 };
 
 export const 最小注册年龄 = 18;
+const 进场毫秒 = 300;
+const 退场毫秒 = 220;
+const 切卡毫秒 = 450;
+const 收束毫秒 = 900;
+const 飞行毫秒 = 800;
+const 内容淡出毫秒 = 700;
+const 进场位移 = 10;
+const 退场位移 = 80;
+const 退场缩放 = 0.95;
+const 飞行上移 = 24;
+const 飞行缩放 = 0.9;
+const 收束高度 = 28;
+const 收束圆角 = 14;
+const 标准曲线 = 'cubic-bezier(0.4, 0, 0.2, 1)';
+const 软曲线 = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+
+function 等动画(动画: Animation | null): Promise<void> {
+  if (!动画) return Promise.resolve();
+  return 动画.finished.then(() => undefined, () => undefined);
+}
+
 export const 人机答案长度 = 4;
 export const 用户名字符上限 = 30;
 export const 验证码位数 = 6;
@@ -236,6 +258,8 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     生日月: 0
   };
 
+  let 切卡动画: Animation | null = null;
+  let 退场序号 = 0;
   const 面板表: Record<面板钥匙, string> = { 登录: 'rz-login', 注册: 'rz-register', 找回: 'rz-reset' };
   const 区号表: Record<面板钥匙, string> = { 登录: 'rz-login-quhao', 注册: 'rz-reg-quhao', 找回: 'rz-reset-quhao' };
   const 电话表: Record<面板钥匙, string> = { 登录: 'rz-login-tel', 注册: 'rz-reg-tel', 找回: 'rz-reset-tel' };
@@ -269,7 +293,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       const 引用 = 面板(钥匙);
       if (!引用) continue;
       引用.区号.dataset.区号 = 取值(钥匙, '区号');
-      const 文本 = 引用.区号.querySelector('.rz-选钮号');
+      const 文本 = 引用.区号.querySelector('.rz-选钮号') ?? 引用.组.querySelector('.rz-定号');
       if (文本) 文本.textContent = `+${取值(钥匙, '区号')}`;
     }
   }
@@ -285,6 +309,10 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       ['rz-reset-pwd', 状态.找回密码],
       ['rz-reset-confirm', 状态.找回确认]
     ] as const) 元素(编号)?.closest('.rz-组')?.classList.toggle('有值', 值.length > 0);
+  }
+
+  function 可重试文案(文案: string): boolean {
+    return 文案 === 取文本('网络错误') || 文案 === 取文本('网络超时');
   }
 
   function 显示错误(文案: string, 可重试 = false): void {
@@ -377,6 +405,9 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   }
 
   function 切面板(模式: 认证模式, 方向: '左' | '右'): void {
+    const 卡 = 元素('rz-card');
+    const 旧模式 = 状态.模式;
+    const 起高 = 卡?.getBoundingClientRect().height ?? 0;
     状态.模式 = 模式;
     清错误();
     关闭浮层();
@@ -404,6 +435,26 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     同步卷轴杆(模式);
     同步浮动();
     同步提交钮();
+    if (卡 && 模式 !== 旧模式 && 动效开启()) {
+      切卡动画?.cancel();
+      切卡动画 = null;
+      卡.style.height = '';
+      卡.style.overflow = '';
+      const 终高 = 卡.getBoundingClientRect().height;
+      if (Math.abs(终高 - 起高) > 1) {
+        卡.style.height = `${起高}px`;
+        卡.style.overflow = 'hidden';
+        const 动画 = 卡.animate([{ height: `${起高}px` }, { height: `${终高}px` }], { duration: 切卡毫秒, easing: 标准曲线, fill: 'forwards' });
+        切卡动画 = 动画;
+        void 等动画(动画).then(() => {
+          if (切卡动画 !== 动画) return;
+          动画.cancel();
+          切卡动画 = null;
+          卡.style.height = '';
+          卡.style.overflow = '';
+        });
+      }
+    }
     window.requestAnimationFrame(更新滚动条);
   }
 
@@ -697,7 +748,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       选项.登录成功();
       return;
     }
-    显示错误(结果.文案, true);
+    显示错误(结果.文案, 可重试文案(结果.文案));
   }
 
   async function 提交注册(): Promise<void> {
@@ -880,6 +931,9 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       if (规范) { 状态.注册生日 = 规范; 生日.value = 规范; }
       同步提交钮();
     });
+    for (const 输入 of document.querySelectorAll<HTMLInputElement>('#auth-screen .rz-域')) {
+      输入.addEventListener('animationstart', () => 同步浮动());
+    }
   }
 
   function 绑定按钮(): void {
@@ -936,6 +990,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       else if (状态.模式 === '注册') void 提交注册();
       else void 提交重置();
     });
+    元素('rz-error-close')?.addEventListener('click', 清错误);
     元素('rz-captcha-close')?.addEventListener('click', 关人机);
     元素('rz-captcha-refresh')?.addEventListener('click', () => 开人机(状态.人机用途));
     元素('rz-captcha-submit')?.addEventListener('click', () => void 提交人机());
@@ -980,7 +1035,16 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       绑定按钮();
     },
     打开(模式: 认证模式 = '登录'): void {
+      退场序号 += 1;
       元素('auth-screen')?.classList.remove('hidden');
+      if (动效开启()) {
+        const 卡 = 元素('rz-card');
+        const 动画 = 卡?.animate(
+          [{ opacity: '0', transform: `translateY(${进场位移}px)` }, { opacity: '1', transform: 'none' }],
+          { duration: 进场毫秒, easing: 标准曲线, fill: 'both' }
+        );
+        void 等动画(动画 ?? null).then(() => 动画?.cancel());
+      }
       状态.已开 = true;
       清错误();
       if (模式 === '找回') 清空找回表单();
@@ -1001,7 +1065,61 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       关人机();
       关条款();
       清错误();
-      元素('auth-screen')?.classList.add('hidden');
+      const 屏 = 元素('auth-screen');
+      const 卡 = 元素('rz-card');
+      if (屏 && 卡 && !屏.classList.contains('hidden') && 动效开启()) {
+        const 编号 = ++退场序号;
+        const 动画 = 卡.animate(
+          [{ opacity: '1', transform: 'none' }, { opacity: '0', transform: `translateX(${退场位移}px) scale(${退场缩放})` }],
+          { duration: 退场毫秒, easing: 标准曲线, fill: 'forwards' }
+        );
+        void 等动画(动画).then(() => {
+          动画.cancel();
+          if (编号 === 退场序号) 屏.classList.add('hidden');
+        });
+        return;
+      }
+      屏?.classList.add('hidden');
+    },
+    登录收束(): Promise<void> {
+      状态.已开 = false;
+      关闭浮层();
+      关人机();
+      关条款();
+      清错误();
+      const 屏 = 元素('auth-screen');
+      const 卡 = 元素('rz-card');
+      if (!屏 || !卡 || 屏.classList.contains('hidden') || !动效开启()) {
+        屏?.classList.add('hidden');
+        return Promise.resolve();
+      }
+      const 起高 = 卡.getBoundingClientRect().height;
+      const 样式 = getComputedStyle(卡);
+      const 身 = 卡.querySelector<HTMLElement>('.rz-身');
+      const 收束 = 卡.animate(
+        [
+          { height: `${起高}px`, borderRadius: 样式.borderRadius, paddingTop: 样式.paddingTop, paddingBottom: 样式.paddingBottom },
+          { height: `${收束高度}px`, borderRadius: `${收束圆角}px`, paddingTop: '0px', paddingBottom: '0px' }
+        ],
+        { duration: 收束毫秒, easing: 标准曲线, fill: 'forwards' }
+      );
+      身?.animate([{ opacity: '1' }, { opacity: '0' }], { duration: 内容淡出毫秒, easing: 标准曲线, fill: 'forwards' });
+      return 等动画(收束)
+        .then(() => {
+          const 飞行 = 卡.animate(
+            [{ opacity: '1', transform: 'none' }, { opacity: '0', transform: `translateY(-${飞行上移}px) scale(${飞行缩放})` }],
+            { duration: 飞行毫秒, easing: 软曲线, fill: 'forwards' }
+          );
+          return 等动画(飞行).then(() => {
+            收束.cancel();
+            飞行.cancel();
+          });
+        })
+        .then(() => {
+          卡.style.height = '';
+          卡.style.overflow = '';
+          屏.classList.add('hidden');
+        });
     },
     当前模式(): 认证模式 {
       return 状态.模式;

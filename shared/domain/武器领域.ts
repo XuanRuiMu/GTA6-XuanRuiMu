@@ -2,12 +2,12 @@ import { 武器顺序, 武器表, 是武器编号, 射击间隔, 切换时长, t
 import type { 玩家状态, 领域事件, 向量 } from './玩家状态.js';
 
 import { 日志实例 } from './日志.js';
+import { 夹视角俯仰 } from './视角参数.js';
 
 export const 双持武器表: readonly string[] = Object.freeze(['pistol', 'smg']);
 
 export type 射击拒绝原因 = '无武器' | '已死亡' | '换弹中' | '切换中' | '超出射速' | '弹匣为空' | '连发武器要求按下';
 
-export const 视角俯仰上限 = 1.2;
 export const 枪口高度米: Readonly<Record<'站' | '蹲', number>> = Object.freeze({ 站: 1.55, 蹲: 1.05 });
 export const 命中柱半径米 = 0.45;
 export const 命中身高米: Readonly<Record<'站' | '蹲', number>> = Object.freeze({ 站: 1.8, 蹲: 1.0 });
@@ -30,7 +30,7 @@ export type 弹道结果 = { 命中: 弹道命中 | null; 落点: 向量; 距离
 
 export function 弹道方向(朝向: number, 俯仰: number): 向量 {
   const 偏 = Number.isFinite(朝向) ? 朝向 : 0;
-  const 俯 = Math.max(-视角俯仰上限, Math.min(视角俯仰上限, Number.isFinite(俯仰) ? 俯仰 : 0));
+  const 俯 = 夹视角俯仰(俯仰);
   const 水平 = Math.cos(俯);
   return { x: Math.sin(偏) * 水平, y: Math.sin(俯), z: Math.cos(偏) * 水平 };
 }

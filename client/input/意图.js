@@ -4,13 +4,16 @@ export const 输入源 = Object.freeze({
   键盘: '键盘',
   触屏: '触屏',
   手柄: '手柄',
-  双击: '双击'
+  双击: '双击',
+  键位: '键位'
 });
 
 const 动作降低 = new Map();
 const 数值表 = new Map();
 const 写入时刻 = new Map();
 const 视角 = { 偏航: 0, 俯仰: 0, 缩放: 0, 源: null };
+const 键位视角 = { 偏航: 0, 俯仰: 0 };
+let 交互候选 = false;
 const 边沿表 = [];
 const 动作监听 = new Map();
 const 上下文提供者 = new Set();
@@ -20,7 +23,7 @@ let 锁定点击时刻 = Number.NEGATIVE_INFINITY;
 let 锁定点击指针 = null;
 let 栏位 = 1;
 
-const 面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'death-screen'];
+const 面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'death-screen', 'atm-panel', 'economy-panel'];
 
 function 现在() {
   try {
@@ -146,12 +149,40 @@ export function 视角累加(源, 偏航, 俯仰, 缩放 = 0) {
   写入时刻.set(源名, 现在());
 }
 
+export function 设交互候选(存在) {
+  交互候选 = Boolean(存在);
+}
+
+export function 有交互候选() {
+  return 交互候选;
+}
+
+export function 键位视角累加(偏航, 俯仰, 受交互门控 = false) {
+  const 横 = Number(偏航) || 0;
+  const 纵 = Number(俯仰) || 0;
+  if (横 === 0 && 纵 === 0) return false;
+  if (受交互门控 && 交互候选) return false;
+  键位视角.偏航 += 横;
+  键位视角.俯仰 += 纵;
+  活跃源 = 输入源.键位;
+  写入时刻.set(输入源.键位, 现在());
+  return true;
+}
+
 export function 取视角增量() {
-  const 结果 = { 偏航: 视角.偏航, 俯仰: 视角.俯仰, 缩放: 视角.缩放, 源: 视角.源 };
+  const 键位 = 键位视角.偏航 !== 0 || 键位视角.俯仰 !== 0;
+  const 结果 = {
+    偏航: 视角.偏航 + 键位视角.偏航,
+    俯仰: 视角.俯仰 + 键位视角.俯仰,
+    缩放: 视角.缩放,
+    源: 视角.源 ?? (键位 ? 输入源.键位 : null)
+  };
   视角.偏航 = 0;
   视角.俯仰 = 0;
   视角.缩放 = 0;
   视角.源 = null;
+  键位视角.偏航 = 0;
+  键位视角.俯仰 = 0;
   return 结果;
 }
 
@@ -243,6 +274,9 @@ export function 重置() {
   视角.俯仰 = 0;
   视角.缩放 = 0;
   视角.源 = null;
+  键位视角.偏航 = 0;
+  键位视角.俯仰 = 0;
+  交互候选 = false;
   边沿表.length = 0;
   动作降低.clear();
 }

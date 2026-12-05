@@ -33,3 +33,18 @@ export function 射击间隔(weapon: 武器定义): number {
 export function 切换时长(weapon: 武器定义): number {
   return Number.isFinite(weapon.切换Seconds) && weapon.切换Seconds >= 0 ? weapon.切换Seconds : 0.3;
 }
+
+export type 近战招式 = '轻击' | '重击';
+export interface 近战招式定义 {
+  伤害: number;
+  冷却毫秒: number;
+  距离米: number;
+  半角弧度: number;
+}
+export const 近战招式表: Readonly<Record<近战招式, 近战招式定义>> = Object.freeze({
+  轻击: Object.freeze({ 伤害: 15, 冷却毫秒: 600, 距离米: 1.8, 半角弧度: Math.PI / 3 }),
+  重击: Object.freeze({ 伤害: 27, 冷却毫秒: 1000, 距离米: 1.9, 半角弧度: Math.PI / 4 })
+});
+export function 是近战招式(value: unknown): value is 近战招式 {
+  return value === '轻击' || value === '重击';
+}

@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 创建战斗输入总线, 合并战斗输入, 扳机判定开火, 武器可连发, 武器连发间隔毫秒, 开火事件名, 战斗视角灵敏度, 开火扳机阈值, 瞄准续命毫秒, type 战斗派发事件 } from '../../client/ui/战斗输入.js';
+import { 创建战斗输入总线, 合并战斗输入, 扳机判定开火, 武器可连发, 武器连发间隔毫秒, 开火事件名, 是枪械武器, 战斗视角灵敏度, 开火扳机阈值, 瞄准续命毫秒, type 战斗派发事件 } from '../../client/ui/战斗输入.js';
 import { 默认手柄参数 } from '../../client/ui/手柄参数.js';
 
-function 建总线(武器 = 'smg', 事件: 战斗派发事件[] = []) {
+function 建总线(武器 = 'smg', 事件: 战斗派发事件[] = [], 取弹药?: () => unknown) {
   let 时刻 = 0;
   const 总线 = 创建战斗输入总线({
     派发: (事: 战斗派发事件) => 事件.push(事),
     现在: () => 时刻,
-    取武器: () => 武器
+    取武器: () => 武器,
+    ...(取弹药 ? { 取弹药 } : {})
   });
   return { 总线, 事件, 走: (毫秒: number) => { 时刻 += 毫秒; return 时刻; } };
 }
@@ -127,8 +128,16 @@ test('战斗输入_空手开火走挥拳事件，持械才发枪声事件', () =
   assert.equal(开火事件名('pistol'), 'leonida:fire');
   assert.equal(开火事件名('smg'), 'leonida:fire');
   assert.equal(开火事件名('grenade'), 'leonida:fire');
-  assert.equal(开火事件名(undefined), 'leonida:fire');
-  assert.equal(开火事件名(null), 'leonida:fire');
+});
+
+test('战斗输入_武器编号缺省或非法时不开火也不挥拳', () => {
+  assert.equal(开火事件名(undefined), null);
+  assert.equal(开火事件名(null), null);
+  assert.equal(开火事件名(''), null);
+  assert.equal(开火事件名('rocket'), null);
+  assert.equal(开火事件名(0), null);
+  assert.equal(是枪械武器('fists'), false);
+  assert.equal(是枪械武器('pistol'), true);
 });
 
 function 假战斗环境() {
@@ -195,4 +204,43 @@ test('战斗输入_首发 held 语义按武器是否连发决定（触屏四种�
   总线.每帧();
   assert.ok(事件.filter(事 => 事.类型 === '开火').length > 开火.length, '自动武器按住必须按射速补发');
   assert.ok(事件.filter(事 => 事.类型 === '开火').every(事 => 事.held === true));
+});
+
+test('战斗输入_空弹匣只发干响候选不派发开火', () => {
+  const { 总线, 事件, 走 } = 建总线('pistol', [], () => 0);
+  总线.设置键鼠({ 射击: true });
+  for (let 次 = 0; 次 < 10; 次++) { 走(40); 总线.每帧(); }
+  assert.equal(事件.filter(事 => 事.类型 === '开火').length, 0);
+  assert.equal(事件.filter(事 => 事.类型 === '空弹匣').length, 1);
+  assert.deepEqual(事件[0], { 类型: '空弹匣', 来源: '键鼠' });
+});
+
+test('战斗输入_空弹匣连发武器不补发开火', () => {
+  const { 总线, 事件, 走 } = 建总线('rifle', [], () => 0);
+  总线.设置手柄({ 扳机量: 1 });
+  for (let 次 = 0; 次 < 60; 次++) { 走(10); 总线.每帧(); }
+  assert.equal(事件.filter(事 => 事.类型 === '开火').length, 0);
+  assert.equal(事件.filter(事 => 事.类型 === '空弹匣').length, 1);
+});
+
+test('战斗输入_弹匣有余量或弹药未知时正常开火', () => {
+  const 有弹 = 建总线('pistol', [], () => 3);
+  有弹.总线.设置键鼠({ 射击: true });
+  assert.equal(有弹.事件[0]?.类型, '开火');
+  const 未知 = 建总线('pistol', [], () => null);
+  未知.总线.设置键鼠({ 射击: true });
+  assert.equal(未知.事件[0]?.类型, '开火');
+  const 无取值 = 建总线('pistol');
+  无取值.总线.设置键鼠({ 射击: true });
+  assert.equal(无取值.事件[0]?.类型, '开火');
+});
+
+test('战斗输入_空弹匣松开再按可再次干响且始终不出枪', () => {
+  let 弹匣: number | null = 0;
+  const { 总线, 事件 } = 建总线('pistol', [], () => 弹匣);
+  总线.设置键鼠({ 射击: true });
+  总线.设置键鼠({ 射击: false });
+  弹匣 = 2;
+  总线.设置键鼠({ 射击: true });
+  assert.deepEqual(事件.map(事 => 事.类型), ['空弹匣', '开火']);
 });

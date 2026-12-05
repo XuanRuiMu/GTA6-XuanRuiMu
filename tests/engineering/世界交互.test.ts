@@ -22,6 +22,7 @@ const 抢劫文件 = readFileSync(new URL('../../client/world/js/抢劫交互.js
 const 手机 = readFileSync(new URL('../../client/gameplay/手机系统.ts', import.meta.url), 'utf8');
 const 样式 = readFileSync(new URL('../../client/ui/gameplay.css', import.meta.url), 'utf8');
 const 按键 = readFileSync(new URL('../../client/world/js/按键配置.js', import.meta.url), 'utf8');
+const 街道源码 = readFileSync(new URL('../../client/world/js/街道家具.js', import.meta.url), 'utf8');
 
 const 便利店 = 商店表['BianLiDian'];
 const 当铺 = 商店表['DangPu'];
@@ -287,17 +288,24 @@ test('世界交互_停机坪落点让位给登车而四米外让位给玩法', (
   assert.equal(可登车优先({ 位置: 走开, 实体们: [], 模式: 'person' }), false);
 });
 
-test('世界交互_入口登车抢占先于手机取款机与玩法交互', () => {
-  const 抢占 = 入口文件.indexOf("window.addEventListener('keydown', event => {");
-  assert.ok(抢占 > 0);
-  const 抢占块 = 入口文件.slice(抢占, 抢占 + 400);
-  assert.ok(抢占块.includes("意图.是按下(event, '交互')"));
-  assert.ok(抢占块.includes('可登车优先'));
-  assert.ok(抢占块.includes('stopImmediatePropagation'));
-  assert.ok(抢占块.includes("new Event('leonida:vehicle')"));
-  assert.ok(抢占块.includes('}, true);'));
-  assert.ok(抢占 < 入口文件.indexOf('const 手机 = new 手机系统();'), '登车抢占必须注册在手机系统之前');
-  assert.ok(抢占 < 入口文件.indexOf("意图.是(event, '手机')"), '登车抢占必须先于入口常规按键路由');
+test('世界交互_交互键只在提示表分发器里消费而不许各系统自行劫持', () => {
+  const HUD文件 = readFileSync(new URL('../../client/ui/游戏HUD.ts', import.meta.url), 'utf8');
+  assert.ok(!入口文件.includes("意图.是按下(event, '交互')"), '入口不得再捕获期劫持交互键');
+  assert.ok(!入口文件.includes("leonida:vehicle'"));
+  const 分发器 = HUD文件.indexOf('private readonly 世界交互键 = (event: KeyboardEvent) => {');
+  assert.ok(分发器 > 0);
+  const 分发块 = HUD文件.slice(分发器, 分发器 + 900);
+  assert.ok(分发块.includes("意图.是按下(event, '交互')"));
+  assert.ok(分发块.includes('意图.有打开面板()'));
+  assert.ok(分发块.includes('stopImmediatePropagation'));
+  assert.ok(分发块.includes("new CustomEvent('leonida:world-action'"));
+  assert.ok(分发块.includes('提示.来源'));
+  const 消费者 = { 街道: readFileSync(new URL('../../client/world/js/街道家具.js', import.meta.url), 'utf8'), 室内: readFileSync(new URL('../../client/world/js/室内入口.js', import.meta.url), 'utf8'), 抢劫: 抢劫文件, 手机: 手机, 经济: readFileSync(new URL('../../client/gameplay/经济交互.ts', import.meta.url), 'utf8'), 客户端: 客户端 };
+  for (const [名称, 源码] of Object.entries(消费者)) {
+    assert.ok(!源码.includes("意图.是按下(event, '交互')"), `${名称}不得再自行消费交互键`);
+    assert.ok(!源码.includes("意图.是(event, '交互')"), `${名称}不得再自行判定交互键`);
+    assert.ok(源码.includes("leonida:world-action") || 源码.includes('leonida:seat'), `${名称}必须走 world-action 分发`);
+  }
+  assert.ok(街道源码.includes("window.addEventListener('leonida:world-action', 交互处理)"), '街道家具必须改成 world-action 消费者');
   assert.ok(玩法文件.includes('可登车优先()'));
-  assert.ok(!玩法文件.includes('转交登车'));
 });

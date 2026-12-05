@@ -2,6 +2,7 @@ import { 解析目的地 } from '../domain/罪恶都市世界.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
 import { 反馈列表上限, 是反馈编号, type 反馈视图 } from '../domain/反馈领域.js';
 import { 规范室内输入, type 室内输入 } from '../domain/室内场所.js';
+import { 是近战招式 } from '../domain/武器定义.js';
 
 export const 模拟步长 = 1 / 20;
 export const 协议版本 = 16;
@@ -34,6 +35,10 @@ export type 客户端消息 =
   | { type: 'weapon:fire'; held: boolean }
   | { type: 'weapon:cycle'; direction: 1 | -1 }
   | { type: 'combat:shoot'; held?: boolean }
+  | { type: 'combat:melee'; 招式: '轻击' | '重击' }
+  | { type: 'traffic:explosion'; x: number; z: number }
+  | { type: 'traffic:struck'; x: number; z: number; speed: number }
+  | { type: 'traffic:street-kill'; x: number; z: number }
   | { type: 'player:respawn' }
   | { type: 'vehicle:enter'; vehicleId: string; seat?: 'driver' | 'passenger' }
   | { type: 'vehicle:exit' }
@@ -128,6 +133,23 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
     if ('targetId' in data) return null;
     if (data.held !== undefined && typeof data.held !== 'boolean') return null;
     return { type: 'combat:shoot', ...(data.held === undefined ? {} : { held: data.held as boolean }) };
+  }
+  if (data.type === 'combat:melee') return 是近战招式(data.招式) ? { type: 'combat:melee', 招式: data.招式 } : null;
+  if (data.type === 'traffic:explosion') {
+    if (!Number.isFinite(data.x) || !Number.isFinite(data.z)) return null;
+    if (Math.abs(Number(data.x)) > 8000 || Math.abs(Number(data.z)) > 8000) return null;
+    return { type: 'traffic:explosion', x: Number(data.x), z: Number(data.z) };
+  }
+  if (data.type === 'traffic:struck') {
+    if (!Number.isFinite(data.x) || !Number.isFinite(data.z)) return null;
+    if (Math.abs(Number(data.x)) > 8000 || Math.abs(Number(data.z)) > 8000) return null;
+    if (typeof data.speed !== 'number' || !Number.isFinite(data.speed) || data.speed < 0 || data.speed > 60) return null;
+    return { type: 'traffic:struck', x: Number(data.x), z: Number(data.z), speed: Number(data.speed) };
+  }
+  if (data.type === 'traffic:street-kill') {
+    if (!Number.isFinite(data.x) || !Number.isFinite(data.z)) return null;
+    if (Math.abs(Number(data.x)) > 8000 || Math.abs(Number(data.z)) > 8000) return null;
+    return { type: 'traffic:street-kill', x: Number(data.x), z: Number(data.z) };
   }
   if (data.type === 'player:respawn') return { type: 'player:respawn' };
   if (data.type === 'vehicle:enter') return 是字符串(data.vehicleId, 64) && (data.seat === undefined || data.seat === 'driver' || data.seat === 'passenger') ? { type: 'vehicle:enter', vehicleId: data.vehicleId, ...(data.seat === undefined ? {} : { seat: data.seat }) } : null;

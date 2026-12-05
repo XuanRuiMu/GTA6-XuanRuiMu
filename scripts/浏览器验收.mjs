@@ -88,7 +88,7 @@ function 解码人机答案(svg) {
 }
 
 async function 上游(路径, 正文, 令牌, 方法) {
-  const 响 = await fetch(new URL(路径, 认证上游), { method: 方法 ?? (正文 === undefined ? 'GET' : 'POST'), headers: { ...(正文 === undefined ? {} : { 'content-type': 'application/json' }), ...(令牌 ? { authorization: `Bearer ${令牌}` } : {}) }, ...(正文 === undefined ? {} : { body: JSON.stringify(正文) }), signal: AbortSignal.timeout(15000) });
+  const 响 = await fetch(new URL(路径.replace(/^\/api(?=\/认证\/)/, ''), 认证上游), { method: 方法 ?? (正文 === undefined ? 'GET' : 'POST'), headers: { ...(正文 === undefined ? {} : { 'content-type': 'application/json' }), ...(令牌 ? { authorization: `Bearer ${令牌}` } : {}) }, ...(正文 === undefined ? {} : { body: JSON.stringify(正文) }), signal: AbortSignal.timeout(15000) });
   let 数 = null;
   try { 数 = await 响.json(); } catch {}
   return { 码: 响.status, 数 };
@@ -202,6 +202,6 @@ try {
   await writeFile('./临时文件/qa-app/清理.json', JSON.stringify({ 清理: 清理记录, 注册毫秒: 一次性账号?.注册毫秒 ?? null }, null, 2));
 }
 
-console.log(JSON.stringify(results.map(result => ({ id: result.id, status: result.status, errors: result.errors?.length || 0, warnings: result.warnings?.length || 0, failed: result.failed?.length || 0, overflow: result.layout?.overflow, 失败帧: result.失败帧 ?? null })), null, 2));
+console.log(JSON.stringify(results.map(result => ({ id: result.id, status: result.status, errors: result.errors?.length || 0, warnings: result.warnings?.length || 0, failed: result.failed?.length || 0, 错误: result.failed?.[0] ?? null, overflow: result.layout?.overflow, 失败帧: result.失败帧 ?? null })), null, 2));
 console.log(JSON.stringify({ 注册毫秒: 一次性账号?.注册毫秒 ?? null, 登录毫秒: results.map(result => result.登录毫秒 ?? null), 注销: 注销结果 }, null, 2));
 if (results.some(result => result.status !== 'ok')) process.exitCode = 1;

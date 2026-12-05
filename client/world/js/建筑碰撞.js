@@ -206,4 +206,43 @@ function 多边形线段比例(polygon, ax, az, dx, dz, enter, exit) {
   return fraction;
 }
 
-export { 多边形包含点, 多边形与盒相交, 多边形接触, 多边形线段比例 };
+function 线段穿体比例(体, ax, ay, az, bx, by, bz) {
+  if (!体) return null;
+  let minX = 体.minX, maxX = 体.maxX, minZ = 体.minZ, maxZ = 体.maxZ;
+  if (体.obb) {
+    const o = 体.obb;
+    const x0 = ax - o.cx, z0 = az - o.cz, x1 = bx - o.cx, z1 = bz - o.cz;
+    ax = x0 * o.cs - z0 * o.sn;
+    az = x0 * o.sn + z0 * o.cs;
+    bx = x1 * o.cs - z1 * o.sn;
+    bz = x1 * o.sn + z1 * o.cs;
+    minX = -o.hx; maxX = o.hx; minZ = -o.hz; maxZ = o.hz;
+  }
+  const minY = 体.minY ?? 0, maxY = 体.maxY;
+  if (!Number.isFinite(maxY) || !Number.isFinite(minX) || !Number.isFinite(maxX) || !Number.isFinite(minZ) || !Number.isFinite(maxZ)) return null;
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  let 入 = 0, 出 = 1;
+  if (Math.abs(dx) < 1e-7) {
+    if (ax <= minX || ax >= maxX) return null;
+  } else {
+    const a = (minX - ax) / dx, b = (maxX - ax) / dx;
+    入 = Math.max(入, Math.min(a, b)); 出 = Math.min(出, Math.max(a, b));
+  }
+  if (Math.abs(dz) < 1e-7) {
+    if (az <= minZ || az >= maxZ) return null;
+  } else {
+    const a = (minZ - az) / dz, b = (maxZ - az) / dz;
+    入 = Math.max(入, Math.min(a, b)); 出 = Math.min(出, Math.max(a, b));
+  }
+  if (Math.abs(dy) < 1e-7) {
+    if (ay <= minY || ay >= maxY) return null;
+  } else {
+    const a = (minY - ay) / dy, b = (maxY - ay) / dy;
+    入 = Math.max(入, Math.min(a, b)); 出 = Math.min(出, Math.max(a, b));
+  }
+  if (入 >= 出) return null;
+  if (体.polygon && 多边形线段比例(体.polygon, ax, az, dx, dz, 入, 出) <= 0) return null;
+  return 入;
+}
+
+export { 多边形包含点, 多边形与盒相交, 多边形接触, 多边形线段比例, 线段穿体比例 };

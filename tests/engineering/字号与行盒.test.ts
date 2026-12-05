@@ -97,10 +97,10 @@ test('字号与行盒_钉住手机徽标行高不是 px 字面量', () => {
 test('字号与行盒_钉住认证浮起字段名与字号同源', () => {
   const 令牌 = 读('client/ui/认证令牌.css');
   const 卡片 = 读('client/ui/认证卡片.css');
-  assert.match(令牌, /--认证-假字号:\s*14px;/, '浮起字段名字号令牌被改动');
+  assert.match(令牌, /--认证-假字号:\s*12px;/, '浮起字段名字号令牌被改动');
   const 块 = 取规则块(卡片, '.rz-组.有值 .rz-浮,\n.rz-组:has(.rz-域:focus) .rz-浮,\n.rz-组.上浮 .rz-浮');
   assert.match(块, /font-size:\s*var\(--认证-假字号\);/);
-  assert.match(块, /line-height:\s*1\.5;/, '浮起字段名行高又写回 px 了');
+  assert.match(块, /line-height:\s*var\(--认证-浮标行高\);/, '浮起字段名行高没走无单位令牌');
   assert.doesNotMatch(块, /line-height:\s*[0-9.]+px/);
 });
 

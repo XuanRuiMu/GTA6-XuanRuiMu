@@ -129,10 +129,11 @@ test('运行时行高审计_字幕字号变量后面不是 px 行盒且改成 px
 
 test('运行时行高审计_认证假字号只读钉住', () => {
   const 令牌 = 读('client/ui/认证令牌.css');
-  assert.match(令牌, /--认证-假字号:\s*14px;/, '浮起字段名字号令牌被改动');
+  assert.match(令牌, /--认证-假字号:\s*12px;/, '浮起字段名字号令牌被改动');
+  assert.match(令牌, /--认证-浮标行高:\s*1\.08;/, '浮起字段名行高不是无单位比值');
   const 卡片 = 读('client/ui/认证卡片.css');
   const 块 = 取规则块(卡片, '.rz-组.有值 .rz-浮,\n.rz-组:has(.rz-域:focus) .rz-浮,\n.rz-组.上浮 .rz-浮');
   assert.match(块, /font-size:\s*var\(--认证-假字号\);/, '消费侧没走令牌');
-  assert.match(块, /line-height:\s*1\.5;/, '消费侧行高不是 1.5');
+  assert.match(块, /line-height:\s*var\(--认证-浮标行高\);/, '消费侧行高没走无单位令牌');
   assert.doesNotMatch(块, /line-height:\s*[\d.]+px/, '消费侧行高被写成 px 了');
 });

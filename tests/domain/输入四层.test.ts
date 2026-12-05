@@ -52,6 +52,42 @@ test('输入绑定_默认表无冲突且所有键码合法', () => {
   }
 });
 
+test('输入绑定_视角转向键不被归一化丢弃且与交互共存', () => {
+  const 默认 = 装表(绑定.恢复默认绑定());
+  assert.deepEqual(默认.视角左转, ['KeyQ']);
+  assert.deepEqual(默认.视角右转, ['KeyE']);
+  assert.deepEqual(默认.交互, ['KeyE']);
+  assert.deepEqual(默认.下降, ['KeyC']);
+  assert.deepEqual(绑定.检测冲突(默认), []);
+  绑定.设置当前绑定(默认);
+  assert.equal(解析为('KeyQ', []), '视角左转');
+  assert.equal(解析为('KeyE', []), '交互');
+  assert.equal(绑定.是否冲突('视角右转', 'KeyE', '交互', 'KeyE'), false);
+  assert.equal(绑定.是否冲突('视角左转', 'KeyQ', '攻击', 'KeyQ'), true);
+});
+
+test('输入绑定_键位视角通道按按键粒度受交互候选门控', () => {
+  意图.重置();
+  意图.设交互候选(false);
+  assert.equal(意图.键位视角累加(0.05, 0), true);
+  assert.ok(Math.abs(意图.取视角增量().偏航 - 0.05) < 1e-12);
+  意图.设交互候选(true);
+  assert.equal(意图.有交互候选(), true);
+  assert.equal(意图.键位视角累加(0.05, 0), true, '左转键不受交互候选影响');
+  assert.ok(Math.abs(意图.取视角增量().偏航 - 0.05) < 1e-12);
+  assert.equal(意图.键位视角累加(-0.05, 0, true), false, '右转键在有交互候选时让位');
+  const 增量 = 意图.取视角增量();
+  assert.equal(增量.偏航, 0);
+  assert.equal(增量.源, null);
+  意图.设交互候选(false);
+  意图.键位视角累加(0.02, -0.01);
+  意图.视角累加(意图.输入源.键盘, 0.03, 0);
+  const 合并 = 意图.取视角增量();
+  assert.ok(Math.abs(合并.偏航 - 0.05) < 1e-12);
+  assert.ok(Math.abs(合并.俯仰 + 0.01) < 1e-12);
+  assert.equal(意图.取视角增量().偏航, 0);
+});
+
 test('输入绑定_解析按上下文与优先级选动作', () => {
   const 默认 = 装表(绑定.恢复默认绑定());
   绑定.设置当前绑定(默认);
@@ -72,9 +108,12 @@ test('输入绑定_解析按上下文与优先级选动作', () => {
   assert.equal(解析为('KeyX', []), null);
   assert.equal(解析为('KeyX', ['跳伞']), '开伞');
   assert.equal(解析为('KeyX', ['潜水']), '上浮');
-  assert.equal(解析为('KeyQ', []), null);
-  assert.equal(解析为('KeyQ', ['载具']), '下降');
+  assert.equal(解析为('KeyQ', []), '视角左转');
+  assert.equal(解析为('KeyQ', ['载具']), '视角左转');
   assert.equal(解析为('KeyQ', ['玩法']), '玩法放弃');
+  assert.equal(解析为('KeyE', []), '交互');
+  assert.equal(解析为('KeyC', []), null);
+  assert.equal(解析为('KeyC', ['载具']), '下降');
   assert.equal(解析为('Mouse2', ['战斗']), '瞄准');
   assert.equal(解析为('Mouse2', []), '使用');
   assert.equal(解析为('Digit3', []), '快捷栏3');

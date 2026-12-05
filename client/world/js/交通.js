@@ -3,9 +3,11 @@ import { 构建路网 } from './路网.js';
 import { 创建行人系统 } from './行人系统.js';
 import { 近景人物池 } from './真实行人.js';
 import { 车辆接触, 解算车辆接触, 扫掠车辆接触 } from './车辆物理.js';
+import { 施加损伤, 判定部位, 应爆炸, 空车况 } from './车辆损伤.js';
 import { 创建移动体, 车辆外形 } from './布娃娃.js';
 import { 信号灯相位, 行人过街信号 } from './城市配置.js';
 import { 城市统一量, 创建接触阴影材质, 创建车灯光斑材质 } from './TSL材质.js';
+import { 射线命中车体, 街面命中参数, 归一化方向 } from '../../../shared/domain/街面命中领域.js';
 import {
   前照灯配置,
   布置车辆前照灯,
@@ -55,6 +57,10 @@ const CRASH_SPEED = 2;
 const SLIDE_FRICTION = 7.5;
 const SPIN_FRICTION = 6;
 const SHOVE_REACH = 6; 
+const 街面撞人最低速度 = 2.2;
+const 街面撞人上报冷却 = 1.6;
+const 鸣笛间隔 = 2.4;
+const 街面撞人上报键 = 'traffic:struck';
 
 const CAR_KINDS = {
   taxi: { half: 2.25, halfWidth: 0.86, axle: 1.38, halfL: 2.18, mass: 1600, engine: 'sedan' },
@@ -441,6 +447,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   const vehicles = [...cars, ...buses];
   group.add(busBodyInst, busHeaderInst, busWheelLeftInst, busWheelRightInst);
 
+  let 上次撞人上报 = -Infinity;
   const player = { active: false, entity: null, x: 0, z: 0, vx: 0, vz: 0, fx: 0, fz: 1, heading: 0, yawRate: 0,
     halfW: 0.86, halfL: 2.18 };
   const nearEdges = [];
@@ -1160,6 +1167,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       calm(v);
       return;
     }
+    if (v.warning && v.pAhead > 0 && v.pAhead < 16 && clock >= (v.nextHonk ?? 0)) 街面鸣笛(v);
     if (d.time < AVOID_NOTICE) dodge(v, d);
   }
 
@@ -1513,6 +1521,72 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     const hit = vehicleHit;
     reportCollision(a, b, hit.x, y, hit.z, hit.nx, hit.nz, speed);
     if (speed > 2.2) spawnCollisionSparks(hit.x, y, hit.z, hit.nx, hit.nz, speed);
+    if (speed <= CRASH_SPEED) return;
+    if (a === player.entity) 街车损伤(b, hit.nx, hit.nz, speed);
+    else if (b === player.entity) 街车损伤(a, hit.nx, hit.nz, speed);
+  }
+
+  function 街车损伤(v, nx, nz, speed) {
+    if (!v || !v.edge || v.bus || typeof v.yaw !== 'number') return;
+    const 朝向 = v.yaw + (v.yawOffset || 0);
+    const 前向 = nx * Math.sin(朝向) + nz * Math.cos(朝向);
+    const 侧向 = nx * Math.cos(朝向) - nz * Math.sin(朝向);
+    v.车况 = 施加损伤(v.车况 ?? 空车况, 判定部位(前向, 侧向, false), speed);
+    if (!应爆炸(v.车况)) return;
+    移除街车(v, true);
+  }
+
+  function 移除街车(v, 爆炸) {
+    if (!v || !v.edge) return;
+    const x = v.x, z = v.z;
+    v.edge = null;
+    v.speed = 0;
+    v.vx = 0;
+    v.vz = 0;
+    v.impactTime = 0;
+    v.车况 = 空车况;
+    if (!爆炸) return;
+    window.dispatchEvent(new CustomEvent('leonida:traffic-explosion', { detail: { x, y: 0.6, z } }));
+  }
+
+  function 街面射击(起点, 方向, 最远 = 街面命中参数.射程, 冲击 = 街面命中参数.枪击冲击) {
+    if (!起点 || !方向) return null;
+    const 单位 = 归一化方向(方向);
+    if (!单位) return null;
+    const 人命中 = pedestrianSystem.射击命中(起点, 单位, 最远);
+    let 车命中 = null;
+    for (const v of cars) {
+      if (!v.edge || v.bus) continue;
+      const 命中 = 射线命中车体(起点, 单位, { x: v.x, z: v.z, yaw: v.yaw + (v.yawOffset || 0) }, 最远);
+      if (!命中) continue;
+      if (车命中 && 命中.距离 >= 车命中.距离) continue;
+      车命中 = { 车: v, ...命中 };
+    }
+    if (人命中 && (!车命中 || 人命中.距离 <= 车命中.距离)) {
+      const 遮挡 = pedestrianSystem.视线遮挡距离(起点, 单位, 人命中.距离);
+      if (遮挡 < 人命中.距离) return 墙体命中(起点, 单位, 遮挡);
+      pedestrianSystem.射击倒下(人命中.行人, 单位.x * 2.4, 单位.z * 2.4);
+      return { 类型: '行人', 距离: 人命中.距离, x: 人命中.x, y: 人命中.y, z: 人命中.z, 部位: 人命中.部位 };
+    }
+    if (!车命中) return null;
+    const v = 车命中.车;
+    const 车遮挡 = pedestrianSystem.视线遮挡距离(起点, 单位, 车命中.距离);
+    if (车遮挡 < 车命中.距离) return 墙体命中(起点, 单位, 车遮挡);
+    v.车况 = 施加损伤(v.车况 ?? 空车况, 判定部位(车命中.法向前, 车命中.法向侧, false), 冲击);
+    if (应爆炸(v.车况)) 移除街车(v, true);
+    return { 类型: '街车', 距离: 车命中.距离, x: 车命中.x, y: 车命中.y, z: 车命中.z, 部位: '躯干' };
+  }
+
+  function 墙体命中(起点, 方向, 距离) {
+    if (!Number.isFinite(距离)) return null;
+    return { 类型: '掩体', 距离, x: 起点.x + 方向.x * 距离, y: 起点.y + 方向.y * 距离, z: 起点.z + 方向.z * 距离, 部位: '躯干' };
+  }
+
+  function 街面鸣笛(v) {
+    const 音频 = globalThis.__game?.audioSystem;
+    if (!音频 || typeof 音频.honk !== 'function') return;
+    v.nextHonk = clock + 鸣笛间隔;
+    try { 音频.honk({ type: 'car', id: '街面车流', position: { x: v.x, y: 0.7, z: v.z }, heading: v.yaw + (v.yawOffset || 0) }); } catch {}
   }
 
   function 镜头撞击(speed) {
@@ -1568,6 +1642,10 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     else {
       镜头撞击(speed);
       reportCollision(v, pe, hit.bx, 0.9, hit.bz, hit.nx, hit.nz, speed, 'pedestrian');
+      if (speed >= 街面撞人最低速度 && clock - 上次撞人上报 >= 街面撞人上报冷却) {
+        上次撞人上报 = clock;
+        globalThis.__leonidaWorld?.发送?.(街面撞人上报键, { x: Number(pe.position.x.toFixed(2)), z: Number(pe.position.z.toFixed(2)), speed: Number(speed.toFixed(2)) });
+      }
     }
   }
 
@@ -1629,6 +1707,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     v.acc = 0;
     v.impactTime = 0;
     v.dl = v.dlv = 0;
+    v.车况 = 空车况;
     calm(v);
     v.shaken = 0;
     v.vx = v.vz = v.yawOffset = v.yawVel = v.pitch = v.pitchVel = v.roll = v.rollVel = 0;
@@ -2045,7 +2124,8 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     peds: pedestrianSystem.peds,
     fallen: pedestrianSystem.fallen,
     setWorld: pedestrianSystem.setWorld,
-    network
+    network,
+    街面射击
   };
 }
 

@@ -436,7 +436,7 @@ export class 抢劫交互 {
       }
       const 商店名 = 取文本或(最近商店.商店.titleKey, 最近商店.商店.id);
       const 提示文本 = 取文本('抢劫.开始').replace('{商店}', 商店名).replace('{shop}', 商店名);
-      this.设置提示('抢劫', { 文本: 提示文本, 按键: 世界交互按键.交互, 优先级: 30 });
+      this.设置提示('抢劫', { 文本: 提示文本, 按键: 世界交互按键.交互, 优先级: 35 });
       this.提示来源 = '抢劫';
       this.提示动作 = () => this.开始抢劫(最近商店.商店.id);
     }
@@ -451,27 +451,6 @@ export class 抢劫交互 {
         this.提交控场();
       }
       return;
-    }
-    if (!意图.是按下(event, '交互') || 输入中(event)) return;
-    if (!this.界面可交互()) return;
-    if (this.抢劫) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      const 面板 = 构建抢劫面板(this.抢劫, this.位置);
-      if (面板?.可执行) this.提交抢劫动作(面板);
-      return;
-    }
-    if (this.玩法) return;
-    if (this.最近收藏) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      this.收集(this.最近收藏.条目.id);
-      return;
-    }
-    if (this.最近商店 && this.最近商店.距离 <= this.最近商店.商店.radius * 0.8 && this.最近商店.状态 === '营业' && this.武器 !== 'fists' && !this.载具) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      this.开始抢劫(this.最近商店.商店.id);
     }
   }
 

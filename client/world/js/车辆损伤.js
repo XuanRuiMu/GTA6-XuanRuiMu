@@ -4,7 +4,8 @@ export const 损伤阈值 = Object.freeze({
   车门: 40,
   引擎盖: 52,
   轮胎: 46,
-  引擎: 66
+  引擎: 66,
+  报废: 70
 });
 
 export const 空车况 = Object.freeze({ 前: 0, 后: 0, 左: 0, 右: 0, 顶: 0, 轮胎爆: false, 引擎受损: false });
@@ -40,6 +41,28 @@ export function 触发项(车况) {
 
 export function 汇总损伤(车况) {
   return 车况.前 + 车况.后 + 车况.左 + 车况.右 + 车况.顶;
+}
+
+export function 平均损伤(车况) {
+  const 合计 = 汇总损伤(车况);
+  return Number.isFinite(合计) ? 合计 / 5 : 0;
+}
+
+export function 应爆炸(车况) {
+  if (平均损伤(车况) >= 损伤阈值.报废) return true;
+  return Math.max(车况.前, 车况.后, 车况.左, 车况.右, 车况.顶) >= 100;
+}
+
+export function 由服务端损伤(损伤) {
+  const 源 = 损伤 && typeof 损伤 === 'object' ? 损伤 : {};
+  const 换算 = 区域 => {
+    const 值 = Number(源[区域]);
+    return Number.isFinite(值) && 值 > 0 ? Math.min(100, 值 * 100) : 0;
+  };
+  const 车况 = { 前: 换算('前'), 后: 换算('后'), 左: 换算('左'), 右: 换算('右'), 顶: 换算('顶'), 轮胎爆: false, 引擎受损: false };
+  车况.轮胎爆 = Math.max(车况.左, 车况.右) >= 损伤阈值.轮胎;
+  车况.引擎受损 = Math.max(车况.前, 车况.顶) >= 损伤阈值.引擎;
+  return 车况;
 }
 
 export function 操控修正(车况) {

@@ -1,9 +1,10 @@
-import { 俯仰下限, 俯仰上限 } from '../world/js/指针视角.js';
+import { 视角俯仰下限, 视角俯仰上限, 夹视角俯仰 } from '../../shared/domain/视角参数.js';
 import { 默认鼠标参数, 默认触屏参数, 输入参数范围 } from './输入参数.js';
 
 export const 鼠标基础灵敏度 = 0.0035;
 export const 触屏基础灵敏度 = 0.0045;
-export { 俯仰下限, 俯仰上限 };
+export const 俯仰下限 = 视角俯仰下限;
+export const 俯仰上限 = 视角俯仰上限;
 
 export function 灵敏度倍率(值, 回退 = 1) {
   const 数 = Number(值);
@@ -20,9 +21,7 @@ export function 角度位移(像素, 倍率, 基础 = 鼠标基础灵敏度) {
 }
 
 export function 夹俯仰(俯仰) {
-  const 数 = Number(俯仰);
-  if (!Number.isFinite(数)) return 0;
-  return Math.max(俯仰下限, Math.min(俯仰上限, 数));
+  return 夹视角俯仰(俯仰);
 }
 
 export function 鼠标视角增量(dx, dy, 参数) {

@@ -1,11 +1,11 @@
-export const 指针灵敏度 = 0.0035;
-export const 俯仰下限 = -0.32;
-export const 俯仰上限 = 0.68;
+import { 视角俯仰下限, 视角俯仰上限, 视角指针灵敏度, 夹视角俯仰 } from '../../../shared/domain/视角参数.js';
+
+export const 指针灵敏度 = 视角指针灵敏度;
+export const 俯仰下限 = 视角俯仰下限;
+export const 俯仰上限 = 视角俯仰上限;
 
 export function 夹俯仰值(俯仰) {
-  const 数 = Number(俯仰);
-  if (!Number.isFinite(数)) return 0;
-  return Math.max(俯仰下限, Math.min(俯仰上限, 数));
+  return 夹视角俯仰(俯仰);
 }
 
 export function 转视角角(偏航, 俯仰, dx, dy, 灵敏度 = 指针灵敏度) {
@@ -17,7 +17,7 @@ export function 转视角角(偏航, 俯仰, dx, dy, 灵敏度 = 指针灵敏度
   const 系数 = Number.isFinite(倍) ? 倍 : 指针灵敏度;
   return {
     偏航: 原偏航 - 横移 * 系数,
-    俯仰: Math.max(俯仰下限, Math.min(俯仰上限, 原俯仰 + 纵移 * 系数))
+    俯仰: 夹视角俯仰(原俯仰 + 纵移 * 系数)
   };
 }
 

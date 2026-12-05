@@ -107,6 +107,7 @@
       <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
       <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.2S3.4 14.9 3.4 8.9a4.9 4.9 0 0 1 8.6-3.2A4.9 4.9 0 0 1 20.6 8.9c0 6-8.6 11.3-8.6 11.3Z"/></symbol>
       <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2 19.4 6v5.6c0 4.9-3.2 8-7.4 9.6-4.2-1.6-7.4-4.7-7.4-9.6V6Z"/></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.6 2.4 5.8 13.4h5.2l-1.6 8.2 8.4-11.6h-5.4Z"/></symbol>
       <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/><path d="M12 1.8v3.4M12 18.8v3.4M1.8 12h3.4M18.8 12h3.4"/></symbol>
       <symbol id="i-bag" viewBox="0 0 24 24"><path d="M4.5 8.5h15V20h-15z"/><path d="M9 8.5V6a3 3 0 0 1 6 0v2.5"/><path d="M9 12.2h6"/></symbol>
       <symbol id="i-dumbbell" viewBox="0 0 24 24"><path d="M6.5 8.5v7M3.5 10v4M17.5 8.5v7M20.5 10v4M6.5 12h11"/></symbol>
@@ -235,8 +236,17 @@
           <div class="rz-卷外">
             <div id="rz-scroll" class="rz-卷">
               <div id="rz-error" class="rz-错" role="alert">
-                <span id="rz-error-text" class="rz-错-文"></span>
+                <span class="rz-错-图" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9" /><line x1="12" y1="7.5" x2="12" y2="13" /><line x1="12" y1="16.5" x2="12.01" y2="16.5" /></svg>
+                </span>
+                <div class="rz-错-身">
+                  <span id="rz-error-text" class="rz-错-文"></span>
+                  <p id="rz-error-note" class="rz-错-说明" data-i18n="认证.错误说明">请核对填写内容后重新提交。</p>
+                </div>
                 <button id="rz-error-retry" class="rz-错-重" type="button" hidden data-i18n="认证.重试">重试</button>
+                <button id="rz-error-close" class="rz-错-关" type="button" aria-label="关闭" data-i18n-aria="认证.关闭">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
+                </button>
               </div>
               <form id="rz-login" class="rz-面" role="tabpanel" aria-labelledby="rz-tab-login" novalidate>
                 <div class="rz-组">
@@ -281,14 +291,12 @@
               <form id="rz-register" class="rz-面" role="tabpanel" aria-labelledby="rz-tab-register" hidden novalidate>
                 <div class="rz-组">
                   <div class="rz-行">
-                    <button id="rz-reg-quhao" class="rz-选钮" type="button" data-区号="86" aria-haspopup="listbox" aria-expanded="false" aria-label="手机号区号" data-i18n-aria="界面.区号">
-                      <span class="rz-选钮号">+86</span>
-                      <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                    </button>
+                    <span class="rz-定号">+86</span>
                     <div class="rz-主位">
                       <input id="rz-reg-tel" class="rz-域" type="tel" inputmode="tel" autocomplete="tel" placeholder=" " maxlength="15" />
                       <label class="rz-浮" for="rz-reg-tel" data-i18n="手机号">手机号</label>
                     </div>
+                    <button id="rz-reg-quhao" class="rz-区入口" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="手机号区号" data-i18n-aria="界面.区号" data-i18n="认证.非86手机号">非+86手机号</button>
                   </div>
                 </div>
                 <div class="rz-组">
@@ -431,14 +439,14 @@
   </section>
 
   <div id="player-status" class="player-status" aria-label="Player status" data-i18n-aria="界面.玩家状态">
-    <div class="status-row" data-status="health"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-heart"/></svg></span><div class="status-track"><span id="player-health-fill"></span></div></div>
-    <div class="status-row hidden" data-status="armor"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-shield"/></svg></span><div class="status-track"><span id="player-armor-fill"></span></div></div>
-    <div class="status-row hidden" data-status="focus"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-focus"/></svg></span><div class="status-track"><span id="player-focus-fill"></span></div></div>
+    <div class="status-row" data-status="health"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-heart"/></svg></span><div class="status-track"></div></div>
+    <div class="status-row hidden" data-status="stamina"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-bolt"/></svg></span><div class="status-track"></div></div>
+    <div class="status-row hidden" data-status="focus"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-focus"/></svg></span><div class="status-track"></div></div>
   </div>
   <div id="hud-top-stack" class="hud-top-stack">
   <div id="wanted-hud" class="wanted-hud" aria-label="Money, wanted level and weapon" data-i18n-aria="界面.金钱通缉武器">
-    <div id="hud-money">$0</div>
     <div id="wanted-stars" class="wanted-stars hidden"></div>
+    <div id="hud-money">$0</div>
   <div id="wanted-quick" class="quick-slots hidden" aria-hidden="true">
       <span class="quick-slot"><svg class="icon"><use href="#i-walk"/></svg></span>
       <span class="quick-slot"><svg class="icon"><use href="#i-chat"/></svg></span>
@@ -605,48 +613,84 @@
         <button id="pause-close" class="pause-close" type="button" aria-label="Close menu" data-i18n-aria="暂停.关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
     </header>
+    <nav id="pause-main-menu" class="pause-main-menu" aria-label="Main menu" data-i18n-aria="界面.游戏菜单">
+      <button id="pause-menu-map" class="pause-menu-item" type="button" data-主菜单项="地图" data-i18n="主菜单.地图">MAP</button>
+      <button id="pause-menu-game" class="pause-menu-item" type="button" data-主菜单项="游戏" data-i18n="主菜单.游戏">GAME</button>
+      <button id="pause-menu-store" class="pause-menu-item" type="button" data-主菜单项="商店" data-i18n="主菜单.商店" disabled aria-disabled="true">STORE</button>
+      <button id="pause-menu-help" class="pause-menu-item" type="button" data-主菜单项="帮助" data-i18n="主菜单.帮助">HELP</button>
+      <button id="pause-menu-photo" class="pause-menu-item" type="button" data-主菜单项="摄影棚" data-i18n="主菜单.摄影棚" disabled aria-disabled="true">PHOTO STUDIO</button>
+      <button id="pause-menu-settings" class="pause-menu-item" type="button" data-主菜单项="设置" data-i18n="设置">SETTINGS</button>
+      <button id="pause-menu-retry" class="pause-menu-item" type="button" data-主菜单项="重试检查点" data-i18n="主菜单.重试检查点" disabled>RETRY CHECKPOINT</button>
+      <button id="pause-menu-restart" class="pause-menu-item" type="button" data-主菜单项="重启任务" data-i18n="主菜单.重启任务" disabled>RESTART MISSION</button>
+      <button id="pause-menu-online" class="pause-menu-item pause-menu-extra" type="button" data-主菜单项="联机" data-i18n="暂停.联机">ONLINE</button>
+    </nav>
+    <p id="pause-main-note" class="pause-main-note" role="status"></p>
     <div id="pause-tabs" class="pause-tabs" role="tablist" aria-label="Game menu" data-i18n-aria="界面.游戏菜单">
-      <button id="pause-map" class="pause-tab" type="button" role="tab" aria-selected="true" aria-controls="pause-page-地图" data-暂停标签="地图" data-i18n="暂停.地图">MAP</button>
-      <button id="pause-missions" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-任务" data-暂停标签="任务" data-i18n="暂停.任务">MISSIONS</button>
+      <button id="pause-profile" class="pause-tab" type="button" role="tab" aria-selected="true" aria-controls="pause-page-主角" data-暂停标签="主角" data-i18n="暂停.主角">JASON &amp; LUCIA</button>
+      <button id="pause-map" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-地图" data-暂停标签="地图" data-i18n="暂停.地图">MAP</button>
       <button id="pause-brief" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-简报" data-暂停标签="简报" data-i18n="暂停.简报">BRIEF</button>
-      <button id="pause-stats" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-统计" data-暂停标签="统计" data-i18n="暂停.统计">STATS</button>
-      <button id="pause-settings" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-设置" data-暂停标签="设置" data-i18n="设置">SETTINGS</button>
-      <button id="pause-game" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-游戏" data-暂停标签="游戏" data-i18n="暂停.游戏">GAME</button>
-      <button id="pause-online" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-联机" data-暂停标签="联机" data-i18n="暂停.联机">ONLINE</button>
+      <button id="pause-progress" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-进度" data-暂停标签="进度" data-i18n="暂停.进度">PROGRESS</button>
     </div>
     <div class="pause-body">
-      <section id="pause-page-地图" class="pause-page" role="tabpanel" aria-labelledby="pause-map" tabindex="0">
+      <section id="pause-page-主角" class="pause-page" role="tabpanel" aria-labelledby="pause-profile" tabindex="0">
+        <div class="pause-actors">
+          <article class="pause-actor" data-主角="lucia">
+            <header><strong data-角色名="lucia">LUCIA</strong><span class="pause-actor-tag" data-i18n="暂停.当前角色" hidden>当前角色</span></header>
+            <dl class="pause-actor-stats">
+              <div><dt data-i18n="暂停.现金">现金</dt><dd data-字段="现金">—</dd></div>
+              <div><dt data-i18n="暂停.银行">银行</dt><dd data-字段="银行">—</dd></div>
+              <div><dt data-i18n="暂停.健康">生命</dt><dd data-字段="健康">—</dd></div>
+              <div><dt data-i18n="暂停.耐力">耐力</dt><dd data-字段="耐力">—</dd></div>
+              <div><dt data-i18n="暂停.专注">专注</dt><dd data-字段="专注">—</dd></div>
+              <div><dt data-i18n="暂停.通缉">通缉等级</dt><dd data-字段="通缉">—</dd></div>
+              <div><dt data-i18n="暂停.体型">体型</dt><dd data-字段="体型">—</dd></div>
+              <div><dt data-i18n="暂停.卡路里">卡路里</dt><dd data-字段="卡路里">—</dd></div>
+            </dl>
+          </article>
+          <article class="pause-actor" data-主角="jason">
+            <header><strong data-角色名="jason">JASON</strong><span class="pause-actor-tag" data-i18n="暂停.当前角色" hidden>当前角色</span></header>
+            <dl class="pause-actor-stats">
+              <div><dt data-i18n="暂停.现金">现金</dt><dd data-字段="现金">—</dd></div>
+              <div><dt data-i18n="暂停.银行">银行</dt><dd data-字段="银行">—</dd></div>
+              <div><dt data-i18n="暂停.健康">生命</dt><dd data-字段="健康">—</dd></div>
+              <div><dt data-i18n="暂停.耐力">耐力</dt><dd data-字段="耐力">—</dd></div>
+              <div><dt data-i18n="暂停.专注">专注</dt><dd data-字段="专注">—</dd></div>
+              <div><dt data-i18n="暂停.通缉">通缉等级</dt><dd data-字段="通缉">—</dd></div>
+              <div><dt data-i18n="暂停.体型">体型</dt><dd data-字段="体型">—</dd></div>
+              <div><dt data-i18n="暂停.卡路里">卡路里</dt><dd data-字段="卡路里">—</dd></div>
+            </dl>
+          </article>
+        </div>
+        <h3 id="pause-crime-heading" data-i18n="暂停.犯罪档案">Criminal Profile</h3>
+        <div id="pause-crime-list" class="pause-crime-list"></div>
+      </section>
+      <section id="pause-page-地图" class="pause-page" role="tabpanel" aria-labelledby="pause-map" tabindex="0" hidden>
         <p id="pause-waypoint" class="pause-note"></p>
         <p class="pause-note" data-i18n="暂停.地图说明">按 M 或点击下方按钮打开全州地图；在地图上点击即可设置导航点。</p>
         <button id="pause-open-map" class="pause-primary" type="button" data-i18n="暂停.打开大地图">打开大地图</button>
       </section>
-      <section id="pause-page-任务" class="pause-page" role="tabpanel" aria-labelledby="pause-missions" tabindex="0" hidden>
+      <section id="pause-page-简报" class="pause-page" role="tabpanel" aria-labelledby="pause-brief" tabindex="0" hidden>
+        <h3 data-i18n="暂停.简报">简报</h3>
+        <div id="pause-brief-sheet" class="pause-brief"></div>
         <h3 data-i18n="任务.日志.标题">任务日志</h3>
         <div class="mission-log">
           <div id="pause-mission-log-list" class="mission-log-list" role="listbox" aria-label="任务列表" data-i18n-aria="任务.日志.列表"></div>
           <article id="pause-mission-log-detail" class="mission-log-detail"></article>
         </div>
       </section>
-      <section id="pause-page-简报" class="pause-page" role="tabpanel" aria-labelledby="pause-brief" tabindex="0" hidden>
-        <h3 data-i18n="暂停.简报">任务简报</h3>
-        <div id="pause-brief-sheet" class="pause-brief"></div>
-      </section>
-      <section id="pause-page-统计" class="pause-page" role="tabpanel" aria-labelledby="pause-stats" tabindex="0" hidden>
-        <h3 data-i18n="暂停.统计">统计</h3>
+      <section id="pause-page-进度" class="pause-page" role="tabpanel" aria-labelledby="pause-progress" tabindex="0" hidden>
+        <h3 data-i18n="暂停.进度">进度</h3>
         <div id="pause-stats-grid" class="pause-stats"></div>
       </section>
-      <section id="pause-page-设置" class="pause-page" role="tabpanel" aria-labelledby="pause-settings" tabindex="0" hidden>
-        <p class="pause-note" data-i18n="设置.控制说明">键鼠与手柄共用一套操作，触屏自动显示摇杆</p>
-        <button id="pause-open-settings" class="pause-primary" type="button" data-i18n="设置">设置</button>
-      </section>
-      <section id="pause-page-游戏" class="pause-page" role="tabpanel" aria-labelledby="pause-game" tabindex="0" hidden>
+      <section id="pause-page-游戏" class="pause-page pause-utility" role="region" aria-label="Game" data-i18n-aria="暂停.游戏" tabindex="0" hidden>
         <h3 data-i18n="暂停.游戏">游戏</h3>
         <button id="pause-resume" class="pause-primary" type="button" data-i18n="暂停.返回游戏">返回游戏</button>
+        <div id="pause-save-slots" class="pause-save-slots"></div>
         <button id="pause-restart" type="button" data-i18n="暂停.重启世界">重启世界连接</button>
         <button id="pause-guide" type="button" data-i18n="暂停.重新引导">重新观看引导</button>
         <button id="pause-logout" type="button" data-i18n="退出">退出登录</button>
       </section>
-      <section id="pause-page-联机" class="pause-page" role="tabpanel" aria-labelledby="pause-online" tabindex="0" hidden>
+      <section id="pause-page-联机" class="pause-page pause-utility" role="region" aria-label="Online" data-i18n-aria="暂停.联机" tabindex="0" hidden>
         <h3 data-i18n="暂停.联机">联机</h3>
         <div class="pause-online-row"><span data-i18n="暂停.在线玩家">在线玩家</span><strong id="pause-players">0</strong></div>
         <div class="pause-online-row"><span data-i18n="暂停.队伍状态">队伍状态</span><strong id="pause-crew"></strong></div>

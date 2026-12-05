@@ -1046,3 +1046,25 @@
 :root[data-theme="light"] .social-panel h2 {
   color: #0F5C58;
 }
+
+:root {
+  --HUD-血条粉待补充: var(--外观-面-128);
+  --HUD-体力色: #70bc9e;
+  --HUD-专注色: #9682f0;
+  --HUD-通缉星红待补充: #d1323f;
+  --HUD-护甲环色: var(--外观-字-04);
+  --HUD-小地图宽: max(230px, 15.73vw);
+  --HUD-小地图比: 16 / 9;
+  --HUD-小地图左: max(16px, 1.61vw);
+  --HUD-小地图下: max(16px, 2.69vh);
+  --HUD-星宽: max(18px, 1.25vw);
+  --HUD-星高: max(16px, 2.04vh);
+  --HUD-星距: max(6px, 0.625vw);
+  --HUD-星右: max(16px, 1.875vw);
+  --HUD-星顶: max(16px, 3.06vh);
+  --HUD-星闪周期: 0.6s;
+  --HUD-星闪最低: 0.35;
+  --HUD-淡出时长: 0.4s;
+  --HUD-淡入时长: 0.16s;
+  --HUD-状态条段隙: 1.5px;
+}

@@ -47,7 +47,7 @@ const {
   存档键, 临时键, 写档, 读档, 删档, 列出槽位, 建内存存储, 采集状态, 恢复状态, 安装自动存档,
   校验可恢复, 解析恢复事件, 回收拒原因键, 请求服务端恢复, 记录原生任务存档, 取缓存原生任务存档
 } = await import('../../client/gameplay/存档.js');
-const { 暂停标签定义, 下一个暂停标签 } = await import('../../client/ui/暂停菜单.js');
+const { 暂停标签定义, 下一个暂停标签, 主菜单项定义 } = await import('../../client/ui/暂停菜单.js');
 const { 槽位显示, 存档界面 } = await import('../../client/ui/存档界面.js');
 const { readFileSync } = await import('node:fs');
 const { fileURLToPath } = await import('node:url');
@@ -471,16 +471,17 @@ test('自动存档_没有有效位置时报告而不是写空档', () => {
   assert.equal(存储.读取(存档键(自动存档槽位)), null);
 });
 
-test('暂停菜单_存档页签排在统计之后且可循环导航', () => {
-  const 编号表 = 暂停标签定义.map(项 => 项.编号);
-  assert.ok(编号表.includes('存档'));
-  assert.equal(编号表.indexOf('存档'), 编号表.indexOf('统计') + 1);
-  assert.equal(下一个暂停标签('统计', 1), '存档');
-  assert.equal(下一个暂停标签('存档', -1), '统计');
-  assert.equal(下一个暂停标签('联机', 1), 编号表[0]);
-  const 定义 = 暂停标签定义.find(项 => 项.编号 === '存档');
-  assert.equal(定义?.按钮id, 'pause-save');
-  assert.equal(定义?.页面id, 'pause-page-存档');
+test('暂停菜单_存档入口挂在主菜单游戏项而非页签', () => {
+  const 编号表: string[] = 暂停标签定义.map(项 => 项.编号);
+  assert.deepEqual(编号表, ['主角', '地图', '简报', '进度']);
+  assert.equal(编号表.includes('存档'), false);
+  assert.equal(下一个暂停标签('进度', 1), '主角');
+  const 游戏 = 主菜单项定义.find(项 => 项.编号 === '游戏');
+  assert.equal(游戏?.动作, '工具');
+  assert.equal(游戏?.目标, '游戏');
+  const 页面 = readFileSync(`${项目根}index.html`, 'utf8');
+  const 游戏页 = 页面.slice(页面.indexOf('id="pause-page-游戏"'), 页面.indexOf('id="pause-page-联机"'));
+  assert.ok(游戏页.includes('id="pause-save-slots"'), '存档槽位必须落在游戏页');
 });
 
 test('槽位显示_空位与损坏与正常三种呈现', () => {
@@ -501,22 +502,24 @@ test('槽位显示_空位与损坏与正常三种呈现', () => {
   assert.ok(好.摘要文本.includes('光明广场'));
 });
 
-test('暂停菜单_源码里接了存档页、离开按钮与自动存档', () => {
+test('暂停菜单_源码里接了存档面板、离开按钮与自动存档', () => {
   const 源码 = readFileSync(`${项目根}client/ui/暂停菜单.ts`, 'utf8');
-  assert.ok(源码.includes("编号: '存档'"));
+  assert.ok(源码.includes("编号: '游戏'"));
   assert.ok(源码.includes('store-save') === false);
   assert.ok(源码.includes('确保存档页'));
+  assert.ok(源码.includes('挂载存档界面'));
+  assert.ok(源码.includes("document.getElementById('pause-save-slots')"));
   assert.ok(源码.includes('pause-exit'));
   assert.ok(源码.includes('安装自动存档'));
   assert.ok(源码.includes("订阅语言变更"));
-  assert.ok(源码.includes("this.当前标签 === '存档' && this.存档页?.移动焦点"));
+  assert.ok(源码.includes("this.工具页 === '游戏' && this.存档页?.移动焦点"));
   assert.ok(源码.includes('min-height: 44px'));
   assert.ok(源码.includes('outline: 3px solid #62e6e2'));
 });
 
 test('暂停菜单_页面里有继续地图设置离开四个入口', () => {
   const 页面 = readFileSync(`${项目根}index.html`, 'utf8');
-  for (const id of ['pause-resume', 'pause-open-map', 'pause-open-settings', 'pause-logout', 'pause-stats']) {
+  for (const id of ['pause-resume', 'pause-open-map', 'pause-menu-settings', 'pause-logout', 'pause-progress']) {
     assert.ok(页面.includes(`id="${id}"`), `缺少入口 ${id}`);
   }
 });

@@ -95,14 +95,26 @@ function 记录登录失败(): void {
   const 退避 = 登录退避毫秒(连续登录失败);
   if (退避 > 0) 退避到 = Date.now() + 退避;
 }
-function 接收登录(data: Record<string, unknown>, 自动登录: boolean): 认证结果 {
+function 接收登录(data: Record<string, unknown>, 自动登录: boolean, 立即进入 = true): 认证结果 {
   const 凭据 = 提取登录令牌(取响应(data));
   if (!data.ok || !凭据) return { 成功: false, 文案: 错误文案(data, '认证失败') };
   保存登录凭据(凭据, 自动登录);
   连续登录失败 = 0;
   退避到 = 0;
-  进入游戏();
+  if (立即进入) 进入游戏();
   return { 成功: true, 文案: '' };
+}
+
+let 收束中 = false;
+async function 登录成功后(): Promise<void> {
+  if (收束中 || 已认证) return;
+  收束中 = true;
+  try {
+    await 卡片?.登录收束();
+  } finally {
+    收束中 = false;
+  }
+  进入游戏();
 }
 
 const 服务: 认证服务 = {
@@ -116,7 +128,6 @@ const 服务: 认证服务 = {
       保存登录凭据(凭据, 读取账号选项().自动登录);
       连续登录失败 = 0;
       退避到 = 0;
-      进入游戏();
       return { 成功: true, 文案: '' };
     } catch (error) {
       记录登录失败();
@@ -128,7 +139,7 @@ const 服务: 认证服务 = {
       const 数据 = await 请求(接口地址('认证/注册'), { shouJiHao: 载荷.手机号, yanZhengMa: 载荷.验证码, yongHuMing: 载荷.用户名, miMa: 载荷.密码, tongYiXieYi: true, chuShengRiQi: 载荷.出生日期, jingWai: 载荷.境外, shiQu: 时区() });
       const 凭据 = 提取登录令牌(取响应(数据));
       if (!数据.ok || !凭据) return { 成功: false, 文案: 错误文案(数据, '认证失败') };
-      return 接收登录(数据, 读取账号选项().自动登录);
+      return 接收登录(数据, 读取账号选项().自动登录, false);
     } catch (error) {
       return { 成功: false, 文案: 请求错误文案(error) };
     }
@@ -208,7 +219,7 @@ export function 初始化界面(): void {
       元素('auth-screen')?.classList.add('hidden');
       元素('pause-panel')?.classList.remove('hidden');
     },
-    登录成功: () => {}
+    登录成功: () => { void 登录成功后(); }
   }, {
     get 用户协议(): string { return 当前语言() === 'en-US' ? 用户协议英文 : 用户协议中文; },
     get 隐私政策(): string { return 当前语言() === 'en-US' ? 隐私政策英文 : 隐私政策中文; }
