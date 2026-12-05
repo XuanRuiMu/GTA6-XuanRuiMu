@@ -1,7 +1,7 @@
-import { createSynthResources, createMotorVoice, setControlRate } from './音频合成.js';
-import { createEventResources, playEvent, createWindVoice } from './音频事件.js';
-import { CityAudioSources } from './音频声源.js';
-import { CityAcoustics } from './音频声学.js';
+import { 创建合成音频资源, 创建引擎声部, setControlRate } from './音频合成.js';
+import { 创建事件音频资源, 播放事件音, 创建风声部 } from './音频事件.js';
+import { 城市声源 } from './音频声源.js';
+import { 城市声学 } from './音频声学.js';
 import { getIslandBoundsAtZ, nearestRoads, blockAt } from './城市配置.js';
 import {
   判定地面材质, 事件分组, 分组增益, 脚步参数
@@ -108,10 +108,10 @@ const 事件空间 = {
   pickup: { 参考: 1, 距离: 30, 湿: 0.4 }
 };
 
-class CityAudioSystem {
+class 城市音频系统 {
   constructor(simulation, { onStateChange = () => {} } = {}) {
-    this.sources = new CityAudioSources(simulation);
-    this.acoustics = new CityAcoustics(simulation.controllerManager);
+    this.sources = new 城市声源(simulation);
+    this.acoustics = new 城市声学(simulation.controllerManager);
     this.onStateChange = onStateChange;
     this.context = null;
     this.ready = false;
@@ -219,7 +219,7 @@ class CityAudioSystem {
       listener.forwardX, listener.forwardY, listener.forwardZ,
       listener.upX, listener.upY, listener.upZ
     );
-    this.resources = createEventResources(context, createSynthResources(context));
+    this.resources = 创建事件音频资源(context, 创建合成音频资源(context));
     this.mix = context.createGain();
     this.compressor = context.createDynamicsCompressor();
     this.compressor.threshold.value = -16;
@@ -248,7 +248,7 @@ class CityAudioSystem {
     this.reflectionFilter.frequency.value = 2400;
     this.reflectionFilter.Q.value = 0.5;
     this.reflections.connect(this.reverb).connect(this.reflectionFilter).connect(this.分组('环境'));
-    this.wind = createWindVoice(context, this.resources, this.分组('环境'));
+    this.wind = 创建风声部(context, this.resources, this.分组('环境'));
     this.刷新分组增益();
     context.onstatechange = () => this.onStateChange();
   }
@@ -379,7 +379,7 @@ class CityAudioSystem {
           siren ? 9 : source.kind === 'helicopter' ? 12 : 4, siren ? 0.9 : 0, siren, siren ? 1.4 : 1);
         let voice = null;
         try {
-          voice = createMotorVoice(this.context, this.resources, siren ? 'siren' : source.kind, emitter.input);
+          voice = 创建引擎声部(this.context, this.resources, siren ? 'siren' : source.kind, emitter.input);
         } catch (错误) {
           console.warn('[音频] 引擎音源不可用', { 类型: source.kind, 原因: String(错误 && 错误.message ? 错误.message : 错误) });
         }
@@ -533,7 +533,7 @@ class CityAudioSystem {
       模块: '音频',
       执行: () => {
         if (注入失败) throw new Error('音源解码失败');
-        return playEvent(this.context, this.resources, kind, emitter.input, { seed: source.seed, ...options });
+        return 播放事件音(this.context, this.resources, kind, emitter.input, { seed: source.seed, ...options });
       }
     });
     if (!voice) {
@@ -779,4 +779,4 @@ class CityAudioSystem {
   }
 }
 
-export { CityAudioSystem };
+export { 城市音频系统 };

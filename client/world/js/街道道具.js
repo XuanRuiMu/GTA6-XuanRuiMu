@@ -40,7 +40,7 @@ function atlasPlane(width, height, rect, x, y, z, rotationX = 0, rotationY = 0) 
   return geometry.rotateX(rotationX).rotateY(rotationY).translate(x, y, z);
 }
 
-export function createSubwayEntranceParts() {
+export function 创建地铁入口部件() {
   const green = 0x254938;
   const structure = [box(2.1, 1.22, 6.2, 0, -0.39, 0, 0x777c78)];
   for (const x of [-0.98, 0.98]) {
@@ -116,7 +116,7 @@ export function createSubwayEntranceParts() {
   ];
 }
 
-export function createFoodCartParts() {
+export function 创建餐车部件() {
   const steel = [];
   const trim = [];
   steel.push(box(1.3, 0.75, 2.04, 0, 0.88, 0, 0xabb7b8));

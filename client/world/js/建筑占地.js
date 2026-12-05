@@ -19,7 +19,7 @@ function partyWallHeight(record, a, b, neighbours) {
   return height;
 }
 
-function createBuildingFootprints(material, records, getNeighbours) {
+function 创建建筑占地(material, records, getNeighbours) {
   const cells = new Map();
   records.forEach((record, index) => {
     if (!(record.height > 0)) return;
@@ -93,4 +93,4 @@ function createBuildingFootprints(material, records, getNeighbours) {
   return group;
 }
 
-export { createBuildingFootprints };
+export { 创建建筑占地 };

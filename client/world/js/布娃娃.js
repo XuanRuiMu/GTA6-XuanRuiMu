@@ -635,7 +635,7 @@ class Ragdoll {
 const _wall = { nx: 0, nz: 0, depth: 0 };
 const _wheel = { hit: false };
 
-function createMover() {
+function 创建移动体() {
   return {
     x: 0, z: 0, y: 0, heading: 0, vx: 0, vz: 0, yawRate: 0, pitch: 0, roll: 0, dt: 1 / 60,
     shape: null, mass: 1600, jx: 0, jy: 0, jz: 0, ref: null, wheelHits: 0, knocks: true
@@ -853,4 +853,4 @@ function vehicleShape(geometry, { cell = 0.08, wheels = [] } = {}) {
   return shape;
 }
 
-export { RAGDOLL_POINTS, Ragdoll, createMover, vehicleShape, moverLocal };
+export { RAGDOLL_POINTS, Ragdoll, 创建移动体, vehicleShape, moverLocal };

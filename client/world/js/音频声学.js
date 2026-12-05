@@ -38,7 +38,7 @@ function thickness(c, ax, ay, az, bx, by, bz, allowEndInside = false) {
   return fraction * Math.hypot(dx, dy, dz);
 }
 
-class CityAcoustics {
+class 城市声学 {
   constructor(controllerManager) {
     this.controllers = controllerManager;
     this.buildings = [];
@@ -92,4 +92,4 @@ class CityAcoustics {
   }
 }
 
-export { CityAcoustics };
+export { 城市声学 };

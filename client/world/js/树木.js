@@ -153,7 +153,7 @@ function sprayBounds(prims) {
   return { minX, maxX, minY, maxY };
 }
 
-function createLeafAtlas() {
+function 创建叶簇图集() {
   const ctx2d = () => {
     const c = document.createElement('canvas');
     c.width = c.height = ATLAS_SIZE;
@@ -697,7 +697,7 @@ function placeCards(sp, branches, lod, tileMeters, rng, crown) {
   return cards;
 }
 
-function buildTreeGeometries(speciesIndex, variant, tileMeters) {
+function 创建树木几何体(speciesIndex, variant, tileMeters) {
   const sp = SPECIES[speciesIndex];
   const seed = 7919 * (speciesIndex + 1) + 104729 * (variant + 1);
   const branches = growTree(sp, seed);
@@ -790,10 +790,10 @@ function createTreeClearance(colliders) {
 function createTreeField(_scene, sites, colliders = []) {
   const group = new THREE.Group();
   group.name = 'Trees';
-  const atlas = createLeafAtlas();
+  const atlas = 创建叶簇图集();
   const material = createTreeMaterial(atlas.texture);
 
-  const geos = SPECIES.map((_, s) => [0, 1].map((v) => buildTreeGeometries(s, v, atlas.tileMeters)));
+  const geos = SPECIES.map((_, s) => [0, 1].map((v) => 创建树木几何体(s, v, atlas.tileMeters)));
   const clearOfBuildings = createTreeClearance(colliders);
   const treeBounds = geos.map((variants) => variants.map((levels) => {
     const bounds = new THREE.Box3();
@@ -1141,4 +1141,4 @@ function createTreeField(_scene, sites, colliders = []) {
   return { group, material, atlas, update, meshes: instanced, stats, sites: plantedSites };
 }
 
-export { createTreeField, createLeafAtlas, buildTreeGeometries, SPECIES as TREE_SPECIES };
+export { createTreeField, 创建叶簇图集, 创建树木几何体, SPECIES as TREE_SPECIES };

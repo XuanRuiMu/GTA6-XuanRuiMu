@@ -1195,7 +1195,7 @@ function ridgeProfile(d, h, cw, back) {
   return h * crest * fall;
 }
 
-function ridgeHeightAt(x, z) {
+function 取山脊高度(x, z) {
   if (z < RIDGE_Z0 || z > RIDGE_Z1) return 0;
   const r = ridgeParamsAt(z);
   const d = r.x - x;
@@ -1426,7 +1426,7 @@ function generateBlock(list, zone, land, i, j, c, dM, lu, rand) {
         if (nearShore && k !== 8 && (landAt(q.x, q.z) !== land || shoreDist(land, q.x, q.z, 8) < 5)) return null;
         for (const ex of nearEx) if (ex.test(q.x, q.z)) return null;
         if (onRidge) {
-          const rh = ridgeHeightAt(q.x, q.z);
+          const rh = 取山脊高度(q.x, q.z);
           rMin = Math.min(rMin, rh);
           rMax = Math.max(rMax, rh);
         }
@@ -1548,7 +1548,7 @@ function ridgeFloorUnder(x, z, w, d, rot) {
   const c = Math.cos(rot);
   const s = Math.sin(rot);
   for (const [a, b] of [[0, 0], [-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
-    m = Math.min(m, ridgeHeightAt(x + a * w * c + b * d * s, z - a * w * s + b * d * c));
+    m = Math.min(m, 取山脊高度(x + a * w * c + b * d * s, z - a * w * s + b * d * c));
   }
   return m;
 }
@@ -2863,7 +2863,7 @@ function buildOuterBridge(group, parts, spec, mats) {
   if (gwb) {
     const yA = spec.deckY - 6;
     const pB = at(anchor2);
-    const yB = ridgeHeightAt(pB.x, pB.z) + 0.3;
+    const yB = 取山脊高度(pB.x, pB.z) + 0.3;
     const ease = (x) => 0.55 * x + 0.45 * smooth01(x);
     profile = (t) => {
       if (t <= 0) return 0;
@@ -2873,7 +2873,7 @@ function buildOuterBridge(group, parts, spec, mats) {
         return yA + (yB - yA) * s + 4 * Math.sin(Math.PI * s);
       }
       const p = at(Math.min(1, t));
-      return ridgeHeightAt(p.x, p.z) + 0.3;
+      return 取山脊高度(p.x, p.z) + 0.3;
     };
   }
   const trussH = gwb ? 9 : 8;
@@ -2946,7 +2946,7 @@ function createLandmarkMaterials() {
   };
 }
 
-function buildBoroughs(scene, { sidewalks = [] } = {}) {
+function 构建行政区(scene, { sidewalks = [] } = {}) {
   const t0 = performance.now();
   const group = new THREE.Group();
   group.name = 'Boroughs';
@@ -2989,7 +2989,7 @@ function buildBoroughs(scene, { sidewalks = [] } = {}) {
 
   scene.add(group);
   console.info(`[boroughs] ${list.length} buildings ${JSON.stringify(stats)} built in ${(performance.now() - t0).toFixed(0)} ms`);
-  return { group, ridgeHeightAt, landAt, colliders: bridgeSite.colliders.concat(tram.colliders), update: tram.update };
+  return { group, 取山脊高度, landAt, colliders: bridgeSite.colliders.concat(tram.colliders), update: tram.update };
 }
 
-export { buildBoroughs, ridgeHeightAt, landAt as boroughLandAt };
+export { 构建行政区, 取山脊高度, landAt as boroughLandAt };

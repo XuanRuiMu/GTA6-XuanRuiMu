@@ -42,15 +42,15 @@ import {
 import {
   createRoadSurfaceMaterial,
   createSidewalkMaterial,
-  createCurbMaterial,
+  创建路缘石材质,
   createWaterMaterial,
   createParkLawnMaterial,
   cityUniforms,
-  createParkPavingMaterial,
+  创建公园铺装材质,
   createIronFenceMaterial,
   createParkLampGlobeMaterial,
   createTktsStepMaterial,
-  createMarbleAshlarMaterial,
+  创建大理石块材材质,
   createParkWallMaterial,
   createParkLampPoolMaterial,
   createTunnelShadeMaterial
@@ -67,7 +67,7 @@ let parkTreeSites;
 let parkLampSites;
 let pavedPlazaRects;
 let sidewalkBlocks;
-let fdrViaduct;
+let 罗斯福大道高架;
 let streetGroundSurfaces = [];
 
 function addStreetGround(poly, height) {
@@ -1297,7 +1297,7 @@ function buildWaterfrontPiers(group) {
   B.build(group, new Set([BL, PA]));
 }
 
-function buildCityGrid(scene) {
+function 构建城市网格(scene) {
   streetGroundSurfaces = [];
   const group = new THREE.Group();
   group.name = 'ManhattanCityGrid';
@@ -1336,7 +1336,7 @@ function buildCityGrid(scene) {
   const cpMeadowMat = createParkLawnMaterial(true);
 
   const sidewalkMat = createSidewalkMaterial();
-  const curbMat = createCurbMaterial();
+  const curbMat = 创建路缘石材质();
   const medianHedgeMat = new THREE.MeshStandardNodeMaterial({ color: 0x366e3b, roughness: 0.82 });
   const blockSidewalks = []; 
   const roadSidewalks = []; 
@@ -1406,7 +1406,7 @@ function buildCityGrid(scene) {
   curbInstanced.instanceMatrix.needsUpdate = true;
   group.add(swInstanced, curbInstanced);
 
-  const pavingMat = createParkPavingMaterial();
+  const pavingMat = 创建公园铺装材质();
   const graniteMat = new THREE.MeshStandardNodeMaterial({ color: 0x86837c, roughness: 0.8 }); 
   const benchMatrices = []; 
   const lampMatrices = []; 
@@ -1945,7 +1945,7 @@ function buildCityGrid(scene) {
     archShape.closePath();
     const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: 4.4, bevelEnabled: false, curveSegments: 16 });
     archGeo.translate(0, 0, -2.2);
-    const archMat = createMarbleAshlarMaterial();
+    const archMat = 创建大理石块材材质();
     const arch = new THREE.Mesh(archGeo, archMat);
     arch.position.set(wsArchX, PARK_Y, wsArchZ);
     arch.castShadow = true;
@@ -2213,7 +2213,7 @@ function buildCityGrid(scene) {
   scene.add(group);
 
   const sidewalks = roadSidewalks;
-  const colliders = (fdrViaduct && fdrViaduct.colliders) || [];
+  const colliders = (罗斯福大道高架 && 罗斯福大道高架.colliders) || [];
   return { group, sidewalks, footprints, highwayLanes, colliders, roadPaint };
 }
 
@@ -2535,7 +2535,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   for (let i = lampSpots.length - 1; i >= 0; i--) {
     if (viaduct.keepOut(lampSpots[i][0], lampSpots[i][2])) lampSpots.splice(i, 1); 
   }
-  fdrViaduct = viaduct;
+  罗斯福大道高架 = viaduct;
 
   const zW = westRows[westRows.length - 1].z;
   const wFrames = westRows.filter((r) => r.z >= zW - 42 - 1e-6).map((r) => {
@@ -3032,12 +3032,12 @@ function buildUnderpassPortal(frames, acc, quad, lights, colliders) {
 }
 
 export {
-  buildCityGrid,
+  构建城市网格,
   getStreetGroundHeight,
   centralParkClearings,
   parkTreeSites,
   parkLampSites,
   pavedPlazaRects,
   sidewalkBlocks,
-  fdrViaduct
+  罗斯福大道高架
 };

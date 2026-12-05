@@ -540,7 +540,7 @@ function bodyProfile(spec) {
   return body;
 }
 
-function carLayout(spec) {
+function 汽车布局(spec) {
   if (spec._layout) return spec._layout;
   const body = bodyProfile(spec);
   const archR = spec.wheelRadius + spec.archGap;
@@ -807,13 +807,13 @@ function cabinStations(spec, detail) {
 
 function buildCarCabin(spec, detail = 1) {
   if (spec.cargo) return buildCargoCabin(spec, detail);
-  const L = carLayout(spec);
+  const L = 汽车布局(spec);
   const sections = cabinStations(spec, detail).map((z) => cabinSection(L.cabin(z), detail, spec.cabin.roofRound));
   return part(new LoftGeometry(sections, { closed: false }), CAR_PARTS.WINDOW);
 }
 
 function buildCargoCabin(spec, detail = 1) {
-  const L = carLayout(spec);
+  const L = 汽车布局(spec);
   const cab = spec.cabin;
   const cargo = spec.cargo;
   const rise = smoothCurve(cargo.rise);
@@ -898,7 +898,7 @@ function carBodyHalfWidthAt(spec, z, y) {
   return s.xE;
 }
 
-function buildCarSidePatch(spec, side, z0, z1, y0, y1, offset = 0.003, nz = 10, ny = 6) {
+function 构建车门侧补片(spec, side, z0, z1, y0, y1, offset = 0.003, nz = 10, ny = 6) {
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -995,7 +995,7 @@ function buildSteerableWheelGeo(spec, side) {
 }
 
 function buildMirrors(spec) {
-  const L = carLayout(spec);
+  const L = 汽车布局(spec);
   const z = spec.cabin.cowl - 0.17;
   const c = L.cabin(z);
   const [sx, sy, sz] = spec.mirrorScale || [1, 1, 1];
@@ -1014,7 +1014,7 @@ function buildMirrors(spec) {
 }
 
 function buildRoofRails(spec) {
-  const L = carLayout(spec);
+  const L = 汽车布局(spec);
   const cab = spec.cabin;
   const list = [];
   for (const side of [-1, 1]) {
@@ -1037,7 +1037,7 @@ function buildRoofRails(spec) {
 
 const TOPPER = { length: 1.06, base: 0.12, top: 0.08, height: 0.33, lift: 0.05 };
 function taxiSignPlacement(spec) {
-  const L = carLayout(spec);
+  const L = 汽车布局(spec);
   const cab = spec.cabin;
   const z = lerp(cab.roofFront, cab.roofRear, 0.45);
   const c = L.cabin(z);
@@ -1124,7 +1124,7 @@ function buildCarProxyGeometry(spec) {
 }
 
 function buildLightbarGeometry(spec = BODY_SPECS.sedan) {
-  const L = carLayout(spec);
+  const L = 汽车布局(spec);
   const cab = spec.cabin;
   const z = lerp(cab.roofFront, cab.roofRear, 0.32);
   const c = L.cabin(z);
@@ -1139,7 +1139,7 @@ function buildLightbarGeometry(spec = BODY_SPECS.sedan) {
 
 let _lightbarMat = null;
 
-function createLightbarMaterial() {
+function 创建警灯条材质() {
   if (_lightbarMat) return _lightbarMat;
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.12, metalness: 0.25 });
   const lightbar = () => {
@@ -1234,7 +1234,7 @@ const OCCUPANT_SKIN = [0xc68863, 0x8a5535, 0xe0b090, 0x5a3424, 0xa96f4c];
 const OCCUPANT_CLOTHES = [0x1a1c22, 0x4a5060, 0x2a3a5a, 0x8a8478, 0x5a2a2a];
 
 function cabinInterior(spec, o, d, hash) {
-  const L = carLayout(spec);
+  const L = 汽车布局(spec);
   const cab = spec.cabin;
   const seats = spec.interior.seats;
   const bulkhead = spec.interior.bulkhead;
@@ -1584,7 +1584,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
     return _carMaterialCache.get(cacheKey);
   }
 
-  const L = carLayout(spec);
+  const L = 汽车布局(spec);
   const cab = spec.cabin;
   const fixed = fixedColorHex !== null;
   const stateUniform = fixed ? uniform(new THREE.Vector4(0, 0, 0, 0)) : null;
@@ -2338,10 +2338,10 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
 export {
   CAR_PARTS,
   BODY_SPECS,
-  carLayout,
+  汽车布局,
   carBodyHalfWidthAt,
   carTipZ,
-  buildCarSidePatch,
+  构建车门侧补片,
   buildSteerableWheelGeo,
   buildCarGeometry,
   buildCarProxyGeometry,
@@ -2353,6 +2353,6 @@ export {
   objectViewRay,
   throughGlass,
   buildLightbarGeometry,
-  createLightbarMaterial,
+  创建警灯条材质,
   buildBodyLoft
 };

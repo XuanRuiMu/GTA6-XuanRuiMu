@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { buildRoadNetwork } from './路网.js';
+import { 构建路网 } from './路网.js';
 import { createPedestrianSystem } from './行人系统.js';
 import { 近景人物池 } from './真实行人.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './车辆物理.js';
-import { createMover, vehicleShape } from './布娃娃.js';
+import { 创建移动体, vehicleShape } from './布娃娃.js';
 import { signalPhase, walkSignal } from './城市配置.js';
-import { cityUniforms, createContactShadowMaterial, createCarFlareMaterial } from './TSL材质.js';
+import { cityUniforms, createContactShadowMaterial, 创建车灯光斑材质 } from './TSL材质.js';
 import {
   HEADLIGHTS,
   placeVehicleHeadlight,
@@ -25,15 +25,15 @@ import {
   carStyleCode,
   withCarSeed,
   buildLightbarGeometry,
-  createLightbarMaterial
+  创建警灯条材质
 } from './汽车.js';
 import {
   BUS_SPEC,
-  buildLoftedBusBodyGeometry,
-  buildBusSignGeometry,
+  构建公交车放样车身几何体,
+  构建公交站牌几何体,
   buildBusWheelGeo,
-  createBusWheelMaterial,
-  createLoftedBusMaterial
+  创建公交车轮材质,
+  创建公交车放样材质
 } from './公交车.js';
 
 
@@ -177,7 +177,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   unitPlane.rotateX(-Math.PI * 0.5);
   const contactShadowMat = createContactShadowMaterial();
 
-  const network = buildRoadNetwork(sidewalks, obstacles, signalIntersections);
+  const network = 构建路网(sidewalks, obstacles, signalIntersections);
   const { nodes, edges, connector, curvePoint } = network;
 
   const laneCoord = (e, i) => (e.sx + e.rx * e.lanes[i]) * e.clx + (e.sz + e.rz * e.lanes[i]) * e.clz;
@@ -381,7 +381,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     }
   }
 
-  const lightbarMat = createLightbarMaterial();
+  const lightbarMat = 创建警灯条材质();
   const policeLightbars = {
     sedan: new THREE.InstancedMesh(buildLightbarGeometry(BODY_SPECS.sedan), lightbarMat, Math.max(1, policeCounts.sedan)),
     suv: new THREE.InstancedMesh(buildLightbarGeometry(BODY_SPECS.suv), lightbarMat, Math.max(1, policeCounts.suv))
@@ -403,13 +403,13 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     ...policeLightbarMeshes
   );
 
-  const busBodyGeo = buildLoftedBusBodyGeometry();
+  const busBodyGeo = 构建公交车放样车身几何体();
   const busStates = new THREE.InstancedBufferAttribute(new Float32Array(NUM_BUSES * 4), 4);
   busBodyGeo.setAttribute('busState', busStates);
-  const busHeaderGeo = buildBusSignGeometry();
+  const busHeaderGeo = 构建公交站牌几何体();
   busHeaderGeo.setAttribute('busState', busStates);
 
-  const busBodyMat = createLoftedBusMaterial();
+  const busBodyMat = 创建公交车放样材质();
   const busDestTex = createBusDestinationTexture();
   const busDestMat = new THREE.MeshBasicNodeMaterial();
   {
@@ -420,7 +420,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     busDestMat.colorNode = texture(busDestTex, signUV).rgb.mul(1.25);
   }
 
-  const busWheelMat = createBusWheelMaterial();
+  const busWheelMat = 创建公交车轮材质();
   const busBodyInst = new THREE.InstancedMesh(busBodyGeo, busBodyMat, NUM_BUSES);
   const busHeaderInst = new THREE.InstancedMesh(busHeaderGeo, busDestMat, NUM_BUSES);
   const busWheelLeftInst = new THREE.InstancedMesh(buildBusWheelGeo(-1), busWheelMat, NUM_BUSES * 2);
@@ -464,7 +464,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   function gatherMovers(dt, playerEntity, activeMode) {
     let n = 0;
     const take = () => {
-      const m = moverPool[n] || (moverPool[n] = createMover());
+      const m = moverPool[n] || (moverPool[n] = 创建移动体());
       n++;
       m.jx = m.jy = m.jz = 0;
       m.wheelHits = 0;
@@ -2057,7 +2057,7 @@ const HWY_FAR_CULL = 1600;
 const HWY_RAMP = 32; 
 const HWY_BOX_RUN = 16; 
 
-function createHighwayTraffic(scene, lanes) {
+function 创建高速车流(scene, lanes) {
   const group = new THREE.Group();
   group.name = 'HighwayTraffic';
   scene.add(group);
@@ -2180,7 +2180,7 @@ function createHighwayTraffic(scene, lanes) {
   const flareGeo = new THREE.PlaneGeometry(1, 1);
   flareGeo.setAttribute('flarePos', new THREE.InstancedBufferAttribute(flarePos, 4));
   flareGeo.setAttribute('flareCol', new THREE.InstancedBufferAttribute(flareCol, 4));
-  const flares = new THREE.Mesh(flareGeo, createCarFlareMaterial());
+  const flares = new THREE.Mesh(flareGeo, 创建车灯光斑材质());
   flares.name = 'HighwayLampFlares';
   flares.frustumCulled = false;
   flares.visible = false;
@@ -2418,4 +2418,4 @@ function createHighwayTraffic(scene, lanes) {
   return { group, update, setDensity(value) { highwayDensity = Math.max(0.05, Math.min(1, Number(value) || 1)); }, cars, lanes };
 }
 
-export { createTrafficSystem, createHighwayTraffic };
+export { createTrafficSystem, 创建高速车流 };

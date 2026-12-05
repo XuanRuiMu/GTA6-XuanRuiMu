@@ -3,8 +3,8 @@ import { getBlockBounds, LANDMARK_SITES, BLOCKS } from './城市配置.js';
 import {
   createPreWarBuildingMaterial,
   createCurtainWallMaterial,
-  createFacadeBoxes,
-  createChryslerCrownMaterial,
+  创建立面砌块,
+  创建克莱斯勒皇冠材质,
   createBillboardMaterial
 } from './TSL材质.js';
 import { batchStaticGroupMeshes } from './批处理.js';
@@ -13,7 +13,7 @@ import { 广告文案 } from './广告文案.js';
 let bryantParkLawn;
 
 
-function buildLandmarks(scene) {
+function 构建地标(scene) {
   const group = new THREE.Group();
   group.name = 'ManhattanLandmarks';
   const colliders = [];
@@ -28,7 +28,7 @@ function buildLandmarks(scene) {
     metalness: 0.88,
     roughness: 0.12
   });
-  const chryslerCrownMat = createChryslerCrownMaterial();
+  const chryslerCrownMat = 创建克莱斯勒皇冠材质();
   const darkBronzeFrameMat = new THREE.MeshStandardNodeMaterial({
     color: 0x26221e,
     roughness: 0.36,
@@ -991,7 +991,7 @@ function buildLandmarks(scene) {
     m.removeFromParent();
   }
   for (const [mat, boxes] of facadeBoxes) {
-    const inst = createFacadeBoxes(mat, boxes);
+    const inst = 创建立面砌块(mat, boxes);
     inst.castShadow = true;
     inst.receiveShadow = true;
     group.add(inst);
@@ -1003,4 +1003,4 @@ function buildLandmarks(scene) {
   return { group, colliders };
 }
 
-export { buildLandmarks, bryantParkLawn };
+export { 构建地标, bryantParkLawn };

@@ -14,11 +14,11 @@ import {
   BLOCKS,
   LANDMARK_SITES
 } from './城市配置.js';
-import { cityUniforms, createSteamMaterial, createTreeGrateMaterial, createGodRayMaterial } from './TSL材质.js';
+import { cityUniforms, createSteamMaterial, createTreeGrateMaterial, 创建神光材质 } from './TSL材质.js';
 import { createTreeField } from './树木.js';
 import { REAL_TREES } from './树木地理数据.js';
 import { placeStreetTrees } from './树木布点.js';
-import { createSubwayEntranceParts, createFoodCartParts } from './街道道具.js';
+import { 创建地铁入口部件, 创建餐车部件 } from './街道道具.js';
 import { createSubwayEntrances } from './地铁入口.js';
 import { 罪恶都市路名 } from './罪恶都市地名.js';
 import { pavedPlazaRects, centralParkClearings, parkTreeSites, parkLampSites } from './城市网格.js';
@@ -95,7 +95,7 @@ function createWalkSignalMaterial(clock) {
   return mat;
 }
 
-function buildStreetDetails(scene, colliders = []) {
+function 构建街道细节(scene, colliders = []) {
   const group = new THREE.Group();
   group.name = 'ManhattanStreetDetails';
 
@@ -473,7 +473,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   }
   addMatrixArrayInstanced(pedGlobeGeo, pedGlobeGlow, pedPostMatrices, false);
 
-  const godRayMat = createGodRayMaterial();
+  const godRayMat = 创建神光材质();
   const godRayGeo = new THREE.PlaneGeometry(54, 92);
   const canyonShafts = [
     { x: 0,    y: 42, z: 180,  rotY: 0.32,  rotZ: -0.46 }, 
@@ -645,7 +645,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     });
     streetPointSites.push({ x: x + sn * 2.98, y: y + 2.65, z: z + cs * 2.98, color: 0xb9e8c8, intensity: 12, dist: 8.5 });
   }
-  for (const part of createSubwayEntranceParts()) {
+  for (const part of 创建地铁入口部件()) {
     addMatrixArrayInstanced(part.geometry, part.material, subwayMatrices, part.castShadow);
   }
 
@@ -699,7 +699,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     addFootprint(x, z, 1.5, 2.2);
     streetPointSites.push({ x, y: 2.15, z, color: 0xffdf9e, intensity: 28, dist: 9.5 });
   }
-  for (const part of createFoodCartParts()) {
+  for (const part of 创建餐车部件()) {
     addMatrixArrayInstanced(part.geometry, part.material, cartMatrices, part.castShadow);
   }
 
@@ -1019,4 +1019,4 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   return { group, footprints, signalClock, signalIntersections, audioSignals, treeField, update };
 }
 
-export { buildStreetDetails };
+export { 构建街道细节 };

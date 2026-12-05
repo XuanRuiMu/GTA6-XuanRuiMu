@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 广告文案 } from './广告文案.js';
 import { createFireEscapes } from './消防梯.js';
-import { addBuildingDetails } from './建筑细节.js';
+import { 添加建筑细节 } from './建筑细节.js';
 import {
   Fn,
   vec2,
@@ -36,7 +36,7 @@ import {
 } from './TSL材质.js';
 import { GEO } from './纽约地理数据.js';
 import { REAL_BUILDINGS } from './建筑地理数据.js';
-import { createBuildingFootprints } from './建筑占地.js';
+import { 创建建筑占地 } from './建筑占地.js';
 import { 规划屋顶广告块数, 广告离顶高, 水塔底部高度, 屋顶物件落地 } from '../../../shared/domain/屋顶物件.js';
 import { polygonContains, polygonBoxOverlaps } from './建筑碰撞.js';
 import { pavedPlazaRects, parkTreeSites, sidewalkBlocks } from './城市网格.js';
@@ -135,7 +135,7 @@ class Quadtree {
   }
 }
 
-function buildCityBlocks(scene, landmarkColliders = []) {
+function 构建城市街块(scene, landmarkColliders = []) {
   const group = new THREE.Group();
   group.name = 'ManhattanCityBlocks';
   const colliders = [];
@@ -350,12 +350,12 @@ function buildCityBlocks(scene, landmarkColliders = []) {
   }
   for (const { b, detail, masonry, rand } of detailsToPlace) {
     const neighbours = nearbyReserves(b, 6);
-    for (const reserve of addBuildingDetails(b, detail, { masonry, rand, neighbours })) addReserve(reserve);
+    for (const reserve of 添加建筑细节(b, detail, { masonry, rand, neighbours })) addReserve(reserve);
     quadtree.insert(detail);
   }
   surveyedBuckets.forEach((items, i) => {
     if (!items.length) return;
-    group.add(createBuildingFootprints(materials[i], items, i < 2 ? b => nearbyReserves(b, 2) : undefined));
+    group.add(创建建筑占地(materials[i], items, i < 2 ? b => nearbyReserves(b, 2) : undefined));
   });
 
   {
@@ -873,4 +873,4 @@ function buildCityBlocks(scene, landmarkColliders = []) {
   };
 }
 
-export { buildCityBlocks };
+export { 构建城市街块 };

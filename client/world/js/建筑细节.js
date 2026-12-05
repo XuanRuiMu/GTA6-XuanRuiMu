@@ -27,7 +27,7 @@ function containsBox(polygon, x, z, w, d, cs, sn) {
   return true;
 }
 
-function addBuildingDetails(b, detail, { masonry, rand, neighbours }) {
+function 添加建筑细节(b, detail, { masonry, rand, neighbours }) {
   const roofY = b.height + 0.22;
   const streetReserves = [];
   const edges = b.polygons.flatMap((polygon) => polygon.outer.map((a, i, ring) => {
@@ -118,4 +118,4 @@ function addBuildingDetails(b, detail, { masonry, rand, neighbours }) {
   return streetReserves;
 }
 
-export { addBuildingDetails };
+export { 添加建筑细节 };

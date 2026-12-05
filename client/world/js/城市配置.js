@@ -160,7 +160,7 @@ function getIslandBoundsAtZ(z) {
 }
 
 const BROADWAY_LINE = toPts(GEO.broadway);
-function getBroadwayX(z) {
+function 取百老汇横坐标(z) {
   const L = BROADWAY_LINE;
   if (z <= L[0].z) return L[0].x;
   if (z >= L[L.length - 1].z) return L[L.length - 1].x;
@@ -628,7 +628,7 @@ export {
   CENTRAL_PARK_BOUNDS,
   getIslandBoundsAtZ,
   MANHATTAN_COASTLINE,
-  getBroadwayX,
+  取百老汇横坐标,
   BROADWAY_LINE,
   WATERFRONT_PIERS,
   ROOSEVELT_ISLAND_POLYGON,

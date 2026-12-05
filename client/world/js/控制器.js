@@ -15,22 +15,22 @@ import {
   MILL_ROCK_POLYGON
 } from './城市配置.js';
 import { 在陆地内, 岸线夹持 } from '../../../shared/domain/陆地.js';
-import { cityUniforms, createCarPaintMaterial, createContactShadowMaterial } from './TSL材质.js';
+import { cityUniforms, 创建车漆材质, createContactShadowMaterial } from './TSL材质.js';
 import { 台地高度 } from '../../../shared/domain/地面过渡.js';
 import {
   BODY_SPECS,
   buildCarGeometry,
-  buildCarSidePatch,
+  构建车门侧补片,
   buildSteerableWheelGeo,
   carTipZ,
   createCarWheelMaterial,
   createLoftedCarMaterial
 } from './汽车.js';
 import {
-  buildHelicopterBodyGeometry,
-  buildHelicopterMainRotorGeometry,
-  buildHelicopterTailRotorGeometry,
-  createLoftedHelicopterMaterial
+  构建直升机机身几何体,
+  构建直升机主旋翼几何体,
+  构建直升机尾桨几何体,
+  创建直升机放样材质
 } from './直升机.js';
 import { PersonCrowd, PersonRig } from './行人.js';
 import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBeamScale } from './车灯.js';
@@ -657,7 +657,7 @@ class ThirdPersonControllerManager {
     });
     const doorMid = (spec.doors[0] + spec.doors[1]) / 2;
     for (const side of [-1, 1]) {
-      const decal = new THREE.Mesh(buildCarSidePatch(spec, side, doorMid - 0.36, doorMid + 0.36, 0.53, 0.81, 0.003), doorDecalMat);
+      const decal = new THREE.Mesh(构建车门侧补片(spec, side, doorMid - 0.36, doorMid + 0.36, 0.53, 0.81, 0.003), doorDecalMat);
       chassisPivot.add(decal);
     }
 
@@ -762,7 +762,7 @@ class ThirdPersonControllerManager {
     const leanPivot = new THREE.Group();
     root.add(leanPivot);
 
-    const frameMat = createCarPaintMaterial(0x0078e8);
+    const frameMat = 创建车漆材质(0x0078e8);
     const tireMat = new THREE.MeshStandardNodeMaterial({
       color: 0x181a1e,
       roughness: 0.60
@@ -914,7 +914,7 @@ class ThirdPersonControllerManager {
     const tiltPivot = new THREE.Group();
     root.add(tiltPivot);
 
-    const heliLoftMat = createLoftedHelicopterMaterial();
+    const heliLoftMat = 创建直升机放样材质();
     const blurDiscMat = new THREE.MeshBasicNodeMaterial({
       color: 0xc8d8e8,
       transparent: true,
@@ -923,7 +923,7 @@ class ThirdPersonControllerManager {
       depthWrite: false
     });
 
-    const heliBodyGeo = buildHelicopterBodyGeometry();
+    const heliBodyGeo = 构建直升机机身几何体();
     const heliBodyMesh = new THREE.Mesh(heliBodyGeo, heliLoftMat);
     heliBodyMesh.castShadow = true;
     heliBodyMesh.receiveShadow = true;
@@ -931,7 +931,7 @@ class ThirdPersonControllerManager {
 
     const mainRotorPivot = new THREE.Group();
     mainRotorPivot.position.set(0, 2.66, -0.35);
-    const mainRotorGeo = buildHelicopterMainRotorGeometry();
+    const mainRotorGeo = 构建直升机主旋翼几何体();
     const mainRotorMesh = new THREE.Mesh(mainRotorGeo, heliLoftMat);
     mainRotorMesh.castShadow = true;
     mainRotorPivot.add(mainRotorMesh);
@@ -942,7 +942,7 @@ class ThirdPersonControllerManager {
 
     const tailRotorPivot = new THREE.Group();
     tailRotorPivot.position.set(0.18, 2.02, -5.62);
-    const tailRotorGeo = buildHelicopterTailRotorGeometry();
+    const tailRotorGeo = 构建直升机尾桨几何体();
     const tailRotorMesh = new THREE.Mesh(tailRotorGeo, heliLoftMat);
     tailRotorPivot.add(tailRotorMesh);
     tiltPivot.add(tailRotorPivot);

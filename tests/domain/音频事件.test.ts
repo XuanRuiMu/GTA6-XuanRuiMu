@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { createEventResources, playEvent } = await import('../../client/world/js/音频事件.js');
+const { 创建事件音频资源, 播放事件音 } = await import('../../client/world/js/音频事件.js');
 const { 事件音量表 } = await import('../../shared/domain/手感参数.js');
 
 class 假节点 {
@@ -46,7 +46,7 @@ class 假上下文 {
 
 function 建资源() {
   const 上下文 = new 假上下文();
-  const 资源 = createEventResources(上下文 as unknown as BaseAudioContext, {} as Record<string, unknown>);
+  const 资源 = 创建事件音频资源(上下文 as unknown as BaseAudioContext, {} as Record<string, unknown>);
   return { 上下文, 资源 };
 }
 
@@ -67,7 +67,7 @@ test('音频事件_拳击种类有音量定义与可用缓冲', () => {
 test('音频事件_拳击可播放且结束时间落在缓冲时长内', () => {
   const { 上下文, 资源 } = 建资源();
   const 输出 = new 假节点();
-  const 事件 = playEvent(上下文 as unknown as AudioContext, 资源, 'punch', 输出 as unknown as AudioNode, { seed: 7, intensity: 0.7 });
+  const 事件 = 播放事件音(上下文 as unknown as AudioContext, 资源, 'punch', 输出 as unknown as AudioNode, { seed: 7, intensity: 0.7 });
   assert.ok(事件.endTime > 0);
   assert.ok(事件.endTime <= 0.6);
   事件.dispose(true);
@@ -76,6 +76,6 @@ test('音频事件_拳击可播放且结束时间落在缓冲时长内', () => {
 test('音频事件_未知种类静默返回', () => {
   const { 上下文, 资源 } = 建资源();
   const 输出 = new 假节点();
-  const 事件 = playEvent(上下文 as unknown as AudioContext, 资源, '不存在的声音', 输出 as unknown as AudioNode, { seed: 1 });
+  const 事件 = 播放事件音(上下文 as unknown as AudioContext, 资源, '不存在的声音', 输出 as unknown as AudioNode, { seed: 1 });
   assert.equal(事件.endTime, 0);
 });

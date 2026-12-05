@@ -84,7 +84,7 @@ function busRake(y, z, x = 0) {
   return s.rake * alongF * alongF * Math.pow(upF, 1.22) + noseBow + tailTaper;
 }
 
-function buildLoftedBusBodyGeometry() {
+function 构建公交车放样车身几何体() {
   const s = BUS_SPEC;
   const body = buildBodyLoft(s, 1);
   const pos = body.attributes.position;
@@ -166,7 +166,7 @@ function buildLoftedBusBodyGeometry() {
   return mergeGeometries(parts);
 }
 
-function buildBusSignGeometry() {
+function 构建公交站牌几何体() {
   const s = BUS_SPEC;
   const panels = [];
   const yF = 2.56;
@@ -239,7 +239,7 @@ function buildBusWheelGeo(side) {
 
 let _busWheelMat = null;
 
-function createBusWheelMaterial() {
+function 创建公交车轮材质() {
   if (_busWheelMat) return _busWheelMat;
   const p = attribute('position', 'vec3');
   const partId = attribute('partId', 'float');
@@ -477,7 +477,7 @@ function busInterior(o, d, hash) {
   return vec4(col, inside);
 }
 
-function createLoftedBusMaterial() {
+function 创建公交车放样材质() {
   if (_busLoftedMat) return _busLoftedMat;
   const s = BUS_SPEC;
   const p = attribute('position', 'vec3');
@@ -788,9 +788,9 @@ function createLoftedBusMaterial() {
 
 export {
   BUS_SPEC,
-  buildLoftedBusBodyGeometry,
-  buildBusSignGeometry,
+  构建公交车放样车身几何体,
+  构建公交站牌几何体,
   buildBusWheelGeo,
-  createBusWheelMaterial,
-  createLoftedBusMaterial
+  创建公交车轮材质,
+  创建公交车放样材质
 };

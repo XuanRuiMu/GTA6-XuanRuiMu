@@ -31,7 +31,7 @@ const union = (a, b) => {
   return va.add(vb).sub(va.mul(vb));
 };
 
-export function escapeGeometry() {
+export function 消防梯几何体() {
   const planes = [
     [3.4, 0, 0.55, 0, 1],
     [1.1, -1.7, 0, -Math.PI / 2, 1],
@@ -88,7 +88,7 @@ export function 取消防梯键(fe) {
   return `${取整(fe?.x)}|${取整(fe?.y)}|${取整(fe?.z)}|${取整((fe?.ry || 0) + (fe?.facing || 0))}|${取整(fe?.storey)}`;
 }
 
-export function createFireEscapeMaterial() {
+export function 创建消防梯材质() {
   const steel = { color: 0x22262a, roughness: 0.92, metalness: 0.22 };
   const material = new THREE.MeshStandardNodeMaterial({ ...steel, side: THREE.DoubleSide, alphaToCoverage: true });
   const part = attribute('escapePart', 'float');
@@ -215,11 +215,11 @@ export function createFireEscapeMaterial() {
 }
 
 export function createFireEscapes(group) {
-  const baseGeometry = escapeGeometry();
+  const baseGeometry = 消防梯几何体();
   baseGeometry.computeBoundingBox();
   baseGeometry.computeBoundingSphere();
   const baseAttrs = Object.entries(baseGeometry.attributes);
-  const material = createFireEscapeMaterial();
+  const material = 创建消防梯材质();
 
   const makeBucket = (name, capacity, castShadow, primaryMesh) => {
     const geo = new THREE.BufferGeometry();

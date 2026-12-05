@@ -490,7 +490,7 @@ function signal(ctx, walk) {
   }, 0.45);
 }
 
-export function createEventResources(ctx, resources) {
+export function 创建事件音频资源(ctx, resources) {
   const speakers = [
     { pitch: 99, formants: 0.88, breath: 0.06 }, { pitch: 119, formants: 0.94, breath: 0.10 },
     { pitch: 143, formants: 1.00, breath: 0.08 }, { pitch: 166, formants: 1.04, breath: 0.12 },
@@ -540,7 +540,7 @@ export function createEventResources(ctx, resources) {
   };
 }
 
-export function playEvent(ctx, resources, kind, output, options = {}) {
+export function 播放事件音(ctx, resources, kind, output, options = {}) {
   const random = randomSource(options.seed);
   const start = Math.max(ctx.currentTime, finite(options.when, ctx.currentTime));
   const intensity = clamp(finite(options.intensity, 1));
@@ -672,7 +672,7 @@ function smoothParameter(parameter, timeConstant, epsilon = 0.0001) {
   };
 }
 
-export function createWindVoice(ctx, resources, output) {
+export function 创建风声部(ctx, resources, output) {
   const master = ctx.createGain();
   master.gain.setValueAtTime(0, ctx.currentTime);
   master.gain.setTargetAtTime(1, ctx.currentTime, 0.8);

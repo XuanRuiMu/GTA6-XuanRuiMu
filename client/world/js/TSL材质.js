@@ -1235,7 +1235,7 @@ function createPreWarBuildingMaterial(opts = {}) {
   return mat;
 }
 
-function createFacadeBoxes(material, boxes) {
+function 创建立面砌块(material, boxes) {
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const box = new THREE.InstancedBufferAttribute(new Float32Array(boxes.length * 4), 4);
   geometry.setAttribute('box', box);
@@ -1252,7 +1252,7 @@ function createFacadeBoxes(material, boxes) {
 let _chryslerCrownMat = null;
 const _carPaintCache = new Map();
 
-function createChryslerCrownMaterial() {
+function 创建克莱斯勒皇冠材质() {
   if (_chryslerCrownMat) return _chryslerCrownMat;
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.86,
@@ -1333,7 +1333,7 @@ function createChryslerCrownMaterial() {
   return mat;
 }
 
-function createCarPaintMaterial(baseHex = 0xffc218) {
+function 创建车漆材质(baseHex = 0xffc218) {
   if (_carPaintCache.has(baseHex)) return _carPaintCache.get(baseHex);
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.56,
@@ -1480,7 +1480,7 @@ const pavingJoints = Fn(([style, wx, wz]) => {
   return mix(mix(hexJoint, granJoint, isGranite), blueJoint, step(1.5, style));
 });
 
-function createParkPavingMaterial() {
+function 创建公园铺装材质() {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.0,
     roughness: 0.86
@@ -1660,7 +1660,7 @@ function createTktsStepMaterial(baseY = 0.24, riserH = 0.18) {
   return mat;
 }
 
-function createMarbleAshlarMaterial() {
+function 创建大理石块材材质() {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0.0, roughness: 0.6 });
   mat.aoNode = canyonSkyAONode();
   mat.colorNode = Fn(() => {
@@ -2234,7 +2234,7 @@ function createSidewalkMaterial() {
   return mat;
 }
 
-function createCurbMaterial() {
+function 创建路缘石材质() {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.06,
     roughness: 0.72
@@ -3162,7 +3162,7 @@ function createSteamMaterial() {
   return mat;
 }
 
-function createGodRayMaterial() {
+function 创建神光材质() {
   const mat = new THREE.MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -3218,7 +3218,7 @@ function createContactShadowMaterial() {
   return mat;
 }
 
-function createCarFlareMaterial() {
+function 创建车灯光斑材质() {
   const mat = new THREE.SpriteNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -3246,28 +3246,28 @@ export {
   filteredPulse,
   createCurtainWallMaterial,
   createPreWarBuildingMaterial,
-  createFacadeBoxes,
-  createChryslerCrownMaterial,
-  createCarPaintMaterial,
+  创建立面砌块,
+  创建克莱斯勒皇冠材质,
+  创建车漆材质,
   createTreeMaterial,
-  createParkPavingMaterial,
+  创建公园铺装材质,
   createParkWallMaterial,
   createIronFenceMaterial,
   createParkLampGlobeMaterial,
   createParkLampPoolMaterial,
   createTunnelShadeMaterial,
   createTktsStepMaterial,
-  createMarbleAshlarMaterial,
+  创建大理石块材材质,
   createTreeGrateMaterial,
   createRoadSurfaceMaterial,
   createRoadPaintMaterial,
   createSidewalkMaterial,
-  createCurbMaterial,
+  创建路缘石材质,
   createBillboardMaterial,
   createWaterMaterial,
   createParkLawnMaterial,
   createSteamMaterial,
-  createGodRayMaterial,
+  创建神光材质,
   createContactShadowMaterial,
-  createCarFlareMaterial
+  创建车灯光斑材质
 };

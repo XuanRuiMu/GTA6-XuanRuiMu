@@ -77,7 +77,7 @@ class NearestSources {
   }
 }
 
-class CityAudioSources {
+class 城市声源 {
   constructor({ controllerManager, trafficSystem, highwayTraffic, streetDetails }) {
     this.controllers = controllerManager;
     this.players = Object.values(controllerManager.entities);
@@ -224,4 +224,4 @@ class CityAudioSources {
   }
 }
 
-export { CityAudioSources };
+export { 城市声源 };

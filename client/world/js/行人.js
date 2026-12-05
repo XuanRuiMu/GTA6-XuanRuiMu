@@ -555,7 +555,7 @@ function shoeSkin(z, k) {
 
 const _geometryCache = new Map();
 
-function buildPersonGeometry(detail = 1) {
+function 构建行人几何体(detail = 1) {
   if (_geometryCache.has(detail)) return _geometryCache.get(detail);
   const hi = detail > 0;
   const keep = (row, flagIndex) => hi || row[flagIndex] === 1;
@@ -792,7 +792,7 @@ function personLook(pose, base) {
   };
 }
 
-function createPersonMaterial(pose, detail = 1) {
+function 创建行人材质(pose, detail = 1) {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   const base = int(instanceIndex).mul(STRIDE);
   const info = pose.element(base.add(STRIDE - 1)); 
@@ -1193,7 +1193,7 @@ class PersonCrowd {
     const levels = Number.isFinite(farDistance) ? [1, 0] : [1];
     this.lods = levels.map((detail) => {
       const pose = attributeArray(maxCount * STRIDE, 'vec4').toReadOnly();
-      const mesh = new THREE.Mesh(buildPersonGeometry(detail), createPersonMaterial(pose, detail));
+      const mesh = new THREE.Mesh(构建行人几何体(detail), 创建行人材质(pose, detail));
       mesh.name = detail ? 'PeopleNear' : 'PeopleFar';
       mesh.count = 1; 
       mesh.frustumCulled = false;
@@ -2488,6 +2488,6 @@ for (const rise of [PRONE_RISE, SUPINE_RISE]) {
 }
 
 export {
-  BONE as PERSON_BONES, buildPersonGeometry, createPersonMaterial, PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE,
+  BONE as PERSON_BONES, 构建行人几何体, 创建行人材质, PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE,
   RISE_BLEND
 };

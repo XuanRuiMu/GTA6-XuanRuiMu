@@ -94,7 +94,7 @@ function heliAirfoilSection(xCenter, yCenter, zCenter, halfThickX, chordZ) {
   ];
 }
 
-function buildHelicopterBodyGeometry() {
+function 构建直升机机身几何体() {
   const parts = [];
 
   const fuselageProfile = [
@@ -220,7 +220,7 @@ function buildHelicopterBodyGeometry() {
   return mergeGeometries(parts);
 }
 
-function buildHelicopterMainRotorGeometry() {
+function 构建直升机主旋翼几何体() {
   const parts = [];
 
   const mast = new THREE.CylinderGeometry(0.11, 0.14, 0.52, 14).translate(0, -0.18, 0);
@@ -249,7 +249,7 @@ function buildHelicopterMainRotorGeometry() {
   return mergeGeometries(parts);
 }
 
-function buildHelicopterTailRotorGeometry() {
+function 构建直升机尾桨几何体() {
   const parts = [];
   const hub = new THREE.CylinderGeometry(0.09, 0.09, 0.18, 12)
     .rotateZ(Math.PI * 0.5);
@@ -267,7 +267,7 @@ function buildHelicopterTailRotorGeometry() {
 
 let _heliLoftedMat = null;
 
-function createLoftedHelicopterMaterial() {
+function 创建直升机放样材质() {
   if (_heliLoftedMat) return _heliLoftedMat;
 
   const mat = new THREE.MeshStandardNodeMaterial();
@@ -398,8 +398,8 @@ function createLoftedHelicopterMaterial() {
 }
 
 export {
-  buildHelicopterBodyGeometry,
-  buildHelicopterMainRotorGeometry,
-  buildHelicopterTailRotorGeometry,
-  createLoftedHelicopterMaterial
+  构建直升机机身几何体,
+  构建直升机主旋翼几何体,
+  构建直升机尾桨几何体,
+  创建直升机放样材质
 };

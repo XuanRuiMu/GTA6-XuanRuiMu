@@ -100,7 +100,7 @@ function createRoadPaintChunkBuilder(name, { cellSize = PAINT_CELL_SIZE, cullDis
   return { strip3D, build };
 }
 
-function buildRoadPaint(scene, network, sharedBuilder = null) {
+function 构建路面标线(scene, network, sharedBuilder = null) {
   const builder = sharedBuilder || createRoadPaintChunkBuilder('RoadMarkings');
   const lines = [];
   const bends = new Map();
@@ -248,4 +248,4 @@ function buildRoadPaint(scene, network, sharedBuilder = null) {
   return group;
 }
 
-export { buildRoadPaint, createRoadPaintChunkBuilder };
+export { 构建路面标线, createRoadPaintChunkBuilder };

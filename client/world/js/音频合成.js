@@ -203,7 +203,7 @@ function sirenSweepWave(context) {
   return context.createPeriodicWave(real, imaginary);
 }
 
-export function createSynthResources(context) {
+export function 创建合成音频资源(context) {
   const sampleRate = context.sampleRate;
   const noise = context.createBuffer(1, Math.round(sampleRate * 2), sampleRate);
   const samples = noise.getChannelData(0);
@@ -277,7 +277,7 @@ function smoothParameter(parameter, timeConstant = 0.07, epsilon = 0.0001, snapI
   };
 }
 
-export function createMotorVoice(context, resources, kind, output) {
+export function 创建引擎声部(context, resources, kind, output) {
   if (!['sedan', 'suv', 'bus', 'boat', 'helicopter', 'cyclist', 'siren'].includes(kind)) {
     throw new RangeError(`Unknown motor voice: ${kind}`);
   }

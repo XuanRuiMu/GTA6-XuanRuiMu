@@ -9,13 +9,13 @@ import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { createPostProcessing } from './后处理.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { getLocationLabel, getIslandBoundsAtZ, isTypingInField, ROADS, BLOCKS, NYC_LANDMARKS } from './城市配置.js';
-import { buildCityGrid } from './城市网格.js';
-import { buildBoroughs } from './行政区.js';
-import { buildLandmarks } from './地标.js';
-import { buildCityBlocks } from './建筑.js';
-import { buildStreetDetails } from './街道细节.js';
-import { createTrafficSystem, createHighwayTraffic } from './交通.js';
-import { buildRoadPaint } from './路面标线.js';
+import { 构建城市网格 } from './城市网格.js';
+import { 构建行政区 } from './行政区.js';
+import { 构建地标 } from './地标.js';
+import { 构建城市街块 } from './建筑.js';
+import { 构建街道细节 } from './街道细节.js';
+import { createTrafficSystem, 创建高速车流 } from './交通.js';
+import { 构建路面标线 } from './路面标线.js';
 import { ThirdPersonControllerManager } from './控制器.js';
 import { TouchControls } from './触屏控制.js';
 import { GamepadControls } from './手柄控制.js';
@@ -27,7 +27,7 @@ import { NYCMapSystem } from './纽约地图.js';
 import { 创建水下生态 } from './水下生态.js';
 import { setupSceneCulling, updateSceneCulling } from './场景剔除.js';
 import { 分块剔除半径 } from '../../../shared/domain/距离剔除.js';
-import { CityAudioSystem } from './音频系统.js';
+import { 城市音频系统 } from './音频系统.js';
 import { cityUniforms, 设置各向异性上限 } from './TSL材质.js';
 import { 获取画质设置 } from '../../ui/画质设置.js';
 import { 篮球场地 } from '../../../shared/domain/篮球场地.js';
@@ -128,21 +128,21 @@ async function initApp() {
   markInit('lighting');
 
   await showLoadingStage(取文本('加载.街道公园'), 'cityGrid');
-  const cityGrid = buildCityGrid(scene);
+  const cityGrid = 构建城市网格(scene);
   markInit('cityGrid');
   await showLoadingStage(取文本('加载.桥梁外围'), 'boroughs');
-  const boroughs = buildBoroughs(scene, { sidewalks: cityGrid.sidewalks });
+  const boroughs = 构建行政区(scene, { sidewalks: cityGrid.sidewalks });
   markInit('boroughs');
   await showLoadingStage(取文本('加载.地标'), 'landmarks');
-  const { colliders: landmarkColliders } = buildLandmarks(scene);
+  const { colliders: landmarkColliders } = 构建地标(scene);
   markInit('landmarks');
   await showLoadingStage(取文本('加载.建筑立面'), 'blocks');
-  const cityBlocks = buildCityBlocks(scene, landmarkColliders);
+  const cityBlocks = 构建城市街块(scene, landmarkColliders);
   markInit('blocks');
   const allColliders = [...landmarkColliders, ...cityBlocks.colliders, ...boroughs.colliders, ...(cityGrid.colliders || [])];
 
   await showLoadingStage(取文本('加载.街景'), 'streetDetails');
-  const streetDetails = buildStreetDetails(scene, allColliders);
+  const streetDetails = 构建街道细节(scene, allColliders);
   const 街道家具系统 = 创建街道家具({ 场景: scene, 人行道表: cityGrid.sidewalks, 建筑表: allColliders });
   markInit('streetDetails');
   await showLoadingStage(取文本('加载.交通行人'), 'traffic');
@@ -152,9 +152,9 @@ async function initApp() {
     ...allColliders.filter((c) => !c.obb && (c.minY ?? 0) < 3.5)
   ], streetDetails.signalIntersections);
   markInit('traffic');
-  const highwayTraffic = createHighwayTraffic(scene, cityGrid.highwayLanes);
+  const highwayTraffic = 创建高速车流(scene, cityGrid.highwayLanes);
   await showLoadingStage(取文本('加载.道路标线'), 'roadPaint');
-  buildRoadPaint(scene, trafficSystem.network, cityGrid.roadPaint);
+  构建路面标线(scene, trafficSystem.network, cityGrid.roadPaint);
   markInit('roadPaint');
 
   await showLoadingStage(取文本('加载.玩家控制'), 'controllers');
@@ -173,7 +173,7 @@ async function initApp() {
   let mapSystem = null;
   const cameraSystem = new CameraSystem(renderer.domElement, controllerManager);
   const touchControls = new TouchControls(controllerManager);
-  const audioSystem = new CityAudioSystem({ controllerManager, trafficSystem, highwayTraffic, streetDetails }, {});
+  const audioSystem = new 城市音频系统({ controllerManager, trafficSystem, highwayTraffic, streetDetails }, {});
   audioSystem.setEnabled(true);
   globalThis.__game = { renderer, scene, camera: cameraSystem.camera, cameraSystem, controllerManager, trafficSystem, highwayTraffic, mapSystem, audioSystem, quality: null };
   const 抢劫交互系统 = new 抢劫交互(controllerManager);

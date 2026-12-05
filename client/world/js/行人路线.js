@@ -1,4 +1,4 @@
-function createPedestrianRoutes({ walkable, onSidewalk }, blockAt) {
+function 创建行人路线({ walkable, onSidewalk }, blockAt) {
   const sidewalks = new Map(), crossings = new Map(), junctions = new Map(), connections = new WeakMap();
   const point = (track, end) => ({ x: track.ax + track.ux * track.len * end, z: track.az + track.uz * track.len * end });
   const segment = (a, b, extra = {}) => {
@@ -225,4 +225,4 @@ function createPedestrianRoutes({ walkable, onSidewalk }, blockAt) {
   return { along, across, next, canDodge, share };
 }
 
-export { createPedestrianRoutes };
+export { 创建行人路线 };

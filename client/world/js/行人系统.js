@@ -1,5 +1,5 @@
 import { blockAt } from './城市配置.js';
-import { createPedestrianRoutes } from './行人路线.js';
+import { 创建行人路线 } from './行人路线.js';
 import { PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './行人.js';
 import { Ragdoll, RAGDOLL_POINTS } from './布娃娃.js';
 import { 载具撞人参数, 扫掠撞人, 计算撞人反应 } from '../../../shared/domain/载具撞人领域.js';
@@ -135,7 +135,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   }
 
   const KERB = 1.6; 
-  const pedRoutes = createPedestrianRoutes(network, blockAt);
+  const pedRoutes = 创建行人路线(network, blockAt);
   const track = { ax: 0, az: 0, ux: 0, uz: 1, len: 1, node: null, side: 0, line: 0, route: null };
 
   function sidewalkTrack(e) {

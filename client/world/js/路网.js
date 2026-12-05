@@ -16,7 +16,7 @@ const LANE_CLEAR = 1.2;
 const CROSSWALK = 2.5; 
 const SHORE_MARGIN = 6;
 
-function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
+function 构建路网(sidewalks, obstacles, signalIntersections = []) {
   const hash = new Map();
   const cellKey = (ix, iz) => (ix + 512) * 1024 + iz + 512;
 
@@ -1059,4 +1059,4 @@ function curvePoint(c, s, out) {
   return out;
 }
 
-export { buildRoadNetwork, CROSSWALK };
+export { 构建路网, CROSSWALK };
