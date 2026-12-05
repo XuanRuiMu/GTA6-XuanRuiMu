@@ -24,6 +24,7 @@ test('触屏_摇杆右手样式进的是被 index 引用的那份 CSS', () => {
   assert.ok(页面.includes('SlopNewYork/css/style.css'), '生产页面引用的是 SlopNewYork 的样式');
   assert.ok(!页面.includes('client/styles/css/style.css'));
   assert.ok(活CSS.includes('#touch-controls.摇杆右手'), '活文件必须带摇杆右手规则');
+  assert.ok(活CSS.includes('#touch-controls.摇杆右手 .touch-hotbar'), '摇杆右手时快捷栏必须让开摇杆拇指区');
   assert.ok(活CSS.includes(".touch-action[data-touch-action='attack']"), '活文件必须带短屏攻击键尺寸');
   assert.ok(!死CSS.includes('摇杆右手'), '摇杆右手不许只留在没被引用的死文件里');
 });

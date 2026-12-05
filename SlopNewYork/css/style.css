@@ -1486,6 +1486,7 @@ body[data-mode='helicopter'] .gauge-alt {
 }
 
 #touch-controls.摇杆右手 { flex-direction: row-reverse; }
+#touch-controls.摇杆右手 .touch-hotbar { right: calc(max(var(--edge), env(safe-area-inset-right)) + var(--摇杆直径) + 24px); }
 
 body.touch-enabled .controls-hint,
 body.touch-enabled .gauge,
