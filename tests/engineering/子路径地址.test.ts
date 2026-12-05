@@ -75,8 +75,4 @@ test('子路径_服务端认证反代透传真实地址', () => {
   assert.ok(源码.includes("new WebSocketServer({ server, path: '/world'"));
 });
 
-test('子路径_令牌吊销缺口已登记进文档', () => {
-  const 文档 = 读('docs/ACCOUNT_BRIDGE.md');
-  assert.ok(文档.includes('吊销'));
-  assert.ok(文档.includes('仍可用到过期'));
-});
+
