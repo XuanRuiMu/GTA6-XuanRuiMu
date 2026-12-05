@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { 投影剔除半径, 切片区间, 剔除判定 } from '../../../shared/domain/距离剔除.js';
 
-const SHADOW_PROXY_LAYER = 3;
+const 阴影代理层 = 3;
 const SHADOW_CASTER_SCALE = 1.25;
 const SHADOW_DETAIL_RADIUS = 140;
 const SHADOW_DETAIL_SIZE = 8;
@@ -284,7 +284,7 @@ function 布置场景剔除(scene, roots, shadow = null) {
     const firstProxy = new Map(); 
     const addProxy = (mesh) => {
       mesh.name = 'ShadowProxy';
-      mesh.layers.set(SHADOW_PROXY_LAYER);
+      mesh.layers.set(阴影代理层);
       mesh.castShadow = true;
       mesh.receiveShadow = false;
       mesh.frustumCulled = true;
@@ -311,7 +311,7 @@ function 布置场景剔除(scene, roots, shadow = null) {
         addProxy(new THREE.Mesh(g, proxyMaterial(side)));
       }
     }
-    for (const cam of cams) cam.layers.enable(SHADOW_PROXY_LAYER);
+    for (const cam of cams) cam.layers.enable(阴影代理层);
   }
 
   for (const mesh of largeMeshes) {
@@ -371,4 +371,4 @@ function 更新场景剔除(cameraPosition) {
   }
 }
 
-export { 布置场景剔除, 更新场景剔除, SHADOW_PROXY_LAYER };
+export { 布置场景剔除, 更新场景剔除, 阴影代理层 };

@@ -2488,6 +2488,6 @@ for (const rise of [PRONE_RISE, SUPINE_RISE]) {
 }
 
 export {
-  BONE as PERSON_BONES, 构建行人几何体, 创建行人材质, 行人群, 行人骨架, PRONE_RISE, SUPINE_RISE,
+  BONE as 行人骨骼表, 构建行人几何体, 创建行人材质, 行人群, 行人骨架, PRONE_RISE, SUPINE_RISE,
   RISE_BLEND
 };

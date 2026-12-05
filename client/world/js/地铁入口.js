@@ -1,6 +1,6 @@
 import { BLOCKS, 取街块 } from './城市配置.js';
 import { 取街道地面高度 } from './城市网格.js';
-import { SUBWAY_ENTRANCES } from './地铁地理数据.js';
+import { 地铁入口表 } from './地铁地理数据.js';
 import { 多边形与盒相交 } from './建筑碰撞.js';
 
 const HALF_WIDTH = 1.26;
@@ -67,7 +67,7 @@ function 创建地铁入口(colliders, occupied = []) {
   }
 
   const sites = [];
-  for (const [sourceX, sourceZ, stationIndex] of SUBWAY_ENTRANCES) {
+  for (const [sourceX, sourceZ, stationIndex] of 地铁入口表) {
     let block = 取街块(sourceX, sourceZ);
     const edges = [];
     for (const b of block ? [block] : BLOCKS) {

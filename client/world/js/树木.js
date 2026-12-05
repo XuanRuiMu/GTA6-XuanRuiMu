@@ -1141,4 +1141,4 @@ function 创建树阵(_scene, sites, colliders = []) {
   return { group, material, atlas, update, meshes: instanced, stats, sites: plantedSites };
 }
 
-export { 创建树阵, 创建叶簇图集, 创建树木几何体, SPECIES as TREE_SPECIES };
+export { 创建树阵, 创建叶簇图集, 创建树木几何体, SPECIES as 树木品种表 };

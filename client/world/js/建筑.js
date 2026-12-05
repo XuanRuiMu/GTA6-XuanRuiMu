@@ -35,7 +35,7 @@ import {
   城市统一量
 } from './TSL材质.js';
 import { GEO } from './纽约地理数据.js';
-import { REAL_BUILDINGS } from './建筑地理数据.js';
+import { 实景建筑 } from './建筑地理数据.js';
 import { 创建建筑占地 } from './建筑占地.js';
 import { 规划屋顶广告块数, 广告离顶高, 水塔底部高度, 屋顶物件落地 } from '../../../shared/domain/屋顶物件.js';
 import { 多边形包含点, 多边形与盒相交 } from './建筑碰撞.js';
@@ -231,7 +231,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
     if (!t) return null;
     return { height: Infinity, x: t.x, z: t.z, x0: t.x - t.w / 2 - 3, x1: t.x + t.w / 2 + 3, z0: t.z - t.d / 2 - 3, z1: t.z + t.d / 2 + 3, ...(o || {}) };
   }).filter(Boolean);
-  const surveyedBuildings = REAL_BUILDINGS.filter((b) => !LANDMARK_RESERVE.some((h) =>
+  const surveyedBuildings = 实景建筑.filter((b) => !LANDMARK_RESERVE.some((h) =>
     b.polygons.some((p) => 多边形包含点({ outer: p.outer, holes: [] }, h.x, h.z)))
     && !landmarkColliders.some((c) => b.minX < c.maxX && b.maxX > c.minX && b.minZ < c.maxZ && b.maxZ > c.minZ
       && b.polygons.some((p) => 多边形与盒相交(p, (c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2,

@@ -33,7 +33,7 @@ const count = uint();
 if (count > (xStart - 12) / 5) throw invalidData();
 let x = 0, z = 0;
 
-export const REAL_BUILDINGS = Array.from({ length: count }, () => {
+export const 实景建筑 = Array.from({ length: count }, () => {
   const height = uint(), decade = uint(), polygons = [];
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (let n = uint(); n > 0; n--) {

@@ -159,9 +159,9 @@ function 取岛屿边界纵坐标(z) {
   };
 }
 
-const BROADWAY_LINE = toPts(GEO.broadway);
+const 百老汇线 = toPts(GEO.broadway);
 function 取百老汇横坐标(z) {
-  const L = BROADWAY_LINE;
+  const L = 百老汇线;
   if (z <= L[0].z) return L[0].x;
   if (z >= L[L.length - 1].z) return L[L.length - 1].x;
   let lo = 0;
@@ -219,7 +219,7 @@ const RANDALLS_ISLAND_POLYGON = islandPts('randalls');
 const LIBERTY_ISLAND_POLYGON = islandPts('liberty');
 const ELLIS_ISLAND_POLYGON = islandPts('ellis');
 const MILL_ROCK_POLYGON = islandPts('millRock');
-const LIBERTY_STATUE_POS = { x: GEO.points.statueOfLiberty[0], z: GEO.points.statueOfLiberty[1] };
+const 自由女神位置 = { x: GEO.points.statueOfLiberty[0], z: GEO.points.statueOfLiberty[1] };
 const biggestRing = (rings) => rings.reduce((a, r) => (r.length > a.length ? r : a), rings[0]);
 const NJ_SHORELINE_POLYGON = toPts(GEO.boroughs.newJersey[0]);
 const BROOKLYN_POLYGONS = GEO.boroughs.brooklyn.map(toPts);
@@ -491,7 +491,7 @@ for (const b of BLOCKS) b.district = 取分区(b.cx, b.cz);
 
 const LANDMARK_SITES = GEO.landmarks;
 const owtc = LANDMARK_SITES['One World Trade Center'];
-const TELEPORT_LOCATIONS = {
+const 传送点表 = {
   empire: { x: 取大道横坐标('5') + 3.6, z: 取街道纵坐标(36), heading: 0 },
   timessq: { x: 取大道横坐标('7') + 3.6, z: 取街道纵坐标(46), heading: 0 },
   chrysler: { x: 取大道横坐标('lex') + 3.6, z: 取街道纵坐标(40), heading: Math.PI },
@@ -629,7 +629,7 @@ export {
   取岛屿边界纵坐标,
   MANHATTAN_COASTLINE,
   取百老汇横坐标,
-  BROADWAY_LINE,
+  百老汇线,
   WATERFRONT_PIERS,
   ROOSEVELT_ISLAND_POLYGON,
   GOVERNORS_ISLAND_POLYGON,
@@ -645,7 +645,7 @@ export {
   STATEN_ISLAND_POLYGON,
   RANDALLS_ISLAND_POLYGON,
   LIBERTY_ISLAND_POLYGON,
-  LIBERTY_STATUE_POS,
+  自由女神位置,
   ELLIS_ISLAND_POLYGON,
   MILL_ROCK_POLYGON,
   EAST_RIVER_BRIDGES,
@@ -655,7 +655,7 @@ export {
   ROADS,
   NYC_LANDMARKS,
   LANDMARK_SITES,
-  TELEPORT_LOCATIONS,
+  传送点表,
   ISLAND_BOUNDS,
   BLOCKS,
   CUT_Z,

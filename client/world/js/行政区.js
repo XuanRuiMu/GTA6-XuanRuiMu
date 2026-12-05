@@ -41,7 +41,7 @@ import {
   NASSAU_POLYGON,
   RANDALLS_ISLAND_POLYGON,
   LIBERTY_ISLAND_POLYGON,
-  LIBERTY_STATUE_POS,
+  自由女神位置,
   ELLIS_ISLAND_POLYGON,
   ROOSEVELT_ISLAND_POLYGON,
   GOVERNORS_ISLAND_POLYGON,
@@ -1730,7 +1730,7 @@ function starPolygon(points, rOuter, rInner, rot = 0) {
 }
 
 function buildStatueOfLiberty(parts, mats) {
-  const { x: sx, z: sz } = LIBERTY_STATUE_POS;
+  const { x: sx, z: sz } = 自由女神位置;
   const top = 0.6;
   parts.add(mats.granite, extrudeFootprint(starPolygon(11, 27, 20, 0.14), 9), parts.matrixOf(sx, top, sz, 1, 1, 1));
   parts.box(mats.granite, sx, top + 9, sz, 24, 5, 24);
@@ -2992,4 +2992,4 @@ function 构建行政区(scene, { sidewalks = [] } = {}) {
   return { group, 取山脊高度, landAt, colliders: bridgeSite.colliders.concat(tram.colliders), update: tram.update };
 }
 
-export { 构建行政区, 取山脊高度, landAt as boroughLandAt };
+export { 构建行政区, 取山脊高度, landAt as 行政区落点 };
