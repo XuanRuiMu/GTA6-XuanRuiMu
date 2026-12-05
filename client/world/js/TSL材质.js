@@ -199,7 +199,7 @@ const 滤波器脉冲 = Fn(([x, a, b, w]) => {
   const integral = (t) => floor(t).mul(hi.sub(lo)).add(clamp(fract(t), lo, hi).sub(lo));
   return integral(p.add(hw)).sub(integral(p.sub(hw))).div(hw.mul(2.0));
 }).setLayout({
-  name: '滤波器脉冲',
+  name: 'filteredPulse',
   type: 'float',
   inputs: [{ name: 'x', type: 'float' }, { name: 'a', type: 'float' }, { name: 'b', type: 'float' }, { name: 'w', type: 'float' }]
 });
