@@ -1,13 +1,13 @@
-import { GEO } from './纽约地理数据.js';
+import { 纽约地理 } from './纽约地理数据.js';
 import * as 意图 from '../../input/意图.js';
 import { 罪恶都市地名, 罪恶都市路名 } from './罪恶都市地名.js';
 import {
   道路表,
-  BLOCKS,
+  街区表,
   纽约地标表,
-  LANDMARK_SITES,
-  ISLAND_BOUNDS,
-  MANHATTAN_COASTLINE,
+  地标位置表,
+  岛屿边界,
+  曼哈顿岸线,
   滨水码头表,
   新泽西岸线轮廓,
   布鲁克林轮廓集,
@@ -17,14 +17,14 @@ import {
   上曼哈顿轮廓,
   韦斯特切斯特轮廓,
   拿骚轮廓,
-  ROOSEVELT_ISLAND_POLYGON,
+  罗斯福岛轮廓,
   总督岛轮廓,
   兰德尔岛轮廓,
   自由岛轮廓,
   埃利斯岛轮廓,
   磨石岛轮廓,
   东河桥梁,
-  OUTER_BRIDGES,
+  外围桥梁,
   取地点标签,
   是否在输入框打字
 } from './城市配置.js';
@@ -38,7 +38,7 @@ import { 地图兴趣点列表, 类别兴趣点计数, 已收集收藏集合, �
 const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 const MIN_ZOOM = 0.015; 
 const MAX_ZOOM = 3.0; 
-const GRID_BEARING = (GEO.frame && GEO.frame.bearingDeg) || 29.02;
+const GRID_BEARING = (纽约地理.frame && 纽约地理.frame.bearingDeg) || 29.02;
 
 const MAP_DAY = {
   water: '#a9c2cc',
@@ -259,21 +259,21 @@ function mapLayers() {
   L.fillers = new Path2D();
   for (const ring of rings([韦斯特切斯特轮廓, 拿骚轮廓])) addRing(L.fillers, ring);
   L.islands = new Path2D();
-  for (const ring of rings([兰德尔岛轮廓, ROOSEVELT_ISLAND_POLYGON, 总督岛轮廓, 自由岛轮廓,
+  for (const ring of rings([兰德尔岛轮廓, 罗斯福岛轮廓, 总督岛轮廓, 自由岛轮廓,
     埃利斯岛轮廓, 磨石岛轮廓])) addRing(L.islands, ring);
 
   L.manhattan = new Path2D();
-  addRing(L.manhattan, MANHATTAN_COASTLINE);
+  addRing(L.manhattan, 曼哈顿岸线);
   L.piers = new Path2D();
   for (const p of 滨水码头表) if (p.ring) addRing(L.piers, p.ring);
 
   L.parkLand = new TiledLayer();
-  for (const park of GEO.parks || []) for (const ring of park.rings || []) L.parkLand.ring(ring);
+  for (const park of 纽约地理.parks || []) for (const ring of park.rings || []) L.parkLand.ring(ring);
   L.blocks = new TiledLayer();
   L.parkBlocks = new TiledLayer();
-  for (const b of BLOCKS) (b.park > 0.6 && !b.median ? L.parkBlocks : L.blocks).ring(b.poly);
+  for (const b of 街区表) (b.park > 0.6 && !b.median ? L.parkBlocks : L.blocks).ring(b.poly);
 
-  const cp = GEO.centralPark || {};
+  const cp = 纽约地理.centralPark || {};
   L.cpBounds = cp.bounds || null;
   L.cpLawns = new Path2D();
   for (const l of cp.lawns || []) addRing(L.cpLawns, l.ring);
@@ -293,11 +293,11 @@ function mapLayers() {
 
   L.landmarks = new Path2D();
   for (const name of MODELLED_LANDMARKS) {
-    const s = LANDMARK_SITES[name];
+    const s = 地标位置表[name];
     if (s && s.ring) addRing(L.landmarks, s.ring);
   }
 
-  L.bridges = [...东河桥梁, ...OUTER_BRIDGES].map((br) => {
+  L.bridges = [...东河桥梁, ...外围桥梁].map((br) => {
     const path = new Path2D();
     path.moveTo(br.a.x, br.a.z);
     path.lineTo(br.b.x, br.b.z);
@@ -711,7 +711,7 @@ class 纽约地图系统 {
     }
     if (fullIslandBtn) {
       fullIslandBtn.addEventListener('click', () => {
-        const b = ISLAND_BOUNDS;
+        const b = 岛屿边界;
         const { w, h } = this.fullSize();
         this.viewCenterX = (b.minX + b.maxX) * 0.5;
         this.viewCenterZ = (b.minZ + b.maxZ) * 0.5;

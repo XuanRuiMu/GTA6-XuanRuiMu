@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 
-const HEADLIGHTS = {
+const 前照灯配置 = {
   color: 0xfff8ec,
   intensity: 700,
   busIntensity: 900,
@@ -14,7 +14,7 @@ const HEADLIGHTS = {
 };
 
 function 创建车辆前照灯() {
-  return new THREE.SpotLight(HEADLIGHTS.color, 0, HEADLIGHTS.distance, HEADLIGHTS.angle, HEADLIGHTS.penumbra, HEADLIGHTS.decay);
+  return new THREE.SpotLight(前照灯配置.color, 0, 前照灯配置.distance, 前照灯配置.angle, 前照灯配置.penumbra, 前照灯配置.decay);
 }
 
 function 创建车灯光池(group, size) {
@@ -47,10 +47,10 @@ function 前照灯距离(distance, ahead) {
 function 布置车辆前照灯(spot, spec, side, matrix = null) {
   const x = side * spec.headlight[0];
   const y = spec.headlight[1];
-  const z = spec.zFront + HEADLIGHTS.noseOffset;
+  const z = spec.zFront + 前照灯配置.noseOffset;
   const aim = 10;
   spot.position.set(x, y, z);
-  spot.target.position.set(x + side * aim * HEADLIGHTS.toeOut, y - aim * Math.tan(HEADLIGHTS.pitch), z + aim);
+  spot.target.position.set(x + side * aim * 前照灯配置.toeOut, y - aim * Math.tan(前照灯配置.pitch), z + aim);
   if (matrix) {
     spot.position.applyMatrix4(matrix);
     spot.target.position.applyMatrix4(matrix);
@@ -58,7 +58,7 @@ function 布置车辆前照灯(spot, spec, side, matrix = null) {
 }
 
 export {
-  HEADLIGHTS,
+  前照灯配置,
   创建车辆前照灯,
   布置车辆前照灯,
   创建车灯光池,

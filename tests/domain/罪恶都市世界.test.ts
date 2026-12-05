@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 城市边界, 约束世界坐标, 约束水域坐标, 目的地注册表, 解析目的地, 玩家出生坐标, 是开阔水域, 是可行走陆地, 步行入水点, 游泳上岸点, 是水域坐标, 水面高度, 游泳冲刺速度 } from '../../shared/domain/罪恶都市世界.js';
 import { 发现注册表, 水域目的地注册表, 解析水域目的地 } from '../../shared/domain/潜水领域.js';
-import { ISLAND_BOUNDS, 取地点标签, 最近道路, 纽约地标表 } from '../../client/world/js/城市配置.js';
+import { 岛屿边界, 取地点标签, 最近道路, 纽约地标表 } from '../../client/world/js/城市配置.js';
 import { 从存档创建玩家 } from '../../shared/domain/玩家状态.js';
 import { 罪恶都市标签 } from '../../client/world/js/罪恶都市地名.js';
 
@@ -26,7 +26,7 @@ test('世界坐标_越界与异常_约束到城市范围', () => {
 test('世界坐标_矩形边界外的水域被约束回可活动陆地', () => {
   for (const point of [{ x: -2399, z: -7299 }, { x: 2299, z: 6799 }, { x: -2399, z: 6000 }, { x: -2400, z: -800 }, { x: 2300, z: 1400 }]) {
     const 结果 = 约束世界坐标(point);
-    const 位于岛内 = 结果.x > ISLAND_BOUNDS.minX && 结果.x < ISLAND_BOUNDS.maxX && 结果.z > ISLAND_BOUNDS.minZ && 结果.z < ISLAND_BOUNDS.maxZ;
+    const 位于岛内 = 结果.x > 岛屿边界.minX && 结果.x < 岛屿边界.maxX && 结果.z > 岛屿边界.minZ && 结果.z < 岛屿边界.maxZ;
     assert.equal(位于岛内, true);
   }
 });
@@ -46,7 +46,7 @@ test('目的地_数据驱动_纽约旧键不再被接受', () => {
 
 test('目的地_全部位于当前城市陆地且靠近真实道路', () => {
   for (const 目的地 of 目的地注册表) {
-    const 海岸 = ISLAND_BOUNDS;
+    const 海岸 = 岛屿边界;
     const 位于城市岛 = 目的地.x > 海岸.minX && 目的地.x < 海岸.maxX && 目的地.z > 海岸.minZ && 目的地.z < 海岸.maxZ;
     assert.equal(位于城市岛, true, 目的地.id);
     assert.ok(距最近道路(目的地.x, 目的地.z) < 120, `${目的地.id}:${距最近道路(目的地.x, 目的地.z)}`);

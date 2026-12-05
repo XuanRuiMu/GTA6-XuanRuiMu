@@ -7,7 +7,7 @@ import { 创建移动体, 车辆外形 } from './布娃娃.js';
 import { 信号灯相位, 行人过街信号 } from './城市配置.js';
 import { 城市统一量, 创建接触阴影材质, 创建车灯光斑材质 } from './TSL材质.js';
 import {
-  HEADLIGHTS,
+  前照灯配置,
   布置车辆前照灯,
   创建车灯光池,
   停放前照灯,
@@ -16,7 +16,7 @@ import {
 } from './车灯.js';
 import { 最小标准随机 } from './随机.js';
 import {
-  BODY_SPECS,
+  车身规格表,
   构建汽车几何体,
   构建汽车代理几何体,
   构建可转向轮几何体,
@@ -28,7 +28,7 @@ import {
   创建警灯条材质
 } from './汽车.js';
 import {
-  BUS_SPEC,
+  公交规格,
   构建公交车放样车身几何体,
   构建公交站牌几何体,
   构建公交车轮几何体,
@@ -215,8 +215,8 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     };
   }
 
-  const carWheelLeftGeo = 构建可转向轮几何体(BODY_SPECS.sedan, -1);
-  const carWheelRightGeo = 构建可转向轮几何体(BODY_SPECS.sedan, 1);
+  const carWheelLeftGeo = 构建可转向轮几何体(车身规格表.sedan, -1);
+  const carWheelRightGeo = 构建可转向轮几何体(车身规格表.sedan, 1);
   const carWheelStyles = new THREE.InstancedBufferAttribute(new Float32Array(NUM_CARS * 2), 1);
   carWheelLeftGeo.setAttribute('wheelStyle', carWheelStyles);
   carWheelRightGeo.setAttribute('wheelStyle', carWheelStyles);
@@ -330,7 +330,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
 
   const bodies = {};
   for (const kind of Object.keys(CAR_KINDS)) {
-    const spec = BODY_SPECS[kind];
+    const spec = 车身规格表[kind];
     const n = Math.max(1, counts[kind]);
     const mat = 创建汽车放样材质(spec);
     const lodMesh = (g) => {
@@ -383,8 +383,8 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
 
   const lightbarMat = 创建警灯条材质();
   const policeLightbars = {
-    sedan: new THREE.InstancedMesh(构建警灯条几何体(BODY_SPECS.sedan), lightbarMat, Math.max(1, policeCounts.sedan)),
-    suv: new THREE.InstancedMesh(构建警灯条几何体(BODY_SPECS.suv), lightbarMat, Math.max(1, policeCounts.suv))
+    sedan: new THREE.InstancedMesh(构建警灯条几何体(车身规格表.sedan), lightbarMat, Math.max(1, policeCounts.sedan)),
+    suv: new THREE.InstancedMesh(构建警灯条几何体(车身规格表.suv), lightbarMat, Math.max(1, policeCounts.suv))
   };
   const policeLightbarMeshes = [policeLightbars.sedan, policeLightbars.suv];
   const carShadowInst = new THREE.InstancedMesh(unitPlane, contactShadowMat, NUM_CARS);
@@ -452,7 +452,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   function shapeOf(kind) {
     if (!shapes[kind]) {
       const bus = kind === 'bus';
-      const spec = bus ? BUS_SPEC : BODY_SPECS[kind];
+      const spec = bus ? 公交规格 : 车身规格表[kind];
       const tyre = bus ? 0.16 : 0.12;
       shapes[kind] = 车辆外形(bus ? busBodyGeo : bodies[kind].near.geometry, {
         wheels: [[spec.wheelX, spec.wheelZ, spec.wheelRadius, tyre], [spec.wheelX, -spec.wheelZ, spec.wheelRadius, tyre]]
@@ -1725,7 +1725,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     const rotY = c.yaw + c.yawOffset;
     const sinY = Math.sin(rotY);
     const cosY = Math.cos(rotY);
-    const spec = BODY_SPECS[c.bodyType];
+    const spec = 车身规格表[c.bodyType];
     spinWheels(c, sinY, cosY, spec.wheelRadius);
     if (hasView && !visible(c.x, c.z, 18)) return;
 
@@ -1770,7 +1770,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     const rotY = b.yaw + b.yawOffset;
     const sinY = Math.sin(rotY);
     const cosY = Math.cos(rotY);
-    spinWheels(b, sinY, cosY, BUS_SPEC.wheelRadius);
+    spinWheels(b, sinY, cosY, 公交规格.wheelRadius);
     if (hasView && !visible(b.x, b.z, 22)) return;
 
     const i = visibleBuses++;
@@ -1790,7 +1790,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     busStates.array[i * 4 + 3] = (b.variant ?? i) + 1;
     considerLit(b, sinY, cosY);
 
-    placeWheels(b, i, rotY, 0, BUS_SPEC.wheelRadius, BUS_SPEC.wheelX, BUS_SPEC.wheelZ, busWheelLeftInst, busWheelRightInst, BUS_SPEC.wheelRadius);
+    placeWheels(b, i, rotY, 0, 公交规格.wheelRadius, 公交规格.wheelX, 公交规格.wheelZ, busWheelLeftInst, busWheelRightInst, 公交规格.wheelRadius);
   }
 
   function smoothDistFade(d, start, end) {
@@ -1818,8 +1818,8 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
         const v = litVehicles[i];
         const fade = smoothDistFade(v._effDist, vehCutoff * 0.62, vehCutoff);
         if (fade <= 0.001) continue;
-        const spec = v.bus ? BUS_SPEC : BODY_SPECS[v.bodyType];
-        const fullReach = HEADLIGHTS.distance;
+        const spec = v.bus ? 公交规格 : 车身规格表[v.bodyType];
+        const fullReach = 前照灯配置.distance;
         let maxReach = fullReach;
         if (player.active && v.pAhead > 0 && v.pAhead < 30) {
           const latWeight = smoothDistFade(Math.abs(v.pRight), 2.2, 5.5);
@@ -1827,7 +1827,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
           maxReach = fullReach + (clampedReach - fullReach) * latWeight;
         }
 
-        const baseInt = (v.bus ? HEADLIGHTS.busIntensity : HEADLIGHTS.intensity) * beamScale * fade;
+        const baseInt = (v.bus ? 前照灯配置.busIntensity : 前照灯配置.intensity) * beamScale * fade;
         dummy.position.set(v.x, 0, v.z);
         dummy.rotation.set(v.pitch, v.yaw + v.yawOffset, v.roll, 'YXZ');
         dummy.scale.set(1, 1, 1);
@@ -2143,7 +2143,7 @@ function 创建高速车流(scene, lanes) {
       const kind = h < 0.2 ? 'taxi' : h < 0.56 ? 'sedan' : h < 0.82 ? 'suv' : h < 0.89 ? 'minivan' : h < 0.95 ? 'pickup' : 'van';
       const entry = PALETTES[kind][Math.floor(rand() * PALETTES[kind].length)];
       const col = new THREE.Color(entry.hex);
-      const spec = BODY_SPECS[kind];
+      const spec = 车身规格表[kind];
       const car = {
         lane, kind, u, slot: cars.length, v: lane.speed, acc: 0, seg: 0,
         placed: false, x: 0, y: -1000, z: 0, yaw: 0,
@@ -2159,7 +2159,7 @@ function 创建高速车流(scene, lanes) {
 
   const meshes = {};
   for (const kind of KINDS) {
-    const spec = BODY_SPECS[kind];
+    const spec = 车身规格表[kind];
     const n = Math.max(1, counts[kind]);
     meshes[kind] = [0, 1, 2].map((lod) => {
       const geo = lod === 2 ? 构建汽车代理几何体(spec) : 构建汽车几何体(spec, lod === 0);
@@ -2356,7 +2356,7 @@ function 创建高速车流(scene, lanes) {
       const facing = -(dx * sy + dz * cy) / d;
       const k = (Math.min(1, (d - 40) / 80) / (1 + (d / 2000) ** 2)) * ease(dip);
       const size = Math.max(0.6, d * pxAt1m * 3);
-      const spec = BODY_SPECS[c.kind];
+      const spec = 车身规格表[c.kind];
       for (let e = 0; e < 2; e++) {
         const front = e === 0;
         const w = k * (0.3 + 0.7 * flareFacing(front ? facing : -facing));
@@ -2402,8 +2402,8 @@ function 创建高速车流(scene, lanes) {
         const t = clamp((hwyCutoff - c._effDist) / Math.max(1, hwyCutoff * 0.38), 0, 1);
         const fade = (t * t * (3 - 2 * t)) * ease(Math.min(c.u, c.lane.len - c.u));
         if (fade <= 0.001) continue;
-        const spec = BODY_SPECS[c.kind];
-        const baseInt = HEADLIGHTS.intensity * beamScale * fade;
+        const spec = 车身规格表[c.kind];
+        const baseInt = 前照灯配置.intensity * beamScale * fade;
         c._mesh.getMatrixAt(c._slot, m4);
         for (let side = -1; side <= 1; side += 2) {
           const spot = hwySpotPool[spotUsed++];

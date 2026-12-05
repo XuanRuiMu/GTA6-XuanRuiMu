@@ -4,15 +4,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   主大道表,
   主横街表,
-  ALL_AVENUES,
-  ALL_STREETS,
+  全部大道表,
+  全部街道表,
   取街道纵坐标,
   信号灯时序,
   取街块,
   旧帧坐标换算,
   中央公园范围 as CPB,
-  BLOCKS,
-  LANDMARK_SITES
+  街区表,
+  地标位置表
 } from './城市配置.js';
 import { 城市统一量, 创建蒸汽材质, 创建树池箅材质, 创建神光材质 } from './TSL材质.js';
 import { 创建树阵 } from './树木.js';
@@ -213,9 +213,9 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     return true;
   };
 
-  for (const ave of ALL_AVENUES) {
+  for (const ave of 全部大道表) {
     if (ave.isHighway) continue;
-    for (const st of ALL_STREETS) {
+    for (const st of 全部街道表) {
       const avenueRun = ave.segs?.find((s) => st.z >= s.z0 && st.z <= s.z1);
       const streetRun = st.runs?.find((s) => ave.x >= s[0] && ave.x <= s[1]);
       if (!avenueRun || !streetRun) continue;
@@ -297,7 +297,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     }
   }
 
-  const allBlocks = BLOCKS || [];
+  const allBlocks = 街区表 || [];
 
   for (const b of allBlocks) {
     if (!b || !b.poly || b.poly.length < 3 || b.median || b.park > 0.6) continue;
@@ -508,7 +508,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     { x: -212,  z: 1255, windX: 0.95, windZ: -0.20 }  
   ];
   for (const st of steamLocations) {
-    const wtc = LANDMARK_SITES['One World Trade Center'];
+    const wtc = 地标位置表['One World Trade Center'];
     const at = st.z > 1000 && wtc ? { x: wtc.x + 48, z: wtc.z - 40 } : 旧帧坐标换算(st.x, st.z);
     st.x = at.x;
     st.z = at.z;

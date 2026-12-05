@@ -1,17 +1,17 @@
 import {
-  ALL_AVENUES,
-  ALL_STREETS,
-  ISLAND_BOUNDS,
+  全部大道表,
+  全部街道表,
+  岛屿边界,
   取岛屿边界纵坐标,
-  BLOCKS
+  街区表
 } from './城市配置.js';
-import { GEO } from './纽约地理数据.js';
+import { 纽约地理 } from './纽约地理数据.js';
 import { 多边形与盒相交 } from './建筑碰撞.js';
 
 
 const CELL = 32;
-const Z_MIN = Math.floor(ISLAND_BOUNDS.minZ) - 20; 
-const Z_MAX = Math.ceil(ISLAND_BOUNDS.maxZ) + 20;
+const Z_MIN = Math.floor(岛屿边界.minZ) - 20; 
+const Z_MAX = Math.ceil(岛屿边界.maxZ) + 20;
 const LANE_CLEAR = 1.2; 
 const 人行横道宽 = 2.5; 
 const SHORE_MARGIN = 6;
@@ -57,7 +57,7 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
   const blocked = (minX, maxX, minZ, maxZ) => !onLand(minX, maxX, minZ, maxZ) || query(minX, maxX, minZ, maxZ, (r) => !r.pedestrianOnly);
   const walkable = (minX, maxX, minZ, maxZ) => onLand(minX, maxX, minZ, maxZ) && !query(minX, maxX, minZ, maxZ, (r) => !r.curb);
   const onSidewalk = (x, z) => query(x, x, z, z, (r) => r.curb);
-  const MEDIANS = BLOCKS.filter((b) => b.median);
+  const MEDIANS = 街区表.filter((b) => b.median);
   const medianBox = (r) => MEDIANS.some((b) => Math.abs(b.minX - r.minX) < 0.6 && Math.abs(b.maxX - r.maxX) < 0.6 && Math.abs(b.minZ - r.minZ) < 0.6 && Math.abs(b.maxZ - r.maxZ) < 0.6);
   const medianCells = new Map(); 
   for (const b of MEDIANS) {
@@ -97,7 +97,7 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
       : half >= 6.8 ? [-3.6, 0, 3.6]
         : half >= 4.4 ? [-1.8, 1.8] : null);
   const avenues = [];
-  for (const ave of ALL_AVENUES) {
+  for (const ave of 全部大道表) {
     if (ave.isHighway) continue;
     const segs = ave.segs || [{ z0: ave.minZ, z1: ave.maxZ, dir: ave.dir }];
     const segAt = (z) => {
@@ -197,7 +197,7 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
 
   for (const p of pieces) {
     let st = null;
-    for (const s of ALL_STREETS) {
+    for (const s of 全部街道表) {
       if (Math.abs(s.z - p.z) <= p.gap / 2 && (!st || Math.abs(s.z - p.z) < Math.abs(st.z - p.z))) st = s;
     }
     const twoWay = !st || st.dir === 0 || p.gap >= 20;
@@ -223,7 +223,7 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
 
   const genRuns = centrelineStreets();
   function centrelineStreets() {
-    const RG = GEO.roadGraph;
+    const RG = 纽约地理.roadGraph;
     const runs = [];
     if (!RG) return runs;
     const pos = [];

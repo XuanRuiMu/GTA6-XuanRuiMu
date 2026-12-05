@@ -1,4 +1,4 @@
-import { BLOCKS, 取街块 } from './城市配置.js';
+import { 街区表, 取街块 } from './城市配置.js';
 import { 取街道地面高度 } from './城市网格.js';
 import { 地铁入口表 } from './地铁地理数据.js';
 import { 多边形与盒相交 } from './建筑碰撞.js';
@@ -55,7 +55,7 @@ function 创建地铁入口(colliders, occupied = []) {
     insert(o ? box(o.cx, o.cz, o.hx, o.hz, o.cs, o.sn)
       : box((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, (c.maxX - c.minX) / 2, (c.maxZ - c.minZ) / 2));
   }
-  for (const b of BLOCKS) {
+  for (const b of 街区表) {
     if (b.park > 0.6 || b.median) continue;
     for (const [angle, px, pz, rects] of b.frames || [[0, 0, 0, b.rects]]) {
       const cs = Math.cos(angle), sn = Math.sin(angle);
@@ -70,7 +70,7 @@ function 创建地铁入口(colliders, occupied = []) {
   for (const [sourceX, sourceZ, stationIndex] of 地铁入口表) {
     let block = 取街块(sourceX, sourceZ);
     const edges = [];
-    for (const b of block ? [block] : BLOCKS) {
+    for (const b of block ? [block] : 街区表) {
       if ((!block && b.median) || sourceX < b.minX - MAX_SHIFT || sourceX > b.maxX + MAX_SHIFT
         || sourceZ < b.minZ - MAX_SHIFT || sourceZ > b.maxZ + MAX_SHIFT) continue;
       for (let i = 0; i < b.poly.length; i++) {

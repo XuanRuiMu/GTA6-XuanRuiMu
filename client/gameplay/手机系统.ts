@@ -8,7 +8,7 @@ import { 资源地址 } from '../../shared/domain/资源地址.js';
 import { 构建篮筐行, 达标文本 } from '../ui/挑战面板.js';
 import { 地图兴趣点列表 } from '../world/js/地图兴趣点.js';
 import { 地图类别定义 } from '../world/js/地图筛选.js';
-import { GEO } from '../world/js/纽约地理数据.js';
+import { 纽约地理 } from '../world/js/纽约地理数据.js';
 import { 室内场所表 } from '../../shared/domain/室内场所.js';
 import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
 import { 玩法定义表 } from '../../shared/domain/玩法领域.js';
@@ -590,16 +590,16 @@ export class 手机系统 {
   }
 
   private 建地图数据(): 地图数据 {
-    const 岸线: number[][] = ([GEO.manhattan, GEO.upperManhattan, GEO.innerShore] as unknown as number[][]).filter(环 => Array.isArray(环) && 环.length >= 6);
-    for (const 岛 of Object.values(GEO.islands || {})) if (Array.isArray(岛) && 岛.length >= 6) 岸线.push(岛 as number[]);
-    for (const 区 of Object.values(GEO.boroughs || {})) {
+    const 岸线: number[][] = ([纽约地理.manhattan, 纽约地理.upperManhattan, 纽约地理.innerShore] as unknown as number[][]).filter(环 => Array.isArray(环) && 环.length >= 6);
+    for (const 岛 of Object.values(纽约地理.islands || {})) if (Array.isArray(岛) && 岛.length >= 6) 岸线.push(岛 as number[]);
+    for (const 区 of Object.values(纽约地理.boroughs || {})) {
       if (!Array.isArray(区)) continue;
       for (const 环 of 区) if (Array.isArray(环) && 环.length >= 6) 岸线.push(环 as number[]);
     }
     const 公园: number[][] = [];
-    for (const 园 of GEO.parks || []) for (const 环 of (园.rings || []) as unknown as number[][]) if (Array.isArray(环) && 环.length >= 6) 公园.push(环);
-    const 街区: number[][] = ((GEO.blocks || []) as unknown as number[][][]).map(块 => 块[0]).filter(环 => Array.isArray(环) && 环.length >= 8);
-    const 道路: number[][] = ((GEO.roads || []) as unknown as unknown[][]).map(路 => 路[5]).filter(线 => Array.isArray(线) && 线.length >= 4) as number[][];
+    for (const 园 of 纽约地理.parks || []) for (const 环 of (园.rings || []) as unknown as number[][]) if (Array.isArray(环) && 环.length >= 6) 公园.push(环);
+    const 街区: number[][] = ((纽约地理.blocks || []) as unknown as number[][][]).map(块 => 块[0]).filter(环 => Array.isArray(环) && 环.length >= 8);
+    const 道路: number[][] = ((纽约地理.roads || []) as unknown as unknown[][]).map(路 => 路[5]).filter(线 => Array.isArray(线) && 线.length >= 4) as number[][];
     const 实体 = (window as { __game?: { controllerManager?: { getActiveEntity?: () => { position?: { x?: number; z?: number }; heading?: number } | null } } }).__game?.controllerManager?.getActiveEntity?.() ?? null;
     const 玩家x = Number(实体?.position?.x);
     const 玩家z = Number(实体?.position?.z);

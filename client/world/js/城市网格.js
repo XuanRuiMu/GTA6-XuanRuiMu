@@ -26,15 +26,15 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  ISLAND_BOUNDS,
+  岛屿边界,
   取岛屿边界纵坐标,
-  MANHATTAN_COASTLINE,
+  曼哈顿岸线,
   滨水码头表,
-  BLOCKS,
+  街区表,
   取街道纵坐标,
   取大道横坐标,
-  ALL_AVENUES,
-  ALL_STREETS,
+  全部大道表,
+  全部街道表,
   取街块,
   东河桥梁,
   剖切纵坐标
@@ -60,7 +60,7 @@ import { 点是否在多边形内, 多边形面积, 多边形包围盒 } from '.
 import { 伪随机, 最小标准随机 } from './随机.js';
 import { 罪恶都市标签 } from './罪恶都市地名.js';
 import { 批处理静态组网格, 由数组构建几何体 } from './批处理.js';
-import { GEO } from './纽约地理数据.js';
+import { 纽约地理 } from './纽约地理数据.js';
 
 let 中央公园空地;
 let 公园树位;
@@ -1312,7 +1312,7 @@ function 构建城市网格(scene) {
   const harborWaterGeo = new THREE.PlaneGeometry(60000, 60000, 1, 1);
   harborWaterGeo.rotateX(-Math.PI / 2);
   const harborWaterMesh = new THREE.Mesh(harborWaterGeo, waterMat);
-  harborWaterMesh.position.set(0, ISLAND_BOUNDS.waterLevel, -50);
+  harborWaterMesh.position.set(0, 岛屿边界.waterLevel, -50);
   group.add(harborWaterMesh);
 
   const seawallMat = new THREE.MeshStandardNodeMaterial({
@@ -1321,7 +1321,7 @@ function 构建城市网格(scene) {
     metalness: 0.1
   });
 
-  const seawallPolygon = MANHATTAN_COASTLINE.map((p) => ({
+  const seawallPolygon = 曼哈顿岸线.map((p) => ({
     x: p.x + (p.x < -100 ? -6 : (p.x > 100 ? 6 : 0)),
     z: p.z + (p.z > 1350 ? 6 : (p.z < -1550 ? -6 : 0))
   }));
@@ -1329,7 +1329,7 @@ function 构建城市网格(scene) {
   group.add(seawallMesh);
 
   const roadMat = 创建路面材质();
-  const roadMesh = createFlatPolygonMesh(MANHATTAN_COASTLINE, 0.0, roadMat, true);
+  const roadMesh = createFlatPolygonMesh(曼哈顿岸线, 0.0, roadMat, true);
   group.add(roadMesh);
 
   const cpLawnMat = 创建公园草坪材质(false);
@@ -1344,7 +1344,7 @@ function 构建城市网格(scene) {
   const curbGeos = [];
   const hedgeGeos = [];
   const SW_TOP = 0.22;
-  for (const b of BLOCKS) {
+  for (const b of 街区表) {
     if (b.park > 0.6 && !b.median && b.parkName !== 'Bryant Park') continue; 
     if (b.rect) {
       const slab = { cx: (b.minX + b.maxX) * 0.5, cz: (b.minZ + b.maxZ) * 0.5, w: b.maxX - b.minX, d: b.maxZ - b.minZ, block: b };
@@ -1451,9 +1451,9 @@ function 构建城市网格(scene) {
     lampMatrices.push(new THREE.Matrix4().makeTranslation(x, y, z));
   }
 
-  const PLAZA_DEFS = GEO.plazas;
+  const PLAZA_DEFS = 纽约地理.plazas;
   const streetHalf = (n) => {
-    const st = ALL_STREETS.find((t) => t.number === n);
+    const st = 全部街道表.find((t) => t.number === n);
     return st ? st.width * 0.5 : 5;
   };
   function plazaPieces(def, n0, n1, aveId) {
@@ -1461,7 +1461,7 @@ function 构建城市网格(scene) {
     const [bx, bz] = def.b;
     const hw = def.w * 0.5;
     const xAt = (z) => ax + ((z - az) / (bz - az)) * (bx - ax);
-    const ave = ALL_AVENUES.find((a) => a.id === aveId);
+    const ave = 全部大道表.find((a) => a.id === aveId);
     const aveHalf = ave.width * 0.5 + 0.4;
     const pieces = [];
     for (let n = n0; n > n1; n--) {
@@ -1590,7 +1590,7 @@ function 构建城市网格(scene) {
     roughness: 0.62
   });
 
-  const CPG = GEO.centralPark;
+  const CPG = 纽约地理.centralPark;
   const flatPts = (flat) => {
     const o = [];
     for (let i = 0; i < flat.length; i += 2) o.push({ x: flat[i], z: flat[i + 1] });
@@ -1598,7 +1598,7 @@ function 构建城市网格(scene) {
   };
   const cpSite = (name) => CPG.sites.find((t) => t.name === name);
 
-  const cpBlock = BLOCKS.filter((b) => b.parkName === 'Central Park').sort((a, b) => b.area - a.area)[0];
+  const cpBlock = 街区表.filter((b) => b.parkName === 'Central Park').sort((a, b) => b.area - a.area)[0];
   if (cpBlock) {
     group.add(createExtrudedPolygonMesh(cpBlock.poly, 0.0, 0.18, curbMat, true, true));
     const sw = offsetPolygonInward(cpBlock.poly, 0.25);
@@ -1862,7 +1862,7 @@ function 构建城市网格(scene) {
     const maxX = pk.x + pk.w * 0.5;
     const minZ = pk.z - pk.d * 0.5;
     const maxZ = pk.z + pk.d * 0.5;
-    const slab = pk.clipToShore ? clipPolygonToConvex(MANHATTAN_COASTLINE, rectPolygon(minX, maxX, minZ, maxZ)) : rectPolygon(minX, maxX, minZ, maxZ);
+    const slab = pk.clipToShore ? clipPolygonToConvex(曼哈顿岸线, rectPolygon(minX, maxX, minZ, maxZ)) : rectPolygon(minX, maxX, minZ, maxZ);
     addPavedPlaza(slab, 0, PARK_Y);
     addFootprint(pk.x, pk.z, pk.w, pk.d);
     const fi = 2.6; 
@@ -1913,7 +1913,7 @@ function 构建城市网格(scene) {
 
   const blockAtPoint = (x, z) => 取街块(x, z);
   const QUARTER = Math.PI * 0.5;
-  const parkBlock = (name) => BLOCKS.filter((b) => b.parkName === name && !b.median).sort((a, b) => b.area - a.area)[0];
+  const parkBlock = (name) => 街区表.filter((b) => b.parkName === name && !b.median).sort((a, b) => b.area - a.area)[0];
   const parkRect = (name, extra) => {
     const b = parkBlock(name);
     return b ? { x: (b.minX + b.maxX) * 0.5, z: (b.minZ + b.maxZ) * 0.5, w: b.maxX - b.minX, d: b.maxZ - b.minZ, block: b, ...extra } : null;
@@ -1995,7 +1995,7 @@ function 构建城市网格(scene) {
   }
 
   const SPECIAL_PARKS = new Set(['Central Park', 'Madison Square Park', 'Union Square Park', 'Washington Square Park', 'Tompkins Square Park', 'Bryant Park']);
-  const genericParks = BLOCKS.filter((b) => b.park > 0.6 && !b.median && !SPECIAL_PARKS.has(b.parkName) && b.area > 250);
+  const genericParks = 街区表.filter((b) => b.park > 0.6 && !b.median && !SPECIAL_PARKS.has(b.parkName) && b.area > 250);
   for (const b of genericParks) {
     const slab = offsetPolygonInward(b.poly, 0.1) || b.poly;
     group.add(createExtrudedPolygonMesh(b.poly, 0.0, PARK_Y - 0.04, curbMat, true, false));
@@ -2037,7 +2037,7 @@ function 构建城市网格(scene) {
     }
   }
 
-  const GPTS = GEO.points;
+  const GPTS = 纽约地理.points;
   const castleC = { x: GPTS.castleClinton[0], z: GPTS.castleClinton[1], r: 19 }; 
   {
     const COPING_TOP = -0.04; 
@@ -2055,7 +2055,7 @@ function 构建城市网格(scene) {
       }
     }
     const tip = [];
-    const C = MANHATTAN_COASTLINE;
+    const C = 曼哈顿岸线;
     const iStart = C.reduce((bi, p, i) => (p.z > C[bi].z ? i : bi), 0); 
     const onTip = (p) => p.z > castleC.z - 260 && p.x < WH.x + 60 && p.x > castleC.x - 420;
     const fwd = [];
@@ -2466,7 +2466,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   }
 
   const parkZRange = (name, fallback) => {
-    const pk = GEO.parks.find((q) => q.name === name);
+    const pk = 纽约地理.parks.find((q) => q.name === name);
     if (!pk) return fallback;
     let z0 = Infinity, z1 = -Infinity;
     for (const r of pk.rings) for (let i = 1; i < r.length; i += 2) { z0 = Math.min(z0, r[i]); z1 = Math.max(z1, r[i]); }

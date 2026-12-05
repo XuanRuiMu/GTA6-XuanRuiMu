@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { 取街块边界, LANDMARK_SITES, BLOCKS } from './城市配置.js';
+import { 取街块边界, 地标位置表, 街区表 } from './城市配置.js';
 import {
   创建战前建筑材质,
   创建幕墙材质,
@@ -159,11 +159,11 @@ function 构建地标(scene) {
       k.maxY *= sy;
     }
   }
-  const site = (name) => LANDMARK_SITES[name];
+  const site = (name) => 地标位置表[name];
   const unionSite = (...names) => {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const n of names) {
-      const t = LANDMARK_SITES[n];
+      const t = 地标位置表[n];
       if (!t) continue;
       x0 = Math.min(x0, t.x - t.w / 2); x1 = Math.max(x1, t.x + t.w / 2);
       z0 = Math.min(z0, t.z - t.d / 2); z1 = Math.max(z1, t.z + t.d / 2);
@@ -171,7 +171,7 @@ function 构建地标(scene) {
     return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 };
   };
   const blockSite = (parkName) => {
-    const b = BLOCKS.filter((q) => q.parkName === parkName && !q.median).sort((p, q) => q.area - p.area)[0];
+    const b = 街区表.filter((q) => q.parkName === parkName && !q.median).sort((p, q) => q.area - p.area)[0];
     return b && { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2, w: b.maxX - b.minX - 9.2, d: b.maxZ - b.minZ - 9.2 };
   };
 

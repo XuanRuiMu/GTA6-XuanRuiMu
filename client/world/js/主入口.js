@@ -8,7 +8,7 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { 创建后处理 } from './后处理.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
-import { 取地点标签, 取岛屿边界纵坐标, 是否在输入框打字, 道路表, BLOCKS, 纽约地标表 } from './城市配置.js';
+import { 取地点标签, 取岛屿边界纵坐标, 是否在输入框打字, 道路表, 街区表, 纽约地标表 } from './城市配置.js';
 import { 构建城市网格 } from './城市网格.js';
 import { 构建行政区 } from './行政区.js';
 import { 构建地标 } from './地标.js';
@@ -182,7 +182,7 @@ async function initApp() {
   globalThis.__game.worldInteractions = { 抢劫: 抢劫交互系统, 玩法: 玩法交互系统 };
   globalThis.__game.室内 = 室内系统;
   globalThis.__game.街道家具 = 街道家具系统;
-  globalThis.__game.街道家具表 = { 人行道: cityGrid.sidewalks, 建筑: allColliders, 街区: BLOCKS, 道路: 道路表 };
+  globalThis.__game.街道家具表 = { 人行道: cityGrid.sidewalks, 建筑: allColliders, 街区: 街区表, 道路: 道路表 };
   globalThis.__game.材质守护 = 创建材质守护({ 场景: scene });
   window.addEventListener('pagehide', () => { 抢劫交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 街道家具系统.销毁(); 射击反馈系统.销毁(); 任务演出系统.销毁(); 战斗输入.销毁(); globalThis.__game.材质守护.停止(); }, { once: true });
   globalThis.dispatchEvent(new CustomEvent('leonida:ready'));

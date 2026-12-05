@@ -63,7 +63,7 @@ import {
 } from 'three/tsl';
 import {
   中央公园范围,
-  ISLAND_BOUNDS,
+  岛屿边界,
   取岛屿边界纵坐标,
   新泽西岸线轮廓,
   长岛轮廓集,
@@ -2747,7 +2747,7 @@ function 创建水面材质() {
   });
 
   const waveTex = getWaterWaveTexture();
-  const harbourY = ISLAND_BOUNDS ? ISLAND_BOUNDS.waterLevel : -2.2;
+  const harbourY = 岛屿边界 ? 岛屿边界.waterLevel : -2.2;
   const pond = smoothstep(harbourY + 1.0, harbourY + 2.0, positionWorld.y);
 
   const LAYERS = [
@@ -2806,7 +2806,7 @@ function 创建水面材质() {
   })();
 
 
-  const IB = ISLAND_BOUNDS;
+  const IB = 岛屿边界;
   const MANHATTAN_BOXES = [];
   for (let z0 = IB.minZ; z0 < IB.maxZ - 1; z0 += 1140) {
     const z1 = Math.min(IB.maxZ, z0 + 1140);

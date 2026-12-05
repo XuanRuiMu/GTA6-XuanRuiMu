@@ -28,7 +28,7 @@ import {
 } from 'three/tsl';
 import { 城市统一量, 滤波器脉冲 } from './TSL材质.js';
 import {
-  MANHATTAN_COASTLINE,
+  曼哈顿岸线,
   新泽西岸线轮廓,
   长岛轮廓集,
   布鲁克林轮廓集,
@@ -43,11 +43,11 @@ import {
   自由岛轮廓,
   自由女神位置,
   埃利斯岛轮廓,
-  ROOSEVELT_ISLAND_POLYGON,
+  罗斯福岛轮廓,
   总督岛轮廓,
   磨石岛轮廓,
   东河桥梁,
-  OUTER_BRIDGES,
+  外围桥梁,
   取街道纵坐标
 } from './城市配置.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -208,7 +208,7 @@ addLand('upper', 上曼哈顿轮廓, -0.02, { borough: 'upper' });
 addLand('bronx', 布朗克斯轮廓, 0.0, { borough: 'bronx' });
 addLand('si', 斯塔滕岛轮廓, 0.0, { borough: 'si' });
 addLand('randalls', 兰德尔岛轮廓, 0.35);
-addLand('roosevelt', ROOSEVELT_ISLAND_POLYGON, 0.3);
+addLand('roosevelt', 罗斯福岛轮廓, 0.3);
 addLand('governors', 总督岛轮廓, 0.45);
 addLand('liberty', 自由岛轮廓, 0.6);
 addLand('ellis', 埃利斯岛轮廓, 0.6);
@@ -308,7 +308,7 @@ const MANHATTAN_DIST_GRID = (() => {
   const minZ = -26000;
   const nx = 361;
   const nz = 561;
-  const shore = simplifyRing(MANHATTAN_COASTLINE, 6);
+  const shore = simplifyRing(曼哈顿岸线, 6);
   const exact = (x, z) => distToPolygonEdges(shore, x, z);
   const k = 8;
   const cnx = Math.ceil((nx - 1) / k) + 1;
@@ -472,7 +472,7 @@ function paintLandUse() {
   luPaintPolygon(韦斯特切斯特轮廓, SUBURB, 200);           
   luRect(-4000, -24000, 9000, -19500, SUBURB, 120);           
 
-  for (const pts of [兰德尔岛轮廓, 总督岛轮廓, 自由岛轮廓, 埃利斯岛轮廓, ROOSEVELT_ISLAND_POLYGON, 磨石岛轮廓]) {
+  for (const pts of [兰德尔岛轮廓, 总督岛轮廓, 自由岛轮廓, 埃利斯岛轮廓, 罗斯福岛轮廓, 磨石岛轮廓]) {
     if (!pts || pts.length < 3) continue;
     luPaintPolygon(pts, PARK, 255);
     luStroke(pts, PARK, 255, 60);
@@ -914,8 +914,8 @@ function buildLandGeometries() {
   const topIdx = [];
   const wallPos = [];
   const wallNrm = [];
-  const mb = 多边形包围盒(MANHATTAN_COASTLINE);
-  const onManhattanGrid = (x, z) => x > mb.minX && x < mb.maxX && z > mb.minZ && z < mb.maxZ && 点是否在多边形内(MANHATTAN_COASTLINE, x, z);
+  const mb = 多边形包围盒(曼哈顿岸线);
+  const onManhattanGrid = (x, z) => x > mb.minX && x < mb.maxX && z > mb.minZ && z < mb.maxZ && 点是否在多边形内(曼哈顿岸线, x, z);
 
   for (const land of LAND) {
     const pts = land.pts;
@@ -979,7 +979,7 @@ const RIDGE_Z0 = -60000;
 const RIDGE_Z1 = 14000;
 const RIDGE_BACK = 1800; 
 
-const GWB_SPEC = OUTER_BRIDGES.find((b) => b.type === 'gwb');
+const GWB_SPEC = 外围桥梁.find((b) => b.type === 'gwb');
 const GWB_ANCHOR_NJ = GWB_SPEC ? (() => {
   const L = Math.hypot(GWB_SPEC.b.x - GWB_SPEC.a.x, GWB_SPEC.b.z - GWB_SPEC.a.z);
   const t = GWB_SPEC.towers[1] + GWB_SPEC.sideSpan[1] / L;
@@ -1856,7 +1856,7 @@ function buildGovernorsIsland(parts, mats, list, landMat, group) {
 function addIslandBuildings(list) {
   const rand = 桑葚32随机(1976);
   const T = (pal) => pickFrom(PALETTE[pal], rand);
-  const R = ROOSEVELT_ISLAND_POLYGON;
+  const R = 罗斯福岛轮廓;
   if (R && R.length > 2) {
     const b = 多边形包围盒(R);
     const ix = indexPolygon(R);
@@ -2115,7 +2115,7 @@ function buildIslandTrees(group) {
   scatter(总督岛轮廓, 900, 0.45);
   scatter(自由岛轮廓, 60, 0.6);
   scatter(埃利斯岛轮廓, 40, 0.6);
-  scatter(ROOSEVELT_ISLAND_POLYGON, 380, 0.3);
+  scatter(罗斯福岛轮廓, 380, 0.3);
   scatter(兰德尔岛轮廓, 1200, 0.35);
   if (磨石岛轮廓 && 磨石岛轮廓.length > 2) scatter(磨石岛轮廓, 30, 0.3);
 
@@ -2168,7 +2168,7 @@ function siteOnShore(land, lon, lat, inland, r) {
   const p = LL(lon, lat);
   return { x: (land ? shoreXNear(land, p.x, p.z) : p.x) + inland, z: p.z, r };
 }
-const LANDMARK_SITES = {
+const 地标位置表 = {
   bigAllis: siteOnShore(QUEENS_LAND, -73.9455, 40.7593, 75, 110),
   eggs: { ...LL(-73.9479, 40.7353), r: 75 },
   pepsi: siteOnShore(QUEENS_LAND, -73.9593, 40.7473, 14, 30),
@@ -2178,11 +2178,11 @@ const LANDMARK_SITES = {
 };
 
 function registerLandmarkExclusions() {
-  for (const s of Object.values(LANDMARK_SITES)) addExclusionCircle(s.x, s.z, s.r);
+  for (const s of Object.values(地标位置表)) addExclusionCircle(s.x, s.z, s.r);
   for (const b of 东河桥梁) {
     addExclusionCapsule(b.a.x + (b.b.x - b.a.x) * 0.55, b.a.z + (b.b.z - b.a.z) * 0.55, b.b.x, b.b.z, b.width * 0.5 + 7);
   }
-  for (const b of OUTER_BRIDGES) addExclusionCapsule(b.a.x, b.a.z, b.b.x, b.b.z, b.width * 0.5 + 9);
+  for (const b of 外围桥梁) addExclusionCapsule(b.a.x, b.a.z, b.b.x, b.b.z, b.width * 0.5 + 9);
 }
 
 function makeSignTexture(text, { font, color, glow, width = 1024, height = 256 }) {
@@ -2218,7 +2218,7 @@ function createSignMaterial(tex, nightGlow) {
 
 function buildBoroughLandmarks(parts, mats, list, group) {
   const rand = 桑葚32随机(1963);
-  const A = LANDMARK_SITES.bigAllis;
+  const A = 地标位置表.bigAllis;
   list.push({ x: A.x + 18, y: 0, z: A.z, w: 50, h: 38, d: 120, rot: 0, tint: [0.52, 0.5, 0.46], style: 2, seed: 3 });
   list.push({ x: A.x + 62, y: 0, z: A.z + 20, w: 36, h: 24, d: 70, rot: 0, tint: [0.45, 0.44, 0.42], style: 2, seed: 7 });
   const stack = new THREE.CylinderGeometry(3.8, 4.9, 1, 16, 1, true);
@@ -2227,7 +2227,7 @@ function buildBoroughLandmarks(parts, mats, list, group) {
     parts.add(mats.stack, stack, parts.matrixOf(A.x - 8, h * 0.5, A.z - 45 + k * 30, 1, h, 1));
   }
 
-  const E = LANDMARK_SITES.eggs;
+  const E = 地标位置表.eggs;
   const egg = new THREE.SphereGeometry(1, 18, 12);
   for (let k = 0; k < 8; k++) {
     const ex = E.x - 42 + (k % 4) * 28;
@@ -2239,7 +2239,7 @@ function buildBoroughLandmarks(parts, mats, list, group) {
   parts.box(mats.darkSteel, E.x, 44, E.z + 15, 96, 1.4, 2.6);
   list.push({ x: E.x, y: 0, z: E.z + 52, w: 100, h: 12, d: 20, rot: 0, tint: [0.55, 0.53, 0.5], style: 2, seed: 11 });
 
-  const P = LANDMARK_SITES.pepsi;
+  const P = 地标位置表.pepsi;
   const pepsiTex = makeSignTexture('Pepsi-Cola', { font: 'italic bold 190px "Snell Roundhand", "Brush Script MT", "Segoe Script", cursive', color: '#ff2a2a', glow: '#7a0505' });
   const pepsiMat = createSignMaterial(pepsiTex, 4.0);
   const signW = 34;
@@ -2260,7 +2260,7 @@ function buildBoroughLandmarks(parts, mats, list, group) {
     parts.box(mats.darkSteel, P.x + 1, 20, gz, 16, 3.2, 10);
   }
 
-  const D = LANDMARK_SITES.domino;
+  const D = 地标位置表.domino;
   list.push({ x: D.x - 2, y: 0, z: D.z, w: 30, h: 40, d: 60, rot: 0, tint: [0.45, 0.25, 0.18], style: 2, seed: 19 });
   list.push({ x: D.x - 2, y: 40, z: D.z - 10, w: 16, h: 10, d: 16, rot: 0, tint: [0.45, 0.25, 0.18], style: 2, seed: 23 });
   parts.add(mats.brick, new THREE.CylinderGeometry(1.8, 2.5, 64, 10), parts.matrixOf(D.x - 10, 32, D.z + 22, 1, 1, 1));
@@ -2272,12 +2272,12 @@ function buildBoroughLandmarks(parts, mats, list, group) {
   group.add(dm);
   parts.box(mats.darkSteel, D.x - 16.8, 40, D.z, 0.6, 1.2, 36);
 
-  const Y = LANDMARK_SITES.yankee;
+  const Y = 地标位置表.yankee;
   parts.add(mats.limestone, new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), parts.matrixOf(Y.x, 15, Y.z, 118, 30, 98, 0, 0.5, 0));
   parts.add(mats.seats, new THREE.CylinderGeometry(0.97, 0.5, 1, 48, 1, true), parts.matrixOf(Y.x, 15.5, Y.z, 118, 29, 98, 0, 0.5, 0));
   parts.add(mats.field, new THREE.CircleGeometry(1, 40), parts.matrixOf(Y.x, 1.2, Y.z, 60, 1, 50, -Math.PI / 2, 0, 0));
 
-  const H = LANDMARK_SITES.hoboken;
+  const H = 地标位置表.hoboken;
   parts.box(mats.limestone, H.x, 0, H.z, 26, 15, 100);
   parts.box(mats.copper, H.x, 15, H.z, 26.8, 3.6, 100.8);
   parts.box(mats.limestone, H.x - 3, 0, H.z + 54, 9, 50, 9);
@@ -2422,7 +2422,7 @@ function buildDeck(B, spec, f, profile, mats, steel, opts) {
     if (!suspended && i % 3 === 0 && y0 > 1.2) {
       const p = at(t0, 0, 0);
       const l = landAt(p.x, p.z);
-      const manhattan = !l && 点是否在多边形内(MANHATTAN_COASTLINE, p.x, p.z);
+      const manhattan = !l && 点是否在多边形内(曼哈顿岸线, p.x, p.z);
       const land = l ? l.id !== 'roosevelt' : manhattan;
       const feet = [-W * 0.38, W * 0.38];
       if (y0 < 5.5) B.block(mats.pier, at(t0, 0, (y0 - 2.2) * 0.5), dir, L / n * 3.05, Math.max(0.2, y0 - 2.2), W * 0.9);
@@ -2490,7 +2490,7 @@ function buildCables(B, spec, f, profile, mats, steel, o) {
 let bridgeSite = { sidewalks: [], colliders: [] };
 
 function onManhattan(p) {
-  return !landAt(p.x, p.z) && 点是否在多边形内(MANHATTAN_COASTLINE, p.x, p.z);
+  return !landAt(p.x, p.z) && 点是否在多边形内(曼哈顿岸线, p.x, p.z);
 }
 
 function onManhattanBlock(p, r) {
@@ -2984,7 +2984,7 @@ function 构建行政区(scene, { sidewalks = [] } = {}) {
     else if (spec.type === 'brooklyn') buildBrooklynBridge(group, bridgeParts, spec, bridgeMats);
     else if (spec.type === 'cantilever') buildQueensboroBridge(group, spec, bridgeMats);
   }
-  for (const spec of OUTER_BRIDGES) buildOuterBridge(group, bridgeParts, spec, bridgeMats);
+  for (const spec of 外围桥梁) buildOuterBridge(group, bridgeParts, spec, bridgeMats);
   bridgeParts.build(group, { castShadow: true });
 
   scene.add(group);

@@ -2,12 +2,12 @@ import * as THREE from 'three/webgpu';
 import * as 意图 from '../../input/意图.js';
 import { 推进移动 } from './移动朝向.js';
 import {
-  ISLAND_BOUNDS,
+  岛屿边界,
   中央公园范围,
   取岛屿边界纵坐标,
   取街块,
   取街道纵坐标,
-  ROOSEVELT_ISLAND_POLYGON,
+  罗斯福岛轮廓,
   总督岛轮廓,
   兰德尔岛轮廓,
   自由岛轮廓,
@@ -18,7 +18,7 @@ import { 在陆地内, 岸线夹持 } from '../../../shared/domain/陆地.js';
 import { 城市统一量, 创建车漆材质, 创建接触阴影材质 } from './TSL材质.js';
 import { 台地高度 } from '../../../shared/domain/地面过渡.js';
 import {
-  BODY_SPECS,
+  车身规格表,
   构建汽车几何体,
   构建车门侧补片,
   构建可转向轮几何体,
@@ -33,7 +33,7 @@ import {
   创建直升机放样材质
 } from './直升机.js';
 import { 行人群, 行人骨架 } from './行人.js';
-import { HEADLIGHTS, 创建车辆前照灯, 布置车辆前照灯, 前照灯光束缩放 } from './车灯.js';
+import { 前照灯配置, 创建车辆前照灯, 布置车辆前照灯, 前照灯光束缩放 } from './车灯.js';
 import { 布莱恩特公园草坪 } from './地标.js';
 import { 多边形接触 } from './建筑碰撞.js';
 import { 读取人物资源, 准备人物模型 } from './人物资源.js';
@@ -45,7 +45,7 @@ import { 读取车辆模型 } from './载具资源.js';
 import { 当前动作播放, 清洗动作 } from '../../../shared/domain/角色动作.js';
 import { 载具冲击速度 } from './车辆物理.js';
 
-const 外围陆地 = [ROOSEVELT_ISLAND_POLYGON, 总督岛轮廓, 兰德尔岛轮廓, 自由岛轮廓, 埃利斯岛轮廓, 磨石岛轮廓].filter(poly => poly.length > 2);
+const 外围陆地 = [罗斯福岛轮廓, 总督岛轮廓, 兰德尔岛轮廓, 自由岛轮廓, 埃利斯岛轮廓, 磨石岛轮廓].filter(poly => poly.length > 2);
 
 
 const SPAWN_Z = 取街道纵坐标(37);
@@ -511,8 +511,8 @@ class 第三人称控制器管理 {
     const cameraBack = Math.cos(0.09) * entity.chaseDistance;
     const cameraUp = entity.chaseHeight + Math.sin(0.09) * entity.chaseDistance * 0.85;
     const clampPoint = (px, pz) => {
-      pz = Math.max(ISLAND_BOUNDS.minZ + (heli ? -6000 : 30), Math.min(ISLAND_BOUNDS.maxZ + margin, pz));
-      px = Math.max(ISLAND_BOUNDS.minX - margin, Math.min(ISLAND_BOUNDS.maxX + margin, px));
+      pz = Math.max(岛屿边界.minZ + (heli ? -6000 : 30), Math.min(岛屿边界.maxZ + margin, pz));
+      px = Math.max(岛屿边界.minX - margin, Math.min(岛屿边界.maxX + margin, px));
       if (!heli && 取岛屿边界纵坐标 && !在陆地内(px, pz, 取岛屿边界纵坐标(pz), 外围陆地)) {
         const shore = 取岛屿边界纵坐标(pz);
         const west = shore.westX + 8, east = shore.eastX - 8;
@@ -538,8 +538,8 @@ class 第三人称控制器管理 {
     };
     const origin = clampPoint(x, z);
     if (clear(origin)) return origin;
-    const cx = origin ? origin.x : Math.max(ISLAND_BOUNDS.minX, Math.min(ISLAND_BOUNDS.maxX, x));
-    const cz = origin ? origin.z : Math.max(ISLAND_BOUNDS.minZ + 30, Math.min(ISLAND_BOUNDS.maxZ, z));
+    const cx = origin ? origin.x : Math.max(岛屿边界.minX, Math.min(岛屿边界.maxX, x));
+    const cz = origin ? origin.z : Math.max(岛屿边界.minZ + 30, Math.min(岛屿边界.maxZ, z));
     for (let distance = 4; distance <= 256; distance += 4) {
       for (let i = 0; i < 32; i++) {
         const angle = i * Math.PI / 16;
@@ -577,7 +577,7 @@ class 第三人称控制器管理 {
       rig,
       真实人物: null,
       人物就绪: null,
-      position: new THREE.Vector3(-11.6, ISLAND_BOUNDS.sidewalkHeight, SPAWN_Z + 12),
+      position: new THREE.Vector3(-11.6, 岛屿边界.sidewalkHeight, SPAWN_Z + 12),
       prevX: -11.6,
       prevZ: SPAWN_Z + 12,
       heading: 0,
@@ -637,7 +637,7 @@ class 第三人称控制器管理 {
     const chassisPivot = new THREE.Group();
     root.add(chassisPivot);
 
-    const spec = BODY_SPECS.taxi;
+    const spec = 车身规格表.taxi;
     const taxiLoftMat = 创建汽车放样材质(spec, 0xffbe14);
 
     const carBodyGeo = 构建汽车几何体(spec, false);
@@ -1031,7 +1031,7 @@ class 第三人称控制器管理 {
     const 草坪高 = 台地高度(x, z, 布莱恩特公园草坪, 布莱恩特公园草坪 ? 布莱恩特公园草坪.top : 0);
     if (草坪高 !== null) return 草坪高;
     if (mode === 'person') {
-      return this.isPointOnSidewalk(x, z) ? ISLAND_BOUNDS.sidewalkHeight : 0.0;
+      return this.isPointOnSidewalk(x, z) ? 岛屿边界.sidewalkHeight : 0.0;
     }
     return 0.0;
   }
@@ -1090,8 +1090,8 @@ class 第三人称控制器管理 {
     const mode = entity?.type || this.activeMode;
     const heli = mode === 'helicopter';
     const m = heli ? 6000 : 0;
-    pos.x = Math.max(ISLAND_BOUNDS.minX - m, Math.min(ISLAND_BOUNDS.maxX + m, pos.x));
-    pos.z = Math.max(ISLAND_BOUNDS.minZ + (heli ? -6000 : 30), Math.min(ISLAND_BOUNDS.maxZ + m, pos.z));
+    pos.x = Math.max(岛屿边界.minX - m, Math.min(岛屿边界.maxX + m, pos.x));
+    pos.z = Math.max(岛屿边界.minZ + (heli ? -6000 : 30), Math.min(岛屿边界.maxZ + m, pos.z));
     if (!heli && 取岛屿边界纵坐标) {
       const 夹持 = 岸线夹持(pos.x, pos.z, 取岛屿边界纵坐标(pos.z), 外围陆地);
       if (夹持.命中岸边) {
@@ -1370,7 +1370,7 @@ class 第三人称控制器管理 {
     const car = this.entities.car;
     if (car.headLights) {
       for (const spot of car.headLights) {
-        spot.intensity = HEADLIGHTS.intensity * beamScale;
+        spot.intensity = 前照灯配置.intensity * beamScale;
       }
     }
     const bike = this.entities.cyclist;

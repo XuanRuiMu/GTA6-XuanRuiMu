@@ -48,7 +48,7 @@ import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
 import { 部件, 镜像截面, 圆角矩形形状, 圆角盒 } from './载具.js';
 
 
-const CAR_PARTS = {
+const 汽车部件表 = {
   BODY: 0,
   WINDOW: 1,
   TYRE: 2,
@@ -60,7 +60,7 @@ const CAR_PARTS = {
   REAR: 8
 };
 
-const BODY_SPECS = {
+const 车身规格表 = {
   sedan: {
     name: 'sedan',
     zFront: 2.22,
@@ -186,7 +186,7 @@ const BODY_SPECS = {
     privacyGlass: true 
   }
 };
-BODY_SPECS.taxi = Object.assign({}, BODY_SPECS.sedan, {
+车身规格表.taxi = Object.assign({}, 车身规格表.sedan, {
   name: 'taxi',
   halfWidth: [[2.22, 0.905], [1.4, 0.92], [0, 0.926], [-1.4, 0.924], [-2.28, 0.918]],
   sill: [[2.22, 0.275], [1.2, 0.25], [-1.2, 0.25], [-2.28, 0.3]],
@@ -241,7 +241,7 @@ BODY_SPECS.taxi = Object.assign({}, BODY_SPECS.sedan, {
   chmsl: 'shelf', 
   interior: { seats: [-0.5, -1.16] }
 });
-BODY_SPECS.pickup = {
+车身规格表.pickup = {
   name: 'pickup',
   zFront: 2.74,
   zRear: -2.94,
@@ -308,7 +308,7 @@ BODY_SPECS.pickup = {
   bedCover: true,
   interior: { seats: [-0.06, -0.6] }
 };
-BODY_SPECS.van = {
+车身规格表.van = {
   name: 'van',
   zFront: 2.8,
   zRear: -3.08,
@@ -375,7 +375,7 @@ BODY_SPECS.van = {
   slidingDoor: [0.33, -0.97, 2.28],
   interior: { seats: [0.62], bulkhead: 0.47 }
 };
-BODY_SPECS.minivan = {
+车身规格表.minivan = {
   name: 'minivan',
   zFront: 2.5,
   zRear: -2.67,
@@ -444,7 +444,7 @@ function lampSummary(lamp, tipHalfWidth) {
   return [u, (b0 + t0 + b1 + t1) / 4, (Math.min(u1, tipHalfWidth) - u0) / 2, (Math.max(t0, t1) - Math.min(b0, b1)) / 2];
 }
 
-for (const spec of Object.values(BODY_SPECS)) {
+for (const spec of Object.values(车身规格表)) {
   spec.headlight = lampSummary(spec.front.lamp, spec.nose.halfWidth[1]);
   spec.taillight = lampSummary(spec.rear.lamp, spec.tail.halfWidth[1]);
   spec.lamps = [spec.headlight[1], spec.taillight[1]];
@@ -771,14 +771,14 @@ function 构建车身放样(spec, detail = 1) {
       blend(base + ring - 1 - i, i * row + cols);
     }
     blend(base + nRight, nRight * row);
-    return 部件(cap, CAR_PARTS.BODY);
+    return 部件(cap, 汽车部件表.BODY);
   });
-  return mergeGeometries([部件(loft, CAR_PARTS.BODY), ...caps, 部件(under, CAR_PARTS.TRIM)]);
+  return mergeGeometries([部件(loft, 汽车部件表.BODY), ...caps, 部件(under, 汽车部件表.TRIM)]);
 }
 
 function buildCarBody(spec, detail = 1) {
   const g = 构建车身放样(spec, detail);
-  return g.getAttribute('partId') ? g : 部件(g, CAR_PARTS.BODY);
+  return g.getAttribute('partId') ? g : 部件(g, 汽车部件表.BODY);
 }
 
 function cabinSection(c, detail, roundness) {
@@ -809,7 +809,7 @@ function buildCarCabin(spec, detail = 1) {
   if (spec.cargo) return buildCargoCabin(spec, detail);
   const L = 汽车布局(spec);
   const sections = cabinStations(spec, detail).map((z) => cabinSection(L.cabin(z), detail, spec.cabin.roofRound));
-  return 部件(new LoftGeometry(sections, { closed: false }), CAR_PARTS.WINDOW);
+  return 部件(new LoftGeometry(sections, { closed: false }), 汽车部件表.WINDOW);
 }
 
 function buildCargoCabin(spec, detail = 1) {
@@ -863,14 +863,14 @@ function buildCargoCabin(spec, detail = 1) {
   const zs = detail
     ? [...[0, 0.12, 0.3, 0.55, 0.8].map((t) => lerp(cab.cowl, cab.roofFront, t)), ...knots, zr + 0.045, zr + 0.015, zr]
     : [cab.cowl, cab.roofFront, lerp(cab.roofFront, capEnd, 0.4), capEnd, zr];
-  const parts = [部件(new LoftGeometry(zs.map(section), { closed: false, capEnd: true }), CAR_PARTS.WINDOW)];
+  const parts = [部件(new LoftGeometry(zs.map(section), { closed: false, capEnd: true }), 汽车部件表.WINDOW)];
   if (detail) {
     const [bottom, top, depth] = cargo.bumper;
     const outline = 圆角矩形形状(L.body(zr + 0.1).W, depth, depth * 0.9);
     const bumper = new THREE.ExtrudeGeometry(outline, { depth: top - bottom, bevelEnabled: false, curveSegments: 2 })
       .rotateX(Math.PI / 2)
       .translate(0, top, zr);
-    parts.push(部件(bumper, CAR_PARTS.TRIM));
+    parts.push(部件(bumper, 汽车部件表.TRIM));
   }
   return mergeGeometries(parts);
 }
@@ -960,7 +960,7 @@ function buildWheelParts(spec, side, translateToAxle = false, z = 0) {
   const x = translateToAxle ? side * spec.wheelX : 0;
   const y = translateToAxle ? r : 0;
   const zOff = translateToAxle ? z : 0;
-  const list = [部件(tyre, CAR_PARTS.TYRE), 部件(face, CAR_PARTS.ALLOY), 部件(cap, CAR_PARTS.ALLOY), 部件(back, CAR_PARTS.TRIM)];
+  const list = [部件(tyre, 汽车部件表.TYRE), 部件(face, 汽车部件表.ALLOY), 部件(cap, 汽车部件表.ALLOY), 部件(back, 汽车部件表.TRIM)];
   for (const g of list) g.rotateZ(-side * Math.PI * 0.5).translate(x, y, zOff);
 
   if (translateToAxle) list.push(buildWheelWell(spec, side, z));
@@ -987,7 +987,7 @@ function buildWheelWell(spec, side, z) {
     }
     return geo.scale(rx, ry, 1).rotateY(rotY).translate(x, y0, z);
   };
-  return 部件(mergeGeometries([makeHalf(side * Math.PI * 0.5), makeHalf(-side * Math.PI * 0.5)]), CAR_PARTS.TRIM);
+  return 部件(mergeGeometries([makeHalf(side * Math.PI * 0.5), makeHalf(-side * Math.PI * 0.5)]), 汽车部件表.TRIM);
 }
 
 function 构建可转向轮几何体(spec, side) {
@@ -1008,7 +1008,7 @@ function buildMirrors(spec) {
     const arm = new THREE.BoxGeometry(0.12, 0.035, 0.06)
       .rotateZ(side * 0.35)
       .translate(side * (c.beltX + 0.04), c.beltY + 0.045, z);
-    list.push(部件(housing, CAR_PARTS.MIRROR), 部件(arm, CAR_PARTS.TRIM));
+    list.push(部件(housing, 汽车部件表.MIRROR), 部件(arm, 汽车部件表.TRIM));
   }
   return list;
 }
@@ -1030,7 +1030,7 @@ function buildRoofRails(spec) {
         new THREE.Vector3(x - 0.02, y + 0.016, z)
       ].reverse();
     });
-    list.push(部件(new LoftGeometry(sections, { capStart: true, capEnd: true }), CAR_PARTS.TRIM));
+    list.push(部件(new LoftGeometry(sections, { capStart: true, capEnd: true }), 汽车部件表.TRIM));
   }
   return list;
 }
@@ -1066,7 +1066,7 @@ function buildTaxiSign(spec) {
     curveSegments: 3
   }).translate(0, y + lift, z - length / 2 + bevel);
   const rail = new THREE.BoxGeometry(0.16, lift + 0.01, length * 0.82).translate(0, y + lift / 2 - 0.005, z);
-  return [部件(sign, CAR_PARTS.SIGN), 部件(rail, CAR_PARTS.TRIM)];
+  return [部件(sign, 汽车部件表.SIGN), 部件(rail, 汽车部件表.TRIM)];
 }
 
 function buildBedCover(spec) {
@@ -1087,7 +1087,7 @@ function buildBedCover(spec) {
       [x, y]
     ].map(([px, py]) => new THREE.Vector3(px, py, z));
   });
-  return [部件(new LoftGeometry(sections, { closed: false, capStart: false, capEnd: true }), CAR_PARTS.TRIM)];
+  return [部件(new LoftGeometry(sections, { closed: false, capStart: false, capEnd: true }), 汽车部件表.TRIM)];
 }
 
 function 构建汽车几何体(spec, includeWheels = true) {
@@ -1112,27 +1112,27 @@ function 构建汽车代理几何体(spec) {
       const wheel = new THREE.CylinderGeometry(r * 0.96, r * 0.96, r * 0.62, 6)
         .rotateZ(Math.PI * 0.5)
         .translate(side * spec.wheelX, r, z);
-      parts.push(部件(wheel, CAR_PARTS.TYRE));
+      parts.push(部件(wheel, 汽车部件表.TYRE));
     }
   }
   if (spec.sign) {
     const { z, y } = taxiSignPlacement(spec);
     const box = new THREE.BoxGeometry(TOPPER.base + TOPPER.top, TOPPER.height, TOPPER.length);
-    parts.push(部件(box.translate(0, y + TOPPER.lift + TOPPER.height / 2, z), CAR_PARTS.SIGN));
+    parts.push(部件(box.translate(0, y + TOPPER.lift + TOPPER.height / 2, z), 汽车部件表.SIGN));
   }
   return mergeGeometries(parts);
 }
 
-function 构建警灯条几何体(spec = BODY_SPECS.sedan) {
+function 构建警灯条几何体(spec = 车身规格表.sedan) {
   const L = 汽车布局(spec);
   const cab = spec.cabin;
   const z = lerp(cab.roofFront, cab.roofRear, 0.32);
   const c = L.cabin(z);
   const y = c.railY + c.h;
   const bar = 圆角盒(0.13, 0.045, 1.12, 0.04, 0.02).rotateY(Math.PI / 2).translate(0, y + 0.075, z);
-  const parts = [部件(bar, CAR_PARTS.SIGN)];
+  const parts = [部件(bar, 汽车部件表.SIGN)];
   for (const side of [-1, 1]) {
-    parts.push(部件(new THREE.BoxGeometry(0.06, 0.05, 0.16).translate(side * 0.42, y + 0.02, z), CAR_PARTS.TRIM));
+    parts.push(部件(new THREE.BoxGeometry(0.06, 0.05, 0.16).translate(side * 0.42, y + 0.02, z), 汽车部件表.TRIM));
   }
   return mergeGeometries(parts);
 }
@@ -1145,7 +1145,7 @@ function 创建警灯条材质() {
   const lightbar = () => {
     const p = attribute('position', 'vec3');
     const partId = attribute('partId', 'float');
-    const isLens = step(abs(partId.sub(CAR_PARTS.SIGN)), 0.25);
+    const isLens = step(abs(partId.sub(汽车部件表.SIGN)), 0.25);
     const phase = fract(float(instanceIndex).mul(0.61803)).toVar();
     const t = fract(time.mul(1.75).add(phase)).toVar();
     const strobe = step(0.45, fract(t.mul(6.0)));
@@ -1405,7 +1405,7 @@ function evalTyreColor(rNorm, fwRing) {
   return color(0x17191c).mul(tyreShade);
 }
 
-function 创建汽车轮材质({ instanced = false, style = 0, wheelRadius = BODY_SPECS.sedan.wheelRadius } = {}) {
+function 创建汽车轮材质({ instanced = false, style = 0, wheelRadius = 车身规格表.sedan.wheelRadius } = {}) {
   const cacheKey = `${instanced ? 'instanced' : `fixed_${style}`}_${wheelRadius}`;
   if (_carWheelMaterialCache.has(cacheKey)) {
     return _carWheelMaterialCache.get(cacheKey);
@@ -1435,8 +1435,8 @@ function 创建汽车轮材质({ instanced = false, style = 0, wheelRadius = BOD
 
   const p = attribute('position', 'vec3');
   const partId = attribute('partId', 'float');
-  const isAlloy = step(abs(partId.sub(CAR_PARTS.ALLOY)), 0.25);
-  const isTyre = step(abs(partId.sub(CAR_PARTS.TYRE)), 0.25);
+  const isAlloy = step(abs(partId.sub(汽车部件表.ALLOY)), 0.25);
+  const isTyre = step(abs(partId.sub(汽车部件表.TYRE)), 0.25);
   const invR = float(1 / wheelRadius);
 
   const colorFn = Fn(() => {
@@ -1638,12 +1638,12 @@ function 创建汽车放样材质(spec, fixedColorHex = null) {
   const n = attribute('normal', 'vec3');
   const partId = attribute('partId', 'float');
   const isPart = (id) => step(abs(partId.sub(id)), 0.25);
-  const isBody = isPart(CAR_PARTS.BODY);
-  const isWindow = isPart(CAR_PARTS.WINDOW);
-  const isTyre = isPart(CAR_PARTS.TYRE);
-  const isAlloy = isPart(CAR_PARTS.ALLOY);
-  const isMirror = isPart(CAR_PARTS.MIRROR);
-  const isSign = isPart(CAR_PARTS.SIGN);
+  const isBody = isPart(汽车部件表.BODY);
+  const isWindow = isPart(汽车部件表.WINDOW);
+  const isTyre = isPart(汽车部件表.TYRE);
+  const isAlloy = isPart(汽车部件表.ALLOY);
+  const isMirror = isPart(汽车部件表.MIRROR);
+  const isSign = isPart(汽车部件表.SIGN);
   const ax = abs(p.x);
   const isSide = smoothstep(0.45, 0.7, abs(n.x));
   const belt = mix(float(bd.y), float(bc.y), clamp(p.z.sub(cab.deck).div(cab.cowl - cab.deck), 0.0, 1.0));
@@ -2336,8 +2336,8 @@ function 创建汽车放样材质(spec, fixedColorHex = null) {
 }
 
 export {
-  CAR_PARTS,
-  BODY_SPECS,
+  汽车部件表,
+  车身规格表,
   汽车布局,
   取车身半宽,
   取车头纵坐标,

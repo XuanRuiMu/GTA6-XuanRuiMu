@@ -302,7 +302,7 @@ test('编号来源_每个候选编号都有来源', () => {
     assert.equal(typeof 来源 === 'string' && 来源!.length > 0, true, `${编号} 缺来源`);
   }
   assert.equal(取编号来源('BianLiDian'), '商店表');
-  assert.equal(取编号来源('gwb'), 'city-config:OUTER_BRIDGES');
+  assert.equal(取编号来源('gwb'), 'city-config:外围桥梁');
   assert.equal(取编号来源('不存在'), null);
 });
 

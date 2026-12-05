@@ -20,10 +20,10 @@ import {
   length
 } from 'three/tsl';
 import {
-  ALL_AVENUES,
+  全部大道表,
   中央公园范围,
-  ISLAND_BOUNDS,
-  LANDMARK_SITES,
+  岛屿边界,
+  地标位置表,
   取街道纵坐标,
   取大道横坐标
 } from './城市配置.js';
@@ -34,7 +34,7 @@ import {
   滤波器脉冲,
   城市统一量
 } from './TSL材质.js';
-import { GEO } from './纽约地理数据.js';
+import { 纽约地理 } from './纽约地理数据.js';
 import { 实景建筑 } from './建筑地理数据.js';
 import { 创建建筑占地 } from './建筑占地.js';
 import { 规划屋顶广告块数, 广告离顶高, 水塔底部高度, 屋顶物件落地 } from '../../../shared/domain/屋顶物件.js';
@@ -141,10 +141,10 @@ function 构建城市街块(scene, landmarkColliders = []) {
   const colliders = [];
 
   const quadtree = new Quadtree({
-    minX: ISLAND_BOUNDS.minX - 50,
-    maxX: ISLAND_BOUNDS.maxX + 50,
-    minZ: ISLAND_BOUNDS.minZ - 50,
-    maxZ: ISLAND_BOUNDS.maxZ + 50
+    minX: 岛屿边界.minX - 50,
+    maxX: 岛屿边界.maxX + 50,
+    minZ: 岛屿边界.minZ - 50,
+    maxZ: 岛屿边界.maxZ + 50
   }, 6, 9);
   const allBlocks = [];
 
@@ -206,8 +206,8 @@ function 构建城市街块(scene, landmarkColliders = []) {
   const broadwayBillboards = [];
 
   const TS = (() => {
-    const def = (GEO.plazas || []).find((d) => d.name === 'Times Square');
-    const ave7 = ALL_AVENUES.find((a) => a.id === '7');
+    const def = (纽约地理.plazas || []).find((d) => d.name === 'Times Square');
+    const ave7 = 全部大道表.find((a) => a.id === '7');
     if (!def || !ave7) return null;
     const [ax, az] = def.a;
     const [bx, bz] = def.b;
@@ -227,7 +227,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
     ['Stephen A. Schwarzman Building'], ['One Times Square'], ['30 Rockefeller Plaza'], ['Citigroup Center'],
     ['Seagram Building', { x0: 取大道横坐标('park') + 20 }], ['Flatiron Building'], ['One World Trade Center'], ['New York Stock Exchange']
   ].map(([name, o]) => {
-    const t = LANDMARK_SITES[name];
+    const t = 地标位置表[name];
     if (!t) return null;
     return { height: Infinity, x: t.x, z: t.z, x0: t.x - t.w / 2 - 3, x1: t.x + t.w / 2 + 3, z0: t.z - t.d / 2 - 3, z1: t.z + t.d / 2 + 3, ...(o || {}) };
   }).filter(Boolean);

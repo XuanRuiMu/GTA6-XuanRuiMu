@@ -35,7 +35,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
 import { 部件, 镜像截面, 圆角盒 } from './载具.js';
-import { CAR_PARTS, 构建车身放样, 取车身半宽, 视射线导数, 物体视射线, 玻璃透射色 } from './汽车.js';
+import { 汽车部件表, 构建车身放样, 取车身半宽, 视射线导数, 物体视射线, 玻璃透射色 } from './汽车.js';
 
 const BUS_PARTS = {
   BODY: 0,
@@ -44,7 +44,7 @@ const BUS_PARTS = {
   FAIRING: 3
 };
 
-const BUS_SPEC = {
+const 公交规格 = {
   name: 'bus',
   headlight: [0.89, 0.78], 
   zFront: 5.9,
@@ -74,7 +74,7 @@ const BUS_SPEC = {
 };
 
 function busRake(y, z, x = 0) {
-  const s = BUS_SPEC;
+  const s = 公交规格;
   const alongF = Math.min(1, Math.max(0, (z - (s.zFront - 1.15)) / 1.15));
   const upF = Math.min(1, Math.max(0, (y - 1.1) / 1.72));
   const noseBow = alongF * alongF * (0.028 * x * x + Math.max(0, 1.12 - y) * 0.035);
@@ -85,7 +85,7 @@ function busRake(y, z, x = 0) {
 }
 
 function 构建公交车放样车身几何体() {
-  const s = BUS_SPEC;
+  const s = 公交规格;
   const body = 构建车身放样(s, 1);
   const pos = body.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -167,7 +167,7 @@ function 构建公交车放样车身几何体() {
 }
 
 function 构建公交站牌几何体() {
-  const s = BUS_SPEC;
+  const s = 公交规格;
   const panels = [];
   const yF = 2.56;
   const z0 = s.zFront - busRake(yF - 0.13, s.zFront, 0);
@@ -195,7 +195,7 @@ function 构建公交站牌几何体() {
 }
 
 function 构建公交车轮几何体(side) {
-  const r = BUS_SPEC.wheelRadius;
+  const r = 公交规格.wheelRadius;
   const w = 0.3;
   const rimR = r * 0.59;
   const tyre = new THREE.LatheGeometry(
@@ -228,10 +228,10 @@ function 构建公交车轮几何体(side) {
   );
   const cap = new THREE.CylinderGeometry(0.095, 0.118, 0.13, 14).translate(0, w * 0.26, 0);
   const parts = [
-    部件(tyre, CAR_PARTS.TYRE),
-    部件(disc, CAR_PARTS.ALLOY),
-    部件(backDisc, CAR_PARTS.ALLOY),
-    部件(cap, CAR_PARTS.ALLOY)
+    部件(tyre, 汽车部件表.TYRE),
+    部件(disc, 汽车部件表.ALLOY),
+    部件(backDisc, 汽车部件表.ALLOY),
+    部件(cap, 汽车部件表.ALLOY)
   ];
   for (const g of parts) g.rotateZ(-side * Math.PI * 0.5);
   return mergeGeometries(parts);
@@ -243,7 +243,7 @@ function 创建公交车轮材质() {
   if (_busWheelMat) return _busWheelMat;
   const p = attribute('position', 'vec3');
   const partId = attribute('partId', 'float');
-  const isTyre = step(abs(partId.sub(CAR_PARTS.TYRE)), 0.25);
+  const isTyre = step(abs(partId.sub(汽车部件表.TYRE)), 0.25);
   const radial = length(vec2(p.z, p.y));
   const theta = atan(p.y, p.z);
   const fwZY = max(vec2(fwidth(p.z), fwidth(p.y)), vec2(0.0015)).toVar();
@@ -294,8 +294,8 @@ const SALOON = {
   wall: 1.16, 
   floor: 0.42,
   ceiling: 2.66,
-  front: BUS_SPEC.zFront - 0.45, 
-  back: BUS_SPEC.zRear + 0.4,
+  front: 公交规格.zFront - 0.45, 
+  back: 公交规格.zRear + 0.4,
   step: [-2.2, 0.72], 
   sideSeats: [1.15, 2.95], 
   rows: [0.62, -0.16, -2.5, -3.28, -4.06, -4.84], 
@@ -314,7 +314,7 @@ function pickHex(hexArray, t) {
 
 function busInterior(o, d, hash) {
   const S = SALOON;
-  const [wy0, wy1] = BUS_SPEC.window;
+  const [wy0, wy1] = 公交规格.window;
   const far = float(1e4);
   const sgn = step(0.0, d).mul(2.0).sub(1.0);
   const inv = vec3(1.0).div(d.add(sgn.mul(1e-5)));
@@ -479,7 +479,7 @@ function busInterior(o, d, hash) {
 
 function 创建公交车放样材质() {
   if (_busLoftedMat) return _busLoftedMat;
-  const s = BUS_SPEC;
+  const s = 公交规格;
   const p = attribute('position', 'vec3');
   const n = attribute('normal', 'vec3');
   const partId = attribute('partId', 'float');
@@ -787,7 +787,7 @@ function 创建公交车放样材质() {
 }
 
 export {
-  BUS_SPEC,
+  公交规格,
   构建公交车放样车身几何体,
   构建公交站牌几何体,
   构建公交车轮几何体,

@@ -41,12 +41,12 @@ export const 现有来源声明: Readonly<Partial<Record<设施类型, string>>>
   珠宝店: '商店表:ZhuBaoDian',
   码头: '目的地注册表:matou',
   银行: '商店表:XiaoYinHang+商店表:DaJinKu',
-  市区道路: 'city-config:ALL_AVENUES+ALL_STREETS',
+  市区道路: 'city-config:全部大道表+全部街道表',
   水域: '潜水领域:发现注册表',
   活动场地: '玩法领域:玩法定义表',
   街区: '罪恶都市世界:目的地注册表',
-  街道: 'city-config:ALL_STREETS',
-  西桥: 'city-config:OUTER_BRIDGES.gwb',
+  街道: 'city-config:全部街道表',
+  西桥: 'city-config:外围桥梁.gwb',
   钓点: '玩法领域:玩法定义表.钓鱼'
 });
 
@@ -62,7 +62,7 @@ export const 类型规格表: Readonly<Record<设施类型, 类型规格>> = Obj
   公寓: { 前缀: 'gongYu', 新增数: 8, 半径: 12, 室内: true, 需要几何: true, 规则: ['R2', 'R3', 'R8'], 依据: 'R2 取点；R3 复用住宅室内模板；R8 顶层公寓按楼层字段' },
   办公室: { 前缀: 'banGongShi', 新增数: 3, 半径: 14, 室内: true, 需要几何: true, 规则: ['R2', 'R3'], 依据: 'R2 取点；R3 复用当铺室内模板做前台与后室' },
   医院: { 前缀: 'yiYuan', 新增数: 3, 半径: 22, 室内: true, 需要几何: true, 规则: ['R2', 'R3', 'R8'], 依据: 'R2 取点；R3 室内模板；R8 二楼病房与急诊区' },
-  卡车: { 前缀: 'kaChe', 新增数: 1, 半径: 6, 室内: true, 需要几何: true, 规则: ['R5', 'R2'], 依据: 'R5 载具锚点，客户端 BODY_SPECS 新增 truck 车身；R2 在路网交叉口登记' },
+  卡车: { 前缀: 'kaChe', 新增数: 1, 半径: 6, 室内: true, 需要几何: true, 规则: ['R5', 'R2'], 依据: 'R5 载具锚点，客户端 车身规格表 新增 truck 车身；R2 在路网交叉口登记' },
   地下拳场: { 前缀: 'diXiaQuanChang', 新增数: 1, 半径: 18, 室内: true, 需要几何: true, 规则: ['R2', 'R8'], 依据: 'R2 取点；R8 地下层，与折扣店同址' },
   塔楼: { 前缀: 'taLou', 新增数: 1, 半径: 10, 室内: false, 需要几何: true, 规则: ['R2', 'R8'], 依据: 'R2 取点；R8 高台，挂在水泥厂范围' },
   夜店: { 前缀: 'yeDian', 新增数: 8, 半径: 20, 室内: true, 需要几何: true, 规则: ['R2', 'R3', 'R8'], 依据: 'R2 取点；R3 复用赌场室内模板做吧台与舞池；R8 屋顶酒吧层' },
@@ -101,13 +101,13 @@ export const 类型规格表: Readonly<Record<设施类型, 类型规格>> = Obj
   餐厅: { 前缀: 'canTing', 新增数: 3, 半径: 12, 室内: true, 需要几何: true, 规则: ['R2', 'R3'], 依据: 'R2 取点；R3 便利店模板加座位与厨房' },
   古董店: { 前缀: 'guDongDian', 新增数: 0, 半径: 10, 室内: true, 需要几何: false, 规则: ['R2', 'R3'], 依据: '复用当铺 DangPu（-6,486），不新增锚点' },
   咖啡店: { 前缀: 'kaFeiDian', 新增数: 0, 半径: 10, 室内: true, 需要几何: false, 规则: ['R2', 'R3'], 依据: '复用便利店 BianLiDian（-1851,-2980）' },
-  市区道路: { 前缀: 'shiQuDaoLu', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R7'], 依据: '复用 city-config 的 ALL_AVENUES / ALL_STREETS' },
+  市区道路: { 前缀: 'shiQuDaoLu', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R7'], 依据: '复用 city-config 的 全部大道表 / 全部街道表' },
   折扣店: { 前缀: 'zheKouDian', 新增数: 0, 半径: 10, 室内: true, 需要几何: false, 规则: ['R2', 'R3'], 依据: '复用便利店 BianLiDian' },
   水域: { 前缀: 'shuiYu', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R4'], 依据: '复用 潜水领域 的 33 个发现点' },
   活动场地: { 前缀: 'huoDongChangDi', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R2'], 依据: '复用 玩法领域 的 29 个场地' },
   街区: { 前缀: 'jieQu', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R1'], 依据: '复用 7 个目的地 + 取分区' },
-  街道: { 前缀: 'jieDao', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R7'], 依据: '复用 ALL_STREETS + 最近道路' },
-  西桥: { 前缀: 'xiQiao', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R6'], 依据: '复用 OUTER_BRIDGES 的 gwb' },
+  街道: { 前缀: 'jieDao', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R7'], 依据: '复用 全部街道表 + 最近道路' },
+  西桥: { 前缀: 'xiQiao', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R6'], 依据: '复用 外围桥梁 的 gwb' },
   钓点: { 前缀: 'diaoDian', 新增数: 0, 半径: 10, 室内: false, 需要几何: false, 规则: ['R4'], 依据: '复用 玩法领域 的 2 个钓鱼场地' },
   银行: { 前缀: 'yinHang', 新增数: 1, 半径: 14, 室内: true, 需要几何: false, 规则: ['R2', 'R3'], 依据: 'R2 取点补齐第三家；R3 复用 XiaoYinHang 布局' },
   改装店: { 前缀: 'gaiZhuangDian', 新增数: 3, 半径: 14, 室内: true, 需要几何: true, 规则: ['R2', 'R3'], 依据: 'R2 附近街区取点；R3 复用洗车店模板做喷漆工位与举升机' },
@@ -265,7 +265,7 @@ const 既有来源表: Readonly<Record<string, string>> = Object.freeze({
   shizhongxin: '目的地注册表',
   gongyuan: '目的地注册表',
   jiaowai: '目的地注册表',
-  gwb: 'city-config:OUTER_BRIDGES.gwb'
+  gwb: 'city-config:外围桥梁.gwb'
 });
 
 const 既有坐标表 = new Map<string, { x: number; z: number; 设施类型: 设施类型; 来源注册表: string; 依据: string }>();
@@ -286,7 +286,7 @@ for (const 定义 of Object.values(玩法定义表)) {
     既有坐标表.set(场.id, { x: 场.x, z: 场.z, 设施类型: 定义.id === '钓鱼' ? '钓点' : '活动场地', 来源注册表: '玩法定义表', 依据: `${定义.id}场地坐标` });
   }
 }
-既有坐标表.set('gwb', { x: -3202.25, z: -10716.55, 设施类型: '西桥', 来源注册表: 'city-config:OUTER_BRIDGES.gwb', 依据: '纽约地标双塔中点桥面' });
+既有坐标表.set('gwb', { x: -3202.25, z: -10716.55, 设施类型: '西桥', 来源注册表: 'city-config:外围桥梁.gwb', 依据: '纽约地标双塔中点桥面' });
 
 const 已登记编号 = new Set(锚点表.map((锚点) => 锚点.id));
 for (const [编号, 坐标] of 既有坐标表) {

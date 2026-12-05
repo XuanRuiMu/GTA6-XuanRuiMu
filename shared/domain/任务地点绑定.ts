@@ -53,9 +53,9 @@ const 候选池 = new Map<设施类型, readonly string[]>();
 
 for (const 类型 of 全部设施类型) {
   const 现有 = 现有编号池[类型] ?? [];
-  for (const 编号 of 现有) 编号来源[编号] = 编号 === 'gwb' ? 'city-config:OUTER_BRIDGES' : 现有来源标记(编号);
+  for (const 编号 of 现有) 编号来源[编号] = 编号 === 'gwb' ? 'city-config:外围桥梁' : 现有来源标记(编号);
   const 锚点 = 按类型取锚点(类型).map((点) => 点.id);
-  for (const 编号 of 锚点) if (!编号来源[编号]) 编号来源[编号] = 编号 === 'gwb' ? 'city-config:OUTER_BRIDGES' : '地点注册表';
+  for (const 编号 of 锚点) if (!编号来源[编号]) 编号来源[编号] = 编号 === 'gwb' ? 'city-config:外围桥梁' : '地点注册表';
   const 合并 = [...new Set([...现有, ...锚点])];
   if (!合并.length) throw new Error(`设施类型 ${类型} 没有候选锚点`);
   候选池.set(类型, Object.freeze(合并));

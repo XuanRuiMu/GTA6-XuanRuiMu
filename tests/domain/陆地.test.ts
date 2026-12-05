@@ -4,14 +4,14 @@ import { 在陆地内, 岸线夹持, 点在多边形内 } from '../../shared/dom
 import {
   取岛屿边界纵坐标,
   兰德尔岛轮廓,
-  ROOSEVELT_ISLAND_POLYGON,
+  罗斯福岛轮廓,
   总督岛轮廓,
   自由岛轮廓,
   埃利斯岛轮廓,
   磨石岛轮廓
 } from '../../client/world/js/城市配置.js';
 
-const 外围陆地 = [ROOSEVELT_ISLAND_POLYGON, 总督岛轮廓, 兰德尔岛轮廓, 自由岛轮廓, 埃利斯岛轮廓, 磨石岛轮廓];
+const 外围陆地 = [罗斯福岛轮廓, 总督岛轮廓, 兰德尔岛轮廓, 自由岛轮廓, 埃利斯岛轮廓, 磨石岛轮廓];
 
 test('在陆地内_曼哈顿带内为陆地', () => {
   assert.equal(在陆地内(-60, 480, 取岛屿边界纵坐标(480), 外围陆地), true);
@@ -57,8 +57,8 @@ test('岸线夹持_带内位置不位移', () => {
 });
 
 test('在陆地内_罗斯福岛中心属陆地', () => {
-  const 心 = ROOSEVELT_ISLAND_POLYGON.reduce((和, 点) => ({ x: 和.x + 点.x / ROOSEVELT_ISLAND_POLYGON.length, z: 和.z + 点.z / ROOSEVELT_ISLAND_POLYGON.length }), { x: 0, z: 0 });
-  assert.equal(点在多边形内(ROOSEVELT_ISLAND_POLYGON, 心.x, 心.z), true);
+  const 心 = 罗斯福岛轮廓.reduce((和, 点) => ({ x: 和.x + 点.x / 罗斯福岛轮廓.length, z: 和.z + 点.z / 罗斯福岛轮廓.length }), { x: 0, z: 0 });
+  assert.equal(点在多边形内(罗斯福岛轮廓, 心.x, 心.z), true);
   assert.equal(在陆地内(心.x, 心.z, 取岛屿边界纵坐标(心.z), 外围陆地), true);
 });
 

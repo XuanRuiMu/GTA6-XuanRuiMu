@@ -197,12 +197,12 @@ test('已有类型_来源声明指向现有注册表', () => {
   assert.equal(现有来源声明['古董店'], '商店表:DangPu');
   assert.equal(现有来源声明['咖啡店'], '商店表:BianLiDian');
   assert.equal(现有来源声明['折扣店'], '商店表:BianLiDian');
-  assert.equal(现有来源声明['市区道路'], 'city-config:ALL_AVENUES+ALL_STREETS');
+  assert.equal(现有来源声明['市区道路'], 'city-config:全部大道表+全部街道表');
   assert.equal(现有来源声明['水域'], '潜水领域:发现注册表');
   assert.equal(现有来源声明['活动场地'], '玩法领域:玩法定义表');
   assert.equal(现有来源声明['街区'], '罪恶都市世界:目的地注册表');
-  assert.equal(现有来源声明['街道'], 'city-config:ALL_STREETS');
-  assert.equal(现有来源声明['西桥'], 'city-config:OUTER_BRIDGES.gwb');
+  assert.equal(现有来源声明['街道'], 'city-config:全部街道表');
+  assert.equal(现有来源声明['西桥'], 'city-config:外围桥梁.gwb');
   assert.equal(现有来源声明['钓点'], '玩法领域:玩法定义表.钓鱼');
 });
 
