@@ -34,7 +34,7 @@ function buttons(pad) {
   return Array.from({ length: BUTTON_COUNT }, (_, i) => Boolean(pad.buttons?.[i]?.pressed) || buttonValue(pad, i) > 0.5);
 }
 
-class GamepadControls {
+class 手柄控制 {
   constructor(controllerManager, cameraSystem, callbacks = {}) {
     this.controller = controllerManager;
     this.camera = cameraSystem;
@@ -280,4 +280,4 @@ class GamepadControls {
   }
 }
 
-export { GamepadControls };
+export { 手柄控制 };

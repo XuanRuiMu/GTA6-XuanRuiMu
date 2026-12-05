@@ -46,11 +46,11 @@ const 全局 = globalThis as unknown as Record<string, unknown>;
   return true;
 };
 
-const { TouchControls } = await import('../../client/world/js/触屏控制.js');
+const { 触屏控制 } = await import('../../client/world/js/触屏控制.js');
 
 const 造触屏 = (武器: unknown) => {
   (globalThis as unknown as { __leonidaWorld?: unknown }).__leonidaWorld = { 快照: { self: { weapon: 武器 } } };
-  const 控件 = new TouchControls({}) as unknown as { buttonPointers: Map<number, unknown>; updateButton: (按钮: unknown, 动作: string) => void };
+  const 控件 = new 触屏控制({}) as unknown as { buttonPointers: Map<number, unknown>; updateButton: (按钮: unknown, 动作: string) => void };
   控件.buttonPointers.set(1, { button: 攻击键, action: 'attack' });
   派发.length = 0;
   控件.updateButton(攻击键, 'attack');

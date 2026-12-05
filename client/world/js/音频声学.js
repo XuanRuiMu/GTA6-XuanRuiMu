@@ -1,4 +1,4 @@
-import { polygonContains, polygonSegmentFraction } from './建筑碰撞.js';
+import { polygonContains, 多边形线段比例 } from './建筑碰撞.js';
 
 function thickness(c, ax, ay, az, bx, by, bz, allowEndInside = false) {
   let minX = c.minX, maxX = c.maxX, minZ = c.minZ, maxZ = c.maxZ;
@@ -34,7 +34,7 @@ function thickness(c, ax, ay, az, bx, by, bz, allowEndInside = false) {
     const a = (minY - ay) / dy, b = (maxY - ay) / dy;
     enter = Math.max(enter, Math.min(a, b)); exit = Math.min(exit, Math.max(a, b));
   }
-  const fraction = c.polygon ? polygonSegmentFraction(c.polygon, ax, az, dx, dz, enter, exit) : Math.max(0, exit - enter);
+  const fraction = c.polygon ? 多边形线段比例(c.polygon, ax, az, dx, dz, enter, exit) : Math.max(0, exit - enter);
   return fraction * Math.hypot(dx, dy, dz);
 }
 

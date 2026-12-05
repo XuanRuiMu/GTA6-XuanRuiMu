@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { 空格子列表, 膨胀颜色, 透明像素平均色, 格子覆盖率 } from '../../../shared/domain/树冠图谱.js';
-import { createTreeMaterial } from './TSL材质.js';
+import { 创建树木材质 } from './TSL材质.js';
 import { polygonBoxOverlaps } from './建筑碰撞.js';
 import { mulberry32, hashPos } from './随机.js';
 
@@ -787,11 +787,11 @@ function createTreeClearance(colliders) {
   };
 }
 
-function createTreeField(_scene, sites, colliders = []) {
+function 创建树阵(_scene, sites, colliders = []) {
   const group = new THREE.Group();
   group.name = 'Trees';
   const atlas = 创建叶簇图集();
-  const material = createTreeMaterial(atlas.texture);
+  const material = 创建树木材质(atlas.texture);
 
   const geos = SPECIES.map((_, s) => [0, 1].map((v) => 创建树木几何体(s, v, atlas.tileMeters)));
   const clearOfBuildings = createTreeClearance(colliders);
@@ -1141,4 +1141,4 @@ function createTreeField(_scene, sites, colliders = []) {
   return { group, material, atlas, update, meshes: instanced, stats, sites: plantedSites };
 }
 
-export { createTreeField, 创建叶簇图集, 创建树木几何体, SPECIES as TREE_SPECIES };
+export { 创建树阵, 创建叶簇图集, 创建树木几何体, SPECIES as TREE_SPECIES };

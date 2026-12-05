@@ -26,7 +26,7 @@ const LOOKS = {
   midnight: { exposure: 0.80, contrast: 1.10, saturation: 1.08, balance: [0.985, 1.00, 1.035], bloom: 0.26, threshold: 1.30 }
 };
 
-function createPostProcessing(renderer, sceneColor, reflections, occlusion) {
+function 创建后处理(renderer, sceneColor, reflections, occlusion) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
 
@@ -118,4 +118,4 @@ function createPostProcessing(renderer, sceneColor, reflections, occlusion) {
   return { outputNode, applyPreset, transitionTo, update, setBloomEnabled, setBloomStrength, 设置去色 };
 }
 
-export { createPostProcessing };
+export { 创建后处理 };

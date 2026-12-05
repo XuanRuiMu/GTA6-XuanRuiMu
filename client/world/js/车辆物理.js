@@ -65,7 +65,7 @@ function vehicleContact(a, b, contact) {
   return true;
 }
 
-function resolveVehicleContact(a, b, contact) {
+function 解算车辆接触(a, b, contact) {
   const { x, z, nx, nz } = contact;
   const ax = x - a.x, az = z - a.z, bx = x - b.x, bz = z - b.z;
   const inverseA = a.mass > 0 ? 1 / a.mass : 0;
@@ -106,7 +106,7 @@ function resolveVehicleContact(a, b, contact) {
   return closing;
 }
 
-function sweptVehicleContact(a, b, contact) {
+function 扫掠车辆接触(a, b, contact) {
   const adx = a.x - a.prevX, adz = a.z - a.prevZ;
   const bdx = b.x - b.prevX, bdz = b.z - b.prevZ;
   const dx = a.prevX - b.prevX, dz = a.prevZ - b.prevZ;
@@ -159,4 +159,4 @@ function 载具冲击速度(entity, nx, nz) {
 
 安装车辆手感();
 
-export { vehicleContact, resolveVehicleContact, sweptVehicleContact, 载具冲击速度 };
+export { vehicleContact, 解算车辆接触, 扫掠车辆接触, 载具冲击速度 };

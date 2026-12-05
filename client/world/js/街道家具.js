@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { 取文本 } from '../../locales/index.js';
 import { 世界交互按键 } from './按键配置.js';
 import * as 意图 from '../../input/意图.js';
-import { districtAt, blockAt } from './城市配置.js';
+import { 取分区, blockAt } from './城市配置.js';
 import { 室内场所表 } from '../../../shared/domain/室内场所.js';
 import {
   规划人行道物件,
@@ -281,7 +281,7 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
       const dx = cx - 中心.x;
       const dz = cz - 中心.z;
       if (dx * dx + dz * dz > 半径平方) continue;
-      const 档 = 街区密度(districtAt(cx, cz));
+      const 档 = 街区密度(取分区(cx, cz));
       const 种子 = ((Math.round(矩形.minX * 7) * 73856093) ^ (Math.round(矩形.minZ * 13) * 19349663)) >>> 0;
       const 附近建筑 = 取附近建筑(矩形.minX - 3, 矩形.maxX + 3, 矩形.minZ - 3, 矩形.maxZ + 3);
       for (const 项 of 规划人行道物件(矩形, 档.街边, 种子, 街边单块上限, 附近建筑)) {

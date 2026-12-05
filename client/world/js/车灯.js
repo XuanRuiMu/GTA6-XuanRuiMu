@@ -13,14 +13,14 @@ const HEADLIGHTS = {
   noseOffset: 0.08
 };
 
-function createVehicleHeadlight() {
+function 创建车辆前照灯() {
   return new THREE.SpotLight(HEADLIGHTS.color, 0, HEADLIGHTS.distance, HEADLIGHTS.angle, HEADLIGHTS.penumbra, HEADLIGHTS.decay);
 }
 
-function createHeadlightPool(group, size) {
+function 创建车灯光池(group, size) {
   const pool = [];
   for (let i = 0; i < size; i++) {
-    const spot = createVehicleHeadlight();
+    const spot = 创建车辆前照灯();
     spot.position.set(0, -1000, 0);
     spot.target.position.set(0, -1001, 0);
     group.add(spot, spot.target);
@@ -29,7 +29,7 @@ function createHeadlightPool(group, size) {
   return pool;
 }
 
-function parkHeadlights(pool, from) {
+function 停放前照灯(pool, from) {
   for (let i = from; i < pool.length; i++) {
     pool[i].intensity = 0;
     pool[i].position.set(0, -1000, 0);
@@ -40,7 +40,7 @@ function headlightBeamScale(glow) {
   return Math.max(0.0, Math.min(1.28, (glow - 0.60) * 1.45));
 }
 
-function headlightDistance(distance, ahead) {
+function 前照灯距离(distance, ahead) {
   return distance + Math.max(0, 5.0 - ahead) * 3.2;
 }
 
@@ -59,10 +59,10 @@ function placeVehicleHeadlight(spot, spec, side, matrix = null) {
 
 export {
   HEADLIGHTS,
-  createVehicleHeadlight,
+  创建车辆前照灯,
   placeVehicleHeadlight,
-  createHeadlightPool,
-  parkHeadlights,
+  创建车灯光池,
+  停放前照灯,
   headlightBeamScale,
-  headlightDistance
+  前照灯距离
 };

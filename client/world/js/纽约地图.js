@@ -560,7 +560,7 @@ function drawWaypoint(ctx, x, y, r) {
 
 const overlaps = (boxes, b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
 
-class NYCMapSystem {
+class 纽约地图系统 {
   constructor({ controllerManager, cameraSystem, allBlocks = [], onTeleport, onToggle }) {
     this.controllerManager = controllerManager;
     this.cameraSystem = cameraSystem;
@@ -1538,4 +1538,4 @@ class NYCMapSystem {
   }
 }
 
-export { NYCMapSystem };
+export { 纽约地图系统 };

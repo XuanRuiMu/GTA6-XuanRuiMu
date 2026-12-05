@@ -39,7 +39,7 @@ import { REAL_BUILDINGS } from './建筑地理数据.js';
 import { 创建建筑占地 } from './建筑占地.js';
 import { 规划屋顶广告块数, 广告离顶高, 水塔底部高度, 屋顶物件落地 } from '../../../shared/domain/屋顶物件.js';
 import { polygonContains, polygonBoxOverlaps } from './建筑碰撞.js';
-import { pavedPlazaRects, parkTreeSites, sidewalkBlocks } from './城市网格.js';
+import { pavedPlazaRects, parkTreeSites, 人行道街块 } from './城市网格.js';
 import { mulberry32 } from './随机.js';
 
 
@@ -362,7 +362,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
     const plazas = pavedPlazaRects || [];
     const sites = parkTreeSites;
     const hit = (r, x0, x1, z0, z1) => r.minX < x1 && r.maxX > x0 && r.minZ < z1 && r.maxZ > z0;
-    for (const s of (sites && sidewalkBlocks) || []) {
+    for (const s of (sites && 人行道街块) || []) {
       const x0 = s.cx - s.w / 2;
       const x1 = s.cx + s.w / 2;
       const z0 = s.cz - s.d / 2;

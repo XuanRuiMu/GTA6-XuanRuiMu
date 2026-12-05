@@ -35,7 +35,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
 import { part, mirrorSection, roundedBox } from './载具.js';
-import { CAR_PARTS, buildBodyLoft, carBodyHalfWidthAt, viewRayDerivatives, objectViewRay, throughGlass } from './汽车.js';
+import { CAR_PARTS, 构建车身放样, 取车身半宽, viewRayDerivatives, 物体视射线, throughGlass } from './汽车.js';
 
 const BUS_PARTS = {
   BODY: 0,
@@ -86,7 +86,7 @@ function busRake(y, z, x = 0) {
 
 function 构建公交车放样车身几何体() {
   const s = BUS_SPEC;
-  const body = buildBodyLoft(s, 1);
+  const body = 构建车身放样(s, 1);
   const pos = body.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -179,7 +179,7 @@ function 构建公交站牌几何体() {
   const sideZ = 3.74;
   const sideY = 2.26;
   const side = new THREE.PlaneGeometry(1.08, 0.19).rotateY(-Math.PI / 2);
-  side.translate(-(carBodyHalfWidthAt(s, sideZ, sideY) + 0.007), sideY, sideZ);
+  side.translate(-(取车身半宽(s, sideZ, sideY) + 0.007), sideY, sideZ);
   panels.push(side);
   const yR = 2.58;
   const zR0 = s.zRear - busRake(yR - 0.1, s.zRear, -0.45);
@@ -194,7 +194,7 @@ function 构建公交站牌几何体() {
   return mergeGeometries(panels);
 }
 
-function buildBusWheelGeo(side) {
+function 构建公交车轮几何体(side) {
   const r = BUS_SPEC.wheelRadius;
   const w = 0.3;
   const rimR = r * 0.59;
@@ -727,7 +727,7 @@ function 创建公交车放样材质() {
     const derivatives = viewRayDerivatives(p);
     const c = vec4(0.0).toVar();
     If(glass.greaterThan(0.002), () => {
-      c.assign(busInterior(p, objectViewRay(derivatives), busHash));
+      c.assign(busInterior(p, 物体视射线(derivatives), busHash));
     });
     return c;
   })();
@@ -790,7 +790,7 @@ export {
   BUS_SPEC,
   构建公交车放样车身几何体,
   构建公交站牌几何体,
-  buildBusWheelGeo,
+  构建公交车轮几何体,
   创建公交车轮材质,
   创建公交车放样材质
 };

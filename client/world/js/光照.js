@@ -192,7 +192,7 @@ function blendStates(a, b, t, out) {
   return out;
 }
 
-class LightingSystem {
+class 光照系统 {
   constructor(scene, renderer = null) {
     this.scene = scene;
     this.activePresetId = 'golden';
@@ -393,4 +393,4 @@ class LightingSystem {
   }
 }
 
-export { LightingSystem };
+export { 光照系统 };

@@ -6,7 +6,7 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
-import { createPostProcessing } from './后处理.js';
+import { 创建后处理 } from './后处理.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { getLocationLabel, getIslandBoundsAtZ, isTypingInField, ROADS, BLOCKS, NYC_LANDMARKS } from './城市配置.js';
 import { 构建城市网格 } from './城市网格.js';
@@ -14,18 +14,18 @@ import { 构建行政区 } from './行政区.js';
 import { 构建地标 } from './地标.js';
 import { 构建城市街块 } from './建筑.js';
 import { 构建街道细节 } from './街道细节.js';
-import { createTrafficSystem, 创建高速车流 } from './交通.js';
+import { 创建交通系统, 创建高速车流 } from './交通.js';
 import { 构建路面标线 } from './路面标线.js';
-import { ThirdPersonControllerManager } from './控制器.js';
-import { TouchControls } from './触屏控制.js';
-import { GamepadControls } from './手柄控制.js';
+import { 第三人称控制器管理 } from './控制器.js';
+import { 触屏控制 } from './触屏控制.js';
+import { 手柄控制 } from './手柄控制.js';
 import { 创建战斗输入总线, 安装键鼠战斗输入, 开火事件名 } from '../../ui/战斗输入.js';
 import * as 意图 from '../../input/意图.js';
 import { CameraSystem, CAMERA_PRESETS } from './摄像机.js';
-import { LightingSystem } from './光照.js';
-import { NYCMapSystem } from './纽约地图.js';
+import { 光照系统 } from './光照.js';
+import { 纽约地图系统 } from './纽约地图.js';
 import { 创建水下生态 } from './水下生态.js';
-import { setupSceneCulling, updateSceneCulling } from './场景剔除.js';
+import { 布置场景剔除, 更新场景剔除 } from './场景剔除.js';
 import { 分块剔除半径 } from '../../../shared/domain/距离剔除.js';
 import { 城市音频系统 } from './音频系统.js';
 import { cityUniforms, 设置各向异性上限 } from './TSL材质.js';
@@ -124,7 +124,7 @@ async function initApp() {
 
   await showLoadingStage(取文本('加载.天空光照'), 'lighting');
   const scene = new THREE.Scene();
-  const lightingSystem = new LightingSystem(scene, renderer);
+  const lightingSystem = new 光照系统(scene, renderer);
   markInit('lighting');
 
   await showLoadingStage(取文本('加载.街道公园'), 'cityGrid');
@@ -146,7 +146,7 @@ async function initApp() {
   const 街道家具系统 = 创建街道家具({ 场景: scene, 人行道表: cityGrid.sidewalks, 建筑表: allColliders });
   markInit('streetDetails');
   await showLoadingStage(取文本('加载.交通行人'), 'traffic');
-  const trafficSystem = createTrafficSystem(scene, cityGrid.sidewalks, [
+  const trafficSystem = 创建交通系统(scene, cityGrid.sidewalks, [
     ...cityGrid.footprints,
     ...streetDetails.footprints,
     ...allColliders.filter((c) => !c.obb && (c.minY ?? 0) < 3.5)
@@ -158,7 +158,7 @@ async function initApp() {
   markInit('roadPaint');
 
   await showLoadingStage(取文本('加载.玩家控制'), 'controllers');
-  const controllerManager = new ThirdPersonControllerManager(scene, allColliders);
+  const controllerManager = new 第三人称控制器管理(scene, allColliders);
   const 水下生态 = 创建水下生态(scene, controllerManager);
   try {
     await controllerManager.entities.person.人物就绪;
@@ -172,7 +172,7 @@ async function initApp() {
   });
   let mapSystem = null;
   const cameraSystem = new CameraSystem(renderer.domElement, controllerManager);
-  const touchControls = new TouchControls(controllerManager);
+  const touchControls = new 触屏控制(controllerManager);
   const audioSystem = new 城市音频系统({ controllerManager, trafficSystem, highwayTraffic, streetDetails }, {});
   audioSystem.setEnabled(true);
   globalThis.__game = { renderer, scene, camera: cameraSystem.camera, cameraSystem, controllerManager, trafficSystem, highwayTraffic, mapSystem, audioSystem, quality: null };
@@ -197,7 +197,7 @@ async function initApp() {
     if (对象.userData.cullDistance || !对象.isMesh) return;
     if (/^(SurveyedBuildingChunk|RoadMarkingsChunk)/.test(对象.name)) 对象.userData.cullDistance = 分块剔除半径(1050, 600);
   });
-  setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow);
+  布置场景剔除(scene, cullingRoots, lightingSystem.sunLight.shadow);
 
   const dynamicRoots = [
     trafficSystem.group,
@@ -259,7 +259,7 @@ async function initApp() {
     occlusion = denoise(aoPass.getTextureNode(), scenePassDepth, scenePassNormal, cameraSystem.camera);
   }
   const sceneColor = fsr1(scenePassColor).getTextureNode();
-  const colorGrade = createPostProcessing(renderer, sceneColor, reflections, occlusion.r);
+  const colorGrade = 创建后处理(renderer, sceneColor, reflections, occlusion.r);
   const renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);
   const 已报帧异常 = new Set();
   const 安全调用 = (名称, 执行) => {
@@ -321,7 +321,7 @@ async function initApp() {
   });
   安装键鼠战斗输入({ 总线: 战斗输入 });
   globalThis.__game.战斗输入 = 战斗输入;
-  const gamepadControls = new GamepadControls(controllerManager, cameraSystem, {
+  const gamepadControls = new 手柄控制(controllerManager, cameraSystem, {
     onCycleMode: (step) => {
       const modes = ['person', 'car', 'cyclist', 'helicopter', 'boat'];
       selectMode(modes[(modes.indexOf(controllerManager.activeMode) + step + modes.length) % modes.length]);
@@ -599,7 +599,7 @@ async function initApp() {
     return destination;
   }
 
-  mapSystem = new NYCMapSystem({
+  mapSystem = new 纽约地图系统({
     controllerManager,
     cameraSystem,
     allBlocks: cityBlocks.allBlocks,
@@ -802,7 +802,7 @@ async function initApp() {
     const 临海 = Math.min(Math.abs(controllerManager.getActiveEntity().position.x - 海岸.westX), Math.abs(controllerManager.getActiveEntity().position.x - 海岸.eastX)) < 120 ? 1 : 0;
     audioSystem.设置时段(lightingSystem.activePresetId);
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight', { weather: 天气, coastal: 临海 });
-    if (warmedUp) updateSceneCulling(cameraSystem.camera.position); 
+    if (warmedUp) 更新场景剔除(cameraSystem.camera.position); 
     for (const root of dynamicRoots) root.updateMatrixWorld();
 
     if (!warmedUp) {

@@ -1,7 +1,7 @@
 import { blockAt } from './城市配置.js';
 import { 创建行人路线 } from './行人路线.js';
 import { PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './行人.js';
-import { Ragdoll, RAGDOLL_POINTS } from './布娃娃.js';
+import { 布娃娃, RAGDOLL_POINTS } from './布娃娃.js';
 import { 载具撞人参数, 扫掠撞人, 计算撞人反应 } from '../../../shared/domain/载具撞人领域.js';
 import { prand } from './随机.js';
 
@@ -55,7 +55,7 @@ const KNOCK_SPEED = 载具撞人参数.最低相对速度;
 const LIE_MIN = 1.2, LIE_MAX = 6, LIE_LIMIT = 14;
 const RAGDOLL_RANGE = 160; 
 
-function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCross, walkOn, visible, nearView, movers = [] }) {
+function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross, walkOn, visible, nearView, movers = [] }) {
   let clock = 0;
   let focusX = 0, focusZ = 140;
   let hasView = false;
@@ -1012,7 +1012,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   function knockDown(p, hit) {
     if (p.conversation) endConversation(p.conversation);
     const rig = p.rig;
-    const ragdoll = p.ragdoll || (p.ragdoll = new Ragdoll());
+    const ragdoll = p.ragdoll || (p.ragdoll = new 布娃娃());
     const mover = hit.mover;
     const 反应 = 计算撞人反应(hit.结果, 载具撞人参数);
     if (!p.fall || p.fall.mode !== 'tumble') {
@@ -1119,4 +1119,4 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   };
 }
 
-export { createPedestrianSystem };
+export { 创建行人系统 };

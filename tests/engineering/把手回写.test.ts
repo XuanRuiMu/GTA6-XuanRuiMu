@@ -36,7 +36,7 @@ test('把手回写_装配行里写成 null 的每一项，后面都必须有一�
 });
 
 test('把手回写_地图系统的回写就在它构造之后', () => {
-  const 构造序 = 行们.findIndex(行 => /mapSystem\s*=\s*new\s+NYCMapSystem\(/.test(行));
+  const 构造序 = 行们.findIndex(行 => /mapSystem\s*=\s*new\s+纽约地图系统\(/.test(行));
   assert.ok(构造序 >= 0, 'main.js 里找不到 mapSystem 的构造点');
   const 回写序 = 行们.findIndex(行 => /globalThis\.__game\.mapSystem\s*=/.test(行));
   assert.ok(回写序 > 构造序, `地图系统在 main.js:${String(构造序 + 1)} 构造，但回写在 ${回写序 < 0 ? '不存在' : '第 ' + String(回写序 + 1) + ' 行、在构造之前'}——顺序反了等于没回写`);

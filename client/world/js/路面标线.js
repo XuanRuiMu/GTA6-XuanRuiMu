@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { CROSSWALK } from './路网.js';
-import { createRoadPaintMaterial } from './TSL材质.js';
+import { 创建路面标线材质 } from './TSL材质.js';
 
 
 const WHITE = new THREE.Color(0xe6e2d6);
@@ -61,7 +61,7 @@ function createRoadPaintChunkBuilder(name, { cellSize = PAINT_CELL_SIZE, cullDis
   function build() {
     const group = new THREE.Group();
     group.name = name;
-    const material = createRoadPaintMaterial();
+    const material = 创建路面标线材质();
     let first = null;
 
     for (const cell of cells.values()) {

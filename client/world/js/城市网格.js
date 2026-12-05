@@ -40,33 +40,33 @@ import {
   CUT_Z
 } from './城市配置.js';
 import {
-  createRoadSurfaceMaterial,
-  createSidewalkMaterial,
+  创建路面材质,
+  创建人行道材质,
   创建路缘石材质,
-  createWaterMaterial,
-  createParkLawnMaterial,
+  创建水面材质,
+  创建公园草坪材质,
   cityUniforms,
   创建公园铺装材质,
-  createIronFenceMaterial,
-  createParkLampGlobeMaterial,
-  createTktsStepMaterial,
+  创建铁栅栏材质,
+  创建公园灯球材质,
+  创建售票亭台阶材质,
   创建大理石块材材质,
-  createParkWallMaterial,
-  createParkLampPoolMaterial,
-  createTunnelShadeMaterial
+  创建公园围墙材质,
+  创建公园灯光池材质,
+  创建隧道暗部材质
 } from './TSL材质.js';
 import { createRoadPaintChunkBuilder } from './路面标线.js';
 import { pointInPolygon, polygonArea, polygonBounds } from './多边形.js';
 import { prand, minStdRandom } from './随机.js';
 import { 罪恶都市标签 } from './罪恶都市地名.js';
-import { batchStaticGroupMeshes, geometryFromArrays } from './批处理.js';
+import { batchStaticGroupMeshes, 由数组构建几何体 } from './批处理.js';
 import { GEO } from './纽约地理数据.js';
 
-let centralParkClearings;
+let 中央公园空地;
 let parkTreeSites;
-let parkLampSites;
+let 公园灯位;
 let pavedPlazaRects;
-let sidewalkBlocks;
+let 人行道街块;
 let 罗斯福大道高架;
 let streetGroundSurfaces = [];
 
@@ -74,7 +74,7 @@ function addStreetGround(poly, height) {
   streetGroundSurfaces.push({ poly, height, ...polygonBounds(poly) });
 }
 
-function getStreetGroundHeight(x, z) {
+function 取街道地面高度(x, z) {
   let height = 0.22;
   for (const s of streetGroundSurfaces) {
     if (s.height > height && x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ
@@ -343,12 +343,12 @@ function buildFenceStripGeometry(segments, y0, h) {
       uvs.push(u, v);
     }
   }
-  return geometryFromArrays(pos, nor, uvs);
+  return 由数组构建几何体(pos, nor, uvs);
 }
 
 function addArrayMesh(group, A, material, castShadow = false, name = '') {
   if (!A.pos.length) return null;
-  const mesh = new THREE.Mesh(geometryFromArrays(A.pos, A.nor, A.uv), material);
+  const mesh = new THREE.Mesh(由数组构建几何体(A.pos, A.nor, A.uv), material);
   A.pos.length = A.nor.length = A.uv.length = 0;
   mesh.name = name;
   mesh.castShadow = castShadow;
@@ -1308,7 +1308,7 @@ function 构建城市网格(scene) {
   const footprints = [];
   const addFootprint = (x, z, w, d) => footprints.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
 
-  const waterMat = createWaterMaterial();
+  const waterMat = 创建水面材质();
   const harborWaterGeo = new THREE.PlaneGeometry(60000, 60000, 1, 1);
   harborWaterGeo.rotateX(-Math.PI / 2);
   const harborWaterMesh = new THREE.Mesh(harborWaterGeo, waterMat);
@@ -1328,14 +1328,14 @@ function 构建城市网格(scene) {
   const seawallMesh = createExtrudedPolygonMesh(seawallPolygon, -2.35, 2.31, seawallMat, true, false);
   group.add(seawallMesh);
 
-  const roadMat = createRoadSurfaceMaterial();
+  const roadMat = 创建路面材质();
   const roadMesh = createFlatPolygonMesh(MANHATTAN_COASTLINE, 0.0, roadMat, true);
   group.add(roadMesh);
 
-  const cpLawnMat = createParkLawnMaterial(false);
-  const cpMeadowMat = createParkLawnMaterial(true);
+  const cpLawnMat = 创建公园草坪材质(false);
+  const cpMeadowMat = 创建公园草坪材质(true);
 
-  const sidewalkMat = createSidewalkMaterial();
+  const sidewalkMat = 创建人行道材质();
   const curbMat = 创建路缘石材质();
   const medianHedgeMat = new THREE.MeshStandardNodeMaterial({ color: 0x366e3b, roughness: 0.82 });
   const blockSidewalks = []; 
@@ -1511,7 +1511,7 @@ function 构建城市网格(scene) {
     for (const z of [pc.zN + 2.2, pc.zS - 2.2]) if (insidePiece(pc, bx.cx, z, 0.8)) addPlanter(bx.cx, z, Math.min(5.5, (bx.maxX - bx.minX) * 0.5), 1.6);
   }
 
-  const tktsStepMat = createTktsStepMaterial(PLAZA_Y, 0.18);
+  const tktsStepMat = 创建售票亭台阶材质(PLAZA_Y, 0.18);
   const tktsGlassMat = new THREE.MeshStandardNodeMaterial({ color: 0x1b252c, roughness: 0.08, metalness: 0.75 });
   const steelMat = new THREE.MeshStandardNodeMaterial({ color: 0xa3a8ab, roughness: 0.3, metalness: 0.85 });
   const bronzeMat = new THREE.MeshStandardNodeMaterial({ color: 0x4a5a46, roughness: 0.45, metalness: 0.7 });
@@ -1606,7 +1606,7 @@ function 构建城市网格(scene) {
     addFootprint((cpBlock.minX + cpBlock.maxX) * 0.5, (cpBlock.minZ + cpBlock.maxZ) * 0.5, cpBlock.maxX - cpBlock.minX, cpBlock.maxZ - cpBlock.minZ);
   }
   const cpWall = flatPts(CPG.outline);
-  group.add(createExtrudedPolygonMesh(cpWall, 0.0, 1.05, createParkWallMaterial(), true, false));
+  group.add(createExtrudedPolygonMesh(cpWall, 0.0, 1.05, 创建公园围墙材质(), true, false));
   addStreetGround(cpWall, 1.05);
   const cpLawnPts = offsetPolygonInward(cpWall, 0.6) || cpWall;
   group.add(createExtrudedPolygonMesh(cpLawnPts, 0.85, 0.34, cpLawnMat, true, false));
@@ -1724,7 +1724,7 @@ function 构建城市网格(scene) {
   group.add(castleTurret);
 
   const gap = cpSite('Pulitzer Fountain') || { x: -32, z: -1327 };
-  centralParkClearings = {
+  中央公园空地 = {
     polygons: [...cpLawnPolys, ...cpWaterPolys],
     drives: [...cpDrives, ...cpTransverses],
     transverseZ: [],
@@ -2103,7 +2103,7 @@ function 构建城市网格(scene) {
     group.add(parkLawnMesh);
   }
   if (parkFenceGeos.length) {
-    group.add(new THREE.Mesh(mergeGeometries(parkFenceGeos, false), createIronFenceMaterial()));
+    group.add(new THREE.Mesh(mergeGeometries(parkFenceGeos, false), 创建铁栅栏材质()));
   }
 
   {
@@ -2175,7 +2175,7 @@ function 构建城市网格(scene) {
     const poleMat = new THREE.MeshStandardNodeMaterial({ color: 0x1c201d, roughness: 0.45, metalness: 0.6 });
     const globeGeo = new THREE.SphereGeometry(0.27, 12, 8).translate(0, 4.17, 0);
     const poleInst = new THREE.InstancedMesh(poleGeo, poleMat, lampMatrices.length);
-    const globeInst = new THREE.InstancedMesh(globeGeo, createParkLampGlobeMaterial(), lampMatrices.length);
+    const globeInst = new THREE.InstancedMesh(globeGeo, 创建公园灯球材质(), lampMatrices.length);
     lampMatrices.forEach((m, i) => {
       poleInst.setMatrixAt(i, m);
       globeInst.setMatrixAt(i, m);
@@ -2187,7 +2187,7 @@ function 构建城市网格(scene) {
     globeInst.computeBoundingSphere();
     group.add(poleInst, globeInst);
 
-    const poolInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), createParkLampPoolMaterial(), lampMatrices.length);
+    const poolInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), 创建公园灯光池材质(), lampMatrices.length);
     const poolM = new THREE.Matrix4();
     lampMatrices.forEach((m, i) => {
       poolInst.setMatrixAt(i, poolM.makeScale(14, 1, 14).setPosition(m.elements[12], m.elements[13] + 0.17, m.elements[14]));
@@ -2198,9 +2198,9 @@ function 构建城市网格(scene) {
   }
 
   parkTreeSites = treeSites;
-  parkLampSites = lampMatrices.map((m) => ({ x: m.elements[12], y: m.elements[13] + 4.17, z: m.elements[14] }));
+  公园灯位 = lampMatrices.map((m) => ({ x: m.elements[12], y: m.elements[13] + 4.17, z: m.elements[14] }));
   pavedPlazaRects = pavedRects;
-  sidewalkBlocks = blockSidewalks; 
+  人行道街块 = blockSidewalks; 
 
   buildWaterfrontPiers(group);
 
@@ -2558,9 +2558,9 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
 
   addArrayMesh(group, lawn, lawnMat);
   addArrayMesh(group, curbs, curbMat);
-  addArrayMesh(group, wall, createParkWallMaterial(), true);
+  addArrayMesh(group, wall, 创建公园围墙材质(), true);
   addArrayMesh(group, concrete, new THREE.MeshStandardNodeMaterial({ color: 0x7f7c76, roughness: 0.92, metalness: 0.0 }));
-  addArrayMesh(group, fence, createIronFenceMaterial());
+  addArrayMesh(group, fence, 创建铁栅栏材质());
   addArrayMesh(group, wPortal.conc, viaduct.portalMats.conc, true);
   addArrayMesh(group, wPortal.dark, viaduct.portalMats.dark);
   const wShade = addArrayMesh(group, wPortal.shade, viaduct.portalMats.shade);
@@ -2586,7 +2586,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
     inst.computeBoundingSphere();
     group.add(inst);
   };
-  const glowMat = createParkLampGlobeMaterial(); 
+  const glowMat = 创建公园灯球材质(); 
   instanced(mergeGeometries([
     new THREE.CylinderGeometry(0.15, 0.2, 0.7, 8).translate(0, 0.35, 0),
     new THREE.CylinderGeometry(0.055, 0.085, 3.1, 8).translate(0, 2.25, 0),
@@ -2604,7 +2604,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   instanced(new THREE.BoxGeometry(0.5, 0.14, 0.9).translate(0, -0.07, 0), glowMat, underSpots);
   const poolSpots = underSpots.filter((s) => s[4] !== 'tunnel');
   if (poolSpots.length) {
-    const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2), createParkLampPoolMaterial(), poolSpots.length);
+    const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2), 创建公园灯光池材质(), poolSpots.length);
     const pm = new THREE.Matrix4();
     poolSpots.forEach(([x, , z], i) => pools.setMatrixAt(i, pm.makeTranslation(x, 0.27, z)));
     pools.instanceMatrix.needsUpdate = true;
@@ -2913,7 +2913,7 @@ function buildSouthStreetViaduct(group, opts) {
   const portalMats = {
     conc: new THREE.MeshStandardNodeMaterial({ color: 0x8b877f, roughness: 0.9, metalness: 0.0 }),
     dark: new THREE.MeshBasicNodeMaterial({ color: 0x020203 }),
-    shade: createTunnelShadeMaterial()
+    shade: 创建隧道暗部材质()
   };
   addArrayMesh(group, deck, roadMat, false, 'SouthStreetViaductDeck');
   addArrayMesh(group, conc, portalMats.conc, true, 'SouthStreetViaductConcrete');
@@ -3033,11 +3033,11 @@ function buildUnderpassPortal(frames, acc, quad, lights, colliders) {
 
 export {
   构建城市网格,
-  getStreetGroundHeight,
-  centralParkClearings,
+  取街道地面高度,
+  中央公园空地,
   parkTreeSites,
-  parkLampSites,
+  公园灯位,
   pavedPlazaRects,
-  sidewalkBlocks,
+  人行道街块,
   罗斯福大道高架
 };

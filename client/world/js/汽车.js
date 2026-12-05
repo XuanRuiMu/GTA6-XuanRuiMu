@@ -45,7 +45,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
-import { part, mirrorSection, roundedRectShape, roundedBox } from './载具.js';
+import { part, mirrorSection, 圆角矩形形状, roundedBox } from './载具.js';
 
 
 const CAR_PARTS = {
@@ -735,7 +735,7 @@ function buildTipCap(right, top, z, rake, front, columns) {
   return g;
 }
 
-function buildBodyLoft(spec, detail = 1) {
+function 构建车身放样(spec, detail = 1) {
   const body = bodyProfile(spec);
   const rake = bodyRake(spec);
   const stations = bodyStations(spec, detail);
@@ -777,7 +777,7 @@ function buildBodyLoft(spec, detail = 1) {
 }
 
 function buildCarBody(spec, detail = 1) {
-  const g = buildBodyLoft(spec, detail);
+  const g = 构建车身放样(spec, detail);
   return g.getAttribute('partId') ? g : part(g, CAR_PARTS.BODY);
 }
 
@@ -866,7 +866,7 @@ function buildCargoCabin(spec, detail = 1) {
   const parts = [part(new LoftGeometry(zs.map(section), { closed: false, capEnd: true }), CAR_PARTS.WINDOW)];
   if (detail) {
     const [bottom, top, depth] = cargo.bumper;
-    const outline = roundedRectShape(L.body(zr + 0.1).W, depth, depth * 0.9);
+    const outline = 圆角矩形形状(L.body(zr + 0.1).W, depth, depth * 0.9);
     const bumper = new THREE.ExtrudeGeometry(outline, { depth: top - bottom, bevelEnabled: false, curveSegments: 2 })
       .rotateX(Math.PI / 2)
       .translate(0, top, zr);
@@ -875,7 +875,7 @@ function buildCargoCabin(spec, detail = 1) {
   return mergeGeometries(parts);
 }
 
-function carBodyHalfWidthAt(spec, z, y) {
+function 取车身半宽(spec, z, y) {
   const s = bodyProfile(spec)(z);
   const n1 = spec.lowerRound || BODY_LOWER_ROUND;
   const n2 = spec.upperRound || BODY_UPPER_ROUND;
@@ -908,7 +908,7 @@ function 构建车门侧补片(spec, side, z0, z1, y0, y1, offset = 0.003, nz = 
     for (let i = 0; i <= nz; i++) {
       const u = i / nz;
       const z = side > 0 ? lerp(z1, z0, u) : lerp(z0, z1, u);
-      positions.push(side * (carBodyHalfWidthAt(spec, z, y) + offset), y, z);
+      positions.push(side * (取车身半宽(spec, z, y) + offset), y, z);
       uvs.push(u, v);
       if (i < nz && j < ny) {
         const a = j * (nz + 1) + i;
@@ -1104,7 +1104,7 @@ function buildCarGeometry(spec, includeWheels = true) {
   return mergeGeometries(parts);
 }
 
-function buildCarProxyGeometry(spec) {
+function 构建汽车代理几何体(spec) {
   const parts = [buildCarBody(spec, 0), buildCarCabin(spec, 0)];
   const r = spec.wheelRadius;
   for (const side of [-1, 1]) {
@@ -1123,7 +1123,7 @@ function buildCarProxyGeometry(spec) {
   return mergeGeometries(parts);
 }
 
-function buildLightbarGeometry(spec = BODY_SPECS.sedan) {
+function 构建警灯条几何体(spec = BODY_SPECS.sedan) {
   const L = 汽车布局(spec);
   const cab = spec.cabin;
   const z = lerp(cab.roofFront, cab.roofRear, 0.32);
@@ -1217,7 +1217,7 @@ function viewRayDerivatives(p) {
   return { dVx: dFdx(positionView).toVar(), dVy: dFdy(positionView).toVar(), dOx: dFdx(p).toVar(), dOy: dFdy(p).toVar() };
 }
 
-function objectViewRay({ dVx, dVy, dOx, dOy }) {
+function 物体视射线({ dVx, dVy, dOx, dOy }) {
   const cV = cross(dVx, dVy);
   const cO = cross(dOx, dOy);
   const ray = positionView;
@@ -2247,7 +2247,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
       const rayDerivatives = viewRayDerivatives(p);
       const cabinCol = vec3(0.02).toVar();
       If(glass.greaterThan(0.004).and(distance.lessThan(45.0)), () => {
-        cabinCol.assign(mix(cabinInterior(spec, p, objectViewRay(rayDerivatives), interiorHash), vec3(0.02), smoothstep(35.0, 45.0, distance)));
+        cabinCol.assign(mix(cabinInterior(spec, p, 物体视射线(rayDerivatives), interiorHash), vec3(0.02), smoothstep(35.0, 45.0, distance)));
       });
       const tint = spec.privacyGlass
         ? mix(vec3(0.6, 0.66, 0.64), vec3(0.17, 0.19, 0.19), step(p.z, cab.pillars[0]))
@@ -2339,20 +2339,20 @@ export {
   CAR_PARTS,
   BODY_SPECS,
   汽车布局,
-  carBodyHalfWidthAt,
+  取车身半宽,
   carTipZ,
   构建车门侧补片,
   buildSteerableWheelGeo,
   buildCarGeometry,
-  buildCarProxyGeometry,
+  构建汽车代理几何体,
   createLoftedCarMaterial,
   createCarWheelMaterial,
   carStyleCode,
   withCarSeed,
   viewRayDerivatives,
-  objectViewRay,
+  物体视射线,
   throughGlass,
-  buildLightbarGeometry,
+  构建警灯条几何体,
   创建警灯条材质,
-  buildBodyLoft
+  构建车身放样
 };

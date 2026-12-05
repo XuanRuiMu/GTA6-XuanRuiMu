@@ -130,7 +130,7 @@ function replaceWithChunks(mesh, cell) {
   return chunks;
 }
 
-function setupSceneCulling(scene, roots, shadow = null) {
+function 布置场景剔除(scene, roots, shadow = null) {
   scene.updateMatrixWorld(true);
   const culled = [];
 
@@ -338,7 +338,7 @@ function setupSceneCulling(scene, roots, shadow = null) {
 
 const state = { culled: [], 投影列表: [], 投影半径: 275, 切片起点: 0, 帧计数: 0 };
 
-function updateSceneCulling(cameraPosition) {
+function 更新场景剔除(cameraPosition) {
   const { x, y, z } = cameraPosition;
   for (const c of state.culled) {
     const dx = c.x - x;
@@ -371,4 +371,4 @@ function updateSceneCulling(cameraPosition) {
   }
 }
 
-export { setupSceneCulling, updateSceneCulling, SHADOW_PROXY_LAYER };
+export { 布置场景剔除, 更新场景剔除, SHADOW_PROXY_LAYER };

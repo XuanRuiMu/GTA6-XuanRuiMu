@@ -1,37 +1,37 @@
 import * as THREE from 'three/webgpu';
 import { 构建路网 } from './路网.js';
-import { createPedestrianSystem } from './行人系统.js';
+import { 创建行人系统 } from './行人系统.js';
 import { 近景人物池 } from './真实行人.js';
-import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './车辆物理.js';
-import { 创建移动体, vehicleShape } from './布娃娃.js';
+import { vehicleContact, 解算车辆接触, 扫掠车辆接触 } from './车辆物理.js';
+import { 创建移动体, 车辆外形 } from './布娃娃.js';
 import { signalPhase, walkSignal } from './城市配置.js';
 import { cityUniforms, createContactShadowMaterial, 创建车灯光斑材质 } from './TSL材质.js';
 import {
   HEADLIGHTS,
   placeVehicleHeadlight,
-  createHeadlightPool,
-  parkHeadlights,
+  创建车灯光池,
+  停放前照灯,
   headlightBeamScale,
-  headlightDistance
+  前照灯距离
 } from './车灯.js';
 import { minStdRandom } from './随机.js';
 import {
   BODY_SPECS,
   buildCarGeometry,
-  buildCarProxyGeometry,
+  构建汽车代理几何体,
   buildSteerableWheelGeo,
   createCarWheelMaterial,
   createLoftedCarMaterial,
   carStyleCode,
   withCarSeed,
-  buildLightbarGeometry,
+  构建警灯条几何体,
   创建警灯条材质
 } from './汽车.js';
 import {
   BUS_SPEC,
   构建公交车放样车身几何体,
   构建公交站牌几何体,
-  buildBusWheelGeo,
+  构建公交车轮几何体,
   创建公交车轮材质,
   创建公交车放样材质
 } from './公交车.js';
@@ -152,7 +152,7 @@ function createCarAttributes() {
   };
 }
 
-function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
+function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   const group = new THREE.Group();
   group.name = 'ManhattanTrafficAndPedestrians';
   let collisionListener = null;
@@ -341,7 +341,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const halfWidth = Math.max(...spec.halfWidth.map((p) => p[1])) + spec.archFlare;
     bodies[kind] = {
       near: lodMesh(buildCarGeometry(spec, false)),
-      far: lodMesh(buildCarProxyGeometry(spec)),
+      far: lodMesh(构建汽车代理几何体(spec)),
       shadow: [2 * halfWidth + 0.33, spec.zFront - spec.zRear + 0.55, (spec.zFront + spec.zRear) / 2]
     };
   }
@@ -383,8 +383,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   const lightbarMat = 创建警灯条材质();
   const policeLightbars = {
-    sedan: new THREE.InstancedMesh(buildLightbarGeometry(BODY_SPECS.sedan), lightbarMat, Math.max(1, policeCounts.sedan)),
-    suv: new THREE.InstancedMesh(buildLightbarGeometry(BODY_SPECS.suv), lightbarMat, Math.max(1, policeCounts.suv))
+    sedan: new THREE.InstancedMesh(构建警灯条几何体(BODY_SPECS.sedan), lightbarMat, Math.max(1, policeCounts.sedan)),
+    suv: new THREE.InstancedMesh(构建警灯条几何体(BODY_SPECS.suv), lightbarMat, Math.max(1, policeCounts.suv))
   };
   const policeLightbarMeshes = [policeLightbars.sedan, policeLightbars.suv];
   const carShadowInst = new THREE.InstancedMesh(unitPlane, contactShadowMat, NUM_CARS);
@@ -423,8 +423,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   const busWheelMat = 创建公交车轮材质();
   const busBodyInst = new THREE.InstancedMesh(busBodyGeo, busBodyMat, NUM_BUSES);
   const busHeaderInst = new THREE.InstancedMesh(busHeaderGeo, busDestMat, NUM_BUSES);
-  const busWheelLeftInst = new THREE.InstancedMesh(buildBusWheelGeo(-1), busWheelMat, NUM_BUSES * 2);
-  const busWheelRightInst = new THREE.InstancedMesh(buildBusWheelGeo(1), busWheelMat, NUM_BUSES * 2);
+  const busWheelLeftInst = new THREE.InstancedMesh(构建公交车轮几何体(-1), busWheelMat, NUM_BUSES * 2);
+  const busWheelRightInst = new THREE.InstancedMesh(构建公交车轮几何体(1), busWheelMat, NUM_BUSES * 2);
   const busShadowInst = new THREE.InstancedMesh(unitPlane, contactShadowMat, NUM_BUSES);
   busShadowInst.renderOrder = 998;
 
@@ -454,7 +454,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       const bus = kind === 'bus';
       const spec = bus ? BUS_SPEC : BODY_SPECS[kind];
       const tyre = bus ? 0.16 : 0.12;
-      shapes[kind] = vehicleShape(bus ? busBodyGeo : bodies[kind].near.geometry, {
+      shapes[kind] = 车辆外形(bus ? busBodyGeo : bodies[kind].near.geometry, {
         wheels: [[spec.wheelX, spec.wheelZ, spec.wheelRadius, tyre], [spec.wheelX, -spec.wheelZ, spec.wheelRadius, tyre]]
       });
     }
@@ -524,7 +524,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     }
   }
 
-  const pedestrianSystem = createPedestrianSystem(network, {
+  const pedestrianSystem = 创建行人系统(network, {
     player, nearEdges, nearSignals, mayCross, walkOn, visible, nearView, movers
   });
   pedestrianSystem.setHitListener((p, m) => {
@@ -548,7 +548,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   trafficLightsGroup.name = 'TrafficClusteredLights';
   group.add(trafficLightsGroup);
 
-  const headlightPool = createHeadlightPool(trafficLightsGroup, HEADLIGHT_POOL_SIZE);
+  const headlightPool = 创建车灯光池(trafficLightsGroup, HEADLIGHT_POOL_SIZE);
 
   const policeLightPool = [];
   for (let i = 0; i < POLICE_LIGHT_POOL_SIZE; i++) {
@@ -1505,8 +1505,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   }
 
   function touch(a, b) {
-    if (!sweptVehicleContact(a, b, vehicleHit) && !vehicleContact(a, b, vehicleHit)) return -1;
-    return resolveVehicleContact(a, b, vehicleHit);
+    if (!扫掠车辆接触(a, b, vehicleHit) && !vehicleContact(a, b, vehicleHit)) return -1;
+    return 解算车辆接触(a, b, vehicleHit);
   }
 
   function crunch(a, b, y, speed) {
@@ -1713,7 +1713,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const dzCam = v.z - camZ;
     const distSq = dxCam * dxCam + dzCam * dzCam + camY * camY;
     if (distSq >= MAX_LIGHT_DIST_SQ) return;
-    const effDist = headlightDistance(Math.sqrt(distSq), dxCam * camFwdX + dzCam * camFwdZ);
+    const effDist = 前照灯距离(Math.sqrt(distSq), dxCam * camFwdX + dzCam * camFwdZ);
     if (effDist >= MAX_LIGHT_DIST) return;
     v._effDist = effDist;
     v._sinY = sinY;
@@ -1840,7 +1840,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
         }
       }
     }
-    parkHeadlights(headlightPool, spotUsed);
+    停放前照灯(headlightPool, spotUsed);
 
     let policeLightsUsed = 0;
     for (let i = 0; i < litVehicleCount && policeLightsUsed < POLICE_LIGHT_POOL_SIZE; i++) {
@@ -2162,7 +2162,7 @@ function 创建高速车流(scene, lanes) {
     const spec = BODY_SPECS[kind];
     const n = Math.max(1, counts[kind]);
     meshes[kind] = [0, 1, 2].map((lod) => {
-      const geo = lod === 2 ? buildCarProxyGeometry(spec) : buildCarGeometry(spec, lod === 0);
+      const geo = lod === 2 ? 构建汽车代理几何体(spec) : buildCarGeometry(spec, lod === 0);
       geo.setAttribute('paintColor', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3));
       geo.setAttribute('carState', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
       const mesh = new THREE.InstancedMesh(geo, createLoftedCarMaterial(spec), n);
@@ -2195,7 +2195,7 @@ function 创建高速车流(scene, lanes) {
   hwyLightsGroup.name = 'HighwayClusteredLights';
   group.add(hwyLightsGroup);
 
-  const hwySpotPool = createHeadlightPool(hwyLightsGroup, HWY_SPOT_POOL);
+  const hwySpotPool = 创建车灯光池(hwyLightsGroup, HWY_SPOT_POOL);
   const hwyLitCars = [];
   let hwyLitCount = 0;
   function addFlare(px, py, pz, size, r, g, b) {
@@ -2340,7 +2340,7 @@ function 创建高速车流(scene, lanes) {
       carAttributes.write(mesh, slot, c.col, c.acc < -1.2 ? 1 : 0, 0, 0, c.style);
 
       if (d2 < HWY_LIGHT_DIST_SQ && dip > 1) {
-        const effDist = headlightDistance(Math.sqrt(d2), dx * fwd.x + dz * fwd.z);
+        const effDist = 前照灯距离(Math.sqrt(d2), dx * fwd.x + dz * fwd.z);
         if (effDist < HWY_LIGHT_DIST) {
           c._effDist = effDist;
           c._mesh = mesh;
@@ -2412,10 +2412,10 @@ function 创建高速车流(scene, lanes) {
         }
       }
     }
-    parkHeadlights(hwySpotPool, spotUsed);
+    停放前照灯(hwySpotPool, spotUsed);
   }
 
   return { group, update, setDensity(value) { highwayDensity = Math.max(0.05, Math.min(1, Number(value) || 1)); }, cars, lanes };
 }
 
-export { createTrafficSystem, 创建高速车流 };
+export { 创建交通系统, 创建高速车流 };

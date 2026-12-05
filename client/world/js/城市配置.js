@@ -441,7 +441,7 @@ const XA = (id) => avenueX(id);
 const HOUSTON_Z = 3376; 
 const CANAL_Z = 4169;
 const CHAMBERS_Z = 4859;
-function districtAt(x, z) {
+function 取分区(x, z) {
   const cp = CENTRAL_PARK_BOUNDS;
   if (x > cp.minX && x < cp.maxX && z > cp.minZ && z < cp.maxZ) return 'central_park';
   if (z < Z(110)) {
@@ -487,7 +487,7 @@ function districtAt(x, z) {
   if (z < 5250 && x > 250 && x < 900) return 'civic_center';
   return 'fidi';
 }
-for (const b of BLOCKS) b.district = districtAt(b.cx, b.cz);
+for (const b of BLOCKS) b.district = 取分区(b.cx, b.cz);
 
 const LANDMARK_SITES = GEO.landmarks;
 const owtc = LANDMARK_SITES['One World Trade Center'];
@@ -662,7 +662,7 @@ export {
   SIGNAL_TIMING,
   streetZ,
   avenueX,
-  districtAt,
+  取分区,
   blockAt,
   nearestRoads,
   getBlockBounds,

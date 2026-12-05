@@ -14,14 +14,14 @@ import {
   BLOCKS,
   LANDMARK_SITES
 } from './城市配置.js';
-import { cityUniforms, createSteamMaterial, createTreeGrateMaterial, 创建神光材质 } from './TSL材质.js';
-import { createTreeField } from './树木.js';
+import { cityUniforms, 创建蒸汽材质, 创建树池箅材质, 创建神光材质 } from './TSL材质.js';
+import { 创建树阵 } from './树木.js';
 import { REAL_TREES } from './树木地理数据.js';
-import { placeStreetTrees } from './树木布点.js';
+import { 布放街道树木 } from './树木布点.js';
 import { 创建地铁入口部件, 创建餐车部件 } from './街道道具.js';
-import { createSubwayEntrances } from './地铁入口.js';
+import { 创建地铁入口 } from './地铁入口.js';
 import { 罪恶都市路名 } from './罪恶都市地名.js';
-import { pavedPlazaRects, centralParkClearings, parkTreeSites, parkLampSites } from './城市网格.js';
+import { pavedPlazaRects, 中央公园空地, parkTreeSites, 公园灯位 } from './城市网格.js';
 import { pointInPolygon, polygonBounds, distToSegment } from './多边形.js';
 import { hashPos } from './随机.js';
 import { bryantParkLawn } from './地标.js';
@@ -522,7 +522,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     color: 0xf4f6f8,
     roughness: 0.45
   });
-  const steamMat = createSteamMaterial();
+  const steamMat = 创建蒸汽材质();
   const puffsPerStack = 36;
   const totalSteamSprites = steamLocations.length * puffsPerStack;
   const smokeOriginArr = new Float32Array(totalSteamSprites * 3);
@@ -629,7 +629,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   steamInstancedSprites.renderOrder = 2;
   group.add(steamInstancedSprites);
 
-  const subwaySites = createSubwayEntrances(colliders, footprints);
+  const subwaySites = 创建地铁入口(colliders, footprints);
   const subwayMatrices = [];
   const subwayColliders = [];
   for (const { x, y, z, yaw } of subwaySites) {
@@ -775,7 +775,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     treePositions.push({ x: cp.minX + 15, y: CP_LAWN_Y, z: tz - 6, scale: 0.98, species: mixSpecies(hashPos(tz, 4, 1), 0.3, 0.1) });
   }
 
-  const cpClear = centralParkClearings;
+  const cpClear = 中央公园空地;
   const mall = cpClear && cpClear.mall;
   if (mall) {
     for (let tz = mall.z0 + 4; tz <= mall.z1 - 4; tz += 9.5) {
@@ -831,15 +831,15 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
 
   for (const s of parkTreeSites || []) treePositions.push(s);
 
-  let sidewalkTreePositions = placeStreetTrees(REAL_TREES, treePositions,
+  let sidewalkTreePositions = 布放街道树木(REAL_TREES, treePositions,
     (x, z) => !inPlaza(x, z, 1.5) && isClearOfPoles(x, z, 2.2));
   for (const tree of sidewalkTreePositions) treePositions.push(tree);
-  const treeField = createTreeField(scene, treePositions, [...colliders, ...subwayColliders]);
+  const treeField = 创建树阵(scene, treePositions, [...colliders, ...subwayColliders]);
   group.add(treeField.group);
   sidewalkTreePositions = sidewalkTreePositions.filter((t) => treeField.sites.has(t));
   console.info(`[streetDetails] ${treeField.stats.trees} trees (${sidewalkTreePositions.length} street trees)`);
 
-  const grateMat = createTreeGrateMaterial();
+  const grateMat = 创建树池箅材质();
   const pitCurbMat = new THREE.MeshStandardNodeMaterial({ color: 0x484642, roughness: 0.88 });
   const pitSoilMat = new THREE.MeshStandardNodeMaterial({ color: 0x241c14, roughness: 0.96 });
 
@@ -882,7 +882,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   }
   group.add(pitCurbInst, pitSoilInst, pitGrateInst);
 
-  for (const s of parkLampSites || []) {
+  for (const s of 公园灯位 || []) {
     streetPointSites.push({ x: s.x, y: s.y, z: s.z, color: 0xffe4b4, intensity: 32, dist: 14.0 });
   }
 

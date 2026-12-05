@@ -1,5 +1,5 @@
 import { BLOCKS, blockAt } from './城市配置.js';
-import { getStreetGroundHeight } from './城市网格.js';
+import { 取街道地面高度 } from './城市网格.js';
 import { SUBWAY_ENTRANCES } from './地铁地理数据.js';
 import { polygonBoxOverlaps } from './建筑碰撞.js';
 
@@ -32,7 +32,7 @@ function overlaps(a, b) {
     && Math.abs(dx * b.sn + dz * b.cs) < b.hz + a.hx * s + a.hz * c;
 }
 
-function createSubwayEntrances(colliders, occupied = []) {
+function 创建地铁入口(colliders, occupied = []) {
   const cells = new Map();
   function visitCells(b, callback) {
     for (let x = Math.floor(b.minX / CELL_SIZE); x <= Math.floor(b.maxX / CELL_SIZE); x++) {
@@ -106,7 +106,7 @@ function createSubwayEntrances(colliders, occupied = []) {
         let ground = 0.22;
         for (const px of [-HALF_WIDTH, 0, HALF_WIDTH]) {
           for (const pz of [-HALF_LENGTH, 0, HALF_LENGTH]) {
-            ground = Math.max(ground, getStreetGroundHeight(x + px * b.cs + pz * b.sn, z - px * b.sn + pz * b.cs));
+            ground = Math.max(ground, 取街道地面高度(x + px * b.cs + pz * b.sn, z - px * b.sn + pz * b.cs));
           }
         }
         site.y = ground - 0.22;
@@ -119,4 +119,4 @@ function createSubwayEntrances(colliders, occupied = []) {
   return sites;
 }
 
-export { createSubwayEntrances };
+export { 创建地铁入口 };

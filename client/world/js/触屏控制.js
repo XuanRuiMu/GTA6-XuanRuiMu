@@ -27,7 +27,7 @@ const 按键动作 = Object.freeze({
   attack: '攻击'
 });
 
-class TouchControls {
+class 触屏控制 {
   constructor(controllerManager) {
     this.controller = controllerManager;
     this.root = document.getElementById('touch-controls');
@@ -292,4 +292,4 @@ function 分量为空(向量) {
   return (Number(向量?.x) || 0) === 0 && (Number(向量?.y) || 0) === 0;
 }
 
-export { TouchControls };
+export { 触屏控制 };

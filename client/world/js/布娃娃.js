@@ -189,7 +189,7 @@ const _chest = new Float64Array(9);
 const _limb = new Float64Array(9);
 const _ang = new Float64Array(2);
 
-class Ragdoll {
+class 布娃娃 {
   constructor() {
     this.x = new Float64Array(COUNT * 3); 
     this.v = new Float64Array(COUNT * 3); 
@@ -732,7 +732,7 @@ function pushOutOfMover(m, a0, a1, px, py, pz, x, o, r, n) {
 }
 const _n3 = new Float64Array(3);
 
-function vehicleShape(geometry, { cell = 0.08, wheels = [] } = {}) {
+function 车辆外形(geometry, { cell = 0.08, wheels = [] } = {}) {
   const pos = geometry.attributes.position;
   const index = geometry.index;
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -853,4 +853,4 @@ function vehicleShape(geometry, { cell = 0.08, wheels = [] } = {}) {
   return shape;
 }
 
-export { RAGDOLL_POINTS, Ragdoll, 创建移动体, vehicleShape, moverLocal };
+export { RAGDOLL_POINTS, 布娃娃, 创建移动体, 车辆外形, moverLocal };

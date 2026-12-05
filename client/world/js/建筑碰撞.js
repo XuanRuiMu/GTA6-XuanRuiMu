@@ -37,7 +37,7 @@ function polygonBoxOverlaps(polygon, x, z, hx, hz, cs = 1, sn = 0) {
   return false;
 }
 
-function polygonContact(polygon, x, z, body, contact) {
+function 多边形接触(polygon, x, z, body, contact) {
   if (body.car) {
     const { hx, hz, cos, sin } = body;
     if (!polygonBoxOverlaps(polygon, x, z, hx, hz, cos, sin)) return false;
@@ -150,7 +150,7 @@ function polygonContact(polygon, x, z, body, contact) {
       }
       dx += contact.nx * (contact.depth + 1e-6); dz += contact.nz * (contact.depth + 1e-6);
     }
-    return polygonContact(polygon, x, z, { car: true, hx: body.radius, hz: body.radius, cos: 1, sin: 0 }, contact);
+    return 多边形接触(polygon, x, z, { car: true, hx: body.radius, hz: body.radius, cos: 1, sin: 0 }, contact);
   }
   return true;
 }
@@ -183,7 +183,7 @@ function circleContact(polygon, x, z, radius, contact) {
   return true;
 }
 
-function polygonSegmentFraction(polygon, ax, az, dx, dz, enter, exit) {
+function 多边形线段比例(polygon, ax, az, dx, dz, enter, exit) {
   if (exit <= enter) return 0;
   const cuts = [enter, exit];
   for (let r = -1; r < polygon.holes.length; r++) {
@@ -206,4 +206,4 @@ function polygonSegmentFraction(polygon, ax, az, dx, dz, enter, exit) {
   return fraction;
 }
 
-export { polygonContains, polygonBoxOverlaps, polygonContact, polygonSegmentFraction };
+export { polygonContains, polygonBoxOverlaps, 多边形接触, 多边形线段比例 };

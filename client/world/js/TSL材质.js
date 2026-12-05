@@ -1394,7 +1394,7 @@ class TreeNodeMaterial extends THREE.MeshStandardNodeMaterial {
 
 const TREE_WIND = vec2(0.86, 0.51);
 
-function createTreeMaterial(leafAtlas) {
+function 创建树木材质(leafAtlas) {
   const mat = new TreeNodeMaterial({
     side: THREE.DoubleSide,
     alphaToCoverage: true,
@@ -1533,7 +1533,7 @@ function 创建公园铺装材质() {
   return mat;
 }
 
-function createParkWallMaterial() {
+function 创建公园围墙材质() {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.0,
     roughness: 0.9
@@ -1577,7 +1577,7 @@ function createParkWallMaterial() {
   return mat;
 }
 
-function createIronFenceMaterial() {
+function 创建铁栅栏材质() {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.55,
     roughness: 0.5,
@@ -1603,7 +1603,7 @@ function createIronFenceMaterial() {
   return mat;
 }
 
-function createParkLampGlobeMaterial() {
+function 创建公园灯球材质() {
   const mat = new THREE.MeshStandardNodeMaterial({
     color: 0xece8dc,
     roughness: 0.35,
@@ -1616,7 +1616,7 @@ function createParkLampGlobeMaterial() {
   return mat;
 }
 
-function createParkLampPoolMaterial() {
+function 创建公园灯光池材质() {
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   mat.colorNode = Fn(() => {
     const night = smoothstep(0.35, 1.3, cityUniforms.uInteriorGlow);
@@ -1629,14 +1629,14 @@ function createParkLampPoolMaterial() {
   return mat;
 }
 
-function createTunnelShadeMaterial() {
+function 创建隧道暗部材质() {
   const mat = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false });
   mat.opacityNode = Fn(() => float(0.22).add(smoothstep(0.0, 1.0, uv().x).mul(0.76)))();
   mat.mrtNode = _transparentEffectMRT; 
   return mat;
 }
 
-function createTktsStepMaterial(baseY = 0.24, riserH = 0.18) {
+function 创建售票亭台阶材质(baseY = 0.24, riserH = 0.18) {
   const mat = new THREE.MeshStandardNodeMaterial({
     color: 0xb3122a,
     roughness: 0.14,
@@ -1682,7 +1682,7 @@ function 创建大理石块材材质() {
   return mat;
 }
 
-function createTreeGrateMaterial() {
+function 创建树池箅材质() {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.45,
     roughness: 0.68
@@ -1803,7 +1803,7 @@ function asphaltReliefOctave(i, xz, gx, gy) {
   return tableNoiseFiltered(turned(xz).add(13.7 * i), turned(gx), turned(gy)).x.sub(0.5).mul(ASPHALT_RELIEF[i].a);
 }
 
-function createRoadSurfaceMaterial() {
+function 创建路面材质() {
   const mat = new THREE.MeshPhysicalNodeMaterial({
     metalness: 0.0,
     roughness: 0.65
@@ -2041,7 +2041,7 @@ function createRoadSurfaceMaterial() {
 
 let _roadPaintMaterial = null;
 
-function createRoadPaintMaterial() {
+function 创建路面标线材质() {
   if (_roadPaintMaterial) return _roadPaintMaterial;
   const mat = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
@@ -2100,7 +2100,7 @@ function createRoadPaintMaterial() {
   return mat;
 }
 
-function createSidewalkMaterial() {
+function 创建人行道材质() {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.0,
     roughness: 0.88
@@ -2740,7 +2740,7 @@ function getWaterWaveTexture() {
   return tex;
 }
 
-function createWaterMaterial() {
+function 创建水面材质() {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.0,
     roughness: 0.25
@@ -2947,7 +2947,7 @@ function createWaterMaterial() {
   return mat;
 }
 
-function createParkLawnMaterial(isMeadow = false) {
+function 创建公园草坪材质(isMeadow = false) {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.0,
     roughness: 0.86
@@ -3093,7 +3093,7 @@ const _transparentEffectMRT = mrt({
   metalRough: vec4(0.0, 0.0, 0.0, 0.0)
 });
 
-function createSteamMaterial() {
+function 创建蒸汽材质() {
   const smokeMap = getSmokeCloudTexture();
 
   const mat = new THREE.SpriteNodeMaterial({
@@ -3249,24 +3249,24 @@ export {
   创建立面砌块,
   创建克莱斯勒皇冠材质,
   创建车漆材质,
-  createTreeMaterial,
+  创建树木材质,
   创建公园铺装材质,
-  createParkWallMaterial,
-  createIronFenceMaterial,
-  createParkLampGlobeMaterial,
-  createParkLampPoolMaterial,
-  createTunnelShadeMaterial,
-  createTktsStepMaterial,
+  创建公园围墙材质,
+  创建铁栅栏材质,
+  创建公园灯球材质,
+  创建公园灯光池材质,
+  创建隧道暗部材质,
+  创建售票亭台阶材质,
   创建大理石块材材质,
-  createTreeGrateMaterial,
-  createRoadSurfaceMaterial,
-  createRoadPaintMaterial,
-  createSidewalkMaterial,
+  创建树池箅材质,
+  创建路面材质,
+  创建路面标线材质,
+  创建人行道材质,
   创建路缘石材质,
   createBillboardMaterial,
-  createWaterMaterial,
-  createParkLawnMaterial,
-  createSteamMaterial,
+  创建水面材质,
+  创建公园草坪材质,
+  创建蒸汽材质,
   创建神光材质,
   createContactShadowMaterial,
   创建车灯光斑材质

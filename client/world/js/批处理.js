@@ -67,7 +67,7 @@ function batchStaticGroupMeshes(rootGroup, excludeMaterials = null) {
   parts.build(rootGroup);
 }
 
-function geometryFromArrays(pos, nor, uv) {
+function 由数组构建几何体(pos, nor, uv) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -75,4 +75,4 @@ function geometryFromArrays(pos, nor, uv) {
   return g;
 }
 
-export { createPartCollector, batchStaticGroupMeshes, geometryFromArrays };
+export { createPartCollector, batchStaticGroupMeshes, 由数组构建几何体 };

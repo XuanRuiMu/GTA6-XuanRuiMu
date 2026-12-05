@@ -33,9 +33,9 @@ import {
   创建直升机放样材质
 } from './直升机.js';
 import { PersonCrowd, PersonRig } from './行人.js';
-import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBeamScale } from './车灯.js';
+import { HEADLIGHTS, 创建车辆前照灯, placeVehicleHeadlight, headlightBeamScale } from './车灯.js';
 import { bryantParkLawn } from './地标.js';
-import { polygonContact } from './建筑碰撞.js';
+import { 多边形接触 } from './建筑碰撞.js';
 import { 读取人物资源, 准备人物模型 } from './人物资源.js';
 import { 拆分片段表, 分层播放器 } from './动作分层.js';
 import { 角度差, 转身滞后, 坡地倾角, 落地冲击强度, 缓冲衰减, 落地缓冲下降 } from '../../../shared/domain/动画分层.js';
@@ -115,7 +115,7 @@ function collisionBody(mode, radius, heading, margin = 0) {
 function buildingContact(c, x, y, z, body, contact) {
   if (y + body.bottom >= c.maxY || y + body.top <= (c.minY ?? 0)) return false;
   if (x + body.extX <= c.minX || x - body.extX >= c.maxX || z + body.extZ <= c.minZ || z - body.extZ >= c.maxZ) return false;
-  if (c.polygon) return polygonContact(c.polygon, x, z, body, contact);
+  if (c.polygon) return 多边形接触(c.polygon, x, z, body, contact);
   const o = c.obb;
   const cs = o ? o.cs : 1, sn = o ? o.sn : 0;
   const hx = o ? o.hx : (c.maxX - c.minX) * 0.5;
@@ -217,7 +217,7 @@ function createNYLicensePlateTexture() {
   return tex;
 }
 
-class ThirdPersonControllerManager {
+class 第三人称控制器管理 {
   constructor(scene, colliders = []) {
     this.scene = scene;
     this.colliders = colliders;
@@ -706,7 +706,7 @@ class ThirdPersonControllerManager {
 
     const headLights = [];
     for (const side of [-1, 1]) {
-      const spot = createVehicleHeadlight();
+      const spot = 创建车辆前照灯();
       placeVehicleHeadlight(spot, spec, side);
       chassisPivot.add(spot, spot.target);
       headLights.push(spot);
@@ -1717,4 +1717,4 @@ class ThirdPersonControllerManager {
   }
 }
 
-export { ThirdPersonControllerManager };
+export { 第三人称控制器管理 };

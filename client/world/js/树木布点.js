@@ -1,7 +1,7 @@
 import { blockAt } from './城市配置.js';
 import { hashPos } from './随机.js';
 
-function placeStreetTrees(points, existingSites, isClear) {
+function 布放街道树木(points, existingSites, isClear) {
   const cells = new Map();
   const insert = (site) => {
     const key = Math.floor(site.x / 4) + ',' + Math.floor(site.z / 4);
@@ -78,4 +78,4 @@ function placeStreetTrees(points, existingSites, isClear) {
   return sites;
 }
 
-export { placeStreetTrees };
+export { 布放街道树木 };
