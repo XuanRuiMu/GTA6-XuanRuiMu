@@ -1,4 +1,4 @@
-import { polygonContains, 多边形线段比例 } from './建筑碰撞.js';
+import { 多边形包含点, 多边形线段比例 } from './建筑碰撞.js';
 
 function thickness(c, ax, ay, az, bx, by, bz, allowEndInside = false) {
   let minX = c.minX, maxX = c.maxX, minZ = c.minZ, maxZ = c.maxZ;
@@ -11,9 +11,9 @@ function thickness(c, ax, ay, az, bx, by, bz, allowEndInside = false) {
   }
   const minY = c.minY ?? 0, maxY = c.maxY;
   if (ax > minX && ax < maxX && az > minZ && az < maxZ && ay > minY && ay < maxY
-    && (!c.polygon || polygonContains(c.polygon, ax, az))) return 0;
+    && (!c.polygon || 多边形包含点(c.polygon, ax, az))) return 0;
   if (!allowEndInside && bx > minX && bx < maxX && bz > minZ && bz < maxZ && by > minY && by < maxY
-    && (!c.polygon || polygonContains(c.polygon, bx, bz))) return 0;
+    && (!c.polygon || 多边形包含点(c.polygon, bx, bz))) return 0;
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   let enter = 0, exit = 1;
   if (Math.abs(dx) < 1e-7) {

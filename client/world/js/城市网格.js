@@ -27,15 +27,15 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   ISLAND_BOUNDS,
-  getIslandBoundsAtZ,
+  取岛屿边界纵坐标,
   MANHATTAN_COASTLINE,
   WATERFRONT_PIERS,
   BLOCKS,
-  streetZ,
+  取街道纵坐标,
   取大道横坐标,
   ALL_AVENUES,
   ALL_STREETS,
-  blockAt,
+  取街块,
   EAST_RIVER_BRIDGES,
   CUT_Z
 } from './城市配置.js';
@@ -45,7 +45,7 @@ import {
   创建路缘石材质,
   创建水面材质,
   创建公园草坪材质,
-  cityUniforms,
+  城市统一量,
   创建公园铺装材质,
   创建铁栅栏材质,
   创建公园灯球材质,
@@ -56,7 +56,7 @@ import {
   创建隧道暗部材质
 } from './TSL材质.js';
 import { 创建路面标线分块器 } from './路面标线.js';
-import { pointInPolygon, 多边形面积, 多边形包围盒 } from './多边形.js';
+import { 点是否在多边形内, 多边形面积, 多边形包围盒 } from './多边形.js';
 import { 伪随机, 最小标准随机 } from './随机.js';
 import { 罪恶都市标签 } from './罪恶都市地名.js';
 import { 批处理静态组网格, 由数组构建几何体 } from './批处理.js';
@@ -78,7 +78,7 @@ function 取街道地面高度(x, z) {
   let height = 0.22;
   for (const s of streetGroundSurfaces) {
     if (s.height > height && x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ
-      && pointInPolygon(s.poly, x, z)) height = s.height;
+      && 点是否在多边形内(s.poly, x, z)) height = s.height;
   }
   return height;
 }
@@ -381,7 +381,7 @@ function polygonFenceSegments(pts, gates = [], gapR = 2.0, step = 1.0) {
 }
 
 function createWaterfrontPierMaterials() {
-  const night = smoothstep(0.7, 1.45, cityUniforms.uInteriorGlow);
+  const night = smoothstep(0.7, 1.45, 城市统一量.uInteriorGlow);
   const hash = (p) => fract(sin(dot(mod(p, 211.0), vec2(127.1, 311.7))).mul(43758.5453));
   const vnoise = (p) => {
     const i = floor(p);
@@ -680,7 +680,7 @@ function buildWaterfrontPiers(group) {
 
   const pierFrame = (p) => {
     const west = p.side === 'west';
-    const shoreAt = (z) => { const b = getIslandBoundsAtZ(z); return west ? b.westX : b.eastX; };
+    const shoreAt = (z) => { const b = 取岛屿边界纵坐标(z); return west ? b.westX : b.eastX; };
     let theta = west ? Math.PI : Math.atan2(shoreAt(p.z + 14) - shoreAt(p.z - 14), 28);
     let x0 = shoreAt(p.z);
     let z0 = p.z;
@@ -1465,8 +1465,8 @@ function 构建城市网格(scene) {
     const aveHalf = ave.width * 0.5 + 0.4;
     const pieces = [];
     for (let n = n0; n > n1; n--) {
-      const zN = streetZ(n) + streetHalf(n) + 0.6; 
-      const zS = streetZ(n - 1) - streetHalf(n - 1) - 0.6; 
+      const zN = 取街道纵坐标(n) + streetHalf(n) + 0.6; 
+      const zS = 取街道纵坐标(n - 1) - streetHalf(n - 1) - 0.6; 
       if (zS - zN < 4) continue;
       const strip = [
         { x: xAt(zN) - hw, z: zN }, { x: xAt(zN) + hw, z: zN }, { x: xAt(zS) + hw, z: zS }, { x: xAt(zS) - hw, z: zS }
@@ -1497,7 +1497,7 @@ function 构建城市网格(scene) {
   };
   const insidePiece = (pc, x, z, m = 1.5) => {
     const inner = offsetPolygonInward(pc.pts, m);
-    return inner && pointInPolygon(inner, x, z);
+    return inner && 点是否在多边形内(inner, x, z);
   };
   for (const pc of tsPieces) {
     const bx = pieceBox(pc);
@@ -1769,7 +1769,7 @@ function 构建城市网格(scene) {
       for (let gz = z0; gz <= z1; gz += spacing) {
         const tx = gx + (伪随机(gx, gz) - 0.5) * spacing * 0.7;
         const tz = gz + (伪随机(gz, gx, 1) - 0.5) * spacing * 0.7;
-        if (!pointInPolygon(inner, tx, tz)) continue;
+        if (!点是否在多边形内(inner, tx, tz)) continue;
         const r = 伪随机(tx, tz, 2);
         const species = r < speciesMix[0] ? 0 : (r < speciesMix[0] + speciesMix[1] ? 1 : 2);
         treeSites.push({ x: tx, y, z: tz, scale: 0.95 + 伪随机(tx, tz, 3) * 0.35, species });
@@ -1911,7 +1911,7 @@ function 构建城市网格(scene) {
     return { minX, maxX, minZ, maxZ, fi, inset };
   }
 
-  const blockAtPoint = (x, z) => blockAt(x, z);
+  const blockAtPoint = (x, z) => 取街块(x, z);
   const QUARTER = Math.PI * 0.5;
   const parkBlock = (name) => BLOCKS.filter((b) => b.parkName === name && !b.median).sort((a, b) => b.area - a.area)[0];
   const parkRect = (name, extra) => {
@@ -2020,7 +2020,7 @@ function 构建城市网格(scene) {
         const tz = gz + (伪随机(gz, gx, 1) - 0.5) * SP * 0.7;
         if (伪随机(tx, tz, 9) < 0.3) continue; 
         const inner = lawnTop || bed;
-        if (!pointInPolygon(inner, tx, tz)) continue;
+        if (!点是否在多边形内(inner, tx, tz)) continue;
         const r = 伪随机(tx, tz, 2);
         treeSites.push({ x: tx, y: BED_Y, z: tz, scale: 0.9 + 伪随机(tx, tz, 3) * 0.4, species: r < 0.55 ? 0 : (r < 0.75 ? 1 : 2) });
       }
@@ -2049,7 +2049,7 @@ function 构建城市网格(scene) {
       const plazaIn = offsetPolygonInward(pmBlock.poly, 3.0);
       for (let x = pmBlock.minX + 4.5; x < pmBlock.maxX; x += 9) {
         for (let z = pmBlock.minZ + 4.5; z < pmBlock.maxZ; z += 9) {
-          if (!plazaIn || !pointInPolygon(plazaIn, x, z) || inTerminal(x, z)) continue;
+          if (!plazaIn || !点是否在多边形内(plazaIn, x, z) || inTerminal(x, z)) continue;
           treeSites.push({ x, y: PARK_Y, z, scale: 0.85 + 伪随机(x, z, 5) * 0.3, species: 伪随机(z, x, 6) < 0.55 ? 1 : 0 });
         }
       }
@@ -2225,7 +2225,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   const LAWN_Y = 0.2;
   const UP = new THREE.Vector3(0, 1, 0);
   const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-  const shoreX = (z, west) => { const b = getIslandBoundsAtZ(z); return west ? b.westX : b.eastX; };
+  const shoreX = (z, west) => { const b = 取岛屿边界纵坐标(z); return west ? b.westX : b.eastX; };
 
   const towers = []; 
   for (const br of EAST_RIVER_BRIDGES) {
@@ -2236,12 +2236,12 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
     const keep = (t, len, wid) => {
       const cx = br.a.x + dx * t;
       const cz = br.a.z + dz * t;
-      if (Math.abs(cx - getIslandBoundsAtZ(cz).eastX) < 70) towers.push({ cx, cz, ux: dx / L, uz: dz / L, hl: len / 2 + 1.5, hw: wid / 2 + 1.5 });
+      if (Math.abs(cx - 取岛屿边界纵坐标(cz).eastX) < 70) towers.push({ cx, cz, ux: dx / L, uz: dz / L, hl: len / 2 + 1.5, hw: wid / 2 + 1.5 });
     };
     for (const t of br.towers) keep(t, foot[0], foot[1]);
     if (br.anchorage) keep(br.towers[0] - br.sideSpan / L, br.anchorage[0], br.width + br.anchorage[1]);
   }
-  const z79 = streetZ(79);
+  const z79 = 取街道纵坐标(79);
   const gaps = [{ west: true, z0: z79 - 60, z1: z79 + 40, dMax: 4.5 }]; 
   for (const p of WATERFRONT_PIERS) gaps.push({ west: p.side === 'west', z0: p.z - p.width / 2 - 2.5, z1: p.z + p.width / 2 + 2.5, dMax: 4.5 });
   const X = (r, d) => r.s + r.sgn * d;
@@ -2472,10 +2472,10 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
     for (const r of pk.rings) for (let i = 1; i < r.length; i += 2) { z0 = Math.min(z0, r[i]); z1 = Math.max(z1, r[i]); }
     return [z0, z1];
   };
-  const [er0, er1] = parkZRange('John V. Lindsay East River Park', [streetZ(12), 4150]);
-  const [cs0, cs1] = [streetZ(90), streetZ(84)]; 
+  const [er0, er1] = parkZRange('John V. Lindsay East River Park', [取街道纵坐标(12), 4150]);
+  const [cs0, cs1] = [取街道纵坐标(90), 取街道纵坐标(84)]; 
   const WEST_END_Z = 6000; 
-  const westRows = sampleShore(true, CUT_Z + 40, WEST_END_Z, (z) => smooth(streetZ(66), streetZ(59) + 60, z));
+  const westRows = sampleShore(true, CUT_Z + 40, WEST_END_Z, (z) => smooth(取街道纵坐标(66), 取街道纵坐标(59) + 60, z));
   const eastRows = sampleShore(false, CUT_Z + 40, 6150, (z) =>
     Math.max(smooth(er0 - 60, er0, z) * (1 - smooth(er1 - 50, er1, z)), smooth(cs0 - 40, cs0, z) * (1 - smooth(cs1, cs1 + 40, z))));
   const VIA_Z = 4250;

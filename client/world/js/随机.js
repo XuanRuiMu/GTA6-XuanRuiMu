@@ -1,5 +1,5 @@
 
-function mulberry32(seed) {
+function 桑葚32随机(seed) {
   let s = seed >>> 0;
   return () => {
     s = (s + 0x6d2b79f5) | 0;
@@ -23,4 +23,4 @@ function 位置哈希(x, y, z) {
   return s - Math.floor(s);
 }
 
-export { mulberry32, 最小标准随机, 伪随机, 位置哈希 };
+export { 桑葚32随机, 最小标准随机, 伪随机, 位置哈希 };

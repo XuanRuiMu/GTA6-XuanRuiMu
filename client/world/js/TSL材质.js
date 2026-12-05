@@ -64,16 +64,16 @@ import {
 import {
   CENTRAL_PARK_BOUNDS,
   ISLAND_BOUNDS,
-  getIslandBoundsAtZ,
+  取岛屿边界纵坐标,
   NJ_SHORELINE_POLYGON,
   LONG_ISLAND_POLYGONS,
-  streetZ
+  取街道纵坐标
 } from './城市配置.js';
-import { mulberry32 } from './随机.js';
+import { 桑葚32随机 } from './随机.js';
 import { 立面参数表, 首层窗台高, 夜光白天系数, 夜光夜间系数, 夜光夜间底数, 远景窗块启用距离, 远景窗块满额距离 } from '../../../shared/domain/立面规格.js';
 
 
-const cityUniforms = {
+const 城市统一量 = {
   uSunColor: uniform(new THREE.Color(0xffca92)),
   uSkyTopColor: uniform(new THREE.Color(0x2c568c)),
   uSkyHorizonColor: uniform(new THREE.Color(0xebd1b5)),
@@ -85,13 +85,13 @@ const cityUniforms = {
 };
 
 const 窗光增益 = Fn(() => {
-  const 夜 = smoothstep(float(0.04), float(0.85), cityUniforms.uWindowLight);
-  const 昼间 = cityUniforms.uInteriorGlow.mul(夜光白天系数);
-  const 夜间 = cityUniforms.uWindowLight.mul(夜光夜间系数).add(夜光夜间底数);
+  const 夜 = smoothstep(float(0.04), float(0.85), 城市统一量.uWindowLight);
+  const 昼间 = 城市统一量.uInteriorGlow.mul(夜光白天系数);
+  const 夜间 = 城市统一量.uWindowLight.mul(夜光夜间系数).add(夜光夜间底数);
   return mix(昼间, 夜间, 夜);
 });
 
-const 招牌夜光增益 = Fn(() => smoothstep(float(0.05), float(0.8), cityUniforms.uWindowLight).mul(0.9).add(0.1));
+const 招牌夜光增益 = Fn(() => smoothstep(float(0.05), float(0.8), 城市统一量.uWindowLight).mul(0.9).add(0.1));
 
 
 const hash2D = Fn(([p]) => {
@@ -216,7 +216,7 @@ const boxCoverage = Fn(([x, a, b, s]) => {
 
 const distantWindowLight = Fn(([grid, fw, probability, seed, lod]) => {
   const light = float(probability).toVar();
-  If(cityUniforms.uInteriorGlow.greaterThan(0.5).and(lod.greaterThan(0.0)), () => {
+  If(城市统一量.uInteriorGlow.greaterThan(0.5).and(lod.greaterThan(0.0)), () => {
     const level = log2(max(max(fw.x, fw.y).mul(4.0), 2.0)).toVar();
     const scale = exp2(floor(level)).toVar();
     const cluster = (size) => {
@@ -228,7 +228,7 @@ const distantWindowLight = Fn(([grid, fw, probability, seed, lod]) => {
       return lit.mul(coverage).mul(4.0);
     };
     const clustered = mix(cluster(scale), cluster(scale.mul(2.0)), smoothstep(0.0, 1.0, fract(level)));
-    light.assign(mix(probability, clustered, smoothstep(0.5, 1.2, cityUniforms.uInteriorGlow)));
+    light.assign(mix(probability, clustered, smoothstep(0.5, 1.2, 城市统一量.uInteriorGlow)));
   });
   return light;
 });
@@ -629,7 +629,7 @@ function createStorefront(facade, seed, local) {
       const glassColorBase = room.mul(light).mul(mix(0.35, 0.95, lit));
       const 远景反射 = fresnel.mul(0.65).add(0.10).mul(mix(float(0.42), float(1.0), 近处细节));
       const 远处店面色 = mix(glassColorBase, frame.mul(0.78), float(1.0).sub(近处细节).mul(0.45));
-      const glassColor = mix(远处店面色, cityUniforms.uSkyHorizonColor, 远景反射);
+      const glassColor = mix(远处店面色, 城市统一量.uSkyHorizonColor, 远景反射);
       result.assign(vec4(mix(glassColor, light, fixture.mul(lit)), lit.mul(float(0.55).add(fixture.mul(2.2))).mul(float(1).sub(fresnel.mul(0.8)))));
     });
     return result;
@@ -680,7 +680,7 @@ function createBuildingEntrance(facade, trim, local, modern = false) {
       const door = mix(mix(paint, paint.mul(0.62), panel), color(0x14191c), seam);
       const view = normalize(cameraPosition.sub(positionWorld));
       const fresnel = pow(float(1).sub(abs(dot(view, facadeWorldNormal))).clamp(0, 1), 2);
-      const glassColor = mix(color(0x23302c), cityUniforms.uSkyHorizonColor, fresnel.mul(0.5).add(0.10));
+      const glassColor = mix(color(0x23302c), 城市统一量.uSkyHorizonColor, fresnel.mul(0.5).add(0.10));
       const doorColor = mix(mix(door, glassColor, glazing), color(0xa6a69b), handle);
       result.assign(mix(mix(trim.mul(0.85), color(0x101515), recess), doorColor, leaf));
     });
@@ -771,7 +771,7 @@ function 创建幕墙材质(opts = {}) {
     const pillowBowX = cellUV.x.sub(0.5).mul(0.11).add(paneRandX.mul(0.09));
     const pillowBowY = cellUV.y.sub(0.55).mul(0.11).add(paneRandY.mul(0.09));
 
-    const sunDir = normalize(cityUniforms.uSkySunDir);
+    const sunDir = normalize(城市统一量.uSkySunDir);
     const viewDir = normalize(cameraPosition.sub(positionWorld));
     const nPane = normalize(normalWorldGeometry.add(vec3(pillowBowX, pillowBowY, pillowBowX.negate())));
     const reflectDir = reflect(viewDir.negate(), nPane);
@@ -790,10 +790,10 @@ function 创建幕墙材质(opts = {}) {
     const reflectedBuildingCol = mix(
       color(0x0c1420),
       color(0xffd494),
-      refWinGrid.mul(0.42).mul(cityUniforms.uInteriorGlow)
+      refWinGrid.mul(0.42).mul(城市统一量.uInteriorGlow)
     );
 
-    const skyReflect = mix(cityUniforms.uSkyHorizonColor, cityUniforms.uSkyTopColor, clamp(reflectElev.mul(1.4), 0.0, 1.0));
+    const skyReflect = mix(城市统一量.uSkyHorizonColor, 城市统一量.uSkyTopColor, clamp(reflectElev.mul(1.4), 0.0, 1.0));
     const envReflection = mix(skyReflect, reflectedBuildingCol, inReflectedTower.mul(0.62));
     const sunSpec = pow(max(dot(reflectDir, sunDir), 0.0), 48.0).mul(1.25);
 
@@ -803,7 +803,7 @@ function 创建幕墙材质(opts = {}) {
 
     const 反射占比 = fresnel.mul(uReflectivity.mul(0.38)).add(0.05).clamp(0.0, 0.32);
     const glassColor = mix(glazedBase, envReflection, 反射占比)
-      .add(cityUniforms.uSunColor.mul(sunSpec));
+      .add(城市统一量.uSunColor.mul(sunSpec));
 
     const spandrelDark = cFrame.mul(0.30);
     const 竖框带 = mix(
@@ -814,7 +814,7 @@ function 创建幕墙材质(opts = {}) {
     const frameBase = mix(cFrame.mul(0.72), spandrelDark, 滤波器脉冲(cellUV.y, 0.0, spandrelRatio, fw.y)).mul(mix(float(0.78), float(1.0), 竖框带));
 
     const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
-    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.26));
+    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(城市统一量.uCanyonBounce).mul(0.26));
 
     const roofNoise = noise2D(positionWorld.xz.mul(0.35));
     const roofColor = mix(color(0x202429), color(0x3b4149), roofNoise);
@@ -824,7 +824,7 @@ function 创建幕墙材质(opts = {}) {
     const 裙房缝 = smoothstep(3.9, 4.0, vCoord).mul(float(1.0).sub(smoothstep(4.0, 4.08, vCoord)));
     const 裙房石 = mix(color(0x2b2c30), color(0x3c3e43), noise2D(vec2(uCoord.mul(0.7), vCoord.mul(2.2))))
       .mul(float(1.0).sub(裙房缝.mul(0.55)))
-      .add(cityUniforms.uSunColor.mul(float(0.02)));
+      .add(城市统一量.uSunColor.mul(float(0.02)));
     const 带裙房 = mix(facadeCol, 裙房石, 裙房带);
     const mechCol = mix(cFrame.mul(0.36), cFrame.mul(0.76), louverStripes);
     const finalWall = mix(带裙房, mechCol, isMechFloor.mul(float(1.0).sub(isRoof)));
@@ -875,7 +875,7 @@ function 创建幕墙材质(opts = {}) {
       .mul(paneMask)
       .mul(窗光增益())
       .mul(0.72);
-    const 夜 = smoothstep(float(0.15), float(0.85), cityUniforms.uWindowLight);
+    const 夜 = smoothstep(float(0.15), float(0.85), 城市统一量.uWindowLight);
     const 墙夜光 = mix(cFrame.mul(0.13), cGlass.mul(0.08), isGlassPane)
       .mul(夜)
       .mul(float(1.0).sub(isRoof))
@@ -1052,7 +1052,7 @@ function 创建战前建筑材质(opts = {}) {
     const corniceShadow = smoothstep(0.76, 0.86, cornicePhase).mul(0.32).mul(front);
 
     const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
-    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.34));
+    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(城市统一量.uCanyonBounce).mul(0.34));
 
     const signW = max(min(wallW.sub(3.0), 18.0), 0.1);
     const signH = max(min(min(min(wallH.mul(0.3), signW.mul(0.42)), 6.5), exposedHeight.sub(1.8)), 0.1);
@@ -1106,7 +1106,7 @@ function 创建战前建筑材质(opts = {}) {
       .mul(float(1.0).sub(corniceShadow))
       .mul(float(1.0).sub(isSillUnderShadow.mul(0.42)))
       .mul(float(1.0).sub(acUnderShadow))
-      .add(cityUniforms.uSunColor.mul(isSillTop.mul(0.24)))
+      .add(城市统一量.uSunColor.mul(isSillTop.mul(0.24)))
       .add(cStone.mul(0.07))
       .add(canyonGlow);
 
@@ -1118,7 +1118,7 @@ function 创建战前建筑材质(opts = {}) {
     const recessShade = float(1.0).sub(max(lintelShadow, jambShadow));
 
     const upperGlassBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, upperGrime);
-    const 天空反射 = mix(cityUniforms.uSkyHorizonColor, cityUniforms.uSkyTopColor, fresnel.mul(0.6)).mul(fresnel.mul(0.42).add(0.30));
+    const 天空反射 = mix(城市统一量.uSkyHorizonColor, 城市统一量.uSkyTopColor, fresnel.mul(0.6)).mul(fresnel.mul(0.42).add(0.30));
     const glassCol = mix(upperGlassBase, 天空反射, fresnel.mul(0.45).add(0.44)).mul(recessShade);
 
     const frameCol = masonryTint.mul(0.46).mul(recessShade);
@@ -1220,9 +1220,9 @@ function 创建战前建筑材质(opts = {}) {
       .mul(窗光增益());
 
     const crownMask = smoothstep(uCrownGlowHeight, uCrownGlowHeight.add(26.0), vCoord).mul(float(1.0).sub(isRoof.mul(0.5)));
-    const crownFlood = cCrown.mul(crownMask).mul(cityUniforms.uWindowLight).mul(0.9);
+    const crownFlood = cCrown.mul(crownMask).mul(城市统一量.uWindowLight).mul(0.9);
 
-    const 夜 = smoothstep(float(0.15), float(0.85), cityUniforms.uWindowLight);
+    const 夜 = smoothstep(float(0.15), float(0.85), 城市统一量.uWindowLight);
     const 墙夜光 = mix(cStone.mul(0.010), cTrim.mul(0.030), sashMask)
       .mul(夜)
       .mul(float(1.0).sub(isWindow))
@@ -1302,10 +1302,10 @@ function 创建克莱斯勒皇冠材质() {
 
     const viewDir = normalize(cameraPosition.sub(positionWorld));
     const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorld))), 0.0, 1.0), 1.6);
-    const skyReflect = mix(cityUniforms.uSkyHorizonColor, color(0xffffff), 0.60);
+    const skyReflect = mix(城市统一量.uSkyHorizonColor, color(0xffffff), 0.60);
     const steelSurface = mix(mix(cSteel, cSeam, radialSeam.mul(0.55)), skyReflect, fresnel.mul(0.68));
 
-    const glowAmt = clamp(cityUniforms.uInteriorGlow.mul(0.85).add(0.28), 0.28, 1.0);
+    const glowAmt = clamp(城市统一量.uInteriorGlow.mul(0.85).add(0.28), 0.28, 1.0);
     const glassCol = mix(cWindowGlass, cGoldGlow, glowAmt.mul(0.78));
     const withFrame = mix(steelSurface, cWindowFrame, outerTri);
     return mix(withFrame, glassCol, innerGlass);
@@ -1325,7 +1325,7 @@ function 创建克莱斯勒皇冠材质() {
     const mask = evaluateSunburstArch();
     const innerGlass = mask.y;
     const outerTri = mask.x;
-    const glowFactor = max(float(0.42), cityUniforms.uInteriorGlow);
+    const glowFactor = max(float(0.42), 城市统一量.uInteriorGlow);
     return cGoldGlow.mul(innerGlass.mul(1.85).add(outerTri.mul(0.18)).add(0.08)).mul(glowFactor);
   })();
 
@@ -1344,13 +1344,13 @@ function 创建车漆材质(baseHex = 0xffc218) {
 
   mat.colorNode = Fn(() => {
     const viewDir = normalize(cameraPosition.sub(positionWorld));
-    const sunDir = normalize(cityUniforms.uSkySunDir);
+    const sunDir = normalize(城市统一量.uSkySunDir);
     const reflectDir = reflect(viewDir.negate(), normalWorld);
     const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorld))), 0.0, 1.0), 2.2);
-    const envCol = mix(cityUniforms.uSkyHorizonColor, color(0xffffff), clamp(reflectDir.y.mul(0.55).add(0.5), 0.0, 1.0));
+    const envCol = mix(城市统一量.uSkyHorizonColor, color(0xffffff), clamp(reflectDir.y.mul(0.55).add(0.5), 0.0, 1.0));
     const 车漆反射 = mix(envCol, color(0x1b2430), float(0.34));
     const clearcoatSpec = pow(max(dot(reflectDir, sunDir), 0.0), 36.0).mul(0.55);
-    return mix(cBase, 车漆反射, fresnel.mul(0.34)).add(cityUniforms.uSunColor.mul(clearcoatSpec));
+    return mix(cBase, 车漆反射, fresnel.mul(0.34)).add(城市统一量.uSunColor.mul(clearcoatSpec));
   })();
 
   _carPaintCache.set(baseHex, mat);
@@ -1610,7 +1610,7 @@ function 创建公园灯球材质() {
     metalness: 0.0
   });
   mat.emissiveNode = Fn(() => {
-    const night = smoothstep(0.35, 1.3, cityUniforms.uInteriorGlow);
+    const night = smoothstep(0.35, 1.3, 城市统一量.uInteriorGlow);
     return color(0xffd6a0).mul(night.mul(2.6).add(0.05));
   })();
   return mat;
@@ -1619,7 +1619,7 @@ function 创建公园灯球材质() {
 function 创建公园灯光池材质() {
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   mat.colorNode = Fn(() => {
-    const night = smoothstep(0.35, 1.3, cityUniforms.uInteriorGlow);
+    const night = smoothstep(0.35, 1.3, 城市统一量.uInteriorGlow);
     const r = length(uv().sub(0.5)).mul(2.0);
     const falloff = pow(clamp(float(1.0).sub(r), 0.0, 1.0), 2.2);
     return color(0xffc890).mul(falloff.mul(night).mul(0.32));
@@ -1651,7 +1651,7 @@ function 创建售票亭台阶材质(baseY = 0.24, riserH = 0.18) {
   })();
   mat.emissiveNode = Fn(() => {
     const n = normalWorldGeometry;
-    const night = smoothstep(0.35, 1.3, cityUniforms.uInteriorGlow);
+    const night = smoothstep(0.35, 1.3, 城市统一量.uInteriorGlow);
     const riser = abs(n.z).mul(float(1.0).sub(abs(n.y)));
     const nosing = smoothstep(0.82, 0.97, stepFract()).mul(riser);
     const glow = mix(float(0.16), float(1.35), night);
@@ -1709,7 +1709,7 @@ function roadPuddleField(wx, wz) {
 }
 
 function roadWetMasks(field, drainage = 0.0) {
-  const w = cityUniforms.uRoadWetness;
+  const w = 城市统一量.uRoadWetness;
   const level = mix(float(0.86), float(0.56), clamp(w.sub(0.1).div(0.55), 0.0, 1.0)).add(drainage);
   const damp = smoothstep(level.sub(0.09), level.sub(0.015), field);
   const puddle = smoothstep(level, level.add(0.022), field).mul(smoothstep(0.1, 0.22, w));
@@ -2023,7 +2023,7 @@ function 创建路面材质() {
 
     const roadFresnel = pow(clamp(float(1.0).sub(abs(viewDir.y)), 0.0, 1.0), 2.3);
 
-    const skyMirror = mix(cityUniforms.uSkyHorizonColor, cityUniforms.uSkyTopColor, 0.40).mul(0.10).toVar();
+    const skyMirror = mix(城市统一量.uSkyHorizonColor, 城市统一量.uSkyTopColor, 0.40).mul(0.10).toVar();
 
     const tsDist = clamp(float(1.0).sub(length(vec2(wx.add(212.0), wz.add(45.0))).div(145.0)), 0.0, 1.0).toVar();
     const reflectCol = vec3(skyMirror).toVar();
@@ -2033,7 +2033,7 @@ function 创建路面材质() {
       reflectCol.assign(mix(skyMirror, neonCol, tsDist.mul(0.65)));
     });
 
-    return reflectCol.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(cityUniforms.uInteriorGlow).mul(0.07);
+    return reflectCol.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(城市统一量.uInteriorGlow).mul(0.07);
   })();
 
   return mat;
@@ -2086,12 +2086,12 @@ function 创建路面标线材质() {
 
   const puddle = Fn(() => {
     const p = float(0.0).toVar();
-    If(cityUniforms.uRoadWetness.greaterThan(0.1), () => {
+    If(城市统一量.uRoadWetness.greaterThan(0.1), () => {
       p.assign(roadWetMasks(roadPuddleField(positionWorld.x, positionWorld.z)).y);
     });
     return p;
   })();
-  const film = smoothstep(0.2, 0.8, cityUniforms.uRoadWetness);
+  const film = smoothstep(0.2, 0.8, 城市统一量.uRoadWetness);
   mat.colorNode = vec3(mix(float(1.0), float(0.72), puddle).mul(mix(float(1.0), float(0.86), film)));
   mat.roughnessNode = mix(mix(float(0.62), float(0.42), film), float(0.2), puddle);
   mat.aoNode = canyonSkyAONode();
@@ -2255,11 +2255,11 @@ function 创建路缘石材质() {
 
     const joints = max(gridLine(wx, 1.5, 0.005), gridLine(wz, 1.5, 0.005)).mul(detail);
     const topFace = smoothstep(0.5, 0.85, normalWorldGeometry.y);
-    const wetFilm = smoothstep(0.2, 0.8, cityUniforms.uRoadWetness); 
+    const wetFilm = smoothstep(0.2, 0.8, 城市统一量.uRoadWetness); 
     return mix(stone.mul(0.68), stone, topFace).mul(float(1.0).sub(joints.mul(0.42))).mul(mix(float(1.0), float(0.78), wetFilm));
   })();
 
-  mat.roughnessNode = mix(float(0.72), float(0.5), smoothstep(0.2, 0.8, cityUniforms.uRoadWetness));
+  mat.roughnessNode = mix(float(0.72), float(0.5), smoothstep(0.2, 0.8, 城市统一量.uRoadWetness));
 
   mat.normalNode = Fn(() => {
     const wx = positionWorld.x;
@@ -2647,7 +2647,7 @@ function getWaterWaveTexture() {
   if (_waterWaveTexture) return _waterWaveTexture;
   const N = 256;
   const size = N * N;
-  const rand = mulberry32(0x2f6b9d1);
+  const rand = 桑葚32随机(0x2f6b9d1);
   const gRe = new Float64Array(size);
   const gIm = new Float64Array(size);
   for (let i = 0; i < size; i++) { 
@@ -2812,7 +2812,7 @@ function 创建水面材质() {
     const z1 = Math.min(IB.maxZ, z0 + 1140);
     let x0 = -Infinity, x1 = Infinity;
     for (let z = z0; z <= z1 + 0.1; z += (z1 - z0) / 8) {
-      const s = getIslandBoundsAtZ(z);
+      const s = 取岛屿边界纵坐标(z);
       x0 = Math.max(x0, s.westX + 40);
       x1 = Math.min(x1, s.eastX - 40);
     }
@@ -2830,7 +2830,7 @@ function 创建水面材质() {
   };
   const westShore = [], eastShore = [];
   for (let z = IB.minZ - 900; z <= IB.maxZ + 900; z += 900) {
-    const s = getIslandBoundsAtZ(Math.max(IB.minZ, Math.min(IB.maxZ, z)));
+    const s = 取岛屿边界纵坐标(Math.max(IB.minZ, Math.min(IB.maxZ, z)));
     const w = crossings([NJ_SHORELINE_POLYGON], z).filter((x) => x < s.westX - 150);
     const e = crossings(LONG_ISLAND_POLYGONS || [], z).filter((x) => x > s.eastX + 100);
     westShore.push([z, w.length ? Math.max(...w) : s.westX - 1300]);
@@ -2854,10 +2854,10 @@ function 创建水面材质() {
     return terms[0];
   };
   const CPB = CENTRAL_PARK_BOUNDS;
-  const zSt = (n) => streetZ(n);
+  const zSt = (n) => 取街道纵坐标(n);
   mat.emissiveNode = Fn(() => {
     const emit = vec3(0.0).toVar();
-    const night = smoothstep(0.55, 1.35, cityUniforms.uInteriorGlow);
+    const night = smoothstep(0.55, 1.35, 城市统一量.uInteriorGlow);
     If(night.greaterThan(0.0001), () => {
       const P = positionWorld.xz;
       const region = smoothstep(IB.minZ - 400.0, IB.minZ - 100.0, P.y)
@@ -3136,9 +3136,9 @@ function 创建蒸汽材质() {
     const billowLight = tSample.r;
     const hemiLight = tSample.g;
 
-    const cShadowVapor = mix(color(0x8e9baa), cityUniforms.uSkyTopColor, 0.22);
-    const cMidVapor = mix(color(0xdbe2ea), cityUniforms.uSkyHorizonColor, 0.18);
-    const cLitVapor = mix(color(0xffffff), cityUniforms.uSunColor, 0.22);
+    const cShadowVapor = mix(color(0x8e9baa), 城市统一量.uSkyTopColor, 0.22);
+    const cMidVapor = mix(color(0xdbe2ea), 城市统一量.uSkyHorizonColor, 0.18);
+    const cLitVapor = mix(color(0xffffff), 城市统一量.uSunColor, 0.22);
 
     const nozzleWhiteness = smoothstep(0.32, 0.0, l).mul(0.32);
     const shadeFactor = clamp(
@@ -3173,7 +3173,7 @@ function 创建神光材质() {
   mat.mrtNode = _transparentEffectMRT;
 
   mat.colorNode = Fn(() => {
-    return mix(cityUniforms.uSunColor, cityUniforms.uSkyHorizonColor, 0.35);
+    return mix(城市统一量.uSunColor, 城市统一量.uSkyHorizonColor, 0.35);
   })();
 
   mat.opacityNode = Fn(() => {
@@ -3183,7 +3183,7 @@ function 创建神光材质() {
     const rays = noise2D(vec2(p.x.mul(7.5).add(time.mul(0.06)), p.y.mul(1.8))).mul(0.45).add(0.55);
     const viewDir = normalize(cameraPosition.sub(positionWorld));
     const angleFade = smoothstep(0.15, 0.65, abs(dot(viewDir, normalWorld)));
-    const sunActive = clamp(float(1.45).sub(cityUniforms.uInteriorGlow.mul(0.95)), 0.08, 1.0);
+    const sunActive = clamp(float(1.45).sub(城市统一量.uInteriorGlow.mul(0.95)), 0.08, 1.0);
     return radialMask.mul(rays).mul(angleFade).mul(sunActive).mul(0.065);
   })();
 
@@ -3230,7 +3230,7 @@ function 创建车灯光斑材质() {
   mat.positionNode = p.xyz;
   mat.scaleNode = vec2(p.w, p.w);
   mat.colorNode = Fn(() => {
-    const night = smoothstep(0.35, 1.3, cityUniforms.uInteriorGlow);
+    const night = smoothstep(0.35, 1.3, 城市统一量.uInteriorGlow);
     const r = length(uv().sub(0.5)).mul(2.0);
     const halo = pow(smoothstep(1.0, 0.0, r), 1.5);
     const core = smoothstep(0.5, 0.0, r);
@@ -3241,7 +3241,7 @@ function 创建车灯光斑材质() {
 }
 
 export {
-  cityUniforms,
+  城市统一量,
   WALL_KINDS,
   滤波器脉冲,
   创建幕墙材质,

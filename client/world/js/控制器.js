@@ -4,9 +4,9 @@ import { 推进移动 } from './移动朝向.js';
 import {
   ISLAND_BOUNDS,
   CENTRAL_PARK_BOUNDS,
-  getIslandBoundsAtZ,
-  blockAt,
-  streetZ,
+  取岛屿边界纵坐标,
+  取街块,
+  取街道纵坐标,
   ROOSEVELT_ISLAND_POLYGON,
   GOVERNORS_ISLAND_POLYGON,
   RANDALLS_ISLAND_POLYGON,
@@ -15,7 +15,7 @@ import {
   MILL_ROCK_POLYGON
 } from './城市配置.js';
 import { 在陆地内, 岸线夹持 } from '../../../shared/domain/陆地.js';
-import { cityUniforms, 创建车漆材质, 创建接触阴影材质 } from './TSL材质.js';
+import { 城市统一量, 创建车漆材质, 创建接触阴影材质 } from './TSL材质.js';
 import { 台地高度 } from '../../../shared/domain/地面过渡.js';
 import {
   BODY_SPECS,
@@ -48,7 +48,7 @@ import { 载具冲击速度 } from './车辆物理.js';
 const 外围陆地 = [ROOSEVELT_ISLAND_POLYGON, GOVERNORS_ISLAND_POLYGON, RANDALLS_ISLAND_POLYGON, LIBERTY_ISLAND_POLYGON, ELLIS_ISLAND_POLYGON, MILL_ROCK_POLYGON].filter(poly => poly.length > 2);
 
 
-const SPAWN_Z = streetZ(37);
+const SPAWN_Z = 取街道纵坐标(37);
 const groundCollider = { type: 'ground' };
 
 const CAR_DRIVE = {
@@ -513,8 +513,8 @@ class 第三人称控制器管理 {
     const clampPoint = (px, pz) => {
       pz = Math.max(ISLAND_BOUNDS.minZ + (heli ? -6000 : 30), Math.min(ISLAND_BOUNDS.maxZ + margin, pz));
       px = Math.max(ISLAND_BOUNDS.minX - margin, Math.min(ISLAND_BOUNDS.maxX + margin, px));
-      if (!heli && getIslandBoundsAtZ && !在陆地内(px, pz, getIslandBoundsAtZ(pz), 外围陆地)) {
-        const shore = getIslandBoundsAtZ(pz);
+      if (!heli && 取岛屿边界纵坐标 && !在陆地内(px, pz, 取岛屿边界纵坐标(pz), 外围陆地)) {
+        const shore = 取岛屿边界纵坐标(pz);
         const west = shore.westX + 8, east = shore.eastX - 8;
         if (west > east) return null;
         px = Math.max(west, Math.min(east, px));
@@ -1020,7 +1020,7 @@ class 第三人称控制器管理 {
   }
 
    isPointOnSidewalk(x, z) {
-    const b = blockAt(x, z);
+    const b = 取街块(x, z);
     return !!b && !(b.park > 0.6 && !b.median);
   }
 
@@ -1092,8 +1092,8 @@ class 第三人称控制器管理 {
     const m = heli ? 6000 : 0;
     pos.x = Math.max(ISLAND_BOUNDS.minX - m, Math.min(ISLAND_BOUNDS.maxX + m, pos.x));
     pos.z = Math.max(ISLAND_BOUNDS.minZ + (heli ? -6000 : 30), Math.min(ISLAND_BOUNDS.maxZ + m, pos.z));
-    if (!heli && getIslandBoundsAtZ) {
-      const 夹持 = 岸线夹持(pos.x, pos.z, getIslandBoundsAtZ(pos.z), 外围陆地);
+    if (!heli && 取岛屿边界纵坐标) {
+      const 夹持 = 岸线夹持(pos.x, pos.z, 取岛屿边界纵坐标(pos.z), 外围陆地);
       if (夹持.命中岸边) {
         pos.x = 夹持.x;
         if (carEntity && carEntity.speed) carEntity.speed *= 0.4;
@@ -1365,7 +1365,7 @@ class 第三人称控制器管理 {
       e.mesh.rotation.y = e.heading;
     }
 
-    const glow = cityUniforms && cityUniforms.uInteriorGlow ? cityUniforms.uInteriorGlow.value : 0.48;
+    const glow = 城市统一量 && 城市统一量.uInteriorGlow ? 城市统一量.uInteriorGlow.value : 0.48;
     const beamScale = 前照灯光束缩放(glow);
     const car = this.entities.car;
     if (car.headLights) {

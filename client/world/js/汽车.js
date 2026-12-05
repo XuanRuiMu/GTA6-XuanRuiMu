@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cityUniforms } from './TSL材质.js';
+import { 城市统一量 } from './TSL材质.js';
 import { 广告文案, 车顶广告槽位 } from './广告文案.js';
 import {
   Fn,
@@ -45,7 +45,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
-import { part, 镜像截面, 圆角矩形形状, 圆角盒 } from './载具.js';
+import { 部件, 镜像截面, 圆角矩形形状, 圆角盒 } from './载具.js';
 
 
 const CAR_PARTS = {
@@ -771,14 +771,14 @@ function 构建车身放样(spec, detail = 1) {
       blend(base + ring - 1 - i, i * row + cols);
     }
     blend(base + nRight, nRight * row);
-    return part(cap, CAR_PARTS.BODY);
+    return 部件(cap, CAR_PARTS.BODY);
   });
-  return mergeGeometries([part(loft, CAR_PARTS.BODY), ...caps, part(under, CAR_PARTS.TRIM)]);
+  return mergeGeometries([部件(loft, CAR_PARTS.BODY), ...caps, 部件(under, CAR_PARTS.TRIM)]);
 }
 
 function buildCarBody(spec, detail = 1) {
   const g = 构建车身放样(spec, detail);
-  return g.getAttribute('partId') ? g : part(g, CAR_PARTS.BODY);
+  return g.getAttribute('partId') ? g : 部件(g, CAR_PARTS.BODY);
 }
 
 function cabinSection(c, detail, roundness) {
@@ -809,7 +809,7 @@ function buildCarCabin(spec, detail = 1) {
   if (spec.cargo) return buildCargoCabin(spec, detail);
   const L = 汽车布局(spec);
   const sections = cabinStations(spec, detail).map((z) => cabinSection(L.cabin(z), detail, spec.cabin.roofRound));
-  return part(new LoftGeometry(sections, { closed: false }), CAR_PARTS.WINDOW);
+  return 部件(new LoftGeometry(sections, { closed: false }), CAR_PARTS.WINDOW);
 }
 
 function buildCargoCabin(spec, detail = 1) {
@@ -863,14 +863,14 @@ function buildCargoCabin(spec, detail = 1) {
   const zs = detail
     ? [...[0, 0.12, 0.3, 0.55, 0.8].map((t) => lerp(cab.cowl, cab.roofFront, t)), ...knots, zr + 0.045, zr + 0.015, zr]
     : [cab.cowl, cab.roofFront, lerp(cab.roofFront, capEnd, 0.4), capEnd, zr];
-  const parts = [part(new LoftGeometry(zs.map(section), { closed: false, capEnd: true }), CAR_PARTS.WINDOW)];
+  const parts = [部件(new LoftGeometry(zs.map(section), { closed: false, capEnd: true }), CAR_PARTS.WINDOW)];
   if (detail) {
     const [bottom, top, depth] = cargo.bumper;
     const outline = 圆角矩形形状(L.body(zr + 0.1).W, depth, depth * 0.9);
     const bumper = new THREE.ExtrudeGeometry(outline, { depth: top - bottom, bevelEnabled: false, curveSegments: 2 })
       .rotateX(Math.PI / 2)
       .translate(0, top, zr);
-    parts.push(part(bumper, CAR_PARTS.TRIM));
+    parts.push(部件(bumper, CAR_PARTS.TRIM));
   }
   return mergeGeometries(parts);
 }
@@ -960,7 +960,7 @@ function buildWheelParts(spec, side, translateToAxle = false, z = 0) {
   const x = translateToAxle ? side * spec.wheelX : 0;
   const y = translateToAxle ? r : 0;
   const zOff = translateToAxle ? z : 0;
-  const list = [part(tyre, CAR_PARTS.TYRE), part(face, CAR_PARTS.ALLOY), part(cap, CAR_PARTS.ALLOY), part(back, CAR_PARTS.TRIM)];
+  const list = [部件(tyre, CAR_PARTS.TYRE), 部件(face, CAR_PARTS.ALLOY), 部件(cap, CAR_PARTS.ALLOY), 部件(back, CAR_PARTS.TRIM)];
   for (const g of list) g.rotateZ(-side * Math.PI * 0.5).translate(x, y, zOff);
 
   if (translateToAxle) list.push(buildWheelWell(spec, side, z));
@@ -987,7 +987,7 @@ function buildWheelWell(spec, side, z) {
     }
     return geo.scale(rx, ry, 1).rotateY(rotY).translate(x, y0, z);
   };
-  return part(mergeGeometries([makeHalf(side * Math.PI * 0.5), makeHalf(-side * Math.PI * 0.5)]), CAR_PARTS.TRIM);
+  return 部件(mergeGeometries([makeHalf(side * Math.PI * 0.5), makeHalf(-side * Math.PI * 0.5)]), CAR_PARTS.TRIM);
 }
 
 function 构建可转向轮几何体(spec, side) {
@@ -1008,7 +1008,7 @@ function buildMirrors(spec) {
     const arm = new THREE.BoxGeometry(0.12, 0.035, 0.06)
       .rotateZ(side * 0.35)
       .translate(side * (c.beltX + 0.04), c.beltY + 0.045, z);
-    list.push(part(housing, CAR_PARTS.MIRROR), part(arm, CAR_PARTS.TRIM));
+    list.push(部件(housing, CAR_PARTS.MIRROR), 部件(arm, CAR_PARTS.TRIM));
   }
   return list;
 }
@@ -1030,7 +1030,7 @@ function buildRoofRails(spec) {
         new THREE.Vector3(x - 0.02, y + 0.016, z)
       ].reverse();
     });
-    list.push(part(new LoftGeometry(sections, { capStart: true, capEnd: true }), CAR_PARTS.TRIM));
+    list.push(部件(new LoftGeometry(sections, { capStart: true, capEnd: true }), CAR_PARTS.TRIM));
   }
   return list;
 }
@@ -1066,7 +1066,7 @@ function buildTaxiSign(spec) {
     curveSegments: 3
   }).translate(0, y + lift, z - length / 2 + bevel);
   const rail = new THREE.BoxGeometry(0.16, lift + 0.01, length * 0.82).translate(0, y + lift / 2 - 0.005, z);
-  return [part(sign, CAR_PARTS.SIGN), part(rail, CAR_PARTS.TRIM)];
+  return [部件(sign, CAR_PARTS.SIGN), 部件(rail, CAR_PARTS.TRIM)];
 }
 
 function buildBedCover(spec) {
@@ -1087,7 +1087,7 @@ function buildBedCover(spec) {
       [x, y]
     ].map(([px, py]) => new THREE.Vector3(px, py, z));
   });
-  return [part(new LoftGeometry(sections, { closed: false, capStart: false, capEnd: true }), CAR_PARTS.TRIM)];
+  return [部件(new LoftGeometry(sections, { closed: false, capStart: false, capEnd: true }), CAR_PARTS.TRIM)];
 }
 
 function 构建汽车几何体(spec, includeWheels = true) {
@@ -1112,13 +1112,13 @@ function 构建汽车代理几何体(spec) {
       const wheel = new THREE.CylinderGeometry(r * 0.96, r * 0.96, r * 0.62, 6)
         .rotateZ(Math.PI * 0.5)
         .translate(side * spec.wheelX, r, z);
-      parts.push(part(wheel, CAR_PARTS.TYRE));
+      parts.push(部件(wheel, CAR_PARTS.TYRE));
     }
   }
   if (spec.sign) {
     const { z, y } = taxiSignPlacement(spec);
     const box = new THREE.BoxGeometry(TOPPER.base + TOPPER.top, TOPPER.height, TOPPER.length);
-    parts.push(part(box.translate(0, y + TOPPER.lift + TOPPER.height / 2, z), CAR_PARTS.SIGN));
+    parts.push(部件(box.translate(0, y + TOPPER.lift + TOPPER.height / 2, z), CAR_PARTS.SIGN));
   }
   return mergeGeometries(parts);
 }
@@ -1130,9 +1130,9 @@ function 构建警灯条几何体(spec = BODY_SPECS.sedan) {
   const c = L.cabin(z);
   const y = c.railY + c.h;
   const bar = 圆角盒(0.13, 0.045, 1.12, 0.04, 0.02).rotateY(Math.PI / 2).translate(0, y + 0.075, z);
-  const parts = [part(bar, CAR_PARTS.SIGN)];
+  const parts = [部件(bar, CAR_PARTS.SIGN)];
   for (const side of [-1, 1]) {
-    parts.push(part(new THREE.BoxGeometry(0.06, 0.05, 0.16).translate(side * 0.42, y + 0.02, z), CAR_PARTS.TRIM));
+    parts.push(部件(new THREE.BoxGeometry(0.06, 0.05, 0.16).translate(side * 0.42, y + 0.02, z), CAR_PARTS.TRIM));
   }
   return mergeGeometries(parts);
 }
@@ -1226,7 +1226,7 @@ function 物体视射线({ dVx, dVy, dOx, dOy }) {
 }
 
 function 玻璃透射色(d) {
-  return mix(vec3(0.12, 0.125, 0.13), cityUniforms.uSkyHorizonColor.mul(0.5), smoothstep(-0.06, 0.25, d.y));
+  return mix(vec3(0.12, 0.125, 0.13), 城市统一量.uSkyHorizonColor.mul(0.5), smoothstep(-0.06, 0.25, d.y));
 }
 
 const SEAT_COLORS = [0x19191b, 0x38383a, 0x7c6f5c, 0x5a3622];
@@ -2095,7 +2095,7 @@ function 创建汽车放样材质(spec, fixedColorHex = null) {
 
   const brake = state.x;
   const blink = max(state.y.mul(step(0.0, p.x)), state.z.mul(step(p.x, 0.0)));
-  const nightHeadlamp = smoothstep(0.60, 1.15, cityUniforms.uInteriorGlow);
+  const nightHeadlamp = smoothstep(0.60, 1.15, 城市统一量.uInteriorGlow);
   const headlampGlow = ({ lens, drl, projLens, turn }) => {
     const beams = projLens.mul(nightHeadlamp.mul(1.35).add(1.45)).add(lens.mul(nightHeadlamp.mul(0.035).add(0.01)));
     const running = drl.mul(nightHeadlamp.mul(0.75).add(1.65));

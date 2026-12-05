@@ -1,4 +1,4 @@
-import { polygonContains, polygonBoxOverlaps } from './建筑碰撞.js';
+import { 多边形包含点, 多边形与盒相交 } from './建筑碰撞.js';
 
 function boxCorners(x, z, w, d, cs, sn) {
   return [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([u, v]) =>
@@ -6,7 +6,7 @@ function boxCorners(x, z, w, d, cs, sn) {
 }
 
 function containsBox(polygon, x, z, w, d, cs, sn) {
-  if (!boxCorners(x, z, w, d, cs, sn).every((p) => polygonContains(polygon, p.x, p.z))) return false;
+  if (!boxCorners(x, z, w, d, cs, sn).every((p) => 多边形包含点(polygon, p.x, p.z))) return false;
   const hx = w / 2, hz = d / 2;
   for (const ring of [polygon.outer, ...polygon.holes]) {
     for (let i = 0; i < ring.length; i++) {
@@ -39,7 +39,7 @@ function 添加建筑细节(b, detail, { masonry, rand, neighbours }) {
 
   function blocked(x, z, w, d, cs, sn, roof = false) {
     return neighbours.some((r) => (!roof || (r.polygons !== b.polygons && (r.height ?? Infinity) > roofY - 0.1))
-      && r.polygons.some((p) => polygonBoxOverlaps(p, x, z, w / 2, d / 2, cs, sn)));
+      && r.polygons.some((p) => 多边形与盒相交(p, x, z, w / 2, d / 2, cs, sn)));
   }
 
   if (masonry) {
@@ -71,7 +71,7 @@ function 添加建筑细节(b, detail, { masonry, rand, neighbours }) {
         const v = minV + d / 2 + 0.5 + rand() * (maxV - minV - d - 1);
         const x = b.cx + u * cs + v * sn, z = b.cz - u * sn + v * cs;
         if (!containsBox(polygon, x, z, w + 0.6, d + 0.6, cs, sn) || blocked(x, z, w, d, cs, sn, true)
-          || occupied.some((p) => polygonBoxOverlaps(p, x, z, w / 2 + 0.3, d / 2 + 0.3, cs, sn))) continue;
+          || occupied.some((p) => 多边形与盒相交(p, x, z, w / 2 + 0.3, d / 2 + 0.3, cs, sn))) continue;
         occupied.push({ outer: boxCorners(x, z, w, d, cs, sn), holes: [] });
         return { x, y: roofY, z, ry };
       }

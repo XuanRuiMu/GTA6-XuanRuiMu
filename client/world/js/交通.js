@@ -5,7 +5,7 @@ import { 近景人物池 } from './真实行人.js';
 import { 车辆接触, 解算车辆接触, 扫掠车辆接触 } from './车辆物理.js';
 import { 创建移动体, 车辆外形 } from './布娃娃.js';
 import { 信号灯相位, 行人过街信号 } from './城市配置.js';
-import { cityUniforms, 创建接触阴影材质, 创建车灯光斑材质 } from './TSL材质.js';
+import { 城市统一量, 创建接触阴影材质, 创建车灯光斑材质 } from './TSL材质.js';
 import {
   HEADLIGHTS,
   布置车辆前照灯,
@@ -1804,7 +1804,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       litVehicles.sort((a, b) => a._effDist - b._effDist);
     }
 
-    const glow = cityUniforms && cityUniforms.uInteriorGlow ? cityUniforms.uInteriorGlow.value : 0.48;
+    const glow = 城市统一量 && 城市统一量.uInteriorGlow ? 城市统一量.uInteriorGlow.value : 0.48;
     const beamScale = 前照灯光束缩放(glow);
     const tailScale = clamp(0.18 + glow * 0.66, 0.24, 1.22);
 
@@ -2294,7 +2294,7 @@ function 创建高速车流(scene, lanes) {
     const cam = camera.position;
     camera.getWorldDirection(fwd);
     for (const kind of KINDS) for (const mesh of meshes[kind]) mesh.count = 0;
-    const flaresOn = cityUniforms.uInteriorGlow.value > 0.65;
+    const flaresOn = 城市统一量.uInteriorGlow.value > 0.65;
     const pxAt1m = (2 * Math.tan(((camera.fov || 55) * Math.PI) / 360)) / Math.max(360, window.innerHeight || 800);
     flareCount = 0;
     hwyLitCount = 0;
@@ -2389,7 +2389,7 @@ function 创建高速车流(scene, lanes) {
     if (hwyLitCount > 1) {
       hwyLitCars.sort((a, b) => a._effDist - b._effDist);
     }
-    const glow = cityUniforms && cityUniforms.uInteriorGlow ? cityUniforms.uInteriorGlow.value : 0.48;
+    const glow = 城市统一量 && 城市统一量.uInteriorGlow ? 城市统一量.uInteriorGlow.value : 0.48;
     const beamScale = 前照灯光束缩放(glow);
     const maxHwyVeh = HWY_SPOT_POOL >> 1;
     const hwyCutoff = hwyLitCount > maxHwyVeh

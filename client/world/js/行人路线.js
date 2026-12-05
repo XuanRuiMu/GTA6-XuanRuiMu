@@ -1,4 +1,4 @@
-function 创建行人路线({ walkable, onSidewalk }, blockAt) {
+function 创建行人路线({ walkable, onSidewalk }, 取街块) {
   const sidewalks = new Map(), crossings = new Map(), junctions = new Map(), connections = new WeakMap();
   const point = (track, end) => ({ x: track.ax + track.ux * track.len * end, z: track.az + track.uz * track.len * end });
   const segment = (a, b, extra = {}) => {
@@ -13,7 +13,7 @@ function 创建行人路线({ walkable, onSidewalk }, blockAt) {
     for (let i = 0; i <= steps; i++) {
       const nx = a.x + (b.x - a.x) * i / (steps || 1), nz = a.z + (b.z - a.z) * i / (steps || 1);
       if (!walkable(Math.min(x, nx) - 0.4, Math.max(x, nx) + 0.4, Math.min(z, nz) - 0.4, Math.max(z, nz) + 0.4)) return false;
-      if (block && blockAt(nx, nz) !== block) return false;
+      if (block && 取街块(nx, nz) !== block) return false;
       x = nx; z = nz;
     }
     return true;
@@ -40,8 +40,8 @@ function 创建行人路线({ walkable, onSidewalk }, blockAt) {
         const off = sign * (e.half + inset);
         const a = { x: e.sx + e.rx * off, z: e.sz + e.rz * off };
         const b = { x: a.x + e.dx * e.len, z: a.z + e.dz * e.len };
-        const block = blockAt(a.x, a.z);
-        if (!block || blockAt(b.x, b.z) !== block) continue;
+        const block = 取街块(a.x, a.z);
+        if (!block || 取街块(b.x, b.z) !== block) continue;
         if (!e.general && (!onSidewalk(a.x, a.z) || !onSidewalk(b.x, b.z))) continue;
         const points = clear(a, b, block) ? [a, b] : detour(a, b, block);
         for (let i = 1, previous = null; i < points.length; i++) {
@@ -171,13 +171,13 @@ function 创建行人路线({ walkable, onSidewalk }, blockAt) {
     if (continuation) { result.push([{ track: continuation, dir }]); return result; }
     const n = end ? track.to : track.from;
     if (!n) return result;
-    const a = point(track, end), block = blockAt(a.x, a.z);
+    const a = point(track, end), block = 取街块(a.x, a.z);
     if (!block) return result;
     for (const port of ports(n)) {
       const next = port.track, nextDir = port.end ? -1 : 1;
       if (next === track) continue;
       const b = point(next, port.end), distance = Math.hypot(b.x - a.x, b.z - a.z);
-      if (distance > 32 || blockAt(b.x, b.z) !== block) continue;
+      if (distance > 32 || 取街块(b.x, b.z) !== block) continue;
       const path = [];
       if (distance > 0.01) {
         if (cornerClear(a, b, block)) {
@@ -215,7 +215,7 @@ function 创建行人路线({ walkable, onSidewalk }, blockAt) {
   }
 
   function canDodge(p, offset) {
-    const block = blockAt(p.x, p.z);
+    const block = 取街块(p.x, p.z);
     const target = { x: p.ax + p.ux * p.t + p.uz * offset, z: p.az + p.uz * p.t - p.ux * offset };
     return !!block && onSidewalk(target.x, target.z) && cornerClear(p, target, block);
   }

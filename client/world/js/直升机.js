@@ -18,7 +18,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
-import { part } from './载具.js';
+import { 部件 } from './载具.js';
 
 
 const _down = new THREE.Vector3(0, -1, 0);
@@ -114,7 +114,7 @@ function 构建直升机机身几何体() {
   ];
 
   const fuselageSections = fuselageProfile.map((s) => heliFuselageSection(...s));
-  parts.push(part(new LoftGeometry(fuselageSections, { capStart: true, capEnd: true }), HELI_PARTS.FUSELAGE));
+  parts.push(部件(new LoftGeometry(fuselageSections, { capStart: true, capEnd: true }), HELI_PARTS.FUSELAGE));
 
   const cowlingProfile = [
     [0.55, 0.32, 1.94, 2.12, 0.85, 0.45],
@@ -125,14 +125,14 @@ function 构建直升机机身几何体() {
     [-2.28, 0.20, 1.68, 1.82, 0.70, 0.50]
   ];
   const cowlingSections = cowlingProfile.map((s) => heliFuselageSection(...s));
-  parts.push(part(new LoftGeometry(cowlingSections, { capStart: true, capEnd: true }), HELI_PARTS.COWLING));
+  parts.push(部件(new LoftGeometry(cowlingSections, { capStart: true, capEnd: true }), HELI_PARTS.COWLING));
 
   for (const side of [-1, 1]) {
     const exhaust = new THREE.CylinderGeometry(0.10, 0.125, 0.34, 14)
       .rotateX(Math.PI * 0.46)
       .rotateY(side * 0.10)
       .translate(side * 0.24, 2.08, -1.72);
-    parts.push(part(exhaust, HELI_PARTS.EXHAUST));
+    parts.push(部件(exhaust, HELI_PARTS.EXHAUST));
   }
 
   const vFinProfile = [
@@ -145,7 +145,7 @@ function 构建直升机机身几何体() {
   const vFinSections = vFinProfile.map(([x, y, z, hx, cz]) =>
     heliAirfoilSection(x, y, z, hx, cz).reverse()
   );
-  parts.push(part(new LoftGeometry(vFinSections, { capStart: true, capEnd: true }), HELI_PARTS.FIN));
+  parts.push(部件(new LoftGeometry(vFinSections, { capStart: true, capEnd: true }), HELI_PARTS.FIN));
 
   const hStabSections = [-1.08, -0.55, 0.0, 0.55, 1.08].map((x) => {
     const taper = 1.0 - Math.abs(x) * 0.24;
@@ -162,7 +162,7 @@ function 构建直升机机身几何体() {
       new THREE.Vector3(x, y - thick, z + chord * 0.15)
     ];
   });
-  parts.push(part(new LoftGeometry(hStabSections, { capStart: true, capEnd: true }), HELI_PARTS.FIN));
+  parts.push(部件(new LoftGeometry(hStabSections, { capStart: true, capEnd: true }), HELI_PARTS.FIN));
 
   for (const side of [-1, 1]) {
     const wx = side * 1.08;
@@ -174,7 +174,7 @@ function 构建直升机机身几何体() {
     ].map(([dy, hx, cz]) =>
       heliAirfoilSection(wx + side * Math.abs(dy) * 0.12, 1.54 + dy, wz - Math.abs(dy) * 0.15, hx, cz).reverse()
     );
-    parts.push(part(new LoftGeometry(winglet, { capStart: true, capEnd: true }), HELI_PARTS.FIN));
+    parts.push(部件(new LoftGeometry(winglet, { capStart: true, capEnd: true }), HELI_PARTS.FIN));
   }
 
   for (const side of [-1, 1]) {
@@ -193,10 +193,10 @@ function 构建直升机机身几何体() {
         return new THREE.Vector3(c.x + Math.cos(a) * rx, c.y + Math.sin(a) * ry, c.z);
       }).reverse()
     );
-    parts.push(part(new LoftGeometry(skidSections, { capStart: true, capEnd: true }), HELI_PARTS.SKID));
+    parts.push(部件(new LoftGeometry(skidSections, { capStart: true, capEnd: true }), HELI_PARTS.SKID));
 
     const stepBar = new THREE.BoxGeometry(0.14, 0.03, 0.88).translate(side * 1.02, 0.28, 0.42);
-    parts.push(part(stepBar, HELI_PARTS.SKID));
+    parts.push(部件(stepBar, HELI_PARTS.SKID));
   }
 
   for (const cz of [1.05, -0.82]) {
@@ -209,13 +209,13 @@ function 构建直升机机身几何体() {
       [new THREE.Vector3(1.12,  0.09, cz), 0.042, 0.042]
     ];
     const crossSections = limbSections(crossPoints, 8);
-    parts.push(part(new LoftGeometry(crossSections, { capStart: true, capEnd: true }), HELI_PARTS.SKID));
+    parts.push(部件(new LoftGeometry(crossSections, { capStart: true, capEnd: true }), HELI_PARTS.SKID));
   }
 
   const pitot = new THREE.CylinderGeometry(0.015, 0.025, 0.35, 6)
     .rotateX(Math.PI * 0.5)
     .translate(0, 0.88, 2.88);
-  parts.push(part(pitot, HELI_PARTS.SKID));
+  parts.push(部件(pitot, HELI_PARTS.SKID));
 
   return mergeGeometries(parts);
 }
@@ -229,9 +229,9 @@ function 构建直升机主旋翼几何体() {
     .scale(1.0, 0.42, 1.0)
     .translate(0, 0.04, 0);
   parts.push(
-    part(mast, HELI_PARTS.SKID),
-    part(swash, HELI_PARTS.EXHAUST),
-    part(hubCap, HELI_PARTS.ROTOR)
+    部件(mast, HELI_PARTS.SKID),
+    部件(swash, HELI_PARTS.EXHAUST),
+    部件(hubCap, HELI_PARTS.ROTOR)
   );
 
   for (let b = 0; b < 4; b++) {
@@ -243,7 +243,7 @@ function 构建直升机主旋翼几何体() {
       .rotateX(0.08) 
       .translate(2.68, 0, 0)
       .rotateY(angle);
-    parts.push(part(cuff, HELI_PARTS.SKID), part(blade, HELI_PARTS.ROTOR));
+    parts.push(部件(cuff, HELI_PARTS.SKID), 部件(blade, HELI_PARTS.ROTOR));
   }
 
   return mergeGeometries(parts);
@@ -253,14 +253,14 @@ function 构建直升机尾桨几何体() {
   const parts = [];
   const hub = new THREE.CylinderGeometry(0.09, 0.09, 0.18, 12)
     .rotateZ(Math.PI * 0.5);
-  parts.push(part(hub, HELI_PARTS.EXHAUST));
+  parts.push(部件(hub, HELI_PARTS.EXHAUST));
 
   for (let b = 0; b < 4; b++) {
     const angle = (b * Math.PI) / 2;
     const blade = new THREE.BoxGeometry(0.022, 0.76, 0.13)
       .translate(0, 0.42, 0)
       .rotateX(angle);
-    parts.push(part(blade, HELI_PARTS.ROTOR));
+    parts.push(部件(blade, HELI_PARTS.ROTOR));
   }
   return mergeGeometries(parts);
 }

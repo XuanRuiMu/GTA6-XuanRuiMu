@@ -24,7 +24,7 @@ import {
   CENTRAL_PARK_BOUNDS,
   ISLAND_BOUNDS,
   LANDMARK_SITES,
-  streetZ,
+  取街道纵坐标,
   取大道横坐标
 } from './城市配置.js';
 import {
@@ -32,15 +32,15 @@ import {
   创建幕墙材质,
   创建广告牌材质,
   滤波器脉冲,
-  cityUniforms
+  城市统一量
 } from './TSL材质.js';
 import { GEO } from './纽约地理数据.js';
 import { REAL_BUILDINGS } from './建筑地理数据.js';
 import { 创建建筑占地 } from './建筑占地.js';
 import { 规划屋顶广告块数, 广告离顶高, 水塔底部高度, 屋顶物件落地 } from '../../../shared/domain/屋顶物件.js';
-import { polygonContains, polygonBoxOverlaps } from './建筑碰撞.js';
+import { 多边形包含点, 多边形与盒相交 } from './建筑碰撞.js';
 import { 铺装广场矩形, 公园树位, 人行道街块 } from './城市网格.js';
-import { mulberry32 } from './随机.js';
+import { 桑葚32随机 } from './随机.js';
 
 
 
@@ -212,8 +212,8 @@ function 构建城市街块(scene, landmarkColliders = []) {
     const [ax, az] = def.a;
     const [bx, bz] = def.b;
     return {
-      zN: streetZ(47) - 6,
-      zS: streetZ(42) + 6,
+      zN: 取街道纵坐标(47) - 6,
+      zS: 取街道纵坐标(42) + 6,
       x7: ave7.x,
       half7: ave7.width * 0.5 + 1,
       halfB: def.w * 0.5 + 1,
@@ -232,9 +232,9 @@ function 构建城市街块(scene, landmarkColliders = []) {
     return { height: Infinity, x: t.x, z: t.z, x0: t.x - t.w / 2 - 3, x1: t.x + t.w / 2 + 3, z0: t.z - t.d / 2 - 3, z1: t.z + t.d / 2 + 3, ...(o || {}) };
   }).filter(Boolean);
   const surveyedBuildings = REAL_BUILDINGS.filter((b) => !LANDMARK_RESERVE.some((h) =>
-    b.polygons.some((p) => polygonContains({ outer: p.outer, holes: [] }, h.x, h.z)))
+    b.polygons.some((p) => 多边形包含点({ outer: p.outer, holes: [] }, h.x, h.z)))
     && !landmarkColliders.some((c) => b.minX < c.maxX && b.maxX > c.minX && b.minZ < c.maxZ && b.maxZ > c.minZ
-      && b.polygons.some((p) => polygonBoxOverlaps(p, (c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2,
+      && b.polygons.some((p) => 多边形与盒相交(p, (c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2,
         (c.maxX - c.minX) / 2, (c.maxZ - c.minZ) / 2))));
   const landmarkReserves = [...LANDMARK_RESERVE, ...landmarkColliders.map((c) =>
     ({ x0: c.minX, x1: c.maxX, z0: c.minZ, z1: c.maxZ, height: c.maxY ?? Infinity }))];
@@ -306,7 +306,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
           for (let k = 0; k < count; k++) {
             const t = (k + 0.5) / count, x = a.x + dx * t, z = a.z + dz * t;
             if (neighbours.some((r) => r.polygons.some((p) =>
-              polygonBoxOverlaps(p, x + nx * 0.75, z + nz * 0.75, 1.9, 0.65, nz, nx)))) continue;
+              多边形与盒相交(p, x + nx * 0.75, z + nz * 0.75, 1.9, 0.65, nz, nx)))) continue;
             const fe = {
               x: x + nx * 0.55, y: storey + 0.1, z: z + nz * 0.55, h, storey, landings,
               facing: Math.atan2(nx, nz)
@@ -324,12 +324,12 @@ function 构建城市街块(scene, landmarkColliders = []) {
   const detailsToPlace = [];
   for (const b of surveyedBuildings) {
     const seed = Math.round(b.cx * 31 + b.cz * 17);
-    const rand = mulberry32(seed);
+    const rand = 桑葚32随机(seed);
     const tone = rand();
     const mat = b.year && b.year < 1945 ? (tone < 0.8 ? 0 : 1)
       : b.year && b.year < 1980 ? (tone < 0.55 ? 0 : 3)
         : tone < 0.6 ? 2 : 4;
-    const storefronts = b.height >= 6 && mulberry32(seed ^ 0x53544f52)() < 0.55;
+    const storefronts = b.height >= 6 && 桑葚32随机(seed ^ 0x53544f52)() < 0.55;
     const record = { ...b, tone, storefronts };
     surveyedBuckets[mat].push(record);
     const detail = {
@@ -792,7 +792,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
   }
 
   function 店招夜光系数() {
-    const 窗光 = Number(cityUniforms.uWindowLight && cityUniforms.uWindowLight.value) || 0;
+    const 窗光 = Number(城市统一量.uWindowLight && 城市统一量.uWindowLight.value) || 0;
     const 夜 = Math.min(1, Math.max(0, (窗光 - 0.05) / 0.75));
     return 0.16 + 0.84 * (夜 * 夜 * (3 - 2 * 夜));
   }

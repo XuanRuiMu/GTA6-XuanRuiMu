@@ -26,7 +26,7 @@ import {
   select,
   uniform
 } from 'three/tsl';
-import { cityUniforms, 滤波器脉冲 } from './TSL材质.js';
+import { 城市统一量, 滤波器脉冲 } from './TSL材质.js';
 import {
   MANHATTAN_COASTLINE,
   NJ_SHORELINE_POLYGON,
@@ -48,11 +48,11 @@ import {
   MILL_ROCK_POLYGON,
   EAST_RIVER_BRIDGES,
   OUTER_BRIDGES,
-  streetZ
+  取街道纵坐标
 } from './城市配置.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pointInPolygon, 多边形包围盒, 点线距离 } from './多边形.js';
-import { mulberry32 } from './随机.js';
+import { 点是否在多边形内, 多边形包围盒, 点线距离 } from './多边形.js';
+import { 桑葚32随机 } from './随机.js';
 import { 岛屿树冠颜色 } from '../../../shared/domain/树冠图谱.js';
 import { 创建部件收集器 } from './批处理.js';
 
@@ -591,7 +591,7 @@ landUseTexture.needsUpdate = true;
 
 const ZONE_LIST = [
   { id: 'island', angle: 0, o: { x: 0, z: 0 }, pu: 120, pv: 60, su: 8, sv: 8, lot: 10 },
-  { id: 'upper', angle: 0, o: { x: 0, z: streetZ ? streetZ(130) : -7125 }, pu: 274, pv: 79.4, su: 30, sv: 18, lot: 9 },
+  { id: 'upper', angle: 0, o: { x: 0, z: 取街道纵坐标 ? 取街道纵坐标(130) : -7125 }, pu: 274, pv: 79.4, su: 30, sv: 18, lot: 9 },
   { id: 'bronx', angle: -5, o: LL(-73.9262, 40.8296), pu: 210, pv: 80, su: 18, sv: 15, lot: 9 },
   { id: 'queens', angle: 101, o: LL(-73.9440, 40.7470), pu: 200, pv: 76, su: 16, sv: 13, lot: 8 },
   { id: 'queenseast', angle: 61, o: LL(-73.8830, 40.7470), pu: 250, pv: 74, su: 16, sv: 13, lot: 8 },
@@ -706,7 +706,7 @@ const valueNoise = Fn(([p]) => {
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 });
 
-const nightFactorNode = () => smoothstep(0.7, 1.45, cityUniforms.uInteriorGlow);
+const nightFactorNode = () => smoothstep(0.7, 1.45, 城市统一量.uInteriorGlow);
 
 function createLandMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0.0 });
@@ -884,7 +884,7 @@ function createBoroughBuildingMaterial() {
   const warm = mix(vec3(1.0, 0.66, 0.36), vec3(0.92, 0.86, 0.76), step(0.78, cellHash));
   const dimmer = mix(fract(cellHash.mul(13.7)).mul(0.75).add(0.25), float(0.62), far);
   const shop = storefront.mul(step(0.35, hash12(vec2(floor(gu), info.w)))).mul(0.8);
-  mat.emissiveNode = warm.mul(winMask.mul(lit).mul(dimmer).add(shop)).mul(night.mul(0.95).add(cityUniforms.uInteriorGlow.mul(0.1)));
+  mat.emissiveNode = warm.mul(winMask.mul(lit).mul(dimmer).add(shop)).mul(night.mul(0.95).add(城市统一量.uInteriorGlow.mul(0.1)));
   return mat;
 }
 
@@ -915,7 +915,7 @@ function buildLandGeometries() {
   const wallPos = [];
   const wallNrm = [];
   const mb = 多边形包围盒(MANHATTAN_COASTLINE);
-  const onManhattanGrid = (x, z) => x > mb.minX && x < mb.maxX && z > mb.minZ && z < mb.maxZ && pointInPolygon(MANHATTAN_COASTLINE, x, z);
+  const onManhattanGrid = (x, z) => x > mb.minX && x < mb.maxX && z > mb.minZ && z < mb.maxZ && 点是否在多边形内(MANHATTAN_COASTLINE, x, z);
 
   for (const land of LAND) {
     const pts = land.pts;
@@ -1554,7 +1554,7 @@ function ridgeFloorUnder(x, z, w, d, rot) {
 }
 
 function placeSignatureTowers(list) {
-  const rand = mulberry32(911);
+  const rand = 桑葚32随机(911);
   for (const t of SIGNATURE_TOWERS) {
     const zone = zoneAt(t.x, t.z);
     const land = landAt(t.x, t.z);
@@ -1596,7 +1596,7 @@ function generateBoroughBuildings() {
   const stats = {};
   placeSignatureTowers(list);
   stats.signature = list.length;
-  const rand = mulberry32(20261007);
+  const rand = 桑葚32随机(20261007);
   for (const zone of ZONE_LIST) {
     const reg = BUILD_REGIONS[zone.id];
     if (!reg || zone.id === 'island') continue;
@@ -1804,7 +1804,7 @@ function buildEllisIsland(parts, mats, list) {
     parts.add(mats.copper, dome, parts.matrixOf(cx + dx, top + 31, cz + dz, 1, 1.5, 1));
   }
   parts.box(mats.limestone, cx, top, cz - 15.8, 26, 15, 1.6); 
-  const rand = mulberry32(1892);
+  const rand = 桑葚32随机(1892);
   const a = { x: -1615, z: 7885 };
   const b = { x: -1400, z: 7942 };
   const len = Math.hypot(b.x - a.x, b.z - a.z);
@@ -1819,7 +1819,7 @@ function buildEllisIsland(parts, mats, list) {
     const w = 16;
     const d = 30;
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => ({ x: x + p * w * 0.5 * ux - q * d * 0.5 * uz, z: z + p * w * 0.5 * uz + q * d * 0.5 * ux }));
-    if (!corners.every((c) => pointInPolygon(ELLIS_ISLAND_POLYGON, c.x, c.z))) continue;
+    if (!corners.every((c) => 点是否在多边形内(ELLIS_ISLAND_POLYGON, c.x, c.z))) continue;
     list.push({ x, y: top, z, w, h: 11 + rand() * 4, d, rot, tint: [0.5, 0.29, 0.21], style: 4, seed: rand() * 100 });
   }
 }
@@ -1832,7 +1832,7 @@ function buildGovernorsIsland(parts, mats, list, landMat, group) {
   parts.box(mats.brick, 760, top, 7800, 290, 15, 15);
   parts.box(mats.slate, 760, top + 15, 7800, 288, 3, 12);
   parts.box(mats.limestone, 760, top, 7800, 16, 21, 17);
-  const rand = mulberry32(1783);
+  const rand = 桑葚32随机(1783);
   for (let k = 0; k < 9; k++) {
     list.push({ x: 820 + (k % 3) * 30, y: top, z: 7365 + Math.floor(k / 3) * 28 + (k % 3) * 6, w: 14, h: 10 + rand() * 4, d: 10, rot: 0, tint: pickFrom(PALETTE.light, rand), style: 4, seed: rand() * 100 });
   }
@@ -1854,7 +1854,7 @@ function buildGovernorsIsland(parts, mats, list, landMat, group) {
 }
 
 function addIslandBuildings(list) {
-  const rand = mulberry32(1976);
+  const rand = 桑葚32随机(1976);
   const T = (pal) => pickFrom(PALETTE[pal], rand);
   const R = ROOSEVELT_ISLAND_POLYGON;
   if (R && R.length > 2) {
@@ -2066,7 +2066,7 @@ function buildRooseveltTram(group, parts, lm) {
 }
 
 function makeCanopyGeometry(seed) {
-  const rand = mulberry32(seed);
+  const rand = 桑葚32随机(seed);
   const lobes = [[0, 0.05, 0, 0.62], [0, 0.48, 0, 0.46]];
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2 + rand() * 0.6;
@@ -2091,7 +2091,7 @@ function makeCanopyGeometry(seed) {
 }
 
 function buildIslandTrees(group) {
-  const rand = mulberry32(4242);
+  const rand = 桑葚32随机(4242);
   const spots = [];
   const scatter = (pts, count, top) => {
     const b = 多边形包围盒(pts);
@@ -2105,7 +2105,7 @@ function buildIslandTrees(group) {
         const d = k === 0 ? 0 : 5 + rand() * 9;
         const x = cx + Math.cos(a) * d;
         const z = cz + Math.sin(a) * d;
-        if (!pointInPolygon(pts, x, z) || distToPolygonEdges(pts, x, z, 6) < 4) continue;
+        if (!点是否在多边形内(pts, x, z) || distToPolygonEdges(pts, x, z, 6) < 4) continue;
         if (EXCLUSIONS.some((e) => e.test(x, z))) continue;
         spots.push([x, top, z]);
         count--;
@@ -2217,7 +2217,7 @@ function createSignMaterial(tex, nightGlow) {
 }
 
 function buildBoroughLandmarks(parts, mats, list, group) {
-  const rand = mulberry32(1963);
+  const rand = 桑葚32随机(1963);
   const A = LANDMARK_SITES.bigAllis;
   list.push({ x: A.x + 18, y: 0, z: A.z, w: 50, h: 38, d: 120, rot: 0, tint: [0.52, 0.5, 0.46], style: 2, seed: 3 });
   list.push({ x: A.x + 62, y: 0, z: A.z + 20, w: 36, h: 24, d: 70, rot: 0, tint: [0.45, 0.44, 0.42], style: 2, seed: 7 });
@@ -2422,7 +2422,7 @@ function buildDeck(B, spec, f, profile, mats, steel, opts) {
     if (!suspended && i % 3 === 0 && y0 > 1.2) {
       const p = at(t0, 0, 0);
       const l = landAt(p.x, p.z);
-      const manhattan = !l && pointInPolygon(MANHATTAN_COASTLINE, p.x, p.z);
+      const manhattan = !l && 点是否在多边形内(MANHATTAN_COASTLINE, p.x, p.z);
       const land = l ? l.id !== 'roosevelt' : manhattan;
       const feet = [-W * 0.38, W * 0.38];
       if (y0 < 5.5) B.block(mats.pier, at(t0, 0, (y0 - 2.2) * 0.5), dir, L / n * 3.05, Math.max(0.2, y0 - 2.2), W * 0.9);
@@ -2490,7 +2490,7 @@ function buildCables(B, spec, f, profile, mats, steel, o) {
 let bridgeSite = { sidewalks: [], colliders: [] };
 
 function onManhattan(p) {
-  return !landAt(p.x, p.z) && pointInPolygon(MANHATTAN_COASTLINE, p.x, p.z);
+  return !landAt(p.x, p.z) && 点是否在多边形内(MANHATTAN_COASTLINE, p.x, p.z);
 }
 
 function onManhattanBlock(p, r) {

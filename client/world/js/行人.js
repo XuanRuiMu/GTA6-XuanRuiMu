@@ -226,7 +226,7 @@ class BodyBuilder {
     this.geometries = [];
   }
 
-  loft(rows, part, { capStart = false, capEnd = false, flattenBelow = -1 } = {}) {
+  loft(rows, 部件, { capStart = false, capEnd = false, flattenBelow = -1 } = {}) {
     const lo = loftRings(rows.map((r) => r.pts), capStart, capEnd);
     const variant = (key) => (rows.some((r) => r[key]) ? loftRings(rows.map((r) => r[key] || r.pts), capStart, capEnd).positions : null);
     const fem = variant('ptsF');
@@ -264,7 +264,7 @@ class BodyBuilder {
       skin[v * 4] = row.skin[0];
       skin[v * 4 + 1] = row.skin[1];
       skin[v * 4 + 2] = row.skin[2];
-      skin[v * 4 + 3] = part;
+      skin[v * 4 + 3] = 部件;
       if (row.axis) {
         extra[v * 3] = pos[v * 3] - row.axis.x;
         extra[v * 3 + 1] = pos[v * 3 + 2] - row.axis.z;

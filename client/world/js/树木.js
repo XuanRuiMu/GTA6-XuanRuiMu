@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { 空格子列表, 膨胀颜色, 透明像素平均色, 格子覆盖率 } from '../../../shared/domain/树冠图谱.js';
 import { 创建树木材质 } from './TSL材质.js';
-import { polygonBoxOverlaps } from './建筑碰撞.js';
-import { mulberry32, 位置哈希 } from './随机.js';
+import { 多边形与盒相交 } from './建筑碰撞.js';
+import { 桑葚32随机, 位置哈希 } from './随机.js';
 
 
 const V3 = THREE.Vector3;
@@ -167,7 +167,7 @@ function 创建叶簇图集() {
     c.lineCap = 'round';
     c.lineJoin = 'round';
   }
-  const rng = mulberry32(20261015);
+  const rng = 桑葚32随机(20261015);
   const R = (a, b) => a + (b - a) * rng();
   const sprays = buildSprays(rng);
   const tileMeters = [];
@@ -433,7 +433,7 @@ function along(b, t) {
 }
 
 function growTree(sp, seed) {
-  const rng = mulberry32(seed);
+  const rng = 桑葚32随机(seed);
   const R = (a, b) => a + (b - a) * rng();
   const branches = [];
   const still = { up: 0, out: 0, droop: 0, jitter: 0.025 };
@@ -702,7 +702,7 @@ function 创建树木几何体(speciesIndex, variant, tileMeters) {
   const seed = 7919 * (speciesIndex + 1) + 104729 * (variant + 1);
   const branches = growTree(sp, seed);
 
-  const rngC = mulberry32(seed ^ 0x5bd1e995);
+  const rngC = 桑葚32随机(seed ^ 0x5bd1e995);
   const tips = [];
   for (const b of branches) if (b.level === 3) tips.push(b.pts[b.pts.length - 1]);
   const roughCrown = makeCrown(tips);
@@ -714,14 +714,14 @@ function 创建树木几何体(speciesIndex, variant, tileMeters) {
   }
   const crown = makeCrown(pts);
 
-  const canopyRng = mulberry32(seed + 2 * 31337);
+  const canopyRng = 桑葚32随机(seed + 2 * 31337);
   const canopyCards = placeCards(sp, branches, 2, tileMeters, canopyRng, crown)
     .map((c) => ({ ...c, mirror: canopyRng() < 0.5, random: canopyRng() }));
 
   const geos = [];
   for (let lod = 0; lod < 3; lod++) {
     const gb = new TreeGeometryBuilder();
-    const rng = mulberry32(seed + lod * 31337);
+    const rng = 桑葚32随机(seed + lod * 31337);
     const aoAt = (p) => crown.barkAO(p);
     for (const b of branches) {
       if (lod === 0 && b.level <= 2) {
@@ -770,7 +770,7 @@ function createTreeClearance(colliders) {
         for (const c of cells.get(`${x},${z}`) || []) {
           if (min.y >= c.maxY || max.y <= (c.minY ?? 0)
             || min.x >= c.maxX || max.x <= c.minX || min.z >= c.maxZ || max.z <= c.minZ) continue;
-          if (c.polygon && !polygonBoxOverlaps(c.polygon, (min.x + max.x) / 2, (min.z + max.z) / 2,
+          if (c.polygon && !多边形与盒相交(c.polygon, (min.x + max.x) / 2, (min.z + max.z) / 2,
             (max.x - min.x) / 2, (max.z - min.z) / 2)) continue;
           if (c.obb) {
             const o = c.obb;

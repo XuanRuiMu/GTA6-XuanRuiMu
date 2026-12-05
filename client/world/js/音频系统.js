@@ -2,7 +2,7 @@ import { 创建合成音频资源, 创建引擎声部, 设置控制速率 } from
 import { 创建事件音频资源, 播放事件音, 创建风声部 } from './音频事件.js';
 import { 城市声源 } from './音频声源.js';
 import { 城市声学 } from './音频声学.js';
-import { getIslandBoundsAtZ, 最近道路, blockAt } from './城市配置.js';
+import { 取岛屿边界纵坐标, 最近道路, 取街块 } from './城市配置.js';
 import {
   判定地面材质, 事件分组, 分组增益, 脚步参数
 } from '../../../shared/domain/手感参数.js';
@@ -304,11 +304,11 @@ class 城市音频系统 {
 
   地面材质(位置) {
     if (this.室内) return '室内地板';
-    const 岸 = getIslandBoundsAtZ(位置.z);
+    const 岸 = 取岛屿边界纵坐标(位置.z);
     const 在水面 = !(位置.x > 岸.westX && 位置.x < 岸.eastX) || 位置.y < -0.4;
     const 海岸距离 = Math.min(位置.x - 岸.westX, 岸.eastX - 位置.x);
     const 最近 = 最近道路(位置.x, 位置.z, 30)[0];
-    const 街区 = blockAt(位置.x, 位置.z);
+    const 街区 = 取街块(位置.x, 位置.z);
     return 判定地面材质({
       在水面, 在室内: false, 公园: !!(街区 && 街区.park),
       路面距离: 最近 ? 最近.dist : Infinity,

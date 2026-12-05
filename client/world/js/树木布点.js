@@ -1,4 +1,4 @@
-import { blockAt } from './城市配置.js';
+import { 取街块 } from './城市配置.js';
 import { 位置哈希 } from './随机.js';
 
 function 布放街道树木(points, existingSites, isClear) {
@@ -24,13 +24,13 @@ function 布放街道树木(points, existingSites, isClear) {
   const sites = [];
   for (let i = 0; i < points.length; i += 2) {
     const sourceX = points[i], sourceZ = points[i + 1];
-    const originalBlock = blockAt(sourceX, sourceZ);
+    const originalBlock = 取街块(sourceX, sourceZ);
     if (originalBlock && (originalBlock.park > 0.6 || originalBlock.median)) continue;
     const blocks = new Set();
     if (originalBlock) blocks.add(originalBlock);
     else {
       for (const dx of [-2, 0, 2]) for (const dz of [-2, 0, 2]) {
-        const b = blockAt(sourceX + dx, sourceZ + dz);
+        const b = 取街块(sourceX + dx, sourceZ + dz);
         if (b && b.park <= 0.6 && !b.median) blocks.add(b);
       }
     }
@@ -50,19 +50,19 @@ function 布放街道树木(points, existingSites, isClear) {
     }
     if (!edge) continue;
     let nx = -edge.dz, nz = edge.dx;
-    if (blockAt(edge.x + nx * 0.9, edge.z + nz * 0.9) !== edge.block) { nx = -nx; nz = -nz; }
+    if (取街块(edge.x + nx * 0.9, edge.z + nz * 0.9) !== edge.block) { nx = -nx; nz = -nz; }
     const move = !originalBlock || edge.distance < 0.9;
     const x = move ? edge.x + nx * 0.9 : sourceX;
     const z = move ? edge.z + nz * 0.9 : sourceZ;
-    if ((x - sourceX) ** 2 + (z - sourceZ) ** 2 > 9 || blockAt(x, z) !== edge.block) continue;
+    if ((x - sourceX) ** 2 + (z - sourceZ) ** 2 > 9 || 取街块(x, z) !== edge.block) continue;
     if (!isClear(x, z) || occupied(x, z)) continue;
 
     const crossStreet = Math.abs(edge.dx) > Math.abs(edge.dz);
-    const narrow = crossStreet && !!blockAt(x - nx * 14, z - nz * 14);
+    const narrow = crossStreet && !!取街块(x - nx * 14, z - nz * 14);
     const pitS = narrow ? 0.7 : 1;
     let fits = true;
     for (const across of [-0.85, 0.85]) for (const along of [-1.3, 1.3]) {
-      if (blockAt(x + across * pitS * nx + along * edge.dx,
+      if (取街块(x + across * pitS * nx + along * edge.dx,
         z + across * pitS * nz + along * edge.dz) !== edge.block) fits = false;
     }
     if (!fits) continue;

@@ -39,20 +39,20 @@ export function 消防梯几何体() {
     [2.4, 0, -0.17, 0, 3],
     [2.4, 0, 0.52, 0, 3],
     [0.34, -1.45, 0.56, 0, 4]
-  ].map(([width, x, z, rotation, part]) => {
+  ].map(([width, x, z, rotation, 部件]) => {
     const geometry = new THREE.PlaneGeometry(width, 1);
     geometry.translate(0, 0.5, 0);
     geometry.rotateY(rotation);
     geometry.translate(x, 0, z);
-    geometry.setAttribute('escapePart', new THREE.Float32BufferAttribute([part, part, part, part], 1));
+    geometry.setAttribute('escapePart', new THREE.Float32BufferAttribute([部件, 部件, 部件, 部件], 1));
     geometry.setAttribute('escapeLevel', new THREE.Float32BufferAttribute([0, 0, 0, 0], 1));
     return geometry;
   });
-  const quad = (corners, part, level) => {
+  const quad = (corners, 部件, level) => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-    geometry.setAttribute('escapePart', new THREE.Float32BufferAttribute([part, part, part, part], 1));
+    geometry.setAttribute('escapePart', new THREE.Float32BufferAttribute([部件, 部件, 部件, 部件], 1));
     geometry.setAttribute('escapeLevel', new THREE.Float32BufferAttribute([level, level, level, level], 1));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
     geometry.computeVertexNormals();
@@ -91,7 +91,7 @@ export function 取消防梯键(fe) {
 export function 创建消防梯材质() {
   const steel = { color: 0x22262a, roughness: 0.92, metalness: 0.22 };
   const material = new THREE.MeshStandardNodeMaterial({ ...steel, side: THREE.DoubleSide, alphaToCoverage: true });
-  const part = attribute('escapePart', 'float');
+  const 部件 = attribute('escapePart', 'float');
   const size = attribute('escapeSize', 'vec2'); 
   const invStorey = float(1).div(size.x);
   const scale = size.x.mul(1 / STOREY);
@@ -99,9 +99,9 @@ export function 创建消防梯材质() {
 
   material.positionNode = Fn(() => {
     const p = positionGeometry;
-    const flat = step(4.5, part);
+    const flat = step(4.5, 部件);
     const landings = round(size.y.sub(1).mul(invStorey)).add(1);
-    const shown = step(attribute('escapeLevel', 'float').add(step(5.5, part)).add(0.5), landings);
+    const shown = step(attribute('escapeLevel', 'float').add(step(5.5, 部件)).add(0.5), landings);
     const y = mix(p.y.mul(fullHeight), p.y.add(2.2).mul(scale), flat);
     return positionLocal.add(vec3(0, y.sub(p.y), 0)).mul(mix(1, shown, flat));
   })();
@@ -121,7 +121,7 @@ export function 创建消防梯材质() {
   const vEscapeMeta = varying(
     vertexStage(
       vec4(
-        part,
+        部件,
         abs(normalGeometry.z),
         floor(size.y.mul(invStorey)),
         invStorey.mul(0.05)
@@ -131,7 +131,7 @@ export function 创建消防梯材质() {
   );
 
   const 楼层数 = round(size.y.sub(1).mul(invStorey)).add(1);
-  const 显示层 = step(attribute('escapeLevel', 'float').add(step(5.5, part)).add(0.5), 楼层数);
+  const 显示层 = step(attribute('escapeLevel', 'float').add(step(5.5, 部件)).add(0.5), 楼层数);
   const vEscapeShow = varying(vertexStage(float(显示层)), 'vEscapeShow');
 
   material.opacityNode = Fn(() => {

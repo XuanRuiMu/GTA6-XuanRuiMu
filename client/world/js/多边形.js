@@ -1,5 +1,5 @@
 
-function pointInPolygon(pts, x, z) {
+function 点是否在多边形内(pts, x, z) {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const a = pts[i], b = pts[j];
@@ -35,4 +35,4 @@ function 点线距离(px, pz, ax, az, bx, bz) {
   return Math.sqrt(cx * cx + cz * cz);
 }
 
-export { pointInPolygon, 多边形面积, 多边形包围盒, 点线距离 };
+export { 点是否在多边形内, 多边形面积, 多边形包围盒, 点线距离 };

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 
-function part(geometry, id) {
+function 部件(geometry, id) {
   const g = geometry.index ? geometry : mergeVertices(geometry);
   if (!g.attributes.uv) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
@@ -45,4 +45,4 @@ function 圆角盒(hw, hh, depth, r, bevel = 0.012) {
   return g.translate(0, 0, -(depth - 2 * bevel) / 2);
 }
 
-export { part, 镜像截面, 圆角矩形形状, 圆角盒 };
+export { 部件, 镜像截面, 圆角矩形形状, 圆角盒 };

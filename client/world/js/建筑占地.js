@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { WALL_KINDS } from './TSL材质.js';
-import { polygonContains } from './建筑碰撞.js';
+import { 多边形包含点 } from './建筑碰撞.js';
 
 function partyWallHeight(record, a, b, neighbours) {
   const dx = b.x - a.x, dz = b.y - a.y, length = Math.hypot(dx, dz);
@@ -11,7 +11,7 @@ function partyWallHeight(record, a, b, neighbours) {
     for (const n of neighbours) {
       if (n.polygons === record.polygons || n.height <= 0 ||
         x < n.x0 || x > n.x1 || z < n.z0 || z > n.z1) continue;
-      if (n.polygons.some(p => polygonContains(p, x, z))) roof = Math.max(roof, n.height);
+      if (n.polygons.some(p => 多边形包含点(p, x, z))) roof = Math.max(roof, n.height);
     }
     if (!roof) return 0;
     height = Math.max(height, roof);

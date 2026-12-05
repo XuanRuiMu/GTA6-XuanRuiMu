@@ -12,7 +12,7 @@ const 引入 = createRequire(import.meta.url);
 const { tsImport } = await import(pathToFileURL(引入.resolve('tsx/esm/api')).href);
 const { 本地账号桥 } = await tsImport(pathToFileURL(resolve('server/persistence/账号桥接.ts')).href, import.meta.url);
 const { 校验和 } = await tsImport(pathToFileURL(resolve('shared/domain/存档.ts')).href, import.meta.url);
-const { blockAt } = await tsImport(pathToFileURL(resolve('client/world/js/城市配置.js')).href, import.meta.url);
+const { 取街块 } = await tsImport(pathToFileURL(resolve('client/world/js/城市配置.js')).href, import.meta.url);
 const 桥 = 本地账号桥();
 
 const 端口世界 = Number(process.env.GTA6_WORLD_PORT || 8823);
@@ -349,7 +349,7 @@ try {
     for (const 面 of 四面) {
       for (const 比例 of [0.25, 0.5, 0.75]) {
         const 机位 = 面.机位(面.起 + 面.跨度 * 比例);
-        if (blockAt(机位.x, 机位.z)) continue;
+        if (取街块(机位.x, 机位.z)) continue;
         位置表.push({ 名: 面.名, 机位 });
       }
     }

@@ -6,15 +6,15 @@ import {
   STREETS,
   ALL_AVENUES,
   ALL_STREETS,
-  streetZ,
+  取街道纵坐标,
   SIGNAL_TIMING,
-  blockAt,
+  取街块,
   旧帧坐标换算,
   CENTRAL_PARK_BOUNDS as CPB,
   BLOCKS,
   LANDMARK_SITES
 } from './城市配置.js';
-import { cityUniforms, 创建蒸汽材质, 创建树池箅材质, 创建神光材质 } from './TSL材质.js';
+import { 城市统一量, 创建蒸汽材质, 创建树池箅材质, 创建神光材质 } from './TSL材质.js';
 import { 创建树阵 } from './树木.js';
 import { REAL_TREES } from './树木地理数据.js';
 import { 布放街道树木 } from './树木布点.js';
@@ -22,7 +22,7 @@ import { 创建地铁入口部件, 创建餐车部件 } from './街道道具.js'
 import { 创建地铁入口 } from './地铁入口.js';
 import { 罪恶都市路名 } from './罪恶都市地名.js';
 import { 铺装广场矩形, 中央公园空地, 公园树位, 公园灯位 } from './城市网格.js';
-import { pointInPolygon, 多边形包围盒, 点线距离 } from './多边形.js';
+import { 点是否在多边形内, 多边形包围盒, 点线距离 } from './多边形.js';
 import { 位置哈希 } from './随机.js';
 import { 布莱恩特公园草坪 } from './地标.js';
 
@@ -123,9 +123,9 @@ function 构建街道细节(scene, colliders = []) {
   const streetSignalLensMat = createTrafficSignalLensMaterial(false, signalClock);
   const walkSignalGlow = createWalkSignalMaterial(signalClock);
   const lampBulbGlow = new THREE.MeshBasicNodeMaterial();
-  lampBulbGlow.colorNode = mix(color(0x8f918c), color(0xfff1d6).mul(2.1), smoothstep(0.4, 1.1, cityUniforms.uInteriorGlow));
+  lampBulbGlow.colorNode = mix(color(0x8f918c), color(0xfff1d6).mul(2.1), smoothstep(0.4, 1.1, 城市统一量.uInteriorGlow));
   const pedGlobeGlow = new THREE.MeshBasicNodeMaterial();
-  pedGlobeGlow.colorNode = mix(color(0xd4d2c8), color(0xffe4b0).mul(1.95), smoothstep(0.4, 1.1, cityUniforms.uInteriorGlow));
+  pedGlobeGlow.colorNode = mix(color(0xd4d2c8), color(0xffe4b0).mul(1.95), smoothstep(0.4, 1.1, 城市统一量.uInteriorGlow));
 const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     map: createStreetSignBladeTexture(罪恶都市路名('5th Ave & 42nd St')),
     roughness: 0.32
@@ -185,19 +185,19 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     plazaRects.some((r) => x > r.minX - m && x < r.maxX + m && z > r.minZ - m && z < r.maxZ + m);
 
   const isOnCurbIsland = (x, z, pad = 0.55) => {
-    const b = blockAt(x, z);
+    const b = 取街块(x, z);
     if (!b || b.median) return false;
     if (pad <= 0) return true;
-    const b1 = blockAt(x - pad, z);
-    const b2 = blockAt(x + pad, z);
-    const b3 = blockAt(x, z - pad);
-    const b4 = blockAt(x, z + pad);
+    const b1 = 取街块(x - pad, z);
+    const b2 = 取街块(x + pad, z);
+    const b3 = 取街块(x, z - pad);
+    const b4 = 取街块(x, z + pad);
     return !!(b1 && !b1.median && b2 && !b2.median && b3 && !b3.median && b4 && !b4.median);
   };
 
   const isOnSidewalk = (x, z, pad = 0.55) => {
     if (!isOnCurbIsland(x, z, pad)) return false;
-    const b = blockAt(x, z);
+    const b = 取街块(x, z);
     return !(b.park > 0.6) && !inPlaza(x, z, 1.0);
   };
 
@@ -241,7 +241,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
             continue;
           }
         }
-        if (blockAt(px + c.armDir * 3.1, pz) || !isClearOfPoles(px, pz, 6.0)) continue;
+        if (取街块(px + c.armDir * 3.1, pz) || !isClearOfPoles(px, pz, 6.0)) continue;
         addPole(px, pz, 0.5);
         if (!placedSignal) {
           signalIntersections.push({ x: ave.x, z: st.z });
@@ -318,14 +318,14 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
 
       let inx = -uz;
       let inz = ux;
-      if (blockAt(mx + inx * 1.6, mz + inz * 1.6) !== b) {
+      if (取街块(mx + inx * 1.6, mz + inz * 1.6) !== b) {
         inx = uz;
         inz = -ux;
       }
-      if (blockAt(mx + inx * 1.6, mz + inz * 1.6) !== b) continue;
+      if (取街块(mx + inx * 1.6, mz + inz * 1.6) !== b) continue;
       const outX = -inx;
       const outZ = -inz;
-      if (blockAt(mx + outX * 2.5, mz + outZ * 2.5)) continue;
+      if (取街块(mx + outX * 2.5, mz + outZ * 2.5)) continue;
 
       const isAvenueEdge = Math.abs(uz) > 0.65;
       if (isAvenueEdge) {
@@ -340,8 +340,8 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
           const headZ = lz + outZ * 2.6;
           if (
             !isOnSidewalk(lx, lz, 0.55) ||
-            blockAt(cx + outX * 2.5, cz + outZ * 2.5) ||
-            blockAt(headX, headZ) ||
+            取街块(cx + outX * 2.5, cz + outZ * 2.5) ||
+            取街块(headX, headZ) ||
             !isClearOfPoles(lx, lz, 6.5)
           ) {
             continue;
@@ -384,7 +384,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
           const pz = cz + inz * 1.42;
           if (
             !isOnSidewalk(px, pz, 0.55) ||
-            blockAt(cx + outX * 2.2, cz + outZ * 2.2) ||
+            取街块(cx + outX * 2.2, cz + outZ * 2.2) ||
             !isClearOfPoles(px, pz, 5.2)
           ) {
             continue;
@@ -414,7 +414,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
           const pz = cz + inz * 1.22;
           if (
             !isOnSidewalk(px, pz, 0.55) ||
-            blockAt(cx + outX * 2.2, cz + outZ * 2.2) ||
+            取街块(cx + outX * 2.2, cz + outZ * 2.2) ||
             !isClearOfPoles(px, pz, 5.5)
           ) {
             continue;
@@ -645,19 +645,19 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     });
     streetPointSites.push({ x: x + sn * 2.98, y: y + 2.65, z: z + cs * 2.98, color: 0xb9e8c8, intensity: 12, dist: 8.5 });
   }
-  for (const part of 创建地铁入口部件()) {
-    addMatrixArrayInstanced(part.geometry, part.material, subwayMatrices, part.castShadow);
+  for (const 部件 of 创建地铁入口部件()) {
+    addMatrixArrayInstanced(部件.geometry, 部件.material, subwayMatrices, 部件.castShadow);
   }
 
   const findPropSite = (x, z, width, depth) => {
     const hw = width * 0.5 + 0.15;
     const hd = depth * 0.5 + 0.15;
     const fits = (px, pz) => {
-      const block = blockAt(px, pz);
+      const block = 取街块(px, pz);
       if (!block || block.median) return false;
       for (const dx of [-hw, 0, hw]) {
         for (const dz of [-hd, 0, hd]) {
-          if (blockAt(px + dx, pz + dz) !== block) return false;
+          if (取街块(px + dx, pz + dz) !== block) return false;
         }
       }
       return !block.rects.some(([x0, x1, z0, z1]) =>
@@ -699,8 +699,8 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     addFootprint(x, z, 1.5, 2.2);
     streetPointSites.push({ x, y: 2.15, z, color: 0xffdf9e, intensity: 28, dist: 9.5 });
   }
-  for (const part of 创建餐车部件()) {
-    addMatrixArrayInstanced(part.geometry, part.material, cartMatrices, part.castShadow);
+  for (const 部件 of 创建餐车部件()) {
+    addMatrixArrayInstanced(部件.geometry, 部件.material, cartMatrices, 部件.castShadow);
   }
 
   const hydrantPositions = [];
@@ -796,7 +796,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     const blocked = (x, z) => {
       for (const P of polys) {
         if (x < P.x0 || x > P.x1 || z < P.z0 || z > P.z1) continue;
-        for (const [ox, oz] of [[0, 0], [3.5, 0], [-3.5, 0], [0, 3.5], [0, -3.5]]) if (pointInPolygon(P.pts, x + ox, z + oz)) return true;
+        for (const [ox, oz] of [[0, 0], [3.5, 0], [-3.5, 0], [0, 3.5], [0, -3.5]]) if (点是否在多边形内(P.pts, x + ox, z + oz)) return true;
       }
       for (const D of drives) {
         if (x < D.x0 || x > D.x1 || z < D.z0 || z > D.z1) continue;
@@ -810,8 +810,8 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
       return false;
     };
     const SP = 13;
-    const z79 = streetZ(79);
-    const z102 = streetZ(102);
+    const z79 = 取街道纵坐标(79);
+    const z102 = 取街道纵坐标(102);
     for (let gz = cp.maxZ - 24; gz >= cp.minZ + 12; gz -= SP) {
       for (let gx = cp.minX + 22; gx <= cp.maxX - 22; gx += SP) {
         const tx = gx + (位置哈希(gx, 2.1, gz) - 0.5) * SP * 0.95;
@@ -960,7 +960,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   function update(camera) {
     if (!camera) return;
     treeField.update(camera.position);
-    const glow = cityUniforms.uInteriorGlow.value;
+    const glow = 城市统一量.uInteriorGlow.value;
     const lampScale = Math.min(1.25, Math.max(0.0, (glow - 0.36) * 1.15));
     if (lampScale <= 0.001) {
       for (let i = 0; i < STREETLIGHT_SPOT_POOL; i++) {

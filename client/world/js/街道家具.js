@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { 取文本 } from '../../locales/index.js';
 import { 世界交互按键 } from './按键配置.js';
 import * as 意图 from '../../input/意图.js';
-import { 取分区, blockAt } from './城市配置.js';
+import { 取分区, 取街块 } from './城市配置.js';
 import { 室内场所表 } from '../../../shared/domain/室内场所.js';
 import {
   规划人行道物件,
@@ -185,7 +185,7 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
   装建筑(建筑表);
 
   function 在绿化地(x, z) {
-    const 街区 = blockAt(x, z);
+    const 街区 = 取街块(x, z);
     return Boolean(街区 && 街区.park > 0.35);
   }
 

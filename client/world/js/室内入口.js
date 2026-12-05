@@ -28,7 +28,7 @@ import {
   生成店铺陈设,
   生成店铺阻挡
 } from '../../../shared/domain/临街店铺室内.js';
-import { polygonContains } from './建筑碰撞.js';
+import { 多边形包含点 } from './建筑碰撞.js';
 import { ROADS } from './城市配置.js';
 import { 构件收集器, 创建招牌, 创建文字贴图 } from './室内陈设.js';
 import { 创建室内 } from './室内场景.js';
@@ -349,7 +349,7 @@ export class 室内入口 {
     if (!附近) return false;
     for (let i = 0; i < 附近.length; i++) {
       const 体 = 附近[i];
-      if (体?.polygon && polygonContains(体.polygon, x, z)) return true;
+      if (体?.polygon && 多边形包含点(体.polygon, x, z)) return true;
     }
     return false;
   }

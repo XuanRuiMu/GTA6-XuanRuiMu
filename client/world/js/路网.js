@@ -2,11 +2,11 @@ import {
   ALL_AVENUES,
   ALL_STREETS,
   ISLAND_BOUNDS,
-  getIslandBoundsAtZ,
+  取岛屿边界纵坐标,
   BLOCKS
 } from './城市配置.js';
 import { GEO } from './纽约地理数据.js';
-import { polygonBoxOverlaps } from './建筑碰撞.js';
+import { 多边形与盒相交 } from './建筑碰撞.js';
 
 
 const CELL = 32;
@@ -39,7 +39,7 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
         if (!list) continue;
         for (const r of list) {
           if (r.minX < maxX && r.maxX > minX && r.minZ < maxZ && r.maxZ > minZ && fn(r)
-            && (!r.polygon || polygonBoxOverlaps(r.polygon, (minX + maxX) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxZ - minZ) / 2))) return true;
+            && (!r.polygon || 多边形与盒相交(r.polygon, (minX + maxX) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxZ - minZ) / 2))) return true;
         }
       }
     }
@@ -48,7 +48,7 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
 
   function onLand(minX, maxX, minZ, maxZ) {
     for (const z of [minZ, maxZ]) {
-      const shore = getIslandBoundsAtZ(z);
+      const shore = 取岛屿边界纵坐标(z);
       if (minX < shore.westX + SHORE_MARGIN || maxX > shore.eastX - SHORE_MARGIN) return false;
     }
     return true;

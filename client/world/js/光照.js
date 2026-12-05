@@ -23,7 +23,7 @@ import {
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
-import { cityUniforms } from './TSL材质.js';
+import { 城市统一量 } from './TSL材质.js';
 
 
 const GRID_BEARING = 29.02;
@@ -365,14 +365,14 @@ class 光照系统 {
     this.uGlowZenith.value.copy(s.glowZenith);
     this.uGlowHorizon.value.copy(s.glowHorizon);
 
-    cityUniforms.uSunColor.value.copy(s.lightColor).multiplyScalar(Math.min(1, s.lightIntensity));
-    cityUniforms.uSkyTopColor.value.copy(s.skyTop);
-    cityUniforms.uSkyHorizonColor.value.copy(s.skyHorizon);
-    cityUniforms.uSkySunDir.value.copy(s.lightDir);
-    cityUniforms.uInteriorGlow.value = s.interiorGlow;
-    cityUniforms.uWindowLight.value = s.windowLight;
-    cityUniforms.uRoadWetness.value = s.roadWetness;
-    cityUniforms.uCanyonBounce.value = s.canyonBounce;
+    城市统一量.uSunColor.value.copy(s.lightColor).multiplyScalar(Math.min(1, s.lightIntensity));
+    城市统一量.uSkyTopColor.value.copy(s.skyTop);
+    城市统一量.uSkyHorizonColor.value.copy(s.skyHorizon);
+    城市统一量.uSkySunDir.value.copy(s.lightDir);
+    城市统一量.uInteriorGlow.value = s.interiorGlow;
+    城市统一量.uWindowLight.value = s.windowLight;
+    城市统一量.uRoadWetness.value = s.roadWetness;
+    城市统一量.uCanyonBounce.value = s.canyonBounce;
 
     this.scene.environmentIntensity = s.envIntensity;
     if (bake) this.bakeEnvironmentMap();

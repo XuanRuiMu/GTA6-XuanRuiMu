@@ -26,7 +26,7 @@ import {
   EAST_RIVER_BRIDGES,
   OUTER_BRIDGES,
   取地点标签,
-  isTypingInField
+  是否在输入框打字
 } from './城市配置.js';
 import { 取文本, 订阅语言变更 } from '../../locales/index.js';
 import { 雷达基础缩放, 雷达最小缩放, 雷达缩放基础高度米, 雷达缩放衰减米, 雷达缩放平滑系数, 雷达覆盖余量, 雷达边缘余量, 雷达缓存边 } from '../../../shared/domain/导航参数.js';
@@ -727,7 +727,7 @@ class 纽约地图系统 {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.isFullMapOpen) {
         this.toggleFullMap(false);
-      } else if (意图.是按下(e, '地图') && !isTypingInField(e)) {
+      } else if (意图.是按下(e, '地图') && !是否在输入框打字(e)) {
         this.toggleFullMap(!this.isFullMapOpen);
       }
     });

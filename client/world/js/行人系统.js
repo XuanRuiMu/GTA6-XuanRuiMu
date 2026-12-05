@@ -1,4 +1,4 @@
-import { blockAt } from './城市配置.js';
+import { 取街块 } from './城市配置.js';
 import { 创建行人路线 } from './行人路线.js';
 import { 行人群, 行人骨架, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './行人.js';
 import { 布娃娃, RAGDOLL_POINTS } from './布娃娃.js';
@@ -135,7 +135,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
   }
 
   const KERB = 1.6; 
-  const pedRoutes = 创建行人路线(network, blockAt);
+  const pedRoutes = 创建行人路线(network, 取街块);
   const track = { ax: 0, az: 0, ux: 0, uz: 1, len: 1, node: null, side: 0, line: 0, route: null };
 
   function sidewalkTrack(e) {
@@ -556,8 +556,8 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
         if (clock >= p.steerAt) {
           p.steerAt = clock + 0.4;
           let step = 0;
-          for (const part of [1, 0.6, 0.3]) {
-            if (shiftFits(p, p.shift - p.dir * want * part, Math.min(blockF, 2), false)) { step = want * part; break; }
+          for (const 部件 of [1, 0.6, 0.3]) {
+            if (shiftFits(p, p.shift - p.dir * want * 部件, Math.min(blockF, 2), false)) { step = want * 部件; break; }
           }
           p.shiftTarget = p.shift - p.dir * step;
         }
@@ -969,7 +969,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
   }
 
   let world = {
-    ground: (x, z) => (blockAt(x, z) ? SIDEWALK_Y : 0),
+    ground: (x, z) => (取街块(x, z) ? SIDEWALK_Y : 0),
     colliders: null,
     contact: () => false
   };

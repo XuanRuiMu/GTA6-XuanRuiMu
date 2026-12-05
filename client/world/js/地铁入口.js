@@ -1,7 +1,7 @@
-import { BLOCKS, blockAt } from './城市配置.js';
+import { BLOCKS, 取街块 } from './城市配置.js';
 import { 取街道地面高度 } from './城市网格.js';
 import { SUBWAY_ENTRANCES } from './地铁地理数据.js';
-import { polygonBoxOverlaps } from './建筑碰撞.js';
+import { 多边形与盒相交 } from './建筑碰撞.js';
 
 const HALF_WIDTH = 1.26;
 const HALF_LENGTH = 3.21;
@@ -23,7 +23,7 @@ function box(x, z, hx, hz, cs = 1, sn = 0) {
 
 function overlaps(a, b) {
   if (a.maxX <= b.minX || a.minX >= b.maxX || a.maxZ <= b.minZ || a.minZ >= b.maxZ) return false;
-  if (b.polygon) return polygonBoxOverlaps(b.polygon, a.x, a.z, a.hx, a.hz, a.cs, a.sn);
+  if (b.polygon) return 多边形与盒相交(b.polygon, a.x, a.z, a.hx, a.hz, a.cs, a.sn);
   const dx = b.x - a.x, dz = b.z - a.z;
   const c = Math.abs(a.cs * b.cs + a.sn * b.sn), s = Math.abs(a.cs * b.sn - a.sn * b.cs);
   return Math.abs(dx * a.cs - dz * a.sn) < a.hx + b.hx * c + b.hz * s
@@ -68,7 +68,7 @@ function 创建地铁入口(colliders, occupied = []) {
 
   const sites = [];
   for (const [sourceX, sourceZ, stationIndex] of SUBWAY_ENTRANCES) {
-    let block = blockAt(sourceX, sourceZ);
+    let block = 取街块(sourceX, sourceZ);
     const edges = [];
     for (const b of block ? [block] : BLOCKS) {
       if ((!block && b.median) || sourceX < b.minX - MAX_SHIFT || sourceX > b.maxX + MAX_SHIFT
@@ -89,7 +89,7 @@ function 创建地铁入口(colliders, occupied = []) {
     let site = null;
     for (const [dx, dz] of offsets) {
       const x = sourceX + dx, z = sourceZ + dz;
-      if (blockAt(x, z) !== block) continue;
+      if (取街块(x, z) !== block) continue;
       for (const { yaw } of directions) {
         const b = box(x, z, HALF_WIDTH, HALF_LENGTH, Math.cos(yaw), Math.sin(yaw));
         if (visitCells(b, (key) => cells.get(key)?.some((c) => overlaps(b, c)))) continue;
@@ -97,7 +97,7 @@ function 创建地铁入口(colliders, occupied = []) {
         for (const px of [-HALF_WIDTH, 0, HALF_WIDTH]) {
           for (let i = 0; i <= 8; i++) {
             const pz = -HALF_LENGTH + i * HALF_LENGTH / 4;
-            if (blockAt(x + px * b.cs + pz * b.sn, z - px * b.sn + pz * b.cs) !== block) fits = false;
+            if (取街块(x + px * b.cs + pz * b.sn, z - px * b.sn + pz * b.cs) !== block) fits = false;
           }
         }
         if (!fits) continue;

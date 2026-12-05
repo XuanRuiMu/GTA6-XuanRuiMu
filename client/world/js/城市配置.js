@@ -1,5 +1,5 @@
 import { GEO } from './纽约地理数据.js';
-import { pointInPolygon } from './多边形.js';
+import { 点是否在多边形内 } from './多边形.js';
 import { 罪恶都市地名, 罪恶都市标签, 罪恶都市路名 } from './罪恶都市地名.js';
 import { 取文本 } from '../../locales/index.js';
 
@@ -17,7 +17,7 @@ function ordinal(n) {
 }
 
 const STREET_BY_NUMBER = new Map(GEO.streets.map((s) => [s.n, s]));
-function streetZ(n) {
+function 取街道纵坐标(n) {
   const s = STREET_BY_NUMBER.get(n);
   if (s) return s.z;
   let lo = n - 1;
@@ -149,7 +149,7 @@ const SHORE = (() => {
   return { z0, step, n, west, east, z1 };
 })();
 
-function getIslandBoundsAtZ(z) {
+function 取岛屿边界纵坐标(z) {
   const f = (z - SHORE.z0) / SHORE.step;
   const k = Math.max(0, Math.min(SHORE.n - 2, Math.floor(f)));
   const t = Math.max(0, Math.min(1, f - k));
@@ -208,7 +208,7 @@ for (const [osm, name, kind, extra] of PIER_KINDS) {
   const cands = GEO.piers.filter((p) => p.name === osm);
   if (!cands.length) continue;
   const p = cands.reduce((a, b) => (b.len * b.wid > a.len * a.wid ? b : a));
-  const side = p.cx < getIslandBoundsAtZ(p.cz).westX + 200 ? 'west' : 'east';
+  const side = p.cx < 取岛屿边界纵坐标(p.cz).westX + 200 ? 'west' : 'east';
   WATERFRONT_PIERS.push({ side, name, kind, cx: p.cx, cz: p.cz, z: p.cz, length: p.len, width: p.wid, angle: p.ang, ring: toPts(p.ring), ...(extra || {}) });
 }
 
@@ -246,7 +246,7 @@ function shoreCrossing(ax, az, ux, uz, fromT, toT, inside) {
   for (let t = fromT; t <= toT; t += 2) {
     const x = ax + ux * t;
     const z = az + uz * t;
-    const b = getIslandBoundsAtZ(z);
+    const b = 取岛屿边界纵坐标(z);
     const on = x > b.westX && x < b.eastX;
     if (on !== inside) return t;
   }
@@ -426,17 +426,17 @@ for (const b of BLOCKS) {
     }
   }
 }
-function blockAt(x, z) {
+function 取街块(x, z) {
   const list = BLOCK_GRID.get(Math.floor(x / BLOCK_CELL) * 100000 + Math.floor(z / BLOCK_CELL));
   if (!list) return null;
   for (const b of list) {
     if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
-    if (b.rect || pointInPolygon(b.poly, x, z)) return b;
+    if (b.rect || 点是否在多边形内(b.poly, x, z)) return b;
   }
   return null;
 }
 
-const Z = (n) => streetZ(n);
+const Z = (n) => 取街道纵坐标(n);
 const XA = (id) => 取大道横坐标(id);
 const HOUSTON_Z = 3376; 
 const CANAL_Z = 4169;
@@ -492,14 +492,14 @@ for (const b of BLOCKS) b.district = 取分区(b.cx, b.cz);
 const LANDMARK_SITES = GEO.landmarks;
 const owtc = LANDMARK_SITES['One World Trade Center'];
 const TELEPORT_LOCATIONS = {
-  empire: { x: 取大道横坐标('5') + 3.6, z: streetZ(36), heading: 0 },
-  timessq: { x: 取大道横坐标('7') + 3.6, z: streetZ(46), heading: 0 },
-  chrysler: { x: 取大道横坐标('lex') + 3.6, z: streetZ(40), heading: Math.PI },
-  grandcentral: { x: 取大道横坐标('park') - 8.0, z: streetZ(40), heading: Math.PI },
-  bryant: { x: 取大道横坐标('6') + 3.6, z: streetZ(41), heading: Math.PI * 0.5 },
-  flatiron: { x: 取大道横坐标('5') + 3.6, z: streetZ(25), heading: 0 },
-  centralpark: { x: 取大道横坐标('6') + 3.6, z: streetZ(57), heading: Math.PI },
-  henge: { x: (取大道横坐标('madison') + 取大道横坐标('park')) * 0.5, z: streetZ(34) - 3.6, heading: -Math.PI * 0.5 },
+  empire: { x: 取大道横坐标('5') + 3.6, z: 取街道纵坐标(36), heading: 0 },
+  timessq: { x: 取大道横坐标('7') + 3.6, z: 取街道纵坐标(46), heading: 0 },
+  chrysler: { x: 取大道横坐标('lex') + 3.6, z: 取街道纵坐标(40), heading: Math.PI },
+  grandcentral: { x: 取大道横坐标('park') - 8.0, z: 取街道纵坐标(40), heading: Math.PI },
+  bryant: { x: 取大道横坐标('6') + 3.6, z: 取街道纵坐标(41), heading: Math.PI * 0.5 },
+  flatiron: { x: 取大道横坐标('5') + 3.6, z: 取街道纵坐标(25), heading: 0 },
+  centralpark: { x: 取大道横坐标('6') + 3.6, z: 取街道纵坐标(57), heading: Math.PI },
+  henge: { x: (取大道横坐标('madison') + 取大道横坐标('park')) * 0.5, z: 取街道纵坐标(34) - 3.6, heading: -Math.PI * 0.5 },
   owtc: { x: -305.7, z: 5210, heading: Math.atan2(owtc.x + 305.7, owtc.z - 5210) }
 };
 const site = (name, fallback) => LANDMARK_SITES[name] || fallback;
@@ -570,7 +570,7 @@ function 取地点标签(x, z) {
     const st = ALL_STREETS.reduce((a, s) => (s.number && Math.abs(s.z - z) < Math.abs(a.z - z) ? s : a), ALL_STREETS[0]);
     return 罪恶都市标签(`Central Park · ${取文本('位置.附近')} ${st.short}`);
   }
-  const shore = getIslandBoundsAtZ(z);
+  const shore = 取岛屿边界纵坐标(z);
   const near = 最近道路(x, z, 160);
   const ave = near.find((r) => !r.horizontal);
   const st = near.find((r) => r.horizontal);
@@ -587,7 +587,7 @@ const OLD_AVE_X = [[-620, -1960], [-545, -1683], [-475, -1408], [-403, -1134], [
 const OLD_ST_Z = [[-1566, 125], [-1296, 110], [-1044, 96], [-864, 86], [-738, 79], [-612, 72], [-378, 59], [-360, 58], [-315, 56],
   [-270, 53], [-225, 50], [-180, 48], [-135, 46], [-90, 45], [-45, 43], [0, 42], [45, 40], [90, 38], [135, 36], [180, 34], [225, 31],
   [270, 28], [315, 26], [360, 23], [402, 20], [440, 18], [483, 16], [529, 14], [575, 11], [623, 8], [671, 4], [722, 1]]
-  .map(([oz, n]) => [oz, streetZ(n)]).concat([[778, 3376], [974, 4169], [1148, 4859], [1252, 5291], [1356, 5703], [1432, 6119], [1480, 6510]]);
+  .map(([oz, n]) => [oz, 取街道纵坐标(n)]).concat([[778, 3376], [974, 4169], [1148, 4859], [1252, 5291], [1356, 5703], [1432, 6119], [1480, 6510]]);
 function oldAxis(table, v, keepWithin = 20, rowScale = 1) {
   let best = null;
   for (const [o, r] of table) if (!best || Math.abs(v - o) < Math.abs(v - best[0])) best = [o, r];
@@ -603,7 +603,7 @@ function oldAxis(table, v, keepWithin = 20, rowScale = 1) {
 }
 const 旧帧坐标换算 = (x, z) => ({ x: oldAxis(OLD_AVE_X, x, 20, 0.6), z: oldAxis(OLD_ST_Z, z, 14, 0.68) });
 
-function isTypingInField(e) {
+function 是否在输入框打字(e) {
   return e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT');
 }
 
@@ -626,7 +626,7 @@ export {
   AVENUES,
   ALL_AVENUES,
   CENTRAL_PARK_BOUNDS,
-  getIslandBoundsAtZ,
+  取岛屿边界纵坐标,
   MANHATTAN_COASTLINE,
   取百老汇横坐标,
   BROADWAY_LINE,
@@ -660,15 +660,15 @@ export {
   BLOCKS,
   CUT_Z,
   SIGNAL_TIMING,
-  streetZ,
+  取街道纵坐标,
   取大道横坐标,
   取分区,
-  blockAt,
+  取街块,
   最近道路,
   取街块边界,
   取地点标签,
   旧帧坐标换算,
-  isTypingInField,
+  是否在输入框打字,
   信号灯相位,
   行人过街信号
 };

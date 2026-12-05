@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { 布莱恩特公园草坪 } from './地标.js';
-import { polygonContains } from './建筑碰撞.js';
+import { 多边形包含点 } from './建筑碰撞.js';
 import { 相机距离, 相机视野, 抖动偏移, 遮挡距离 } from '../../../shared/domain/手感参数.js';
 import { 演出偏移 } from '../../../shared/domain/动画分层.js';
 import { 安装鼠标输入 } from '../../input/设备/鼠标.js';
@@ -581,7 +581,7 @@ function 被碰撞体挡住(近处, x, y, z) {
   for (const c of 近处) {
     if (y < (c.minY ?? 0) || y > (c.maxY ?? Infinity)) continue;
     if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
-    if (c.polygon && !polygonContains(c.polygon, x, z)) continue;
+    if (c.polygon && !多边形包含点(c.polygon, x, z)) continue;
     return true;
   }
   return false;

@@ -8,7 +8,7 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { 创建后处理 } from './后处理.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
-import { 取地点标签, getIslandBoundsAtZ, isTypingInField, ROADS, BLOCKS, NYC_LANDMARKS } from './城市配置.js';
+import { 取地点标签, 取岛屿边界纵坐标, 是否在输入框打字, ROADS, BLOCKS, NYC_LANDMARKS } from './城市配置.js';
 import { 构建城市网格 } from './城市网格.js';
 import { 构建行政区 } from './行政区.js';
 import { 构建地标 } from './地标.js';
@@ -28,7 +28,7 @@ import { 创建水下生态 } from './水下生态.js';
 import { 布置场景剔除, 更新场景剔除 } from './场景剔除.js';
 import { 分块剔除半径 } from '../../../shared/domain/距离剔除.js';
 import { 城市音频系统 } from './音频系统.js';
-import { cityUniforms, 设置各向异性上限 } from './TSL材质.js';
+import { 城市统一量, 设置各向异性上限 } from './TSL材质.js';
 import { 获取画质设置 } from '../../ui/画质设置.js';
 import { 篮球场地 } from '../../../shared/domain/篮球场地.js';
 import { 抢劫交互 } from './抢劫交互.js';
@@ -219,7 +219,7 @@ async function initApp() {
   const sceneMRT = mrt({
     output: output,
     normal: normalView,
-    metalRough: vec2(max(metalness, smoothstep(maxSSRRoughness, 0.25, roughness).mul(cityUniforms.uRoadWetness).mul(0.7)).mul(ssrFade), roughness)
+    metalRough: vec2(max(metalness, smoothstep(maxSSRRoughness, 0.25, roughness).mul(城市统一量.uRoadWetness).mul(0.7)).mul(ssrFade), roughness)
   });
   sceneMRT.setBlendMode('normal', new THREE.BlendMode(THREE.MaterialBlending));
   sceneMRT.setBlendMode('metalRough', new THREE.BlendMode(THREE.MaterialBlending));
@@ -617,7 +617,7 @@ async function initApp() {
   globalThis.__game.mapSystem = mapSystem;
 
   window.addEventListener('keydown', (e) => {
-    if (isTypingInField(e)) return;
+    if (是否在输入框打字(e)) return;
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     switch (意图.命中动作(e)) {
       case '切模式人':
@@ -798,7 +798,7 @@ async function initApp() {
     colorGrade.update();
     mapSystem.update();
     const 天气 = lightingSystem.activePresetId === 'twilight' ? 0.75 : lightingSystem.activePresetId === 'midday' ? 0.15 : 0.35;
-    const 海岸 = getIslandBoundsAtZ(controllerManager.getActiveEntity().position.z);
+    const 海岸 = 取岛屿边界纵坐标(controllerManager.getActiveEntity().position.z);
     const 临海 = Math.min(Math.abs(controllerManager.getActiveEntity().position.x - 海岸.westX), Math.abs(controllerManager.getActiveEntity().position.x - 海岸.eastX)) < 120 ? 1 : 0;
     audioSystem.设置时段(lightingSystem.activePresetId);
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight', { weather: 天气, coastal: 临海 });

@@ -1,4 +1,4 @@
-import { isTypingInField } from './城市配置.js';
+import { 是否在输入框打字 } from './城市配置.js';
 import { 读取手柄参数, 摇杆向量, 扳机值, 死区映射 } from '../../ui/手柄参数.js';
 import { 读取手柄映射 } from '../../ui/手柄映射.js';
 
@@ -211,7 +211,7 @@ class 手柄控制 {
     this.previousButtons = pressed;
 
     const target = document.activeElement;
-    const typing = isTypingInField({ target }) || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
+    const typing = 是否在输入框打字({ target }) || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
     if (!this.focused || document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()) || typing) {
       this.suppressedButtons = pressed.slice();
       this.清输入();

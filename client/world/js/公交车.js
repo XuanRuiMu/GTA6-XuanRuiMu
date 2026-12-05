@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cityUniforms } from './TSL材质.js';
+import { 城市统一量 } from './TSL材质.js';
 import {
   Fn,
   If,
@@ -34,7 +34,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
-import { part, 镜像截面, 圆角盒 } from './载具.js';
+import { 部件, 镜像截面, 圆角盒 } from './载具.js';
 import { CAR_PARTS, 构建车身放样, 取车身半宽, 视射线导数, 物体视射线, 玻璃透射色 } from './汽车.js';
 
 const BUS_PARTS = {
@@ -95,7 +95,7 @@ function 构建公交车放样车身几何体() {
     pos.setZ(i, z - busRake(y, z, x));
   }
   body.computeVertexNormals();
-  const parts = [part(body, BUS_PARTS.BODY)];
+  const parts = [部件(body, BUS_PARTS.BODY)];
 
   const roofY = s.edge[0][1] + s.crown[0][1] - 0.03;
   const fairingStations = [
@@ -119,20 +119,20 @@ function 构建公交车放样车身几何体() {
       z
     )
   );
-  parts.push(part(new LoftGeometry(fairingSections, { closed: false }), BUS_PARTS.FAIRING));
+  parts.push(部件(new LoftGeometry(fairingSections, { closed: false }), BUS_PARTS.FAIRING));
 
-  parts.push(part(圆角盒(0.88, 0.065, 2.5, 0.08, 0.025).translate(0, roofY + 0.22, -3.35), BUS_PARTS.POD));
-  parts.push(part(圆角盒(0.84, 0.06, 2.7, 0.08, 0.025).translate(0, roofY + 0.27, 1.45), BUS_PARTS.POD));
+  parts.push(部件(圆角盒(0.88, 0.065, 2.5, 0.08, 0.025).translate(0, roofY + 0.22, -3.35), BUS_PARTS.POD));
+  parts.push(部件(圆角盒(0.84, 0.06, 2.7, 0.08, 0.025).translate(0, roofY + 0.27, 1.45), BUS_PARTS.POD));
 
   const zNose = s.zFront - busRake(0.48, s.zFront, 0);
-  parts.push(part(圆角盒(1.27, 0.13, 0.26, 0.075, 0.028).translate(0, 0.47, zNose - 0.02), BUS_PARTS.TRIM));
-  parts.push(part(圆角盒(1.26, 0.125, 0.24, 0.065, 0.028).translate(0, 0.46, s.zRear + 0.03), BUS_PARTS.TRIM));
+  parts.push(部件(圆角盒(1.27, 0.13, 0.26, 0.075, 0.028).translate(0, 0.47, zNose - 0.02), BUS_PARTS.TRIM));
+  parts.push(部件(圆角盒(1.26, 0.125, 0.24, 0.065, 0.028).translate(0, 0.46, s.zRear + 0.03), BUS_PARTS.TRIM));
   const rackZ = zNose + 0.14;
-  parts.push(part(圆角盒(0.54, 0.022, 0.045, 0.018, 0.007).translate(0, 0.96, rackZ + 0.03), BUS_PARTS.TRIM));
-  parts.push(part(圆角盒(0.5, 0.02, 0.045, 0.016, 0.007).translate(0, 0.68, rackZ), BUS_PARTS.TRIM));
+  parts.push(部件(圆角盒(0.54, 0.022, 0.045, 0.018, 0.007).translate(0, 0.96, rackZ + 0.03), BUS_PARTS.TRIM));
+  parts.push(部件(圆角盒(0.5, 0.02, 0.045, 0.016, 0.007).translate(0, 0.68, rackZ), BUS_PARTS.TRIM));
   for (const side of [-1, 1]) {
-    parts.push(part(new THREE.BoxGeometry(0.032, 0.34, 0.032).rotateX(-0.1).translate(side * 0.49, 0.81, rackZ + 0.015), BUS_PARTS.TRIM));
-    parts.push(part(new THREE.BoxGeometry(0.024, 0.28, 0.024).rotateX(-0.1).translate(side * 0.18, 0.81, rackZ + 0.015), BUS_PARTS.TRIM));
+    parts.push(部件(new THREE.BoxGeometry(0.032, 0.34, 0.032).rotateX(-0.1).translate(side * 0.49, 0.81, rackZ + 0.015), BUS_PARTS.TRIM));
+    parts.push(部件(new THREE.BoxGeometry(0.024, 0.28, 0.024).rotateX(-0.1).translate(side * 0.18, 0.81, rackZ + 0.015), BUS_PARTS.TRIM));
   }
 
   for (const side of [-1, 1]) {
@@ -143,7 +143,7 @@ function 构建公交车放样车身几何体() {
       .rotateY(side * 0.42)
       .translate(side * 1.27, mountY - 0.06, s.zFront - 0.06);
     const head = 圆角盒(0.072, 0.19, 0.055, 0.026, 0.01).translate(side * 1.37, headY, s.zFront + 0.08);
-    parts.push(part(stalk, BUS_PARTS.TRIM), part(head, BUS_PARTS.TRIM));
+    parts.push(部件(stalk, BUS_PARTS.TRIM), 部件(head, BUS_PARTS.TRIM));
   }
 
   const wellR = s.wheelRadius + s.archGap + 0.008;
@@ -160,7 +160,7 @@ function 构建公交车放样车身几何体() {
       const backIn = new THREE.CircleGeometry(wellR, 10, -0.28, Math.PI + 0.56)
         .rotateY(-side * Math.PI * 0.5)
         .translate(side * (s.wheelX - 0.19), s.wheelRadius, z);
-      parts.push(part(cyl, BUS_PARTS.TRIM), part(backOut, BUS_PARTS.TRIM), part(backIn, BUS_PARTS.TRIM));
+      parts.push(部件(cyl, BUS_PARTS.TRIM), 部件(backOut, BUS_PARTS.TRIM), 部件(backIn, BUS_PARTS.TRIM));
     }
   }
   return mergeGeometries(parts);
@@ -228,10 +228,10 @@ function 构建公交车轮几何体(side) {
   );
   const cap = new THREE.CylinderGeometry(0.095, 0.118, 0.13, 14).translate(0, w * 0.26, 0);
   const parts = [
-    part(tyre, CAR_PARTS.TYRE),
-    part(disc, CAR_PARTS.ALLOY),
-    part(backDisc, CAR_PARTS.ALLOY),
-    part(cap, CAR_PARTS.ALLOY)
+    部件(tyre, CAR_PARTS.TYRE),
+    部件(disc, CAR_PARTS.ALLOY),
+    部件(backDisc, CAR_PARTS.ALLOY),
+    部件(cap, CAR_PARTS.ALLOY)
   ];
   for (const g of parts) g.rotateZ(-side * Math.PI * 0.5);
   return mergeGeometries(parts);
@@ -769,7 +769,7 @@ function 创建公交车放样材质() {
 
   const brake = state.x;
   const blink = max(state.y.mul(step(0.0, p.x)), state.z.mul(step(p.x, 0.0)));
-  const night = smoothstep(0.55, 1.15, cityUniforms.uInteriorGlow);
+  const night = smoothstep(0.55, 1.15, 城市统一量.uInteriorGlow);
   const cabinGlow = saloon.xyz.mul(saloon.w).mul(glassTransmit).mul(glass).mul(mix(float(0.06), float(1.1), night));
   const headEmit = pod
     .mul(mix(float(0.25), float(0.42), night))

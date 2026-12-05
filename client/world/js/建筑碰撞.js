@@ -1,4 +1,4 @@
-function polygonContains(polygon, x, z) {
+function 多边形包含点(polygon, x, z) {
   let inside = false;
   for (let r = -1; r < polygon.holes.length; r++) {
     const ring = r < 0 ? polygon.outer : polygon.holes[r];
@@ -10,8 +10,8 @@ function polygonContains(polygon, x, z) {
   return inside;
 }
 
-function polygonBoxOverlaps(polygon, x, z, hx, hz, cs = 1, sn = 0) {
-  if (polygonContains(polygon, x, z)) return true;
+function 多边形与盒相交(polygon, x, z, hx, hz, cs = 1, sn = 0) {
+  if (多边形包含点(polygon, x, z)) return true;
   for (let r = -1; r < polygon.holes.length; r++) {
     const ring = r < 0 ? polygon.outer : polygon.holes[r];
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -40,14 +40,14 @@ function polygonBoxOverlaps(polygon, x, z, hx, hz, cs = 1, sn = 0) {
 function 多边形接触(polygon, x, z, body, contact) {
   if (body.car) {
     const { hx, hz, cos, sin } = body;
-    if (!polygonBoxOverlaps(polygon, x, z, hx, hz, cos, sin)) return false;
+    if (!多边形与盒相交(polygon, x, z, hx, hz, cos, sin)) return false;
     if (!contact) return true;
     let best = Infinity, outNx = 0, outNz = 0;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     const tryDir = (ux, uz, dist) => {
       if (!(dist >= 0) || dist >= best || !Number.isFinite(ux + uz)) return;
       const step = dist + 1e-6;
-      if (polygonBoxOverlaps(polygon, x + ux * step, z + uz * step, hx, hz, cos, sin)) return;
+      if (多边形与盒相交(polygon, x + ux * step, z + uz * step, hx, hz, cos, sin)) return;
       best = dist; outNx = ux; outNz = uz;
     };
     const pushSigned = (ux, uz, s) => {
@@ -156,7 +156,7 @@ function 多边形接触(polygon, x, z, body, contact) {
 }
 
 function circleContact(polygon, x, z, radius, contact) {
-  const inside = polygonContains(polygon, x, z);
+  const inside = 多边形包含点(polygon, x, z);
   let distance = Infinity, nx = 0, nz = 0, edgeX = 0, edgeZ = 0;
   for (let r = -1; r < polygon.holes.length; r++) {
     const ring = r < 0 ? polygon.outer : polygon.holes[r];
@@ -176,7 +176,7 @@ function circleContact(polygon, x, z, radius, contact) {
     } else {
       const length = Math.hypot(edgeX, edgeZ);
       nx = -edgeZ / length; nz = edgeX / length;
-      if (polygonContains(polygon, x + nx * 1e-5, z + nz * 1e-5)) { nx = -nx; nz = -nz; }
+      if (多边形包含点(polygon, x + nx * 1e-5, z + nz * 1e-5)) { nx = -nx; nz = -nz; }
     }
     contact.nx = nx; contact.nz = nz; contact.depth = radius + (inside ? distance : -distance);
   }
@@ -201,9 +201,9 @@ function 多边形线段比例(polygon, ax, az, dx, dz, enter, exit) {
   let fraction = 0;
   for (let i = 1; i < cuts.length; i++) {
     const t = (cuts[i - 1] + cuts[i]) * 0.5;
-    if (polygonContains(polygon, ax + dx * t, az + dz * t)) fraction += cuts[i] - cuts[i - 1];
+    if (多边形包含点(polygon, ax + dx * t, az + dz * t)) fraction += cuts[i] - cuts[i - 1];
   }
   return fraction;
 }
 
-export { polygonContains, polygonBoxOverlaps, 多边形接触, 多边形线段比例 };
+export { 多边形包含点, 多边形与盒相交, 多边形接触, 多边形线段比例 };
