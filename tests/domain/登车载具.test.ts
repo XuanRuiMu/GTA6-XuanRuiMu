@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 校验登车, 登车拒绝文本键, 登车半径米, type 登车校验输入 } from '../../shared/domain/登车载具.js';
+import { 校验登车, 登车拒绝文本键, 登车半径米, 选最近登车候选, 登车重试次数, 登车重试间隔毫秒, type 登车校验输入 } from '../../shared/domain/登车载具.js';
 
 function 输入(覆盖: Partial<登车校验输入> = {}): 登车校验输入 {
   return { 载具: { id: 'car-1', seats: 2 }, 玩家id: '甲', 在座载具: null, 平面距离米: 1.5, 占用座位: [], 座位: 'driver', 玩法锁定: false, ...覆盖 };
@@ -55,4 +55,25 @@ test('登车校验_每个拒绝码都有玩家可见文本键', () => {
     assert.match(登车拒绝文本键(码), /^载具\./);
   }
   assert.equal(登车拒绝文本键('TOO_FAR'), '载具.太远');
+});
+
+test('登车候选_半径内取最近且停用半径外候选', () => {
+  const 位置 = { x: 0, z: 0 };
+  assert.deepEqual(选最近登车候选(位置, [{ id: '远', x: 3.9, z: 0 }, { id: '近', x: 0, z: 1 }]), { id: '近', x: 0, z: 1 });
+  assert.equal(选最近登车候选(位置, [{ id: '边界', x: 登车半径米, z: 0 }]), null);
+  assert.equal(选最近登车候选(位置, []), null);
+});
+
+test('登车候选_停机坪直升机与玩家同点可选中', () => {
+  assert.deepEqual(选最近登车候选({ x: -310.3, z: 477 }, [{ id: 'heli-1', x: -310.3, z: 477 }]), { id: 'heli-1', x: -310.3, z: 477 });
+});
+
+test('登车候选_非数值坐标不入选', () => {
+  assert.equal(选最近登车候选({ x: 0, z: 0 }, [{ id: '坏', x: Number.NaN, z: 0 }]), null);
+});
+
+test('登车重试_次数与间隔有限且总等待不超过一秒', () => {
+  assert.ok(Number.isInteger(登车重试次数) && 登车重试次数 > 0);
+  assert.ok(Number.isInteger(登车重试间隔毫秒) && 登车重试间隔毫秒 > 0);
+  assert.ok(登车重试次数 * 登车重试间隔毫秒 <= 1000);
 });

@@ -4,6 +4,7 @@ import { CAMERA_PRESETS } from '../world/js/摄像机.js';
 import { 音乐播放器 } from '../audio/音乐目录.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
+import { 资源地址 } from '../../shared/domain/资源地址.js';
 import { 构建篮筐行, 达标文本 } from '../ui/挑战面板.js';
 import { 地图兴趣点列表 } from '../world/js/地图兴趣点.js';
 import { 地图类别定义 } from '../world/js/地图筛选.js';
@@ -1679,7 +1680,7 @@ export class 手机系统 {
     const 条目 = 图文条目[播放器.帧序号()];
     if (!条目) return;
     const 图 = document.querySelector<HTMLImageElement>('#phone-content .phone-shorts-image');
-    if (图) { 图.src = `/${条目.图片}`; 图.alt = 取文本(条目.标题键); }
+    if (图) { 图.src = 资源地址(条目.图片); 图.alt = 取文本(条目.标题键); }
     const 标题 = document.querySelector<HTMLElement>('#phone-content .phone-shorts-title');
     if (标题) 标题.textContent = 取文本(条目.标题键);
     const 正文 = document.querySelector<HTMLElement>('#phone-content .phone-shorts-text');

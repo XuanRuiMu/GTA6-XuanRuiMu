@@ -193,7 +193,7 @@ try {
   await 断言(轮盘可用 >= 2, 'WEAPON_WHEEL_OWNED_COUNT_INVALID', first.page, `轮盘可用项只有 ${轮盘可用} 个，应该至少 2 个`);
   await first.page.screenshot({ path: './临时文件/qa-app/weapon-wheel.png' });
   await first.page.keyboard.press('Tab');
-  await first.page.keyboard.press('ArrowUp');
+  await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
   await first.page.evaluate(() => localStorage.setItem('leonida.language', 'en-US'));
   await first.page.reload({ waitUntil: 'domcontentloaded' });
@@ -202,7 +202,7 @@ try {
   if (await 引导.isVisible()) {
     for (let index = 0; index < 4; index++) await first.page.locator('#tutorial-next').click();
   }
-  await first.page.keyboard.press('ArrowUp');
+  await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
   await first.page.locator('#phone-content button', { hasText: 'MuLanJiYuan' }).click();
   await first.page.locator('#phone-content button', { hasText: 'TAKE PHOTO' }).click();
@@ -227,7 +227,7 @@ try {
   await 断言((await first.page.locator('#phone-content').innerText()).includes('Hang up'), 'RINGTONE_CALL_STATE_MISSING', first.page, '铃声页没有 Hang up 状态');
   await first.page.reload({ waitUntil: 'domcontentloaded' });
   await first.page.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden') && document.getElementById('entry-screen')?.classList.contains('hidden'), null, { timeout: 60000 });
-  await first.page.keyboard.press('ArrowUp');
+  await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
   await first.page.locator('[data-phone-app="shorts"]').click();
   await first.page.locator('#phone-content button', { hasText: 'Like' }).first().click();
@@ -237,7 +237,7 @@ try {
   await 断言((await first.page.locator('#phone-content').innerText()).includes('测试评论'), 'SHORTS_COMMENT_FAILED', first.page, '短视频评论没有出现在列表里');
   await first.page.reload({ waitUntil: 'domcontentloaded' });
   await first.page.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden') && document.getElementById('entry-screen')?.classList.contains('hidden'), null, { timeout: 60000 });
-  await first.page.keyboard.press('ArrowUp');
+  await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
   await first.page.locator('[data-phone-app="news"]').click();
   await first.page.locator('#phone-content button').first().click();

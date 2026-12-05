@@ -24,7 +24,7 @@ import { 日志实例 } from '../../shared/domain/日志.js';
 import { 双持HUD, 双持视图, 双持可用, 主动手反馈, type 双持手 } from '../ui/双持HUD.js';
 import { 安装载具储物 } from '../world/js/载具储物.js';
 import { 接口地址, 世界套接字地址 } from '../network/接口地址.js';
-import { 登车半径米 } from '../../shared/domain/登车载具.js';
+import { 登车重试次数, 登车重试间隔毫秒, 选最近登车候选 } from '../../shared/domain/登车载具.js';
 
 const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
 const 武器目录 = [...武器顺序];
@@ -514,27 +514,35 @@ export class 世界客户端 {
     const 动作 = (event as CustomEvent<string>).detail;
     if (['jump', 'wave', 'crouch', 'aim', 'swim', 'climb', 'exitSwim'].includes(动作)) this.瞬时动作.set(动作, performance.now() + 180);
   };
-  private readonly 有世界交互目标 = () => {
-    const 按钮 = document.getElementById('world-action-touch');
-    if (按钮 && !按钮.hidden) return true;
-    const 提示 = document.getElementById('world-hint');
-    return Boolean(提示 && !提示.classList.contains('hidden') && (提示.textContent ?? '').trim().length > 0);
-  };
+  private 登车重试余量 = 0;
   private readonly 处理上车 = () => {
-    const 当前车辆 = this.快照?.self?.vehicleId;
-    if (!当前车辆 && this.有世界交互目标()) return;
-    if (当前车辆) this.发送('vehicle:exit');
-    else {
-      const position = this.快照?.self?.position as { x: number; z: number } | undefined;
-      if (!position) return;
-      const nearby = (this.快照?.entities || []).filter((entity: 网络实体) => {
-        if (entity.kind !== 'vehicle' || !entity.position) return false;
-        const 坐标 = entity.position as { x?: unknown; z?: unknown };
-        return Math.hypot(数字(坐标.x) - position.x, 数字(坐标.z) - position.z) < 登车半径米;
-      }).sort((甲: 网络实体, 乙: 网络实体) => Math.hypot(数字((甲.position as { x: number }).x) - position.x, 数字((甲.position as { z: number }).z) - position.z) - Math.hypot(数字((乙.position as { x: number }).x) - position.x, 数字((乙.position as { z: number }).z) - position.z));
-      const 已有司机 = (this.快照?.players || []).some(player => player.vehicleId === nearby[0]?.id && player.vehicleSeat === 'driver');
-      if (nearby[0]) this.发送('vehicle:enter', { vehicleId: nearby[0].id, seat: 已有司机 ? 'passenger' : 'driver' });
+    if (this.快照?.self?.vehicleId) {
+      this.登车重试余量 = 0;
+      this.发送('vehicle:exit');
+      return;
     }
+    this.登车重试余量 = 登车重试次数;
+    this.尝试登车();
+  };
+  private 尝试登车(): void {
+    if (this.已暂停 || this.已注销 || this.快照?.self?.vehicleId) { this.登车重试余量 = 0; return; }
+    const position = this.快照?.self?.position as { x: number; z: number } | undefined;
+    if (!position) { this.登车重试余量 = 0; return; }
+    const 候选 = (this.快照?.entities || []).flatMap((entity: 网络实体) => {
+      if (entity.kind !== 'vehicle' || !entity.position || typeof entity.id !== 'string') return [];
+      const 坐标 = entity.position as { x?: unknown; z?: unknown };
+      return [{ id: entity.id, x: 数字(坐标.x), z: 数字(坐标.z) }];
+    });
+    const 最近 = 选最近登车候选(position, 候选);
+    if (!最近) {
+      if (this.登车重试余量 <= 0) return;
+      this.登车重试余量 -= 1;
+      window.setTimeout(() => this.尝试登车(), 登车重试间隔毫秒);
+      return;
+    }
+    this.登车重试余量 = 0;
+    const 已有司机 = (this.快照?.players || []).some(player => player.vehicleId === 最近.id && player.vehicleSeat === 'driver');
+    this.发送('vehicle:enter', { vehicleId: 最近.id, seat: 已有司机 ? 'passenger' : 'driver' });
   };
   private readonly 处理跳伞 = () => {
     if (this.快照?.self?.本地模式 === 'helicopter') this.发送('vehicle:parachute');

@@ -1,5 +1,20 @@
 export const 登车半径米 = 4;
 
+export const 登车重试次数 = 6;
+export const 登车重试间隔毫秒 = 120;
+
+export type 登车候选 = { id: string; x: number; z: number };
+
+export function 选最近登车候选(位置: { x: number; z: number }, 候选们: readonly 登车候选[]): 登车候选 | null {
+  let 最近: { 候选: 登车候选; 距离: number } | null = null;
+  for (const 候选 of 候选们) {
+    const 距离 = Math.hypot(候选.x - 位置.x, 候选.z - 位置.z);
+    if (!Number.isFinite(距离) || 距离 >= 登车半径米) continue;
+    if (!最近 || 距离 < 最近.距离) 最近 = { 候选, 距离 };
+  }
+  return 最近 ? 最近.候选 : null;
+}
+
 export type 登车拒绝码 =
   | 'VEHICLE_NOT_FOUND'
   | 'ALREADY_IN_VEHICLE'
