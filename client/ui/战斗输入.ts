@@ -138,7 +138,14 @@ export function 创建战斗输入总线(选项: { 派发?: 战斗输入派发; 
   };
 }
 
-export function 安装键鼠战斗输入(选项: { 总线: 战斗输入总线; 文档?: Document; 窗口?: Window }): { 销毁(): void } {
+type 指针降级来源 = { __game?: { cameraSystem?: { 取指针降级?: () => boolean } }; __leonida鼠标输入?: { 已降级?: () => boolean } };
+
+export function 指针锁已降级(来源: 指针降级来源 = globalThis as 指针降级来源): boolean {
+  if (来源.__game?.cameraSystem?.取指针降级?.() === true) return true;
+  return 来源.__leonida鼠标输入?.已降级?.() === true;
+}
+
+export function 安装键鼠战斗输入(选项: { 总线: 战斗输入总线; 文档?: Document; 窗口?: Window; 取指针降级?: () => boolean }): { 销毁(): void } {
   const 文档 = 选项.文档 ?? globalThis.document;
   const 窗口 = 选项.窗口 ?? globalThis.window;
   const 面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'entry-screen', 'auth-screen', 'death-screen'];
@@ -165,6 +172,7 @@ export function 安装键鼠战斗输入(选项: { 总线: 战斗输入总线; �
     if (!目标 || 目标.tagName !== 'CANVAS') return false;
     if (读取鼠标参数().指针锁 !== true) return false;
     if (文档?.pointerLockElement === 目标) return false;
+    if (选项.取指针降级 ? 选项.取指针降级() : 指针锁已降级()) return false;
     return typeof 目标.requestPointerLock === 'function';
   };
   const 按下 = (事件: PointerEvent) => {

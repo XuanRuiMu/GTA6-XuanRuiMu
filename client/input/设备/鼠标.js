@@ -22,6 +22,13 @@ function 显示提示(文本) {
   显示提示.计时 = setTimeout(() => 元素?.classList.remove('is-visible'), 2500);
 }
 
+export function 分屏挡住视角(clientX, 宽, 摇杆左手) {
+  const 宽值 = Number(宽);
+  const 横 = Number(clientX);
+  if (!Number.isFinite(宽值) || 宽值 <= 0 || !Number.isFinite(横)) return false;
+  return 摇杆左手 === false ? 横 > 宽值 / 2 : 横 < 宽值 / 2;
+}
+
 export function 安装鼠标输入(选项 = {}) {
   const 画布 = 选项.画布;
   const 文档 = 选项.文档 ?? (typeof document === 'undefined' ? null : document);
@@ -33,9 +40,10 @@ export function 安装鼠标输入(选项 = {}) {
 
   const 分屏挡住了 = (事件) => {
     if (事件.pointerType !== 'touch') return false;
-    if (读取触屏参数().分屏控制 !== true) return false;
+    const 参数 = 读取触屏参数();
+    if (参数.分屏控制 !== true) return false;
     const 宽 = typeof window === 'undefined' ? 0 : window.innerWidth || 0;
-    return 宽 > 0 && 事件.clientX < 宽 / 2;
+    return 分屏挡住视角(事件.clientX, 宽, 参数.摇杆左手);
   };
   let 拖拽中 = false;
   let 已降级 = false;

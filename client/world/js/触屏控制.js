@@ -1,7 +1,7 @@
 import { 订阅语言变更, 取文本 } from '../../locales/index.js';
 import { 读取失焦释放 } from './输入设置.js';
 import { 现在锁竖屏 } from '../../ui/竖屏闸门.js';
-import { 开火事件名 } from '../../ui/战斗输入.js';
+import { 开火事件名, 武器可连发 } from '../../ui/战斗输入.js';
 import { 读取触屏参数 } from '../../input/输入参数.js';
 import { 摇杆向量, 摇杆意图, 夹死区, 是满推 } from '../../input/摇杆.js';
 import * as 意图 from '../../input/意图.js';
@@ -44,6 +44,7 @@ class 触屏控制 {
     this.touchSeen = false;
     this.冻结 = 有打开面板();
     this.onAvailabilityChange = null;
+    this.战斗输入 = null;
     this.media = window.matchMedia('(pointer: coarse)');
     this.竖屏媒体 = window.matchMedia('(orientation: portrait)');
     this.hintStack = document.getElementById('touch-hint-stack');
@@ -263,10 +264,25 @@ class 触屏控制 {
     const 动作 = 按键动作[action];
     if (!动作) return;
     if (action === 'attack') {
-      if (pressed) window.dispatchEvent(new CustomEvent(开火事件名(取当前武器()), { detail: { held: true } }));
+      this.同步攻击(pressed);
       return;
     }
     意图.设(意图.输入源.触屏, 动作, pressed ? 1 : 0);
+  }
+
+  设置战斗输入(总线) {
+    this.战斗输入 = 总线;
+  }
+
+  同步攻击(按下) {
+    const 总线 = this.战斗输入;
+    if (总线 && typeof 总线.设置键鼠 === 'function') {
+      总线.设置键鼠({ 射击: 按下 === true });
+      return;
+    }
+    if (!按下) return;
+    const 武器 = 取当前武器();
+    window.dispatchEvent(new CustomEvent(开火事件名(武器), { detail: { held: 武器可连发(武器) } }));
   }
 
   releaseButton(pointerId) {

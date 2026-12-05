@@ -320,6 +320,7 @@ async function initApp() {
     取武器
   });
   安装键鼠战斗输入({ 总线: 战斗输入 });
+  touchControls.设置战斗输入(战斗输入);
   globalThis.__game.战斗输入 = 战斗输入;
   const gamepadControls = new 手柄控制(controllerManager, cameraSystem, {
     onCycleMode: (step) => {

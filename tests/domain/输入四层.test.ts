@@ -652,3 +652,13 @@ test('滚轮缩放_设备层滚轮转成视角缩放进意图层', async () => {
   设备.销毁();
   意图.重置();
 });
+
+test('分屏_摇杆切到右手后视角区跟着换到左半屏', async () => {
+  const { 分屏挡住视角 } = await import('../../client/input/设备/鼠标.js');
+  assert.equal(分屏挡住视角(100, 800, true), true, '摇杆在左时左半屏归摇杆');
+  assert.equal(分屏挡住视角(700, 800, true), false);
+  assert.equal(分屏挡住视角(100, 800, false), false, '摇杆在右时左半屏必须能拖视角');
+  assert.equal(分屏挡住视角(700, 800, false), true);
+  assert.equal(分屏挡住视角(Number.NaN, 800, true), false);
+  assert.equal(分屏挡住视角(100, 0, true), false);
+});

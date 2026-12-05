@@ -1485,6 +1485,8 @@ body[data-mode='helicopter'] .gauge-alt {
   touch-action: none;
 }
 
+#touch-controls.摇杆右手 { flex-direction: row-reverse; }
+
 body.touch-enabled .controls-hint,
 body.touch-enabled .gauge,
 body.touch-enabled kbd,
@@ -1522,6 +1524,7 @@ body.touch-enabled .pop-item { min-height: 44px; }
   #touch-stick { width: 104px; height: 104px; }
   .touch-caption { display: none; }
   .touch-action { width: 56px; height: 56px; }
+  .touch-action.touch-crouch, .touch-action[data-touch-action='attack'] { width: 52px; height: 52px; }
   .touch-hint-stack { max-width: 40vw; }
 }
 

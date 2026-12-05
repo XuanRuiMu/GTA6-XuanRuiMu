@@ -1480,9 +1480,6 @@ body[data-mode='helicopter'] .gauge-alt {
   touch-action: none;
 }
 
-#touch-controls.摇杆右手 { flex-direction: row-reverse; }
-#touch-controls.摇杆右手 .touch-corner { left: auto; right: max(var(--edge), env(safe-area-inset-right)); }
-
 body.touch-enabled .controls-hint,
 body.touch-enabled .gauge,
 body.touch-enabled kbd,
@@ -1518,8 +1515,6 @@ body.touch-enabled .pop-item { min-height: 44px; }
   body.touch-enabled .hud-bottom-center { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
   #touch-controls { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 8px); }
   #touch-stick { width: 104px; height: 104px; }
-  .touch-corner { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 180px); }
-  .touch-action.touch-crouch, .touch-action[data-touch-action='attack'] { width: 52px; height: 52px; }
   .touch-caption { display: none; }
   .touch-action { width: 56px; height: 56px; }
   .touch-hint-stack { max-width: 40vw; }

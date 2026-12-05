@@ -130,3 +130,69 @@ test('战斗输入_空手开火走挥拳事件，持械才发枪声事件', () =
   assert.equal(开火事件名(undefined), 'leonida:fire');
   assert.equal(开火事件名(null), 'leonida:fire');
 });
+
+function 假战斗环境() {
+  const 监听 = new Map<string, Array<(事件?: unknown) => void>>();
+  const 记录 = (类型: string, 函数: (事件?: unknown) => void) => {
+    const 列表 = 监听.get(类型) ?? [];
+    列表.push(函数);
+    监听.set(类型, 列表);
+  };
+  const 文档 = { body: { classList: { contains: () => false, toggle() {}, add() {}, remove() {} } }, getElementById: () => null, pointerLockElement: null, addEventListener: 记录, removeEventListener() {} };
+  const 窗口 = { addEventListener: 记录, removeEventListener() {} };
+  const 画布 = { tagName: 'CANVAS', 请求次数: 0, requestPointerLock(this: { 请求次数: number }) { this.请求次数 += 1; } };
+  const 派发 = (类型: string, 事件: unknown) => { for (const 函数 of 监听.get(类型) ?? []) 函数(事件); };
+  return { 文档, 窗口, 画布, 派发 };
+}
+
+test('战斗输入_指针锁未降级时点击只请求锁定不开火', async () => {
+  const { 安装键鼠战斗输入 } = await import('../../client/ui/战斗输入.js');
+  const 环境 = 假战斗环境();
+  const 事件: 战斗派发事件[] = [];
+  const 总线 = 创建战斗输入总线({ 派发: (事: 战斗派发事件) => 事件.push(事), 现在: () => 0, 取武器: () => 'pistol' });
+  const 手柄 = 安装键鼠战斗输入({ 总线, 文档: 环境.文档 as unknown as Document, 窗口: 环境.窗口 as unknown as Window, 取指针降级: () => false });
+  环境.派发('pointerdown', { type: 'pointerdown', button: 0, target: 环境.画布, timeStamp: 10 });
+  assert.equal(总线.取状态().射击, false, '这次点击只用来请求锁定');
+  assert.equal(事件.filter(事 => 事.类型 === '开火').length, 0);
+  手柄.销毁();
+});
+
+test('战斗输入_指针锁降级后点击直接开火并可瞄准', async () => {
+  const { 安装键鼠战斗输入, 指针锁已降级 } = await import('../../client/ui/战斗输入.js');
+  const 环境 = 假战斗环境();
+  const 事件: 战斗派发事件[] = [];
+  const 总线 = 创建战斗输入总线({ 派发: (事: 战斗派发事件) => 事件.push(事), 现在: () => 0, 取武器: () => 'pistol' });
+  const 手柄 = 安装键鼠战斗输入({ 总线, 文档: 环境.文档 as unknown as Document, 窗口: 环境.窗口 as unknown as Window, 取指针降级: () => true });
+  const { 注册上下文 } = await import('../../client/input/意图.js');
+  const 注销上下文 = 注册上下文(() => ['战斗']);
+  环境.派发('pointerdown', { type: 'pointerdown', button: 0, target: 环境.画布, timeStamp: 20 });
+  assert.equal(总线.取状态().射击, true, '降级后左键必须开火');
+  assert.equal(事件.filter(事 => 事.类型 === '开火').length, 1);
+  环境.派发('pointerdown', { type: 'pointerdown', button: 2, target: 环境.画布, timeStamp: 21 });
+  assert.equal(总线.取状态().瞄准, true, '降级后右键必须能瞄准');
+  环境.派发('pointerup', { type: 'pointerup', button: 0, target: 环境.画布, timeStamp: 22 });
+  assert.equal(总线.取状态().射击, false);
+  注销上下文();
+  手柄.销毁();
+  assert.equal(指针锁已降级({ __game: { cameraSystem: { 取指针降级: () => true } } }), true);
+  assert.equal(指针锁已降级({ __leonida鼠标输入: { 已降级: () => true } }), true);
+  assert.equal(指针锁已降级({}), false);
+});
+
+test('战斗输入_首发 held 语义按武器是否连发决定（触屏四种武器）', () => {
+  for (const 武器 of ['pistol', 'shotgun', 'sniper']) {
+    const { 总线, 事件 } = 建总线(武器);
+    总线.设置键鼠({ 射击: true });
+    const 开火 = 事件.filter(事 => 事.类型 === '开火');
+    assert.equal(开火.length, 1, `${武器} 单击只发一次`);
+    assert.equal(开火[0]?.held, false, `${武器} 非自动武器必须以单击语义开火`);
+  }
+  const { 总线, 事件, 走 } = 建总线('rifle');
+  总线.设置键鼠({ 射击: true });
+  const 开火 = 事件.filter(事 => 事.类型 === '开火');
+  assert.equal(开火[0]?.held, true, '自动武器按下就发连发语义');
+  走(200);
+  总线.每帧();
+  assert.ok(事件.filter(事 => 事.类型 === '开火').length > 开火.length, '自动武器按住必须按射速补发');
+  assert.ok(事件.filter(事 => 事.类型 === '开火').every(事 => 事.held === true));
+});
