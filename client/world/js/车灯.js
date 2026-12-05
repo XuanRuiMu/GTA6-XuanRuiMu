@@ -36,7 +36,7 @@ function 停放前照灯(pool, from) {
   }
 }
 
-function headlightBeamScale(glow) {
+function 前照灯光束缩放(glow) {
   return Math.max(0.0, Math.min(1.28, (glow - 0.60) * 1.45));
 }
 
@@ -44,7 +44,7 @@ function 前照灯距离(distance, ahead) {
   return distance + Math.max(0, 5.0 - ahead) * 3.2;
 }
 
-function placeVehicleHeadlight(spot, spec, side, matrix = null) {
+function 布置车辆前照灯(spot, spec, side, matrix = null) {
   const x = side * spec.headlight[0];
   const y = spec.headlight[1];
   const z = spec.zFront + HEADLIGHTS.noseOffset;
@@ -60,9 +60,9 @@ function placeVehicleHeadlight(spot, spec, side, matrix = null) {
 export {
   HEADLIGHTS,
   创建车辆前照灯,
-  placeVehicleHeadlight,
+  布置车辆前照灯,
   创建车灯光池,
   停放前照灯,
-  headlightBeamScale,
+  前照灯光束缩放,
   前照灯距离
 };

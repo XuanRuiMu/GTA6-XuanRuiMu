@@ -1,6 +1,6 @@
 import { 安装车辆手感 } from './车辆手感.js';
 
-function vehicleContact(a, b, contact) {
+function 车辆接触(a, b, contact) {
   const dx = a.x - b.x, dz = a.z - b.z;
   let depth = Infinity, nx = 0, nz = 0, reference = a, side = 0;
   for (let axis = 0; axis < 4; axis++) {
@@ -136,7 +136,7 @@ function 扫掠车辆接触(a, b, contact) {
   const ax = a.x, az = a.z, bx = b.x, bz = b.z;
   a.x = a.prevX + adx * time; a.z = a.prevZ + adz * time;
   b.x = b.prevX + bdx * time; b.z = b.prevZ + bdz * time;
-  if (vehicleContact(a, b, contact)) {
+  if (车辆接触(a, b, contact)) {
     const remaining = (ax - a.x - bx + b.x) * contact.nx + (az - a.z - bz + b.z) * contact.nz;
     const inverseA = a.mass > 0 ? 1 / a.mass : 0, inverseB = b.mass > 0 ? 1 / b.mass : 0;
     const share = inverseA / (inverseA + inverseB || 1);
@@ -159,4 +159,4 @@ function 载具冲击速度(entity, nx, nz) {
 
 安装车辆手感();
 
-export { vehicleContact, 解算车辆接触, 扫掠车辆接触, 载具冲击速度 };
+export { 车辆接触, 解算车辆接触, 扫掠车辆接触, 载具冲击速度 };

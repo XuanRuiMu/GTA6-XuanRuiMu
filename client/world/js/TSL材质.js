@@ -191,7 +191,7 @@ const gridLine = Fn(([coord, period, halfWidth]) => {
   return cov.mul(min(float(1.0), hw.div(effHw)));
 });
 
-const filteredPulse = Fn(([x, a, b, w]) => {
+const 滤波器脉冲 = Fn(([x, a, b, w]) => {
   const p = float(x).toVar();
   const lo = float(a).toVar();
   const hi = float(b).toVar();
@@ -199,7 +199,7 @@ const filteredPulse = Fn(([x, a, b, w]) => {
   const integral = (t) => floor(t).mul(hi.sub(lo)).add(clamp(fract(t), lo, hi).sub(lo));
   return integral(p.add(hw)).sub(integral(p.sub(hw))).div(hw.mul(2.0));
 }).setLayout({
-  name: 'filteredPulse',
+  name: '滤波器脉冲',
   type: 'float',
   inputs: [{ name: 'x', type: 'float' }, { name: 'a', type: 'float' }, { name: 'b', type: 'float' }, { name: 'w', type: 'float' }]
 });
@@ -223,8 +223,8 @@ const distantWindowLight = Fn(([grid, fw, probability, seed, lod]) => {
       const p = grid.div(size).toVar();
       const width = fw.div(size).toVar();
       const lit = step(float(1.0).sub(probability), hash2D(floor(p).add(vec2(seed, 73.1))));
-      const coverage = filteredPulse(fract(p.x), 0.25, 0.75, width.x)
-        .mul(filteredPulse(fract(p.y), 0.25, 0.75, width.y));
+      const coverage = 滤波器脉冲(fract(p.x), 0.25, 0.75, width.x)
+        .mul(滤波器脉冲(fract(p.y), 0.25, 0.75, width.y));
       return lit.mul(coverage).mul(4.0);
     };
     const clustered = mix(cluster(scale), cluster(scale.mul(2.0)), smoothstep(0.0, 1.0, fract(level)));
@@ -601,12 +601,12 @@ function createStorefront(facade, seed, local) {
         const back = float(1).sub(max(onSide, onHorizontal));
         const roomFw = fw.mul(float(1).add(float(3.6).div(inward)));
         const shelfY = py.div(0.55);
-        const shelves = filteredPulse(fract(shelfY), 0.05, 0.13, roomFw.y.div(0.55))
+        const shelves = 滤波器脉冲(fract(shelfY), 0.05, 0.13, roomFw.y.div(0.55))
           .mul(band(py, 0.5, 2.3, roomFw.y)).mul(band(px, 0.3, width.sub(0.3), roomFw.x)).mul(back);
         const goodsX = px.div(0.28);
         const goodsSeed = hash2D(vec2(floor(goodsX), floor(shelfY)).add(choice.mul(31)));
-        const goods = filteredPulse(fract(goodsX), 0.12, 0.88, roomFw.x.div(0.28))
-          .mul(filteredPulse(fract(shelfY), 0.14, goodsSeed.mul(0.28).add(0.5), roomFw.y.div(0.55)))
+        const goods = 滤波器脉冲(fract(goodsX), 0.12, 0.88, roomFw.x.div(0.28))
+          .mul(滤波器脉冲(fract(shelfY), 0.14, goodsSeed.mul(0.28).add(0.5), roomFw.y.div(0.55)))
           .mul(band(py, 0.5, 2.3, roomFw.y)).mul(back).mul(step(0.3, choice));
         const wall = mix(color(0x716557), color(0x596462), choice);
         const shell = mix(mix(wall, color(0x33302b), floorMask), color(0x9b9689), ceiling);
@@ -695,7 +695,7 @@ function createBuildingEntrance(facade, trim, local, modern = false) {
   };
 }
 
-function createCurtainWallMaterial(opts = {}) {
+function 创建幕墙材质(opts = {}) {
   const {
     glassTint = 0x162c42,
     frameTint = 0x26323e,
@@ -747,13 +747,13 @@ function createCurtainWallMaterial(opts = {}) {
   );
   const 距相机 = length(positionWorld.sub(cameraPosition)).toVar();
   const 远块尺度 = exp2(floor(log2(max(float(1.0), max(fw.x, fw.y).mul(9.0))).add(0.9999)));
-  const 远块 = filteredPulse(fract(cellUV.x.div(远块尺度)), 0.24, 0.76, fw.x.div(远块尺度))
-    .mul(filteredPulse(fract(cellUV.y.div(远块尺度.mul(0.75))), 0.22, 0.78, fw.y.div(远块尺度.mul(0.75))));
+  const 远块 = 滤波器脉冲(fract(cellUV.x.div(远块尺度)), 0.24, 0.76, fw.x.div(远块尺度))
+    .mul(滤波器脉冲(fract(cellUV.y.div(远块尺度.mul(0.75))), 0.22, 0.78, fw.y.div(远块尺度.mul(0.75))));
   const 远化 = smoothstep(float(0.06), float(0.16), max(fw.x, fw.y))
     .mul(smoothstep(float(远景窗块启用距离), float(远景窗块满额距离), 距相机));
   const isGlassPane = mix(
-    filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x)
-      .mul(filteredPulse(cellUV.y, spandrelRatio + 0.015, 1.0 - mullionThickness * 0.5, fw.y)),
+    滤波器脉冲(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x)
+      .mul(滤波器脉冲(cellUV.y, spandrelRatio + 0.015, 1.0 - mullionThickness * 0.5, fw.y)),
     远块,
     远化
   ).mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(solid)).mul(float(1.0).sub(coping));
@@ -785,8 +785,8 @@ function createCurtainWallMaterial(opts = {}) {
     const inReflectedTower = smoothstep(neighborTowerH.add(elevAA), neighborTowerH.sub(elevAA), reflectElev);
     const refCols = refAzimuth.mul(15.0);
     const refRows = reflectElev.mul(30.0);
-    const refWinGrid = filteredPulse(fract(refCols), 0.32, 1.0, fwidth(refCols))
-      .mul(filteredPulse(fract(refRows), 0.32, 1.0, fwidth(refRows)));
+    const refWinGrid = 滤波器脉冲(fract(refCols), 0.32, 1.0, fwidth(refCols))
+      .mul(滤波器脉冲(fract(refRows), 0.32, 1.0, fwidth(refRows)));
     const reflectedBuildingCol = mix(
       color(0x0c1420),
       color(0xffd494),
@@ -807,11 +807,11 @@ function createCurtainWallMaterial(opts = {}) {
 
     const spandrelDark = cFrame.mul(0.30);
     const 竖框带 = mix(
-      filteredPulse(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x),
+      滤波器脉冲(cellUV.x, mullionThickness * 0.5, 1.0 - mullionThickness * 0.5, fw.x),
       step(mullionThickness * 0.5, cellUV.x).mul(float(1.0).sub(step(1.0 - mullionThickness * 0.5, cellUV.x))),
       smoothstep(float(0.10), float(0.30), max(fw.x, fw.y)).mul(0.42)
     );
-    const frameBase = mix(cFrame.mul(0.72), spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y)).mul(mix(float(0.78), float(1.0), 竖框带));
+    const frameBase = mix(cFrame.mul(0.72), spandrelDark, 滤波器脉冲(cellUV.y, 0.0, spandrelRatio, fw.y)).mul(mix(float(0.78), float(1.0), 竖框带));
 
     const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
     const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.26));
@@ -837,7 +837,7 @@ function createCurtainWallMaterial(opts = {}) {
 
   mat.roughnessNode = Fn(() => {
     const isFrame = float(1.0).sub(
-      filteredPulse(cellUV.x, mullionThickness, 1.0 - mullionThickness, fw.x).mul(filteredPulse(cellUV.y, spandrelRatio, 1.0, fw.y))
+      滤波器脉冲(cellUV.x, mullionThickness, 1.0 - mullionThickness, fw.x).mul(滤波器脉冲(cellUV.y, spandrelRatio, 1.0, fw.y))
     );
     const sillDirt = float(1.0).sub(smoothstep(spandrelRatio, spandrelRatio + 0.18, cellUV.y)).mul(0.18);
     const glassOrFrame = mix(float(0.05).add(sillDirt), float(0.54), max(max(isFrame, isRoof), solid));
@@ -851,8 +851,8 @@ function createCurtainWallMaterial(opts = {}) {
       .mul(float(1.0).sub(smoothstep(0.03, 0.1, max(fw.x, fw.y))));
 
     const ramp = fw.mul(2.0).max(0.02);
-    const inPane = filteredPulse(cellUV.x, mullionThickness + 0.01, 0.99 - mullionThickness, ramp.x)
-      .mul(filteredPulse(cellUV.y, spandrelRatio + 0.01, 0.99 - mullionThickness, ramp.y))
+    const inPane = 滤波器脉冲(cellUV.x, mullionThickness + 0.01, 0.99 - mullionThickness, ramp.x)
+      .mul(滤波器脉冲(cellUV.y, spandrelRatio + 0.01, 0.99 - mullionThickness, ramp.y))
       .mul(float(1.0).sub(solid)).mul(float(1.0).sub(coping));
     const mullionRelief = float(1.0).sub(inPane).mul(0.014).add(coping.mul(0.01));
 
@@ -861,8 +861,8 @@ function createCurtainWallMaterial(opts = {}) {
   })();
 
   mat.emissiveNode = Fn(() => {
-    const inPane = filteredPulse(cellUV.x, mullionThickness + 0.015, 1.0 - mullionThickness - 0.015, fw.x)
-      .mul(filteredPulse(cellUV.y, spandrelRatio + 0.02, 1.0 - mullionThickness * 0.5, fw.y));
+    const inPane = 滤波器脉冲(cellUV.x, mullionThickness + 0.015, 1.0 - mullionThickness - 0.015, fw.x)
+      .mul(滤波器脉冲(cellUV.y, spandrelRatio + 0.02, 1.0 - mullionThickness * 0.5, fw.y));
     const paneMask = inPane.mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(isMechFloor))
       .mul(float(1.0).sub(solid)).mul(float(1.0).sub(coping));
 
@@ -887,7 +887,7 @@ function createCurtainWallMaterial(opts = {}) {
   return mat;
 }
 
-function createPreWarBuildingMaterial(opts = {}) {
+function 创建战前建筑材质(opts = {}) {
   const {
     stoneColor = 0xd8ceb8,
     trimColor = 0x9e937f,
@@ -952,12 +952,12 @@ function createPreWarBuildingMaterial(opts = {}) {
     vec2(1.0)
   );
   const 远块尺度 = max(float(1.0), max(fw.x, fw.y).mul(9.0));
-  const 远块 = filteredPulse(fract(cellUV.x.div(远块尺度)), 0.24, 0.76, fw.x.div(远块尺度))
-    .mul(filteredPulse(fract(cellUV.y.div(远块尺度.mul(0.75))), 0.22, 0.78, fw.y.div(远块尺度.mul(0.75))));
+  const 远块 = 滤波器脉冲(fract(cellUV.x.div(远块尺度)), 0.24, 0.76, fw.x.div(远块尺度))
+    .mul(滤波器脉冲(fract(cellUV.y.div(远块尺度.mul(0.75))), 0.22, 0.78, fw.y.div(远块尺度.mul(0.75))));
   const 远化 = smoothstep(float(0.06), float(0.16), max(fw.x, fw.y));
   const windowOpening = mix(
-    filteredPulse(cellUV.x, effHalfX, float(1.0).sub(effHalfX), fw.x)
-      .mul(filteredPulse(cellUV.y, effHalfY, float(1.0).sub(effHalfY), fw.y)),
+    滤波器脉冲(cellUV.x, effHalfX, float(1.0).sub(effHalfX), fw.x)
+      .mul(滤波器脉冲(cellUV.y, effHalfY, float(1.0).sub(effHalfY), fw.y)),
     远块,
     远化
   ).mul(open).mul(float(1.0).sub(isRoof));
@@ -975,13 +975,13 @@ function createPreWarBuildingMaterial(opts = {}) {
     const 远距 = smoothstep(float(0.10), float(0.30), max(fw.x, fw.y));
     const 硬窗X = step(effHalfX, cellUV.x).mul(float(1.0).sub(step(oneMinusEffX, cellUV.x)));
     const 硬窗Y = step(effHalfY, cellUV.y).mul(float(1.0).sub(step(oneMinusEffY, cellUV.y)));
-    const inX = mix(filteredPulse(cellUV.x, effHalfX, oneMinusEffX, fw.x), 硬窗X, 远距.mul(0.42)).mul(open);
-    const inY = mix(filteredPulse(cellUV.y, effHalfY, oneMinusEffY, fw.y), 硬窗Y, 远距.mul(0.42));
+    const inX = mix(滤波器脉冲(cellUV.x, effHalfX, oneMinusEffX, fw.x), 硬窗X, 远距.mul(0.42)).mul(open);
+    const inY = mix(滤波器脉冲(cellUV.y, effHalfY, oneMinusEffY, fw.y), 硬窗Y, 远距.mul(0.42));
 
     const cornicePhase = fract(gridV.div(6.0));
     const isCornice = max(
-      filteredPulse(cornicePhase, 0.86, 1.0, fw.y.div(6.0)).mul(front),
-      isGroundFloor.mul(filteredPulse(cellUV.y, 0.86, 1.0, fw.y))
+      滤波器脉冲(cornicePhase, 0.86, 1.0, fw.y.div(6.0)).mul(front),
+      isGroundFloor.mul(滤波器脉冲(cellUV.y, 0.86, 1.0, fw.y))
     );
 
     const sashBarY = lineAA(cellUV.y.sub(0.52), 0.012).mul(float(1.0).sub(isGroundFloor));
@@ -992,8 +992,8 @@ function createPreWarBuildingMaterial(opts = {}) {
     const acMaxX = float(0.69);
     const acMinY = effHalfY;
     const acMaxY = effHalfY.add(0.22);
-    const inACBox = filteredPulse(cellUV.x, acMinX, acMaxX, fw.x)
-      .mul(filteredPulse(cellUV.y, acMinY, acMaxY, fw.y))
+    const inACBox = 滤波器脉冲(cellUV.x, acMinX, acMaxX, fw.x)
+      .mul(滤波器脉冲(cellUV.y, acMinY, acMaxY, fw.y))
       .mul(hasAC);
     const acUV = clamp(
       vec2(cellUV.x.sub(acMinX).div(0.38), cellUV.y.sub(acMinY).div(0.22)),
@@ -1005,8 +1005,8 @@ function createPreWarBuildingMaterial(opts = {}) {
     const acSlats = fract(acUV.y.mul(6.0));
     const acPlastic = mix(color(0xf0eee8), color(0xcac6bc), fract(acRand.mul(7.3)));
     const acColor = acPlastic.mul(mix(float(1.0), mix(float(0.38), float(0.75), acSlats), acGrille));
-    const acUnderShadow = filteredPulse(cellUV.x, acMinX.sub(0.02), acMaxX.add(0.02), fw.x)
-      .mul(filteredPulse(cellUV.y, effHalfY.sub(0.09), effHalfY, fw.y))
+    const acUnderShadow = 滤波器脉冲(cellUV.x, acMinX.sub(0.02), acMaxX.add(0.02), fw.x)
+      .mul(滤波器脉冲(cellUV.y, effHalfY.sub(0.09), effHalfY, fw.y))
       .mul(hasAC).mul(0.42);
 
     const isWindowOpening = inX.mul(inY).mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(isCornice));
@@ -1045,9 +1045,9 @@ function createPreWarBuildingMaterial(opts = {}) {
 
     const lintelShadow = smoothstep(oneMinusEffY.sub(0.14), oneMinusEffY, cellUV.y).mul(0.58);
     const jambShadow = float(1.0).sub(smoothstep(effHalfX, effHalfX.add(0.08), cellUV.x)).mul(0.42);
-    const sillSpan = filteredPulse(cellUV.x, effHalfX.sub(0.045), oneMinusEffX.add(0.045), fw.x).mul(open).mul(float(1.0).sub(beltFloor));
-    const isSillTop = filteredPulse(cellUV.y, effHalfY.sub(0.032), effHalfY, fw.y).mul(sillSpan);
-    const isSillUnderShadow = filteredPulse(cellUV.y, effHalfY.sub(0.075), effHalfY.sub(0.032), fw.y).mul(sillSpan);
+    const sillSpan = 滤波器脉冲(cellUV.x, effHalfX.sub(0.045), oneMinusEffX.add(0.045), fw.x).mul(open).mul(float(1.0).sub(beltFloor));
+    const isSillTop = 滤波器脉冲(cellUV.y, effHalfY.sub(0.032), effHalfY, fw.y).mul(sillSpan);
+    const isSillUnderShadow = 滤波器脉冲(cellUV.y, effHalfY.sub(0.075), effHalfY.sub(0.032), fw.y).mul(sillSpan);
 
     const corniceShadow = smoothstep(0.76, 0.86, cornicePhase).mul(0.32).mul(front);
 
@@ -1068,7 +1068,7 @@ function createPreWarBuildingMaterial(opts = {}) {
       const pal = fract(tone.mul(29.3));
       const ground = mix(mix(color(0xd3c9ae), color(0x86392b), step(0.5, pal)), color(0x2b3340), step(0.8, pal));
       const ink = mix(mix(color(0x6b2a20), color(0xddd2b6), step(0.5, pal)), color(0xd5c086), step(0.8, pal));
-      const border = float(1.0).sub(filteredPulse(su, 0.02, 0.98, signFw.x).mul(filteredPulse(sv, 0.045, 0.955, signFw.y)));
+      const border = float(1.0).sub(滤波器脉冲(su, 0.02, 0.98, signFw.x).mul(滤波器脉冲(sv, 0.045, 0.955, signFw.y)));
       const lettering = (v0, v1, line) => {
         const glyphW = signH.mul((v1 - v0) * 0.64);
         const n = floor(signW.mul(0.86).div(glyphW));
@@ -1080,13 +1080,13 @@ function createPreWarBuildingMaterial(opts = {}) {
         const h1 = hash2D(vec2(floor(gx).add(line * 31.0), tone.mul(91.0)));
         const h2 = hash2D(vec2(floor(gx).add(line * 31.0 + 7.0), tone.mul(53.0)));
         const verticals = max(
-          max(filteredPulse(fx, 0.1, 0.28, wx).mul(step(0.22, h1)), filteredPulse(fx, 0.41, 0.59, wx).mul(step(h1, 0.22))),
-          filteredPulse(fx, 0.72, 0.9, wx).mul(step(0.45, h2))
+          max(滤波器脉冲(fx, 0.1, 0.28, wx).mul(step(0.22, h1)), 滤波器脉冲(fx, 0.41, 0.59, wx).mul(step(h1, 0.22))),
+          滤波器脉冲(fx, 0.72, 0.9, wx).mul(step(0.45, h2))
         );
         const bars = max(
-          max(filteredPulse(fy, 0.0, 0.17, wy).mul(step(0.35, fract(h1.mul(7.0)))), filteredPulse(fy, 0.42, 0.58, wy).mul(step(0.5, fract(h2.mul(5.0))))),
-          filteredPulse(fy, 0.83, 1.0, wy).mul(step(0.4, fract(h1.mul(3.0))))
-        ).mul(filteredPulse(fx, 0.1, 0.9, wx));
+          max(滤波器脉冲(fy, 0.0, 0.17, wy).mul(step(0.35, fract(h1.mul(7.0)))), 滤波器脉冲(fy, 0.42, 0.58, wy).mul(step(0.5, fract(h2.mul(5.0))))),
+          滤波器脉冲(fy, 0.83, 1.0, wy).mul(step(0.4, fract(h1.mul(3.0))))
+        ).mul(滤波器脉冲(fx, 0.1, 0.9, wx));
         const inText = boxCoverage(gx, 0.0, n, wx.mul(0.5)).mul(boxCoverage(fy, 0.0, 1.0, wy.mul(0.5))).mul(step(0.1, fract(h2.mul(11.0))));
         return max(verticals, bars).mul(inText);
       };
@@ -1133,9 +1133,9 @@ function createPreWarBuildingMaterial(opts = {}) {
   })();
 
   mat.roughnessNode = Fn(() => {
-    const belt = filteredPulse(gridV.div(6.0), 0.86, 1.0, fw.y.div(6.0)).mul(front);
-    const inX = filteredPulse(cellUV.x, halfWinX, 1.0 - halfWinX, fw.x).mul(open).mul(float(1.0).sub(belt));
-    const inY = filteredPulse(cellUV.y, halfWinY, 1.0 - halfWinY, fw.y);
+    const belt = 滤波器脉冲(gridV.div(6.0), 0.86, 1.0, fw.y.div(6.0)).mul(front);
+    const inX = 滤波器脉冲(cellUV.x, halfWinX, 1.0 - halfWinX, fw.x).mul(open).mul(float(1.0).sub(belt));
+    const inY = 滤波器脉冲(cellUV.y, halfWinY, 1.0 - halfWinY, fw.y);
     const isWindow = inX.mul(inY).mul(float(1.0).sub(isRoof));
 
     const winY = clamp(cellUV.y.sub(halfWinY).div(max(0.01, 1.0 - 2.0 * halfWinY)), 0.0, 1.0);
@@ -1154,9 +1154,9 @@ function createPreWarBuildingMaterial(opts = {}) {
     const ramp = fw.mul(2.0);
     const footprint = max(fwidth(uCoord), fwidth(vCoord)); 
 
-    const belt = filteredPulse(gridV.div(6.0), 0.86, 1.0, ramp.y.div(6.0)).mul(front);
-    const inX = filteredPulse(cellUV.x, effHalfX, float(1.0).sub(effHalfX), ramp.x).mul(open).mul(float(1.0).sub(belt));
-    const inY = filteredPulse(cellUV.y, effHalfY, float(1.0).sub(effHalfY), ramp.y);
+    const belt = 滤波器脉冲(gridV.div(6.0), 0.86, 1.0, ramp.y.div(6.0)).mul(front);
+    const inX = 滤波器脉冲(cellUV.x, effHalfX, float(1.0).sub(effHalfX), ramp.x).mul(open).mul(float(1.0).sub(belt));
+    const inY = 滤波器脉冲(cellUV.y, effHalfY, float(1.0).sub(effHalfY), ramp.y);
     const isWindow = inX.mul(inY);
 
     const brickH = 0.24;
@@ -1169,11 +1169,11 @@ function createPreWarBuildingMaterial(opts = {}) {
     const brickDome = smoothstep(0.0, 0.018, distU).mul(smoothstep(0.0, 0.018, distV)).mul(0.0045)
       .mul(float(1.0).sub(smoothstep(0.006, 0.012, footprint)));
 
-    const sillLedge = filteredPulse(cellUV.y, effHalfY.sub(0.032), effHalfY, ramp.y).mul(inX).mul(0.016);
+    const sillLedge = 滤波器脉冲(cellUV.y, effHalfY.sub(0.032), effHalfY, ramp.y).mul(inX).mul(0.016);
     const corniceLedge = belt.mul(0.022);
 
-    const inACBox = filteredPulse(cellUV.x, 0.31, 0.69, ramp.x)
-      .mul(filteredPulse(cellUV.y, effHalfY, effHalfY.add(0.22), ramp.y))
+    const inACBox = 滤波器脉冲(cellUV.x, 0.31, 0.69, ramp.x)
+      .mul(滤波器脉冲(cellUV.y, effHalfY, effHalfY.add(0.22), ramp.y))
       .mul(hasAC);
     const acLouverHeight = fract(cellUV.y.sub(effHalfY).div(0.22).mul(6.0)).mul(0.012)
       .mul(float(1.0).sub(smoothstep(0.012, 0.025, footprint)));
@@ -1189,19 +1189,19 @@ function createPreWarBuildingMaterial(opts = {}) {
     const glowHalfX = float(halfWinX + 0.015);
     const glowHalfY = float(halfWinY + 0.015);
 
-    const inX = filteredPulse(cellUV.x, glowHalfX, float(1.0).sub(glowHalfX), fw.x).mul(open);
-    const inY = filteredPulse(cellUV.y, glowHalfY, float(1.0).sub(glowHalfY), fw.y);
+    const inX = 滤波器脉冲(cellUV.x, glowHalfX, float(1.0).sub(glowHalfX), fw.x).mul(open);
+    const inY = 滤波器脉冲(cellUV.y, glowHalfY, float(1.0).sub(glowHalfY), fw.y);
     const isCornice = max(
-      filteredPulse(fract(gridV.div(6.0)), 0.86, 1.0, fw.y.div(6.0)).mul(front),
-      isGroundFloor.mul(filteredPulse(cellUV.y, 0.86, 1.0, fw.y))
+      滤波器脉冲(fract(gridV.div(6.0)), 0.86, 1.0, fw.y.div(6.0)).mul(front),
+      isGroundFloor.mul(滤波器脉冲(cellUV.y, 0.86, 1.0, fw.y))
     );
 
     const sashBarY = lineAA(cellUV.y.sub(0.52), 0.014).mul(float(1.0).sub(isGroundFloor));
     const sashBarX = lineAA(cellUV.x.sub(0.50), 0.010).mul(float(1.0).sub(isGroundFloor)).mul(0.55);
     const sashMask = max(sashBarY, sashBarX);
 
-    const inACBox = filteredPulse(cellUV.x, 0.31, 0.69, fw.x)
-      .mul(filteredPulse(cellUV.y, glowHalfY, glowHalfY.add(0.22), fw.y))
+    const inACBox = 滤波器脉冲(cellUV.x, 0.31, 0.69, fw.x)
+      .mul(滤波器脉冲(cellUV.y, glowHalfY, glowHalfY.add(0.22), fw.y))
       .mul(hasAC);
 
     const isWindow = inX.mul(inY)
@@ -1591,10 +1591,10 @@ function 创建铁栅栏材质() {
     const fw = fwidth(uv()).max(0.0001).toVar();
     const picketCoord = u.div(0.13);
     const postCoord = u.div(2.6).add(0.5);
-    const picket = filteredPulse(fract(picketCoord), 0.4, 0.6, fw.x.div(0.13))
+    const picket = 滤波器脉冲(fract(picketCoord), 0.4, 0.6, fw.x.div(0.13))
       .mul(clamp(float(0.985).sub(v).div(fw.y).add(0.5), 0.0, 1.0));
-    const post = filteredPulse(fract(postCoord), 0.483, 0.517, fw.x.div(2.6));
-    const rails = filteredPulse(v, 0.872, 0.928, fw.y).add(filteredPulse(v, 0.098, 0.142, fw.y));
+    const post = 滤波器脉冲(fract(postCoord), 0.483, 0.517, fw.x.div(2.6));
+    const rails = 滤波器脉冲(v, 0.872, 0.928, fw.y).add(滤波器脉冲(v, 0.098, 0.142, fw.y));
     const vertical = clamp(picket.add(post), 0.0, 1.0);
     const alpha = float(1.0).sub(float(1.0).sub(vertical).mul(float(1.0).sub(rails)));
     return vec4(color(0x171a17), alpha);
@@ -2562,7 +2562,7 @@ function createBillboardCanvasTexture(themeKey) {
   return tex;
 }
 
-function createBillboardMaterial(themeIndex = 0) {
+function 创建广告牌材质(themeIndex = 0) {
   const key = ((themeIndex % 6) + 6) % 6;
   if (_billboardCache.has(key)) return _billboardCache.get(key);
 
@@ -2924,7 +2924,7 @@ function 创建水面材质() {
         const bayF = u.div(3.2);
         const floorF = hRefl.div(3.6);
         const litWin = step(hash2D(floor(vec2(bayF, floorF)).add(lot.mul(0.731))), dens);
-        const pane = filteredPulse(fract(bayF), 0.16, 0.84, sU.div(3.2)).mul(filteredPulse(fract(floorF), 0.3, 0.88, sV.div(3.6)));
+        const pane = 滤波器脉冲(fract(bayF), 0.16, 0.84, sU.div(3.2)).mul(滤波器脉冲(fract(floorF), 0.3, 0.88, sV.div(3.6)));
         const winDetail = float(1.0).sub(smoothstep(0.7, 1.8, max(sU.div(3.2), sV.div(3.6))));
         const windows = mix(mix(dens.mul(0.394), litWin.mul(pane), winDetail), float(0.4 * 0.394), lotMix);
         const tint = mix(mix(color(0xffc58a), color(0xdde6ff), step(0.62, r3)), color(0xf6d3aa), lotMix);
@@ -3190,7 +3190,7 @@ function 创建神光材质() {
   return mat;
 }
 
-function createContactShadowMaterial() {
+function 创建接触阴影材质() {
   const mat = new THREE.MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -3243,9 +3243,9 @@ function 创建车灯光斑材质() {
 export {
   cityUniforms,
   WALL_KINDS,
-  filteredPulse,
-  createCurtainWallMaterial,
-  createPreWarBuildingMaterial,
+  滤波器脉冲,
+  创建幕墙材质,
+  创建战前建筑材质,
   创建立面砌块,
   创建克莱斯勒皇冠材质,
   创建车漆材质,
@@ -3263,11 +3263,11 @@ export {
   创建路面标线材质,
   创建人行道材质,
   创建路缘石材质,
-  createBillboardMaterial,
+  创建广告牌材质,
   创建水面材质,
   创建公园草坪材质,
   创建蒸汽材质,
   创建神光材质,
-  createContactShadowMaterial,
+  创建接触阴影材质,
   创建车灯光斑材质
 };

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 
-function createPartCollector({ keepUV = false } = {}) {
+function 创建部件收集器({ keepUV = false } = {}) {
   const buckets = new Map();
   const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const m = new THREE.Matrix4();
@@ -44,7 +44,7 @@ function createPartCollector({ keepUV = false } = {}) {
   };
 }
 
-function batchStaticGroupMeshes(rootGroup, excludeMaterials = null) {
+function 批处理静态组网格(rootGroup, excludeMaterials = null) {
   rootGroup.updateMatrixWorld(true);
   const invRoot = new THREE.Matrix4().copy(rootGroup.matrixWorld).invert();
   const buckets = new Map();
@@ -56,7 +56,7 @@ function batchStaticGroupMeshes(rootGroup, excludeMaterials = null) {
     if (!buckets.has(obj.material)) buckets.set(obj.material, []);
     buckets.get(obj.material).push(obj);
   });
-  const parts = createPartCollector({ keepUV: true });
+  const parts = 创建部件收集器({ keepUV: true });
   for (const [material, meshes] of buckets) {
     if (meshes.length < 2) continue;
     for (const mesh of meshes) {
@@ -75,4 +75,4 @@ function 由数组构建几何体(pos, nor, uv) {
   return g;
 }
 
-export { createPartCollector, batchStaticGroupMeshes, 由数组构建几何体 };
+export { 创建部件收集器, 批处理静态组网格, 由数组构建几何体 };

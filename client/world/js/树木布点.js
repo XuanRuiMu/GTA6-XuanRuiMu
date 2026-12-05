@@ -1,5 +1,5 @@
 import { blockAt } from './城市配置.js';
-import { hashPos } from './随机.js';
+import { 位置哈希 } from './随机.js';
 
 function 布放街道树木(points, existingSites, isClear) {
   const cells = new Map();
@@ -67,7 +67,7 @@ function 布放街道树木(points, existingSites, isClear) {
     }
     if (!fits) continue;
 
-    const r = hashPos(x, 6.1, z), species = hashPos(x, 4.4, z);
+    const r = 位置哈希(x, 6.1, z), species = 位置哈希(x, 4.4, z);
     const yaw = Math.atan2(edge.dx, edge.dz);
     const site = { x, y: 0.22, z, scale: narrow ? 0.54 + r * 0.1 : 0.6 + r * 0.2,
       species: narrow ? 1 : species < 0.4 ? 0 : species < 0.75 ? 1 : 2,

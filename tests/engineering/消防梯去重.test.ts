@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFireEscapes, 取消防梯键 } from '../../client/world/js/消防梯.js';
+import { 创建消防梯, 取消防梯键 } from '../../client/world/js/消防梯.js';
 
 const 一架 = { x: 12.5, y: 3, z: -40.25, ry: 0.4, facing: 0, storey: 5, h: 12 };
 
 function 建系统() {
-  return createFireEscapes({ add() {} } as unknown as Parameters<typeof createFireEscapes>[0]);
+  return 创建消防梯({ add() {} } as unknown as Parameters<typeof 创建消防梯>[0]);
 }
 
 test('消防梯去重_键把位置与朝向都算进去', () => {

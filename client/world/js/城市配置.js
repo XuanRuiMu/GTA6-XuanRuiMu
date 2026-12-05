@@ -82,7 +82,7 @@ ALL_AVENUES.push(
   { id: 'fdr', x: 1500, name: 'East Coast Drive', short: 'East Coast Dr', dir: 0, width: 26, isHighway: true, minZ: CUT_Z, maxZ: 6400, followsShore: 'east' }
 );
 const AVENUE_BY_ID = new Map(ALL_AVENUES.map((a) => [a.id, a]));
-const avenueX = (id) => AVENUE_BY_ID.get(String(id)).x;
+const 取大道横坐标 = (id) => AVENUE_BY_ID.get(String(id)).x;
 
 const coreAve = (id, name, extra = {}) => {
   const a = AVENUE_BY_ID.get(id);
@@ -376,7 +376,7 @@ for (const r of ROADS) {
     }
   }
 }
-function nearestRoads(x, z, radius = 60) {
+function 最近道路(x, z, radius = 60) {
   const best = new Map();
   const ix0 = Math.floor((x - radius) / ROAD_CELL), ix1 = Math.floor((x + radius) / ROAD_CELL);
   const iz0 = Math.floor((z - radius) / ROAD_CELL), iz1 = Math.floor((z + radius) / ROAD_CELL);
@@ -437,7 +437,7 @@ function blockAt(x, z) {
 }
 
 const Z = (n) => streetZ(n);
-const XA = (id) => avenueX(id);
+const XA = (id) => 取大道横坐标(id);
 const HOUSTON_Z = 3376; 
 const CANAL_Z = 4169;
 const CHAMBERS_Z = 4859;
@@ -492,14 +492,14 @@ for (const b of BLOCKS) b.district = 取分区(b.cx, b.cz);
 const LANDMARK_SITES = GEO.landmarks;
 const owtc = LANDMARK_SITES['One World Trade Center'];
 const TELEPORT_LOCATIONS = {
-  empire: { x: avenueX('5') + 3.6, z: streetZ(36), heading: 0 },
-  timessq: { x: avenueX('7') + 3.6, z: streetZ(46), heading: 0 },
-  chrysler: { x: avenueX('lex') + 3.6, z: streetZ(40), heading: Math.PI },
-  grandcentral: { x: avenueX('park') - 8.0, z: streetZ(40), heading: Math.PI },
-  bryant: { x: avenueX('6') + 3.6, z: streetZ(41), heading: Math.PI * 0.5 },
-  flatiron: { x: avenueX('5') + 3.6, z: streetZ(25), heading: 0 },
-  centralpark: { x: avenueX('6') + 3.6, z: streetZ(57), heading: Math.PI },
-  henge: { x: (avenueX('madison') + avenueX('park')) * 0.5, z: streetZ(34) - 3.6, heading: -Math.PI * 0.5 },
+  empire: { x: 取大道横坐标('5') + 3.6, z: streetZ(36), heading: 0 },
+  timessq: { x: 取大道横坐标('7') + 3.6, z: streetZ(46), heading: 0 },
+  chrysler: { x: 取大道横坐标('lex') + 3.6, z: streetZ(40), heading: Math.PI },
+  grandcentral: { x: 取大道横坐标('park') - 8.0, z: streetZ(40), heading: Math.PI },
+  bryant: { x: 取大道横坐标('6') + 3.6, z: streetZ(41), heading: Math.PI * 0.5 },
+  flatiron: { x: 取大道横坐标('5') + 3.6, z: streetZ(25), heading: 0 },
+  centralpark: { x: 取大道横坐标('6') + 3.6, z: streetZ(57), heading: Math.PI },
+  henge: { x: (取大道横坐标('madison') + 取大道横坐标('park')) * 0.5, z: streetZ(34) - 3.6, heading: -Math.PI * 0.5 },
   owtc: { x: -305.7, z: 5210, heading: Math.atan2(owtc.x + 305.7, owtc.z - 5210) }
 };
 const site = (name, fallback) => LANDMARK_SITES[name] || fallback;
@@ -534,7 +534,7 @@ const ISLAND_BOUNDS = (() => {
   return { minX, maxX, minZ, maxZ, sidewalkHeight: 0.22, waterLevel: -2.2 };
 })();
 
-function getBlockBounds(col, row) {
+function 取街块边界(col, row) {
   const westAve = AVENUES[col];
   const eastAve = AVENUES[col + 1];
   const northSt = STREETS[row];
@@ -556,10 +556,10 @@ function getBlockBounds(col, row) {
   };
 }
 
-function getLocationLabel(x, z) {
+function 取地点标签(x, z) {
   for (const lm of NYC_LANDMARKS) {
     if (Math.hypot(x - lm.x, z - lm.z) < 80) {
-      const near = nearestRoads(x, z, 120);
+      const near = 最近道路(x, z, 120);
       const ave = near.find((r) => !r.horizontal);
       const st = near.find((r) => r.horizontal);
       return `${罪恶都市地名(lm.name)}${ave && st ? ` · ${ave.road.name} & ${st.road.name}` : ''}`;
@@ -571,7 +571,7 @@ function getLocationLabel(x, z) {
     return 罪恶都市标签(`Central Park · ${取文本('位置.附近')} ${st.short}`);
   }
   const shore = getIslandBoundsAtZ(z);
-  const near = nearestRoads(x, z, 160);
+  const near = 最近道路(x, z, 160);
   const ave = near.find((r) => !r.horizontal);
   const st = near.find((r) => r.horizontal);
   if (z > CUT_Z && (x < shore.westX + 30 || x > shore.eastX - 30)) {
@@ -601,7 +601,7 @@ function oldAxis(table, v, keepWithin = 20, rowScale = 1) {
   const [a1, b1] = v < table[0][0] ? table[1] : table[table.length - 1];
   return b0 + ((v - a0) / (a1 - a0)) * (b1 - b0);
 }
-const fromOldFrame = (x, z) => ({ x: oldAxis(OLD_AVE_X, x, 20, 0.6), z: oldAxis(OLD_ST_Z, z, 14, 0.68) });
+const 旧帧坐标换算 = (x, z) => ({ x: oldAxis(OLD_AVE_X, x, 20, 0.6), z: oldAxis(OLD_ST_Z, z, 14, 0.68) });
 
 function isTypingInField(e) {
   return e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT');
@@ -609,14 +609,14 @@ function isTypingInField(e) {
 
 const SIGNAL_TIMING = { cycle: 60, avenueAmber: 26, avenueRed: 30, streetAmber: 56, walk: 7 };
 
-function signalPhase(time, isAvenue) {
+function 信号灯相位(time, isAvenue) {
   const { cycle, avenueAmber, avenueRed, streetAmber } = SIGNAL_TIMING;
   const t = ((time % cycle) + cycle) % cycle;
   if (isAvenue) return t < avenueAmber ? 'green' : t < avenueRed ? 'amber' : 'red';
   return t < avenueRed ? 'red' : t < streetAmber ? 'green' : 'amber';
 }
 
-function walkSignal(time, isAvenue) {
+function 行人过街信号(time, isAvenue) {
   const { cycle, avenueRed, walk } = SIGNAL_TIMING;
   const t = (((time - (isAvenue ? 0 : avenueRed)) % cycle) + cycle) % cycle;
   return t < walk;
@@ -661,14 +661,14 @@ export {
   CUT_Z,
   SIGNAL_TIMING,
   streetZ,
-  avenueX,
+  取大道横坐标,
   取分区,
   blockAt,
-  nearestRoads,
-  getBlockBounds,
-  getLocationLabel,
-  fromOldFrame,
+  最近道路,
+  取街块边界,
+  取地点标签,
+  旧帧坐标换算,
   isTypingInField,
-  signalPhase,
-  walkSignal
+  信号灯相位,
+  行人过街信号
 };

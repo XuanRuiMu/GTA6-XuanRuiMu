@@ -5,7 +5,7 @@ import {
   positionGeometry, positionLocal, normalGeometry,
   abs, floor, fract, mod, round, step, fwidth, max, min, mix, clamp
 } from 'three/tsl';
-import { filteredPulse } from './TSL材质.js';
+import { 滤波器脉冲 } from './TSL材质.js';
 
 const MAX_ESCAPES = 2400;
 const MAX_LANDINGS = 7; 
@@ -22,7 +22,7 @@ const filteredBar = Fn(([distance, halfWidth, footprint]) => {
   const w = max(footprint, 0.0001).toVar();
   return clamp(float(halfWidth).add(w.mul(0.5)).sub(abs(distance)).div(w), 0, min(1, float(halfWidth).mul(2).div(w)));
 });
-const repeatingBar = (coord, halfWidth, footprint) => filteredPulse(
+const repeatingBar = (coord, halfWidth, footprint) => 滤波器脉冲(
   fract(coord.add(0.5)), float(0.5).sub(halfWidth), float(0.5).add(halfWidth), footprint
 );
 const union = (a, b) => {
@@ -199,7 +199,7 @@ export function 创建消防梯材质() {
         const bay = along.mul(mix(6 / 1.1, 20 / 3.4, front));
         const fwBay = mix(fwZ.mul(6 / 1.1), fwX.mul(20 / 3.4), front);
         const pickets = repeatingBar(bay, 0.08, fwBay);
-        const guardHeight = filteredPulse(fract(level), 0, 1 / STOREY, fwLevel);
+        const guardHeight = 滤波器脉冲(fract(level), 0, 1 / STOREY, fwLevel);
         const rails = repeatingBar(level.sub(0.97 / STOREY), 0.03 / STOREY, fwLevel)
           .add(repeatingBar(level.sub(0.48 / STOREY), 0.018 / STOREY, fwLevel));
         const guards = union(pickets.mul(guardHeight), rails);
@@ -214,7 +214,7 @@ export function 创建消防梯材质() {
   return material;
 }
 
-export function createFireEscapes(group) {
+export function 创建消防梯(group) {
   const baseGeometry = 消防梯几何体();
   baseGeometry.computeBoundingBox();
   baseGeometry.computeBoundingSphere();

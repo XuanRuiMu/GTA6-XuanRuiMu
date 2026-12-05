@@ -8,7 +8,7 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { 创建后处理 } from './后处理.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
-import { getLocationLabel, getIslandBoundsAtZ, isTypingInField, ROADS, BLOCKS, NYC_LANDMARKS } from './城市配置.js';
+import { 取地点标签, getIslandBoundsAtZ, isTypingInField, ROADS, BLOCKS, NYC_LANDMARKS } from './城市配置.js';
 import { 构建城市网格 } from './城市网格.js';
 import { 构建行政区 } from './行政区.js';
 import { 构建地标 } from './地标.js';
@@ -21,7 +21,7 @@ import { 触屏控制 } from './触屏控制.js';
 import { 手柄控制 } from './手柄控制.js';
 import { 创建战斗输入总线, 安装键鼠战斗输入, 开火事件名 } from '../../ui/战斗输入.js';
 import * as 意图 from '../../input/意图.js';
-import { CameraSystem, CAMERA_PRESETS } from './摄像机.js';
+import { 摄像机系统, CAMERA_PRESETS } from './摄像机.js';
 import { 光照系统 } from './光照.js';
 import { 纽约地图系统 } from './纽约地图.js';
 import { 创建水下生态 } from './水下生态.js';
@@ -171,7 +171,7 @@ async function initApp() {
     contact: (c, x, y, z, r, out) => controllerManager.sphereContact(c, x, y, z, r, out)
   });
   let mapSystem = null;
-  const cameraSystem = new CameraSystem(renderer.domElement, controllerManager);
+  const cameraSystem = new 摄像机系统(renderer.domElement, controllerManager);
   const touchControls = new 触屏控制(controllerManager);
   const audioSystem = new 城市音频系统({ controllerManager, trafficSystem, highwayTraffic, streetDetails }, {});
   audioSystem.setEnabled(true);
@@ -594,7 +594,7 @@ async function initApp() {
     mapSystem.waypoint = {
       x: destination.x,
       z: destination.z,
-      name: getLocationLabel(destination.x, destination.z)
+      name: 取地点标签(destination.x, destination.z)
     };
     return destination;
   }
@@ -844,7 +844,7 @@ async function initApp() {
       fpsTimer = 0;
       const activeEnt = controllerManager.getActiveEntity();
       const where = activeEnt.position;
-      renderLocation(getLocationLabel(where.x, where.z));
+      renderLocation(取地点标签(where.x, where.z));
       globalThis.dispatchEvent(new CustomEvent('leonida:location', { detail: { label: locationText, x: where.x, y: where.y, z: where.z, heading: activeEnt.heading } }));
     }
   });

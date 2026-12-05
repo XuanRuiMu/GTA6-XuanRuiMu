@@ -15,16 +15,16 @@ import {
   MILL_ROCK_POLYGON
 } from './城市配置.js';
 import { 在陆地内, 岸线夹持 } from '../../../shared/domain/陆地.js';
-import { cityUniforms, 创建车漆材质, createContactShadowMaterial } from './TSL材质.js';
+import { cityUniforms, 创建车漆材质, 创建接触阴影材质 } from './TSL材质.js';
 import { 台地高度 } from '../../../shared/domain/地面过渡.js';
 import {
   BODY_SPECS,
-  buildCarGeometry,
+  构建汽车几何体,
   构建车门侧补片,
-  buildSteerableWheelGeo,
-  carTipZ,
-  createCarWheelMaterial,
-  createLoftedCarMaterial
+  构建可转向轮几何体,
+  取车头纵坐标,
+  创建汽车轮材质,
+  创建汽车放样材质
 } from './汽车.js';
 import {
   构建直升机机身几何体,
@@ -32,9 +32,9 @@ import {
   构建直升机尾桨几何体,
   创建直升机放样材质
 } from './直升机.js';
-import { PersonCrowd, PersonRig } from './行人.js';
-import { HEADLIGHTS, 创建车辆前照灯, placeVehicleHeadlight, headlightBeamScale } from './车灯.js';
-import { bryantParkLawn } from './地标.js';
+import { 行人群, 行人骨架 } from './行人.js';
+import { HEADLIGHTS, 创建车辆前照灯, 布置车辆前照灯, 前照灯光束缩放 } from './车灯.js';
+import { 布莱恩特公园草坪 } from './地标.js';
 import { 多边形接触 } from './建筑碰撞.js';
 import { 读取人物资源, 准备人物模型 } from './人物资源.js';
 import { 拆分片段表, 分层播放器 } from './动作分层.js';
@@ -553,9 +553,9 @@ class 第三人称控制器管理 {
   createPersonEntity() {
     const root = new THREE.Group();
     root.name = 'PlayerPerson';
-    const crowd = new PersonCrowd(1, { farDistance: Infinity });
+    const crowd = new 行人群(1, { farDistance: Infinity });
     crowd.meshes.forEach((m) => this.scene.add(m));
-    const rig = new PersonRig({ seed: 4.2, scale: 1.0, girth: 1.02, hair: 0.18, armSwing: 1.0 });
+    const rig = new 行人骨架({ seed: 4.2, scale: 1.0, girth: 1.02, hair: 0.18, armSwing: 1.0 });
     const 人物容器 = new THREE.Group();
     人物容器.name = '本地真实人物';
     人物容器.visible = false;
@@ -563,7 +563,7 @@ class 第三人称控制器管理 {
     const 人物类型 = localStorage.getItem('leonida.character') === 'jason' ? 'jason' : 'lucia';
     const shadowGeo = new THREE.PlaneGeometry(0.95, 0.95);
     shadowGeo.rotateX(-Math.PI * 0.5);
-    const pedShadow = new THREE.Mesh(shadowGeo, createContactShadowMaterial());
+    const pedShadow = new THREE.Mesh(shadowGeo, 创建接触阴影材质());
     pedShadow.position.y = 0.02;
     pedShadow.renderOrder = 998;
     root.add(pedShadow);
@@ -638,9 +638,9 @@ class 第三人称控制器管理 {
     root.add(chassisPivot);
 
     const spec = BODY_SPECS.taxi;
-    const taxiLoftMat = createLoftedCarMaterial(spec, 0xffbe14);
+    const taxiLoftMat = 创建汽车放样材质(spec, 0xffbe14);
 
-    const carBodyGeo = buildCarGeometry(spec, false);
+    const carBodyGeo = 构建汽车几何体(spec, false);
     const carBodyMesh = new THREE.Mesh(carBodyGeo, taxiLoftMat);
     carBodyMesh.castShadow = true;
     carBodyMesh.receiveShadow = true;
@@ -666,16 +666,16 @@ class 第三人称控制器管理 {
     for (const front of [true, false]) {
       const y = spec.plates[front ? 0 : 1];
       const plate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.008), nyPlateMat);
-      plate.position.set(0, y, carTipZ(spec, y, front) + (front ? 0.003 : -0.003));
-      plate.rotation.x = Math.atan((carTipZ(spec, y + 0.07, front) - carTipZ(spec, y - 0.07, front)) / 0.14);
+      plate.position.set(0, y, 取车头纵坐标(spec, y, front) + (front ? 0.003 : -0.003));
+      plate.rotation.x = Math.atan((取车头纵坐标(spec, y + 0.07, front) - 取车头纵坐标(spec, y - 0.07, front)) / 0.14);
       chassisPivot.add(plate);
     }
 
     const carState = taxiLoftMat.userData.carState;
 
-    const leftWheelGeo = buildSteerableWheelGeo(spec, -1);
-    const rightWheelGeo = buildSteerableWheelGeo(spec, 1);
-    const taxiWheelMat = createCarWheelMaterial({ wheelRadius: spec.wheelRadius });
+    const leftWheelGeo = 构建可转向轮几何体(spec, -1);
+    const rightWheelGeo = 构建可转向轮几何体(spec, 1);
+    const taxiWheelMat = 创建汽车轮材质({ wheelRadius: spec.wheelRadius });
 
     const wheels = [];
     let 真实车辆 = null;
@@ -699,7 +699,7 @@ class 第三人称控制器管理 {
 
     const carShadowGeo = new THREE.PlaneGeometry(2.22, 5.05);
     carShadowGeo.rotateX(-Math.PI * 0.5);
-    const carShadow = new THREE.Mesh(carShadowGeo, createContactShadowMaterial());
+    const carShadow = new THREE.Mesh(carShadowGeo, 创建接触阴影材质());
     carShadow.position.set(0, 0.02, 0.0);
     carShadow.renderOrder = 998;
     root.add(carShadow);
@@ -707,7 +707,7 @@ class 第三人称控制器管理 {
     const headLights = [];
     for (const side of [-1, 1]) {
       const spot = 创建车辆前照灯();
-      placeVehicleHeadlight(spot, spec, side);
+      布置车辆前照灯(spot, spec, side);
       chassisPivot.add(spot, spot.target);
       headLights.push(spot);
     }
@@ -861,16 +861,16 @@ class 第三人称控制器管理 {
     }
     leanPivot.add(crankPivot);
 
-    const riderCrowd = new PersonCrowd(1, { farDistance: Infinity });
+    const riderCrowd = new 行人群(1, { farDistance: Infinity });
     riderCrowd.meshes.forEach((m) => this.scene.add(m));
-    const riderRig = new PersonRig({ seed: 12.8, scale: 1.0, girth: 0.97, hair: 0.1 });
+    const riderRig = new 行人骨架({ seed: 12.8, scale: 1.0, girth: 0.97, hair: 0.1 });
     const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), helmetMat);
     helmet.scale.set(0.95, 0.68, 1.28);
     this.scene.add(helmet);
 
     const bikeShadowGeo = new THREE.PlaneGeometry(0.85, 2.25);
     bikeShadowGeo.rotateX(-Math.PI * 0.5);
-    const bikeShadow = new THREE.Mesh(bikeShadowGeo, createContactShadowMaterial());
+    const bikeShadow = new THREE.Mesh(bikeShadowGeo, 创建接触阴影材质());
     bikeShadow.position.set(0, 0.02, 0.0);
     bikeShadow.renderOrder = 998;
     root.add(bikeShadow);
@@ -1028,7 +1028,7 @@ class 第三人称控制器管理 {
     if (this.室内碰撞 && mode === 'person') return this.室内碰撞.地面Y;
     const 中央公园高 = 台地高度(x, z, CENTRAL_PARK_BOUNDS, 1.24);
     if (中央公园高 !== null) return 中央公园高;
-    const 草坪高 = 台地高度(x, z, bryantParkLawn, bryantParkLawn ? bryantParkLawn.top : 0);
+    const 草坪高 = 台地高度(x, z, 布莱恩特公园草坪, 布莱恩特公园草坪 ? 布莱恩特公园草坪.top : 0);
     if (草坪高 !== null) return 草坪高;
     if (mode === 'person') {
       return this.isPointOnSidewalk(x, z) ? ISLAND_BOUNDS.sidewalkHeight : 0.0;
@@ -1366,7 +1366,7 @@ class 第三人称控制器管理 {
     }
 
     const glow = cityUniforms && cityUniforms.uInteriorGlow ? cityUniforms.uInteriorGlow.value : 0.48;
-    const beamScale = headlightBeamScale(glow);
+    const beamScale = 前照灯光束缩放(glow);
     const car = this.entities.car;
     if (car.headLights) {
       for (const spot of car.headLights) {

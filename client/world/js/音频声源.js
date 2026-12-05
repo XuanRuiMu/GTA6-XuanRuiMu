@@ -1,4 +1,4 @@
-import { signalPhase, walkSignal } from './城市配置.js';
+import { 信号灯相位, 行人过街信号 } from './城市配置.js';
 
 const MOTOR_RANGE = 180;
 const SIREN_RANGE = 220;
@@ -148,7 +148,7 @@ class 城市声源 {
       if (d2 <= MOTOR_RANGE * MOTOR_RANGE) {
         this.snapshot.traffic += (1 - d2 / (MOTOR_RANGE * MOTOR_RANGE)) * (0.2 + 0.8 * unit(v.speed / 12));
       }
-      const green = !v.edge.to.signal || signalPhase(elapsed, v.edge.axisIndex === 0) === 'green';
+      const green = !v.edge.to.signal || 信号灯相位(elapsed, v.edge.axisIndex === 0) === 'green';
       const blocked = v.wait > 2 && v.speed < 0.5 && v.gap < 8 && v.leaderSpeed < 0.5 && green && !v.conn && !v.yielding;
       const item = this.motor(v, v.bus ? 'bus' : v.engine, v.x, 0.7, v.z,
         v.speed, roadLoad(v.speed, v.acc, v.driver.a), v.yaw + v.yawOffset, !!v.isPolice, false, seedAt(seedOffset + i), blocked);
@@ -217,7 +217,7 @@ class 城市声源 {
       item.x = site.x;
       item.y = site.y;
       item.z = site.z;
-      item.walk = walkSignal(elapsed, site.isAvenue);
+      item.walk = 行人过街信号(elapsed, site.isAvenue);
       item.seed = seedAt(10000 + i);
     }
     return this.snapshot;

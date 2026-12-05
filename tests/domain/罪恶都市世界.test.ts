@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 城市边界, 约束世界坐标, 约束水域坐标, 目的地注册表, 解析目的地, 玩家出生坐标, 是开阔水域, 是可行走陆地, 步行入水点, 游泳上岸点, 是水域坐标, 水面高度, 游泳冲刺速度 } from '../../shared/domain/罪恶都市世界.js';
 import { 发现注册表, 水域目的地注册表, 解析水域目的地 } from '../../shared/domain/潜水领域.js';
-import { ISLAND_BOUNDS, getLocationLabel, nearestRoads, NYC_LANDMARKS } from '../../client/world/js/城市配置.js';
+import { ISLAND_BOUNDS, 取地点标签, 最近道路, NYC_LANDMARKS } from '../../client/world/js/城市配置.js';
 import { 从存档创建玩家 } from '../../shared/domain/玩家状态.js';
 import { 罪恶都市标签 } from '../../client/world/js/罪恶都市地名.js';
 
 function 距最近道路(x: number, z: number): number {
-  return nearestRoads(x, z, 200)[0]?.dist ?? Number.POSITIVE_INFINITY;
+  return 最近道路(x, z, 200)[0]?.dist ?? Number.POSITIVE_INFINITY;
 }
 
 test('世界坐标_合法边界_原值保留且高度分离', () => {
@@ -79,8 +79,8 @@ test('出生坐标_连续标识都落在真实道路', () => {
 
 test('可见城市名称_主要地标和位置标签不再出现纽约原名', () => {
   assert.equal(NYC_LANDMARKS.find(landmark => landmark.id === 'esb')?.name, 'Vice City Tower');
-  assert.equal(getLocationLabel(-2050, 0).includes('Vice City Bay Waterfront'), true);
-  assert.equal(getLocationLabel(0, 9000), 'Vice City Bay Waterfront');
+  assert.equal(取地点标签(-2050, 0).includes('Vice City Bay Waterfront'), true);
+  assert.equal(取地点标签(0, 9000), 'Vice City Bay Waterfront');
   for (const landmark of NYC_LANDMARKS) assert.doesNotMatch(landmark.name, /Empire State|Chrysler|Times Square|New York/);
 });
 

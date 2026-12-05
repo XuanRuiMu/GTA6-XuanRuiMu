@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { bryantParkLawn } from './地标.js';
+import { 布莱恩特公园草坪 } from './地标.js';
 import { polygonContains } from './建筑碰撞.js';
 import { 相机距离, 相机视野, 抖动偏移, 遮挡距离 } from '../../../shared/domain/手感参数.js';
 import { 演出偏移 } from '../../../shared/domain/动画分层.js';
@@ -42,7 +42,7 @@ function 默认取瞄准() {
   return false;
 }
 
-class CameraSystem {
+class 摄像机系统 {
   constructor(domElement, controllerManager, 选项 = {}) {
     this.domElement = domElement;
     this.controllerManager = controllerManager;
@@ -506,7 +506,7 @@ class CameraSystem {
 
       case 'beachPark': {
         const sway = Math.sin(elapsed * 0.25) * 1.5;
-        const lawn = bryantParkLawn || { minX: -260, maxX: -150, minZ: 40, maxZ: 120, top: 1.3 };
+        const lawn = 布莱恩特公园草坪 || { minX: -260, maxX: -150, minZ: 40, maxZ: 120, top: 1.3 };
         const lz = (lawn.minZ + lawn.maxZ) * 0.5;
         desiredPos.set(lawn.minX + 18.0, lawn.top + 1.7, lz + sway);
         desiredLook.set(lawn.maxX + 260.0, 70.0, lz - 60.0);
@@ -594,4 +594,4 @@ function 抖动强度(参数, 时钟) {
   return 参数.峰值 * 剩余 * 剩余 * 剩余;
 }
 
-export { CAMERA_PRESETS, CameraSystem };
+export { CAMERA_PRESETS, 摄像机系统 };

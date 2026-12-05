@@ -11,7 +11,7 @@ function part(geometry, id) {
   return g;
 }
 
-function mirrorSection(right, center, z) {
+function 镜像截面(right, center, z) {
   const pts = [];
   for (const [x, y] of right) pts.push(new THREE.Vector3(-x, y, z));
   if (center) pts.push(new THREE.Vector3(center[0], center[1], z));
@@ -33,7 +33,7 @@ function 圆角矩形形状(hw, hh, r) {
   return s;
 }
 
-function roundedBox(hw, hh, depth, r, bevel = 0.012) {
+function 圆角盒(hw, hh, depth, r, bevel = 0.012) {
   const g = new THREE.ExtrudeGeometry(圆角矩形形状(hw - bevel, hh - bevel, Math.max(0.002, r - bevel)), {
     depth: Math.max(0.001, depth - 2 * bevel),
     bevelEnabled: true,
@@ -45,4 +45,4 @@ function roundedBox(hw, hh, depth, r, bevel = 0.012) {
   return g.translate(0, 0, -(depth - 2 * bevel) / 2);
 }
 
-export { part, mirrorSection, 圆角矩形形状, roundedBox };
+export { part, 镜像截面, 圆角矩形形状, 圆角盒 };

@@ -1,9 +1,9 @@
 import { blockAt } from './城市配置.js';
 import { 创建行人路线 } from './行人路线.js';
-import { PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './行人.js';
+import { 行人群, 行人骨架, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './行人.js';
 import { 布娃娃, RAGDOLL_POINTS } from './布娃娃.js';
 import { 载具撞人参数, 扫掠撞人, 计算撞人反应 } from '../../../shared/domain/载具撞人领域.js';
-import { prand } from './随机.js';
+import { 伪随机 } from './随机.js';
 
 const NUM_PEDS = 480; 
 const PED_BASE = 340;
@@ -70,11 +70,11 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     n.curb = []; 
   }
 
-  const pedCrowd = new PersonCrowd(NUM_PEDS);
+  const pedCrowd = new 行人群(NUM_PEDS);
   const peds = [];
   for (let i = 0; i < NUM_PEDS; i++) {
-    const female = prand(i, 1) < 0.48;
-    const hairRoll = prand(i, 2);
+    const female = 伪随机(i, 1) < 0.48;
+    const hairRoll = 伪随机(i, 2);
     peds.push({
       placed: false,
       crossesStreets: i % 6 === 0, 
@@ -92,9 +92,9 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       coord: 0,
       line: 0, 
       waiting: false,
-      walkDelay: 0.2 + prand(i, 8) * 1.3,
+      walkDelay: 0.2 + 伪随机(i, 8) * 1.3,
       walkAt: -1,
-      speed: 1.22 + (i % 5) * 0.1 + prand(i, 3) * 0.08, 
+      speed: 1.22 + (i % 5) * 0.1 + 伪随机(i, 3) * 0.08, 
       v: 0, 
       pause: 0,
       route: null,
@@ -122,14 +122,14 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       type: 'pedestrian',
       fall: null, 
       ragdoll: null,
-      rig: new PersonRig({
+      rig: new 行人骨架({
         seed: i * 1.6180339 + 0.13,
         female,
-        scale: (female ? 0.91 : 0.97) + prand(i, 4) * 0.1,
-        girth: 0.9 + prand(i, 5) * 0.24,
+        scale: (female ? 0.91 : 0.97) + 伪随机(i, 4) * 0.1,
+        girth: 0.9 + 伪随机(i, 5) * 0.24,
         hair: female ? (hairRoll < 0.68 ? 1 : 0.3 + hairRoll * 0.25) : hairRoll < 0.08 ? 1 : hairRoll * 0.35,
-        armSwing: 0.75 + prand(i, 6) * 0.5,
-        stride: 0.94 + prand(i, 7) * 0.12
+        armSwing: 0.75 + 伪随机(i, 6) * 0.5,
+        stride: 0.94 + 伪随机(i, 7) * 0.12
       })
     });
   }

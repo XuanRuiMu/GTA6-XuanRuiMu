@@ -325,7 +325,7 @@ class 布娃娃 {
     if (dx * dx + dz * dz > (m.shape.reach + 1.2) ** 2) return false;
     for (let i = 0; i < COUNT; i++) {
       const o = i * 3, r = this.r[i];
-      moverLocal(m, 1, this.x[o], this.x[o + 1], this.x[o + 2], _local);
+      移动体局部坐标(m, 1, this.x[o], this.x[o + 1], this.x[o + 2], _local);
       if (m.shape.inside(_local.x, _local.y, _local.z, r)) return true;
       if (_local.y < 0.35 && m.shape.underWheel(_local.x, _local.z, r) && m.vx * m.vx + m.vz * m.vz > 0.25) return true;
     }
@@ -335,7 +335,7 @@ class 布娃娃 {
   covered(movers) {
     for (let m = 0; m < movers.length; m++) {
       const mv = movers[m];
-      moverLocal(mv, 1, this.pelvisX, this.pelvisY, this.pelvisZ, _local);
+      移动体局部坐标(mv, 1, this.pelvisX, this.pelvisY, this.pelvisZ, _local);
       const shape = mv.shape;
       if (Math.abs(_local.x) < shape.halfAt(_local.z) + 0.3 && _local.z < shape.frontAt(_local.x) + 0.3
         && _local.z > shape.rearAt(_local.x) - 0.3) return true;
@@ -642,7 +642,7 @@ function 创建移动体() {
   };
 }
 
-function moverLocal(m, a, px, py, pz, out) {
+function 移动体局部坐标(m, a, px, py, pz, out) {
   const back = (1 - a) * m.dt;
   const heading = m.heading - m.yawRate * back;
   const sin = Math.sin(heading), cos = Math.cos(heading);
@@ -679,12 +679,12 @@ const _a = { x: 0, y: 0, z: 0 };
 const _b = { x: 0, y: 0, z: 0 };
 function pushOutOfMover(m, a0, a1, px, py, pz, x, o, r, n) {
   const shape = m.shape;
-  const now = moverLocal(m, a1, x[o], x[o + 1], x[o + 2], _a);
+  const now = 移动体局部坐标(m, a1, x[o], x[o + 1], x[o + 2], _a);
   if (!shape.inside(now.x, now.y, now.z, r)) {
     _wheel.hit = now.y < 0.35 && shape.underWheel(now.x, now.z, r);
     return false;
   }
-  const was = moverLocal(m, a0, px, py, pz, _b);
+  const was = 移动体局部坐标(m, a0, px, py, pz, _b);
   let lx = now.x, ly = now.y, lz = now.z;
   const half = shape.halfAt(lz) + r, front = shape.frontAt(lx) + r, rear = shape.rearAt(lx) - r;
   const top = shape.topAt(lx, lz) + r;
@@ -853,4 +853,4 @@ function 车辆外形(geometry, { cell = 0.08, wheels = [] } = {}) {
   return shape;
 }
 
-export { RAGDOLL_POINTS, 布娃娃, 创建移动体, 车辆外形, moverLocal };
+export { RAGDOLL_POINTS, 布娃娃, 创建移动体, 车辆外形, 移动体局部坐标 };

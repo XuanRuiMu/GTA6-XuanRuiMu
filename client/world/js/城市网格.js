@@ -32,7 +32,7 @@ import {
   WATERFRONT_PIERS,
   BLOCKS,
   streetZ,
-  avenueX,
+  取大道横坐标,
   ALL_AVENUES,
   ALL_STREETS,
   blockAt,
@@ -55,23 +55,23 @@ import {
   创建公园灯光池材质,
   创建隧道暗部材质
 } from './TSL材质.js';
-import { createRoadPaintChunkBuilder } from './路面标线.js';
-import { pointInPolygon, polygonArea, polygonBounds } from './多边形.js';
-import { prand, minStdRandom } from './随机.js';
+import { 创建路面标线分块器 } from './路面标线.js';
+import { pointInPolygon, 多边形面积, 多边形包围盒 } from './多边形.js';
+import { 伪随机, 最小标准随机 } from './随机.js';
 import { 罪恶都市标签 } from './罪恶都市地名.js';
-import { batchStaticGroupMeshes, 由数组构建几何体 } from './批处理.js';
+import { 批处理静态组网格, 由数组构建几何体 } from './批处理.js';
 import { GEO } from './纽约地理数据.js';
 
 let 中央公园空地;
-let parkTreeSites;
+let 公园树位;
 let 公园灯位;
-let pavedPlazaRects;
+let 铺装广场矩形;
 let 人行道街块;
 let 罗斯福大道高架;
 let streetGroundSurfaces = [];
 
 function addStreetGround(poly, height) {
-  streetGroundSurfaces.push({ poly, height, ...polygonBounds(poly) });
+  streetGroundSurfaces.push({ poly, height, ...多边形包围盒(poly) });
 }
 
 function 取街道地面高度(x, z) {
@@ -213,7 +213,7 @@ function rectPolygon(minX, maxX, minZ, maxZ) {
 }
 
 function clipPolygonToConvex(pts, convex) {
-  const s = polygonArea(convex) > 0 ? 1 : -1;
+  const s = 多边形面积(convex) > 0 ? 1 : -1;
   let out = pts;
   for (let i = 0; i < convex.length && out.length; i++) {
     const a = convex[i];
@@ -244,7 +244,7 @@ function offsetConvexPolygon(pts, d) {
     return Math.hypot(q.x - p.x, q.z - p.z) > 0.05;
   });
   const n = src.length;
-  const s = polygonArea(src) > 0 ? 1 : -1;
+  const s = 多边形面积(src) > 0 ? 1 : -1;
   const out = [];
   for (let i = 0; i < n; i++) {
     const p0 = src[(i + n - 1) % n];
@@ -270,7 +270,7 @@ function offsetConvexPolygon(pts, d) {
 function offsetPolygonInward(pts, d) {
   const n = pts.length;
   if (n < 3) return null;
-  const area = polygonArea(pts);
+  const area = 多边形面积(pts);
   const s = area > 0 ? 1 : -1; 
   const out = [];
   for (let i = 0; i < n; i++) {
@@ -292,7 +292,7 @@ function offsetPolygonInward(pts, d) {
     const len = Math.min(3 * d, d / Math.max(1e-3, cos));
     out.push({ x: q.x + mx * len, z: q.z + mz * len });
   }
-  const a2 = polygonArea(out);
+  const a2 = 多边形面积(out);
   return a2 * area > 0 && Math.abs(a2) < Math.abs(area) ? out : null;
 }
 
@@ -301,7 +301,7 @@ function offsetPolygon(pts, d) {
   if (d > 0) return offsetPolygonInward(pts, d);
   const n = pts.length;
   if (n < 3) return null;
-  const s = polygonArea(pts) > 0 ? -1 : 1; 
+  const s = 多边形面积(pts) > 0 ? -1 : 1; 
   const D = -d;
   const out = [];
   for (let i = 0; i < n; i++) {
@@ -643,7 +643,7 @@ function buildWaterfrontPiers(group) {
   const DY = 0.12; 
   const Y_AXIS = new THREE.Vector3(0, 1, 0);
   const trees = [];
-  const rnd = minStdRandom(1234567);
+  const rnd = 最小标准随机(1234567);
 
   const frame = (x0, z0, theta) => {
     const c = Math.cos(theta), sn = Math.sin(theta);
@@ -1421,7 +1421,7 @@ function 构建城市网格(scene) {
     setPavingStyle(top.geometry, style);
     group.add(top);
     addStreetGround(topPoly, topY);
-    pavedRects.push(polygonBounds(pts));
+    pavedRects.push(多边形包围盒(pts));
   }
   function addBox(mat, x, y, z, w, h, d, rotY = 0, cast = true) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -1474,7 +1474,7 @@ function 构建城市网格(scene) {
       const west = clipPolygonHalfPlane(strip, -1, 0, -(ave.x - aveHalf)); 
       const east = clipPolygonHalfPlane(strip, 1, 0, ave.x + aveHalf); 
       for (const piece of [west, east]) {
-        if (piece.length >= 3 && Math.abs(polygonArea(piece)) > 25) pieces.push({ pts: piece, zN, zS, west: piece === west });
+        if (piece.length >= 3 && Math.abs(多边形面积(piece)) > 25) pieces.push({ pts: piece, zN, zS, west: piece === west });
       }
     }
     return pieces;
@@ -1484,7 +1484,7 @@ function 构建城市网格(scene) {
   const tsPieces = tsDef ? plazaPieces(tsDef, 47, 42, '7') : [];
   const hsPieces = hsDef ? plazaPieces(hsDef, 35, 33, '6') : [];
   const footprintOf = (pts) => {
-    const b = polygonBounds(pts);
+    const b = 多边形包围盒(pts);
     addFootprint((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2, b.maxX - b.minX, b.maxZ - b.minZ);
   };
   for (const pc of [...tsPieces, ...hsPieces]) {
@@ -1492,7 +1492,7 @@ function 构建城市网格(scene) {
     footprintOf(pc.pts);
   }
   const pieceBox = (pc) => {
-    const { minX, maxX } = polygonBounds(pc.pts);
+    const { minX, maxX } = 多边形包围盒(pc.pts);
     return { minX, maxX, cx: (minX + maxX) / 2 };
   };
   const insidePiece = (pc, x, z, m = 1.5) => {
@@ -1764,21 +1764,21 @@ function 构建城市网格(scene) {
 
   function scatterParkTrees(pts, spacing, y, margin, speciesMix) {
     const inner = offsetConvexPolygon(pts, -margin);
-    const { minX: x0, maxX: x1, minZ: z0, maxZ: z1 } = polygonBounds(inner);
+    const { minX: x0, maxX: x1, minZ: z0, maxZ: z1 } = 多边形包围盒(inner);
     for (let gx = x0; gx <= x1; gx += spacing) {
       for (let gz = z0; gz <= z1; gz += spacing) {
-        const tx = gx + (prand(gx, gz) - 0.5) * spacing * 0.7;
-        const tz = gz + (prand(gz, gx, 1) - 0.5) * spacing * 0.7;
+        const tx = gx + (伪随机(gx, gz) - 0.5) * spacing * 0.7;
+        const tz = gz + (伪随机(gz, gx, 1) - 0.5) * spacing * 0.7;
         if (!pointInPolygon(inner, tx, tz)) continue;
-        const r = prand(tx, tz, 2);
+        const r = 伪随机(tx, tz, 2);
         const species = r < speciesMix[0] ? 0 : (r < speciesMix[0] + speciesMix[1] ? 1 : 2);
-        treeSites.push({ x: tx, y, z: tz, scale: 0.95 + prand(tx, tz, 3) * 0.35, species });
+        treeSites.push({ x: tx, y, z: tz, scale: 0.95 + 伪随机(tx, tz, 3) * 0.35, species });
       }
     }
   }
 
   function lineBedEdges(bed, benchStep = 7.0) {
-    const s = polygonArea(bed) > 0 ? 1 : -1;
+    const s = 多边形面积(bed) > 0 ? 1 : -1;
     for (let i = 0; i < bed.length; i++) {
       const a = bed[i];
       const b = bed[(i + 1) % bed.length];
@@ -1818,7 +1818,7 @@ function 构建城市网格(scene) {
         const am = a1 + (a2 - a1) * f;
         poly = clipPolygonHalfPlane(poly, Math.cos(am), Math.sin(am), hubR + halfPath + 0.6);
       }
-      if (poly.length < 3 || Math.abs(polygonArea(poly)) < 30) continue;
+      if (poly.length < 3 || Math.abs(多边形面积(poly)) < 30) continue;
       const bed = poly.map((p) => ({ x: p.x + hx, z: p.z + hz }));
       group.add(createExtrudedPolygonMesh(bed, 0.2, BED_Y - 0.21, graniteMat, true, false));
       const lawn = offsetConvexPolygon(bed, -0.3);
@@ -1905,7 +1905,7 @@ function 构建城市网格(scene) {
         const pz = a.z + (b.z - a.z) * t;
         if (gates.some((g) => Math.hypot(g.x - px, g.z - pz) < 3.6)) continue;
         if (k % 4 === 2) addLamp(px, PARK_Y, pz);
-        else treeSites.push({ x: px, y: PARK_Y, z: pz, scale: 1.05 + prand(px, pz, 4) * 0.3, species: 0 });
+        else treeSites.push({ x: px, y: PARK_Y, z: pz, scale: 1.05 + 伪随机(px, pz, 4) * 0.3, species: 0 });
       }
     }
     return { minX, maxX, minZ, maxZ, fi, inset };
@@ -1920,7 +1920,7 @@ function 构建城市网格(scene) {
   };
   const smallParks = {};
   const wsq = parkRect('Washington Square Park');
-  const x5 = avenueX('5');
+  const x5 = 取大道横坐标('5');
   for (const [key, def] of Object.entries({
     madison: parkRect('Madison Square Park', { speciesMix: [0.7, 0.1], cells: [{ extraRays: [-QUARTER, QUARTER], hubR: 6, fountain: 4.2 }] }),
     union: parkRect('Union Square Park', { speciesMix: [0.75, 0.15], southPlaza: 18, openSouth: true, cells: [{ extraRays: [-QUARTER, 0, Math.PI], hubR: 5 }] }),
@@ -1930,7 +1930,7 @@ function 构建城市网格(scene) {
   const parkFrames = {};
   for (const key of Object.keys(smallParks)) parkFrames[key] = buildSmallPark(smallParks[key]);
 
-  const wsArchX = avenueX('5');
+  const wsArchX = 取大道横坐标('5');
   const wsArchZ = parkFrames.washington ? parkFrames.washington.minZ + 4.6 : 2815;
   if (parkFrames.washington) {
     const archShape = new THREE.Shape();
@@ -2016,13 +2016,13 @@ function 构建城市网格(scene) {
     const SP = 11;
     for (let gx = b.minX + SP * 0.5; gx < b.maxX; gx += SP) {
       for (let gz = b.minZ + SP * 0.5; gz < b.maxZ; gz += SP) {
-        const tx = gx + (prand(gx, gz) - 0.5) * SP * 0.7;
-        const tz = gz + (prand(gz, gx, 1) - 0.5) * SP * 0.7;
-        if (prand(tx, tz, 9) < 0.3) continue; 
+        const tx = gx + (伪随机(gx, gz) - 0.5) * SP * 0.7;
+        const tz = gz + (伪随机(gz, gx, 1) - 0.5) * SP * 0.7;
+        if (伪随机(tx, tz, 9) < 0.3) continue; 
         const inner = lawnTop || bed;
         if (!pointInPolygon(inner, tx, tz)) continue;
-        const r = prand(tx, tz, 2);
-        treeSites.push({ x: tx, y: BED_Y, z: tz, scale: 0.9 + prand(tx, tz, 3) * 0.4, species: r < 0.55 ? 0 : (r < 0.75 ? 1 : 2) });
+        const r = 伪随机(tx, tz, 2);
+        treeSites.push({ x: tx, y: BED_Y, z: tz, scale: 0.9 + 伪随机(tx, tz, 3) * 0.4, species: r < 0.55 ? 0 : (r < 0.75 ? 1 : 2) });
       }
     }
     for (let i = 0; i < slab.length; i++) {
@@ -2050,7 +2050,7 @@ function 构建城市网格(scene) {
       for (let x = pmBlock.minX + 4.5; x < pmBlock.maxX; x += 9) {
         for (let z = pmBlock.minZ + 4.5; z < pmBlock.maxZ; z += 9) {
           if (!plazaIn || !pointInPolygon(plazaIn, x, z) || inTerminal(x, z)) continue;
-          treeSites.push({ x, y: PARK_Y, z, scale: 0.85 + prand(x, z, 5) * 0.3, species: prand(z, x, 6) < 0.55 ? 1 : 0 });
+          treeSites.push({ x, y: PARK_Y, z, scale: 0.85 + 伪随机(x, z, 5) * 0.3, species: 伪随机(z, x, 6) < 0.55 ? 1 : 0 });
         }
       }
     }
@@ -2064,7 +2064,7 @@ function 构建城市网格(scene) {
     for (let i = (iStart - 1 + C.length) % C.length, k = 0; k < C.length && onTip(C[i]); i = (i - 1 + C.length) % C.length, k++) back.push(C[i]);
     tip.push(...back.reverse(), ...fwd);
     const nearCastle = (x, z, m) => Math.hypot(x - castleC.x, z - castleC.z) < castleC.r + m;
-    const signA = polygonArea(C);
+    const signA = 多边形面积(C);
     const edgeO = (a, b) => {
       const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const s0 = signA > 0 ? 1 : -1; 
@@ -2081,7 +2081,7 @@ function 构建城市网格(scene) {
         const pz = a.z + ((b.z - a.z) * t) / len;
         if (inTerminal(px, pz)) continue;
         if (k % 3 === 1) addLamp(px - o.x * 3.3, COPING_TOP, pz - o.z * 3.3);
-        else if (!nearCastle(px, pz, 4)) treeSites.push({ x: px - o.x * 4.0, y: COPING_TOP, z: pz - o.z * 4.0, scale: 0.85 + prand(px, pz, 7) * 0.25, species: prand(pz, px, 8) < 0.6 ? 0 : 1, tier: 1 });
+        else if (!nearCastle(px, pz, 4)) treeSites.push({ x: px - o.x * 4.0, y: COPING_TOP, z: pz - o.z * 4.0, scale: 0.85 + 伪随机(px, pz, 7) * 0.25, species: 伪随机(pz, px, 8) < 0.6 ? 0 : 1, tier: 1 });
       }
     }
     const railSegs = [];
@@ -2197,18 +2197,18 @@ function 构建城市网格(scene) {
     group.add(poolInst);
   }
 
-  parkTreeSites = treeSites;
+  公园树位 = treeSites;
   公园灯位 = lampMatrices.map((m) => ({ x: m.elements[12], y: m.elements[13] + 4.17, z: m.elements[14] }));
-  pavedPlazaRects = pavedRects;
+  铺装广场矩形 = pavedRects;
   人行道街块 = blockSidewalks; 
 
   buildWaterfrontPiers(group);
 
 
-  const roadPaint = createRoadPaintChunkBuilder('RoadMarkings');
+  const roadPaint = 创建路面标线分块器('RoadMarkings');
   const highwayLanes = buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMat: cpLawnMat, curbMat, roadMat, roadPaint });
 
-  batchStaticGroupMeshes(group, new Set([waterMat, roadMat, cpLawnMat, cpMeadowMat]));
+  批处理静态组网格(group, new Set([waterMat, roadMat, cpLawnMat, cpMeadowMat]));
 
   scene.add(group);
 
@@ -2322,7 +2322,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
 
   const WHITE = new THREE.Color(0xe6e2d6);
   const YELLOW = new THREE.Color(0xe8ad22);
-  const paint = roadPaint || createRoadPaintChunkBuilder('ShoreHighwayMarkings');
+  const paint = roadPaint || 创建路面标线分块器('ShoreHighwayMarkings');
   function paintLine(rows, dOf, w, col, period = 1, duty = 1) {
     const pts = rows.map((r) => {
       const d = dOf(r);
@@ -2423,14 +2423,14 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
     const z0 = rows[0].z;
     for (let zt = z0; zt <= rows[rows.length - 1].z; zt += spacing) {
       for (let k = 0; k < 8; k++) {
-        const z = zt + (k % 2) * spacing * 0.5 + (prand(zt, k) - 0.5) * spacing * 0.45;
+        const z = zt + (k % 2) * spacing * 0.5 + (伪随机(zt, k) - 0.5) * spacing * 0.45;
         const r = rows[Math.round((z - z0) / STEP)];
         if (!r || !r[key]) continue;
         const [a, b] = r[key];
-        const d = a + 1.9 + k * rowGap + (prand(k, zt) - 0.5) * 1.0;
+        const d = a + 1.9 + k * rowGap + (伪随机(k, zt) - 0.5) * 1.0;
         if (d > b - 1.6) break;
-        if (blocked(r, d) || (key === 'river' && blocked(r, a)) || prand(z, d) < 0.1) continue;
-        treeSites.push({ x: X(r, d), y: LAWN_Y, z, scale: s0 + prand(d, z) * (s1 - s0), species: pickSpecies(prand(z * 0.37, d), mix), tier });
+        if (blocked(r, d) || (key === 'river' && blocked(r, a)) || 伪随机(z, d) < 0.1) continue;
+        treeSites.push({ x: X(r, d), y: LAWN_Y, z, scale: s0 + 伪随机(d, z) * (s1 - s0), species: pickSpecies(伪随机(z * 0.37, d), mix), tier });
       }
     }
   }
@@ -2439,10 +2439,10 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
     const z0 = rows[0].z;
     const z1 = rows[rows.length - 1].z;
     for (let zt = z0 + 4; zt <= z1; zt += 16) {
-      const z = zt + (prand(zt, 3.1) - 0.5) * 3;
+      const z = zt + (伪随机(zt, 3.1) - 0.5) * 3;
       const r = rows[Math.round((z - z0) / STEP)];
       if (!r || r.river || blocked(r, -4.4)) continue;
-      treeSites.push({ x: X(r, -4.4), y: COPING_Y, z, scale: 0.8 + prand(z, 7.7) * 0.25, species: prand(z, 1.9) < 0.6 ? 0 : 1, tier: 1 });
+      treeSites.push({ x: X(r, -4.4), y: COPING_Y, z, scale: 0.8 + 伪随机(z, 7.7) * 0.25, species: 伪随机(z, 1.9) < 0.6 ? 0 : 1, tier: 1 });
     }
     for (let z = z0 + 12; z <= z1; z += 26) {
       const r = rows[Math.round((z - z0) / STEP)];
@@ -3035,9 +3035,9 @@ export {
   构建城市网格,
   取街道地面高度,
   中央公园空地,
-  parkTreeSites,
+  公园树位,
   公园灯位,
-  pavedPlazaRects,
+  铺装广场矩形,
   人行道街块,
   罗斯福大道高架
 };

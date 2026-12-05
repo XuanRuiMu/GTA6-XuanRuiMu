@@ -1,7 +1,7 @@
 export type 猫状态 = 'idle' | 'sit' | 'walk' | 'groom' | 'sleep' | 'curious' | 'flee' | 'pounce' | 'petted';
 const 状态集合 = new Set<猫状态>(['idle', 'sit', 'walk', 'groom', 'sleep', 'curious', 'flee', 'pounce', 'petted']);
 export type 猫快照 = { 当前: 猫状态; 可抚摸: boolean; 表扬次数: number; 喂食次数: number; 品种: string; 幽灵猫: boolean; 引导目标: string | null };
-export class CatState {
+export class 猫状态记录 {
   当前: 猫状态 = 'idle';
   可抚摸 = false;
   表扬次数 = 0;

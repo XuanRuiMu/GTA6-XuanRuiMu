@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 广告文案 } from './广告文案.js';
-import { createFireEscapes } from './消防梯.js';
+import { 创建消防梯 } from './消防梯.js';
 import { 添加建筑细节 } from './建筑细节.js';
 import {
   Fn,
@@ -25,13 +25,13 @@ import {
   ISLAND_BOUNDS,
   LANDMARK_SITES,
   streetZ,
-  avenueX
+  取大道横坐标
 } from './城市配置.js';
 import {
-  createPreWarBuildingMaterial,
-  createCurtainWallMaterial,
-  createBillboardMaterial,
-  filteredPulse,
+  创建战前建筑材质,
+  创建幕墙材质,
+  创建广告牌材质,
+  滤波器脉冲,
   cityUniforms
 } from './TSL材质.js';
 import { GEO } from './纽约地理数据.js';
@@ -39,7 +39,7 @@ import { REAL_BUILDINGS } from './建筑地理数据.js';
 import { 创建建筑占地 } from './建筑占地.js';
 import { 规划屋顶广告块数, 广告离顶高, 水塔底部高度, 屋顶物件落地 } from '../../../shared/domain/屋顶物件.js';
 import { polygonContains, polygonBoxOverlaps } from './建筑碰撞.js';
-import { pavedPlazaRects, parkTreeSites, 人行道街块 } from './城市网格.js';
+import { 铺装广场矩形, 公园树位, 人行道街块 } from './城市网格.js';
 import { mulberry32 } from './随机.js';
 
 
@@ -149,7 +149,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
   const allBlocks = [];
 
   const facades = [
-    [createPreWarBuildingMaterial, {
+    [创建战前建筑材质, {
       stoneColor: 0xd8cdb8,
       trimColor: 0x9e937f,
       windowGlassColor: 0x1a2836,
@@ -159,7 +159,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
       warmth: 0.80,
       seed: 12.4
     }],
-    [createPreWarBuildingMaterial, {
+    [创建战前建筑材质, {
       stoneColor: 0xa45a45,
       trimColor: 0xcab9a0,
       windowGlassColor: 0x16222e,
@@ -169,7 +169,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
       warmth: 0.86,
       seed: 27.8
     }],
-    [createCurtainWallMaterial, {
+    [创建幕墙材质, {
       glassTint: 0x1a3a52,
       frameTint: 0x3b4c5b,
       windowWidth: 2.7,
@@ -179,7 +179,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
       reflectivity: 0.92,
       seed: 63.5
     }],
-    [createCurtainWallMaterial, {
+    [创建幕墙材质, {
       glassTint: 0x242220,
       frameTint: 0x3c3631,
       windowWidth: 2.5,
@@ -189,7 +189,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
       reflectivity: 0.88,
       seed: 81.9
     }],
-    [createCurtainWallMaterial, {
+    [创建幕墙材质, {
       glassTint: 0x264664,
       frameTint: 0xb0bcc8,
       windowWidth: 2.9,
@@ -225,7 +225,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
   const LANDMARK_RESERVE = [
     ['Empire State Building'], ['Chrysler Building'], ['One Vanderbilt'], ['Grand Central Terminal'], ['MetLife Building'],
     ['Stephen A. Schwarzman Building'], ['One Times Square'], ['30 Rockefeller Plaza'], ['Citigroup Center'],
-    ['Seagram Building', { x0: avenueX('park') + 20 }], ['Flatiron Building'], ['One World Trade Center'], ['New York Stock Exchange']
+    ['Seagram Building', { x0: 取大道横坐标('park') + 20 }], ['Flatiron Building'], ['One World Trade Center'], ['New York Stock Exchange']
   ].map(([name, o]) => {
     const t = LANDMARK_SITES[name];
     if (!t) return null;
@@ -359,8 +359,8 @@ function 构建城市街块(scene, landmarkColliders = []) {
   });
 
   {
-    const plazas = pavedPlazaRects || [];
-    const sites = parkTreeSites;
+    const plazas = 铺装广场矩形 || [];
+    const sites = 公园树位;
     const hit = (r, x0, x1, z0, z1) => r.minX < x1 && r.maxX > x0 && r.minZ < z1 && r.maxZ > z0;
     for (const s of (sites && 人行道街块) || []) {
       const x0 = s.cx - s.w / 2;
@@ -443,7 +443,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
       byVariant.get(bb.variant).push(g);
     }
     for (const [variant, geos] of byVariant) {
-      const mesh = new THREE.Mesh(mergeGeometries(geos), createBillboardMaterial(variant));
+      const mesh = new THREE.Mesh(mergeGeometries(geos), 创建广告牌材质(variant));
       mesh.name = `TimesSquareBillboards_${variant}`;
       group.add(mesh);
       for (const g of geos) g.dispose();
@@ -487,10 +487,10 @@ function 构建城市街块(scene, landmarkColliders = []) {
   woodMat.colorNode = Fn(() => {
     const u = uv();
     const staveCoord = u.x.mul(28.0);
-    const staveSeam = filteredPulse(fract(staveCoord), 0.46, 0.54, fwidth(staveCoord));
+    const staveSeam = 滤波器脉冲(fract(staveCoord), 0.46, 0.54, fwidth(staveCoord));
     const staveTone = mix(color(0x8e6343), color(0x5c3e26), staveSeam.mul(0.55));
     const bandCoord = u.y.mul(5.0);
-    const isHoop = filteredPulse(fract(bandCoord), 0.42, 0.58, fwidth(bandCoord));
+    const isHoop = 滤波器脉冲(fract(bandCoord), 0.42, 0.58, fwidth(bandCoord));
     return mix(staveTone, color(0x1f2328), isHoop);
   })();
   const roofCapMat = new THREE.MeshStandardNodeMaterial({ color: 0x3b4045, roughness: 0.65, metalness: 0.3 });
@@ -550,12 +550,12 @@ function 构建城市街块(scene, landmarkColliders = []) {
     const fanDist = min(fan1, fan2);
     const inFanWell = smoothstep(0.19, 0.17, fanDist);
     const fanCoord = fanDist.mul(16.0);
-    const fanRing = filteredPulse(fract(fanCoord), 0.4835, 0.5165, fwidth(fanCoord)).mul(inFanWell);
+    const fanRing = 滤波器脉冲(fract(fanCoord), 0.4835, 0.5165, fwidth(fanCoord)).mul(inFanWell);
     const topCol = mix(color(0x889098), color(0x1b2026), inFanWell.mul(0.82).sub(fanRing.mul(0.45)));
 
     const inLouverBox = step(0.12, u.x).mul(step(u.x, 0.88)).mul(step(0.18, u.y)).mul(step(u.y, 0.82));
     const slatCoord = u.y.mul(14.0);
-    const louverSlat = filteredPulse(fract(slatCoord), 0.45, 1.0, fwidth(slatCoord)).mul(inLouverBox);
+    const louverSlat = 滤波器脉冲(fract(slatCoord), 0.45, 1.0, fwidth(slatCoord)).mul(inLouverBox);
     const panelSeam = smoothstep(0.03, 0.0, abs(fract(u.x.mul(3.0)).sub(0.5)));
     const sideCol = mix(color(0x7c848c), color(0x282e36), max(louverSlat.mul(0.72), panelSeam.mul(0.35)));
     return mix(sideCol, topCol, isTop);
@@ -565,7 +565,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
   hvacInst.frustumCulled = false;
   group.add(hvacInst);
 
-  const fireEscapeSystem = createFireEscapes(group);
+  const fireEscapeSystem = 创建消防梯(group);
 
   const awningMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.65 });
   const awningPalette = [

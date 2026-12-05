@@ -9,7 +9,7 @@ import {
   streetZ,
   SIGNAL_TIMING,
   blockAt,
-  fromOldFrame,
+  旧帧坐标换算,
   CENTRAL_PARK_BOUNDS as CPB,
   BLOCKS,
   LANDMARK_SITES
@@ -21,10 +21,10 @@ import { 布放街道树木 } from './树木布点.js';
 import { 创建地铁入口部件, 创建餐车部件 } from './街道道具.js';
 import { 创建地铁入口 } from './地铁入口.js';
 import { 罪恶都市路名 } from './罪恶都市地名.js';
-import { pavedPlazaRects, 中央公园空地, parkTreeSites, 公园灯位 } from './城市网格.js';
-import { pointInPolygon, polygonBounds, distToSegment } from './多边形.js';
-import { hashPos } from './随机.js';
-import { bryantParkLawn } from './地标.js';
+import { 铺装广场矩形, 中央公园空地, 公园树位, 公园灯位 } from './城市网格.js';
+import { pointInPolygon, 多边形包围盒, 点线距离 } from './多边形.js';
+import { 位置哈希 } from './随机.js';
+import { 布莱恩特公园草坪 } from './地标.js';
 
 
 function createStreetSignBladeTexture(label) {
@@ -180,7 +180,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     addFootprint(x, z, width, width, true);
   }
 
-  const plazaRects = pavedPlazaRects || [];
+  const plazaRects = 铺装广场矩形 || [];
   const inPlaza = (x, z, m = 1.0) =>
     plazaRects.some((r) => x > r.minX - m && x < r.maxX + m && z > r.minZ - m && z < r.maxZ + m);
 
@@ -485,7 +485,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   ];
   for (const cs of canyonShafts) {
     const shaft = new THREE.Mesh(godRayGeo, godRayMat);
-    const at = fromOldFrame(cs.x, cs.z); 
+    const at = 旧帧坐标换算(cs.x, cs.z); 
     shaft.position.set(at.x, cs.y, at.z);
     shaft.rotation.set(0.12, cs.rotY, cs.rotZ);
     group.add(shaft);
@@ -509,7 +509,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   ];
   for (const st of steamLocations) {
     const wtc = LANDMARK_SITES['One World Trade Center'];
-    const at = st.z > 1000 && wtc ? { x: wtc.x + 48, z: wtc.z - 40 } : fromOldFrame(st.x, st.z);
+    const at = st.z > 1000 && wtc ? { x: wtc.x + 48, z: wtc.z - 40 } : 旧帧坐标换算(st.x, st.z);
     st.x = at.x;
     st.z = at.z;
   }
@@ -691,7 +691,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
 
   const cartMatrices = [];
   for (const [ox, oz] of cartLocations) {
-    const raw = fromOldFrame(ox, oz);
+    const raw = 旧帧坐标换算(ox, oz);
     const site = findPropSite(raw.x, raw.z, 3.5, 3.5);
     if (!site) continue;
     const { x, z } = site;
@@ -745,7 +745,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   const mixSpecies = (r, plane, locust) => (r < plane ? 0 : (r < plane + locust ? 1 : 2));
 
 
-  const bpl = bryantParkLawn;
+  const bpl = 布莱恩特公园草坪;
   if (bpl) {
     const ty = bpl.top - 0.2;
     for (let tx = bpl.minX - 6; tx <= bpl.maxX + 6; tx += 6.5) {
@@ -762,17 +762,17 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   const cp = CPB;
   for (let tx = cp.minX + 8; tx <= cp.maxX - 8; tx += 9.5) {
     treePositions.push({ x: tx, y: CP_LAWN_Y, z: cp.maxZ - 5, scale: 0.95, species: 0 });
-    treePositions.push({ x: tx + 3.5, y: CP_LAWN_Y, z: cp.maxZ - 16, scale: 1.0, species: mixSpecies(hashPos(tx, 1, 2), 0.5, 0.1) });
-    if (hashPos(tx, 7, 3) > 0.35) {
-      treePositions.push({ x: tx - 2.5, y: CP_LAWN_Y, z: cp.maxZ - 31, scale: 1.05, species: mixSpecies(hashPos(tx, 3, 4), 0.4, 0.15) });
+    treePositions.push({ x: tx + 3.5, y: CP_LAWN_Y, z: cp.maxZ - 16, scale: 1.0, species: mixSpecies(位置哈希(tx, 1, 2), 0.5, 0.1) });
+    if (位置哈希(tx, 7, 3) > 0.35) {
+      treePositions.push({ x: tx - 2.5, y: CP_LAWN_Y, z: cp.maxZ - 31, scale: 1.05, species: mixSpecies(位置哈希(tx, 3, 4), 0.4, 0.15) });
     }
   }
 
   for (let tz = cp.maxZ - 10; tz >= cp.minZ + 10; tz -= 14) {
-    treePositions.push({ x: cp.maxX - 5, y: CP_LAWN_Y, z: tz, scale: 0.92, species: mixSpecies(hashPos(tz, 1, 1), 0.55, 0.1) });
-    treePositions.push({ x: cp.maxX - 15, y: CP_LAWN_Y, z: tz - 6, scale: 0.98, species: mixSpecies(hashPos(tz, 2, 1), 0.3, 0.1) });
-    treePositions.push({ x: cp.minX + 5, y: CP_LAWN_Y, z: tz, scale: 0.92, species: mixSpecies(hashPos(tz, 3, 1), 0.55, 0.1) });
-    treePositions.push({ x: cp.minX + 15, y: CP_LAWN_Y, z: tz - 6, scale: 0.98, species: mixSpecies(hashPos(tz, 4, 1), 0.3, 0.1) });
+    treePositions.push({ x: cp.maxX - 5, y: CP_LAWN_Y, z: tz, scale: 0.92, species: mixSpecies(位置哈希(tz, 1, 1), 0.55, 0.1) });
+    treePositions.push({ x: cp.maxX - 15, y: CP_LAWN_Y, z: tz - 6, scale: 0.98, species: mixSpecies(位置哈希(tz, 2, 1), 0.3, 0.1) });
+    treePositions.push({ x: cp.minX + 5, y: CP_LAWN_Y, z: tz, scale: 0.92, species: mixSpecies(位置哈希(tz, 3, 1), 0.55, 0.1) });
+    treePositions.push({ x: cp.minX + 15, y: CP_LAWN_Y, z: tz - 6, scale: 0.98, species: mixSpecies(位置哈希(tz, 4, 1), 0.3, 0.1) });
   }
 
   const cpClear = 中央公园空地;
@@ -785,7 +785,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
 
   if (cpClear) {
     const withBox = (pts) => {
-      const b = polygonBounds(pts);
+      const b = 多边形包围盒(pts);
       return { pts, x0: b.minX - 4, x1: b.maxX + 4, z0: b.minZ - 4, z1: b.maxZ + 4 };
     };
     const polys = cpClear.polygons.map(withBox);
@@ -802,7 +802,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
         if (x < D.x0 || x > D.x1 || z < D.z0 || z > D.z1) continue;
         for (let i = 0; i < D.wp.length - 1; i++) {
           const [ax, az] = D.wp[i], [bx, bz] = D.wp[i + 1];
-          if (distToSegment(x, z, ax, az, bx, bz) < 7.5) return true;
+          if (点线距离(x, z, ax, az, bx, bz) < 7.5) return true;
         }
       }
       for (const r of cpClear.rects) if (x > r.minX - 2.5 && x < r.maxX + 2.5 && z > r.minZ - 2.5 && z < r.maxZ + 2.5) return true;
@@ -814,22 +814,22 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     const z102 = streetZ(102);
     for (let gz = cp.maxZ - 24; gz >= cp.minZ + 12; gz -= SP) {
       for (let gx = cp.minX + 22; gx <= cp.maxX - 22; gx += SP) {
-        const tx = gx + (hashPos(gx, 2.1, gz) - 0.5) * SP * 0.95;
-        const tz = gz + (hashPos(gz, 5.7, gx) - 0.5) * SP * 0.95;
+        const tx = gx + (位置哈希(gx, 2.1, gz) - 0.5) * SP * 0.95;
+        const tz = gz + (位置哈希(gz, 5.7, gx) - 0.5) * SP * 0.95;
         const woods = (tz > z79 && tz < z79 + 300 && tx > cp.minX + 120 && tx < cp.minX + 480) || (tz < z102 && tx < cp.minX + 520);
         const glade = Math.sin(tx * 0.019 + 1.3) * Math.sin(tz * 0.016 + 0.4) > 0.6;
         const grove = Math.sin(tx * 0.009 + tz * 0.004) + Math.sin(tz * 0.011 - tx * 0.006 + 2.0); 
         const skip = grove > 0.6 ? 0.05 : (grove < -0.8 ? 0.55 : 0.2);
-        if (!woods && (glade || hashPos(tx, 9.1, tz) < skip)) continue;
+        if (!woods && (glade || 位置哈希(tx, 9.1, tz) < skip)) continue;
         if (blocked(tx, tz)) continue;
-        const r = hashPos(tz, 6.6, tx);
+        const r = 位置哈希(tz, 6.6, tx);
         const scale = r < 0.18 ? 0.55 + r * 0.8 : 0.72 + Math.pow(r, 0.8) * 0.72; 
-        treePositions.push({ x: tx, y: CP_LAWN_Y, z: tz, scale, species: mixSpecies(hashPos(tx, 4.4, tz), 0.4, 0.15) });
+        treePositions.push({ x: tx, y: CP_LAWN_Y, z: tz, scale, species: mixSpecies(位置哈希(tx, 4.4, tz), 0.4, 0.15) });
       }
     }
   }
 
-  for (const s of parkTreeSites || []) treePositions.push(s);
+  for (const s of 公园树位 || []) treePositions.push(s);
 
   let sidewalkTreePositions = 布放街道树木(REAL_TREES, treePositions,
     (x, z) => !inPlaza(x, z, 1.5) && isClearOfPoles(x, z, 2.2));

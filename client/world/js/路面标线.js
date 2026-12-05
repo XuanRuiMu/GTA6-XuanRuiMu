@@ -12,7 +12,7 @@ const PAINT_CULL_DISTANCE = 1650;
 const PAINT_MAX_SEGMENT = 200;
 const WIDEN_SPHERE_PAD = 16; 
 
-function createRoadPaintChunkBuilder(name, { cellSize = PAINT_CELL_SIZE, cullDistance = PAINT_CULL_DISTANCE } = {}) {
+function 创建路面标线分块器(name, { cellSize = PAINT_CELL_SIZE, cullDistance = PAINT_CULL_DISTANCE } = {}) {
   const cells = new Map();
 
   function pushQuad(ax, ay, az, bx, by, bz, sx, sz, col, period, duty, u0, u1) {
@@ -101,7 +101,7 @@ function createRoadPaintChunkBuilder(name, { cellSize = PAINT_CELL_SIZE, cullDis
 }
 
 function 构建路面标线(scene, network, sharedBuilder = null) {
-  const builder = sharedBuilder || createRoadPaintChunkBuilder('RoadMarkings');
+  const builder = sharedBuilder || 创建路面标线分块器('RoadMarkings');
   const lines = [];
   const bends = new Map();
 
@@ -248,4 +248,4 @@ function 构建路面标线(scene, network, sharedBuilder = null) {
   return group;
 }
 
-export { 构建路面标线, createRoadPaintChunkBuilder };
+export { 构建路面标线, 创建路面标线分块器 };

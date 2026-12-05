@@ -1,4 +1,4 @@
-import { CatState, type 猫快照 } from './猫领域.js';
+import { 猫状态记录, type 猫快照 } from './猫领域.js';
 
 export type 动物类型 = '猫' | '狗';
 export type 动物选项 = { 幽灵目标?: string; 类型?: 动物类型; 友好?: boolean };
@@ -6,7 +6,7 @@ export type 动物选项 = { 幽灵目标?: string; 类型?: 动物类型; 友�
 const 名称键表: Readonly<Record<动物类型, string>> = Object.freeze({ 猫: '经济.动物.猫', 狗: '经济.动物.狗' });
 const 品种表: Readonly<Record<动物类型, string>> = Object.freeze({ 猫: 'tabby', 狗: 'shepherd' });
 
-export type 动物记录 = { 类型: 动物类型; 名称键: string; 位置: { x: number; y: number; z: number }; 状态: CatState };
+export type 动物记录 = { 类型: 动物类型; 名称键: string; 位置: { x: number; y: number; z: number }; 状态: 猫状态记录 };
 
 export class 动物领域 {
   private readonly 动物表 = new Map<string, 动物记录>();
@@ -17,10 +17,10 @@ export class 动物领域 {
   类型(id: string): 动物类型 | null {
     return this.动物表.get(id)?.类型 ?? null;
   }
-  创建(id: string, position: { x: number; y: number; z: number }, 选项: 动物选项 = {}): CatState | null {
+  创建(id: string, position: { x: number; y: number; z: number }, 选项: 动物选项 = {}): 猫状态记录 | null {
     if (this.动物表.has(id) || !id || id.length > 64 || ![position.x, position.y, position.z].every(Number.isFinite)) return null;
     const 类型 = 选项.类型 === '狗' ? '狗' : '猫';
-    const 状态 = new CatState();
+    const 状态 = new 猫状态记录();
     状态.品种 = 品种表[类型];
     if (选项.幽灵目标) 状态.设置幽灵猫(选项.幽灵目标);
     if (选项.友好 && !状态.幽灵猫) 状态.可抚摸 = true;

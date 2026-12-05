@@ -1,16 +1,16 @@
 import * as THREE from 'three/webgpu';
-import { getBlockBounds, LANDMARK_SITES, BLOCKS } from './城市配置.js';
+import { 取街块边界, LANDMARK_SITES, BLOCKS } from './城市配置.js';
 import {
-  createPreWarBuildingMaterial,
-  createCurtainWallMaterial,
+  创建战前建筑材质,
+  创建幕墙材质,
   创建立面砌块,
   创建克莱斯勒皇冠材质,
-  createBillboardMaterial
+  创建广告牌材质
 } from './TSL材质.js';
-import { batchStaticGroupMeshes } from './批处理.js';
+import { 批处理静态组网格 } from './批处理.js';
 import { 广告文案 } from './广告文案.js';
 
-let bryantParkLawn;
+let 布莱恩特公园草坪;
 
 
 function 构建地标(scene) {
@@ -110,15 +110,15 @@ function 构建地标(scene) {
     reflectivity: 0.88,
     seed: 58.2
   };
-  const landmarkLimestoneCrownMat = createPreWarBuildingMaterial(LIMESTONE_CROWN);
-  const landmarkMarbleStoneMat = createPreWarBuildingMaterial(MARBLE_STONE);
-  const landmarkSilverCurtainMat = createCurtainWallMaterial(SILVER_CURTAIN);
-  const landmarkBronzeCurtainMat = createCurtainWallMaterial(BRONZE_CURTAIN);
+  const landmarkLimestoneCrownMat = 创建战前建筑材质(LIMESTONE_CROWN);
+  const landmarkMarbleStoneMat = 创建战前建筑材质(MARBLE_STONE);
+  const landmarkSilverCurtainMat = 创建幕墙材质(SILVER_CURTAIN);
+  const landmarkBronzeCurtainMat = 创建幕墙材质(BRONZE_CURTAIN);
   const boxLocalTwins = new Map([
-    [landmarkLimestoneCrownMat, createPreWarBuildingMaterial({ ...LIMESTONE_CROWN, boxLocal: true })],
-    [landmarkMarbleStoneMat, createPreWarBuildingMaterial({ ...MARBLE_STONE, boxLocal: true })],
-    [landmarkSilverCurtainMat, createCurtainWallMaterial({ ...SILVER_CURTAIN, boxLocal: true })],
-    [landmarkBronzeCurtainMat, createCurtainWallMaterial({ ...BRONZE_CURTAIN, boxLocal: true })]
+    [landmarkLimestoneCrownMat, 创建战前建筑材质({ ...LIMESTONE_CROWN, boxLocal: true })],
+    [landmarkMarbleStoneMat, 创建战前建筑材质({ ...MARBLE_STONE, boxLocal: true })],
+    [landmarkSilverCurtainMat, 创建幕墙材质({ ...SILVER_CURTAIN, boxLocal: true })],
+    [landmarkBronzeCurtainMat, 创建幕墙材质({ ...BRONZE_CURTAIN, boxLocal: true })]
   ]);
 
   function fitToSite(objs, site, c0, { height, horizontal, stretch = false, offset = [0, 0] } = {}) {
@@ -177,7 +177,7 @@ function 构建地标(scene) {
 
   {
     const c0 = colliders.length;
-    const b = getBlockBounds(2, 5);
+    const b = 取街块边界(2, 5);
     const esb = new THREE.Group();
     esb.position.set(b.cx, 0, b.cz);
 
@@ -295,7 +295,7 @@ function 构建地标(scene) {
 
   {
     const c0 = colliders.length;
-    const b = getBlockBounds(5, 3);
+    const b = 取街块边界(5, 3);
     const chrysler = new THREE.Group();
     chrysler.position.set(b.cx - 8, 0, b.cz + 6);
 
@@ -379,7 +379,7 @@ function 构建地标(scene) {
 
   {
     const c0 = colliders.length;
-    const b = getBlockBounds(3, 3);
+    const b = 取街块边界(3, 3);
     const vanderbilt = new THREE.Group();
     vanderbilt.position.set(b.cx + 12, 0, b.cz + 5);
 
@@ -433,7 +433,7 @@ function 构建地标(scene) {
 
   {
     const c0 = colliders.length;
-    const b = getBlockBounds(4, 3);
+    const b = 取街块边界(4, 3);
     const gctGroup = new THREE.Group();
     gctGroup.position.set(b.cx, 0, b.cz);
 
@@ -549,7 +549,7 @@ function 构建地标(scene) {
 
   {
     const c0 = colliders.length;
-    const b = getBlockBounds(2, 4);
+    const b = 取街块边界(2, 4);
     const bpGroup = new THREE.Group();
     bpGroup.position.set(b.cx, 0, b.cz);
 
@@ -657,12 +657,12 @@ function 构建地标(scene) {
     fitToSite([bpGroup], blockSite('Bryant Park'), c0, { height: 30, stretch: true });
     bpGroup.updateMatrixWorld(true);
     const lb = new THREE.Box3().setFromObject(lawn);
-    bryantParkLawn = { minX: lb.min.x, maxX: lb.max.x, minZ: lb.min.z, maxZ: lb.max.z, top: lb.max.y };
+    布莱恩特公园草坪 = { minX: lb.min.x, maxX: lb.max.x, minZ: lb.min.z, maxZ: lb.max.z, top: lb.max.y };
   }
 
   {
     const c0 = colliders.length;
-    const b = getBlockBounds(1, 3);
+    const b = 取街块边界(1, 3);
     const tsGroup = new THREE.Group();
     tsGroup.position.set(b.cx, 0, b.cz);
 
@@ -681,16 +681,16 @@ function 构建地标(scene) {
     for (let s = 0; s < 5; s++) {
       const panelH = 17.5;
       const panelY = 14 + s * 19.5;
-      const screenW = new THREE.Mesh(new THREE.PlaneGeometry(otsD - 2, panelH), createBillboardMaterial(s));
+      const screenW = new THREE.Mesh(new THREE.PlaneGeometry(otsD - 2, panelH), 创建广告牌材质(s));
       screenW.rotation.y = -Math.PI * 0.5;
       screenW.position.set(otsX - otsW * 0.5 - 0.25, panelY, 14);
       tsGroup.add(screenW);
 
-      const screenS = new THREE.Mesh(new THREE.PlaneGeometry(otsW - 2, panelH), createBillboardMaterial(s + 1));
+      const screenS = new THREE.Mesh(new THREE.PlaneGeometry(otsW - 2, panelH), 创建广告牌材质(s + 1));
       screenS.position.set(otsX, panelY, 14 + otsD * 0.5 + 0.25);
       tsGroup.add(screenS);
 
-      const screenN = new THREE.Mesh(new THREE.PlaneGeometry(otsW - 2, panelH), createBillboardMaterial(s + 3));
+      const screenN = new THREE.Mesh(new THREE.PlaneGeometry(otsW - 2, panelH), 创建广告牌材质(s + 3));
       screenN.rotation.y = Math.PI;
       screenN.position.set(otsX, panelY, 14 - otsD * 0.5 - 0.25);
       tsGroup.add(screenN);
@@ -714,7 +714,7 @@ function 构建地标(scene) {
 
   {
     const c0 = colliders.length;
-    const b = getBlockBounds(2, 2);
+    const b = 取街块边界(2, 2);
     const rockGroup = new THREE.Group();
     rockGroup.position.set(b.cx, 0, b.cz);
 
@@ -761,7 +761,7 @@ function 构建地标(scene) {
 
   {
     const c0 = colliders.length;
-    const b = getBlockBounds(5, 1);
+    const b = 取街块边界(5, 1);
     const citiGroup = new THREE.Group();
     citiGroup.position.set(b.cx, 0, b.cz);
 
@@ -811,7 +811,7 @@ function 构建地标(scene) {
 
   {
     const c0 = colliders.length;
-    const b = getBlockBounds(2, 7);
+    const b = 取街块边界(2, 7);
     const flatironGroup = new THREE.Group();
     flatironGroup.position.set(b.cx + 28, 0, b.cz - 4);
 
@@ -857,7 +857,7 @@ function 构建地标(scene) {
 
   {
     const c0 = colliders.length;
-    const b = getBlockBounds(4, 1);
+    const b = 取街块边界(4, 1);
     const seagramGroup = new THREE.Group();
     seagramGroup.position.set(b.cx, 0, b.cz);
 
@@ -997,10 +997,10 @@ function 构建地标(scene) {
     group.add(inst);
   }
 
-  batchStaticGroupMeshes(group, new Set([stainlessSteelMat]));
+  批处理静态组网格(group, new Set([stainlessSteelMat]));
 
   scene.add(group);
   return { group, colliders };
 }
 
-export { 构建地标, bryantParkLawn };
+export { 构建地标, 布莱恩特公园草坪 };

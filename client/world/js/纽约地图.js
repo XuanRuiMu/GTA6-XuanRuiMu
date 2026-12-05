@@ -25,7 +25,7 @@ import {
   MILL_ROCK_POLYGON,
   EAST_RIVER_BRIDGES,
   OUTER_BRIDGES,
-  getLocationLabel,
+  取地点标签,
   isTypingInField
 } from './城市配置.js';
 import { 取文本, 订阅语言变更 } from '../../locales/index.js';
@@ -772,7 +772,7 @@ class 纽约地图系统 {
           if (coordinates) coordinates.textContent = 取文本('坐标.鼠标').replace('{x}', wPos.x.toFixed(1)).replace('{z}', wPos.z.toFixed(1));
           globalThis.dispatchEvent(new CustomEvent('leonida:map-coordinate', { detail: { x: wPos.x, z: wPos.z, source: 'cursor' } }));
           if (this.elHoverInfo) {
-            this.elHoverInfo.textContent = `${getLocationLabel(wPos.x, wPos.z)} · ${取文本('地图.悬停传送')}`;
+            this.elHoverInfo.textContent = `${取地点标签(wPos.x, wPos.z)} · ${取文本('地图.悬停传送')}`;
           }
         }
       });
@@ -793,7 +793,7 @@ class 纽约地图系统 {
             this.waypoint = {
               x: wPos.x,
               z: wPos.z,
-              name: getLocationLabel(wPos.x, wPos.z)
+              name: 取地点标签(wPos.x, wPos.z)
             };
             if (this.onTeleport) {
               this.onTeleport(wPos.x, wPos.z);
@@ -1133,7 +1133,7 @@ class 纽约地图系统 {
     const scale = this.miniScale;
 
     if (this.elMiniStreet) {
-      const label = getLocationLabel(px, pz);
+      const label = 取地点标签(px, pz);
       if (label !== this.miniStreetText) {
         this.miniStreetText = label;
         this.elMiniStreet.textContent = label;
@@ -1364,7 +1364,7 @@ class 纽约地图系统 {
         const profile = JSON.parse(localStorage.getItem('leonida.profile') || '{}');
         if (profile.character === 'jason') 角色名 = 'JASON';
       } catch {   }
-      const text = `${角色名} · $${Number(globalThis.__leonidaSelfCash ?? 0).toLocaleString('en-US')} · ${getLocationLabel(ent.position.x, ent.position.z)}`;
+      const text = `${角色名} · $${Number(globalThis.__leonidaSelfCash ?? 0).toLocaleString('en-US')} · ${取地点标签(ent.position.x, ent.position.z)}`;
       if (text !== this.playerInfoText) {
         this.playerInfoText = text;
         this.elPlayerInfo.textContent = text;

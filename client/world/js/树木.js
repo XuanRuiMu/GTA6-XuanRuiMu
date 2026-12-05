@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { 空格子列表, 膨胀颜色, 透明像素平均色, 格子覆盖率 } from '../../../shared/domain/树冠图谱.js';
 import { 创建树木材质 } from './TSL材质.js';
 import { polygonBoxOverlaps } from './建筑碰撞.js';
-import { mulberry32, hashPos } from './随机.js';
+import { mulberry32, 位置哈希 } from './随机.js';
 
 
 const V3 = THREE.Vector3;
@@ -837,10 +837,10 @@ function 创建树阵(_scene, sites, colliders = []) {
   const tint = new THREE.Color();
   sites.forEach((t) => {
     const sp = Math.min(SPECIES.length - 1, Math.max(0, t.species || 0));
-    const r1 = hashPos(t.x, 1.3, t.z);
-    const r2 = hashPos(t.z, 7.1, t.x);
-    const r3 = hashPos(t.x + t.z, 3.3, 0.7);
-    const variant = hashPos(t.x, 5.9, t.z) < 0.5 ? 0 : 1;
+    const r1 = 位置哈希(t.x, 1.3, t.z);
+    const r2 = 位置哈希(t.z, 7.1, t.x);
+    const r3 = 位置哈希(t.x + t.z, 3.3, 0.7);
+    const variant = 位置哈希(t.x, 5.9, t.z) < 0.5 ? 0 : 1;
     const s = t.scale * (0.9 + r1 * 0.2);
     dummy.position.set(t.x, t.y || 0, t.z);
     dummy.rotation.set(0, t.yaw ?? r2 * Math.PI * 2, 0);

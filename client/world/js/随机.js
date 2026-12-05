@@ -9,18 +9,18 @@ function mulberry32(seed) {
   };
 }
 
-function minStdRandom(seed) {
+function 最小标准随机(seed) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-function prand(x, z = 0, k = 0) {
+function 伪随机(x, z = 0, k = 0) {
   const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453;
   return s - Math.floor(s);
 }
 
-function hashPos(x, y, z) {
+function 位置哈希(x, y, z) {
   const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
   return s - Math.floor(s);
 }
 
-export { mulberry32, minStdRandom, prand, hashPos };
+export { mulberry32, 最小标准随机, 伪随机, 位置哈希 };

@@ -34,8 +34,8 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
-import { part, mirrorSection, roundedBox } from './载具.js';
-import { CAR_PARTS, 构建车身放样, 取车身半宽, viewRayDerivatives, 物体视射线, throughGlass } from './汽车.js';
+import { part, 镜像截面, 圆角盒 } from './载具.js';
+import { CAR_PARTS, 构建车身放样, 取车身半宽, 视射线导数, 物体视射线, 玻璃透射色 } from './汽车.js';
 
 const BUS_PARTS = {
   BODY: 0,
@@ -108,7 +108,7 @@ function 构建公交车放样车身几何体() {
     [-5.95, 0.98, 0.02, 0.008]
   ];
   const fairingSections = fairingStations.map(([z, hw, h, cr]) =>
-    mirrorSection(
+    镜像截面(
       [
         [hw, roofY],
         [hw - 0.035, roofY + h * 0.68],
@@ -121,15 +121,15 @@ function 构建公交车放样车身几何体() {
   );
   parts.push(part(new LoftGeometry(fairingSections, { closed: false }), BUS_PARTS.FAIRING));
 
-  parts.push(part(roundedBox(0.88, 0.065, 2.5, 0.08, 0.025).translate(0, roofY + 0.22, -3.35), BUS_PARTS.POD));
-  parts.push(part(roundedBox(0.84, 0.06, 2.7, 0.08, 0.025).translate(0, roofY + 0.27, 1.45), BUS_PARTS.POD));
+  parts.push(part(圆角盒(0.88, 0.065, 2.5, 0.08, 0.025).translate(0, roofY + 0.22, -3.35), BUS_PARTS.POD));
+  parts.push(part(圆角盒(0.84, 0.06, 2.7, 0.08, 0.025).translate(0, roofY + 0.27, 1.45), BUS_PARTS.POD));
 
   const zNose = s.zFront - busRake(0.48, s.zFront, 0);
-  parts.push(part(roundedBox(1.27, 0.13, 0.26, 0.075, 0.028).translate(0, 0.47, zNose - 0.02), BUS_PARTS.TRIM));
-  parts.push(part(roundedBox(1.26, 0.125, 0.24, 0.065, 0.028).translate(0, 0.46, s.zRear + 0.03), BUS_PARTS.TRIM));
+  parts.push(part(圆角盒(1.27, 0.13, 0.26, 0.075, 0.028).translate(0, 0.47, zNose - 0.02), BUS_PARTS.TRIM));
+  parts.push(part(圆角盒(1.26, 0.125, 0.24, 0.065, 0.028).translate(0, 0.46, s.zRear + 0.03), BUS_PARTS.TRIM));
   const rackZ = zNose + 0.14;
-  parts.push(part(roundedBox(0.54, 0.022, 0.045, 0.018, 0.007).translate(0, 0.96, rackZ + 0.03), BUS_PARTS.TRIM));
-  parts.push(part(roundedBox(0.5, 0.02, 0.045, 0.016, 0.007).translate(0, 0.68, rackZ), BUS_PARTS.TRIM));
+  parts.push(part(圆角盒(0.54, 0.022, 0.045, 0.018, 0.007).translate(0, 0.96, rackZ + 0.03), BUS_PARTS.TRIM));
+  parts.push(part(圆角盒(0.5, 0.02, 0.045, 0.016, 0.007).translate(0, 0.68, rackZ), BUS_PARTS.TRIM));
   for (const side of [-1, 1]) {
     parts.push(part(new THREE.BoxGeometry(0.032, 0.34, 0.032).rotateX(-0.1).translate(side * 0.49, 0.81, rackZ + 0.015), BUS_PARTS.TRIM));
     parts.push(part(new THREE.BoxGeometry(0.024, 0.28, 0.024).rotateX(-0.1).translate(side * 0.18, 0.81, rackZ + 0.015), BUS_PARTS.TRIM));
@@ -142,7 +142,7 @@ function 构建公交车放样车身几何体() {
       .rotateX(0.32)
       .rotateY(side * 0.42)
       .translate(side * 1.27, mountY - 0.06, s.zFront - 0.06);
-    const head = roundedBox(0.072, 0.19, 0.055, 0.026, 0.01).translate(side * 1.37, headY, s.zFront + 0.08);
+    const head = 圆角盒(0.072, 0.19, 0.055, 0.026, 0.01).translate(side * 1.37, headY, s.zFront + 0.08);
     parts.push(part(stalk, BUS_PARTS.TRIM), part(head, BUS_PARTS.TRIM));
   }
 
@@ -349,7 +349,7 @@ function busInterior(o, d, hash) {
   const ceilingCol = mix(mix(color(0xcfd3d7), color(0xb4b9be), step(abs(h.x), 0.25)), color(0xffffff), strip);
   const shell = select(isSide.greaterThan(0.5), mix(wallCol, color(0x1b1e22), frame.mul(step(wy0, h.y)).mul(step(h.y, wy1))),
     select(ceilingHit.greaterThan(0.5), ceilingCol, select(isUp.greaterThan(0.5), color(0x3e4246), color(0x8a939b))));
-  const col = vec3(mix(shell, throughGlass(d), seeThrough)).toVar();
+  const col = vec3(mix(shell, 玻璃透射色(d), seeThrough)).toVar();
   const inside = float(1.0).sub(seeThrough).toVar();
   const hit = (t, c) => {
     const nearer = step(t, tBest);
@@ -724,7 +724,7 @@ function 创建公交车放样材质() {
 
   const busHash = varying(vertexStage(fract(rawIdx.mul(0.618034).add(0.21))));
   const saloon = Fn(() => {
-    const derivatives = viewRayDerivatives(p);
+    const derivatives = 视射线导数(p);
     const c = vec4(0.0).toVar();
     If(glass.greaterThan(0.002), () => {
       c.assign(busInterior(p, 物体视射线(derivatives), busHash));

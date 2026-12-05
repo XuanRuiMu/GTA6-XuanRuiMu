@@ -1,8 +1,8 @@
-import { 创建合成音频资源, 创建引擎声部, setControlRate } from './音频合成.js';
+import { 创建合成音频资源, 创建引擎声部, 设置控制速率 } from './音频合成.js';
 import { 创建事件音频资源, 播放事件音, 创建风声部 } from './音频事件.js';
 import { 城市声源 } from './音频声源.js';
 import { 城市声学 } from './音频声学.js';
-import { getIslandBoundsAtZ, nearestRoads, blockAt } from './城市配置.js';
+import { getIslandBoundsAtZ, 最近道路, blockAt } from './城市配置.js';
 import {
   判定地面材质, 事件分组, 分组增益, 脚步参数
 } from '../../../shared/domain/手感参数.js';
@@ -30,11 +30,11 @@ class SpatialEmitter {
     this.input = context.createGain();
     this.input.gain.value = 0;
     this.filter = context.createBiquadFilter();
-    setControlRate(this.filter.frequency, this.filter.detune, this.filter.Q, this.filter.gain);
+    设置控制速率(this.filter.frequency, this.filter.detune, this.filter.Q, this.filter.gain);
     this.filter.type = 'lowpass';
     this.filter.Q.value = 0.5;
     this.panner = context.createPanner();
-    setControlRate(
+    设置控制速率(
       this.panner.positionX, this.panner.positionY, this.panner.positionZ,
       this.panner.orientationX, this.panner.orientationY, this.panner.orientationZ
     );
@@ -214,7 +214,7 @@ class 城市音频系统 {
     const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
     const context = this.context = new Context({ latencyHint: 'interactive' });
     const listener = context.listener;
-    setControlRate(
+    设置控制速率(
       listener.positionX, listener.positionY, listener.positionZ,
       listener.forwardX, listener.forwardY, listener.forwardZ,
       listener.upX, listener.upY, listener.upZ
@@ -243,7 +243,7 @@ class 城市音频系统 {
     this.reverb.normalize = false;
     this.reverb.buffer = this.resources.impulse;
     this.reflectionFilter = context.createBiquadFilter();
-    setControlRate(this.reflectionFilter.frequency, this.reflectionFilter.detune, this.reflectionFilter.Q, this.reflectionFilter.gain);
+    设置控制速率(this.reflectionFilter.frequency, this.reflectionFilter.detune, this.reflectionFilter.Q, this.reflectionFilter.gain);
     this.reflectionFilter.type = 'lowpass';
     this.reflectionFilter.frequency.value = 2400;
     this.reflectionFilter.Q.value = 0.5;
@@ -307,7 +307,7 @@ class 城市音频系统 {
     const 岸 = getIslandBoundsAtZ(位置.z);
     const 在水面 = !(位置.x > 岸.westX && 位置.x < 岸.eastX) || 位置.y < -0.4;
     const 海岸距离 = Math.min(位置.x - 岸.westX, 岸.eastX - 位置.x);
-    const 最近 = nearestRoads(位置.x, 位置.z, 30)[0];
+    const 最近 = 最近道路(位置.x, 位置.z, 30)[0];
     const 街区 = blockAt(位置.x, 位置.z);
     return 判定地面材质({
       在水面, 在室内: false, 公园: !!(街区 && 街区.park),

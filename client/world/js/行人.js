@@ -35,7 +35,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RAGDOLL_POINTS } from './布娃娃.js';
-import { prand } from './随机.js';
+import { 伪随机 } from './随机.js';
 
 
 const BONE = {
@@ -737,7 +737,7 @@ const unpackColor = (f) => {
 };
 
 function personAppearance(seed, female) {
-  const lane = (salt) => prand(seed + salt);
+  const lane = (salt) => 伪随机(seed + salt);
   const pick = (palette, t) => palette[Math.min(palette.length - 1, Math.floor(t * palette.length))];
   const f = female ? 1 : 0;
   const topRoll = lane(89);
@@ -1186,7 +1186,7 @@ function 创建行人材质(pose, detail = 1) {
 }
 
 
-class PersonCrowd {
+class 行人群 {
   constructor(maxCount, { farDistance = 34, castShadow = true } = {}) {
     this.farDistance = farDistance;
     this.updates = 0;
@@ -1368,7 +1368,7 @@ function ankleAt(px, py, pz, yaw, pitch, pivot, s, out) {
   return out.set(px + Math.sin(yaw) * forward, py + pyl + ANKLE_H * s - pyl * cp + pzl * sp, pz + Math.cos(yaw) * forward);
 }
 
-class PersonRig {
+class 行人骨架 {
   constructor({ seed = 0, scale = 1, female = false, girth = 1, hair = 0.2, armSwing = 1, stride = 1 } = {}) {
     this.seed = seed;
     this.s = scale;
@@ -1418,7 +1418,7 @@ class PersonRig {
     this.leanTarget = 0;
     this.leanCount = 0;
     this.time = seed * 7.3;
-    this.leanAt = this.time + IDLE.minHold * prand(seed + 0.5);
+    this.leanAt = this.time + IDLE.minHold * 伪随机(seed + 0.5);
     this.posed = false; 
     this.feet = [makeFoot(1), makeFoot(-1)];
     this.pose = new Float32Array(STRIDE * 4);
@@ -1697,10 +1697,10 @@ class PersonRig {
   updateLean() {
     if (this.time >= this.leanAt) {
       const n = ++this.leanCount;
-      const r = prand(this.seed * 3.71 + n * 1.13);
+      const r = 伪随机(this.seed * 3.71 + n * 1.13);
       const side = this.leanTarget ? -Math.sign(this.leanTarget) : r < 0.5 ? 1 : -1;
-      this.leanTarget = r < 0.18 ? 0 : side * (0.55 + 0.45 * prand(this.seed * 5.3 + n * 2.71));
-      this.leanAt = this.time + lerp(IDLE.minHold, IDLE.maxHold, prand(this.seed * 1.9 + n * 0.77));
+      this.leanTarget = r < 0.18 ? 0 : side * (0.55 + 0.45 * 伪随机(this.seed * 5.3 + n * 2.71));
+      this.leanAt = this.time + lerp(IDLE.minHold, IDLE.maxHold, 伪随机(this.seed * 1.9 + n * 0.77));
     }
     this.lean += (this.leanTarget * (1 - this.gait) - this.lean) * _e35;
   }
@@ -2419,7 +2419,7 @@ class PersonRig {
 const _ragdollFrames = [];
 function ragdollFrames(female) {
   if (_ragdollFrames[female]) return _ragdollFrames[female];
-  const basis = PersonRig.prototype.basis;
+  const basis = 行人骨架.prototype.basis;
   const p = RAGDOLL_BIND[female].map(([, x, y, z]) => new THREE.Vector3(x, y, z));
   const R = RAGDOLL_INDEX;
   const v = (a, b) => new THREE.Vector3().subVectors(p[a], p[b]);
@@ -2488,6 +2488,6 @@ for (const rise of [PRONE_RISE, SUPINE_RISE]) {
 }
 
 export {
-  BONE as PERSON_BONES, 构建行人几何体, 创建行人材质, PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE,
+  BONE as PERSON_BONES, 构建行人几何体, 创建行人材质, 行人群, 行人骨架, PRONE_RISE, SUPINE_RISE,
   RISE_BLEND
 };

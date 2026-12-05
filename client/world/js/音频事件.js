@@ -1,4 +1,4 @@
-import { setControlRate } from './音频合成.js';
+import { 设置控制速率 } from './音频合成.js';
 import { 脚步材质参数表, 事件音量表, 事件增益 } from '../../../shared/domain/手感参数.js';
 
 const TAU = Math.PI * 2;
@@ -687,19 +687,19 @@ export function 创建风声部(ctx, resources, output) {
     noise.buffer = resources.noise;
     noise.loop = true;
     const highpass = ctx.createBiquadFilter();
-    setControlRate(highpass.frequency, highpass.detune, highpass.Q, highpass.gain);
+    设置控制速率(highpass.frequency, highpass.detune, highpass.Q, highpass.gain);
     highpass.type = 'highpass';
     highpass.frequency.value = 80;
     highpass.Q.value = 0.5;
     const lowpass = ctx.createBiquadFilter();
-    setControlRate(lowpass.frequency, lowpass.detune, lowpass.Q, lowpass.gain);
+    设置控制速率(lowpass.frequency, lowpass.detune, lowpass.Q, lowpass.gain);
     lowpass.type = 'lowpass';
     lowpass.frequency.value = 1550;
     lowpass.Q.value = 0.4;
     const air = ctx.createGain();
     air.gain.value = 0.010;
     const rumbleFilter = ctx.createBiquadFilter();
-    setControlRate(rumbleFilter.frequency, rumbleFilter.detune, rumbleFilter.Q, rumbleFilter.gain);
+    设置控制速率(rumbleFilter.frequency, rumbleFilter.detune, rumbleFilter.Q, rumbleFilter.gain);
     rumbleFilter.type = 'lowpass';
     rumbleFilter.frequency.value = 480;
     rumbleFilter.Q.value = 0.5;

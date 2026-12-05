@@ -106,7 +106,7 @@ export const 类型规格表: Readonly<Record<设施类型, 类型规格>> = Obj
   水域: { 前缀: 'shuiYu', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R4'], 依据: '复用 潜水领域 的 33 个发现点' },
   活动场地: { 前缀: 'huoDongChangDi', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R2'], 依据: '复用 玩法领域 的 29 个场地' },
   街区: { 前缀: 'jieQu', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R1'], 依据: '复用 7 个目的地 + 取分区' },
-  街道: { 前缀: 'jieDao', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R7'], 依据: '复用 ALL_STREETS + nearestRoads' },
+  街道: { 前缀: 'jieDao', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R7'], 依据: '复用 ALL_STREETS + 最近道路' },
   西桥: { 前缀: 'xiQiao', 新增数: 0, 半径: 0, 室内: false, 需要几何: false, 规则: ['R6'], 依据: '复用 OUTER_BRIDGES 的 gwb' },
   钓点: { 前缀: 'diaoDian', 新增数: 0, 半径: 10, 室内: false, 需要几何: false, 规则: ['R4'], 依据: '复用 玩法领域 的 2 个钓鱼场地' },
   银行: { 前缀: 'yinHang', 新增数: 1, 半径: 14, 室内: true, 需要几何: false, 规则: ['R2', 'R3'], 依据: 'R2 取点补齐第三家；R3 复用 XiaoYinHang 布局' },

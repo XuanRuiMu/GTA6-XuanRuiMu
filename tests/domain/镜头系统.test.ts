@@ -20,7 +20,7 @@ globalThis.document = {
   removeEventListener() {}
 } as unknown as Document;
 
-const { CameraSystem } = await import('../../client/world/js/摄像机.js');
+const { 摄像机系统 } = await import('../../client/world/js/摄像机.js');
 const THREE = await import('three/webgpu');
 
 type 墙 = { minX: number; maxX: number; minZ: number; maxZ: number; minY: number; maxY: number };
@@ -44,7 +44,7 @@ function 造相机(选项: { 墙?: 墙 | null; 取瞄准?: () => boolean; 地面
     setCollisionListener: () => {}
   };
   const 画布 = { style: {}, addEventListener() {}, removeEventListener() {}, requestPointerLock() {}, hasPointerCapture: () => false, releasePointerCapture() {}, setPointerCapture() {} };
-  const 相机 = new CameraSystem(画布, 控制, { 取瞄准: () => 状态.瞄准() });
+  const 相机 = new 摄像机系统(画布, 控制, { 取瞄准: () => 状态.瞄准() });
   const 跑 = (帧数: number, dt = 1 / 60) => {
     for (let i = 0; i < 帧数; i++) 相机.update(dt, i * dt);
   };

@@ -26,7 +26,7 @@ import {
   select,
   uniform
 } from 'three/tsl';
-import { cityUniforms, filteredPulse } from './TSL材质.js';
+import { cityUniforms, 滤波器脉冲 } from './TSL材质.js';
 import {
   MANHATTAN_COASTLINE,
   NJ_SHORELINE_POLYGON,
@@ -51,10 +51,10 @@ import {
   streetZ
 } from './城市配置.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pointInPolygon, polygonBounds, distToSegment } from './多边形.js';
+import { pointInPolygon, 多边形包围盒, 点线距离 } from './多边形.js';
 import { mulberry32 } from './随机.js';
 import { 岛屿树冠颜色 } from '../../../shared/domain/树冠图谱.js';
-import { createPartCollector } from './批处理.js';
+import { 创建部件收集器 } from './批处理.js';
 
 
 function LL(lon, lat) {
@@ -77,7 +77,7 @@ function distToPolygonEdges(pts, x, z, maxReach = Infinity) {
     const b = pts[j];
     if (Math.min(a.x, b.x) - maxReach > x || Math.max(a.x, b.x) + maxReach < x) continue;
     if (Math.min(a.z, b.z) - maxReach > z || Math.max(a.z, b.z) + maxReach < z) continue;
-    best = Math.min(best, distToSegment(x, z, a.x, a.z, b.x, b.z));
+    best = Math.min(best, 点线距离(x, z, a.x, a.z, b.x, b.z));
   }
   return best;
 }
@@ -104,7 +104,7 @@ function simplifyRing(pts, eps) {
     let best = -1;
     let bestD = eps;
     for (let i = a + 1; i < b; i++) {
-      const d = distToSegment(pts[i].x, pts[i].z, pa.x, pa.z, pb.x, pb.z);
+      const d = 点线距离(pts[i].x, pts[i].z, pa.x, pa.z, pb.x, pb.z);
       if (d > bestD) {
         bestD = d;
         best = i;
@@ -125,7 +125,7 @@ const cellKey = (i, j) => (i + 4096) * 8192 + (j + 4096);
 
 function indexPolygon(pts) {
   const n = pts.length;
-  const b = polygonBounds(pts);
+  const b = 多边形包围盒(pts);
   const bands = Array.from({ length: Math.floor((b.maxZ - b.minZ) / BAND) + 1 }, () => []);
   const cells = new Map();
   for (let i = 0; i < n; i++) {
@@ -187,7 +187,7 @@ function shoreDistIndexed(ix, x, z, reach) {
         ix.stamp[i] = pass;
         const p = pts[i];
         const q = pts[(i + 1) % n];
-        const d = distToSegment(x, z, p.x, p.z, q.x, q.z);
+        const d = 点线距离(x, z, p.x, p.z, q.x, q.z);
         if (d < best) best = d;
       }
     }
@@ -198,7 +198,7 @@ function shoreDistIndexed(ix, x, z, reach) {
 const LAND = [];
 function addLand(id, pts, top, extra = {}) {
   if (!pts || pts.length < 3) return;
-  LAND.push({ id, pts, top, bounds: polygonBounds(pts), index: indexPolygon(pts), ...extra });
+  LAND.push({ id, pts, top, bounds: 多边形包围盒(pts), index: indexPolygon(pts), ...extra });
 }
 const mainRing = (rings) => rings.reduce((a, r) => (r.length > a.length ? r : a), rings[0]);
 addLand('nj', NJ_SHORELINE_POLYGON, 0.0, { borough: 'nj' });
@@ -351,7 +351,7 @@ const LU = { minX: -14000, maxX: 18000, minZ: -24000, maxZ: 28000, w: 1024, h: 1
 const luData = new Uint8Array(LU.w * LU.h * 4);
 
 function rasterPolygon(pts, span) {
-  const b = polygonBounds(pts);
+  const b = 多边形包围盒(pts);
   const sx = LU.w / (LU.maxX - LU.minX);
   const sz = LU.h / (LU.maxZ - LU.minZ);
   const j0 = Math.max(0, Math.floor((b.minZ - LU.minZ) * sz));
@@ -497,7 +497,7 @@ function paintLandUse() {
   luPolyLL([[-73.9205, 40.8025], [-73.9075, 40.7960], [-73.8950, 40.8000], [-73.8985, 40.8065], [-73.9150, 40.8075]], INDUSTRY, 220); 
   luPolyLL([[-73.8960, 40.8030], [-73.8800, 40.7985], [-73.8690, 40.8070], [-73.8800, 40.8165], [-73.8935, 40.8130]], INDUSTRY, 230); 
   for (const r of BRONX_POLYGONS || []) {
-    const b = polygonBounds(r);
+    const b = 多边形包围盒(r);
     if (b.minX > 4000 && b.maxX < 6500 && b.maxZ < -6900 && b.minZ > -8400) luPaintPolygon(r, INDUSTRY, 210); 
   }
 
@@ -729,9 +729,9 @@ function createLandMaterial() {
   const hv = zp1.w.mul(0.5).div(zp1.y);
   const swU = float(2.2).div(zp1.x);
   const swV = float(2.2).div(zp1.y);
-  const inBlock = filteredPulse(gu, hu, float(1.0).sub(hu), fwU).mul(filteredPulse(gv, hv, float(1.0).sub(hv), fwV)).toVar();
-  const inLots = filteredPulse(gu, hu.add(swU), float(1.0).sub(hu).sub(swU), fwU)
-    .mul(filteredPulse(gv, hv.add(swV), float(1.0).sub(hv).sub(swV), fwV)).toVar();
+  const inBlock = 滤波器脉冲(gu, hu, float(1.0).sub(hu), fwU).mul(滤波器脉冲(gv, hv, float(1.0).sub(hv), fwV)).toVar();
+  const inLots = 滤波器脉冲(gu, hu.add(swU), float(1.0).sub(hu).sub(swU), fwU)
+    .mul(滤波器脉冲(gv, hv.add(swV), float(1.0).sub(hv).sub(swV), fwV)).toVar();
 
   const lotsU = max(floor(zp1.x.div(8.5)), 1.0);
   const lotCoord = gu.mul(lotsU);
@@ -751,7 +751,7 @@ function createLandMaterial() {
   const roofMean = srgb(0.43, 0.41, 0.39);
   const roofCol = mix(roofMean, roofVar, lotDetail);
 
-  const yardBand = filteredPulse(fract(gv), 0.36, 0.64, fwV);
+  const yardBand = 滤波器脉冲(fract(gv), 0.36, 0.64, fwV);
   const treeNoise = valueNoise(wp.xz.mul(0.11)).toVar();
   const cTree = mix(srgb(0.19, 0.26, 0.13), srgb(0.30, 0.37, 0.19), treeNoise);
   const yardAmount = clamp(yardBand.mul(0.85).add(lu.b.mul(0.35)).mul(smoothstep(0.25, 0.65, treeNoise.add(lu.b.mul(0.3)))), 0.0, 1.0);
@@ -763,8 +763,8 @@ function createLandMaterial() {
 
   const reachU = min(float(3.2).div(zp1.x), hu.mul(0.9));
   const reachV = min(float(3.2).div(zp1.y), hv.mul(0.9));
-  const curbZone = filteredPulse(gu, hu.sub(reachU), float(1.0).sub(hu).add(reachU), fwU)
-    .mul(filteredPulse(gv, hv.sub(reachV), float(1.0).sub(hv).add(reachV), fwV));
+  const curbZone = 滤波器脉冲(gu, hu.sub(reachU), float(1.0).sub(hu).add(reachU), fwU)
+    .mul(滤波器脉冲(gv, hv.sub(reachV), float(1.0).sub(hv).add(reachV), fwV));
   const treeBand = max(curbZone.sub(inLots), 0.0);
   const crowns = smoothstep(0.42, 0.62, valueNoise(wp.xz.mul(0.16).add(vec2(zp0.z, zp0.w).mul(0.01))));
   const canopyFar = smoothstep(1.2, 4.0, max(fwU.mul(zp1.x), fwV.mul(zp1.y)));
@@ -794,7 +794,7 @@ function createLandMaterial() {
   const colFw = fwidth(colCoord);
   const colDetail = float(1.0).sub(smoothstep(0.3, 1.0, colFw));
   const colHash = hash12(vec2(colId, floor(wp.y.div(13.0).add(hash12(vec2(colId, 7.0)).mul(3.0)))));
-  const joint = float(1.0).sub(filteredPulse(fract(colCoord), 0.07, 0.93, colFw)).mul(colDetail);
+  const joint = float(1.0).sub(滤波器脉冲(fract(colCoord), 0.07, 0.93, colFw)).mul(colDetail);
   const rockN = valueNoise(vec2(wp.x.add(wp.z).mul(0.12), wp.y.mul(0.05)));
   const rust = smoothstep(0.55, 0.85, valueNoise(wp.xz.mul(0.03).add(wp.y.mul(0.02)))).mul(0.6);
   const rockBase = mix(mix(srgb(0.25, 0.235, 0.22), srgb(0.40, 0.37, 0.33), rockN), srgb(0.42, 0.31, 0.23), rust);
@@ -844,8 +844,8 @@ function createBoroughBuildingMaterial() {
   const gv = y.div(floorH).toVar();
   const fwU = fwidth(gu).toVar();
   const fwV = fwidth(gv).toVar();
-  const winMask = filteredPulse(gu, float(0.5).sub(winW.mul(0.5)), float(0.5).add(winW.mul(0.5)), fwU)
-    .mul(filteredPulse(gv, float(0.42).sub(winH.mul(0.5)), float(0.42).add(winH.mul(0.5)), fwV))
+  const winMask = 滤波器脉冲(gu, float(0.5).sub(winW.mul(0.5)), float(0.5).add(winW.mul(0.5)), fwU)
+    .mul(滤波器脉冲(gv, float(0.42).sub(winH.mul(0.5)), float(0.42).add(winH.mul(0.5)), fwV))
     .mul(float(1.0).sub(isRoof))
     .mul(step(1.0, gv))
     .mul(float(1.0).sub(step(info.y.sub(1.2), y)))
@@ -861,8 +861,8 @@ function createBoroughBuildingMaterial() {
   const wallBase = tint.rgb.mul(float(0.84).add(bHash.mul(0.3))).mul(mix(float(0.78), float(1.0), smoothstep(0.0, 9.0, y)));
   const wallCol = mix(wallBase.mul(mix(float(0.86), float(1.07), grime)), wallBase.mul(mix(float(0.62), float(1.3), step(0.55, bHash))), parapet);
   const storefront = float(1.0).sub(step(4.2, y)).mul(float(1.0).sub(isRoof));
-  const frameMask = filteredPulse(gu, float(0.45).sub(winW.mul(0.5)), float(0.55).add(winW.mul(0.5)), fwU)
-    .mul(filteredPulse(gv, float(0.36).sub(winH.mul(0.5)), float(0.45).add(winH.mul(0.5)), fwV))
+  const frameMask = 滤波器脉冲(gu, float(0.45).sub(winW.mul(0.5)), float(0.55).add(winW.mul(0.5)), fwU)
+    .mul(滤波器脉冲(gv, float(0.36).sub(winH.mul(0.5)), float(0.45).add(winH.mul(0.5)), fwV))
     .mul(float(1.0).sub(isRoof))
     .mul(step(1.0, gv))
     .mul(float(1.0).sub(step(info.y.sub(1.2), y)));
@@ -900,7 +900,7 @@ function createBulkheadMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0.0 });
   const wp = positionWorld;
   const courseV = wp.y.div(0.85).toVar();
-  const course = filteredPulse(courseV, 0.0, 0.92, fwidth(courseV));
+  const course = 滤波器脉冲(courseV, 0.0, 0.92, fwidth(courseV));
   const n = valueNoise(vec2(wp.x.add(wp.z).mul(0.09), wp.y.mul(0.6)));
   const stone = mix(srgb(0.42, 0.41, 0.39), srgb(0.55, 0.53, 0.50), n).mul(mix(float(0.8), float(1.0), course));
   const wet = float(1.0).sub(smoothstep(-1.95, -1.0, wp.y));
@@ -914,7 +914,7 @@ function buildLandGeometries() {
   const topIdx = [];
   const wallPos = [];
   const wallNrm = [];
-  const mb = polygonBounds(MANHATTAN_COASTLINE);
+  const mb = 多边形包围盒(MANHATTAN_COASTLINE);
   const onManhattanGrid = (x, z) => x > mb.minX && x < mb.maxX && z > mb.minZ && z < mb.maxZ && pointInPolygon(MANHATTAN_COASTLINE, x, z);
 
   for (const land of LAND) {
@@ -1346,7 +1346,7 @@ function addExclusionCapsule(ax, az, bx, bz, hw) {
     x: (ax + bx) * 0.5,
     z: (az + bz) * 0.5,
     r: Math.hypot(bx - ax, bz - az) * 0.5 + hw,
-    test: (px, pz) => distToSegment(px, pz, ax, az, bx, bz) < hw
+    test: (px, pz) => 点线距离(px, pz, ax, az, bx, bz) < hw
   });
 }
 function exclusionsNear(x, z, r) {
@@ -1695,7 +1695,7 @@ function createLandmarkMaterial(rgb, { roughness = 0.8, metalness = 0.0, flood =
     const row = floor(cv);
     const along = select(abs(normalWorld.x).greaterThan(abs(normalWorld.z)), positionWorld.z, positionWorld.x);
     const cu = along.div(uCourses.mul(2.3)).add(row.mul(0.5)).toVar();
-    const joint = filteredPulse(cv, 0.0, 0.92, fwidth(cv)).mul(filteredPulse(cu, 0.0, 0.965, fwidth(cu)));
+    const joint = 滤波器脉冲(cv, 0.0, 0.92, fwidth(cv)).mul(滤波器脉冲(cu, 0.0, 0.965, fwidth(cu)));
     col = col.mul(mix(float(0.7), float(1.0), joint)).mul(hash12(vec2(floor(cu), row)).mul(0.16).add(0.92));
   }
   mat.colorNode = col;
@@ -1858,7 +1858,7 @@ function addIslandBuildings(list) {
   const T = (pal) => pickFrom(PALETTE[pal], rand);
   const R = ROOSEVELT_ISLAND_POLYGON;
   if (R && R.length > 2) {
-    const b = polygonBounds(R);
+    const b = 多边形包围盒(R);
     const ix = indexPolygon(R);
     const span = (z) => {
       const xs = rowCrossings(ix, z);
@@ -2094,7 +2094,7 @@ function buildIslandTrees(group) {
   const rand = mulberry32(4242);
   const spots = [];
   const scatter = (pts, count, top) => {
-    const b = polygonBounds(pts);
+    const b = 多边形包围盒(pts);
     let tries = 0;
     while (count > 0 && tries++ < count * 40) {
       const cx = b.minX + rand() * (b.maxX - b.minX);
@@ -2963,7 +2963,7 @@ function 构建行政区(scene, { sidewalks = [] } = {}) {
 
   registerLandmarkExclusions();
   const { list, stats } = generateBoroughBuildings();
-  const parts = createPartCollector();
+  const parts = 创建部件收集器();
   const lm = createLandmarkMaterials();
   addIslandBuildings(list);
   buildStatueOfLiberty(parts, lm);
@@ -2976,7 +2976,7 @@ function 构建行政区(scene, { sidewalks = [] } = {}) {
 
   bridgeSite = { sidewalks, colliders: [] };
   const bridgeMats = createBridgeMaterials();
-  const bridgeParts = createPartCollector();
+  const bridgeParts = 创建部件收集器();
   const tram = buildRooseveltTram(group, bridgeParts, lm);
   buildIslandTrees(group);
   for (const spec of EAST_RIVER_BRIDGES) {

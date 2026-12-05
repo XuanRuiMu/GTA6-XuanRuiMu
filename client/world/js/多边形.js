@@ -8,13 +8,13 @@ function pointInPolygon(pts, x, z) {
   return inside;
 }
 
-function polygonArea(pts) {
+function 多边形面积(pts) {
   let a = 0;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j].x * pts[i].z - pts[i].x * pts[j].z;
   return a * 0.5;
 }
 
-function polygonBounds(pts) {
+function 多边形包围盒(pts) {
   const b = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
   for (const p of pts) {
     b.minX = Math.min(b.minX, p.x);
@@ -25,7 +25,7 @@ function polygonBounds(pts) {
   return b;
 }
 
-function distToSegment(px, pz, ax, az, bx, bz) {
+function 点线距离(px, pz, ax, az, bx, bz) {
   const dx = bx - ax;
   const dz = bz - az;
   const len2 = dx * dx + dz * dz;
@@ -35,4 +35,4 @@ function distToSegment(px, pz, ax, az, bx, bz) {
   return Math.sqrt(cx * cx + cz * cz);
 }
 
-export { pointInPolygon, polygonArea, polygonBounds, distToSegment };
+export { pointInPolygon, 多边形面积, 多边形包围盒, 点线距离 };

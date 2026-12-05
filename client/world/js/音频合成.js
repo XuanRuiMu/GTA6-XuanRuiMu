@@ -1,7 +1,7 @@
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-export function setControlRate(...parameters) {
+export function 设置控制速率(...parameters) {
   for (const parameter of parameters) {
     if (parameter?.automationRate !== undefined) parameter.automationRate = 'k-rate';
   }
@@ -295,7 +295,7 @@ export function 创建引擎声部(context, resources, kind, output) {
   };
   const filter = (type, frequency, q = 0.7) => {
     const node = own(context.createBiquadFilter());
-    setControlRate(node.frequency, node.detune, node.Q, node.gain);
+    设置控制速率(node.frequency, node.detune, node.Q, node.gain);
     node.type = type;
     node.frequency.value = Math.min(frequency, context.sampleRate * 0.45);
     node.Q.value = q;

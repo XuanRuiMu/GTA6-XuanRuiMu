@@ -45,7 +45,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
-import { part, mirrorSection, 圆角矩形形状, roundedBox } from './载具.js';
+import { part, 镜像截面, 圆角矩形形状, 圆角盒 } from './载具.js';
 
 
 const CAR_PARTS = {
@@ -691,7 +691,7 @@ function bodyRake(spec) {
   return spec._rake;
 }
 
-function carTipZ(spec, y, front = true) {
+function 取车头纵坐标(spec, y, front = true) {
   const rake = bodyRake(spec);
   const z = front ? spec.zFront : spec.zRear;
   if (!rake) return z;
@@ -741,7 +741,7 @@ function 构建车身放样(spec, detail = 1) {
   const stations = bodyStations(spec, detail);
   const sections = stations.map((z) => {
     const s = body(z);
-    const section = mirrorSection(bodyHalfProfile(s, detail, spec), [0, s.yT], z);
+    const section = 镜像截面(bodyHalfProfile(s, detail, spec), [0, s.yT], z);
     if (rake) for (const p of section) p.z = rake(p.x, p.y, z);
     return section;
   });
@@ -793,7 +793,7 @@ function cabinSection(c, detail, roundness) {
     const th = (f * Math.PI) / 2;
     right.push([c.railX * Math.pow(Math.cos(th), 2 / roundness), c.railY + c.h * Math.pow(Math.sin(th), 2 / roundness)]);
   }
-  return mirrorSection(right, [0, c.railY + c.h], c.z);
+  return 镜像截面(right, [0, c.railY + c.h], c.z);
 }
 
 function cabinStations(spec, detail) {
@@ -855,7 +855,7 @@ function buildCargoCabin(spec, detail = 1) {
       right.push([sx, sy]);
     }
     for (const f of detail ? [0.2, 0.42, 0.68] : [0.5]) right.push(round(f, sx, sy));
-    return mirrorSection(right, [0, top], z);
+    return 镜像截面(right, [0, top], z);
   };
   const zr = spec.zRear;
   const knots = cargo.rise.map((p) => p[0]).filter((z) => z > zr);
@@ -990,7 +990,7 @@ function buildWheelWell(spec, side, z) {
   return part(mergeGeometries([makeHalf(side * Math.PI * 0.5), makeHalf(-side * Math.PI * 0.5)]), CAR_PARTS.TRIM);
 }
 
-function buildSteerableWheelGeo(spec, side) {
+function 构建可转向轮几何体(spec, side) {
   return mergeGeometries(buildWheelParts(spec, side, false));
 }
 
@@ -1001,7 +1001,7 @@ function buildMirrors(spec) {
   const [sx, sy, sz] = spec.mirrorScale || [1, 1, 1];
   const list = [];
   for (const side of [-1, 1]) {
-    const housing = roundedBox(0.1, 0.06, 0.085, 0.035, 0.014)
+    const housing = 圆角盒(0.1, 0.06, 0.085, 0.035, 0.014)
       .scale(sx, sy, sz)
       .rotateY(side * 0.12)
       .translate(side * (c.beltX + 0.15), c.beltY + 0.085, z - 0.02);
@@ -1090,7 +1090,7 @@ function buildBedCover(spec) {
   return [part(new LoftGeometry(sections, { closed: false, capStart: false, capEnd: true }), CAR_PARTS.TRIM)];
 }
 
-function buildCarGeometry(spec, includeWheels = true) {
+function 构建汽车几何体(spec, includeWheels = true) {
   const parts = [buildCarBody(spec, 1), buildCarCabin(spec, 1), ...buildMirrors(spec)];
   for (const side of [-1, 1]) {
     for (const z of [-spec.wheelZ, spec.wheelZ]) {
@@ -1129,7 +1129,7 @@ function 构建警灯条几何体(spec = BODY_SPECS.sedan) {
   const z = lerp(cab.roofFront, cab.roofRear, 0.32);
   const c = L.cabin(z);
   const y = c.railY + c.h;
-  const bar = roundedBox(0.13, 0.045, 1.12, 0.04, 0.02).rotateY(Math.PI / 2).translate(0, y + 0.075, z);
+  const bar = 圆角盒(0.13, 0.045, 1.12, 0.04, 0.02).rotateY(Math.PI / 2).translate(0, y + 0.075, z);
   const parts = [part(bar, CAR_PARTS.SIGN)];
   for (const side of [-1, 1]) {
     parts.push(part(new THREE.BoxGeometry(0.06, 0.05, 0.16).translate(side * 0.42, y + 0.02, z), CAR_PARTS.TRIM));
@@ -1213,7 +1213,7 @@ function polygonPlanes(points, margins) {
   return planes;
 }
 
-function viewRayDerivatives(p) {
+function 视射线导数(p) {
   return { dVx: dFdx(positionView).toVar(), dVy: dFdy(positionView).toVar(), dOx: dFdx(p).toVar(), dOy: dFdy(p).toVar() };
 }
 
@@ -1225,7 +1225,7 @@ function 物体视射线({ dVx, dVy, dOx, dOy }) {
   return normalize(dOx.mul(dot(ray, cross(dVy, cV))).add(dOy.mul(dot(ray, cross(cV, dVx)))).add(cO.mul(dot(ray, cV))).mul(k));
 }
 
-function throughGlass(d) {
+function 玻璃透射色(d) {
   return mix(vec3(0.12, 0.125, 0.13), cityUniforms.uSkyHorizonColor.mul(0.5), smoothstep(-0.06, 0.25, d.y));
 }
 
@@ -1259,7 +1259,7 @@ function cabinInterior(spec, o, d, hash) {
   const tEnd = ahead(select(d.z.greaterThan(0.0), float(zFront).sub(o.z), float(zBack).sub(o.z)).mul(inv.z));
   const tBest = min(tSide, min(tUp, tEnd)).toVar();
   const h = o.add(d.mul(tBest));
-  const outside = throughGlass(d);
+  const outside = 玻璃透射色(d);
   let pillars = float(0.0);
   for (const zp of cab.pillars) pillars = max(pillars, step(abs(h.z.sub(zp)), 0.05));
   const sideGlass = step(beltY + 0.02, h.y)
@@ -1344,11 +1344,11 @@ function pickColor(hexArray, t) {
   return acc;
 }
 
-function carStyleCode({ livery = 0, metallic = 0, trim = 0, wheel = 0, seed = 0 } = {}) {
+function 汽车风格码({ livery = 0, metallic = 0, trim = 0, wheel = 0, seed = 0 } = {}) {
   return (livery & 7) + ((metallic & 1) << 3) + ((trim & 3) << 4) + ((wheel & 3) << 6) + ((seed & 255) << 8);
 }
 
-function withCarSeed(style, seed) {
+function 并入汽车种子(style, seed) {
   return (style & 255) + ((seed & 255) << 8);
 }
 
@@ -1405,7 +1405,7 @@ function evalTyreColor(rNorm, fwRing) {
   return color(0x17191c).mul(tyreShade);
 }
 
-function createCarWheelMaterial({ instanced = false, style = 0, wheelRadius = BODY_SPECS.sedan.wheelRadius } = {}) {
+function 创建汽车轮材质({ instanced = false, style = 0, wheelRadius = BODY_SPECS.sedan.wheelRadius } = {}) {
   const cacheKey = `${instanced ? 'instanced' : `fixed_${style}`}_${wheelRadius}`;
   if (_carWheelMaterialCache.has(cacheKey)) {
     return _carWheelMaterialCache.get(cacheKey);
@@ -1578,7 +1578,7 @@ function taxiTopperTexture() {
   return _taxiTopperTexture;
 }
 
-function createLoftedCarMaterial(spec, fixedColorHex = null) {
+function 创建汽车放样材质(spec, fixedColorHex = null) {
   const cacheKey = `${spec.name}_${fixedColorHex ?? 'instanced'}`;
   if (_carMaterialCache.has(cacheKey)) {
     return _carMaterialCache.get(cacheKey);
@@ -1746,8 +1746,8 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
     const [u1, b1, t1] = lamp.outer;
     const yA = Math.min(b0, b1) - 0.02;
     const yB = Math.max(t0, t1) + 0.02;
-    const zA = carTipZ(spec, yA, front);
-    const zB = carTipZ(spec, yB, front);
+    const zA = 取车头纵坐标(spec, yA, front);
+    const zB = 取车头纵坐标(spec, yB, front);
     const plan = (front ? spec.noseRake : spec.tailRake)?.plan || 0;
     const tipZ = float(zA).add(p.y.sub(yA).mul((zB - zA) / (yB - yA)));
     const behind = (front ? tipZ.sub(p.z) : p.z.sub(tipZ)).sub(ax.mul(ax).mul(plan));
@@ -2244,7 +2244,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
       const carSeed = floor(wCode.div(256.0).add(0.01));
       const interiorHash = fract(carSeed.mul(0.618034).add(paint.r.mul(7.13)).add(paint.g.mul(13.7)).add(paint.b.mul(17.3)));
       const distance = positionView.z.negate();
-      const rayDerivatives = viewRayDerivatives(p);
+      const rayDerivatives = 视射线导数(p);
       const cabinCol = vec3(0.02).toVar();
       If(glass.greaterThan(0.004).and(distance.lessThan(45.0)), () => {
         cabinCol.assign(mix(cabinInterior(spec, p, 物体视射线(rayDerivatives), interiorHash), vec3(0.02), smoothstep(35.0, 45.0, distance)));
@@ -2340,18 +2340,18 @@ export {
   BODY_SPECS,
   汽车布局,
   取车身半宽,
-  carTipZ,
+  取车头纵坐标,
   构建车门侧补片,
-  buildSteerableWheelGeo,
-  buildCarGeometry,
+  构建可转向轮几何体,
+  构建汽车几何体,
   构建汽车代理几何体,
-  createLoftedCarMaterial,
-  createCarWheelMaterial,
-  carStyleCode,
-  withCarSeed,
-  viewRayDerivatives,
+  创建汽车放样材质,
+  创建汽车轮材质,
+  汽车风格码,
+  并入汽车种子,
+  视射线导数,
   物体视射线,
-  throughGlass,
+  玻璃透射色,
   构建警灯条几何体,
   创建警灯条材质,
   构建车身放样
