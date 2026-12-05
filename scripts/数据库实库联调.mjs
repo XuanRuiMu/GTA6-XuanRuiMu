@@ -32,6 +32,7 @@ const 桥 = 共享账号桥({ 连接串 });
 const 随机后缀 = process.pid.toString(16) + Date.now().toString(16);
 const 甲尾号 = (BigInt(`0x${随机后缀}`) % 0x1000000000000n).toString(16).padStart(12, '0');
 const 乙尾号 = ((BigInt(`0x${随机后缀}`) + 1n) % 0x1000000000000n).toString(16).padStart(12, '0');
+const 丙尾号 = ((BigInt(`0x${随机后缀}`) + 2n) % 0x1000000000000n).toString(16).padStart(12, '0');
 const 甲 = `00000000-0000-4000-8000-${甲尾号}`;
 const 乙 = `00000000-0000-4000-8000-${乙尾号}`;
 const 甲手机号 = `+999${(BigInt(`0x${随机后缀}`) % 10000000000n).toString().padStart(10, '0')}`;
@@ -46,7 +47,8 @@ try {
     assert.equal(表结构.rowCount, 8);
     const 好友结构 = await 管理员.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '好友申请' AND column_name IN ('申请者ID','接收者ID','状态')`);
     assert.equal(好友结构.rowCount, 3);
-    await 管理员.query(`INSERT INTO "用户"("ID","手机号","用户名","昵称","签名","签名可见性") VALUES($1,$2,$3,$4,$5,'gong_kai'),($6,$7,$8,$9,$10,'jin_hao_you')`, [甲, 甲手机号, `gta6a${随机后缀}`, '联调甲', '初始签名甲', 乙, 乙手机号, `gta6b${随机后缀}`, '联调乙', '初始签名乙']);
+    await 管理员.query(`INSERT INTO "用户"("ID","手机号","用户名","昵称","签名","签名可见性","生日") VALUES($1,$2,$3,$4,$5,'gong_kai','1990-01-01'),($6,$7,$8,$9,$10,'jin_hao_you','1992-06-15')`, [甲, 甲手机号, `gta6a${随机后缀}`, '联调甲', '初始签名甲', 乙, 乙手机号, `gta6b${随机后缀}`, '联调乙', '初始签名乙']);
+    await 管理员.query(`INSERT INTO "用户"("ID","手机号","用户名","昵称","签名","签名可见性","生日") VALUES($1,$2,$3,'联调丙','丙','gong_kai','2015-01-01')`, [`00000000-0000-4000-8000-${丙尾号}`, `+777${(BigInt(`0x${随机后缀}`) % 10000000000n).toString().padStart(10, '0')}`, `gta6c${随机后缀}`]);
     await 管理员.query(`INSERT INTO "好友申请"("申请者ID","接收者ID","状态") VALUES($1,$2,'accepted')`, [甲, 乙]);
     await 管理员.query({ text: readFileSync(resolve('docs/数据库迁移.sql'), 'utf8') });
     await 管理员.query('COMMIT');
@@ -56,6 +58,8 @@ try {
   const 乙令牌 = sign({ sub: 乙, tokenType: 'access' }, 密钥, { algorithm: 'HS256', expiresIn: '10m' });
   const 刷新令牌 = sign({ sub: 甲, tokenType: 'refresh' }, 密钥, { algorithm: 'HS256', expiresIn: '10m' });
   assert.deepEqual(await 桥.验证(甲令牌), { id: 甲, name: '联调甲' });
+  const 丙 = `00000000-0000-4000-8000-${丙尾号}`;
+  assert.equal(await 桥.验证(sign({ sub: 丙, 用户ID: 丙, tokenType: 'access' }, 密钥, { algorithm: 'HS256', expiresIn: '10m' })), null, '未满 18 岁的账号必须被拒');
   assert.equal(await 桥.验证(刷新令牌), null);
   assert.equal(await 桥.验证('bad'), null);
   await 管理池.query(`INSERT INTO "账号封禁"("用户ID", "违规次数", "级别", "解封时间", "最后原因") VALUES($1, 1, '高', NULL, '联调封禁')`, [乙]);
