@@ -9,7 +9,7 @@ const toPts = (flat) => {
   for (let i = 0; i < flat.length; i += 2) out.push({ x: flat[i], z: flat[i + 1] });
   return out;
 };
-const CUT_Z = GEO.frame.cutZ;
+const 剖切纵坐标 = GEO.frame.cutZ;
 function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;
@@ -78,8 +78,8 @@ const ALL_AVENUES = GEO.avenues.map((a) => {
   };
 });
 ALL_AVENUES.push(
-  { id: 'westside', x: -2000, name: '12th Ave / West Coast Hwy', short: 'West Coast Hwy', dir: 0, width: 28, isHighway: true, minZ: CUT_Z, maxZ: 6200, followsShore: 'west' },
-  { id: 'fdr', x: 1500, name: 'East Coast Drive', short: 'East Coast Dr', dir: 0, width: 26, isHighway: true, minZ: CUT_Z, maxZ: 6400, followsShore: 'east' }
+  { id: 'westside', x: -2000, name: '12th Ave / West Coast Hwy', short: 'West Coast Hwy', dir: 0, width: 28, isHighway: true, minZ: 剖切纵坐标, maxZ: 6200, followsShore: 'west' },
+  { id: 'fdr', x: 1500, name: 'East Coast Drive', short: 'East Coast Dr', dir: 0, width: 26, isHighway: true, minZ: 剖切纵坐标, maxZ: 6400, followsShore: 'east' }
 );
 const AVENUE_BY_ID = new Map(ALL_AVENUES.map((a) => [a.id, a]));
 const 取大道横坐标 = (id) => AVENUE_BY_ID.get(String(id)).x;
@@ -88,7 +88,7 @@ const coreAve = (id, name, extra = {}) => {
   const a = AVENUE_BY_ID.get(id);
   return { x: a.x, name: 罪恶都市路名(name), dir: a.dir, width: a.width, sidewalk: 5.2, ...extra };
 };
-const AVENUES = [
+const 主大道表 = [
   coreAve('8', '8th Ave'),
   coreAve('7', '7th Ave / Broadway', { isTimesSquare: true }),
   coreAve('6', '6th Ave'),
@@ -221,21 +221,21 @@ const ELLIS_ISLAND_POLYGON = islandPts('ellis');
 const MILL_ROCK_POLYGON = islandPts('millRock');
 const 自由女神位置 = { x: GEO.points.statueOfLiberty[0], z: GEO.points.statueOfLiberty[1] };
 const biggestRing = (rings) => rings.reduce((a, r) => (r.length > a.length ? r : a), rings[0]);
-const NJ_SHORELINE_POLYGON = toPts(GEO.boroughs.newJersey[0]);
-const BROOKLYN_POLYGONS = GEO.boroughs.brooklyn.map(toPts);
-const QUEENS_POLYGONS = GEO.boroughs.queens.map(toPts);
-const BRONX_POLYGONS = GEO.boroughs.bronx.map(toPts);
-const STATEN_ISLAND_POLYGON = toPts(biggestRing(GEO.boroughs.statenIsland));
-const LONG_ISLAND_POLYGONS = [toPts(biggestRing(GEO.boroughs.brooklyn)), toPts(biggestRing(GEO.boroughs.queens))];
-const BRONX_POLYGON = toPts(biggestRing(GEO.boroughs.bronx));
-const UPPER_MANHATTAN_POLYGON = toPts(GEO.upperManhattan);
-const WESTCHESTER_POLYGON = (() => {
-  const B = BRONX_POLYGON;
+const 新泽西岸线轮廓 = toPts(GEO.boroughs.newJersey[0]);
+const 布鲁克林轮廓集 = GEO.boroughs.brooklyn.map(toPts);
+const 皇后区轮廓集 = GEO.boroughs.queens.map(toPts);
+const 布朗克斯轮廓集 = GEO.boroughs.bronx.map(toPts);
+const 斯塔滕岛轮廓 = toPts(biggestRing(GEO.boroughs.statenIsland));
+const 长岛轮廓集 = [toPts(biggestRing(GEO.boroughs.brooklyn)), toPts(biggestRing(GEO.boroughs.queens))];
+const 布朗克斯轮廓 = toPts(biggestRing(GEO.boroughs.bronx));
+const 上曼哈顿轮廓 = toPts(GEO.upperManhattan);
+const 韦斯特切斯特轮廓 = (() => {
+  const B = 布朗克斯轮廓;
   let minZ = Infinity;
   for (const p of B) minZ = Math.min(minZ, p.z);
   return [{ x: -3500, z: minZ + 400 }, { x: 9000, z: minZ + 900 }, { x: 9000, z: -60000 }, { x: -3500, z: -60000 }];
 })();
-const NASSAU_POLYGON = (() => {
+const 拿骚轮廓 = (() => {
   const Q = biggestRing(GEO.boroughs.queens);
   let maxX = -Infinity;
   for (let i = 0; i < Q.length; i += 2) maxX = Math.max(maxX, Q[i]);
@@ -535,8 +535,8 @@ const ISLAND_BOUNDS = (() => {
 })();
 
 function 取街块边界(col, row) {
-  const westAve = AVENUES[col];
-  const eastAve = AVENUES[col + 1];
+  const westAve = 主大道表[col];
+  const eastAve = 主大道表[col + 1];
   const northSt = STREETS[row];
   const southSt = STREETS[row + 1];
   const minX = westAve.x + westAve.width * 0.5 + westAve.sidewalk;
@@ -574,7 +574,7 @@ function 取地点标签(x, z) {
   const near = 最近道路(x, z, 160);
   const ave = near.find((r) => !r.horizontal);
   const st = near.find((r) => r.horizontal);
-  if (z > CUT_Z && (x < shore.westX + 30 || x > shore.eastX - 30)) {
+  if (z > 剖切纵坐标 && (x < shore.westX + 30 || x > shore.eastX - 30)) {
     return 罪恶都市标签(`${x < (shore.westX + shore.eastX) / 2 ? 'Hudson River' : 'East River'} Waterfront${st ? ` · ${取文本('位置.附近')} ${st.road.name}` : ''}`);
   }
   if (ave && st) return `${ave.road.name} & ${st.road.name}`;
@@ -607,23 +607,23 @@ function 是否在输入框打字(e) {
   return e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT');
 }
 
-const SIGNAL_TIMING = { cycle: 60, avenueAmber: 26, avenueRed: 30, streetAmber: 56, walk: 7 };
+const 信号灯时序 = { cycle: 60, avenueAmber: 26, avenueRed: 30, streetAmber: 56, walk: 7 };
 
 function 信号灯相位(time, isAvenue) {
-  const { cycle, avenueAmber, avenueRed, streetAmber } = SIGNAL_TIMING;
+  const { cycle, avenueAmber, avenueRed, streetAmber } = 信号灯时序;
   const t = ((time % cycle) + cycle) % cycle;
   if (isAvenue) return t < avenueAmber ? 'green' : t < avenueRed ? 'amber' : 'red';
   return t < avenueRed ? 'red' : t < streetAmber ? 'green' : 'amber';
 }
 
 function 行人过街信号(time, isAvenue) {
-  const { cycle, avenueRed, walk } = SIGNAL_TIMING;
+  const { cycle, avenueRed, walk } = 信号灯时序;
   const t = (((time - (isAvenue ? 0 : avenueRed)) % cycle) + cycle) % cycle;
   return t < walk;
 }
 
 export {
-  AVENUES,
+  主大道表,
   ALL_AVENUES,
   CENTRAL_PARK_BOUNDS,
   取岛屿边界纵坐标,
@@ -633,16 +633,16 @@ export {
   WATERFRONT_PIERS,
   ROOSEVELT_ISLAND_POLYGON,
   GOVERNORS_ISLAND_POLYGON,
-  NJ_SHORELINE_POLYGON,
-  LONG_ISLAND_POLYGONS,
-  BROOKLYN_POLYGONS,
-  QUEENS_POLYGONS,
-  BRONX_POLYGONS,
-  WESTCHESTER_POLYGON,
-  NASSAU_POLYGON,
-  UPPER_MANHATTAN_POLYGON,
-  BRONX_POLYGON,
-  STATEN_ISLAND_POLYGON,
+  新泽西岸线轮廓,
+  长岛轮廓集,
+  布鲁克林轮廓集,
+  皇后区轮廓集,
+  布朗克斯轮廓集,
+  韦斯特切斯特轮廓,
+  拿骚轮廓,
+  上曼哈顿轮廓,
+  布朗克斯轮廓,
+  斯塔滕岛轮廓,
   RANDALLS_ISLAND_POLYGON,
   LIBERTY_ISLAND_POLYGON,
   自由女神位置,
@@ -658,8 +658,8 @@ export {
   传送点表,
   ISLAND_BOUNDS,
   BLOCKS,
-  CUT_Z,
-  SIGNAL_TIMING,
+  剖切纵坐标,
+  信号灯时序,
   取街道纵坐标,
   取大道横坐标,
   取分区,

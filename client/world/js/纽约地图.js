@@ -9,14 +9,14 @@ import {
   ISLAND_BOUNDS,
   MANHATTAN_COASTLINE,
   WATERFRONT_PIERS,
-  NJ_SHORELINE_POLYGON,
-  BROOKLYN_POLYGONS,
-  QUEENS_POLYGONS,
-  BRONX_POLYGONS,
-  STATEN_ISLAND_POLYGON,
-  UPPER_MANHATTAN_POLYGON,
-  WESTCHESTER_POLYGON,
-  NASSAU_POLYGON,
+  新泽西岸线轮廓,
+  布鲁克林轮廓集,
+  皇后区轮廓集,
+  布朗克斯轮廓集,
+  斯塔滕岛轮廓,
+  上曼哈顿轮廓,
+  韦斯特切斯特轮廓,
+  拿骚轮廓,
   ROOSEVELT_ISLAND_POLYGON,
   GOVERNORS_ISLAND_POLYGON,
   RANDALLS_ISLAND_POLYGON,
@@ -254,10 +254,10 @@ function mapLayers() {
   const rings = (list) => list.filter((p) => p && p.length > 2);
 
   L.land = new Path2D();
-  for (const ring of rings([NJ_SHORELINE_POLYGON, ...(BROOKLYN_POLYGONS || []), ...(QUEENS_POLYGONS || []), ...(BRONX_POLYGONS || []),
-    STATEN_ISLAND_POLYGON, UPPER_MANHATTAN_POLYGON])) addRing(L.land, ring);
+  for (const ring of rings([新泽西岸线轮廓, ...(布鲁克林轮廓集 || []), ...(皇后区轮廓集 || []), ...(布朗克斯轮廓集 || []),
+    斯塔滕岛轮廓, 上曼哈顿轮廓])) addRing(L.land, ring);
   L.fillers = new Path2D();
-  for (const ring of rings([WESTCHESTER_POLYGON, NASSAU_POLYGON])) addRing(L.fillers, ring);
+  for (const ring of rings([韦斯特切斯特轮廓, 拿骚轮廓])) addRing(L.fillers, ring);
   L.islands = new Path2D();
   for (const ring of rings([RANDALLS_ISLAND_POLYGON, ROOSEVELT_ISLAND_POLYGON, GOVERNORS_ISLAND_POLYGON, LIBERTY_ISLAND_POLYGON,
     ELLIS_ISLAND_POLYGON, MILL_ROCK_POLYGON])) addRing(L.islands, ring);

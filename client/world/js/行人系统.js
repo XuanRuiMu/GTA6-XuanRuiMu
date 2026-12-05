@@ -1,7 +1,7 @@
 import { 取街块 } from './城市配置.js';
 import { 创建行人路线 } from './行人路线.js';
-import { 行人群, 行人骨架, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './行人.js';
-import { 布娃娃, RAGDOLL_POINTS } from './布娃娃.js';
+import { 行人群, 行人骨架, 俯卧起身时序, 仰卧起身时序, 起身混合比例 } from './行人.js';
+import { 布娃娃, 布娃娃关节点 } from './布娃娃.js';
 import { 载具撞人参数, 扫掠撞人, 计算撞人反应 } from '../../../shared/domain/载具撞人领域.js';
 import { 伪随机 } from './随机.js';
 
@@ -1064,7 +1064,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
         rig.update(dt, p.x, p.z, f.yaw, worldGround, p, 0, draw);
       } else {
         rig.rise(t, f.x, f.z, f.yaw, f.ground, rise);
-        if (t < RISE_BLEND) rig.blendPose(f.pose, 1 - smoothstep(t / RISE_BLEND));
+        if (t < 起身混合比例) rig.blendPose(f.pose, 1 - smoothstep(t / 起身混合比例));
       }
     } else {
       const t = clamp((p.x - p.ax) * p.ux + (p.z - p.az) * p.uz, 0, p.len);
@@ -1097,13 +1097,13 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     f.pose = f.pose || new Float32Array(rig.pose.length);
     f.pose.set(rig.pose);
     const prone = ragdoll.prone;
-    const n = RAGDOLL_POINTS.NECK * 3;
+    const n = 布娃娃关节点.NECK * 3;
     f.x = ragdoll.pelvisX;
     f.z = ragdoll.pelvisZ;
     const hx = ragdoll.x[n] - f.x, hz = ragdoll.x[n + 2] - f.z;
     f.yaw = prone ? Math.atan2(hx, hz) : Math.atan2(-hx, -hz);
     f.ground = world.ground(f.x, f.z);
-    f.rise = prone ? PRONE_RISE : SUPINE_RISE;
+    f.rise = prone ? 俯卧起身时序 : 仰卧起身时序;
     f.mode = 'rise';
     f.start = clock;
     f.time = 0;

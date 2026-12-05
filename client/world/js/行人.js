@@ -34,7 +34,7 @@ import {
   positionViewDirection
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RAGDOLL_POINTS } from './布娃娃.js';
+import { 布娃娃关节点 } from './布娃娃.js';
 import { 伪随机 } from './随机.js';
 
 
@@ -102,7 +102,7 @@ function bindJoints(female) {
 }
 const BIND = [bindJoints(false), bindJoints(true)];
 
-const RAGDOLL_INDEX = RAGDOLL_POINTS;
+const RAGDOLL_INDEX = 布娃娃关节点;
 function ragdollBindPoints(female) {
   const j = BIND[female];
   const at = (b, v = j[b]) => [b, v.x, v.y, v.z];
@@ -2457,8 +2457,8 @@ function ragdollFrames(female) {
   return (_ragdollFrames[female] = out);
 }
 
-const RISE_BLEND = 0.4; 
-const PRONE_RISE = {
+const 起身混合比例 = 0.4; 
+const 俯卧起身时序 = {
   kneePole: null,
   poses: [
     [0,    0.135, 1.49, 1.45, 1.10, 0.08, 0.60, 0.32, 0.16, -0.80, 0.19, -0.76, 1.4],
@@ -2469,7 +2469,7 @@ const PRONE_RISE = {
     [1.78, 0.957, 0.035, 0.05, 0.05, 0.82, 0.03, 0.23, 0.08, 0,    0.08, 0,     0]
   ]
 };
-const SUPINE_RISE = {
+const 仰卧起身时序 = {
   kneePole: [0.15, 0.5, 1],
   poses: [
     [0,    0.11,  -1.5,  -1.52, -1.4,  0.05, -0.08, 0.3,  0.08, 0.86, 0.08, 0.84, -1.2,  0],
@@ -2481,13 +2481,13 @@ const SUPINE_RISE = {
     [2.65, 0.957, 0.035, 0.05,  0.05,  0.82, 0.48,  0.23, 0.08, 0.45, 0.08, 0.45, 0,     0.45]
   ]
 };
-for (const rise of [PRONE_RISE, SUPINE_RISE]) {
+for (const rise of [俯卧起身时序, 仰卧起身时序]) {
   const last = rise.poses[rise.poses.length - 1];
   rise.duration = last[0];
   rise.forward = last.length > 13 ? last[13] : 0; 
 }
 
 export {
-  BONE as 行人骨骼表, 构建行人几何体, 创建行人材质, 行人群, 行人骨架, PRONE_RISE, SUPINE_RISE,
-  RISE_BLEND
+  BONE as 行人骨骼表, 构建行人几何体, 创建行人材质, 行人群, 行人骨架, 俯卧起身时序, 仰卧起身时序,
+  起身混合比例
 };

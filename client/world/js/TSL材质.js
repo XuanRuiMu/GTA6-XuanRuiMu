@@ -65,8 +65,8 @@ import {
   CENTRAL_PARK_BOUNDS,
   ISLAND_BOUNDS,
   取岛屿边界纵坐标,
-  NJ_SHORELINE_POLYGON,
-  LONG_ISLAND_POLYGONS,
+  新泽西岸线轮廓,
+  长岛轮廓集,
   取街道纵坐标
 } from './城市配置.js';
 import { 桑葚32随机 } from './随机.js';
@@ -2831,8 +2831,8 @@ function 创建水面材质() {
   const westShore = [], eastShore = [];
   for (let z = IB.minZ - 900; z <= IB.maxZ + 900; z += 900) {
     const s = 取岛屿边界纵坐标(Math.max(IB.minZ, Math.min(IB.maxZ, z)));
-    const w = crossings([NJ_SHORELINE_POLYGON], z).filter((x) => x < s.westX - 150);
-    const e = crossings(LONG_ISLAND_POLYGONS || [], z).filter((x) => x > s.eastX + 100);
+    const w = crossings([新泽西岸线轮廓], z).filter((x) => x < s.westX - 150);
+    const e = crossings(长岛轮廓集 || [], z).filter((x) => x > s.eastX + 100);
     westShore.push([z, w.length ? Math.max(...w) : s.westX - 1300]);
     eastShore.push([z, e.length ? Math.min(...e) : s.eastX + 900]);
   }

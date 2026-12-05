@@ -37,7 +37,7 @@ import {
   ALL_STREETS,
   取街块,
   EAST_RIVER_BRIDGES,
-  CUT_Z
+  剖切纵坐标
 } from './城市配置.js';
 import {
   创建路面材质,
@@ -2475,8 +2475,8 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   const [er0, er1] = parkZRange('John V. Lindsay East River Park', [取街道纵坐标(12), 4150]);
   const [cs0, cs1] = [取街道纵坐标(90), 取街道纵坐标(84)]; 
   const WEST_END_Z = 6000; 
-  const westRows = sampleShore(true, CUT_Z + 40, WEST_END_Z, (z) => smooth(取街道纵坐标(66), 取街道纵坐标(59) + 60, z));
-  const eastRows = sampleShore(false, CUT_Z + 40, 6150, (z) =>
+  const westRows = sampleShore(true, 剖切纵坐标 + 40, WEST_END_Z, (z) => smooth(取街道纵坐标(66), 取街道纵坐标(59) + 60, z));
+  const eastRows = sampleShore(false, 剖切纵坐标 + 40, 6150, (z) =>
     Math.max(smooth(er0 - 60, er0, z) * (1 - smooth(er1 - 50, er1, z)), smooth(cs0 - 40, cs0, z) * (1 - smooth(cs1, cs1 + 40, z))));
   const VIA_Z = 4250;
   for (const r of eastRows) {

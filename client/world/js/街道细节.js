@@ -2,12 +2,12 @@ import * as THREE from 'three/webgpu';
 import { Fn, float, color, positionWorld, uniform, mod, fract, step, smoothstep, mix } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  AVENUES,
+  主大道表,
   STREETS,
   ALL_AVENUES,
   ALL_STREETS,
   取街道纵坐标,
-  SIGNAL_TIMING,
+  信号灯时序,
   取街块,
   旧帧坐标换算,
   CENTRAL_PARK_BOUNDS as CPB,
@@ -16,7 +16,7 @@ import {
 } from './城市配置.js';
 import { 城市统一量, 创建蒸汽材质, 创建树池箅材质, 创建神光材质 } from './TSL材质.js';
 import { 创建树阵 } from './树木.js';
-import { REAL_TREES } from './树木地理数据.js';
+import { 实景树木 } from './树木地理数据.js';
 import { 布放街道树木 } from './树木布点.js';
 import { 创建地铁入口部件, 创建餐车部件 } from './街道道具.js';
 import { 创建地铁入口 } from './地铁入口.js';
@@ -48,7 +48,7 @@ function createStreetSignBladeTexture(label) {
 }
 
 function createTrafficSignalLensMaterial(isAvenueHead, clock) {
-  const { cycle, avenueAmber, avenueRed, streetAmber } = SIGNAL_TIMING;
+  const { cycle, avenueAmber, avenueRed, streetAmber } = 信号灯时序;
   const mat = new THREE.MeshBasicNodeMaterial();
   mat.colorNode = Fn(() => {
     const t = mod(clock, cycle);
@@ -82,7 +82,7 @@ function createTrafficSignalLensMaterial(isAvenueHead, clock) {
 }
 
 function createWalkSignalMaterial(clock) {
-  const { cycle, avenueAmber, walk } = SIGNAL_TIMING;
+  const { cycle, avenueAmber, walk } = 信号灯时序;
   const mat = new THREE.MeshBasicNodeMaterial();
   mat.colorNode = Fn(() => {
     const t = mod(clock, cycle);
@@ -705,7 +705,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
 
   const hydrantPositions = [];
   const mailboxPositions = [];
-  for (const ave of AVENUES) {
+  for (const ave of 主大道表) {
     for (let row = 0; row < STREETS.length - 1; row++) {
       const zMid = (STREETS[row].z + STREETS[row + 1].z) * 0.5;
       const h1 = [ave.x - ave.width * 0.5 - 0.8, zMid - 16];
@@ -831,7 +831,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
 
   for (const s of 公园树位 || []) treePositions.push(s);
 
-  let sidewalkTreePositions = 布放街道树木(REAL_TREES, treePositions,
+  let sidewalkTreePositions = 布放街道树木(实景树木, treePositions,
     (x, z) => !inPlaza(x, z, 1.5) && isClearOfPoles(x, z, 2.2));
   for (const tree of sidewalkTreePositions) treePositions.push(tree);
   const treeField = 创建树阵(scene, treePositions, [...colliders, ...subwayColliders]);

@@ -1,12 +1,12 @@
 
-const RAGDOLL_POINTS = {
+const 布娃娃关节点 = {
   HIP_L: 0, HIP_R: 1, SPINE: 2, NECK: 3, HEAD: 4, SHOULDER_L: 5, SHOULDER_R: 6, ELBOW_L: 7, ELBOW_R: 8,
   WRIST_L: 9, WRIST_R: 10, KNEE_L: 11, KNEE_R: 12, ANKLE_L: 13, ANKLE_R: 14, TOE_L: 15, TOE_R: 16
 };
 const COUNT = 17;
 const MASS = [11, 11, 14, 3, 5, 4, 4, 2, 2, 1, 1, 5, 5, 2.5, 2.5, 0.6, 0.6];
 const RADIUS = [0.1, 0.1, 0.12, 0.06, 0.1, 0.065, 0.065, 0.045, 0.045, 0.04, 0.04, 0.055, 0.055, 0.045, 0.045, 0.03, 0.03];
-const P = RAGDOLL_POINTS;
+const P = 布娃娃关节点;
 const RIGID = [
   [P.HIP_L, P.HIP_R], [P.HIP_L, P.SPINE], [P.HIP_R, P.SPINE],
   [P.SPINE, P.NECK], [P.SPINE, P.SHOULDER_L], [P.SPINE, P.SHOULDER_R], [P.NECK, P.SHOULDER_L], [P.NECK, P.SHOULDER_R],
@@ -853,4 +853,4 @@ function 车辆外形(geometry, { cell = 0.08, wheels = [] } = {}) {
   return shape;
 }
 
-export { RAGDOLL_POINTS, 布娃娃, 创建移动体, 车辆外形, 移动体局部坐标 };
+export { 布娃娃关节点, 布娃娃, 创建移动体, 车辆外形, 移动体局部坐标 };

@@ -28,11 +28,11 @@ function stream(start, end) {
   };
 }
 const xs = stream(12, zStart), zs = stream(zStart, data.length);
-export const REAL_TREES = new Float32Array(count * 2);
+export const 实景树木 = new Float32Array(count * 2);
 let x = 0, z = 0;
-for (let i = 0; i < REAL_TREES.length; i += 2) {
+for (let i = 0; i < 实景树木.length; i += 2) {
   x += xs.delta(); z += zs.delta();
-  REAL_TREES[i] = x * 0.5;
-  REAL_TREES[i + 1] = z * 0.5;
+  实景树木[i] = x * 0.5;
+  实景树木[i + 1] = z * 0.5;
 }
 if (!xs.done() || !zs.done()) throw invalidData();

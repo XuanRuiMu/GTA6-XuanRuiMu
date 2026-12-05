@@ -29,16 +29,16 @@ import {
 import { 城市统一量, 滤波器脉冲 } from './TSL材质.js';
 import {
   MANHATTAN_COASTLINE,
-  NJ_SHORELINE_POLYGON,
-  LONG_ISLAND_POLYGONS,
-  BROOKLYN_POLYGONS,
-  QUEENS_POLYGONS,
-  BRONX_POLYGONS,
-  UPPER_MANHATTAN_POLYGON,
-  BRONX_POLYGON,
-  STATEN_ISLAND_POLYGON,
-  WESTCHESTER_POLYGON,
-  NASSAU_POLYGON,
+  新泽西岸线轮廓,
+  长岛轮廓集,
+  布鲁克林轮廓集,
+  皇后区轮廓集,
+  布朗克斯轮廓集,
+  上曼哈顿轮廓,
+  布朗克斯轮廓,
+  斯塔滕岛轮廓,
+  韦斯特切斯特轮廓,
+  拿骚轮廓,
   RANDALLS_ISLAND_POLYGON,
   LIBERTY_ISLAND_POLYGON,
   自由女神位置,
@@ -201,25 +201,25 @@ function addLand(id, pts, top, extra = {}) {
   LAND.push({ id, pts, top, bounds: 多边形包围盒(pts), index: indexPolygon(pts), ...extra });
 }
 const mainRing = (rings) => rings.reduce((a, r) => (r.length > a.length ? r : a), rings[0]);
-addLand('nj', NJ_SHORELINE_POLYGON, 0.0, { borough: 'nj' });
-addLand('li', LONG_ISLAND_POLYGONS[0], 0.0, { borough: 'brooklyn' });
-addLand('li', LONG_ISLAND_POLYGONS[1], 0.0, { borough: 'queens' });
-addLand('upper', UPPER_MANHATTAN_POLYGON, -0.02, { borough: 'upper' });
-addLand('bronx', BRONX_POLYGON, 0.0, { borough: 'bronx' });
-addLand('si', STATEN_ISLAND_POLYGON, 0.0, { borough: 'si' });
+addLand('nj', 新泽西岸线轮廓, 0.0, { borough: 'nj' });
+addLand('li', 长岛轮廓集[0], 0.0, { borough: 'brooklyn' });
+addLand('li', 长岛轮廓集[1], 0.0, { borough: 'queens' });
+addLand('upper', 上曼哈顿轮廓, -0.02, { borough: 'upper' });
+addLand('bronx', 布朗克斯轮廓, 0.0, { borough: 'bronx' });
+addLand('si', 斯塔滕岛轮廓, 0.0, { borough: 'si' });
 addLand('randalls', RANDALLS_ISLAND_POLYGON, 0.35);
 addLand('roosevelt', ROOSEVELT_ISLAND_POLYGON, 0.3);
 addLand('governors', GOVERNORS_ISLAND_POLYGON, 0.45);
 addLand('liberty', LIBERTY_ISLAND_POLYGON, 0.6);
 addLand('ellis', ELLIS_ISLAND_POLYGON, 0.6);
 addLand('millrock', MILL_ROCK_POLYGON, 0.3);
-for (const [rings, borough] of [[BROOKLYN_POLYGONS, 'brooklyn'], [QUEENS_POLYGONS, 'queens'], [BRONX_POLYGONS, 'bronx']]) {
+for (const [rings, borough] of [[布鲁克林轮廓集, 'brooklyn'], [皇后区轮廓集, 'queens'], [布朗克斯轮廓集, 'bronx']]) {
   if (!rings || !rings.length) continue;
   const main = mainRing(rings);
   for (const r of rings) if (r !== main) addLand('minor', r, 0.0, { borough });
 }
-addLand('li', NASSAU_POLYGON, -0.4, { borough: 'queens', filler: true });
-addLand('bronx', WESTCHESTER_POLYGON, -0.4, { borough: 'bronx', filler: true });
+addLand('li', 拿骚轮廓, -0.4, { borough: 'queens', filler: true });
+addLand('bronx', 韦斯特切斯特轮廓, -0.4, { borough: 'bronx', filler: true });
 const landById = (id, borough) => LAND.find((l) => l.id === id && (!borough || l.borough === borough));
 const NJ_LAND = landById('nj');
 const BROOKLYN_LAND = landById('li', 'brooklyn');
@@ -468,8 +468,8 @@ function paintLandUse() {
   luRect(7000, -14000, 20000, 9000, SUBURB, 120);             
   luRect(2000, 12800, 20000, 20000, SUBURB, 105);             
   luRect(5200, 9000, 12000, 12800, SUBURB, 70);               
-  luPaintPolygon(STATEN_ISLAND_POLYGON, SUBURB, 190);         
-  luPaintPolygon(WESTCHESTER_POLYGON, SUBURB, 200);           
+  luPaintPolygon(斯塔滕岛轮廓, SUBURB, 190);         
+  luPaintPolygon(韦斯特切斯特轮廓, SUBURB, 200);           
   luRect(-4000, -24000, 9000, -19500, SUBURB, 120);           
 
   for (const pts of [RANDALLS_ISLAND_POLYGON, GOVERNORS_ISLAND_POLYGON, LIBERTY_ISLAND_POLYGON, ELLIS_ISLAND_POLYGON, ROOSEVELT_ISLAND_POLYGON, MILL_ROCK_POLYGON]) {
@@ -478,7 +478,7 @@ function paintLandUse() {
     luStroke(pts, PARK, 255, 60);
   }
 
-  const um = UPPER_MANHATTAN_POLYGON;
+  const um = 上曼哈顿轮廓;
   luShore(um, -3200, -14600, -1900, -7090, 75, PARK, 255);     
   luShore(um, -1500, -12900, 800, -9300, 95, PARK, 235);       
   luEllipseLL(-73.9320, 40.8625, 170, 430, PARK, 255);         
@@ -496,7 +496,7 @@ function paintLandUse() {
   luPolyLL([[-73.9185, 40.8790], [-73.9060, 40.8780], [-73.8990, 40.9130], [-73.9160, 40.9130], [-73.9210, 40.8930]], SUBURB, 170); 
   luPolyLL([[-73.9205, 40.8025], [-73.9075, 40.7960], [-73.8950, 40.8000], [-73.8985, 40.8065], [-73.9150, 40.8075]], INDUSTRY, 220); 
   luPolyLL([[-73.8960, 40.8030], [-73.8800, 40.7985], [-73.8690, 40.8070], [-73.8800, 40.8165], [-73.8935, 40.8130]], INDUSTRY, 230); 
-  for (const r of BRONX_POLYGONS || []) {
+  for (const r of 布朗克斯轮廓集 || []) {
     const b = 多边形包围盒(r);
     if (b.minX > 4000 && b.maxX < 6500 && b.maxZ < -6900 && b.minZ > -8400) luPaintPolygon(r, INDUSTRY, 210); 
   }
