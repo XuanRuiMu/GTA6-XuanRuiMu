@@ -137,6 +137,7 @@ export interface 网络实体 {
   heading: number;
   variant: string;
   seats?: number;
+  型号?: string;
   任务归属?: string;
   损伤?: Record<string, number>;
   占用?: string[];

@@ -244,6 +244,43 @@ export function 取抓地参数(型号?: string | null): 抓地参数 {
   return 命中 ?? 抓地默认;
 }
 
+export const 车型抓地映射: Readonly<Record<string, 抓地型号>> = Object.freeze({
+  taxi: '出租车',
+  sedan: '轿车',
+  suv: '轿车',
+  coupe: '跑车',
+  race: '跑车',
+  bus: '巴士',
+  pickup: '卡车',
+  van: '卡车',
+  minivan: '卡车',
+  boat: '轿车',
+  helicopter: '轿车',
+  plane: '轿车',
+  bicycle: '轿车'
+});
+
+export function 车型抓地型号(车型: unknown): 抓地型号 {
+  if (typeof 车型 !== 'string') return 抓地默认.型号;
+  return 车型抓地映射[车型] ?? 抓地默认.型号;
+}
+
+export type 转向几何参数 = Readonly<{ 轴距: number; 过弯系数: number; 最大舵角: number }>;
+
+export const 转向几何: 转向几何参数 = Object.freeze({ 轴距: 2.76, 过弯系数: 10.5, 最大舵角: 0.6 });
+
+export function 满舵角(速度: number, 几何: 转向几何参数 = 转向几何): number {
+  const 速 = Math.abs(有限数(速度, 0));
+  const 转弯能力 = 几何.轴距 * 几何.过弯系数;
+  return Math.atan(转弯能力 / Math.max(速 * 速, 转弯能力 / Math.tan(几何.最大舵角)));
+}
+
+export function 过弯需求(速度: number, 转向角: number, 几何: 转向几何参数 = 转向几何): number {
+  const 速 = Math.abs(有限数(速度, 0));
+  const 角 = Math.min(几何.最大舵角, Math.abs(有限数(转向角, 0)));
+  return (速 * 速 * Math.tan(角)) / 几何.轴距;
+}
+
 export function 夹取抓地数值(键: 抓地数值键, 值: number): number {
   const 范围 = 抓地参数范围[键];
   return Math.max(范围.最小, Math.min(范围.最大, 有限数(值, 抓地默认[键])));

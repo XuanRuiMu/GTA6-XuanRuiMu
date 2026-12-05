@@ -16,6 +16,7 @@ import { 原生任务表 } from '../../shared/domain/任务数据.js';
 import type { 原生任务定义, 原型参数, 原型标识 } from '../../shared/domain/任务数据.js';
 import { 动物领域 } from '../../shared/domain/动物领域.js';
 import { 取掩体, 掩体表, 掩体高度值, 警力配置, type 掩体裁剪 } from '../../shared/domain/战斗领域.js';
+import { 车型抓地型号 } from '../../shared/domain/手感参数.js';
 import { 模拟步长, 解码视角 } from '../../shared/protocol/消息协议.js';
 import { 约束世界坐标, 约束水域坐标, 约束潜水坐标, 解析目的地, 水面高度, 潜水入水高度, 是水域坐标, 步行入水点, 游泳上岸点, 游泳冲刺速度 } from '../../shared/domain/罪恶都市世界.js';
 import { 创建动作状态, 解析角色动作输入, 求解角色动作, 取地面速度档, 地面速度上限, type 动作状态 } from '../../shared/domain/角色动作.js';
@@ -118,6 +119,9 @@ export interface 邀请记录 { id: string; fromId: string; toId: string; expire
 export class 世界房间 {
   readonly id: string;
   static readonly 警员生命 = 100;
+  static readonly 载具半长 = 2.18;
+  static readonly 载具半宽 = 0.86;
+  static readonly 载具命中高度 = 1.65;
   static readonly 载具同步半径 = 150;
   static readonly 船只同步半径 = 600;
   static readonly 储物互动半径 = 6;
@@ -1159,9 +1163,9 @@ export class 世界房间 {
   }
 
   private 射击盒体(): 弹道盒体[] {
-    const 列表: 弹道盒体[] = 掩体表.map(掩体 => ({ id: 掩体.id, 类别: '掩体' as const, x: 掩体.x, y: 0, z: 掩体.z, 朝向: 掩体.朝向, 半长: 掩体.长度 / 2, 半厚: 掩体.厚度 / 2, 高: 掩体高度值[掩体.高度] }));
+    const 列表: 弹道盒体[] = 掩体表.map(掩体 => ({ id: 掩体.id, 类别: '掩体' as const, x: 掩体.x, y: 0, z: 掩体.z, 朝向: Math.atan2(Math.cos(掩体.朝向), Math.sin(掩体.朝向)), 半长: 掩体.长度 / 2, 半宽: 掩体.厚度 / 2, 高: 掩体高度值[掩体.高度] }));
     for (const 载具 of this.车辆.values()) {
-      列表.push({ id: 载具.id, 类别: '载具', x: 载具.position.x, y: 载具.position.y, z: 载具.position.z, 朝向: 载具.heading, 半长: 2.18, 半厚: 0.86, 高: 1.65 });
+      列表.push({ id: 载具.id, 类别: '载具', x: 载具.position.x, y: 载具.position.y, z: 载具.position.z, 朝向: 载具.heading, 半长: 世界房间.载具半长, 半宽: 世界房间.载具半宽, 高: 世界房间.载具命中高度 });
     }
     return 列表;
   }
@@ -1592,6 +1596,7 @@ export class 世界房间 {
         return {
           ...载具,
           position: { ...载具.position },
+          型号: 车型抓地型号(载具.variant),
           损伤: 规范化损伤(载具.损伤),
           占用: [...this.玩家.values()].filter(玩家 => 玩家.vehicleId === 载具.id).map(玩家 => 玩家.id),
           储物: 显示储物 ? 物品栏快照(this.载具储物(载具)) : undefined

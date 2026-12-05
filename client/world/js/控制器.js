@@ -17,6 +17,7 @@ import {
 import { 在陆地内, 岸线夹持 } from '../../../shared/domain/陆地.js';
 import { 城市统一量, 创建车漆材质, 创建接触阴影材质 } from './TSL材质.js';
 import { 台地高度 } from '../../../shared/domain/地面过渡.js';
+import { 取抓地参数, 转向几何, 过弯需求, 车型抓地型号 } from '../../../shared/domain/手感参数.js';
 import {
   车身规格表,
   构建汽车几何体,
@@ -55,7 +56,7 @@ const CAR_DRIVE = {
   speed: 36, reverseSpeed: 10.5, acceleration: 4.5,
   powerSpeed: 14.5, 
   rolling: 0.18, drag: 0.0012, coast: 0.6, brake: 9,
-  wheelbase: 2.76, grip: 9.5, cornering: 10.5 
+  wheelbase: 转向几何.轴距, cornering: 转向几何.过弯系数
 };
 const BICYCLE_DRIVE = {
   speed: 19, reverseSpeed: 4.5, acceleration: 6.5,
@@ -343,10 +344,11 @@ class 第三人称控制器管理 {
     if (car?.carState) car.carState.value.x = car.carState.value.w = 0;
   }
 
- 设置服务器载具(vehicleId, seat = 'driver', mode = 'car') {
+ 设置服务器载具(vehicleId, seat = 'driver', mode = 'car', 型号 = null) {
     const allowed = seat === 'driver' && this.entities[mode] ? mode : 'person';
     const ent = this.entities[allowed];
     if (!ent) return;
+    if (allowed === 'car' && 型号) ent.车辆型号 = 车型抓地型号(型号);
     if (this.activeMode !== allowed) this.resetInput();
     const 模式改变 = this.activeMode !== allowed || this.serverVehicleId !== (vehicleId || null);
     this.activeMode = allowed;
@@ -741,6 +743,7 @@ class 第三人称控制器管理 {
       wheelSpin: 0,
       服务器步长: { x: 0, z: 0 },
       _预测位置: { x: 0, z: 0 },
+      车辆型号: 车型抓地型号('taxi'),
       cameraTargetOffset: new THREE.Vector3(0, 0.96, 0),
       chaseDistance: 5.5,
       chaseHeight: 2.12
@@ -1478,6 +1481,12 @@ class 第三人称控制器管理 {
     c.position.y = this.getGroundHeight(c.position.x, c.position.z, 'car');
   }
 
+  车辆过弯需求() {
+    const c = this.entities.car;
+    if (!c || this.activeMode !== 'car') return 0;
+    return 过弯需求(Math.abs(Number(c.speed) || 0), Math.abs(Number(c.steerAngle) || 0));
+  }
+
   服务器载具移动输入() {
     const c = this.entities.car;
     if (this.activeMode !== 'car' || !this.serverVehicleId || this.serverSeat === 'passenger') return null;
@@ -1489,6 +1498,7 @@ class 第三人称控制器管理 {
   updateCar(dt, 仅预测 = false) {
     if (dt <= 0) return;
     const c = this.entities.car;
+    const 抓地上限 = 取抓地参数(c.车辆型号).横向加速度上限;
     const 起X = c.position.x;
     const 起Z = c.position.z;
     let 虚拟X = 起X;
@@ -1521,13 +1531,13 @@ class 第三人称控制器管理 {
       const speed = driveSpeed(forward, throttle, step, CAR_DRIVE);
       const acceleration = (speed - forward) / step;
       const tireAcceleration = acceleration + CAR_DRIVE.drag * forward * Math.abs(forward);
-      const grip = Math.sqrt(Math.max(0, CAR_DRIVE.grip ** 2 - tireAcceleration ** 2));
+      const grip = Math.sqrt(Math.max(0, 抓地上限 ** 2 - tireAcceleration ** 2));
       const handbrake = forward * throttle < 0 ? Math.abs(throttle) * Math.min(1, Math.abs(forward) / 5) : 0;
       const lateralGrip = grip * (1 - 0.7 * handbrake);
-      const steeringGrip = grip + (CAR_DRIVE.grip - grip) * handbrake;
+      const steeringGrip = grip + (抓地上限 - grip) * handbrake;
 
       const turn = CAR_DRIVE.wheelbase * CAR_DRIVE.cornering;
-      const maxSteer = Math.atan(turn / Math.max(speed * speed, turn / Math.tan(0.60)));
+      const maxSteer = Math.atan(turn / Math.max(speed * speed, turn / Math.tan(转向几何.最大舵角)));
       c.steerAngle += (steerInput * maxSteer - c.steerAngle) * steerResponse;
       const yawLimit = steeringGrip / Math.max(2, Math.abs(speed));
       const targetYaw = Math.max(-yawLimit, Math.min(yawLimit, speed * Math.tan(c.steerAngle) / CAR_DRIVE.wheelbase));

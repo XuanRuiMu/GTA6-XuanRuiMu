@@ -23,7 +23,7 @@ export function 受击击退距离(伤害: number): number {
 export type 弹道类别 = '玩家' | '警察' | '敌人';
 export type 弹道盒类别 = '掩体' | '载具';
 export type 弹道柱体 = { id: string; 类别: 弹道类别; x: number; y: number; z: number; 半径: number; 身高: number };
-export type 弹道盒体 = { id: string; 类别: 弹道盒类别; x: number; y: number; z: number; 朝向: number; 半长: number; 半厚: number; 高: number };
+export type 弹道盒体 = { id: string; 类别: 弹道盒类别; x: number; y: number; z: number; 朝向: number; 半长: number; 半宽: number; 高: number };
 export type 弹道命中 = { id: string; 类别: 弹道类别 | 弹道盒类别; 距离: number; 点: 向量 };
 export type 弹道输入 = { 起点: 向量; 朝向: number; 俯仰: number; 射程: number; 柱体?: readonly 弹道柱体[]; 盒体?: readonly 弹道盒体[] };
 export type 弹道结果 = { 命中: 弹道命中 | null; 落点: 向量; 距离: number };
@@ -61,18 +61,18 @@ function 柱体交点(起点: 向量, 方向: 向量, 射程: number, 柱: 弹�
 
 function 盒体交点(起点: 向量, 方向: 向量, 射程: number, 盒: 弹道盒体): number | null {
   if (![盒.x, 盒.z, 盒.朝向].every(Number.isFinite)) return null;
-  const 横轴 = { x: Math.cos(盒.朝向), z: Math.sin(盒.朝向) };
-  const 纵轴 = { x: -Math.sin(盒.朝向), z: Math.cos(盒.朝向) };
+  const 长轴 = { x: Math.sin(盒.朝向), z: Math.cos(盒.朝向) };
+  const 宽轴 = { x: Math.cos(盒.朝向), z: -Math.sin(盒.朝向) };
   const dx = 起点.x - 盒.x;
   const dz = 起点.z - 盒.z;
-  const 起 = { 横: dx * 横轴.x + dz * 横轴.z, 纵: dx * 纵轴.x + dz * 纵轴.z, 高: 起点.y - 盒.y };
-  const 段 = { 横: 方向.x * 横轴.x + 方向.z * 横轴.z, 纵: 方向.x * 纵轴.x + 方向.z * 纵轴.z, 高: 方向.y };
+  const 起 = { 长: dx * 长轴.x + dz * 长轴.z, 宽: dx * 宽轴.x + dz * 宽轴.z, 高: 起点.y - 盒.y };
+  const 段 = { 长: 方向.x * 长轴.x + 方向.z * 长轴.z, 宽: 方向.x * 宽轴.x + 方向.z * 宽轴.z, 高: 方向.y };
   const 半长 = Math.max(0.05, 盒.半长);
-  const 半厚 = Math.max(0.02, 盒.半厚);
+  const 半宽 = Math.max(0.02, 盒.半宽);
   const 高 = Math.max(0.05, 盒.高);
   let 近端 = 0;
   let 远端 = 射程;
-  for (const [起点值, 方向值, 下限, 上限] of [[起.横, 段.横, -半长, 半长], [起.纵, 段.纵, -半厚, 半厚], [起.高, 段.高, 0, 高]] as const) {
+  for (const [起点值, 方向值, 下限, 上限] of [[起.长, 段.长, -半长, 半长], [起.宽, 段.宽, -半宽, 半宽], [起.高, 段.高, 0, 高]] as const) {
     if (Math.abs(方向值) < 1e-9) {
       if (起点值 < 下限 || 起点值 > 上限) return null;
       continue;
