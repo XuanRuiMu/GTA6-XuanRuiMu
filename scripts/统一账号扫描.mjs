@@ -173,7 +173,7 @@ export function 审计统一账号(根, 目录们 = 默认扫描目录) {
 
 export function 问题清单(结果) {
   const 行们 = [];
-  for (const 项 of 结果.请求路由) 行们.push(`认证路由 ${项.文件}:${项.行} ${JSON.stringify(项.路径)} 属于自有认证实现，认证只许走 /api/认证/ 反代`);
+  for (const 项 of 结果.请求路由) 行们.push(`认证路由 ${项.文件}:${项.行} ${JSON.stringify(项.路径)} 属于自有认证实现，认证只来自账号服务（/api/认证 反代）`);
   for (const 项 of 结果.账号写入) {
     const 说明 = 项.类别 === 'UPDATE'
       ? `对账号库「${账号表名}」表执行 UPDATE（列：${项.列们.length ? 项.列们.join('、') : '未识别'}），只许读写展示列 ${[...允许更新列].join('、')}`

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { 审计统一账号, 审计源码, 问题清单, 允许更新列 } from '../../scripts/统一账号扫描.mjs';
+import { 审计统一账号, 审计源码, 问题清单, 允许更新列, 列出源文件 } from '../../scripts/统一账号扫描.mjs';
 
 const 根 = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -126,4 +126,9 @@ test('统一账号_真实仓库对账号库只有展示列更新', () => {
   assert.equal(结果.放行写入[0].文件, 'server/persistence/共享账号桥.ts');
   assert.equal(结果.放行写入[0].行, 191);
   assert.deepEqual(结果.放行写入[0].列们, ['签名', '更新时间']);
+});
+
+test('统一账号_账号服务地址只在认证反代一处出现', () => {
+  const 出现 = 列出源文件(根, 'server').filter(文件 => readFileSync(join(根, 文件), 'utf8').includes('GTA6_AUTH_ORIGIN'));
+  assert.deepEqual(出现, ['server/网络/世界服务.ts'], `GTA6_AUTH_ORIGIN 只许出现在认证反代，实测：${JSON.stringify(出现)}`);
 });
