@@ -1025,7 +1025,7 @@ export class 世界客户端 {
     window.dispatchEvent(new CustomEvent('leonida:assets', { detail: 资产 }));
     const count = 元素('hud-players'); if (count) count.textContent = 取文本('游戏.玩家数').replace('{n}', String(snapshot.players.length));
     for (const event of snapshot.events || []) this.处理世界事件(event);
-    this.HUD.更新({ ...self, altitude: 米转英尺(this.最近位置.y), headingDeg: this.朝向度, positionX: selfX, positionZ: selfZ, interaction: this.最近玩家 ? 取文本('交互.靠近玩家') : self.vehicleId ? 取文本('交互.离开载具') : 取文本('交互.进入载具'), interactionKey: this.最近玩家 ? '' : 'E' }, 活动模式);
+    this.HUD.更新({ ...self, altitude: 米转英尺(this.最近位置.y), headingDeg: this.朝向度, positionX: selfX, positionZ: selfZ, 最近玩家: this.最近玩家 || '' }, 活动模式);
     this.确保车斗();
     this.刷新双持();
     this.篮球.更新状态({ 篮球得分: 数字(self.篮球得分), 篮球剩余毫秒: 数字(self.篮球剩余毫秒), 篮球投篮数: 数字(self.篮球投篮数), 篮球目标: 数字(self.篮球目标), 篮球进行中: self.篮球进行中 === true, 篮球冷却到: 数字(self.篮球冷却到) });

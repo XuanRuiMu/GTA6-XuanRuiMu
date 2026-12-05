@@ -20,10 +20,11 @@ type 界面状态 = {
   headingDeg?: unknown;
   positionX?: unknown;
   positionZ?: unknown;
-  interaction?: string;
-  interactionKey?: string;
+  最近玩家?: unknown;
+  vehicleId?: unknown;
   篮球得分?: unknown;
   篮球剩余毫秒?: unknown;
+  篮球进行中?: unknown;
   氧气?: unknown;
   水下发现?: unknown;
   抢劫?: { 阶段?: unknown } | null;
@@ -225,13 +226,18 @@ export function 弹药文本(武器槽?: 武器槽): string {
   return `${弹匣} ${备弹}`;
 }
 
-export function 游戏状态模式(self: { wantedLevel?: unknown; vehicleId?: unknown }, localMode = 'person'): 游戏模式 {
-  if (localMode === 'basketball') return 'basketball';
+export function 游戏状态模式(self: { wantedLevel?: unknown; vehicleId?: unknown; 篮球进行中?: unknown }, localMode = 'person'): 游戏模式 {
+  if (localMode === 'basketball' || self.篮球进行中 === true) return 'basketball';
   if (localMode === 'helicopter') return 'flying';
   if (localMode === 'diving') return 'diving';
   if (Number(self.wantedLevel) > 0) return 'wanted';
   if (self.vehicleId || localMode === 'car' || localMode === 'cyclist') return 'driving';
   return 'explore';
+}
+
+export function 交互提示文本(状态: { 最近玩家?: unknown; vehicleId?: unknown }): { 文本: string; 按键: string } {
+  if (状态.最近玩家) return { 文本: 取文本('交互.靠近玩家'), 按键: '' };
+  return { 文本: 取文本(状态.vehicleId ? '交互.离开载具' : '交互.进入载具'), 按键: 'E' };
 }
 
 export function 篮球时间(剩余毫秒: unknown): string {
@@ -694,9 +700,10 @@ export class 游戏HUD {
       if (this.持物文字) this.持物文字.textContent = 武器视图.持物文字;
     }
     this.雷达模式区域?.classList.toggle('hidden', 状态模式 === 'basketball');
-    if (this.交互文字节点) this.交互文字节点.textContent = 状态.interaction || '';
-    if (this.交互键节点) { this.交互键节点.textContent = 状态.interactionKey || ''; this.交互键节点.classList.toggle('hidden', !状态.interactionKey); }
-    this.交互?.classList.toggle('hidden', !状态.interaction || 状态模式 === 'basketball');
+    const 交互 = 交互提示文本(状态);
+    if (this.交互文字节点) this.交互文字节点.textContent = 交互.文本;
+    if (this.交互键节点) { this.交互键节点.textContent = 交互.按键; this.交互键节点.classList.toggle('hidden', !交互.按键); }
+    this.交互?.classList.toggle('hidden', 状态模式 === 'basketball');
     if (this.高度读数) this.高度读数.textContent = 高度读数文本(状态.altitude, this.距离单位);
     this.同步高度单位();
     if (this.篮球得分节点) this.篮球得分节点.textContent = String(Math.max(0, Math.min(篮球投篮上限, Math.floor(Number(状态.篮球得分) || 0))));

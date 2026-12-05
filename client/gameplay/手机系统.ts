@@ -15,6 +15,7 @@ import { 玩法定义表 } from '../../shared/domain/玩法领域.js';
 import { 归一化短信, 归并短信, 未读总数, 标记联系人已读, 应当推送, 初始短信, 生成邮件, 未读邮件数, 时间日期, type 短信条目, type 邮件条目 } from './手机消息.js';
 import { 绘制手机地图, 拖动视图, 缩放视图, 钳制视图, 命中标记, 屏幕外标记数量, 世界距离, type 地图视图, type 地图标记, type 地图数据 } from './手机地图.js';
 import { 图文条目, 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃声列表, 铃声设置, 银行资产状态, 资讯条目, 计算任务进度, 任务类型键, 银行金额档位, 计算银行档位金额, 银行档位可用, 统计项目, 完成度百分比, 取款机点位, 最近取款机, 取款校验, 短视频播放器, 判定数据状态, 状态文案键, 状态可重试, type 手机应用编号, type 手机页面, type 手机数据状态, type 取款问题 } from './手机应用.js';
+import { 选最近登车候选, type 登车候选 } from '../../shared/domain/登车载具.js';
 import type { 任务快照项, 完成度明细 } from './世界客户端.js';
 import type { 篮筐进度 } from '../../shared/domain/篮筐点位.js';
 
@@ -81,6 +82,8 @@ export class 手机系统 {
   private 分享状态 = '';
   private readonly 取消语言订阅: () => void;
   private 位置 = { x: 0, z: 0 };
+  private 载具候选: 登车候选[] = [];
+  private 载具签名 = '';
   private 最近取款机项: { 点位: 取款机项; 距离: number } | null = null;
   private 取款机打开 = false;
   private 取款机状态: 取款机状态 = '就绪';
@@ -234,7 +237,18 @@ export class 手机系统 {
     if (this.可见() && this.页面栈.当前().应用 === 'missions') this.渲染();
   };
   private readonly 世界更新 = (event: Event) => {
-    const 详情 = (event as CustomEvent<{ self?: { position?: { x?: unknown; z?: unknown } } }>).detail;
+    const 详情 = (event as CustomEvent<{ self?: { position?: { x?: unknown; z?: unknown } }; entities?: Array<{ kind?: unknown; id?: unknown; position?: { x?: unknown; z?: unknown } }> }>).detail;
+    const 候选 = (Array.isArray(详情?.entities) ? 详情.entities : []).flatMap(实体 => {
+      if (实体?.kind !== 'vehicle' || typeof 实体.id !== 'string') return [];
+      const x = Number(实体.position?.x);
+      const z = Number(实体.position?.z);
+      return Number.isFinite(x) && Number.isFinite(z) ? [{ id: 实体.id, x, z }] : [];
+    });
+    const 载具签名 = 候选.map(项 => `${项.id}:${项.x.toFixed(1)},${项.z.toFixed(1)}`).join('|');
+    const 载具变化 = 载具签名 !== this.载具签名;
+    this.载具候选 = 候选;
+    this.载具签名 = 载具签名;
+    if (载具变化) this.刷新取款机提示();
     const 服务端位置 = 详情?.self?.position;
     const x = Number(服务端位置?.x);
     const z = Number(服务端位置?.z);
@@ -1707,7 +1721,7 @@ export class 手机系统 {
     const 提示 = document.getElementById('atm-hint');
     if (!提示) return;
     const 项 = this.最近取款机项;
-    if (!this.银行在线 || !项 || !this.取款机可用()) { 提示.classList.add('hidden'); return; }
+    if (!this.银行在线 || !项 || !this.取款机可用() || 选最近登车候选(this.位置, this.载具候选)) { 提示.classList.add('hidden'); return; }
     提示.textContent = 取文本('取款机.靠近').replace('{名称}', 取文本(项.点位.名称键));
     提示.setAttribute('aria-label', 提示.textContent);
     提示.classList.remove('hidden');

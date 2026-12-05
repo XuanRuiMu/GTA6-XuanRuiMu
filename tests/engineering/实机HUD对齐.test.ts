@@ -1,6 +1,37 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { 状态条可见, 罗盘应显示, 弹药分段, 弹药应显示, 弹药文本, 武器显示条件 } from '../../client/ui/游戏HUD.js';
+import { 状态条可见, 罗盘应显示, 弹药分段, 弹药应显示, 弹药文本, 武器显示条件, 交互提示文本, 游戏状态模式 } from '../../client/ui/游戏HUD.js';
+import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
+
+test('交互提示_步行态只认当前帧的载具编号', () => {
+  assert.equal(交互提示文本({ vehicleId: null }).文本, 中文['交互.进入载具']);
+  assert.equal(交互提示文本({}).文本, 中文['交互.进入载具']);
+  assert.equal(交互提示文本({ vehicleId: '' }).文本, 中文['交互.进入载具']);
+  assert.deepEqual(交互提示文本({ vehicleId: null }), { 文本: 中文['交互.进入载具'], 按键: 'E' });
+  assert.equal(交互提示文本({ vehicleId: 'heli-1' }).文本, 中文['交互.离开载具']);
+  assert.equal(交互提示文本({ vehicleId: 'heli-1', 最近玩家: 'p-2' }).文本, 中文['交互.靠近玩家']);
+  assert.deepEqual(交互提示文本({ vehicleId: 'heli-1', 最近玩家: 'p-2' }), { 文本: 中文['交互.靠近玩家'], 按键: '' });
+});
+
+test('交互提示_上一帧的下车文案不会压过当前帧步行态', () => {
+  const 上一帧 = { vehicleId: 'car-1' };
+  const 当前帧 = { ...上一帧, vehicleId: null };
+  assert.equal(交互提示文本(上一帧).文本, 中文['交互.离开载具']);
+  assert.equal(交互提示文本(当前帧).文本, 中文['交互.进入载具']);
+  const 世界文件 = readFileSync(new URL('../../client/gameplay/世界客户端.ts', import.meta.url), 'utf8');
+  const 界面文件 = readFileSync(new URL('../../client/ui/游戏HUD.ts', import.meta.url), 'utf8');
+  assert.ok(!/interaction:\s*this\.最近玩家/.test(世界文件), '世界客户端不应再把提示文案预先烘进状态');
+  assert.ok(!/状态\.interaction/.test(界面文件), 'HUD 取文案必须按当前帧 vehicleId 现算');
+});
+
+test('游戏状态模式_篮球会话由服务端可达状态决定', () => {
+  assert.equal(游戏状态模式({ 篮球进行中: true }, 'person'), 'basketball');
+  assert.equal(游戏状态模式({ 篮球进行中: true, wantedLevel: 3 }, 'person'), 'basketball');
+  assert.equal(游戏状态模式({ 篮球进行中: false }, 'person'), 'explore');
+  assert.equal(游戏状态模式({ 篮球进行中: false, vehicleId: 'car-1' }, 'person'), 'driving');
+  assert.equal(游戏状态模式({}, 'basketball'), 'basketball');
+});
 
 test('状态条_满血满甲满专注时三条都在', () => {
   assert.deepEqual(状态条可见(false, 100, 100, 100), { 生命: true, 护甲: true, 专注: true });

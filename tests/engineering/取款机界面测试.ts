@@ -156,6 +156,20 @@ test('取款机界面_离开范围自动关闭并提示已离开', () => {
   assert.equal(面板可见(), false);
 });
 
+test('取款机界面_四米内有可登载具时提示让位给上车', () => {
+  到达();
+  assert.equal(提示().classList.contains('hidden'), false);
+  const 载具事件 = (x: number, z: number) => ({ type: 'leonida:world-snapshot', detail: { self: { position: { x: 点位.x, z: 点位.z } }, entities: [{ id: 'heli-1', kind: 'vehicle', position: { x, z } }] } });
+  界面.派发(载具事件(点位.x + 3.9, 点位.z));
+  assert.equal(提示().classList.contains('hidden'), true, '载具在 3.9 m 内应隐藏取款机提示');
+  界面.派发(载具事件(点位.x + 4.01, 点位.z));
+  assert.equal(提示().classList.contains('hidden'), false, '载具超出 4 m 应恢复取款机提示');
+  界面.派发({ type: 'leonida:world-snapshot', detail: { self: { position: { x: 点位.x, z: 点位.z } }, entities: [{ id: 'ped-1', kind: 'ped', position: { x: 点位.x, z: 点位.z } }] } });
+  assert.equal(提示().classList.contains('hidden'), false, '行人不是可登载具，不应让位');
+  界面.派发({ type: 'leonida:world-snapshot', detail: { self: { position: { x: 点位.x, z: 点位.z } }, entities: [] } });
+  assert.equal(提示().classList.contains('hidden'), false);
+});
+
 test('取款机界面_离线关闭面板并提示离线', () => {
   打开取款机();
   界面.派发({ type: 'leonida:assets-offline' });
