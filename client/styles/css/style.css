@@ -1458,39 +1458,6 @@ body[data-mode='helicopter'] .gauge-alt {
 .touch-action > [aria-hidden] { font-size: 21px; line-height: 1; }
 .touch-action.is-pressed { color: var(--taxi-ink); background: var(--taxi); border-color: var(--taxi); }
 
-.touch-hotbar {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 6px);
-  display: flex;
-  gap: 4px;
-  padding: 4px 6px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: var(--glass);
-  box-shadow: var(--shadow);
-  pointer-events: auto;
-  touch-action: none;
-}
-.touch-hotbar-slot {
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 700;
-  pointer-events: auto;
-  touch-action: none;
-}
-.touch-hotbar-slot.is-active {
-  color: var(--taxi-ink);
-  background: var(--taxi);
-  border-color: var(--taxi);
-}
-
 .touch-corner {
   position: fixed;
   left: max(var(--edge), env(safe-area-inset-left));
