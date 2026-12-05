@@ -53,7 +53,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pointInPolygon, polygonBounds, distToSegment } from './多边形.js';
 import { mulberry32 } from './随机.js';
-import { 岛屿树冠色调 } from '../../../shared/domain/树冠图谱.js';
+import { 岛屿树冠颜色 } from '../../../shared/domain/树冠图谱.js';
 import { createPartCollector } from './批处理.js';
 
 
@@ -2124,10 +2124,9 @@ function buildIslandTrees(group) {
   const lp = positionGeometry;
   const clump = valueNoise(positionWorld.xz.mul(0.8).add(positionWorld.y.mul(0.9)));
   const interior = smoothstep(-0.75, 0.85, lp.y).mul(0.6).add(0.4);
-  const 实例色 = attribute('instanceColor', 'vec3');
-  crownMat.colorNode = vec3(interior.mul(clump.mul(0.4).add(0.78))).mul(vec3(岛屿树冠色调[0], 岛屿树冠色调[1], 岛屿树冠色调[2]))
-    .mul(max(实例色, vec3(0.05)))
-    .clamp(float(0.2), float(0.9));
+  const 冠基 = 岛屿树冠颜色(1.0);
+  crownMat.colorNode = vec3(interior.mul(clump.mul(0.4).add(0.78))).mul(vec3(冠基[0], 冠基[1], 冠基[2]))
+    .clamp(float(0.0), float(6.0));
   const trunkGeo = new THREE.CylinderGeometry(0.1, 0.16, 1, 6, 1, true).translate(0, 0.5, 0);
   const trunkMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0.0 });
   trunkMat.colorNode = srgb(0.27, 0.24, 0.21);

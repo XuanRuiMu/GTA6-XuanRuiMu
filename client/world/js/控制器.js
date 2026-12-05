@@ -6,8 +6,15 @@ import {
   CENTRAL_PARK_BOUNDS,
   getIslandBoundsAtZ,
   blockAt,
-  streetZ
+  streetZ,
+  ROOSEVELT_ISLAND_POLYGON,
+  GOVERNORS_ISLAND_POLYGON,
+  RANDALLS_ISLAND_POLYGON,
+  LIBERTY_ISLAND_POLYGON,
+  ELLIS_ISLAND_POLYGON,
+  MILL_ROCK_POLYGON
 } from './城市配置.js';
+import { 在陆地内, 岸线夹持 } from '../../../shared/domain/陆地.js';
 import { cityUniforms, createCarPaintMaterial, createContactShadowMaterial } from './TSL材质.js';
 import { 台地高度 } from '../../../shared/domain/地面过渡.js';
 import {
@@ -37,6 +44,8 @@ import { 追加程序化动作 } from './程序化动作.js';
 import { 读取车辆模型 } from './载具资源.js';
 import { 当前动作播放, 清洗动作 } from '../../../shared/domain/角色动作.js';
 import { 载具冲击速度 } from './车辆物理.js';
+
+const 外围陆地 = [ROOSEVELT_ISLAND_POLYGON, GOVERNORS_ISLAND_POLYGON, RANDALLS_ISLAND_POLYGON, LIBERTY_ISLAND_POLYGON, ELLIS_ISLAND_POLYGON, MILL_ROCK_POLYGON].filter(poly => poly.length > 2);
 
 
 const SPAWN_Z = streetZ(37);
@@ -504,7 +513,7 @@ class ThirdPersonControllerManager {
     const clampPoint = (px, pz) => {
       pz = Math.max(ISLAND_BOUNDS.minZ + (heli ? -6000 : 30), Math.min(ISLAND_BOUNDS.maxZ + margin, pz));
       px = Math.max(ISLAND_BOUNDS.minX - margin, Math.min(ISLAND_BOUNDS.maxX + margin, px));
-      if (!heli && getIslandBoundsAtZ) {
+      if (!heli && getIslandBoundsAtZ && !在陆地内(px, pz, getIslandBoundsAtZ(pz), 外围陆地)) {
         const shore = getIslandBoundsAtZ(pz);
         const west = shore.westX + 8, east = shore.eastX - 8;
         if (west > east) return null;
@@ -1084,14 +1093,9 @@ class ThirdPersonControllerManager {
     pos.x = Math.max(ISLAND_BOUNDS.minX - m, Math.min(ISLAND_BOUNDS.maxX + m, pos.x));
     pos.z = Math.max(ISLAND_BOUNDS.minZ + (heli ? -6000 : 30), Math.min(ISLAND_BOUNDS.maxZ + m, pos.z));
     if (!heli && getIslandBoundsAtZ) {
-      const shore = getIslandBoundsAtZ(pos.z);
-      const minShoreX = shore.westX + 8.0;
-      const maxShoreX = shore.eastX - 8.0;
-      if (pos.x < minShoreX) {
-        pos.x = minShoreX;
-        if (carEntity && carEntity.speed) carEntity.speed *= 0.4;
-      } else if (pos.x > maxShoreX) {
-        pos.x = maxShoreX;
+      const 夹持 = 岸线夹持(pos.x, pos.z, getIslandBoundsAtZ(pos.z), 外围陆地);
+      if (夹持.命中岸边) {
+        pos.x = 夹持.x;
         if (carEntity && carEntity.speed) carEntity.speed *= 0.4;
       }
     }
