@@ -30,7 +30,8 @@
     "jsonwebtoken": "latest",
     "libphonenumber-js": "1.13.18",
     "pg": "latest",
-    "ws": "latest"
+    "ws": "latest",
+    "tsx": "latest"
   },
   "devDependencies": {
     "@types/express": "latest",
@@ -43,7 +44,6 @@
     "eslint": "latest",
     "playwright": "latest",
     "three": "0.187.0",
-    "tsx": "latest",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "latest",
     "vite": "latest",
