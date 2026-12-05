@@ -1,0 +1,46 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const 读 = (相对: string) => readFileSync(new URL(`../../${相对}`, import.meta.url), 'utf8');
+
+const 触屏文件 = 读('client/world/js/触屏控制.js');
+const 主入口文件 = 读('client/world/js/主入口.js');
+const 世界客户端文件 = 读('client/gameplay/世界客户端.ts');
+const 车辆手感文件 = 读('client/world/js/车辆手感.js');
+const 控制器文件 = 读('client/world/js/控制器.js');
+const 活CSS = 读('SlopNewYork/css/style.css');
+const 死CSS = 读('client/styles/css/style.css');
+const 页面 = 读('index.html');
+
+test('触屏_攻击键接进战斗输入总线而不是一律发 held=true', () => {
+  assert.ok(!触屏文件.includes('held: true'), '触屏不许再无条件发 held=true');
+  assert.ok(触屏文件.includes('设置键鼠({ 射击: 按下 === true })'), '触屏攻击必须走战斗输入总线的按下/松开');
+  assert.ok(触屏文件.includes('held: 武器可连发(武器)'), '总线缺席时的兜底也要按武器是否连发决定 held');
+  assert.ok(主入口文件.includes('touchControls.设置战斗输入(战斗输入)'), '主入口必须把战斗输入总线交给触屏控制');
+});
+
+test('触屏_摇杆右手样式进的是被 index 引用的那份 CSS', () => {
+  assert.ok(页面.includes('SlopNewYork/css/style.css'), '生产页面引用的是 SlopNewYork 的样式');
+  assert.ok(!页面.includes('client/styles/css/style.css'));
+  assert.ok(活CSS.includes('#touch-controls.摇杆右手'), '活文件必须带摇杆右手规则');
+  assert.ok(活CSS.includes(".touch-action[data-touch-action='attack']"), '活文件必须带短屏攻击键尺寸');
+  assert.ok(!死CSS.includes('摇杆右手'), '摇杆右手不许只留在没被引用的死文件里');
+});
+
+test('空手_世界客户端监听 leonida:punch 并发出近战射击', () => {
+  assert.ok(世界客户端文件.includes("addEventListener('leonida:punch', this.处理近战)"));
+  assert.ok(世界客户端文件.includes("removeEventListener('leonida:punch', this.处理近战)"));
+  const 起点 = 世界客户端文件.indexOf('处理近战 = () =>');
+  assert.ok(起点 > 0);
+  const 块 = 世界客户端文件.slice(起点, 起点 + 260);
+  assert.ok(块.includes("this.发送('combat:shoot', { held: false })"), '拳头必须以单击语义发给服务端');
+});
+
+test('车辆_型号从服务端快照接进本地车实体并驱动抓地', () => {
+  assert.ok(控制器文件.includes('取抓地参数(c.车辆型号).横向加速度上限'), '控制器按车型取横向抓地上限');
+  assert.ok(控制器文件.includes('ent.车辆型号 = 车型抓地型号(型号)'), '收到服务端型号必须写到本地车实体');
+  assert.ok(控制器文件.includes('车辆过弯需求()'), '控制器必须暴露按输入转向角算的过弯需求');
+  assert.ok(车辆手感文件.includes('控制.车辆过弯需求()'), '车辆手感按输入转向量算需求，不看实际 heading 差分');
+  assert.ok(!车辆手感文件.includes('结算过弯(位移 * 转向率'), '不许退回按实际转向率算需求');
+});

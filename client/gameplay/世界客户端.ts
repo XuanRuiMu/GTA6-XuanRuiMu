@@ -135,7 +135,7 @@ import * as 意图 from '../input/意图.js';
 
 type 游戏接口 = {
   cameraSystem?: { 取水平朝向?(实体朝向?: number): number };
-  controllerManager?: { keys: Record<string, boolean>; activeMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving'; getActiveEntity(): { heading: number; speed?: number; position?: { x: number; y: number; z: number } }; setMode?(mode: string): void; teleportActiveTo?(x: number, z: number, heading?: number, y?: number): void; 设置服务器载具?(vehicleId: string | null, seat?: string, mode?: string): void; 设置服务器游泳?(游泳: boolean): void; 设置服务器跳伞?(跳伞: boolean): void; 设置服务器潜水?(潜水: boolean): void; 同步服务器高度?(y: number): void; 同步服务器位置?(position: { x: number; y: number; z: number }, heading?: number): void; 服务器载具移动输入?(): { 横: number; 纵: number; 速度: number } | null };
+  controllerManager?: { keys: Record<string, boolean>; activeMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving'; getActiveEntity(): { heading: number; speed?: number; position?: { x: number; y: number; z: number } }; setMode?(mode: string): void; teleportActiveTo?(x: number, z: number, heading?: number, y?: number): void; 设置服务器载具?(vehicleId: string | null, seat?: string, mode?: string, 型号?: string | null): void; 设置服务器游泳?(游泳: boolean): void; 设置服务器跳伞?(跳伞: boolean): void; 设置服务器潜水?(潜水: boolean): void; 同步服务器高度?(y: number): void; 同步服务器位置?(position: { x: number; y: number; z: number }, heading?: number): void; 服务器载具移动输入?(): { 横: number; 纵: number; 速度: number } | null };
 };
 const 数字 = (value: unknown, fallback = 0) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 const 文本 = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback;
@@ -508,6 +508,11 @@ export class 世界客户端 {
     }
     this.发送('combat:shoot', { held: detail.held === true });
   };
+  private readonly 处理近战 = () => {
+    const 玩法 = (this.快照?.self as Record<string, unknown> | undefined)?.玩法 as Record<string, unknown> | undefined;
+    if (玩法 && 玩法.类型 === '射击靶') return;
+    this.发送('combat:shoot', { held: false });
+  };
   private readonly 处理轮盘 = () => this.切换轮盘();
   private readonly 处理装填 = () => this.发送('weapon:reload');
   private readonly 处理角色动作 = (event: Event) => {
@@ -756,6 +761,7 @@ export class 世界客户端 {
     this.已启动 = true;
     this.已注销 = false;
     window.addEventListener('leonida:fire', this.处理事件);
+    window.addEventListener('leonida:punch', this.处理近战);
     window.addEventListener('leonida:weapon-wheel', this.处理轮盘);
     window.addEventListener('leonida:reload', this.处理装填);
     window.addEventListener('leonida:character-action', this.处理角色动作);
@@ -792,6 +798,7 @@ export class 世界客户端 {
     this.已注销 = true;
     if (this.重连计时 !== null) window.clearTimeout(this.重连计时);
     window.removeEventListener('leonida:fire', this.处理事件);
+    window.removeEventListener('leonida:punch', this.处理近战);
     window.removeEventListener('leonida:weapon-wheel', this.处理轮盘);
     window.removeEventListener('leonida:reload', this.处理装填);
     window.removeEventListener('leonida:character-action', this.处理角色动作);
@@ -1001,10 +1008,11 @@ export class 世界客户端 {
     const 管理 = window.__game?.controllerManager;
     const 当前自己 = this.快照.self || {};
     if (当前自己.vehicleId !== undefined) {
-      const 载具类型 = (this.快照?.entities || []).find(entity => entity.id === 当前自己.vehicleId)?.variant;
+      const 载具实体 = (this.快照?.entities || []).find(entity => entity.id === 当前自己.vehicleId);
+      const 载具类型 = 载具实体?.variant;
       const 模式 = 当前自己.vehicleId && 当前自己.vehicleSeat !== 'passenger' ? 载具类型 === 'boat' ? 'boat' : 载具类型 === 'helicopter' || 载具类型 === 'plane' ? 'helicopter' : 载具类型 === 'bicycle' ? 'cyclist' : 'car' : 'person';
       if (this.本地模式 !== 模式) this.本地模式 = 模式;
-      管理?.设置服务器载具?.(typeof 当前自己.vehicleId === 'string' ? 当前自己.vehicleId : null, 当前自己.vehicleSeat === 'passenger' ? 'passenger' : 'driver', this.本地模式);
+      管理?.设置服务器载具?.(typeof 当前自己.vehicleId === 'string' ? 当前自己.vehicleId : null, 当前自己.vehicleSeat === 'passenger' ? 'passenger' : 'driver', this.本地模式, 文本(载具实体?.型号) || null);
     }
     管理?.设置服务器游泳?.(当前自己.本地模式 === 'swim');
     管理?.设置服务器跳伞?.(当前自己.本地模式 === 'parachute');

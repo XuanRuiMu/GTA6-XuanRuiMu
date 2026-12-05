@@ -59,8 +59,8 @@ export function 提取登车候选(实体们) {
 }
 
 export function 可登车优先(输入) {
-  const { 位置, 实体们, 抢劫, 载具, 模式 } = 输入 ?? {};
-  if (抢劫 || 载具) return false;
+  const { 位置, 实体们, 抢劫, 载具, 模式, 在室内 } = 输入 ?? {};
+  if (抢劫 || 载具 || 在室内 === true) return false;
   if (模式 !== 'person') return false;
   if (!位置 || !Number.isFinite(位置.x) || !Number.isFinite(位置.z)) return false;
   return Boolean(选最近登车候选(位置, 提取登车候选(实体们)));
@@ -285,14 +285,21 @@ export class 玩法交互 {
 
   可登车优先() {
     if (this.挑战.可见()) return false;
+    if (!this.界面可交互()) return false;
     this.读取位置();
     return 可登车优先({
       位置: this.位置,
       实体们: this.取客户端()?.快照?.entities,
       抢劫: this.抢劫,
       载具: this.载具,
-      模式: this.控制器?.activeMode ?? null
+      模式: this.控制器?.activeMode ?? null,
+      在室内: this.室内中()
     });
+  }
+
+  室内中() {
+    const 室内 = globalThis.__game?.室内;
+    return Boolean(室内 && typeof 室内.在室内 === 'function' && 室内.在室内());
   }
 
   可开始() {

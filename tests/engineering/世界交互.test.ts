@@ -265,6 +265,15 @@ test('世界交互_可登车优先只认步行态与四米内的载具', () => {
   assert.equal(可登车优先({ 位置, 实体们, 模式: 'car' }), false);
   assert.equal(可登车优先({ 位置, 实体们, 模式: 'person', 载具: 'heli-1' }), false);
   assert.equal(可登车优先({ 位置, 实体们, 模式: 'person', 抢劫: { 商店id: 'BianLiDian' } }), false);
+  assert.equal(可登车优先({ 位置, 实体们, 模式: 'person', 在室内: true }), false);
+  assert.equal(可登车优先({ 位置, 实体们, 模式: 'person', 在室内: false }), true);
+});
+
+test('世界交互_室内暂停与面板打开时登车抢占让位', () => {
+  const 抢占块 = 玩法文件.slice(玩法文件.indexOf('  可登车优先() {'), 玩法文件.indexOf('  室内中() {') + 200);
+  assert.ok(抢占块.includes('界面可交互()'), '可登车优先必须先过界面可交互，暂停与面板才截得住');
+  assert.ok(抢占块.includes('在室内: this.室内中()'));
+  assert.ok(抢占块.includes('室内.在室内'));
 });
 
 test('世界交互_停机坪落点让位给登车而四米外让位给玩法', () => {
