@@ -157,15 +157,17 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     res.setHeader('Cache-Control', 'no-store');
     res.type('audio/mpeg').send(音频);
   });
-  const 共享认证地址 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3000';
+  const 共享认证地址 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3200';
   app.use('/api', async (req, res, next) => {
     let 认证路径: string;
     try { 认证路径 = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/api/, ''); } catch { return next(); }
     if (!认证路径.startsWith('/认证/')) return next();
     try {
       const 代理链 = typeof req.headers['x-forwarded-for'] === 'string' ? req.headers['x-forwarded-for'] : req.ip ?? '';
-      const 真实地址 = typeof req.headers['x-real-ip'] === 'string' ? req.headers['x-real-ip'] : req.ip ?? '';
-      const upstream = await fetch(new URL(req.originalUrl, 共享认证地址), { method: req.method, headers: { ...(req.headers['content-type'] ? { 'content-type': req.headers['content-type'] } : {}), ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}), ...(代理链 ? { 'x-forwarded-for': 代理链 } : {}), ...(真实地址 ? { 'x-real-ip': 真实地址 } : {}) }, ...(req.method === 'GET' || req.method === 'HEAD' ? {} : { body: JSON.stringify(req.body) }) });
+      const 对端可信 = /^(127\.|::1$|::ffff:127\.)/.test(req.socket.remoteAddress ?? '');
+      const 真实地址 = 对端可信 && typeof req.headers['x-real-ip'] === 'string' ? req.headers['x-real-ip'] : req.ip ?? '';
+      const 上游地址 = 共享认证地址.replace(/\/+$/, '') + req.originalUrl.replace(/^\/api/, '');
+      const upstream = await fetch(上游地址, { method: req.method, headers: { ...(req.headers['content-type'] ? { 'content-type': req.headers['content-type'] } : {}), ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}), ...(代理链 ? { 'x-forwarded-for': 代理链 } : {}), ...(真实地址 ? { 'x-real-ip': 真实地址 } : {}) }, ...(req.method === 'GET' || req.method === 'HEAD' ? {} : { body: JSON.stringify(req.body) }) });
       res.status(upstream.status);
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json');

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { 审计统一账号, 审计源码, 问题清单, 允许更新列 } from '../../scripts/统一账号扫描.mjs';
 
 const 根 = fileURLToPath(new URL('../../', import.meta.url));
@@ -15,7 +17,7 @@ function 审计(根目录: string): 审计结果 {
 }
 
 const 反代样本 = [
-  "const 共享认证地址 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3000';",
+  "const 共享认证地址 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3200';",
   "app.use('/api', async (req, res, next) => {",
   "  const 认证路径 = new URL(req.url, 'http://localhost').pathname.replace(/^\\/api/, '');",
   "  if (!认证路径.startsWith('/认证/')) return next();",
@@ -110,6 +112,12 @@ test('统一账号_真实仓库只剩一个认证反代入口', () => {
   assert.equal(结果.反代们.length, 1, `认证反代必须唯一且存在，实测 ${结果.反代们.length} 处：${JSON.stringify(结果.反代们)}`);
   assert.equal(结果.反代们[0].文件, 'server/网络/世界服务.ts');
   assert.equal(结果.反代们[0].行, 160);
+});
+
+test('统一账号_认证反代默认上游必须是账号服务 3200', () => {
+  const 源码 = readFileSync(join(根, 'server/网络/世界服务.ts'), 'utf8');
+  assert.match(源码, /process\.env\.GTA6_AUTH_ORIGIN \|\| 'http:\/\/127\.0\.0\.1:3200'/, '默认上游必须是账号服务 3200');
+  assert.doesNotMatch(源码, /GTA6_AUTH_ORIGIN \|\| 'http:\/\/127\.0\.0\.1:3000'/, '不允许回落到恋爱吧后端 3000');
 });
 
 test('统一账号_真实仓库对账号库只有展示列更新', () => {

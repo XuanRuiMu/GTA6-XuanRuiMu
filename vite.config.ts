@@ -5,7 +5,7 @@ type 开发服务器 = { middlewares: { use(handler: (req: IncomingMessage & { o
 const 世界端口 = process.env.GTA6_WORLD_PORT || '8787';
 const 前缀 = process.env.GTA6_PREFIX ?? '/GTA6';
 const 上游 = `http://127.0.0.1:${世界端口}`;
-const 共享认证地址 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3000';
+const 共享认证地址 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3200';
 const 去前缀 = (路径: string): string => {
   const 剩余 = 路径.replace(new RegExp(`^${前缀}(?=/|\\?|$)`), '');
   return 剩余.length > 0 ? 剩余 : '/';

@@ -10,7 +10,7 @@
 - 成功响应：`{ cheng_gong: true, shu_ju: { 令牌, 刷新令牌, 刷新令牌ID, 用户 } }`。
 - 受保护接口使用 `Authorization: Bearer <令牌>`。
 - JWT 为 HS256，用户身份取 `sub`，兼容 `用户ID`；只接受 `tokenType=access`，拒绝刷新令牌和过期令牌。
-- 开发环境的世界服务将 `/api/认证/*` 转发到 `GTA6_AUTH_ORIGIN`，默认 `http://127.0.0.1:3000`；浏览器侧地址是 `/GTA6/api/认证/*`，vite 开发代理与服务端反代都带同前缀，线上由 nginx 剥掉 `/GTA6`。
+- 开发环境的世界服务将 `/api/认证/*` 转发到 `GTA6_AUTH_ORIGIN`，默认 `http://127.0.0.1:3200`（统一账号服务）；浏览器侧地址是 `/GTA6/api/认证/*`，vite 开发代理与服务端反代都带同前缀，线上由 nginx 剥掉 `/GTA6`。
 - 反代透传入站请求的 `x-forwarded-for` / `x-real-ip`（缺失时回落到直连对端地址），恋爱吧侧才能拿到真实 IP 做风控与协议留痕。
 
 ## GTA6 账号接口

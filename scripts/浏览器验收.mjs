@@ -49,7 +49,7 @@ async function 确保服务() {
   throw new Error(`QA_SERVICE_START_FAILED：本轮起的服务 45 秒内没有响应页面，先看端口 ${世界端口} / ${QA端口} 与服务端日志`);
 }
 
-const 认证上游 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3000';
+const 认证上游 = process.env.GTA6_AUTH_ORIGIN || 'http://127.0.0.1:3200';
 
 const 人机字模 = {
   A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'], B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'],
