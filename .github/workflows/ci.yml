@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: 校验
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: 准备私有公共文件（只读 deploy key）
+        env:
+          GONG_GONG_BU_SHU_YAO_SHI: ${{ secrets.GONG_GONG_BU_SHU_YAO_SHI }}
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          eval "$(ssh-agent -s)"
+          ssh-add - <<< "$GONG_GONG_BU_SHU_YAO_SHI"
+          git clone --depth 1 git@github.com:XuanRuiMu/RanShaoZhiYun-GongGong.git "${{ github.workspace }}/../燃烧之陨公共文件"
+          ssh-agent -k
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '26.12.1'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+        env:
+          GTA6_SKIP_TESTS: 取证回归
+
+      - name: Build
+        run: npm run build
