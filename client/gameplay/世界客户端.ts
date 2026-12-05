@@ -25,6 +25,7 @@ import { 双持HUD, 双持视图, 双持可用, 主动手反馈, type 双持手 
 import { 安装载具储物 } from '../world/js/载具储物.js';
 import { 接口地址, 世界套接字地址 } from '../network/接口地址.js';
 import { 登车重试次数, 登车重试间隔毫秒, 选最近登车候选 } from '../../shared/domain/登车载具.js';
+import { 世界位置转局部, 房间中心, 房间旋转, type 室内输入, type 室内场所定义 } from '../../shared/domain/室内场所.js';
 
 const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
 const 武器目录 = [...武器顺序];
@@ -394,6 +395,8 @@ export class 世界客户端 {
   private 重连计时: number | null = null;
   private 已暂停 = false;
   private 已进室内 = false;
+  private 室内规格: 室内场所定义 | null = null;
+  private 待上报离室 = false;
   private 已启动 = false;
   private 已注销 = false;
   private 会话令牌 = '';
@@ -959,6 +962,7 @@ export class 世界客户端 {
       }
     }
     if (室内) { 移动X = 0; 移动Y = 0; 速度 = 0; }
+    const 室内载荷 = 室内 ? this.室内输入载荷(实体朝向) : undefined;
     const 现在 = performance.now();
     for (const [动作, 到期] of this.瞬时动作) if (到期 <= 现在) this.瞬时动作.delete(动作);
     const 动作 = 室内 ? [] : [...this.瞬时动作.keys()];
@@ -971,14 +975,27 @@ export class 世界客户端 {
     const 开无人机 = 玩法快照?.类型 === '无人机';
     const 垂直 = 开无人机 || this.快照?.self?.本地模式 === 'helicopter' ? Number(!!keys.up) - Number(!!keys.down) : 潜水 ? Number(!!keys.diveUp) - Number(!!keys.diveDown) : 0;
     if (潜水) { 动作.splice(0, 动作.length); this.上报发现(); }
-    this.发送('input', { sequence: ++this.序列, clientTime: Date.now(), moveX: 移动X, moveY: 移动Y, lookX: 视角.lookX, lookY: 视角.lookY, actions: [...new Set(动作)].slice(0, 8), speed: 速度, vehicleMode: 室内 ? 'person' : 跳伞 ? 'parachute' : 游泳 ? 'swim' : 模式, ...(垂直 && !室内 ? { vertical: 垂直 } : {}), character });
+    const 室内上报 = 室内载荷 ? { 室内: 室内载荷 } : this.待上报离室 ? { 室内: null } : {};
+    this.发送('input', { sequence: ++this.序列, clientTime: Date.now(), moveX: 移动X, moveY: 移动Y, lookX: 视角.lookX, lookY: 视角.lookY, actions: [...new Set(动作)].slice(0, 8), speed: 速度, vehicleMode: 室内 ? 'person' : 跳伞 ? 'parachute' : 游泳 ? 'swim' : 模式, ...(垂直 && !室内 ? { vertical: 垂直 } : {}), ...室内上报, character });
+    if (this.待上报离室) this.待上报离室 = false;
+  }
+  private 室内输入载荷(实体朝向: number): 室内输入 | undefined {
+    const 规格 = this.室内规格;
+    const 位置 = window.__game?.controllerManager?.getActiveEntity?.()?.position;
+    if (!规格 || !位置 || !Number.isFinite(位置.x) || !Number.isFinite(位置.z)) return undefined;
+    const 局部 = 世界位置转局部(规格, 位置.x, 位置.z);
+    const 中心 = 房间中心(规格);
+    return { 场所: 规格.id, x: 局部.x, z: 局部.z, heading: Number.isFinite(实体朝向) ? 实体朝向 : 0, 旋转: 房间旋转(规格), 半宽: 规格.房间.宽 / 2, 半深: 规格.房间.深 / 2, 中心: { x: 中心.x, z: 中心.z } };
   }
  设置暂停(paused: boolean): void { this.已暂停 = paused; if (paused) this.篮球.退出模式(); }
- 设置室内(室内: boolean): void {
-    const 目标 = 室内 === true;
-    if (目标 === this.已进室内) return;
-    this.已进室内 = 目标;
-    window.dispatchEvent(new CustomEvent('leonida:indoor-changed', { detail: 目标 }));
+ 设置室内(室内: 室内场所定义 | null): void {
+    const 目标 = 室内 && typeof 室内 === 'object' ? 室内 : null;
+    const 在室内 = 目标 !== null;
+    this.室内规格 = 目标;
+    if (在室内 === this.已进室内 && !在室内) return;
+    this.已进室内 = 在室内;
+    this.待上报离室 = !在室内;
+    window.dispatchEvent(new CustomEvent('leonida:indoor-changed', { detail: 在室内 }));
   }
   private 应用快照(snapshot: 世界快照): void {
     this.快照 = snapshot;

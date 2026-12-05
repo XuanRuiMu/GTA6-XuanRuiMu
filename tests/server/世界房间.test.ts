@@ -16,6 +16,8 @@ import { 玩家出生点, 导出玩家存档 } from '../../shared/domain/玩家�
 import { 城市边界, 约束世界坐标, 解析目的地, 是水域坐标, 水面高度 } from '../../shared/domain/罪恶都市世界.js';
 import { 潜水参数, 水域目的地注册表, 解析水域目的地 } from '../../shared/domain/潜水领域.js';
 import { 原生任务表 } from '../../shared/domain/任务数据.js';
+import { 室内场所表, 房间中心, 房间旋转, 室内出门世界点, 室内输入参数 } from '../../shared/domain/室内场所.js';
+import { 移动输入过期默认毫秒 } from '../../shared/domain/移动输入参数.js';
 
 function 进入潜水(room: 世界房间, id: string) {
   const 玩家 = room.加入(id, '甲', null);
@@ -1292,4 +1294,90 @@ test('进入载具_任务飞机实体可登机并计入载具名', () => {
   const 下一步 = 取原生目标(room, 'a');
   assert.ok(下一步);
   assert.equal(下一步.原型, '到达');
+});
+
+function 入门位置(场所: typeof 室内场所表[string]) {
+  return { x: 场所.门.x + Math.sin(场所.门.朝向) * 1.2, y: 0, z: 场所.门.z + Math.cos(场所.门.朝向) * 1.2 };
+}
+function 造室内(场所: typeof 室内场所表[string], 局部x = 0, 局部z = -4) {
+  return { 场所: 场所.id, x: 局部x, z: 局部z, heading: 1, 旋转: 房间旋转(场所), 半宽: 场所.房间.宽 / 2, 半深: 场所.房间.深 / 2, 中心: 房间中心(场所) };
+}
+function 基础输入(序号: number, 补: Record<string, unknown> = {}) {
+  return { sequence: 序号, clientTime: 序号, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 4, vehicleMode: 'person' as const, ...补 };
+}
+
+test('室内_服务端保存局部坐标且世界位置冻结', () => {
+  const room = new 世界房间();
+  const player = room.加入('a', '甲', null);
+  const 场所 = 室内场所表['shang-dian-bianli'];
+  player.position = { ...入门位置(场所) };
+  const 室内 = 造室内(场所);
+  assert.equal(room.提交输入('a', 基础输入(1, { moveX: 1, moveY: 1, 室内 })), true);
+  const 快照 = room.快照('a');
+  assert.equal(快照.self?.室内?.场所, 场所.id);
+  assert.ok(Math.abs((快照.self?.室内?.x ?? 0) - 室内.x) < 1e-9);
+  assert.ok(Math.abs((快照.self?.室内?.z ?? 0) - 室内.z) < 1e-9);
+  const 世界前 = { ...player.position };
+  room.推进(1.5);
+  assert.deepEqual(player.position, 世界前);
+  assert.deepEqual(player.移动方向, { x: 0, y: 0, z: 0 });
+});
+
+test('室内_局部位移按帧速率限幅不瞬移', () => {
+  const room = new 世界房间();
+  const player = room.加入('a', '甲', null);
+  const 场所 = 室内场所表['shang-dian-bianli'];
+  player.position = { ...入门位置(场所) };
+  assert.equal(room.提交输入('a', 基础输入(1, { 室内: 造室内(场所, 0, -4) })), true);
+  assert.equal(room.提交输入('a', 基础输入(2, { 室内: 造室内(场所, 5.5, -1) })), true);
+  const 室内 = player.室内!;
+  assert.ok(Math.abs(室内.x - 5.5) > 0.5, '瞬移应被拒绝');
+  assert.ok(Math.hypot(室内.x - 0, 室内.z + 4) <= 室内输入参数.位移容差 + 1e-9);
+});
+
+test('室内_出门回到换算世界点且单帧位移小于两米', () => {
+  const room = new 世界房间();
+  const player = room.加入('a', '甲', null);
+  const 场所 = 室内场所表['shang-dian-bianli'];
+  player.position = { ...入门位置(场所) };
+  const 进门 = { ...player.position };
+  assert.equal(room.提交输入('a', 基础输入(1, { 室内: 造室内(场所, 0.4, -5) })), true);
+  const 期望 = 室内出门世界点(房间中心(场所), 房间旋转(场所), 场所.房间.深 / 2, 0.4);
+  assert.equal(room.提交输入('a', 基础输入(2, { 室内: null })), true);
+  assert.equal(player.室内, null);
+  assert.ok(Math.hypot(player.position.x - 期望.x, player.position.z - 期望.z) < 1e-6);
+  assert.ok(Math.hypot(player.position.x - 进门.x, player.position.z - 进门.z) < 2);
+  const 快照 = room.快照('a');
+  assert.equal(快照.self?.室内, null);
+});
+
+test('室内_按前进三秒不沿该方向积分', () => {
+  const room = new 世界房间();
+  const player = room.加入('a', '甲', null);
+  const 场所 = 室内场所表['shang-dian-bianli'];
+  player.position = { ...入门位置(场所) };
+  assert.equal(room.提交输入('a', 基础输入(1, { moveY: 1, 室内: 造室内(场所, 0, -4) })), true);
+  const 起点 = { ...player.position };
+  let 序号 = 1;
+  for (let 步 = 0; 步 < 12; 步++) {
+    序号 += 1;
+    room.提交输入('a', 基础输入(序号, { moveY: 1, 室内: 造室内(场所, 0, -4 + 步 * 0.1) }));
+    room.推进(0.25);
+  }
+  assert.ok(Math.hypot(player.position.x - 起点.x, player.position.z - 起点.z) < 1);
+  assert.ok(Math.hypot(player.position.x - 起点.x, player.position.z - 起点.z) < 1);
+});
+
+test('输入超时_超过上限后移动输入清零', () => {
+  const room = new 世界房间();
+  const player = room.加入('a', '甲', null);
+  player.position = { x: 300, y: 0, z: 300 };
+  assert.equal(room.提交输入('a', 基础输入(1, { moveY: 1 })), true);
+  assert.deepEqual(player.移动方向, { x: 0, y: 0, z: 1 });
+  player.最后输入At = Date.now() - 移动输入过期默认毫秒 - 100;
+  const 前 = { ...player.position };
+  room.推进(0.5);
+  assert.deepEqual(player.position, 前);
+  assert.deepEqual(player.移动方向, { x: 0, y: 0, z: 0 });
+  assert.equal(player.移动剩余, 0);
 });

@@ -45,3 +45,14 @@ test('车辆_型号从服务端快照接进本地车实体并驱动抓地', () =
   assert.ok(车辆手感文件.includes('控制.车辆过弯需求()'), '车辆手感按输入转向量算需求，不看实际 heading 差分');
   assert.ok(!车辆手感文件.includes('结算过弯(位移 * 转向率'), '不许退回按实际转向率算需求');
 });
+
+test('本地车_积分开关只走仅预测位而不吃动画时间', () => {
+  assert.ok(控制器文件.includes('updateCar(dt, 仅预测 = false)'), 'updateCar 第二参是仅预测开关');
+  assert.ok(!控制器文件.includes('this.updateCar(dt, elapsed)'), '本地车不许把 elapsed 传进仅预测位');
+  const 起点 = 控制器文件.indexOf('this.updateServerCar(dt);');
+  assert.ok(起点 > 0);
+  const 分支 = 控制器文件.slice(起点, 起点 + 120);
+  assert.ok(分支.includes('this.updateServerCar(dt);'), '在线车继续走服务端位置预测');
+  assert.ok(分支.includes('else this.updateCar(dt);'), '离线本地车必须写回位置');
+  assert.ok(控制器文件.includes('this.updateCar(0.05, true)'), '仅预测的调用点保留显式开关');
+});

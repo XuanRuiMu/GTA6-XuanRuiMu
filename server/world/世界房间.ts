@@ -54,6 +54,8 @@ import { 建街机会话, 街机推进, 街机结算, 街机快照, 街机时限
 import { 解析存档恢复, 恢复说明, type 恢复回执 } from '../../shared/domain/存档恢复.js';
 import { 载具撞人参数, 初始化撞击状态, 扫掠撞人, 计算撞人反应, 撞人后状态, 推进撞击状态, 推进被撞位移, 可再次撞, 下次冷却 } from '../../shared/domain/载具撞人领域.js';
 import { 校验反馈, 生成反馈编号, 建反馈限流, 反馈状态, 反馈频繁原因, 反馈未认证原因, type 反馈记录, type 反馈结果 } from '../../shared/domain/反馈领域.js';
+import { 室内出门世界点, 室内输入参数 } from '../../shared/domain/室内场所.js';
+import { 输入已过期 } from '../../shared/domain/移动输入参数.js';
 
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
 
@@ -409,6 +411,8 @@ export class 世界房间 {
     }
     if (id === this.移动探针玩家) this.记移动探针({ 阶段: '收到', 玩家: id, moveX: input.moveX, moveY: input.moveY, speed: input.speed, vehicleMode: input.vehicleMode ?? null, 载具: player.vehicleId ?? null, 模式: player.本地模式 });
     player.lastInputSequence = input.sequence;
+    player.最后输入At = this.时钟();
+    this.处理室内(player, input);
     player.character = input.character ?? player.character;
     const 视角 = 解码视角(input.lookX, input.lookY);
     this.视角.set(id, 视角);
@@ -423,7 +427,7 @@ export class 世界房间 {
         上: input.vertical === undefined ? 0 : Math.max(-1, Math.min(1, input.vertical))
       });
     }
-    player.移动方向 = 坐定玩法 ? { x: 0, y: 0, z: 0 } : { x: input.moveX, y: 0, z: input.moveY };
+    player.移动方向 = 坐定玩法 || player.室内 ? { x: 0, y: 0, z: 0 } : { x: input.moveX, y: 0, z: input.moveY };
     player.垂直输入 = input.vertical === undefined ? 0 : Math.max(-1, Math.min(1, input.vertical));
     const 允许游泳 = input.vehicleMode === 'swim' && (player.本地模式 === 'swim' || 是水域坐标(player.position));
     if (载具?.variant === 'boat') {
@@ -441,13 +445,61 @@ export class 世界房间 {
       : player.本地模式 === 'person' ? 取地面速度档(input.speed ?? 1.5)
       : player.本地模式 === 'swim' ? Math.max(0, Math.min(游泳冲刺速度, input.speed ?? 1.5))
       : Math.max(0, Math.min(52, input.speed ?? 0));
-    if (坐定玩法) player.移动速度 = 0;
+    if (坐定玩法 || player.室内) player.移动速度 = 0;
     if (id === this.移动探针玩家) this.记移动探针({ 阶段: '入库', 玩家: id, 坐定玩法, 移动速度: player.移动速度, 载具: player.vehicleId ?? null, 模式: player.本地模式, 位置: { ...player.position } });
     const 当前动作 = this.角色动作.get(id) ?? 创建动作状态(player.character);
     this.角色动作.set(id, 求解角色动作({ ...解析角色动作输入(input), speed: player.移动速度, vehicleMode: player.本地模式, character: player.character, health: player.health, vehicleId: player.vehicleId, vehicleSeat: player.vehicleSeat, reloadUntil: player.reloadUntil, lastFireAt: player.lastFireAt }, 当前动作, Date.now()));
-    player.移动剩余 = player.vehicleId || this.在受击硬直(id) ? 0 : 模拟步长;
+    player.移动剩余 = player.vehicleId || player.室内 || this.在受击硬直(id) ? 0 : 模拟步长;
     if (player.本地模式 === 'diving') this.潜水.输入(player.id, this.潜水参与者(player), 'vertical', player.垂直输入);
     return true;
+  }
+
+  private 处理室内(player: 玩家状态, input: 玩家输入): void {
+    const 室内输入 = input.室内;
+    if (室内输入 === undefined) return;
+    if (室内输入 === null) {
+      const 当前 = player.室内;
+      if (!当前) return;
+      const 出门 = 室内出门世界点(当前.中心, 当前.旋转, 当前.半深, 当前.x);
+      player.室内 = null;
+      player.position = this.边界({ x: 出门.x, y: 0, z: 出门.z });
+      player.移动方向 = { x: 0, y: 0, z: 0 };
+      player.移动剩余 = 0;
+      player.移动速度 = 0;
+      player.垂直输入 = 0;
+      return;
+    }
+    if (!player.alive || player.vehicleId || player.本地模式 !== 'person') return;
+    const 现在 = this.时钟();
+    const 当前 = player.室内;
+    if (!当前) {
+      if (Math.hypot(室内输入.中心.x - player.position.x, 室内输入.中心.z - player.position.z) > 室内输入参数.中心容差) return;
+      player.室内 = { ...室内输入, 中心: { x: 室内输入.中心.x, z: 室内输入.中心.z }, 上次更新: 现在 };
+      return;
+    }
+    if (当前.场所 !== 室内输入.场所) return;
+    const 间隔 = Math.max(0, Math.min(2000, 现在 - 当前.上次更新));
+    const 允许 = 室内输入参数.移动速度上限 * (间隔 / 1000) * 1.5 + 室内输入参数.位移容差;
+    const dx = 室内输入.x - 当前.x;
+    const dz = 室内输入.z - 当前.z;
+    const 位移 = Math.hypot(dx, dz);
+    const 比例 = 位移 > 允许 && 位移 > 0 ? 允许 / 位移 : 1;
+    player.室内 = {
+      ...当前,
+      x: 当前.x + dx * 比例,
+      z: 当前.z + dz * 比例,
+      heading: 室内输入.heading,
+      上次更新: 现在
+    };
+  }
+
+  private 过期移动输入(player: 玩家状态): void {
+    if (!输入已过期(player.最后输入At, this.时钟())) return;
+    if (player.移动方向.x === 0 && player.移动方向.z === 0 && player.垂直输入 === 0 && player.移动剩余 === 0 && player.移动速度 === 0) return;
+    player.移动方向 = { x: 0, y: 0, z: 0 };
+    player.移动剩余 = 0;
+    player.垂直输入 = 0;
+    player.移动速度 = 0;
   }
 
   动作(id: string, action: string, arg?: string | boolean | number, 下注?: number | string, 局标识?: string): boolean {
@@ -792,7 +844,7 @@ export class 世界房间 {
       serverTime: this.time,
       players: [...this.玩家.values()].map(player => ({ id: player.id, displayName: player.displayName, position: { ...player.position }, heading: player.heading, health: player.health, alive: player.alive, vehicleId: player.vehicleId, vehicleSeat: player.vehicleSeat, character: player.character, weapon: player.weapon, 本地模式: player.本地模式, action: this.角色动作.get(player.id)?.动作 ?? 'idle', actionSpeed: this.角色动作.get(player.id)?.speed ?? 0, actionServerTime: Date.now() })),
       entities: this.网络载具(自己).concat([...this.警察.values()].flatMap((警组, ownerIndex) => [...警组.values()].map((警察, policeIndex) => ({ id: `police-${ownerIndex}-${policeIndex}`, kind: 'ped' as const, position: { ...警察.position }, heading: 警察.heading, variant: 'police' })))).concat([...this.店铺警卫.entries()].flatMap(([shopId, 警卫列表]) => 警卫列表.map((警卫, 序号) => ({ id: `guard-${shopId}-${序号}`, kind: 'ped' as const, position: { x: 警卫.x, y: 0, z: 警卫.z }, heading: 0, variant: 'security' })))),
-      self: 自己 ? { id: 自己.id, displayName: 自己.displayName, position: { ...自己.position }, heading: 自己.heading, health: 自己.health, armor: 自己.armor, alive: 自己.alive, vehicleId: 自己.vehicleId, vehicleSeat: 自己.vehicleSeat, 撞击: 自己.撞击 ? { ...自己.撞击 } : undefined, cash: 自己.cash, casinoChips: this.筹码.get(自己.id) ?? 0, bank: 自己.bank, weapon: 自己.weapon, weapons: structuredClone(自己.weapons), wantedLevel: 自己.wantedLevel, wantedHeat: 自己.wantedHeat, missionProgress: { ...自己.missionProgress }, character: 自己.character, 本地模式: 自己.本地模式, action: this.角色动作.get(自己.id)?.动作 ?? 'idle', 氧气: 自己.氧气, 水下发现: [...自己.水下发现], 篮球得分: 自己.篮球得分, 篮球剩余毫秒: 自己.篮球剩余毫秒, 篮球投篮数: 自己.篮球投篮数, 篮球目标: 自己.篮球目标, 篮球进行中: 自己.篮球进行中, 篮球冷却到: 自己.篮球冷却到, focus: 自己.专注值, 抢劫: this.抢劫.快照(自己.id, this.时钟()), 玩法: this.玩法快照(自己.id), 姿态: { 蹲伏: this.战姿态.get(自己.id)?.蹲伏 === true, 瞄准: this.战姿态.get(自己.id)?.瞄准 === true, 掩体: this.取掩体快照(自己.id) }, 附近警察: this.附近警察(自己), 物品栏: 物品栏快照(自己.物品栏, this.取出物品变化(自己.id)), 副手: 自己.副手 ? { 武器id: 自己.副手.武器id, magazine: 自己.副手.magazine, reserve: 自己.副手.reserve } : null, 收藏: [...自己.收藏条目], 挑战完成: [...自己.挑战状态.挑战完成], 金牌: [...自己.挑战状态.金牌], 篮筐进度: 计算篮筐进度(自己.篮筐完成表), 原生任务修订: 任务存档修订, ...(需发任务存档 ? { 原生任务存档: structuredClone(自己.原生任务存档 ?? {}) } : {}) } : undefined,
+      self: 自己 ? { id: 自己.id, displayName: 自己.displayName, position: { ...自己.position }, 室内: 自己.室内 ? { ...自己.室内, 中心: { x: 自己.室内.中心.x, z: 自己.室内.中心.z } } : null, heading: 自己.heading, health: 自己.health, armor: 自己.armor, alive: 自己.alive, vehicleId: 自己.vehicleId, vehicleSeat: 自己.vehicleSeat, 撞击: 自己.撞击 ? { ...自己.撞击 } : undefined, cash: 自己.cash, casinoChips: this.筹码.get(自己.id) ?? 0, bank: 自己.bank, weapon: 自己.weapon, weapons: structuredClone(自己.weapons), wantedLevel: 自己.wantedLevel, wantedHeat: 自己.wantedHeat, missionProgress: { ...自己.missionProgress }, character: 自己.character, 本地模式: 自己.本地模式, action: this.角色动作.get(自己.id)?.动作 ?? 'idle', 氧气: 自己.氧气, 水下发现: [...自己.水下发现], 篮球得分: 自己.篮球得分, 篮球剩余毫秒: 自己.篮球剩余毫秒, 篮球投篮数: 自己.篮球投篮数, 篮球目标: 自己.篮球目标, 篮球进行中: 自己.篮球进行中, 篮球冷却到: 自己.篮球冷却到, focus: 自己.专注值, 抢劫: this.抢劫.快照(自己.id, this.时钟()), 玩法: this.玩法快照(自己.id), 姿态: { 蹲伏: this.战姿态.get(自己.id)?.蹲伏 === true, 瞄准: this.战姿态.get(自己.id)?.瞄准 === true, 掩体: this.取掩体快照(自己.id) }, 附近警察: this.附近警察(自己), 物品栏: 物品栏快照(自己.物品栏, this.取出物品变化(自己.id)), 副手: 自己.副手 ? { 武器id: 自己.副手.武器id, magazine: 自己.副手.magazine, reserve: 自己.副手.reserve } : null, 收藏: [...自己.收藏条目], 挑战完成: [...自己.挑战状态.挑战完成], 金牌: [...自己.挑战状态.金牌], 篮筐进度: 计算篮筐进度(自己.篮筐完成表), 原生任务修订: 任务存档修订, ...(需发任务存档 ? { 原生任务存档: structuredClone(自己.原生任务存档 ?? {}) } : {}) } : undefined,
       room: { id: this.id, maxPlayers: 世界房间.容量, 动物: this.动物.快照(), 商店库存: this.商店库存.快照(forId), invites: [...this.邀请.values()].filter(invite => !forId || invite.toId === forId || invite.fromId === forId), 商店: this.商店快照(), ...(自己 ? { 完成度: this.完成度(自己) } : {}) },
       missions: forId ? this.任务进度快照(forId) : [],
       legacyMissions: forId ? this.旧任务快照(forId) : [],
@@ -818,12 +870,16 @@ export class 世界房间 {
     for (const [id, 玩家] of this.玩家) 玩家前位.set(id, { x: 玩家.position.x, y: 玩家.position.y, z: 玩家.position.z });
     for (const player of this.玩家.values()) {
       const 撞击 = player.撞击 ?? (player.撞击 = 初始化撞击状态(player.health));
+      this.过期移动输入(player);
       if (!player.alive && (Math.abs(撞击.冲击X) > 0.01 || Math.abs(撞击.冲击Z) > 0.01 || 撞击.冲击Y > 0.01)) {
         const 位移 = 推进被撞位移(player.position.x, player.position.y, player.position.z, 撞击, dt);
         player.position = this.边界({ x: 位移.x, y: 0, z: 位移.z });
         player.撞击 = 推进撞击状态(撞击, dt, this.时钟());
       }
-      if (player.alive && player.vehicleId) {
+      if (player.室内) {
+        player.移动方向 = { x: 0, y: 0, z: 0 };
+        player.移动剩余 = 0;
+      } else if (player.alive && player.vehicleId) {
         const vehicle = this.车辆.get(player.vehicleId);
         if (vehicle) {
           if (player.vehicleSeat === 'driver') {

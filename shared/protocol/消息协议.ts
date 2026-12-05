@@ -1,6 +1,7 @@
 import { 解析目的地 } from '../domain/罪恶都市世界.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
 import { 反馈列表上限, 是反馈编号, type 反馈视图 } from '../domain/反馈领域.js';
+import { 规范室内输入, type 室内输入 } from '../domain/室内场所.js';
 
 export const 模拟步长 = 1 / 20;
 export const 协议版本 = 16;
@@ -27,7 +28,7 @@ export type 客户端消息 =
   | { type: 'hello'; token: string; resumeToken?: string; 协议版本: number }
   | { type: 'join'; name: string }
   | { type: 'session:resume' }
-  | { type: 'input'; sequence: number; clientTime: number; moveX: number; moveY: number; lookX: number; lookY: number; actions: string[]; character?: 'lucia' | 'jason'; speed?: number; vehicleMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute'; vertical?: number }
+  | { type: 'input'; sequence: number; clientTime: number; moveX: number; moveY: number; lookX: number; lookY: number; actions: string[]; character?: 'lucia' | 'jason'; speed?: number; vehicleMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute'; vertical?: number; 室内?: 室内输入 | null }
   | { type: 'weapon:equip'; weaponId: string }
   | { type: 'weapon:reload' }
   | { type: 'weapon:fire'; held: boolean }
@@ -231,5 +232,12 @@ function 解析输入(data: Record<string, unknown>): 客户端消息 | null {
   if (data.speed !== undefined && (typeof data.speed !== 'number' || !Number.isFinite(data.speed) || data.speed < 0 || data.speed > 52)) return null;
   if (data.vehicleMode !== undefined && !['person', 'car', 'cyclist', 'helicopter', 'boat', 'swim', 'diving', 'parachute'].includes(String(data.vehicleMode))) return null;
   if (data.vertical !== undefined && (typeof data.vertical !== 'number' || !Number.isFinite(data.vertical) || Math.abs(data.vertical) > 1)) return null;
-  return { type: 'input', sequence: data.sequence as number, clientTime: data.clientTime as number, moveX: data.moveX as number, moveY: data.moveY as number, lookX: data.lookX as number, lookY: data.lookY as number, actions: [...new Set(data.actions as string[])], ...(data.character === undefined ? {} : { character: data.character }), ...(typeof data.speed === 'number' ? { speed: data.speed as number } : {}), ...(typeof data.vehicleMode === 'string' ? { vehicleMode: data.vehicleMode as 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute' } : {}), ...(typeof data.vertical === 'number' ? { vertical: data.vertical } : {}) };
+  let 室内: 室内输入 | null | undefined;
+  if (data.室内 === null) 室内 = null;
+  else if (data.室内 !== undefined) {
+    const 规范 = 规范室内输入(data.室内);
+    if (!规范) return null;
+    室内 = 规范;
+  }
+  return { type: 'input', sequence: data.sequence as number, clientTime: data.clientTime as number, moveX: data.moveX as number, moveY: data.moveY as number, lookX: data.lookX as number, lookY: data.lookY as number, actions: [...new Set(data.actions as string[])], ...(data.character === undefined ? {} : { character: data.character }), ...(typeof data.speed === 'number' ? { speed: data.speed as number } : {}), ...(typeof data.vehicleMode === 'string' ? { vehicleMode: data.vehicleMode as 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute' } : {}), ...(typeof data.vertical === 'number' ? { vertical: data.vertical } : {}), ...(室内 === undefined ? {} : { 室内 }) };
 }

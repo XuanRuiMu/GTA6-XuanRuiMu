@@ -495,6 +495,20 @@ class 第三人称控制器管理 {
     return { x: ent.position.x, z: ent.position.z };
   }
 
+  修正落点(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    const ent = this.getActiveEntity();
+    if (!ent) return;
+    ent.position.x = x;
+    ent.position.z = z;
+    ent.prevX = x;
+    ent.prevZ = z;
+    if (ent.mesh) {
+      ent.mesh.position.x = x;
+      ent.mesh.position.z = z;
+    }
+  }
+
   findTeleportPosition(x, z, heading, altitude) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
     if (this.室内碰撞) return this.室内碰撞.限制(x, z, 0.48);
@@ -1353,7 +1367,7 @@ class 第三人称控制器管理 {
 
     if (this.activeMode === 'car') {
       if (this.serverVehicleId) this.updateServerCar(dt);
-      else this.updateCar(dt, elapsed);
+      else this.updateCar(dt);
     } else if (this.activeMode === 'cyclist' && !this.serverVehicleId) {
       this.updateCyclist(dt, elapsed);
     } else if (this.activeMode === 'helicopter' && !this.serverVehicleId) {

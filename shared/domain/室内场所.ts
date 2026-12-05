@@ -51,6 +51,71 @@ export const 门口判定距离 = 3.4;
 export const 室内相机贴墙余量 = 0.45;
 export const 室内相机最近距离 = 1.0;
 
+export const 室内输入参数 = Object.freeze({
+  最大半宽: 20,
+  最大半深: 20,
+  最小半宽: 0.5,
+  移动速度上限: 6,
+  位移容差: 0.6,
+  中心容差: 30,
+  出门距离: 0.35,
+  出门横向余量: 0.95
+});
+
+export interface 室内输入 {
+  场所: string;
+  x: number;
+  z: number;
+  heading: number;
+  旋转: number;
+  半宽: number;
+  半深: number;
+  中心: { x: number; z: number };
+}
+
+export interface 室内状态 extends 室内输入 {
+  上次更新: number;
+}
+
+export function 规范室内输入(值: unknown): 室内输入 | null {
+  if (!值 || typeof 值 !== 'object' || Array.isArray(值)) return null;
+  const 源 = 值 as Record<string, unknown>;
+  if (typeof 源.场所 !== 'string' || 源.场所.length === 0 || 源.场所.length > 48) return null;
+  const 数 = (候选: unknown): number => (typeof 候选 === 'number' && Number.isFinite(候选) ? 候选 : NaN);
+  const x = 数(源.x);
+  const z = 数(源.z);
+  const heading = 数(源.heading);
+  const 旋转 = 数(源.旋转);
+  const 半宽 = 数(源.半宽);
+  const 半深 = 数(源.半深);
+  const 中心源 = 源.中心;
+  if (![x, z, heading, 旋转, 半宽, 半深].every(Number.isFinite)) return null;
+  if (!中心源 || typeof 中心源 !== 'object' || Array.isArray(中心源)) return null;
+  const 中心x = 数((中心源 as Record<string, unknown>).x);
+  const 中心z = 数((中心源 as Record<string, unknown>).z);
+  if (!Number.isFinite(中心x) || !Number.isFinite(中心z)) return null;
+  if (半宽 < 室内输入参数.最小半宽 || 半宽 > 室内输入参数.最大半宽) return null;
+  if (半深 < 室内输入参数.最小半宽 || 半深 > 室内输入参数.最大半深) return null;
+  return {
+    场所: 源.场所,
+    x: Math.max(-半宽, Math.min(半宽, x)),
+    z: Math.max(-半深, Math.min(半深, z)),
+    heading,
+    旋转,
+    半宽,
+    半深,
+    中心: { x: 中心x, z: 中心z }
+  };
+}
+
+export function 室内出门世界点(中心: { x: number; z: number }, 旋转: number, 半深: number, 局部x: number, 距离 = 室内输入参数.出门距离): { x: number; z: number } {
+  const 横 = Math.max(-室内输入参数.出门横向余量, Math.min(室内输入参数.出门横向余量, Number.isFinite(局部x) ? 局部x : 0));
+  const 纵 = -(Math.max(0, Number.isFinite(半深) ? 半深 : 0) + Math.max(0, 距离));
+  const 余 = Math.cos(旋转);
+  const 正 = Math.sin(旋转);
+  return { x: 中心.x + 横 * 余 + 纵 * 正, z: 中心.z - 横 * 正 + 纵 * 余 };
+}
+
 export interface 阻挡矩形 {
   x0: number;
   x1: number;
