@@ -10,6 +10,7 @@ import { 绑定输入安全清理, 读取失焦释放, 保存失焦释放 } from
 import { 读取雷达形状, 读取距离单位, 保存雷达形状, 保存距离单位, 派发显示设置 } from './游戏HUD.js';
 import { 读取手柄参数, 保存手柄参数, 手柄参数范围, type 手柄参数 } from './手柄参数.js';
 import { 读取手柄映射, 保存手柄映射, 恢复默认映射, 尝试绑定, 按键名, 手柄动作列表, 手柄按键名 } from './手柄映射.js';
+import { 创建主屏安装内容 } from './主屏安装.js';
 import { 读取震动设置, 保存震动设置, type 震动设置 } from './手柄震动.js';
 import { 挂载意见反馈, 解析相册, 相册存储键, type 意见反馈控制器 } from './意见反馈.js';
 import { 外观模式列表, 读取外观模式, 保存外观模式, 订阅外观变更, type 外观模式 } from './主题.js';
@@ -395,7 +396,7 @@ export class 设置与引导 {
     this.页面填充(pages, '无障碍', [this.创建文字缩放行('a11y-ui-scale'), this.创建对比度开关('a11y-contrast'), this.创建读屏开关(), this.创建焦点示例()]);
     this.页面填充(pages, '账号', this.创建账号内容());
     this.页面填充(pages, '反馈', [this.创建反馈内容()]);
-    this.页面填充(pages, '关于', this.创建关于内容());
+    this.页面填充(pages, '关于', [...this.创建关于内容(), ...创建主屏安装内容()]);
     root.append(header, tabs, pages);
     document.body.appendChild(root);
     this.面板 = root;

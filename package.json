@@ -21,7 +21,9 @@
     "smoke:postgres": "node scripts/数据库实库联调.mjs",
     "门禁": "node scripts/门禁.mjs",
     "门禁:历史": "node scripts/门禁.mjs --历史",
-    "校验协议": "node scripts/校验协议.mjs"
+    "校验协议": "node scripts/校验协议.mjs",
+    "桌面壳": "node scripts/打包桌面壳.mjs",
+    "桌面壳:运行": "electron desktop/主进程.cjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "latest",
@@ -30,8 +32,8 @@
     "jsonwebtoken": "latest",
     "libphonenumber-js": "1.13.18",
     "pg": "latest",
-    "ws": "latest",
-    "tsx": "latest"
+    "tsx": "latest",
+    "ws": "latest"
   },
   "devDependencies": {
     "@types/express": "latest",
@@ -41,6 +43,8 @@
     "@types/three": "0.187.0",
     "@types/ws": "latest",
     "@typescript/native": "npm:typescript@^7.0.2",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "eslint": "latest",
     "playwright": "latest",
     "three": "0.187.0",

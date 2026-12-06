@@ -1,0 +1,101 @@
+.桌面版推荐 {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: max-content;
+  max-width: min(720px, calc(100vw - 32px));
+  padding: 10px 12px 10px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(14, 14, 16, 0.9);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  color: #f5efe6;
+  font-family: Overpass, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.35;
+  animation: 桌面版推荐入场 320ms ease-out;
+}
+
+.桌面版推荐文案 {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(245, 239, 230, 0.86);
+}
+
+.桌面版推荐下载 {
+  flex: none;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff8a3d, #ff5f8f);
+  color: #1a0c05;
+  font-weight: 700;
+  text-decoration: none;
+  transition: filter 160ms ease, transform 160ms ease;
+}
+
+.桌面版推荐下载:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.桌面版推荐下载:focus-visible,
+.桌面版推荐关闭:focus-visible {
+  outline: 2px solid #ffd9a8;
+  outline-offset: 2px;
+}
+
+.桌面版推荐关闭 {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(245, 239, 230, 0.8);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.桌面版推荐关闭:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+@keyframes 桌面版推荐入场 {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (max-width: 640px) {
+  .桌面版推荐 {
+    flex-wrap: wrap;
+    border-radius: 18px;
+  }
+
+  .桌面版推荐文案 {
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .桌面版推荐 {
+    animation: none;
+  }
+}
