@@ -14,7 +14,9 @@ import {
   smoothstep,
   length,
   screenUV,
-  screenSize
+  screenSize,
+  fract,
+  sin
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 
@@ -36,6 +38,8 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
   const balance = uniform(new THREE.Vector3(1, 1, 1));
   const exposed = max(sceneColor.rgb.mul(occlusion).add(reflections.rgb), vec3(0)).mul(exposure).mul(balance);
 
+  const 颗粒强度 = uniform(0.0);
+  const 颗粒时间 = uniform(0.0);
   const peak = max(max(exposed.r, exposed.g), exposed.b);
   const bloomInput = vec4(exposed.mul(float(8.0).div(max(peak, 8.0))), 1.0);
   const bloomPass = bloom(bloomInput, 0.24, 0.40, 1.20);
@@ -59,6 +63,8 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
     const aspect = screenSize.x.div(screenSize.y);
     const radius = length(screenUV.sub(0.5).mul(vec2(aspect, 1))).div(length(vec2(aspect, 1).mul(0.5)));
     const vignette = float(1).sub(smoothstep(0.35, 1.0, radius).mul(0.12));
+    const 颗粒采样 = fract(sin(dot(screenUV.mul(1024.0).add(颗粒时间), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
+    color.addAssign(float(颗粒采样).mul(颗粒强度).mul(0.5));
     return vec4(color.mul(vignette), 1.0);
   })();
 
@@ -90,6 +96,7 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
   }
 
   function update() {
+    颗粒时间.value = performance.now() * 0.001;
     if (!to) return;
     const t = Math.min(1, (performance.now() - start) / duration);
     const e = t * t * (3 - 2 * t);
@@ -109,13 +116,24 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
       bloomPass.strength.value = shown.bloom;
     }
   }
+  function 设置后处理档(档) {
+    if (!档 || typeof 档 !== 'object') return;
+    setBloomStrength(Number(档.泛光) || 0);
+    颗粒强度.value = Math.max(0, Math.min(0.2, Number(档.颗粒) || 0));
+    泛光分辨率(档.泛光分辨率);
+  }
+  function 泛光分辨率(值) {
+    const 目标 = Math.max(0.1, Math.min(1, Number(值) || 0.35));
+    if (typeof bloomPass.setResolutionScale === 'function') bloomPass.setResolutionScale(目标);
+  }
+  function 取颗粒强度() { return 颗粒强度.value; }
   function 设置去色(value) {
     const 值 = Number.isFinite(value) ? Math.max(0, Math.min(0.8, value)) : 0;
     if (Math.abs(值 - 去色) < 0.001) return;
     去色 = 值;
     show(shown);
   }
-  return { outputNode, applyPreset, transitionTo, update, setBloomEnabled, setBloomStrength, 设置去色 };
+  return { outputNode, applyPreset, transitionTo, update, setBloomEnabled, setBloomStrength, 设置后处理档, 取颗粒强度, 设置去色 };
 }
 
 export { 创建后处理 };

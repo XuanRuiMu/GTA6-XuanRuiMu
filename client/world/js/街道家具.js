@@ -106,6 +106,7 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
   };
 
   const 状态 = {
+    密度倍率: 1,
     上次中心: null,
     夜间: false,
     物件清单: [],
@@ -285,9 +286,11 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
       const dz = cz - 中心.z;
       if (dx * dx + dz * dz > 半径平方) continue;
       const 档 = 街区密度(取分区(cx, cz));
+      const 街边密度 = 档.街边 * 状态.密度倍率;
+      const 街边上限 = Math.max(1, Math.round(街边单块上限 * 状态.密度倍率));
       const 种子 = ((Math.round(矩形.minX * 7) * 73856093) ^ (Math.round(矩形.minZ * 13) * 19349663)) >>> 0;
       const 附近建筑 = 取附近建筑(矩形.minX - 3, 矩形.maxX + 3, 矩形.minZ - 3, 矩形.maxZ + 3);
-      for (const 项 of 规划人行道物件(矩形, 档.街边, 种子, 街边单块上限, 附近建筑)) {
+      for (const 项 of 规划人行道物件(矩形, 街边密度, 种子, 街边上限, 附近建筑)) {
         写物件(项);
         物件数 += 1;
       }
@@ -455,5 +458,13 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
     单位柱.dispose();
   }
 
-  return { 每帧, 统计, 销毁, 摊点表, 重建, 明细, 停车明细 };
+  function 设置密度(倍率) {
+    const 目标 = Math.max(0.1, Math.min(1.5, Number(倍率) || 1));
+    if (Math.abs(目标 - 状态.密度倍率) < 1e-6) return;
+    状态.密度倍率 = 目标;
+    const 中心 = 状态.上次中心 ?? 取玩家位置();
+    if (中心) 重建(中心);
+  }
+
+  return { 每帧, 统计, 销毁, 摊点表, 重建, 设置密度, 明细, 停车明细 };
 }

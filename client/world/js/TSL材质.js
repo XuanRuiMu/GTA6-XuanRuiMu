@@ -267,7 +267,7 @@ export function 设置各向异性上限(上限) {
   if (_沥青贴图缓存) _沥青贴图缓存.anisotropy = 各向异性上限;
 }
 
-const 沥青贴图边长 = 512;
+let 程序化贴图边长 = 512;
 const 沥青贴图覆盖米 = 4.0;
 const 铺装贴图覆盖米 = 2.6;
 const 沥青贴图细频 = 128;
@@ -311,12 +311,13 @@ function 平铺值噪声(边长, 频率, 种子) {
 
 function 沥青程序化贴图() {
   if (_沥青贴图缓存) return _沥青贴图缓存;
-  const 细 = 平铺值噪声(沥青贴图边长, 沥青贴图细频, 0x9e3779b9);
-  const 中 = 平铺值噪声(沥青贴图边长, 沥青贴图中频, 0x85ebca6b);
-  const 粗 = 平铺值噪声(沥青贴图边长, 沥青贴图粗频, 0xc2b2ae35);
-  const 大 = 平铺值噪声(沥青贴图边长, 沥青贴图大频, 0x27d4eb2f);
-  const 数据 = new Uint8Array(沥青贴图边长 * 沥青贴图边长 * 4);
-  for (let i = 0; i < 沥青贴图边长 * 沥青贴图边长; i++) {
+  const 边长 = 程序化贴图边长;
+  const 细 = 平铺值噪声(边长, 沥青贴图细频, 0x9e3779b9);
+  const 中 = 平铺值噪声(边长, 沥青贴图中频, 0x85ebca6b);
+  const 粗 = 平铺值噪声(边长, 沥青贴图粗频, 0xc2b2ae35);
+  const 大 = 平铺值噪声(边长, 沥青贴图大频, 0x27d4eb2f);
+  const 数据 = new Uint8Array(边长 * 边长 * 4);
+  for (let i = 0; i < 边长 * 边长; i++) {
     const 颗粒 = 细[i] * 0.62 + 中[i] * 0.26 + 粗[i] * 0.12;
     const 斑驳 = 粗[i] * 0.45 + 大[i] * 0.55;
     数据[i * 4] = Math.round(Math.min(1, Math.max(0, 沥青颗粒下限 + 颗粒 * 沥青颗粒增益)) * 255);
@@ -324,7 +325,7 @@ function 沥青程序化贴图() {
     数据[i * 4 + 2] = Math.round(Math.min(1, Math.max(0, 斑驳 * 0.7 + 细[i] * 0.3)) * 255);
     数据[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, 大[i])) * 255);
   }
-  const 贴图 = new THREE.DataTexture(数据, 沥青贴图边长, 沥青贴图边长, THREE.RGBAFormat);
+  const 贴图 = new THREE.DataTexture(数据, 边长, 边长, THREE.RGBAFormat);
   贴图.wrapS = 贴图.wrapT = THREE.RepeatWrapping;
   贴图.magFilter = THREE.LinearFilter;
   贴图.minFilter = THREE.LinearMipmapLinearFilter;
@@ -333,6 +334,30 @@ function 沥青程序化贴图() {
   贴图.needsUpdate = true;
   _沥青贴图缓存 = 贴图;
   return 贴图;
+}
+
+const _程序化贴图采样节点 = [];
+
+function 程序化贴图采样(uv节点) {
+  const 节点 = texture(沥青程序化贴图(), uv节点);
+  _程序化贴图采样节点.push(节点);
+  return 节点;
+}
+
+export function 设置程序化贴图边长(边长) {
+  const 目标 = Math.max(128, Math.min(2048, Math.floor(Number(边长) || 512)));
+  if (目标 === 程序化贴图边长 && _沥青贴图缓存) return;
+  程序化贴图边长 = 目标;
+  if (!_沥青贴图缓存) return;
+  const 旧贴图 = _沥青贴图缓存;
+  _沥青贴图缓存 = null;
+  const 新贴图 = 沥青程序化贴图();
+  for (const 节点 of _程序化贴图采样节点) 节点.value = 新贴图;
+  旧贴图.dispose?.();
+}
+
+export function 取程序化贴图边长() {
+  return 程序化贴图边长;
 }
 const 树皮纹理 = () => 取漫反射纹理(资源地址('textures/bark-diffuse.jpg'));
 const 抹灰纹理 = () => 取漫反射纹理(资源地址('textures/plaster-diffuse.jpg'));
@@ -2015,7 +2040,7 @@ function 创建路面材质() {
       smoothstep(0.58, 0.84, tableNoise(vec2(wx.mul(0.42), wz.mul(0.42))).w).mul(detail));
     const mottle = tableNoise(vec2(wx.mul(0.9), wz.mul(0.9)).add(41.0)).x.mul(0.65).add(tableNoise(vec2(wx.mul(2.3), wz.mul(2.3)).add(7.0)).y.mul(0.35));
 
-    const 沥青样 = texture(沥青程序化贴图(), positionWorld.xz.div(沥青贴图覆盖米));
+    const 沥青样 = 程序化贴图采样(positionWorld.xz.div(沥青贴图覆盖米));
     const 沥青颗粒 = 沥青样.r;
     const 沥青斑驳 = 沥青样.b;
     const 沥青大斑 = 沥青样.a;
@@ -2066,7 +2091,7 @@ function 创建路面材质() {
       const slope = 0.384 * ASPHALT_RELIEF[i].a * ASPHALT_RELIEF[i].f;
       unresolved = unresolved.add(asphaltReliefUnresolved(i, foot).mul(2.0 * slope * slope));
     }
-    const 沥青粗样 = texture(沥青程序化贴图(), positionWorld.xz.div(沥青贴图覆盖米)).b;
+    const 沥青粗样 = 程序化贴图采样(positionWorld.xz.div(沥青贴图覆盖米)).b;
     const micro = float(0.58).add(worn.mul(0.06)).add(tableNoise(positionWorld.xz.mul(0.7).add(5.0)).w.sub(0.5).mul(0.1))
       .add(沥青粗样.sub(0.5).mul(0.22));
     const asphalt = sqrt(sqrt(pow(micro, 4.0).add(unresolved)));
@@ -2107,7 +2132,7 @@ function 创建路面材质() {
       relief = relief.add(asphaltReliefOctave(i, positionWorld.xz, gx, gy).mul(asphaltReliefResolved(i, foot)));
     }
     const chipRelief = chips.mul(0.0015).mul(midFade);
-    const 沥青粒高 = texture(沥青程序化贴图(), positionWorld.xz.div(沥青贴图覆盖米)).g.sub(0.5).mul(0.0045);
+    const 沥青粒高 = 程序化贴图采样(positionWorld.xz.div(沥青贴图覆盖米)).g.sub(0.5).mul(0.0045);
     const snakeBead = tarSnake.mul(0.0018);
     const crackGroove = crack.mul(0.003).mul(smoothstep(0.03, 0.006, px));
     const patchStep = smoothstep(ramp, ramp.negate(), patchDist).mul(hasPatch).mul(0.004);
@@ -2285,7 +2310,7 @@ function 创建人行道材质() {
       noise2D(vec2(wx.mul(55.0), wz.mul(55.0))).sub(0.5).mul(0.08).mul(smoothstep(0.02, 0.006, 细节尺度)));
 
     const flagTone = flagHash.sub(0.5).mul(0.2).add(1.0).mul(mix(float(1.0), float(1.1), replaced));
-    const 铺装颗粒 = texture(沥青程序化贴图(), positionWorld.xz.div(铺装贴图覆盖米));
+    const 铺装颗粒 = 程序化贴图采样(positionWorld.xz.div(铺装贴图覆盖米));
     const concrete = mix(cConcreteB, cConcreteA, tone.mul(0.55).add(铺装颗粒.r.mul(0.45)))
       .mul(flagTone)
       .mul(float(1.0).sub(stain))
@@ -2325,7 +2350,7 @@ function 创建人行道材质() {
     const tilt = dot(flagLocal, vec2(cos(tiltAngle), sin(tiltAngle))).mul(FLAG).mul(tiltSlope)
       .mul(smoothstep(0.0, max(float(0.06), px.mul(3.0)), edgeDist));
     const grain = fadedDetail(camDist.lessThan(140.0), 0.0, () => noise2D(vec2(wx.mul(4.5), wz.mul(4.5))).sub(0.5).mul(0.003));
-    const 铺装粒高 = texture(沥青程序化贴图(), positionWorld.xz.div(铺装贴图覆盖米)).g.sub(0.5).mul(0.0032);
+    const 铺装粒高 = 程序化贴图采样(positionWorld.xz.div(铺装贴图覆盖米)).g.sub(0.5).mul(0.0032);
     const pores = fadedDetail(细节尺度.lessThan(0.012), 0.0, () =>
       noise2D(vec2(wx.mul(38.0), wz.mul(38.0))).sub(0.5).mul(0.0008).mul(smoothstep(0.012, 0.004, px)));
     const height = grain.add(铺装粒高).add(pores).add(tilt).sub(groove).sub(crack.mul(0.0015)).add(gum.mul(0.0008))

@@ -145,6 +145,7 @@ function 布置场景剔除(scene, roots, shadow = null) {
       z: sphere.center.z,
       r: sphere.radius,
       d: cullDist,
+      基础距离: cullDist,
       maxDistSq: maxDist * maxDist
     });
   };
@@ -326,17 +327,18 @@ function 布置场景剔除(scene, roots, shadow = null) {
     if (o.isInstancedMesh && !o.boundingSphere) o.computeBoundingSphere();
     const 球 = (o.isInstancedMesh && o.boundingSphere ? o.boundingSphere : o.geometry.boundingSphere).clone().applyMatrix4(o.matrixWorld);
     const 判距 = 球.radius < SHADOW_DETAIL_SIZE ? Math.min(投影半径, SHADOW_DETAIL_RADIUS) + 球.radius : 投影半径 + 球.radius;
-    投影列表.push({ mesh: o, 实例球: Boolean(o.isInstancedMesh && o.boundingSphere), x: 球.center.x, z: 球.center.z, 半径平方: 判距 * 判距, 在范围内: true });
+    投影列表.push({ mesh: o, 实例球: Boolean(o.isInstancedMesh && o.boundingSphere), x: 球.center.x, z: 球.center.z, 半径: 球.radius, 半径平方: 判距 * 判距, 在范围内: true });
   });
 
   state.投影列表 = 投影列表;
   state.投影半径 = 投影半径;
+  state.投影远平面米 = shadow && shadow.camera ? shadow.camera.far : 220;
   state.切片起点 = 0;
   state.帧计数 = 0;
   state.culled = culled;
 }
 
-const state = { culled: [], 投影列表: [], 投影半径: 275, 切片起点: 0, 帧计数: 0 };
+const state = { culled: [], 投影列表: [], 投影半径: 275, 投影远平面米: 220, 视距米: Infinity, 切片起点: 0, 帧计数: 0 };
 
 function 更新场景剔除(cameraPosition) {
   const { x, y, z } = cameraPosition;
@@ -359,9 +361,10 @@ function 更新场景剔除(cameraPosition) {
       const 球 = 项.mesh.boundingSphere;
       项.x = 球.center.x + 项.mesh.matrixWorld.elements[12];
       项.z = 球.center.z + 项.mesh.matrixWorld.elements[14];
-      const 判距 = 球.radius < SHADOW_DETAIL_SIZE ? Math.min(state.投影半径, SHADOW_DETAIL_RADIUS) + 球.radius : state.投影半径 + 球.radius;
-      项.半径平方 = 判距 * 判距;
+      项.半径 = 球.radius;
     }
+    const 判距 = 项.半径 < SHADOW_DETAIL_SIZE ? Math.min(state.投影半径, SHADOW_DETAIL_RADIUS) + 项.半径 : state.投影半径 + 项.半径;
+    项.半径平方 = 判距 * 判距;
     const dx = 项.x - x;
     const dz = 项.z - z;
     const 新值 = 剔除判定(dx * dx + dz * dz, 项.半径平方, 项.在范围内);
@@ -371,4 +374,22 @@ function 更新场景剔除(cameraPosition) {
   }
 }
 
-export { 布置场景剔除, 更新场景剔除, 阴影代理层 };
+function 设置剔除档(档 = {}) {
+  const 视距 = Number(档.视距米);
+  state.视距米 = Number.isFinite(视距) && 视距 > 0 ? 视距 : Infinity;
+  for (const c of state.culled) {
+    const 距离 = Math.min(c.基础距离, state.视距米) + c.r;
+    c.maxDistSq = 距离 * 距离;
+  }
+  if (!state.投影列表.length) return;
+  const 远平面 = Number(档.投影远平面米);
+  if (Number.isFinite(远平面) && 远平面 > 0) state.投影远平面米 = 远平面;
+  const 系数 = Number(档.投影放大系数);
+  state.投影半径 = 投影剔除半径(state.投影远平面米, 系数 > 1 ? 系数 : SHADOW_CASTER_SCALE);
+  for (const 项 of state.投影列表) {
+    const 判距 = 项.半径 < SHADOW_DETAIL_SIZE ? Math.min(state.投影半径, SHADOW_DETAIL_RADIUS) + 项.半径 : state.投影半径 + 项.半径;
+    项.半径平方 = 判距 * 判距;
+  }
+}
+
+export { 布置场景剔除, 更新场景剔除, 设置剔除档, 阴影代理层 };

@@ -2048,7 +2048,12 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     group,
     update,
     setCollisionListener,
-    setDensity(value) { trafficDensity = Math.max(0.05, Math.min(1, Number(value) || 1)); pedestrianSystem.setDensity(Math.max(0.1, Math.min(2, trafficDensity * 1.6))); },
+    setDensity(value, 行人密度) {
+      trafficDensity = Math.max(0.05, Math.min(1, Number(value) || 1));
+      const 指定 = Number(行人密度);
+      const 行人目标 = Number.isFinite(指定) ? 指定 : trafficDensity * 1.6;
+      pedestrianSystem.setDensity(Math.max(0.1, Math.min(2, 行人目标)));
+    },
     cars,
     buses,
     peds: pedestrianSystem.peds,

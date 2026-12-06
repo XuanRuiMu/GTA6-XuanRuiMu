@@ -55,11 +55,12 @@ test('画面细节_像素亮度按 Rec709 折算', () => {
 
 test('路面细节_沥青反照率来自程序化贴图而非照片纹理', () => {
   assert.match(材质源, /function 沥青程序化贴图\(\)/);
-  assert.match(材质源, /new THREE\.DataTexture\(数据, 沥青贴图边长, 沥青贴图边长, THREE\.RGBAFormat\)/);
+  assert.match(材质源, /new THREE\.DataTexture\(数据, 边长, 边长, THREE\.RGBAFormat\)/);
+  assert.match(材质源, /const 边长 = 程序化贴图边长/);
   assert.match(材质源, /贴图\.minFilter = THREE\.LinearMipmapLinearFilter/);
   assert.match(材质源, /贴图\.generateMipmaps = true/);
   assert.match(材质源, /贴图\.anisotropy = 各向异性上限/);
-  assert.match(材质源, /texture\(沥青程序化贴图\(\), positionWorld\.xz\.div\(沥青贴图覆盖米\)\)/);
+  assert.match(材质源, /程序化贴图采样\(positionWorld\.xz\.div\(沥青贴图覆盖米\)\)/);
   assert.doesNotMatch(材质源, /textures\/asphalt-diffuse/);
   assert.doesNotMatch(材质源, /textures\/pavement-diffuse/);
 });
@@ -71,8 +72,8 @@ test('路面细节_路面材质含颗粒斑块车辙油带法线粗糙度', () =
   assert.match(路面段, /沥青大斑/);
   assert.match(路面段, /const 车辙 = max\(/);
   assert.match(路面段, /const 油带 = max\(/);
-  assert.match(路面段, /const 沥青粒高 = texture\(/);
-  assert.match(路面段, /const 沥青粗样 = texture\(/);
+  assert.match(路面段, /const 沥青粒高 = 程序化贴图采样\(/);
+  assert.match(路面段, /const 沥青粗样 = 程序化贴图采样\(/);
   assert.match(路面段, /mat\.normalNode = Fn\(/);
   assert.match(路面段, /mat\.roughnessNode = Fn\(/);
   assert.match(路面段, /patchCover/);
@@ -83,7 +84,7 @@ test('路面细节_人行道有板缝与污渍且改用程序化颗粒', () => {
   assert.match(人行道段, /joints\.mul\(0\.85\)/);
   assert.match(人行道段, /const stain = smoothstep\(/);
   assert.match(人行道段, /铺装颗粒/);
-  assert.match(人行道段, /const 铺装粒高 = texture\(/);
+  assert.match(人行道段, /const 铺装粒高 = 程序化贴图采样\(/);
 });
 
 test('路面细节_太阳方向不再顺街道同轴且高度角可落影', () => {
@@ -97,7 +98,7 @@ test('路面细节_太阳方向不再顺街道同轴且高度角可落影', () =
 test('路面细节_阴影相机偏移按太阳高度换算且不除零', () => {
   assert.match(光照源, /const SHADOW_RANGE = 550;/);
   assert.match(光照源, /const 太阳高度 = Math\.max\(SHADOW_MIN_SUN_Y, Math\.abs\(light\.position\.y\)\)/);
-  assert.match(光照源, /const extra = Math\.ceil\(SHADOW_RANGE \/ 太阳高度\)/);
+  assert.match(光照源, /const extra = Math\.ceil\(this\.阴影范围米 \/ 太阳高度\)/);
   assert.doesNotMatch(光照源, /elements\[9\]/);
 });
 

@@ -226,8 +226,9 @@ const 设置音频键 = ['ambient', 'events', 'vehicles', 'people', 'music'] as 
 const 设置字幕时机 = new Set(['关闭', '仅任务', '全部']);
 const 设置字幕大小 = new Set(['小', '中', '大']);
 const 设置字幕背景 = new Set(['无', '半透明', '实心']);
-const 设置画质档位 = new Set(['low', 'medium', 'high', 'ultra']);
-const 设置画质开关键 = ['shadows', 'reflections', 'ao', 'bloom'] as const;
+const 设置画质档位 = new Set(['low', 'medium', 'high']);
+const 设置画质开关键 = ['阴影', '反射', '环境光遮蔽', '泛光'] as const;
+const 设置画质开关旧键: Record<string, string> = { shadows: '阴影', reflections: '反射', ao: '环境光遮蔽', bloom: '泛光' };
 const 设置文本上限 = 32;
 const 设置条数上限 = 128;
 const 设置字节上限 = 8192;
@@ -279,12 +280,17 @@ export function 规范化玩家设置(原始: unknown): 玩家设置存档 | und
   if (源.画质 && typeof 源.画质 === 'object' && !Array.isArray(源.画质)) {
     const 画质源 = 源.画质 as Record<string, unknown>;
     const 画质: NonNullable<玩家设置存档['画质']> = {};
-    if (typeof 画质源.档位 === 'string' && 设置画质档位.has(画质源.档位)) 画质.档位 = 画质源.档位;
+    if (画质源.档位 === 'ultra') 画质.档位 = 'high';
+    else if (typeof 画质源.档位 === 'string' && 设置画质档位.has(画质源.档位)) 画质.档位 = 画质源.档位;
     if (typeof 画质源.帧率 === 'number' && Number.isFinite(画质源.帧率)) 画质.帧率 = Math.max(0, Math.min(240, Math.round(画质源.帧率)));
     if (画质源.开关 && typeof 画质源.开关 === 'object' && !Array.isArray(画质源.开关)) {
       const 开关源 = 画质源.开关 as Record<string, unknown>;
       const 开关: Record<string, boolean> = {};
-      for (const 键 of 设置画质开关键) if (typeof 开关源[键] === 'boolean') 开关[键] = 开关源[键] as boolean;
+      for (const 键 of 设置画质开关键) {
+        const 旧键 = Object.keys(设置画质开关旧键).find((候选) => 设置画质开关旧键[候选] === 键);
+        const 值 = typeof 开关源[键] === 'boolean' ? 开关源[键] : 旧键 ? 开关源[旧键] : undefined;
+        if (typeof 值 === 'boolean') 开关[键] = 值;
+      }
       if (Object.keys(开关).length > 0) 画质.开关 = 开关;
     }
     if (Object.keys(画质).length > 0) 结果.画质 = 画质;

@@ -39,7 +39,7 @@ test('设置存档_音频字幕键位画质声音都能往返', () => {
     键位: { 交互: ['KeyE'], 前进: ['KeyW', 'KeyZ'] },
     鼠标: { 鼠标灵敏度: 1.5, 反转Y: true, 指针锁: false },
     触屏: { 摇杆左手: true, 分屏控制: false },
-    画质: { 档位: 'high', 帧率: 60, 开关: { shadows: true, reflections: false, ao: true, bloom: false } },
+    画质: { 档位: 'high', 帧率: 60, 开关: { 阴影: true, 反射: false, 环境光遮蔽: true, 泛光: false } },
     声音: false
   })!;
   const 存档 = 导出玩家存档(玩家);
@@ -63,7 +63,7 @@ test('设置存档_非法值被丢弃而不是进入存档', () => {
   assert.deepEqual(设置.键位, { 构造: ['KeyC'], 交互: ['KeyE'] });
   assert.deepEqual(设置.鼠标, { 鼠标灵敏度: 1e6 });
   assert.equal(设置.触屏?.摇杆左手, true);
-  assert.deepEqual(设置.画质, { 帧率: 240, 开关: { reflections: true, ao: false, bloom: true } });
+  assert.deepEqual(设置.画质, { 帧率: 240, 开关: { 反射: true, 环境光遮蔽: false, 泛光: true } });
   assert.equal(设置.声音, undefined);
 });
 

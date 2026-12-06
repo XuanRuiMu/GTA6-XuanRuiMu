@@ -26,12 +26,13 @@ import { 摄像机系统, 镜头预设 } from './摄像机.js';
 import { 光照系统 } from './光照.js';
 import { 纽约地图系统 } from './纽约地图.js';
 import { 创建水下生态 } from './水下生态.js';
-import { 布置场景剔除, 更新场景剔除 } from './场景剔除.js';
+import { 布置场景剔除, 更新场景剔除, 设置剔除档 } from './场景剔除.js';
 import { 分块剔除半径 } from '../../../shared/domain/距离剔除.js';
 import { 世界飘字 } from './世界飘字.js';
 import { 城市音频系统 } from './音频系统.js';
-import { 城市统一量, 设置各向异性上限 } from './TSL材质.js';
-import { 获取画质设置 } from '../../ui/画质设置.js';
+import { 城市统一量, 设置各向异性上限, 设置程序化贴图边长 } from './TSL材质.js';
+import { 获取画质设置, 帧率间隔 } from '../../ui/画质设置.js';
+import { 取画质预设, 车辆密度系数, 行人密度系数 } from '../../../shared/domain/画质档.js';
 import { 启动设置同步 } from '../../ui/设置数据.js';
 import { 篮球场地 } from '../../../shared/domain/篮球场地.js';
 import { 抢劫交互 } from './抢劫交互.js';
@@ -52,6 +53,8 @@ async function initApp() {
   const loadingOverlay = document.getElementById('loading-overlay');
   const loadingStatus = document.getElementById('loading-status');
   const loadingFill = document.getElementById('loading-progress');
+  const 初始画质 = 获取画质设置();
+  const 初始预设 = 初始画质.预设;
 
   const STAGE_MS = {
     data: 1800, renderer: 50, lighting: 60, cityGrid: 1800, boroughs: 560, landmarks: 200, blocks: 2100,
@@ -102,7 +105,7 @@ async function initApp() {
     powerPreference: 'high-performance',
     reversedDepthBuffer: true
   });
-  renderer.setPixelRatio(1.0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 初始预设.渲染缩放));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.lighting = new ClusteredLighting(256, 32, 28, 48);
@@ -125,7 +128,9 @@ async function initApp() {
     return;
   }
   markInit('renderer');
-  设置各向异性上限(renderer.backend?.capabilities?.getMaxAnisotropy?.());
+  const 最大各向异性 = Math.max(1, Math.floor(renderer.backend?.capabilities?.getMaxAnisotropy?.() || 16));
+  设置各向异性上限(Math.min(最大各向异性, 初始预设.各向异性级别));
+  设置程序化贴图边长(初始预设.程序化贴图边长);
 
   await showLoadingStage(取文本('加载.天空光照'), 'lighting');
   const scene = new THREE.Scene();
@@ -149,6 +154,7 @@ async function initApp() {
   await showLoadingStage(取文本('加载.街景'), 'streetDetails');
   const streetDetails = 构建街道细节(scene, allColliders);
   const 街道家具系统 = 创建街道家具({ 场景: scene, 人行道表: cityGrid.sidewalks, 建筑表: allColliders });
+  街道家具系统.设置密度(初始预设.街面实例倍率);
   markInit('streetDetails');
   await showLoadingStage(取文本('加载.交通行人'), 'traffic');
   const trafficSystem = 创建交通系统(scene, cityGrid.sidewalks, [
@@ -200,7 +206,7 @@ async function initApp() {
     .filter(Boolean);
   scene.traverse((对象) => {
     if (对象.userData.cullDistance || !对象.isMesh) return;
-    if (/^(SurveyedBuildingChunk|RoadMarkingsChunk)/.test(对象.name)) 对象.userData.cullDistance = 分块剔除半径(1050, 600);
+    if (/^(SurveyedBuildingChunk|RoadMarkingsChunk)/.test(对象.name)) 对象.userData.cullDistance = 分块剔除半径(初始预设.分块剔除半径米, Math.round(初始预设.视距米 * 0.5));
   });
   布置场景剔除(scene, cullingRoots, lightingSystem.sunLight.shadow);
 
@@ -217,7 +223,7 @@ async function initApp() {
   markInit('culling');
 
   await showLoadingStage(取文本('加载.特效界面'), 'ui');
-  const scenePass = pass(scene, cameraSystem.camera);
+  const scenePass = pass(scene, cameraSystem.camera, { samples: 初始预设.后处理.抗锯齿采样 });
   scenePass.renderTarget.storeMultisampledColorBuffer = true;
   const ssrFade = smoothstep(360.0, 180.0, positionView.z.negate());
   const maxSSRRoughness = 0.75;
@@ -229,7 +235,7 @@ async function initApp() {
   sceneMRT.setBlendMode('normal', new THREE.BlendMode(THREE.MaterialBlending));
   sceneMRT.setBlendMode('metalRough', new THREE.BlendMode(THREE.MaterialBlending));
   scenePass.setMRT(sceneMRT);
-  const RENDER_SCALE = 1;
+  const RENDER_SCALE = 初始预设.渲染缩放;
   scenePass.setResolutionScale(RENDER_SCALE);
 
   const scenePassColor = scenePass.getTextureNode('output');
@@ -242,7 +248,7 @@ async function initApp() {
     roughnessNode: scenePassMetalRough.g,
     camera: cameraSystem.camera
   });
-  ssrPass.resolutionScale = RENDER_SCALE;
+  ssrPass.resolutionScale = RENDER_SCALE * 初始预设.后处理.反射分辨率;
   ssrPass.blurQuality = 1;
   ssrPass.maxDistance.value = 64;
   ssrPass.thickness.value = 0.85;
@@ -255,7 +261,7 @@ async function initApp() {
   const reflections = ssrPass.mul(reflectionMask);
 
   const aoPass = ao(scenePassDepth, scenePassNormal, cameraSystem.camera);
-  aoPass.resolutionScale = 0.5 * RENDER_SCALE; 
+  aoPass.resolutionScale = 初始预设.后处理.环境光遮蔽分辨率 * RENDER_SCALE;
   aoPass.radius.value = 2.0;
   let occlusion;
   try {
@@ -290,26 +296,41 @@ async function initApp() {
   const 任务演出系统 = new 任务演出({ 相机系统: cameraSystem, 音频: audioSystem, 后期: colorGrade });
   globalThis.__game.任务演出 = 任务演出系统;
   let activeQuality = { frameInterval: 0 };
+  const 应用画质 = (settings) => {
+    if (!settings || typeof settings !== 'object') return;
+    const 预设 = settings.预设 ?? 取画质预设(settings.档位);
+    const 开关 = settings.开关 ?? { 阴影: true, 反射: true, 环境光遮蔽: true, 泛光: true };
+    const 缩放 = 预设.渲染缩放;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 缩放));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    const 阴影开 = 开关.阴影 !== false;
+    renderer.shadowMap.enabled = 阴影开;
+    lightingSystem.sunLight.castShadow = 阴影开;
+    lightingSystem.sunLight.shadow.intensity = 阴影开 ? 1 : 0;
+    lightingSystem.设置阴影档({ 贴图边长: 预设.阴影贴图边长, 范围米: 预设.阴影范围米 });
+    lightingSystem.设置阴影刷新档(预设.阴影刷新间隔);
+    lightingSystem.设置雾密度倍率(预设.雾密度倍率);
+    设置各向异性上限(Math.min(最大各向异性, 预设.各向异性级别));
+    设置程序化贴图边长(预设.程序化贴图边长);
+    scenePass.setResolutionScale(缩放);
+    ssrPass.enabled = 开关.反射 !== false && 预设.反射;
+    ssrPass.resolutionScale = 缩放 * 预设.后处理.反射分辨率;
+    aoPass.enabled = 开关.环境光遮蔽 !== false && 预设.后处理.环境光遮蔽;
+    aoPass.resolutionScale = 预设.后处理.环境光遮蔽分辨率 * 缩放;
+    colorGrade.设置后处理档({
+      泛光: 开关.泛光 !== false ? 预设.后处理.泛光强度 : 0,
+      颗粒: 预设.后处理.颗粒强度,
+      泛光分辨率: 预设.后处理.泛光分辨率
+    });
+    trafficSystem.setDensity(车辆密度系数(预设), 行人密度系数(预设));
+    highwayTraffic.setDensity(车辆密度系数(预设));
+    街道家具系统.设置密度(预设.街面实例倍率);
+    设置剔除档({ 视距米: 预设.视距米, 投影远平面米: lightingSystem.sunLight.shadow.camera.far, 投影放大系数: 预设.投影放大系数 });
+    activeQuality = { frameInterval: 帧率间隔(settings.帧率上限) };
+  };
   globalThis.__game.quality = {
     get 帧间隔() { return activeQuality.frameInterval; },
-    应用设置(settings) {
-      if (!settings || typeof settings !== 'object') return;
-      const scale = Math.max(0.4, Math.min(1, Number(settings.settings?.renderScale) || 1));
-      const shadows = settings.settings?.shadows !== false;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale));
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.shadowMap.enabled = shadows;
-      lightingSystem.sunLight.castShadow = shadows;
-      lightingSystem.sunLight.shadow.intensity = shadows ? 1 : 0;
-      scenePass.setResolutionScale(scale);
-      ssrPass.enabled = settings.settings?.ssr !== false;
-      aoPass.enabled = settings.settings?.ao !== false;
-      colorGrade.setBloomStrength(Number(settings.settings?.bloom) || 0);
-      trafficSystem.setDensity?.(settings.settings?.maxTraffic ?? 28);
-      highwayTraffic.setDensity?.(Math.max(2, Math.round((settings.settings?.maxTraffic ?? 28) / 3)));
-      const fps = Number(settings.fpsLimit);
-      activeQuality = { frameInterval: [30, 60, 90, 120, 144, 165, 240].includes(fps) ? 1000 / fps : 0 };
-    }
+    应用设置: 应用画质
   };
   window.addEventListener('leonida:quality', event => globalThis.__game.quality.应用设置(event.detail));
   globalThis.__game.quality.应用设置(获取画质设置());
@@ -1022,8 +1043,8 @@ async function initApp() {
   let warmedUp = false; 
 
   renderer.setAnimationLoop((now) => {
-    const frameInterval = globalThis.__game?.quality?.帧间隔 ?? 0;
-    if (now - lastRenderedAt + 0.5 < frameInterval) return;
+    const frameInterval = Number(globalThis.__game?.quality?.帧间隔) || 0;
+    if (frameInterval > 0 && now - lastRenderedAt + 0.5 < frameInterval) return;
     lastRenderedAt = now;
     const rawDt = (now - lastTime) * 0.001;
     lastTime = now;

@@ -1,5 +1,6 @@
 import { 读取音频设置, 保存音频设置, 引导步骤列表, 读取字幕设置, 保存字幕设置, type 音频设置, type 字幕背景, type 字幕大小, type 字幕时机 } from './设置数据.js';
-import { 应用画质输入, 画质输入, type 画质档位, type 画质开关 } from './画质设置.js';
+import { 应用画质输入, 应用画质档位, 画质输入, 帧率选项, type 画质档位, type 画质开关 } from './画质设置.js';
+import { 画质档序 } from '../../shared/domain/画质档.js';
 import { 当前语言, 设置语言, 取文本, 订阅语言变更 } from '../locales/index.js';
 import { 读取登录凭据 } from './账号数据.js';
 import { 出血设置存储键, 断肢设置存储键 as 断肢存储键, 血腥度存储键, 血腥度上限, 夹血腥度 } from '../../shared/domain/血腥参数.js';
@@ -632,10 +633,10 @@ export class 设置与引导 {
 
   private 创建画质内容(): HTMLElement[] {
     const 画质值 = 画质输入();
-    const 档位键: Record<画质档位, string> = { low: '画质.流畅', medium: '画质.均衡', high: '画质.高画质', ultra: '画质.极致' };
+    const 档位键: Record<画质档位, string> = { low: '画质.低', medium: '画质.中', high: '画质.高' };
     const 档位 = document.createElement('select');
     档位.id = 'settings-quality-preset';
-    for (const 档位名 of ['low', 'medium', 'high', 'ultra'] as const) {
+    for (const 档位名 of 画质档序) {
       const option = 选项(档位名, 取文本(档位键[档位名]));
       if (档位名 === 画质值.档位) option.selected = true;
       this.绑定文案(option, 档位键[档位名]);
@@ -644,9 +645,12 @@ export class 设置与引导 {
     const 档位行 = 标签(取文本('画质.档次'), 档位);
     this.绑定文案(档位行, '画质.档次');
     this.绑定文案(档位, '画质.档次', 'aria-label');
+    const 一键 = 按钮('settings-quality-apply', 取文本('画质.一键档位'));
+    一键.className = 'settings-focus-demo';
+    this.绑定文案(一键, '画质.一键档位');
     const 帧率 = document.createElement('select');
     帧率.id = 'settings-fps';
-    for (const 值 of [0, 30, 60, 90, 120, 144, 165, 240]) {
+    for (const 值 of 帧率选项) {
       const option = 选项(String(值), 值 === 0 ? 取文本('画质.不限制') : `${值} FPS`);
       if (值 === 画质值.帧率) option.selected = true;
       if (值 === 0) this.绑定文案(option, '画质.不限制');
@@ -656,18 +660,32 @@ export class 设置与引导 {
     this.绑定文案(帧率行, '画质.帧率上限');
     this.绑定文案(帧率, '画质.帧率上限', 'aria-label');
     const 开关元素 = new Map<keyof 画质开关, HTMLInputElement>();
-    const 提交画质 = (): void => {
-      应用画质输入({ 档位: 档位.value, 帧率: Number(帧率.value), 开关: { shadows: 开关元素.get('shadows')!.checked, reflections: 开关元素.get('reflections')!.checked, ao: 开关元素.get('ao')!.checked, bloom: 开关元素.get('bloom')!.checked } });
+    const 同步开关 = (值: 画质开关): void => {
+      for (const [键, 框] of 开关元素) 框.checked = 值[键];
     };
-    const 内容: HTMLElement[] = [档位行, 帧率行];
-    for (const [id, 键名, 属性] of [['settings-shadows', '画质.阴影', 'shadows'], ['settings-reflections', '画质.反射', 'reflections'], ['settings-ao', '画质.环境光遮蔽', 'ao'], ['settings-bloom', '画质.光晕', 'bloom']] as const) {
+    const 读开关 = (键: keyof 画质开关): boolean => 开关元素.get(键)?.checked === true;
+    const 提交画质 = (): void => {
+      应用画质输入({
+        档位: 档位.value,
+        帧率: Number(帧率.value),
+        开关: {
+          阴影: 读开关('阴影'),
+          反射: 读开关('反射'),
+          环境光遮蔽: 读开关('环境光遮蔽'),
+          泛光: 读开关('泛光')
+        }
+      });
+    };
+    const 内容: HTMLElement[] = [档位行, 一键, 帧率行];
+    for (const [id, 键名, 属性] of [['settings-shadows', '画质.阴影', '阴影'], ['settings-reflections', '画质.反射', '反射'], ['settings-ao', '画质.环境光遮蔽', '环境光遮蔽'], ['settings-bloom', '画质.光晕', '泛光']] as const) {
       const box = this.开关(id, 取文本(键名), 画质值.开关[属性], () => 提交画质());
       this.绑定文案(box, 键名);
       const input = box.querySelector('input');
       if (input) 开关元素.set(属性, input);
       内容.push(box);
     }
-    档位.addEventListener('change', 提交画质);
+    档位.addEventListener('change', () => { 应用画质档位(档位.value); 同步开关(画质输入().开关); });
+    一键.addEventListener('click', () => { 应用画质档位(档位.value); 同步开关(画质输入().开关); });
     帧率.addEventListener('change', 提交画质);
     return 内容;
   }

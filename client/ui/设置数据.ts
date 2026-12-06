@@ -107,10 +107,10 @@ export function 应用设置包(原始: unknown): boolean {
         档位: String(设置.画质.档位 ?? ''),
         帧率: Number(设置.画质.帧率 ?? 0),
         开关: {
-          shadows: 设置.画质.开关?.shadows === true,
-          reflections: 设置.画质.开关?.reflections === true,
-          ao: 设置.画质.开关?.ao === true,
-          bloom: 设置.画质.开关?.bloom === true
+          阴影: 设置.画质.开关?.阴影 === true,
+          反射: 设置.画质.开关?.反射 === true,
+          环境光遮蔽: 设置.画质.开关?.环境光遮蔽 === true,
+          泛光: 设置.画质.开关?.泛光 === true
         }
       });
     }

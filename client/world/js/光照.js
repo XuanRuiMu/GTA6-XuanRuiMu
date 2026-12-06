@@ -23,7 +23,27 @@ import {
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
+import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
 import { 城市统一量 } from './TSL材质.js';
+
+let 阴影刷新间隔 = 1;
+let 阴影帧序 = 0;
+const 原渲染阴影 = SunShadowNode.prototype.renderShadow;
+if (SunShadowNode.prototype.__带阴影刷新间隔 !== true) {
+  SunShadowNode.prototype.renderShadow = function (帧) {
+    if (阴影刷新间隔 > 1 && 阴影帧序++ % 阴影刷新间隔 !== 0) return;
+    原渲染阴影.call(this, 帧);
+  };
+  SunShadowNode.prototype.__带阴影刷新间隔 = true;
+}
+
+export function 设置阴影刷新间隔(值) {
+  阴影刷新间隔 = Math.max(1, Math.min(4, Math.floor(Number(值) || 1)));
+}
+
+export function 取阴影刷新间隔() {
+  return 阴影刷新间隔;
+}
 
 
 const GRID_BEARING = 29.02;
@@ -244,6 +264,8 @@ class 光照系统 {
     this.sunLight.position.copy(TIME_PRESETS.golden.sunDir);
     this.sunLight.castShadow = true;
     const tile = 2048;
+    this.阴影范围米 = SHADOW_RANGE;
+    this.雾密度倍率 = 1;
     this.sunLight.shadow.mapSize.set(tile, tile);
     this.sunLight.shadow.camera.near = 0.5;
     this.sunLight.shadow.camera.far = 220;
@@ -258,7 +280,7 @@ class 光照系统 {
       if (viewCamera === undefined) return;
       origUpdateMatrices.call(this, light, viewCamera);
       const 太阳高度 = Math.max(SHADOW_MIN_SUN_Y, Math.abs(light.position.y));
-      const extra = Math.ceil(SHADOW_RANGE / 太阳高度);
+      const extra = Math.ceil(this.阴影范围米 / 太阳高度);
       for (let i = 0; i < this.getViewportCount(); i++) {
         const cam = this.getCamera(i);
         cam.translateZ(extra);
@@ -351,8 +373,8 @@ class 光照系统 {
     this.hemiLight.intensity = s.hemiIntensity;
 
     this.scene.fog.color.copy(s.fogColor);
-    this.scene.fog.density = s.fogDensity;
-    if (this.uFogDensity) this.uFogDensity.value = s.fogDensity;
+    this.scene.fog.density = s.fogDensity * this.雾密度倍率;
+    if (this.uFogDensity) this.uFogDensity.value = s.fogDensity * this.雾密度倍率;
 
     this.sky.mieCoefficient.value = s.mieCoefficient;
     this.sky.cloudCoverage.value = s.cloudCoverage;
@@ -391,7 +413,35 @@ class 光照系统 {
     }
 
     const altitude = focusPos && Number.isFinite(focusPos.y) ? Math.max(0, focusPos.y) : 0;
-    this.sunLight.shadow.camera.far = Math.max(220, Math.min(600, 200 + altitude * 1.5));
+    const 基准 = this.阴影范围米;
+    this.sunLight.shadow.camera.far = Math.max(基准 * 0.4, Math.min(基准 * 1.1, 200 + altitude * 1.5));
+  }
+
+  设置阴影档({ 贴图边长, 范围米 } = {}) {
+    const 边长 = Math.max(256, Math.min(4096, Math.floor(Number(贴图边长) || 2048)));
+    const 范围 = Math.max(60, Math.min(900, Number(范围米) || SHADOW_RANGE));
+    this.阴影范围米 = 范围;
+    const 阴影 = this.sunLight.shadow;
+    if (阴影.mapSize.x !== 边长 || 阴影.mapSize.y !== 边长) {
+      阴影.mapSize.set(边长, 边长);
+      阴影.needsUpdate = true;
+    }
+    阴影.camera.near = 0.5;
+    阴影.camera.far = Math.max(范围 * 0.4, 200);
+    阴影.camera.updateProjectionMatrix();
+  }
+
+  设置阴影刷新档(间隔) {
+    设置阴影刷新间隔(间隔);
+  }
+
+  设置雾密度倍率(倍率) {
+    const 目标 = Math.max(0.3, Math.min(2.5, Number(倍率) || 1));
+    if (Math.abs(目标 - this.雾密度倍率) < 1e-6) return;
+    const 比例 = 目标 / this.雾密度倍率;
+    this.雾密度倍率 = 目标;
+    if (this.scene.fog) this.scene.fog.density *= 比例;
+    if (this.uFogDensity) this.uFogDensity.value *= 比例;
   }
 }
 
