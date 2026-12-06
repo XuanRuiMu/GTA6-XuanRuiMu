@@ -7,6 +7,7 @@ import {
 import { 最近可交易商店, 最近可互动动物, 动物互动动作, 入口提示文本, 商店交互余量, 动物交互半径, 赌场距离, 动物距离 } from '../../client/gameplay/经济交互.js';
 import { 商店表 } from '../../shared/domain/商店实体.js';
 import { 商店目录, 收购目录 } from '../../shared/domain/经济领域.js';
+import { 随机事件定义表 } from '../../shared/domain/随机事件.js';
 import { 赌场锚点, 赌桌限额 } from '../../shared/domain/赌场领域.js';
 
 const 便利店 = 商店表['BianLiDian'];
@@ -151,6 +152,10 @@ test('经济_入口提示文案替换店名与动作', () => {
 });
 
 test('经济_买入卖出目录与收购目录对得上_没有买不到的死商品', () => {
-  for (const id of Object.keys(收购目录)) assert.ok(Object.hasOwn(商店目录, id), `收购目录多出 ${id}`);
+  const 赃物 = new Set(随机事件定义表.flatMap(定义 => 定义.赃物 ? [定义.赃物.物品id] : []));
+  for (const id of Object.keys(收购目录)) {
+    assert.ok(Object.hasOwn(商店目录, id) || 赃物.has(id), `收购目录多出 ${id}：既买不到也不是随机事件赃物`);
+  }
+  for (const id of 赃物) assert.ok(Object.hasOwn(收购目录, id), `赃物 ${id} 必须能销赃`);
   assert.ok(当铺, '商店表里必须有当铺才能卖出');
 });

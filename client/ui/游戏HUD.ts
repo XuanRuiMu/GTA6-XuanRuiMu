@@ -280,7 +280,7 @@ export function 本地交互提示(状态: { 最近玩家?: unknown; vehicleId?:
   const 静止 = !Number.isFinite(速度) || Math.abs(速度) <= 离开载具提示最大速度;
   const 载具文本 = 状态.vehicleId ? (静止 ? '交互.离开载具' : '') : 状态.可登车 ? '交互.进入载具' : '';
   return {
-    载具: !载具文本 || 状态模式 === 'basketball' ? null : { 文本: 取文本(载具文本), 按键: 按键显示名(世界交互按键.交互), 优先级: 载具提示优先级 },
+    载具: !载具文本 || 状态模式 === 'basketball' ? null : { 文本: 取文本(载具文本), 按键: 世界交互按键.交互, 优先级: 载具提示优先级 },
     玩家: 状态.最近玩家 ? { 文本: 取文本('交互.靠近玩家'), 按键: '', 优先级: 玩家提示优先级 } : null
   };
 }
@@ -539,6 +539,18 @@ export class 游戏HUD {
   private readonly 目标HUD = new 任务目标HUD();
   private 字幕设置 = 读取字幕设置();
   private readonly 字幕设置监听 = () => this.应用字幕设置();
+  private readonly 通缉事件 = (event: Event) => {
+    const 详情 = (event as CustomEvent<{ type?: unknown; payload?: Record<string, unknown> }>).detail;
+    const 类型 = typeof 详情?.type === 'string' ? 详情.type : '';
+    if (类型 === 'police:arrest') {
+      this.显示通知(取文本('战斗.被捕'), '平字');
+      return;
+    }
+    if (类型 === 'wanted:inevitable') {
+      const 星 = Math.max(1, Math.min(6, Math.floor(Number(详情?.payload?.level) || 0)));
+      this.显示通知(取文本('手机.短信.通缉').replace('{等级}', String(星)), '平字');
+    }
+  };
   private readonly 航点监听 = (event: Event) => {
     const detail = (event as CustomEvent<航点 | null>).detail;
     this.航点 = detail && typeof detail.x === 'number' && typeof detail.z === 'number' ? { x: Number(detail.x), z: Number(detail.z), name: typeof detail.name === 'string' ? detail.name : undefined } : null;
@@ -563,6 +575,7 @@ export class 游戏HUD {
     this.清单标题?.addEventListener('click', () => this.设置清单折叠(!this.清单折叠));
     this.同步清单标题();
     window.addEventListener('leonida:world-hint', this.世界提示监听);
+    window.addEventListener('leonida:world-event', this.通缉事件);
     window.addEventListener('keydown', this.世界交互键, true);
     window.addEventListener('leonida:world-action', this.载具动作监听);
     window.addEventListener('leonida:gamepad-interact', this.手柄交互);

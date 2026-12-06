@@ -43,24 +43,11 @@ test('收藏_恢复收集只认白名单', () => {
   assert.deepEqual(领域.收集表('p1'), [条目.id]);
 });
 
-test('收藏_随机事件带冷却与概率', () => {
-  const 领域 = new 收藏领域(() => 0.5);
-  const 第一次 = 领域.随机事件('p1', 1000);
-  assert.ok(第一次.ok);
-  if (第一次.ok) {
-    assert.ok(第一次.focus > 0);
-    assert.ok(['救护车', '警车追逐', '街头抢劫', 'UFO 目击', '动物救助'].includes(第一次.事件));
-  }
-  const 立即重复 = 领域.随机事件('p1', 2000);
-  assert.equal(立即重复.ok, false);
-  const 到期 = 领域.随机事件('p1', 1000 + 5 * 60 * 1000);
-  assert.ok(到期.ok);
-});
-
-test('收藏_随机事件高概率被跳过', () => {
-  const 领域 = new 收藏领域(() => 0.99);
-  const 结果 = 领域.随机事件('p1', 1000);
-  assert.equal(结果.ok, false);
+test('收藏_旧随机事件入口已退役且不再直接发专注', () => {
+  const 领域 = new 收藏领域();
+  assert.equal(Object.hasOwn(领域, '随机事件'), false, '收藏领域不得再保留随机事件发奖入口');
+  assert.equal(typeof (领域 as unknown as Record<string, unknown>).随机事件, 'undefined');
+  assert.equal(new 收藏领域().动物互动专注(10, true), 10);
 });
 
 test('收藏_动物互动专注有无猫粮减半', () => {

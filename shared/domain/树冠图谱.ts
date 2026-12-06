@@ -87,6 +87,59 @@ export function 透明像素平均色(数据: ArrayLike<number>, 尺寸: number)
 export const 岛屿树冠色调 = Object.freeze([0.33, 0.45, 0.24] as const);
 export const 岛屿树冠增益 = 4.6;
 
+export const 树冠基色 = Object.freeze([0.33, 0.45, 0.24] as const);
+export const 树冠色相抬升 = 0.65;
+export const 树冠色相跨度 = 0.35;
+export const 树冠最低饱和度 = 0.25;
+export const 树冠最低亮度 = 0.02;
+export const 树冠最高亮度 = 0.55;
+export const 树冠参考亮度 = 0.13;
+export const 树冠亮度下限 = 0.85;
+export const 树冠亮度上限 = 1.3;
+
+const 抬正 = (值: number): number => (Number.isFinite(值) && 值 > 0 ? 值 : 0);
+
+export function 树冠色相系数(实例色: ArrayLike<number>): [number, number, number] {
+  const 原 = [抬正(实例色[0] ?? 0), 抬正(实例色[1] ?? 0), 抬正(实例色[2] ?? 0)];
+  const 峰 = Math.max(原[0], 原[1], 原[2]);
+  const 归一 = 峰 > 0 ? 原.map((值) => 值 / 峰) : [1, 1, 1];
+  const 相 = 归一[1] >= 归一[0] && 归一[1] >= 归一[2] ? 归一 : [1, 1, 1];
+  const 夹 = (值: number) => 值 * 树冠色相跨度 + 树冠色相抬升;
+  return [夹(相[0]), 夹(相[1]), 夹(相[2])];
+}
+
+export function 树冠亮度系数(实例色: ArrayLike<number>): number {
+  const 权 = [0.2126, 0.7152, 0.0722];
+  let 亮 = 0;
+  for (let 下标 = 0; 下标 < 3; 下标++) 亮 += 抬正(实例色[下标] ?? 0) * 权[下标];
+  const 比 = 亮 / 树冠参考亮度;
+  return Math.min(树冠亮度上限, Math.max(树冠亮度下限, Number.isFinite(比) ? 比 : 树冠亮度下限));
+}
+
+export function 树冠叶片基色(实例色: ArrayLike<number>, 叶面: ArrayLike<number>): [number, number, number] {
+  const 系数 = 树冠色相系数(实例色);
+  const 亮 = 树冠亮度系数(实例色);
+  const 取叶 = (下标: number) => Math.min(1, Math.max(0, Number.isFinite(叶面[下标]) ? 叶面[下标] : 0));
+  return [
+    取叶(0) * 树冠基色[0] * 系数[0] * 亮,
+    取叶(1) * 树冠基色[1] * 系数[1] * 亮,
+    取叶(2) * 树冠基色[2] * 系数[2] * 亮
+  ];
+}
+
+export function 树冠基色合规(色: ArrayLike<number>): boolean {
+  const 值 = [色[0], 色[1], 色[2]];
+  if (!值.every((通道) => Number.isFinite(通道) && 通道 >= 0)) return false;
+  const [红, 绿, 蓝] = 值;
+  if (!(绿 > 红) || !(绿 > 蓝)) return false;
+  const 峰 = Math.max(红, 绿, 蓝);
+  const 谷 = Math.min(红, 绿, 蓝);
+  const 亮 = (红 + 绿 + 蓝) / 3;
+  if (峰 <= 0) return false;
+  if ((峰 - 谷) / 峰 < 树冠最低饱和度) return false;
+  return 亮 >= 树冠最低亮度 && 亮 <= 树冠最高亮度;
+}
+
 export function 岛屿树冠色相(): [number, number, number] {
   const 基 = 岛屿树冠色调[1];
   return [岛屿树冠色调[0] / 基, 1, 岛屿树冠色调[2] / 基];

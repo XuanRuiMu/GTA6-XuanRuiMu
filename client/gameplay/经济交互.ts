@@ -17,6 +17,7 @@ type 世界接口 = {
   现金?: () => number;
   筹码?: () => number;
   拥有武器?: () => string[];
+  背包物品?: () => string[];
   购买物品?: (物品id: string) => void;
   卖出物品?: (物品id: string) => void;
   买入筹码?: (金额: number) => void;
@@ -173,7 +174,7 @@ export class 经济交互 {
     const 入口 = this.入口;
     if (!入口) return;
     if (入口.类型 === '商店') {
-      this.界面.打开商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有(), 货架: this.货架(入口.商店.id) }, this.商店动作());
+      this.界面.打开商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有(), 背包物品: this.背包物品(), 货架: this.货架(入口.商店.id) }, this.商店动作());
     } else if (入口.类型 === '赌场') {
       this.界面.打开赌场({ 现金: this.现金(), 筹码: this.筹码() }, this.赌场动作());
     } else {
@@ -186,7 +187,7 @@ export class 经济交互 {
 
   打开线上商店(): void {
     this.线上 = true;
-    this.界面.打开商店({ 店名: 取文本('主菜单.商店'), 现金: this.现金(), 已持有: this.已持有() }, this.线上动作());
+    this.界面.打开商店({ 店名: 取文本('主菜单.商店'), 现金: this.现金(), 已持有: this.已持有(), 背包物品: this.背包物品() }, this.线上动作());
     this.清理商店说明();
     window.dispatchEvent(new Event('leonida:menu-open'));
   }
@@ -236,13 +237,13 @@ export class 经济交互 {
   private 刷新面板(): void {
     if (this.线上) {
       if (!this.界面.可见()) return;
-      this.界面.刷新商店({ 店名: 取文本('主菜单.商店'), 现金: this.现金(), 已持有: this.已持有() }, this.线上动作());
+      this.界面.刷新商店({ 店名: 取文本('主菜单.商店'), 现金: this.现金(), 已持有: this.已持有(), 背包物品: this.背包物品() }, this.线上动作());
       this.清理商店说明();
       return;
     }
     const 入口 = this.入口;
     if (!入口) return;
-    if (入口.类型 === '商店') this.界面.刷新商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有(), 货架: this.货架(入口.商店.id) }, this.商店动作());
+    if (入口.类型 === '商店') this.界面.刷新商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有(), 背包物品: this.背包物品(), 货架: this.货架(入口.商店.id) }, this.商店动作());
     else if (入口.类型 === '赌场') this.界面.刷新赌场({ 现金: this.现金(), 筹码: this.筹码() }, this.赌场动作());
   }
 
@@ -320,6 +321,11 @@ export class 经济交互 {
 
   private 已持有(): string[] {
     const 列表 = this.世界()?.拥有武器?.();
+    return Array.isArray(列表) ? 列表 : [];
+  }
+
+  private 背包物品(): string[] {
+    const 列表 = this.世界()?.背包物品?.();
     return Array.isArray(列表) ? 列表 : [];
   }
 

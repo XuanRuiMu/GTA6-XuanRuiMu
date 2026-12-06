@@ -3,13 +3,14 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { 状态条可见, 状态条段填充, 状态条段数, 通缉星状态, HUD静止淡出毫秒, 罗盘应显示, 弹药分段, 弹药应显示, 弹药文本, 武器显示条件, 本地交互提示, 游戏状态模式, 近战提示可用, 近战提示文本 } from '../../client/ui/游戏HUD.js';
 import { 动作表 } from '../../client/input/动作.js';
+import { 世界交互按键 } from '../../client/world/js/按键配置.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
 
 test('交互提示_步行态只认当前帧的载具编号', () => {
   assert.equal(本地交互提示({ vehicleId: null, 可登车: true }).载具?.文本, 中文['交互.进入载具']);
   assert.equal(本地交互提示({ 可登车: true }).载具?.文本, 中文['交互.进入载具']);
   assert.equal(本地交互提示({ vehicleId: '', 可登车: true }).载具?.文本, 中文['交互.进入载具']);
-  assert.deepEqual(本地交互提示({ 可登车: true }).载具, { 文本: 中文['交互.进入载具'], 按键: 'E', 优先级: 25 });
+  assert.deepEqual(本地交互提示({ 可登车: true }).载具, { 文本: 中文['交互.进入载具'], 按键: 世界交互按键.交互, 优先级: 25 });
   assert.equal(本地交互提示({ vehicleId: 'heli-1', 速度: 0 }).载具?.文本, 中文['交互.离开载具']);
   assert.equal(本地交互提示({ 可登车: false }).载具, null);
 });
@@ -141,7 +142,7 @@ test('HUD淡出_静止八秒后整块变透明且与纯净视图共存', () => {
 
 test('动作表_面板交互已无消费方并已摘除', () => {
   assert.equal(动作表.some((项: { 动作: string }) => 项.动作 === '面板交互'), false);
-  assert.equal(动作表.some((项: { 默认键?: readonly string[] }) => (项.默认键 ?? []).includes('KeyY')), false);
+  assert.equal(动作表.some((项: { 动作: string; 默认键?: readonly string[] }) => 项.动作 !== '事件介入' && (项.默认键 ?? []).includes('KeyY')), false, 'Y 只留给事件介入，面板交互不得复活');
 });
 
 test('罗盘应显示_驾驶飞行与通缉常驻步行不显示', () => {

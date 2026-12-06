@@ -56,13 +56,13 @@ test('收藏_动物互动把focusReward结算进专注值', () => {
   assert.equal(房间.动作('p1', 'animal:interact', 'cat-1', 1), false);
 });
 
-test('收藏_随机事件冷却内拒绝', () => {
-  const { 房间, 推进时间 } = 新建房间();
-  房间.加入('p1', '甲', null);
-  房间.动作('p1', 'event:trigger');
+test('收藏_旧 event:trigger 直接发钱入口已下线', () => {
+  const { 房间 } = 新建房间();
+  const 玩家 = 房间.加入('p1', '甲', null);
+  const 专注前 = 玩家.专注值;
+  const 现金前 = 玩家.cash;
   assert.equal(房间.动作('p1', 'event:trigger'), false);
-  推进时间(5 * 60 * 1000 + 1);
-  房间.动作('p1', 'event:trigger');
-  const 事件 = 房间.取出事件();
-  assert.ok(事件.some(条目 => 条目.type === 'random:event'));
+  assert.equal(玩家.专注值, 专注前);
+  assert.equal(玩家.cash, 现金前);
+  assert.equal(房间.取出事件().some(条目 => 条目.type === 'random:event'), false);
 });

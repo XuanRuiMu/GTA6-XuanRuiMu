@@ -26,6 +26,7 @@ import { 双持HUD, 双持视图, 双持可用, 主动手反馈, type 双持手 
 import { 安装载具储物 } from '../world/js/载具储物.js';
 import { 接口地址, 世界套接字地址 } from '../network/接口地址.js';
 import { 登车重试次数, 登车重试间隔毫秒, 选最近登车候选 } from '../../shared/domain/登车载具.js';
+import { 船只手感_待校准, 推进船只速度 } from '../../shared/domain/船只手感.js';
 import { 世界位置转局部, 房间中心, 房间旋转, type 室内输入, type 室内场所定义 } from '../../shared/domain/室内场所.js';
 import { 世界交互按键 } from '../world/js/按键配置.js';
 import { 在任务交互提示范围内 } from '../../shared/domain/任务交互提示.js';
@@ -407,6 +408,7 @@ export class 世界客户端 {
   private 最近位置 = { x: 0, y: 0, z: 0 };
   private 位置护栏已记 = false;
   private 本地模式 = 'person';
+  private 船只速度 = 0;
   private readonly 瞬时动作 = new Map<string, number>();
   private 启动定时器 = 0;
   private readonly 处理传送 = (event: Event) => {
@@ -546,7 +548,7 @@ export class 世界客户端 {
     });
   }
   private 尝试登车(): void {
-    if (this.已暂停 || this.已注销 || this.快照?.self?.vehicleId) { this.登车重试余量 = 0; return; }
+    if (this.已注销 || this.快照?.self?.vehicleId) { this.登车重试余量 = 0; return; }
     const position = this.快照?.self?.position as { x: number; z: number } | undefined;
     if (!position) { this.登车重试余量 = 0; return; }
     const 最近 = 选最近登车候选(position, this.登车候选());
@@ -709,6 +711,10 @@ export class 世界客户端 {
     const 武器 = this.快照?.self?.weapons as Record<string, unknown> | undefined;
     return 武器 ? Object.keys(武器).filter(编号 => 是武器编号(编号)) : [];
   }
+  背包物品(): string[] {
+    const 栏 = this.快照?.self?.物品栏 as { 物品?: unknown } | undefined;
+    return Array.isArray(栏?.物品) ? 栏.物品.filter((项): 项 is string => typeof 项 === 'string') : [];
+  }
   购买物品(物品id: string): boolean {
     if (typeof 物品id !== 'string' || !Object.hasOwn(商店目录, 物品id)) return false;
     return this.发送请求('shop:buy', { itemId: 物品id });
@@ -811,6 +817,7 @@ export class 世界客户端 {
     window.addEventListener('keydown', this.处理双持键);
     window.addEventListener('pointerdown', this.处理使用键);
     window.addEventListener('leonida:ready', this.确保车斗);
+    document.addEventListener('visibilitychange', this.处理可见性);
     意图.注册上下文(() => {
       const 模式 = this.快照?.self?.本地模式;
       const 集: string[] = [];
@@ -965,6 +972,7 @@ export class 世界客户端 {
     let character: 'lucia' | 'jason' = 'lucia';
     try { character = profile && (JSON.parse(profile) as { character?: string }).character === 'jason' ? 'jason' : 'lucia'; } catch { character = 'lucia'; }
     const 模式 = this.快照?.self?.vehicleId ? this.本地模式 : this.快照?.self?.本地模式 === 'diving' ? 'diving' : this.快照?.self?.本地模式 === 'parachute' ? 'parachute' : 'person';
+    if (模式 !== 'boat') this.船只速度 = 0;
     let 移动X = Number(!!keys.right) - Number(!!keys.left);
     let 移动Y = Number(!!keys.forward) - Number(!!keys.backward);
     let 速度 = Math.abs(Number(game?.controllerManager?.getActiveEntity()?.speed) || 0);
@@ -976,6 +984,17 @@ export class 世界客户端 {
       移动X = 载具输入.横;
       移动Y = 载具输入.纵;
       速度 = 载具输入.速度;
+    } else if (模式 === 'boat') {
+      const 油门 = Number(keys.forward) - Number(keys.backward);
+      const 船实体 = (game?.controllerManager as unknown as { entities?: { boat?: { heading?: unknown; speed?: unknown } } } | undefined)?.entities?.boat;
+      const 本地航向 = Number(船实体?.heading);
+      const 航向 = Number.isFinite(本地航向) ? 本地航向 : 实体朝向;
+      const 本地速度 = Math.abs(Number(船实体?.speed));
+      this.船只速度 = 本地速度 > 0 ? Math.min(船只手感_待校准.最高速度, 本地速度) : 推进船只速度(this.船只速度, 油门 !== 0, 船只手感_待校准.输入步长秒);
+      const 目标航向 = 油门 < 0 ? 航向 + Math.PI : 航向;
+      移动X = Math.sin(目标航向);
+      移动Y = Math.cos(目标航向);
+      速度 = this.船只速度;
     } else if (!this.快照?.self?.vehicleId) {
       const 冲刺 = Number(keys.sprint) > 0 && Number(this.快照?.self?.体力) > 0;
       const 潜行 = Number(keys.crouch) > 0;
@@ -1022,7 +1041,27 @@ export class 世界客户端 {
     const 中心 = 房间中心(规格);
     return { 场所: 规格.id, x: 局部.x, z: 局部.z, heading: Number.isFinite(实体朝向) ? 实体朝向 : 0, 旋转: 房间旋转(规格), 半宽: 规格.房间.宽 / 2, 半深: 规格.房间.深 / 2, 中心: { x: 中心.x, z: 中心.z } };
   }
- 设置暂停(paused: boolean): void { this.已暂停 = paused; if (paused) this.篮球.退出模式(); }
+ 设置暂停(paused: boolean): void {
+    if (paused) this.停船上报();
+    this.已暂停 = paused;
+    if (paused) this.篮球.退出模式();
+  }
+  private readonly 处理可见性 = (): void => {
+    if (document.visibilityState === 'hidden') this.停船上报();
+  };
+  private 停船上报(): void {
+    if (!this.快照?.self?.vehicleId || this.本地模式 !== 'boat') return;
+    const 实体朝向 = Number((window.__game as 游戏接口 | undefined)?.controllerManager?.getActiveEntity()?.heading) || 0;
+    const 视角 = 编码视角(实体朝向, 取相机俯仰());
+    this.船只速度 = 0;
+    this.发送('input', { sequence: ++this.序列, clientTime: Date.now(), moveX: Math.sin(实体朝向), moveY: Math.cos(实体朝向), lookX: 视角.lookX, lookY: 视角.lookY, actions: [], speed: 0, vehicleMode: 'boat', character: this.当前角色() });
+  }
+  private 当前角色(): 'lucia' | 'jason' {
+    try {
+      const profile = localStorage.getItem('leonida.profile');
+      return profile && (JSON.parse(profile) as { character?: string }).character === 'jason' ? 'jason' : 'lucia';
+    } catch { return 'lucia'; }
+  }
  设置室内(室内: 室内场所定义 | null): void {
     const 目标 = 室内 && typeof 室内 === 'object' ? 室内 : null;
     const 在室内 = 目标 !== null;

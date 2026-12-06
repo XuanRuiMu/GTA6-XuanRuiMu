@@ -11,7 +11,6 @@ import {
   attribute,
   instanceIndex,
   attributeArray,
-  normalLocal,
   varying,
   vertexStage,
   cross,
@@ -31,6 +30,7 @@ import {
   smoothstep,
   select,
   normalView,
+  cameraViewMatrix,
   positionViewDirection
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -59,6 +59,16 @@ const BONE_COUNT = 15;
 const APPEARANCE = BONE_COUNT * 2;
 const STRIDE = APPEARANCE + 5;
 const 断肢槽 = STRIDE - 2;
+
+export const 行人材质契约 = Object.freeze({
+  顶点属性: Object.freeze(['position', 'normal', 'skin', 'extra', 'femaleDelta', 'hairDelta']),
+  外观变元: Object.freeze(['vPersonLook0', 'vPersonLook1', 'vPersonLook2']),
+  局部变元: Object.freeze(['vPersonLocal', 'vPersonExtra']),
+  实例步长: STRIDE,
+  外观槽位: APPEARANCE,
+  信息槽位: STRIDE - 1,
+  断肢槽位: 断肢槽
+});
 
 const THIGH = 0.42;
 const SHIN = 0.42;
@@ -964,10 +974,45 @@ function personAppearance(seed, female) {
   ];
 }
 
-function personLook(pose, base) {
-  const a0 = pose.element(base.add(APPEARANCE));
-  const a1 = pose.element(base.add(APPEARANCE + 1));
-  const a2 = pose.element(base.add(APPEARANCE + 2));
+export const 行人肤色板 = SKIN_COLORS;
+
+export const 行人外观项数 = 12;
+
+export function 打包行人颜色(十六进制) {
+  return packColor(Number(十六进制));
+}
+
+export function 组合行人外观({
+  肤色, 发色, 上衣, 衬衫, 裤, 领带, 鞋, 鞋底,
+  下摆 = 0.955,
+  露腿以下 = -1,
+  款式 = TOP.KNIT,
+  长裤 = true,
+  细节 = 0,
+  女性 = false,
+  休闲鞋 = false,
+  无发 = false,
+  眼色 = 0,
+  袜色 = 0
+}) {
+  const code = 款式 + 4 * (长裤 ? 1 : 0) + 96 * 细节 + 384 * (女性 ? 1 : 0);
+  const flags = (休闲鞋 ? 1 : 0) + (无发 ? 2 : 0) + 4 * (眼色 ? 1 : 0) + 8 * (袜色 ? 1 : 0);
+  return [
+    打包行人颜色(肤色), 打包行人颜色(发色), 打包行人颜色(上衣), 打包行人颜色(衬衫),
+    打包行人颜色(裤), 打包行人颜色(领带), 打包行人颜色(鞋), 打包行人颜色(鞋底),
+    下摆, 露腿以下, code, flags
+  ];
+}
+
+export function 写入行人外观(骨架, 外观) {
+  if (!骨架 || !骨架.pose || !外观 || 外观.length !== 行人外观项数) return false;
+  const 槽数 = 骨架.pose.length >>> 2;
+  if (骨架.pose[(槽数 - 1) * 4] !== 骨架.seed) return false;
+  骨架.pose.set(外观, APPEARANCE * 4);
+  return true;
+}
+
+function personLookOf(a0, a1, a2) {
   const code = a2.z;
   const flags = a2.w;
   const bit = (v, k) => fract(floor(v.div(k).add(0.01)).mul(0.5)).mul(2.0); 
@@ -992,14 +1037,17 @@ function 创建行人材质(pose, detail = 1) {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   const base = int(instanceIndex).mul(STRIDE);
   const info = pose.element(base.add(STRIDE - 1)); 
-  const look = personLook(pose, base);
+  const 外观甲 = pose.element(base.add(APPEARANCE));
+  const 外观乙 = pose.element(base.add(APPEARANCE + 1));
+  const 外观丙 = pose.element(base.add(APPEARANCE + 2));
+  const look = personLookOf(外观甲, 外观乙, 外观丙);
   const female = info.y;
   const 断码 = pose.element(base.add(断肢槽));
   const 码匹配 = (码) => step(abs(断码.x.sub(码)), 0.25);
 
-  const skinAttr = attribute('skin', 'vec4');
-  const posAttr = attribute('position', 'vec3');
-  const extraAttr = attribute('extra', 'vec3');
+  const skinAttr = attribute(行人材质契约.顶点属性[2], 'vec4');
+  const posAttr = attribute(行人材质契约.顶点属性[0], 'vec3');
+  const extraAttr = attribute(行人材质契约.顶点属性[3], 'vec3');
   const partId = skinAttr.w;
   const isPart = (id) => step(abs(partId.sub(id)), 0.25);
   const isTorso = isPart(PART.BODY);
@@ -1010,14 +1058,7 @@ function 创建行人材质(pose, detail = 1) {
   const isHead = isPart(PART.HEAD);
   const isHairPart = step(PART.HAIR - 0.5, partId);
 
-  mat.positionNode = Fn(() => {
-    const skin = skinAttr;
-    const extra = extraAttr;
-    const hairAmount = mix(clamp(info.w.mul(2.0), 0.0, 1.0), clamp(info.w.mul(2.0).sub(1.0), 0.0, 1.0), step(PART.LONG_HAIR - 0.5, skin.w));
-    const bareArm = isArm.mul(look.isTee).mul(smoothstep(look.cuffStart, look.cuffStart.add(0.05), extra.z));
-    const bareLeg = isLeg.mul(look.shorts).mul(smoothstep(look.bareBelow.add(0.01), look.bareBelow.sub(0.03), posAttr.y));
-    const calf = mix(mix(0.36, 0.1, female), mix(0.1, 0.03, female), smoothstep(0.16, 0.34, posAttr.y));
-    const slim = bareArm.mul(0.15).add(bareLeg.mul(calf));
+  const 顶点绑定 = () => {
     const 左侧 = step(0.0, posAttr.x);
     const 右侧 = step(0.0, posAttr.x.mul(-1.0));
     const 臂件 = max(isArm, isHand);
@@ -1033,21 +1074,36 @@ function 创建行人材质(pose, detail = 1) {
       .add(码匹配(断肢码.左腿).mul(BONE.THIGH_L))
       .add(码匹配(断肢码.右腿).mul(BONE.THIGH_R));
     const 未断 = float(1.0).sub(掩码);
+    const ia = base.add(int(mix(skinAttr.x, 目标骨, 掩码)).mul(2));
+    const ib = base.add(int(skinAttr.y).mul(2));
+    return { ia, ib, w: skinAttr.z.mul(未断), 未断 };
+  };
+
+  mat.positionNode = Fn(() => {
+    const skin = skinAttr;
+    const extra = extraAttr;
+    const hairAmount = mix(clamp(info.w.mul(2.0), 0.0, 1.0), clamp(info.w.mul(2.0).sub(1.0), 0.0, 1.0), step(PART.LONG_HAIR - 0.5, skin.w));
+    const bareArm = isArm.mul(look.isTee).mul(smoothstep(look.cuffStart, look.cuffStart.add(0.05), extra.z));
+    const bareLeg = isLeg.mul(look.shorts).mul(smoothstep(look.bareBelow.add(0.01), look.bareBelow.sub(0.03), posAttr.y));
+    const calf = mix(mix(0.36, 0.1, female), mix(0.1, 0.03, female), smoothstep(0.16, 0.34, posAttr.y));
+    const slim = bareArm.mul(0.15).add(bareLeg.mul(calf));
+    const { ia, ib, w, 未断 } = 顶点绑定();
     const p = posAttr
       .add(vec3(extra.x, 0.0, extra.y).mul(info.z.sub(1.0).sub(slim)))
-      .add(attribute('femaleDelta', 'vec3').mul(info.y))
-      .add(attribute('hairDelta', 'vec3').mul(hairAmount))
+      .add(attribute(行人材质契约.顶点属性[4], 'vec3').mul(info.y))
+      .add(attribute(行人材质契约.顶点属性[5], 'vec3').mul(hairAmount))
       .mul(未断);
-    const n = attribute('normal', 'vec3');
-    const w = skin.z.mul(未断);
-    const ia = base.add(int(mix(skin.x, 目标骨, 掩码)).mul(2));
-    const ib = base.add(int(skin.y).mul(2));
     const qa = pose.element(ia);
     const ta = pose.element(ia.add(1));
     const qb = pose.element(ib);
     const tb = pose.element(ib.add(1));
-    normalLocal.assign(normalize(mix(qrot(qa, n), qrot(qb, n), w)));
     return mix(qrot(qa, p).mul(ta.w).add(ta.xyz), qrot(qb, p).mul(tb.w).add(tb.xyz), w);
+  })();
+
+  mat.normalNode = Fn(() => {
+    const { ia, ib, w } = 顶点绑定();
+    const n = attribute(行人材质契约.顶点属性[1], 'vec3');
+    return cameraViewMatrix.transformDirection(normalize(mix(qrot(pose.element(ia), n), qrot(pose.element(ib), n), w)));
   })();
 
   const roughnessVal = mix(
@@ -1104,7 +1160,9 @@ function 创建行人材质(pose, detail = 1) {
     return mat;
   }
 
-  const vInstance = varying(instanceIndex, 'vPersonInstance');
+  const v外观甲 = varying(外观甲, 行人材质契约.外观变元[0]);
+  const v外观乙 = varying(外观乙, 行人材质契约.外观变元[1]);
+  const v外观丙 = varying(外观丙, 行人材质契约.外观变元[2]);
 
   const contactShade = (() => {
     const q = posAttr;
@@ -1129,9 +1187,9 @@ function 创建行人材质(pose, detail = 1) {
       .sub(smoothstep(0.072, 0.085, abs(q.x)).mul(smoothstep(0.0, -0.03, q.z)).mul(smoothstep(0.035, 0.0, abs(q.y.sub(1.607)))).mul(0.35));
     return isTorso.mul(torso).add(isLeg.mul(leg)).add(isShoe.mul(shoe)).add(isArm.mul(arm)).add(isHand).add(isHead.mul(head)).add(isHairPart.mul(0.82));
   })();
-  const vLocal = varying(vertexStage(vec4(posAttr, contactShade)), 'vPersonLocal');
-  const vExtra = varying(vertexStage(vec4(extraAttr, partId)), 'vPersonExtra');
-  const fLook = personLook(pose, int(vInstance).mul(STRIDE));
+  const vLocal = varying(vertexStage(vec4(posAttr, contactShade)), 行人材质契约.局部变元[0]);
+  const vExtra = varying(vertexStage(vec4(extraAttr, partId)), 行人材质契约.局部变元[1]);
+  const fLook = personLookOf(v外观甲, v外观乙, v外观丙);
 
   const outfit = () => {
     const code = floor(fLook.code.add(0.5));
@@ -1408,6 +1466,8 @@ class 行人群 {
     this.lods = levels.map((detail) => {
       const pose = attributeArray(maxCount * STRIDE, 'vec4').toReadOnly();
       const mesh = new THREE.Mesh(构建行人几何体(detail), 创建行人材质(pose, detail));
+      mesh.userData.外观缓冲 = pose.value;
+      mesh.userData.实例步长 = STRIDE;
       mesh.name = detail ? 'PeopleNear' : 'PeopleFar';
       mesh.count = 1; 
       mesh.frustumCulled = false;

@@ -319,15 +319,17 @@ test('通缉_近距离警察抓捕且客户端不能自行清除', () => {
   assert.equal(玩家.wantedLevel, 0);
 });
 
-test('警察_通缉后增援并攻击且死亡不掉未知费用', () => {
+test('警察_通缉后被逮捕只扣口袋现金不判死亡', () => {
   const room = new 世界房间();
   const 玩家 = room.加入('a', '甲', { cash: 500, weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
   assert.equal(room.动作('a', 'fire', false), true);
   room.推进(0.05);
   assert.ok(room.快照('a').entities.some(entity => entity.kind === 'ped' && entity.variant === 'police'));
   for (let index = 0; index < 1000; index++) room.推进(0.05);
-  assert.equal(玩家.alive, false);
-  assert.equal(room.存档('a')?.cash, 500);
+  assert.equal(玩家.alive, true);
+  assert.equal(玩家.cash, 0);
+  assert.equal(room.存档('a')?.cash, 0);
+  assert.equal(玩家.wantedLevel, 0);
 });
 
 test('战斗_无目标声明时按服务端朝向选择最近命中', () => {

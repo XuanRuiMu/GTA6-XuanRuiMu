@@ -33,6 +33,7 @@ import { 雷达基础缩放, 雷达最小缩放, 雷达缩放基础高度米, �
 import { 约束世界坐标 } from '../../../shared/domain/罪恶都市世界.js';
 import { 地图类别定义, 归一化筛选, 读取筛选, 保存筛选, 切换筛选, 设置全部筛选, 兴趣点可见 } from './地图筛选.js';
 import { 地图兴趣点列表, 类别兴趣点计数, 已收集收藏集合, 兴趣点已收集 } from './地图兴趣点.js';
+import { 警察标记形状 } from '../../gameplay/附近警察.js';
 
 
 const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -508,32 +509,81 @@ function drawPoiBadge(ctx, x, y, 类别, 已收集, 半径 = 5.4) {
   }
 }
 
+function drawPoliceMark(ctx, x, y, 形状, 半径, 填充, 描边) {
+  ctx.beginPath();
+  if (形状 === '菱形') {
+    ctx.moveTo(x, y - 半径);
+    ctx.lineTo(x + 半径, y);
+    ctx.lineTo(x, y + 半径);
+    ctx.lineTo(x - 半径, y);
+    ctx.closePath();
+  } else if (形状 === '三角') {
+    ctx.moveTo(x, y - 半径);
+    ctx.lineTo(x + 半径, y + 半径 * 0.7);
+    ctx.lineTo(x - 半径, y + 半径 * 0.7);
+    ctx.closePath();
+  } else if (形状 === '方点') {
+    ctx.rect(x - 半径, y - 半径, 半径 * 2, 半径 * 2);
+  } else {
+    ctx.arc(x, y, 半径, 0, Math.PI * 2);
+  }
+  ctx.fillStyle = 填充;
+  ctx.fill();
+  if (描边) {
+    ctx.strokeStyle = 描边;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+}
+
+function drawHotZone(ctx, 热区, toX, toY, 每米像素) {
+  const 半径 = Number(热区?.半径);
+  if (!Number.isFinite(半径) || 半径 <= 0 || !(每米像素 > 0)) return;
+  const x = toX(Number(热区.x) || 0);
+  const y = toY(Number(热区.z) || 0);
+  const 外 = Math.max(3, 半径 * 每米像素);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, 外, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(198, 30, 42, .55)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, 外 * 0.55, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(150, 12, 24, .85)';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawPolice(ctx, 列表, toX, toY, w, h) {
   for (const 项 of 列表) {
     const x = toX(项.x);
     const y = toY(项.z);
     if (Math.abs(x) > w * 0.5 || Math.abs(y) > h * 0.5) continue;
-    ctx.beginPath();
-    if (项.类型 === '拦截点') {
-      ctx.fillStyle = '#ff2f45';
-      ctx.strokeStyle = 'rgba(255, 255, 255, .9)';
-      ctx.lineWidth = 1.4;
-      const 半径 = 5.4;
-      ctx.moveTo(x, y - 半径);
-      ctx.lineTo(x + 半径, y);
-      ctx.lineTo(x, y + 半径);
-      ctx.lineTo(x - 半径, y);
-      ctx.closePath();
+    const 种类 = 项.种类 || (项.类型 === '拦截点' ? '路障' : '步行');
+    const 形状 = 警察标记形状(种类);
+    if (形状 === '圆点') {
+      ctx.beginPath();
+      ctx.fillStyle = 'rgba(20, 10, 14, .85)';
+      ctx.arc(x, y, 4.4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
-      continue;
+      ctx.fillStyle = 种类 === '警犬' ? '#ffd166' : 种类 === '警船' ? '#5ad1ff' : '#ff2f45';
+      ctx.beginPath();
+      ctx.arc(x, y, 2.9, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (形状 === '三角') {
+      drawPoliceMark(ctx, x, y, 形状, 5.2, 种类 === '钉刺' ? '#ffb020' : '#ff2f45', 'rgba(255, 255, 255, .9)');
+    } else {
+      drawPoliceMark(ctx, x, y, 形状, 4.4, 种类 === '直升机' ? '#5ad1ff' : 种类 === '坦克' || 种类 === '军队' ? '#c0202f' : '#ff2f45', 'rgba(255, 255, 255, .85)');
     }
-    ctx.fillStyle = 'rgba(20, 10, 14, .85)';
-    ctx.arc(x, y, 4.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ff2f45';
-    ctx.arc(x, y, 2.9, 0, Math.PI * 2);
-    ctx.fill();
+    if (项.状态 === '射击' || 项.状态 === '追逐') {
+      ctx.beginPath();
+      ctx.strokeStyle = 项.状态 === '射击' ? 'rgba(255, 80, 80, .95)' : 'rgba(255, 255, 255, .6)';
+      ctx.lineWidth = 1.1;
+      ctx.arc(x, y, 6.6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 }
 
@@ -1221,6 +1271,8 @@ class 纽约地图系统 {
       }
     }
 
+    const 热区 = globalThis.__leonidaWorld?.快照?.self?.通缉热区;
+    if (热区) drawHotZone(ctx, 热区, toX, toY, v.s);
     const 附近警察 = globalThis.__leonidaWorld?.附近警察?.();
     if (Array.isArray(附近警察) && 附近警察.length) drawPolice(ctx, 附近警察, toX, toY, w, h);
 

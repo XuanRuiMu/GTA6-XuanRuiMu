@@ -1,4 +1,4 @@
-import { 收藏注册表, 收藏总数, type 收藏类型, type 收藏条目, type 随机事件类型 } from './收藏领域.js';
+import { 收藏注册表, 收藏总数, type 收藏类型, type 收藏条目 } from './收藏领域.js';
 
 export type 收藏外观形状 = '卡片' | '书本' | '蛋' | '石台' | '观察牌' | '火烈鸟';
 
@@ -26,31 +26,6 @@ export function 取收藏外观(条目: 收藏条目 | null | undefined): 收藏
   const 类型 = 条目 && typeof 条目 === 'object' ? 条目.类型 : null;
   if (类型 && Object.hasOwn(收藏外观表, 类型)) return 收藏外观表[类型];
   return 收藏外观表.收藏卡;
-}
-
-export interface 事件世界表现 {
-  标志: '救护车' | '警车' | '斗殴' | '飞行器' | '受困动物';
-  时长毫秒: number;
-  观察半径米: number;
-  落点距离米: number;
-  名称键: string;
-  观察键: string;
-}
-
-export const 随机事件表现表: Readonly<Record<随机事件类型, 事件世界表现>> = Object.freeze({
-  救护车: Object.freeze({ 标志: '救护车', 时长毫秒: 14000, 观察半径米: 7, 落点距离米: 6, 名称键: '随机事件.救护车', 观察键: '随机事件.救护车观察' }),
-  警车追逐: Object.freeze({ 标志: '警车', 时长毫秒: 12000, 观察半径米: 16, 落点距离米: 14, 名称键: '随机事件.警车追逐', 观察键: '随机事件.警车追逐观察' }),
-  街头抢劫: Object.freeze({ 标志: '斗殴', 时长毫秒: 16000, 观察半径米: 8, 落点距离米: 6, 名称键: '随机事件.街头抢劫', 观察键: '随机事件.街头抢劫观察' }),
-  'UFO 目击': Object.freeze({ 标志: '飞行器', 时长毫秒: 15000, 观察半径米: 32, 落点距离米: 18, 名称键: '随机事件.UFO 目击', 观察键: '随机事件.UFO目击观察' }),
-  动物救助: Object.freeze({ 标志: '受困动物', 时长毫秒: 18000, 观察半径米: 5, 落点距离米: 4, 名称键: '随机事件.动物救助', 观察键: '随机事件.动物救助观察' })
-});
-
-export const 随机事件表现数 = Object.keys(随机事件表现表).length;
-
-export function 取事件表现(事件: unknown): 事件世界表现 | null {
-  if (typeof 事件 !== 'string') return null;
-  if (!Object.hasOwn(随机事件表现表, 事件)) return null;
-  return 随机事件表现表[事件 as 随机事件类型];
 }
 
 export interface 收藏进度 {

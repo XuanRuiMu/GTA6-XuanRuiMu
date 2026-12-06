@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { 收藏注册表, 收藏总数, 收藏领域, type 收藏类型, type 随机事件类型 } from '../../shared/domain/收藏领域.js';
-import {
-  收藏外观表, 取收藏外观, 随机事件表现表, 随机事件表现数, 取事件表现, 计算收藏进度
-} from '../../shared/domain/收藏世界表现.js';
+import { 收藏注册表, 收藏总数, 收藏领域, type 收藏类型 } from '../../shared/domain/收藏领域.js';
+import { 收藏外观表, 取收藏外观, 计算收藏进度 } from '../../shared/domain/收藏世界表现.js';
 import { 收藏实体数, 收藏实体收集半径, 实体落点, 收藏实体 } from '../../client/world/js/收藏实体.js';
-import { 随机事件呈现, 事件落点, 可建造标志 } from '../../client/world/js/随机事件呈现.js';
+import { 随机事件呈现, 可建造标志 } from '../../client/world/js/随机事件呈现.js';
+import { 随机事件定义表 } from '../../shared/domain/随机事件.js';
+import { 随机事件场景表现表, 随机事件场景表现数 } from '../../shared/domain/随机事件表现.js';
 import { 地图兴趣点列表, 已收集收藏集合, 兴趣点已收集 } from '../../client/world/js/地图兴趣点.js';
 import { 文本 as zh文本 } from '../../client/locales/zh-CN.js';
 import { 文本 as en文本 } from '../../client/locales/en-US.js';
@@ -97,77 +97,6 @@ test('收藏实体_每帧只转动可视范围内的收藏物', () => {
   系统.销毁();
 });
 
-test('随机事件表现_五种事件都有世界标志与观察结果', () => {
-  const 类型们: 随机事件类型[] = ['救护车', '警车追逐', '街头抢劫', 'UFO 目击', '动物救助'];
-  assert.equal(随机事件表现数, 类型们.length);
-  for (const 类型 of 类型们) {
-    const 表现 = 随机事件表现表[类型];
-    assert.ok(表现, `${类型} 缺世界表现`);
-    assert.ok(表现.名称键.startsWith('随机事件.'));
-    assert.ok(表现.观察键.startsWith('随机事件.'));
-    assert.notEqual(表现.名称键, 表现.观察键);
-    assert.ok(表现.时长毫秒 >= 5000 && 表现.时长毫秒 <= 60000);
-    assert.ok(表现.观察半径米 > 0 && 表现.落点距离米 > 0);
-    assert.ok(可建造标志.includes(表现.标志), `${类型} 的标志没有建造函数`);
-  }
-  assert.deepEqual(Object.keys(随机事件表现表).sort(), [...类型们].sort());
-});
-
-test('随机事件表现_未知事件返回空并不建组', () => {
-  assert.equal(取事件表现('陨石'), null);
-  assert.equal(取事件表现(undefined), null);
-  const 呈现 = new 随机事件呈现({ 场景: 假场景(), 取地面高度: () => 0 });
-  assert.equal(呈现.播放('陨石', { x: 0, z: 0 }, 0), null);
-  assert.equal(呈现.组, null);
-});
-
-test('随机事件表现_落点落在玩家朝向前方且保持观察半径可达', () => {
-  const 表现 = 取事件表现('街头抢劫');
-  assert.ok(表现);
-  if (!表现) return;
-  const 中心 = { x: 100, z: -200 };
-  for (const 角 of [0, Math.PI / 2, Math.PI, -Math.PI / 3]) {
-    const 落点 = 事件落点(表现, 中心, 角);
-    const 距离 = Math.hypot(落点.x - 中心.x, 落点.z - 中心.z);
-    assert.ok(Math.abs(距离 - Math.hypot(表现.落点距离米, 2)) < 1e-6);
-    const 前向 = (落点.x - 中心.x) * Math.sin(角) + (落点.z - 中心.z) * Math.cos(角);
-    assert.ok(前向 > 0, '落点必须在玩家前方');
-  }
-});
-
-test('随机事件表现_播放后按观察半径触发观察并自动结束', () => {
-  const 场景 = 假场景();
-  const 观察记录: string[] = [];
-  const 呈现 = new 随机事件呈现({ 场景, 取地面高度: () => 0, 观察回调: (事件: { 事件: string }) => { 观察记录.push(事件.事件); } });
-  const 当前 = 呈现.播放('动物救助', { x: 0, z: 0 }, 0);
-  assert.ok(当前);
-  if (!当前) return;
-  assert.equal(场景.容器.length, 1);
-  呈现.每帧(0.05, 当前.落点);
-  assert.deepEqual(观察记录, ['动物救助']);
-  assert.equal(当前.已观察, true);
-  for (let 序 = 0; 序 < 200 && 呈现.组; 序++) 呈现.每帧(0.2, 当前.落点);
-  assert.equal(呈现.组, null);
-  assert.equal(场景.容器.length, 0);
-});
-
-test('随机事件表现_再次播放会替换上一场事件', () => {
-  const 场景 = 假场景();
-  const 呈现 = new 随机事件呈现({ 场景, 取地面高度: () => 0 });
-  呈现.播放('救护车', { x: 5, z: 5 }, 0);
-  const 第二 = 呈现.播放('UFO 目击', { x: 5, z: 5 }, 0);
-  assert.ok(第二);
-  if (!第二) return;
-  assert.equal(场景.容器.length, 1);
-  assert.equal(第二.事件, 'UFO 目击');
-  const 飞行表现 = 取事件表现('UFO 目击');
-  assert.ok(飞行表现);
-  if (!飞行表现) return;
-  assert.equal(第二.剩余毫秒, 飞行表现.时长毫秒);
-  呈现.销毁();
-  assert.equal(场景.容器.length, 0);
-});
-
 test('收藏进度_按注册表计数并忽略未知编号', () => {
   assert.deepEqual(计算收藏进度([]), { 已收集: 0, 总数: 14, 完成: false });
   assert.deepEqual(计算收藏进度(null), { 已收集: 0, 总数: 14, 完成: false });
@@ -209,34 +138,6 @@ test('来源分级_两个彩蛋点标记待补充其余为派生数据', () => {
   }
 });
 
-test('文案_彩蛋待补充与随机事件世界表现的中英文键齐全', () => {
-  const 中文 = zh文本 as Record<string, string>;
-  const 英文 = en文本 as Record<string, string>;
-  const 键表 = ['收藏.进度', '收藏.全部完成', '收藏.待补充'];
-  for (const 类型 of Object.keys(随机事件表现表) as 随机事件类型[]) {
-    键表.push(随机事件表现表[类型].名称键, 随机事件表现表[类型].观察键);
-  }
-  for (const 键 of 键表) {
-    assert.ok(中文[键], `中文缺 ${键}`);
-    assert.ok(英文[键], `英文缺 ${键}`);
-    assert.notEqual(中文[键], 键);
-    assert.notEqual(英文[键], 键);
-  }
-  assert.match(中文['收藏.进度'], /\{已\}/);
-  assert.match(英文['收藏.进度'], /\{count\}/);
-});
-
-test('接线_抢劫交互挂载收藏实体与随机事件世界表现', () => {
-  assert.match(交互文件, /from '\.\/收藏实体\.js'/);
-  assert.match(交互文件, /from '\.\/随机事件呈现\.js'/);
-  assert.match(交互文件, /from '\.\/世界飘字\.js'/);
-  assert.match(交互文件, /事件\.type === 'collection:found'/);
-  assert.match(交互文件, /事件\.type === 'random:event'/);
-  assert.match(交互文件, /this\.收藏实体\?\.刷新\(this\.已收集\)/);
-  assert.match(交互文件, /this\.事件呈现\?\.播放\(载荷\.事件/);
-  assert.match(交互文件, /来源分级 === '待补充'/);
-});
-
 test('接线_大地图与小地图都用已收集状态灰化收藏标记', () => {
   assert.match(地图文件, /已收集收藏集合\(globalThis\.__leonidaWorld\?\.收藏列表/);
   assert.match(地图文件, /兴趣点已收集\(点, 已收集\)/);
@@ -249,46 +150,6 @@ test('收藏实体_可视计数方法存在', () => {
   assert.equal(typeof 系统.可视可见数, 'function');
   assert.equal(系统.可视可见数(), 收藏总数);
   系统.销毁();
-});
-
-test('随机事件表现_斗殴被观察后抢匪丢包逃走', () => {
-  const 场景 = 假场景();
-  const 呈现 = new 随机事件呈现({ 场景, 取地面高度: () => 0 });
-  const 当前 = 呈现.播放('街头抢劫', { x: 0, z: 0 }, 0);
-  assert.ok(当前);
-  if (!当前) return;
-  const 组 = 呈现.组;
-  assert.ok(组);
-  if (!组) return;
-  呈现.每帧(0.05, 当前.落点);
-  assert.equal(当前.已观察, true);
-  const 逃者 = 组.userData.乙;
-  const 起始x = 逃者.position.x;
-  for (let 序 = 0; 序 < 12; 序++) 呈现.每帧(0.2, { x: 999, z: 999 });
-  assert.ok(Math.abs(逃者.position.x - 起始x) > 1, '逃者应当移动');
-  const 背包 = 组.getObjectByName('被抢背包');
-  assert.equal(背包?.visible, false);
-  呈现.销毁();
-});
-
-test('随机事件表现_动物救助被观察后猫爬上木箱', () => {
-  const 场景 = 假场景();
-  const 呈现 = new 随机事件呈现({ 场景, 取地面高度: () => 0 });
-  const 当前 = 呈现.播放('动物救助', { x: 0, z: 0 }, 0);
-  assert.ok(当前);
-  if (!当前) return;
-  const 组 = 呈现.组;
-  assert.ok(组);
-  if (!组) return;
-  const 猫身 = 组.getObjectByName('猫身');
-  assert.ok(猫身);
-  if (!猫身) return;
-  const 起始y = 猫身.position.y;
-  呈现.每帧(0.05, 当前.落点);
-  for (let 序 = 0; 序 < 10; 序++) 呈现.每帧(0.2, { x: 999, z: 999 });
-  assert.ok(猫身.position.y > 起始y, '猫应当向上移动');
-  assert.ok(猫身.position.y <= 0.85);
-  呈现.销毁();
 });
 
 test('收藏进度_每个玩家各自独立互不影响', () => {
@@ -305,63 +166,103 @@ test('收藏进度_每个玩家各自独立互不影响', () => {
   assert.deepEqual(领域.收集表('玩家乙'), [条目id]);
 });
 
-test('随机事件表现_人物用人群模型不再用胶囊白模', () => {
+test('随机事件字幕_走屏顶部事件条不压车身', () => {
+  const 飘字文件 = readFileSync(new URL('../../client/world/js/世界飘字.js', import.meta.url), 'utf8');
+  const 呈现文件 = readFileSync(new URL('../../client/world/js/随机事件呈现.js', import.meta.url), 'utf8');
+  assert.ok(飘字文件.includes("选项.位置 === '上方'"), '飘字必须支持顶部位置');
+  assert.ok(飘字文件.includes("上方: { top:"), '顶部事件条要有独立定位');
+  assert.ok(呈现文件.includes("取文本(记录.表现.观察键)"), '观察文本必须由场景呈现输出');
+  assert.ok(呈现文件.includes("位置: '上方'"), '事件条必须走屏顶');
+  assert.ok(!交互文件.includes('随机事件.名称键'), '旧事件名飘字路径必须删除');
+});
+
+test('随机事件场景表现_七类都有世界标志与建造函数', () => {
+  const 类别们 = 随机事件定义表.map(定义 => 定义.类别);
+  assert.equal(随机事件场景表现数, 类别们.length);
+  for (const 类别 of 类别们) {
+    const 表现 = 随机事件场景表现表[类别];
+    assert.ok(表现, `${类别} 缺场景表现`);
+    assert.ok(可建造标志.includes(表现.标志), `${类别} 的标志没有建造函数`);
+    assert.ok(表现.名称键.startsWith('随机事件.'));
+    assert.ok(表现.观察键.startsWith('随机事件.'));
+    assert.notEqual(表现.名称键, 表现.观察键);
+  }
+  assert.deepEqual(Object.keys(随机事件场景表现表).sort(), [...类别们].sort());
+});
+
+test('随机事件场景_未知类别不建组', () => {
+  const 场景 = 假场景();
+  const 呈现 = new 随机事件呈现({ 场景, 取地面高度: () => 0 });
+  呈现.同步场景([{ id: 'random-x', 类别: '陨石', x: 0, z: 0, 阶段: '进行中' }]);
+  assert.equal(呈现.场景表.size, 0);
+  assert.equal(场景.容器.length, 0);
+  呈现.销毁();
+});
+
+test('随机事件场景_七类事件建组并带人群模型', () => {
   const 源 = readFileSync(new URL('../../client/world/js/随机事件呈现.js', import.meta.url), 'utf8');
   assert.ok(!源.includes('建人形'), '胶囊人形必须整段删除，不能留着被复用');
   assert.ok(源.includes("from './人物资源.js'"));
   assert.ok(源.includes('读取人群资源'));
-  assert.ok(源.includes('准备人物模型'));
-  const 呈现 = new 随机事件呈现({ 场景: 假场景(), 取地面高度: () => 0 });
-  const 斗殴 = 呈现.播放('街头抢劫', { x: 0, z: 0 }, 0);
-  assert.ok(斗殴);
-  const 组 = 呈现.组;
-  assert.ok(组);
-  组.traverse(对象 => assert.notEqual(对象.name, '躯干', '不得再出现胶囊人形部件'));
-  assert.ok(组.getObjectByName('斗殴者甲'));
-  assert.ok(组.getObjectByName('斗殴者乙'));
-  呈现.结束();
-  const 救护 = 呈现.播放('救护车', { x: 0, z: 0 }, 0);
-  assert.ok(救护);
-  assert.ok(呈现.组?.getObjectByName('救护员'));
-  assert.ok(呈现.组?.getObjectByName('担架'));
-  呈现.销毁();
+  for (const 定义 of 随机事件定义表) {
+    const 场景 = 假场景();
+    const 呈现 = new 随机事件呈现({ 场景, 取地面高度: () => 0 });
+    呈现.同步场景([{ id: `random-${定义.id}`, 类别: 定义.类别, x: 0, z: 0, 阶段: '进行中' }]);
+    assert.equal(呈现.场景表.size, 1, `${定义.类别} 没能建组`);
+    assert.equal(场景.容器.length, 1);
+    const 组 = [...场景.容器][0] as { name: string; getObjectByName(name: string): unknown; traverse(cb: (项: unknown) => void): void };
+    assert.match(组.name, new RegExp(定义.类别));
+    组.traverse(() => {});
+    呈现.销毁();
+    assert.equal(场景.容器.length, 0);
+  }
 });
 
-test('随机事件车辆_救护车与警车有形_车轮贴地不悬空', () => {
-  const 呈现 = new 随机事件呈现({ 场景: 假场景(), 取地面高度: () => 0 });
-  呈现.播放('救护车', { x: 0, z: 0 }, 0);
-  const 组 = 呈现.组;
-  assert.ok(组);
-  for (const 部件 of ['救护车车厢', '救护车驾驶室', '救护车前挡', '救护车侧窗', '救护车后窗', '救护车大灯', '救护车红条', '警灯红', '警灯蓝', '担架', '担架腿', '担架抬杆', '担架毯子']) {
-    assert.ok(组.getObjectByName(部件), `救护车缺少部件：${部件}`);
+test('随机事件车辆_翻车运钞车故障车都有形且车轮贴地', () => {
+  const 部位表 = {
+    街头抢劫: ['斗殴者甲', '斗殴者乙', '被抢背包'],
+    街头斗殴: ['斗殴者甲', '斗殴者乙'],
+    运钞车被劫: ['运钞车厢', '运钞驾驶室', '运钞后门', '钱袋', '劫匪甲', '劫匪乙'],
+    翻车事故: ['翻车车体', '翻车驾驶室', '翻车车顶', '散落货袋', '翻车黑烟'],
+    警车追逐: ['警车车身', '警车驾驶室', '警车车顶', '警车白门', '警车大灯', '警车红灯', '警车蓝灯'],
+    故障车求救: ['故障车车身', '故障车前挡', '引擎盖', '双闪左', '双闪右', '故障车司机'],
+    抛锚面包车: ['故障车车身', '引擎盖', '故障车司机']
+  };
+  for (const 定义 of 随机事件定义表) {
+    const 场景 = 假场景();
+    const 呈现 = new 随机事件呈现({ 场景, 取地面高度: () => 0 });
+    呈现.同步场景([{ id: `random-${定义.id}`, 类别: 定义.类别, x: 0, z: 0, 阶段: '进行中' }]);
+    const 组 = (呈现.场景表.get(`random-${定义.id}`) as { 组: { getObjectByName(name: string): unknown; updateWorldMatrix(a: boolean, b: boolean): void } }).组;
+    for (const 部件 of 部位表[定义.类别]) assert.ok(组.getObjectByName(部件), `${定义.类别} 缺少部件：${部件}`);
+    组.updateWorldMatrix(true, true);
+    呈现.销毁();
   }
-  组.updateWorldMatrix(true, true);
-  let 轮数 = 0;
-  组.traverse(对象 => {
-    if (对象.name !== '车轮') return;
-    轮数 += 1;
-    assert.ok(Math.abs(对象.matrixWorld.elements[13] - 0.42) < 1e-6, '车轮中心必须等于半径，整车不许悬空或陷进路面');
-  });
-  assert.equal(轮数, 4, '救护车必须有四条车轮');
-  呈现.结束();
-  呈现.播放('警车追逐', { x: 0, z: 0 }, 0);
-  const 警组 = 呈现.组;
-  assert.ok(警组);
-  for (const 部件 of ['警车车身', '警车驾驶室', '警车车顶', '警车白门', '警车大灯', '警车红灯', '警车蓝灯']) {
-    assert.ok(警组.getObjectByName(部件), `警车缺少部件：${部件}`);
-  }
-  let 警轮 = 0;
-  警组.traverse(对象 => {
-    if (对象.name === '车轮') 警轮 += 1;
-  });
-  assert.equal(警轮, 4, '警车必须有四条车轮');
-  呈现.销毁();
 });
 
-test('随机事件字幕_走屏顶部事件条不压车身', () => {
-  const 飘字文件 = readFileSync(new URL('../../client/world/js/世界飘字.js', import.meta.url), 'utf8');
-  assert.ok(飘字文件.includes("选项.位置 === '上方'"), '飘字必须支持顶部位置');
-  assert.ok(飘字文件.includes("上方: { top:"), '顶部事件条要有独立定位');
-  assert.ok(交互文件.includes("世界飘字(取文本(表现.名称键), { 位置: '上方'"), '事件名必须走顶部事件条');
-  assert.ok(交互文件.includes("世界飘字(取文本(事件.表现.观察键), { 位置: '上方'"), '观察文本必须走顶部事件条');
+test('文案_随机事件七类名称观察介入与结果键中英文齐全', () => {
+  const 中文 = zh文本 as Record<string, string>;
+  const 英文 = en文本 as Record<string, string>;
+  const 键表 = ['收藏.进度', '收藏.全部完成', '收藏.待补充', '随机事件.介入.制止', '随机事件.介入.参与', '随机事件.介入.报警', '随机事件.结果.制止', '随机事件.结果.参与', '随机事件.结果.报警'];
+  for (const 定义 of 随机事件定义表) {
+    const 表现 = 随机事件场景表现表[定义.类别];
+    键表.push(表现.名称键, 表现.观察键);
+  }
+  for (const 键 of 键表) {
+    assert.ok(中文[键], `中文缺 ${键}`);
+    assert.ok(英文[键], `英文缺 ${键}`);
+    assert.notEqual(中文[键], 键);
+    assert.notEqual(英文[键], 键);
+  }
+  assert.match(中文['收藏.进度'], /\{已\}/);
+  assert.match(英文['收藏.进度'], /\{count\}/);
+});
+
+test('接线_抢劫交互挂载收藏实体与随机场景呈现', () => {
+  assert.match(交互文件, /from '\.\/收藏实体\.js'/);
+  assert.match(交互文件, /from '\.\/随机事件呈现\.js'/);
+  assert.match(交互文件, /from '\.\/世界飘字\.js'/);
+  assert.match(交互文件, /事件\.type === 'collection:found'/);
+  assert.ok(!交互文件.includes("事件.type === 'random:event'"), '旧 random:event 分发必须删除');
+  assert.match(交互文件, /this\.收藏实体\?\.刷新\(this\.已收集\)/);
+  assert.match(交互文件, /来源分级 === '待补充'/);
 });

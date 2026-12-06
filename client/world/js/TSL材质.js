@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { 资源地址 } from '../../../shared/domain/资源地址.js';
+import { 树冠色相抬升, 树冠色相跨度, 树冠参考亮度, 树冠亮度下限, 树冠亮度上限 } from '../../../shared/domain/树冠图谱.js';
 import { 广告文案, 橱窗招牌槽位 } from './广告文案.js';
 import {
   Fn,
@@ -1430,8 +1431,12 @@ function 创建树木材质(leafAtlas) {
 
   mat.colorNode = Fn(() => {
     const rawTint = aData.xyz;
-    const tint = mix(vec3(0.46), rawTint, 0.3).mul(vec3(0.33, 0.45, 0.24));
-    const base = tint.mul(leaf.r.mul(0.85));
+    const 峰 = max(max(rawTint.r, rawTint.g), max(rawTint.b, float(1e-4)));
+    const 归一 = rawTint.div(峰);
+    const 绿主导 = step(rawTint.r, rawTint.g).mul(step(rawTint.b, rawTint.g));
+    const 色相 = mix(vec3(1.0), 归一, 绿主导).mul(树冠色相跨度).add(树冠色相抬升);
+    const 亮度 = clamp(dot(rawTint, vec3(0.2126, 0.7152, 0.0722)).div(树冠参考亮度), 树冠亮度下限, 树冠亮度上限);
+    const base = leaf.rgb.mul(vec3(0.33, 0.45, 0.24)).mul(色相).mul(亮度);
     const warm = smoothstep(0.6, 1.0, leaf.g).mul(0.34);
     const cool = smoothstep(0.4, 0.0, leaf.g).mul(0.32);
     const leafCol = mix(mix(base, base.mul(vec3(1.10, 1.06, 0.90)), warm), base.mul(vec3(0.74, 0.88, 1.06)), cool);

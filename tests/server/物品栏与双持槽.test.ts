@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { 世界房间 } from '../../server/world/世界房间.js';
 import { 初始玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 空物品栏, 加入物品, 取出物品, 总件数, 已用格, 取数量, 物品栏参数, 规范化物品栏, 物品栏快照 } from '../../shared/domain/物品栏.js';
+import { 商店表 } from '../../shared/domain/商店实体.js';
+import { 收购目录 } from '../../shared/domain/经济领域.js';
 
 type 载具条目 = { id: string; position: { x: number; y: number; z: number }; variant: string };
 
@@ -391,4 +393,29 @@ test('双持_物品栏与副手字段在快照里都是可选且体积小', () =
   无副手.weapon = 'fists';
   const 乙自己 = 房间.快照('p2').self as { 副手?: unknown };
   assert.equal(乙自己.副手, null);
+});
+
+test('当铺卖出_背包里的赃物袋能真成交并清格', () => {
+  const { 房间 } = 新建房间();
+  const 甲 = 房间.加入('a', '甲', null);
+  const 当铺 = 商店表.DangPu;
+  assert.ok(当铺);
+  甲.position = { x: 当铺.x, y: 0, z: 当铺.z };
+  甲.cash = 40;
+  甲.物品栏 = 规范化物品栏({ 槽: [{ 物品id: '赃物袋', 数量: 1 }] });
+  assert.equal(房间.动作('a', 'shop:sell', '赃物袋'), true, '当铺必须能收赃物袋');
+  assert.equal(甲.cash, 40 + (收购目录['赃物袋']?.回收价 ?? 0));
+  assert.equal(取数量(甲.物品栏, '赃物袋'), 0, '卖出后背包不留赃物');
+  const 现金 = 房间.取出事件('a').find(项 => 项.type === 'economy:cashChanged');
+  assert.equal(现金?.payload?.delta, 收购目录['赃物袋']?.回收价);
+});
+
+test('当铺卖出_背包没有的赃物袋仍被拒', () => {
+  const { 房间 } = 新建房间();
+  const 甲 = 房间.加入('a', '甲', null);
+  const 当铺 = 商店表.DangPu;
+  甲.position = { x: 当铺.x, y: 0, z: 当铺.z };
+  const 原现金 = 甲.cash;
+  assert.equal(房间.动作('a', 'shop:sell', '赃物袋'), false);
+  assert.equal(甲.cash, 原现金, '卖不出去就不能加钱');
 });

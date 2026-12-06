@@ -19,6 +19,7 @@ import {
 import { 最小标准随机 } from './随机.js';
 import {
   车身规格表,
+  涂装码表,
   构建汽车几何体,
   构建汽车代理几何体,
   构建可转向轮几何体,
@@ -69,6 +70,14 @@ const CAR_KINDS = {
   minivan: { half: 2.6, halfWidth: 0.92, axle: 1.52, halfL: 2.52, mass: 2000, engine: 'sedan' },
   pickup: { half: 2.86, halfWidth: 0.96, axle: 1.92, halfL: 2.78, mass: 2400, engine: 'suv' },
   van: { half: 2.96, halfWidth: 0.95, axle: 1.8, halfL: 2.88, mass: 2700, engine: 'suv' }
+};
+
+const 商用涂装色 = {
+  快递深蓝: 0x1f4e8c,
+  物流棕: 0x52331b,
+  信使红: 0xa81f24,
+  工程绿: 0x1e6b45,
+  搬运橙: 0xb8520f
 };
 
 const VEHICLE_RADIUS = 380;
@@ -281,16 +290,16 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       { col: new THREE.Color(0x2c3a30), style: 汽车风格码({ livery: 0, metallic: 1, trim: 0, wheel: 0 }) }  
     ],
     van: [
-      { col: new THREE.Color(0xf4f5f6), style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 0 }) }, 
-      { col: new THREE.Color(0xeef0f2), style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 3 }) }, 
-      { col: new THREE.Color(0xb9c0c7), style: 汽车风格码({ livery: 0, metallic: 1, trim: 2, wheel: 0 }) }, 
-      { col: new THREE.Color(0xf4f5f6), style: 汽车风格码({ livery: 0, metallic: 0, trim: 0, wheel: 1 }) }, 
-      { col: new THREE.Color(0x8e959c), style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 3 }) }, 
-      { col: new THREE.Color(0xf0f1f2), style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 3 }) }, 
+      { col: new THREE.Color(商用涂装色.快递深蓝), style: 汽车风格码({ livery: 涂装码表.商用, metallic: 0, trim: 2, wheel: 0 }) }, 
+      { col: new THREE.Color(商用涂装色.物流棕), style: 汽车风格码({ livery: 涂装码表.商用, metallic: 0, trim: 2, wheel: 3 }) }, 
+      { col: new THREE.Color(商用涂装色.信使红), style: 汽车风格码({ livery: 涂装码表.商用, metallic: 0, trim: 0, wheel: 1 }) }, 
+      { col: new THREE.Color(商用涂装色.工程绿), style: 汽车风格码({ livery: 涂装码表.商用, metallic: 0, trim: 2, wheel: 3 }) }, 
+      { col: new THREE.Color(商用涂装色.搬运橙), style: 汽车风格码({ livery: 涂装码表.商用, metallic: 0, trim: 2, wheel: 0 }) }, 
+      { col: new THREE.Color(0xe7e8ea), style: 汽车风格码({ livery: 涂装码表.双色, metallic: 1, trim: 2, wheel: 1 }) }, 
       { col: new THREE.Color(0x15181c), style: 汽车风格码({ livery: 0, metallic: 1, trim: 2, wheel: 3 }) }, 
-      { col: new THREE.Color(0xf4f5f6), style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 0 }) }, 
+      { col: new THREE.Color(0x2b3742), style: 汽车风格码({ livery: 0, metallic: 1, trim: 0, wheel: 2 }) }, 
       { col: new THREE.Color(0x1f3354), style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 0 }) }, 
-      { col: new THREE.Color(0xf4f5f6), style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 1 }) }, 
+      { col: new THREE.Color(0x8e959c), style: 汽车风格码({ livery: 0, metallic: 1, trim: 2, wheel: 1 }) }, 
       { col: new THREE.Color(0x9b1c1f), style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 0 }) }  
     ]
   };
@@ -2189,11 +2198,11 @@ function 创建高速车流(scene, lanes) {
       { hex: 0x8f1a1d, style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 3 }) }
     ],
     van: [
-      { hex: 0xf4f5f6, style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 0 }) },
-      { hex: 0xf0f1f2, style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 3 }) },
-      { hex: 0xf4f5f6, style: 汽车风格码({ livery: 0, metallic: 0, trim: 0, wheel: 1 }) },
-      { hex: 0xb9c0c7, style: 汽车风格码({ livery: 0, metallic: 1, trim: 2, wheel: 0 }) },
-      { hex: 0x8e959c, style: 汽车风格码({ livery: 0, metallic: 0, trim: 2, wheel: 3 }) },
+      { hex: 商用涂装色.快递深蓝, style: 汽车风格码({ livery: 涂装码表.商用, metallic: 0, trim: 2, wheel: 0 }) },
+      { hex: 商用涂装色.物流棕, style: 汽车风格码({ livery: 涂装码表.商用, metallic: 0, trim: 2, wheel: 3 }) },
+      { hex: 商用涂装色.信使红, style: 汽车风格码({ livery: 涂装码表.商用, metallic: 0, trim: 0, wheel: 1 }) },
+      { hex: 0xe7e8ea, style: 汽车风格码({ livery: 涂装码表.双色, metallic: 1, trim: 2, wheel: 0 }) },
+      { hex: 0x8e959c, style: 汽车风格码({ livery: 0, metallic: 1, trim: 2, wheel: 3 }) },
       { hex: 0x15181c, style: 汽车风格码({ livery: 0, metallic: 1, trim: 2, wheel: 3 }) }
     ]
   };

@@ -9,13 +9,16 @@ export const 商店目录: Readonly<Record<string, 商店物品>> = {
   food: { id: 'food', price: 25, titleKey: '商店.食物', kind: 'food' }
 };
 
-export type 收购物品 = { id: string; 回收价: number; titleKey: string; kind: 'weapon' | 'ammo' };
+export type 收购物品 = { id: string; 回收价: number; titleKey: string; kind: 'weapon' | 'ammo' | '赃物' };
 export const 收购目录: Readonly<Record<string, 收购物品>> = {
   pistol: { id: 'pistol', 回收价: 250, titleKey: '商店.手枪', kind: 'weapon' },
   pistolAmmo: { id: 'pistolAmmo', 回收价: 30, titleKey: '商店.手枪弹药', kind: 'ammo' },
   shotgun: { id: 'shotgun', 回收价: 900, titleKey: '商店.霰弹枪', kind: 'weapon' },
   rifle: { id: 'rifle', 回收价: 1500, titleKey: '商店.突击步枪', kind: 'weapon' },
-  grenade: { id: 'grenade', 回收价: 400, titleKey: '商店.手雷', kind: 'weapon' }
+  grenade: { id: 'grenade', 回收价: 400, titleKey: '商店.手雷', kind: 'weapon' },
+  赃物袋: { id: '赃物袋', 回收价: 120, titleKey: '商店.赃物袋', kind: '赃物' },
+  现金袋: { id: '现金袋', 回收价: 600, titleKey: '商店.现金袋', kind: '赃物' },
+  散落货袋: { id: '散落货袋', 回收价: 90, titleKey: '商店.散落货袋', kind: '赃物' }
 };
 
 export type 购买结果 = { ok: boolean; reason?: 'UNKNOWN_ITEM' | 'INSUFFICIENT_FUNDS' | 'ALREADY_OWNED' | 'INVALID_BUYER'; cash: number; item?: 商店物品 };

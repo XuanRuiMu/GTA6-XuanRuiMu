@@ -1,15 +1,11 @@
 import { 取文本 } from '../../locales/index.js';
 import { 商店表, 商店顺序, 店内距离 } from '../../../shared/domain/商店实体.js';
 import { 收藏注册表 } from '../../../shared/domain/收藏领域.js';
-import { 计算收藏进度, 取事件表现 } from '../../../shared/domain/收藏世界表现.js';
+import { 计算收藏进度 } from '../../../shared/domain/收藏世界表现.js';
 import { 收藏实体 } from './收藏实体.js';
 import { 随机事件呈现 } from './随机事件呈现.js';
 import { 世界飘字 } from './世界飘字.js';
 
-const 事件字形 = { 救护车: '＋', 警车追逐: '★', 街头抢劫: '◆', 'UFO 目击': '◈', 动物救助: '●' };
-function 标记字形(事件名) {
-  return 事件字形[事件名] || '◈';
-}
 import { 世界交互按键 } from './按键配置.js';
 import * as 意图 from '../../input/意图.js';
 import { 读取字幕设置, 字幕可见 } from '../../ui/设置数据.js';
@@ -310,11 +306,7 @@ export class 抢劫交互 {
     };
     this.收藏实体 = new 收藏实体({ 场景, 取地面高度 });
     this.收藏实体.刷新(this.已收集);
-    this.事件呈现 = new 随机事件呈现({
-      场景,
-      取地面高度,
-      观察回调: 事件 => this.显示事件观察(事件)
-    });
+    this.事件呈现 = new 随机事件呈现({ 场景, 取地面高度 });
     const 每帧 = now => {
       this.表现帧 = window.requestAnimationFrame(每帧);
       const 上次 = this.表现上次 || now;
@@ -547,7 +539,6 @@ export class 抢劫交互 {
     const 过场 = 过场状态(事件, performance.now());
     if (过场) this.显示过场(过场);
     if (事件.type === 'collection:found') this.处理收集反馈(事件.payload);
-    else if (事件.type === 'random:event') this.触发事件表现(事件.payload);
   }
 
   同步收藏() {
@@ -583,21 +574,6 @@ export class 抢劫交互 {
     世界飘字(完整, { 强调: true, 时长毫秒: 4200 });
     window.__game?.audioSystem?.任务完成?.();
     this.设置提示('收藏', { 文本: 完整, 按键: '', 优先级: 95 });
-  }
-
-  触发事件表现(载荷) {
-    const 表现 = 取事件表现(载荷?.事件);
-    if (!表现) return;
-    const 实体 = this.控制器?.getActiveEntity?.();
-    const 位置 = 实体?.position || { x: 0, z: 0 };
-    const 朝向 = Number.isFinite(实体?.heading) ? Number(实体.heading) : 0;
-    this.事件呈现?.播放(载荷.事件, 位置, 朝向);
-    世界飘字(取文本(表现.名称键), { 位置: '上方', 强调: true, 时长毫秒: 3200, 图标: 标记字形(载荷.事件), 距离: 表现.落点距离米 });
-  }
-
-  显示事件观察(事件) {
-    if (!事件?.表现) return;
-    世界飘字(取文本(事件.表现.观察键), { 位置: '上方', 时长毫秒: 4000, 图标: 标记字形(事件.事件), 副标题: 取文本(事件.表现.名称键) });
   }
 
   显示过场(过场) {

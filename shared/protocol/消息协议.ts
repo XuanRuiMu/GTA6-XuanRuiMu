@@ -3,6 +3,7 @@ import { 解析水域目的地 } from '../domain/潜水领域.js';
 import { 反馈列表上限, 是反馈编号, type 反馈视图 } from '../domain/反馈领域.js';
 import { 规范室内输入, type 室内输入 } from '../domain/室内场所.js';
 import { 是近战招式 } from '../domain/武器定义.js';
+import type { 介入方式 } from '../domain/随机事件.js';
 
 export const 模拟步长 = 1 / 20;
 export const 协议版本 = 16;
@@ -67,7 +68,7 @@ export type 客户端消息 =
   | { type: 'play:finish' }
   | { type: 'play:abort' }
   | { type: 'collect:take'; item: string }
-  | { type: 'event:trigger' }
+  | { type: 'event:intervene'; 事件id: string; 介入: 介入方式 }
   | { type: 'shop:buy'; itemId: string }
   | { type: 'shop:sell'; itemId: string }
   | { type: 'store:buy'; itemId: string }
@@ -201,7 +202,11 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'play:finish') return Object.keys(data).every(key => key === 'type') ? { type: 'play:finish' } : null;
   if (data.type === 'play:abort') return { type: 'play:abort' };
   if (data.type === 'collect:take') return 是字符串(data.item, 64) ? { type: 'collect:take', item: data.item } : null;
-  if (data.type === 'event:trigger') return Object.keys(data).every(key => key === 'type') ? { type: 'event:trigger' } : null;
+  if (data.type === 'event:intervene') {
+    if (!是字符串(data.事件id, 64)) return null;
+    if (data.介入 !== '参与' && data.介入 !== '报警') return null;
+    return { type: 'event:intervene', 事件id: data.事件id, 介入: data.介入 };
+  }
   if (data.type === 'shop:sell') return 是字符串(data.itemId, 32) ? { type: 'shop:sell', itemId: data.itemId } : null;
   if (data.type === 'store:buy') return 是字符串(data.itemId, 32) ? { type: 'store:buy', itemId: data.itemId } : null;
   if (data.type === 'store:sell') return 是字符串(data.itemId, 32) ? { type: 'store:sell', itemId: data.itemId } : null;

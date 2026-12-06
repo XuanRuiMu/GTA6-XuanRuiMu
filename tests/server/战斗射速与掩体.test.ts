@@ -215,21 +215,22 @@ test('通缉_警力配置每档递增且有上下限', () => {
   assert.deepEqual(警力配置(-3), 警力配置(0));
 });
 
-test('通缉_六星可达且逐星消退', () => {
+test('通缉_六星热区不衰减且只有清场技巧能解除', () => {
   const 玩家 = 新玩家();
   const 通缉 = new 通缉领域(玩家);
   const 事件: 领域事件[] = [];
   for (let 次 = 0; 次 < 6; 次++) 通缉.犯罪('explosion', { x: 0, y: 0, z: 0 }, true, 事件);
   assert.equal(玩家.wantedLevel, 6);
-  const 起点 = { x: 0, y: 0, z: 0 };
-  let 秒 = 0;
-  while (玩家.wantedLevel > 1 && 秒 < 400) {
+  for (let 秒 = 0; 秒 < 400; 秒++) {
     for (let 次 = 0; 次 < 20; 次++) 通缉.推进(0.05, { x: 500, y: 0, z: 500 }, false, 事件);
-    秒 += 1;
   }
-  assert.ok(玩家.wantedLevel < 6);
-  assert.ok(玩家.wantedLevel >= 1);
-  void 起点;
+  assert.equal(玩家.wantedLevel, 6);
+  assert.equal(通缉.清除('evaded', 事件), false);
+  assert.equal(玩家.wantedLevel, 6);
+  assert.equal(通缉.清除('respawn', 事件), false, '六星不能靠复活清零');
+  assert.equal(玩家.wantedLevel, 6);
+  assert.equal(通缉.清除('死亡', 事件), true);
+  assert.equal(玩家.wantedLevel, 0);
 });
 
 test('通缉_房间层升星广播警力档位与拦截点', () => {

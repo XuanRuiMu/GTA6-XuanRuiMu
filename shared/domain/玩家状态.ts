@@ -16,8 +16,10 @@ export const 体力上限 = 100;
 export const 冲刺判定速度 = 5;
 export const 体力参数 = Object.freeze({ 上限: 体力上限, 冲刺每秒消耗_待校准: 12, 恢复每秒_待校准: 9, 冲刺判定速度 });
 import { 规范化物品栏, type 物品栏 as 物品栏容器 } from './物品栏.js';
+import type { 警察单位种类, 警察行为状态 } from './通缉领域.js';
 
 export type 通缉状态 = 'none' | 'responding' | 'searching' | 'active';
+export type 通缉热区 = { x: number; z: number; 半径: number };
 export type 犯罪类型 = 'shot_fired' | 'kill_ped' | 'kill_cop' | 'carjack' | 'steal_police_vehicle' | 'rob_ped' | 'rob_store' | 'hit_cop_vehicle' | 'hit_cop' | 'explosion' | 'attack_helicopter' | 'kill_swat' | 'jewelry_robbery' | 'bank_robbery' | 'vault_robbery';
 export type 主角编号 = 'lucia' | 'jason';
 export const 主角编号顺序: readonly 主角编号[] = Object.freeze(['lucia', 'jason'] as const);
@@ -188,7 +190,7 @@ export interface 房间快照 {
   serverTime: number;
   players: Array<Pick<玩家状态, 'id' | 'displayName' | 'position' | 'heading' | 'health' | 'alive' | 'vehicleId' | 'vehicleSeat' | 'character' | 'weapon' | '本地模式'> & { action: string; actionSpeed: number; actionServerTime: number }>;
   entities: 网络实体[];
-  self?: Omit<Partial<玩家状态>, '物品栏' | '副手' | '本次用手'> & { focus: number; 通缉状态?: 通缉状态; 主角?: 主角页快照; action: string; 抢劫?: unknown; 玩法?: unknown; 姿态?: unknown; 附近警察?: Array<{ x: number; z: number; 类型: '步行' | '拦截点' }>; 物品栏?: { 总件数: number; 已用格: number; 格子上限: number; 单格上限: number; 修订: number; 变化: unknown[] }; 副手?: { 武器id: string; magazine: number; reserve: number } | null; 收藏?: string[]; 挑战完成?: string[]; 金牌?: string[]; 篮筐进度?: unknown; 原生任务修订?: number };
+  self?: Omit<Partial<玩家状态>, '物品栏' | '副手' | '本次用手'> & { focus: number; 通缉状态?: 通缉状态; 通缉热区?: 通缉热区 | null; 主角?: 主角页快照; action: string; 抢劫?: unknown; 玩法?: unknown; 姿态?: unknown; 附近警察?: Array<{ x: number; z: number; 类型: '步行' | '拦截点'; 种类?: 警察单位种类; 状态?: 警察行为状态 }>; 物品栏?: { 总件数: number; 已用格: number; 格子上限: number; 单格上限: number; 修订: number; 变化: unknown[] }; 副手?: { 武器id: string; magazine: number; reserve: number } | null; 收藏?: string[]; 挑战完成?: string[]; 金牌?: string[]; 篮筐进度?: unknown; 原生任务修订?: number };
   room?: Record<string, unknown>;
   missions?: Array<[string, number, number, number | null]>;
   legacyMissions?: Array<{ id: string; titleKey: string; descriptionKey?: string; reward?: number; minimumLevel?: number; status?: string; steps?: string[]; step?: number; 类型?: string; 章节?: number; 前置?: string[]; 前置满足?: boolean }>;

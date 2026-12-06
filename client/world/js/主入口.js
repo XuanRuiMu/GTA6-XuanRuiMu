@@ -43,7 +43,8 @@ import { 由服务端损伤, 触发项, 应爆炸, 空车况 } from './车辆损
 import { 任务演出 } from './任务演出.js';
 import { 射击靶呈现 } from './射击靶呈现.js';
 import { 无人机呈现 } from './无人机呈现.js';
-import { 派发每帧 } from './帧回调.js';
+import { 派发每帧, 注册每帧回调 } from './帧回调.js';
+import { 行人群, 行人骨架, 行人肤色板, 组合行人外观, 写入行人外观 } from './行人.js';
 
 
 async function initApp() {
@@ -371,32 +372,190 @@ async function initApp() {
 
   const 篮球场 = { x: 篮球场地.中心X, z: 篮球场地.中心Z, 半径: 篮球场地.半径 };
   const 服务器船只 = new Map();
-  function 同步服务器载具(entities) {
+  const 服务器行人 = [];
+  const 载具闲置池 = new Map();
+  const 行人闲置池 = [];
+  const 同步编号集 = new Set();
+  const 载具模式表 = Object.freeze({ boat: 'boat', helicopter: 'helicopter', plane: 'helicopter', bicycle: 'cyclist' });
+  const 行人上限 = 64;
+  const 行人剔除半径 = 240;
+  const 行人剔除平方 = 行人剔除半径 * 行人剔除半径;
+  let 服务器行人群 = null;
+  let 外观槽告警 = false;
+
+  const 警服表 = Object.freeze({
+    patrol: Object.freeze({ 上衣: 0x1f3159, 衬衫: 0x9aa7c4, 裤: 0x141820, 鞋: 0x121214, 领带: 0x0d1526 }),
+    swat: Object.freeze({ 上衣: 0x191b1e, 衬衫: 0x2b2f34, 裤: 0x111316, 鞋: 0x0b0b0c, 领带: 0x16181b }),
+    noose: Object.freeze({ 上衣: 0x23262d, 衬衫: 0x3a3f48, 裤: 0x15171b, 鞋: 0x0c0c0d, 领带: 0x1b1e23 }),
+    army: Object.freeze({ 上衣: 0x39412d, 衬衫: 0x4c5539, 裤: 0x262b1e, 鞋: 0x14150f, 领带: 0x2d3323 }),
+    sniper: Object.freeze({ 上衣: 0x1b2436, 衬衫: 0x33405a, 裤: 0x121722, 鞋: 0x0d0f13, 领带: 0x141b2a }),
+    k9: Object.freeze({ 上衣: 0x24262b, 衬衫: 0x3d424a, 裤: 0x16181c, 鞋: 0x0e0e10, 领带: 0x1d1f24 }),
+    security: Object.freeze({ 上衣: 0x272a30, 衬衫: 0xb4bac4, 裤: 0x1a1c20, 鞋: 0x111113, 领带: 0x12161f })
+  });
+  function 编号种子(编号) {
+    let 值 = 2166136261;
+    for (let i = 0; i < 编号.length; i++) {
+      值 ^= 编号.charCodeAt(i);
+      值 = Math.imul(值, 16777619);
+    }
+    return (值 >>> 0) % 10007 + 1;
+  }
+
+  function 制服款式(编号) {
+    if (编号.startsWith('guard-')) return 'security';
+    if (编号.includes('-swat-')) return 'swat';
+    if (编号.includes('-noose-')) return 'noose';
+    if (编号.includes('-army-')) return 'army';
+    if (编号.includes('-sniper-')) return 'sniper';
+    if (编号.includes('-k9-')) return 'k9';
+    return 'patrol';
+  }
+
+  function 写制服外观(骨架, 编号) {
+    const 款式 = 警服表[制服款式(编号)] ?? 警服表.patrol;
+    const 肤色 = 行人肤色板[Math.abs(Math.round(骨架.seed * 7919)) % 行人肤色板.length];
+    const 外观 = 组合行人外观({
+      肤色, 发色: 0x14100d, 上衣: 款式.上衣, 衬衫: 款式.衬衫, 裤: 款式.裤, 领带: 款式.领带,
+      鞋: 款式.鞋, 鞋底: 0x0d0d0e, 下摆: 0.955, 款式: 1, 长裤: true, 袜色: 1
+    });
+    if (!写入行人外观(骨架, 外观) && !外观槽告警) {
+      外观槽告警 = true;
+      console.warn('[行人] 外观槽位与骨架不符，制服着色已跳过', { 编号, 期望槽位: 12 });
+    }
+  }
+
+  function 取服务器行人群() {
+    if (服务器行人群) return 服务器行人群;
+    服务器行人群 = new 行人群(行人上限);
+    for (const 网格 of 服务器行人群.meshes) {
+      网格.name = '服务器行人';
+      网格.frustumCulled = false;
+      scene.add(网格);
+    }
+    return 服务器行人群;
+  }
+
+  function 租载具(模式) {
+    const 池 = 载具闲置池.get(模式);
+    const 旧 = 池 && 池.pop();
+    if (旧) {
+      旧.visible = true;
+      return 旧;
+    }
+    const 模板 = controllerManager.entities[模式]?.mesh;
+    if (!模板) return null;
+    const 网格 = 模板.clone(true);
+    网格.visible = true;
+    scene.add(网格);
+    return 网格;
+  }
+
+  function 还载具(模式, 网格) {
+    网格.visible = false;
+    网格.name = `服务器载具池:${模式}`;
+    const 池 = 载具闲置池.get(模式);
+    if (池) 池.push(网格);
+    else 载具闲置池.set(模式, [网格]);
+  }
+
+  function 建载具记录(实体) {
+    const 模式 = 载具模式表[实体.variant] ?? 'car';
+    const 网格 = 租载具(模式);
+    if (!网格) return null;
+    return { 类别: 'vehicle', 模式, 网格, 骨架: null, 序号: -1, x: 0, z: 0, heading: 0, 地面Y: 0 };
+  }
+
+  function 建行人记录(编号) {
+    if (!取服务器行人群() || 服务器行人.length >= 行人上限) return null;
+    const 骨架 = 行人闲置池.pop() ?? new 行人骨架({ seed: 编号种子(编号), female: false, scale: 0.98, girth: 1.03, hair: 0.12, armSwing: 1, stride: 1 });
+    骨架.placed = false;
+    写制服外观(骨架, 编号);
+    const 记录 = { 类别: 'ped', 模式: '', 网格: null, 骨架, 序号: 服务器行人.length, x: 0, z: 0, heading: 0, 地面Y: 0 };
+    服务器行人.push(记录);
+    return 记录;
+  }
+
+  function 退役记录(记录) {
+    if (记录.类别 === 'vehicle') {
+      if (记录.网格) 还载具(记录.模式, 记录.网格);
+      return;
+    }
+    if (记录.骨架) {
+      记录.骨架.placed = false;
+      行人闲置池.push(记录.骨架);
+    }
+    const 末位 = 服务器行人.pop();
+    if (末位 && 末位 !== 记录) {
+      服务器行人[记录.序号] = 末位;
+      末位.序号 = 记录.序号;
+    }
+  }
+
+  function 行人地面高度(记录) {
+    return 记录.地面Y;
+  }
+
+  function 同步服务器实体(entities) {
     const 自己载具 = globalThis.__leonidaServerSelfVehicle;
-    for (const entity of entities || []) {
-      const 模式 = entity.variant === 'boat' ? 'boat' : entity.variant === 'helicopter' || entity.variant === 'plane' ? 'helicopter' : entity.variant === 'bicycle' ? 'cyclist' : 'car';
-      if (entity.id === 自己载具) continue;
-      let 模型 = 服务器船只.get(entity.id);
-      if (!模型) {
-        const 模板 = controllerManager.entities[模式]?.mesh;
-        if (!模板) continue;
-        const 网格 = 模板.clone(true);
-        网格.name = `服务器载具:${entity.id}`;
-        网格.visible = true;
-        scene.add(网格);
-        模型 = { 网格, 模式 };
-        服务器船只.set(entity.id, 模型);
+    const 列表 = Array.isArray(entities) ? entities : [];
+    同步编号集.clear();
+    for (const 实体 of 列表) {
+      const 编号 = typeof 实体?.id === 'string' ? 实体.id : '';
+      if (!编号 || 编号 === 自己载具) continue;
+      const 类别 = 实体.kind === 'ped' ? 'ped' : 'vehicle';
+      const x = Number(实体.position?.x) || 0;
+      const y = Number(实体.position?.y) || 0;
+      const z = Number(实体.position?.z) || 0;
+      const 朝向 = Number(实体.heading) || 0;
+      同步编号集.add(编号);
+      let 记录 = 服务器船只.get(编号);
+      if (记录 && 记录.类别 !== 类别) {
+        服务器船只.delete(编号);
+        退役记录(记录);
+        记录 = null;
       }
-      模型.网格.position.set(Number(entity.position?.x) || 0, Number(entity.position?.y) || 0, Number(entity.position?.z) || 0);
-      模型.网格.rotation.y = Number(entity.heading) || 0;
-    }
-    for (const [id, boat] of 服务器船只) {
-      if (!(entities || []).some(entity => entity.id === id) || id === 自己载具) {
-        scene.remove(boat.网格);
-        服务器船只.delete(id);
+      if (!记录) {
+        记录 = 类别 === 'ped' ? 建行人记录(编号) : 建载具记录(实体);
+        if (!记录) continue;
+        服务器船只.set(编号, 记录);
       }
+      if (记录.类别 === 'ped') {
+        记录.x = x;
+        记录.z = z;
+        记录.heading = 朝向;
+        记录.地面Y = y;
+        continue;
+      }
+      const 网格 = 记录.网格;
+      网格.name = `服务器载具:${编号}`;
+      网格.position.set(x, y, z);
+      网格.rotation.y = 朝向;
+      网格.updateMatrixWorld(true);
     }
-    globalThis.__leonidaServerVehicleCount = 服务器船只.size;
+    for (const [编号, 记录] of 服务器船只) {
+      if (同步编号集.has(编号)) continue;
+      服务器船只.delete(编号);
+      退役记录(记录);
+    }
+    globalThis.__leonidaServerVehicleCount = 服务器船只.size - 服务器行人.length;
+    globalThis.__leonidaServerPedCount = 服务器行人.length;
+  }
+
+  function 更新服务器行人(dt) {
+    const 群 = 服务器行人群;
+    if (!群) return;
+    const 相机 = cameraSystem.camera.position;
+    群.begin();
+    for (let i = 0; i < 服务器行人.length; i++) {
+      const 记录 = 服务器行人[i];
+      const dx = 记录.x - 相机.x;
+      const dz = 记录.z - 相机.z;
+      const 距离平方 = dx * dx + dz * dz;
+      if (距离平方 > 行人剔除平方) continue;
+      记录.骨架.update(dt, 记录.x, 记录.z, 记录.heading, 行人地面高度, 记录, 0, true);
+      群.add(记录.骨架, Math.sqrt(距离平方));
+    }
+    群.end();
   }
   const 任务实体模型 = new Map();
   function 同步任务实体(entities) {
@@ -430,9 +589,10 @@ async function initApp() {
     射击靶系统.同步(event.detail?.self?.玩法);
     无人机系统.同步(event.detail?.self?.玩法);
     cameraSystem.设置外部追随(无人机系统.追随目标());
-    同步服务器载具(event.detail?.entities);
+    同步服务器实体(event.detail?.entities);
     同步任务实体(event.detail?.missionEntities);
   });
+  注册每帧回调(更新服务器行人);
   const 射击反馈系统 = new 射击反馈({
     场景: scene,
     相机系统: cameraSystem,
@@ -498,7 +658,10 @@ async function initApp() {
     射击反馈系统.干响(controllerManager.getActiveEntity());
   });
   const 载具车况 = new Map();
-  const 按编号取载具模型 = 编号 => 服务器船只.get(编号)?.网格 ?? null;
+  const 按编号取载具模型 = 编号 => {
+    const 记录 = 服务器船只.get(编号);
+    return 记录 && 记录.类别 === 'vehicle' ? 记录.网格 : null;
+  };
   const 取载具位姿 = 编号 => {
     const 网格 = 按编号取载具模型(编号);
     if (网格) return { 位置: 网格.position, 朝向: 网格.rotation?.y ?? 0 };

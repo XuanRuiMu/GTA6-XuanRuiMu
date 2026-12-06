@@ -415,7 +415,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'play:finish') return void 执行动作('play:finish');
         if (message.type === 'play:abort') return void 执行动作('play:abort');
         if (message.type === 'collect:take') return void 执行动作('collect:take', message.item);
-        if (message.type === 'event:trigger') return void 执行动作('event:trigger');
+        if (message.type === 'event:intervene') return void 执行动作('event:intervene', message.事件id, message.介入);
         if (message.type === 'casino:buy') return void 执行动作('casino:buy', message.amount);
         if (message.type === 'casino:cashout') return void 执行动作('casino:cashout', message.amount);
         if (message.type === 'casino:play') return void 执行动作('casino:play', message.gameId, message.bet ?? 100, message.roundId);

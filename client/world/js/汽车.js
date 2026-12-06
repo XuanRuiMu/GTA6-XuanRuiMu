@@ -60,6 +60,30 @@ const 汽车部件表 = {
   REAR: 8
 };
 
+const 涂装码表 = {
+  无: 0,
+  警用: 1,
+  波罗出租: 2,
+  出租执照: 3,
+  双色: 4,
+  商用: 5
+};
+
+const 商用涂装 = {
+  车身色: 0xe4e5df,
+  色带中心高: 0.98,
+  色带半高: 0.075,
+  细带中心高: 1.13,
+  细带半高: 0.012,
+  字块中心高: 1.5,
+  字块半高: 0.05,
+  字块中心纵坐标: -1.92,
+  字块半长: 0.6,
+  字距频率: 44,
+  字块覆盖率: 0.92,
+  镜壳色: 0x121519
+};
+
 const 车身规格表 = {
   sedan: {
     name: 'sedan',
@@ -1672,10 +1696,11 @@ function 创建汽车放样材质(spec, fixedColorHex = null) {
   const maxEdgeW = (a, b, wa, wb) => mix(wa, wb, step(a, b));
   const minEdgeW = (a, b, wa, wb) => mix(wa, wb, step(b, a));
 
-  const isPolice = fixed ? float(0.0) : isLivery(1.0);
-  const isBoro = fixed ? float(0.0) : isLivery(2.0);
-  const isTLC = fixed ? float(0.0) : isLivery(3.0);
-  const isTwoTone = fixed ? float(0.0) : max(isLivery(4.0), step(abs(trimCode.sub(3.0)), 0.25));
+  const isPolice = fixed ? float(0.0) : isLivery(涂装码表.警用);
+  const isBoro = fixed ? float(0.0) : isLivery(涂装码表.波罗出租);
+  const isTLC = fixed ? float(0.0) : isLivery(涂装码表.出租执照);
+  const isTwoTone = fixed ? float(0.0) : max(isLivery(涂装码表.双色), step(abs(trimCode.sub(3.0)), 0.25));
+  const isCommercial = fixed ? float(0.0) : isLivery(涂装码表.商用);
   const isBlackout = step(abs(trimCode.sub(2.0)), 0.25);
   const hasChrome = max(float(spec.chrome ? 1.0 : 0.0), step(abs(trimCode.sub(1.0)), 0.25)).mul(one.sub(isBlackout));
 
@@ -2152,7 +2177,7 @@ function 创建汽车放样材质(spec, fixedColorHex = null) {
     }
 
     If(isBody.greaterThan(0.5), () => {
-      const bCol = vec3(basePaint.mul(ao)).toVar();
+      const bCol = vec3(mix(basePaint, color(商用涂装.车身色), isCommercial).mul(ao)).toVar();
       if (spec.cladding > 0) {
         const clad = max(smoothstep(spec.cladding + 0.01, spec.cladding - 0.01, p.y), smoothstep(archR + 0.068, archR + 0.052, wheelDist));
         bCol.assign(mix(bCol, color(0x1d2024), clad));
@@ -2163,6 +2188,21 @@ function 创建汽车放样材质(spec, fixedColorHex = null) {
       }
       const grime = smoothstep(sillY + 0.16, sillY - 0.01, p.y).mul(0.2);
       bCol.assign(mix(bCol, color(0x2d2b28), grime));
+
+      const liveryFacing = max(isSide, smoothstep(-0.25, -0.6, n.z));
+      const liverySpan = smoothstep(spec.zRear + 0.16, spec.zRear + 0.26, p.z).mul(smoothstep(spec.zFront - 0.26, spec.zFront - 0.36, p.z));
+      const liveryBase = liveryFacing.mul(liverySpan).mul(isCommercial);
+      const liveryBand = band(p.y.sub(商用涂装.色带中心高), 商用涂装.色带半高, fwY).mul(liveryBase);
+      const liveryPinstripe = band(p.y.sub(商用涂装.细带中心高), 商用涂装.细带半高, fwY).mul(liveryBase);
+      const liveryGlyphs = mix(float(0.32), smoothstep(0.18, 0.55, sin(p.z.mul(商用涂装.字距频率))), fadeFine(fwZ));
+      const liveryLettering = liveryGlyphs
+        .mul(band(p.y.sub(商用涂装.字块中心高), 商用涂装.字块半高, fwY))
+        .mul(band(p.z.sub(商用涂装.字块中心纵坐标), 商用涂装.字块半长, fwZ))
+        .mul(isSide)
+        .mul(isCommercial);
+      bCol.assign(mix(bCol, basePaint.mul(ao), max(liveryBand, liveryPinstripe)));
+      bCol.assign(mix(bCol, basePaint.mul(ao), liveryLettering.mul(商用涂装.字块覆盖率)));
+
       const dirt = dirtMask().mul(dirtAmount);
       bCol.assign(mix(bCol, color(0x6a6357).mul(ao), dirt.mul(0.6)));
 
@@ -2257,7 +2297,7 @@ function 创建汽车放样材质(spec, fixedColorHex = null) {
         .mul(frontGlass)
         .mul(isTLC);
       const glassCol = mix(glassBase, color(0x3a88e8), tlcSticker.mul(0.65));
-      let roofPaint = mix(basePaint.mul(ao), color(0x111418), isTwoTone.mul(cov(float(rf.y - 0.04).sub(p.y), fwY)));
+      let roofPaint = mix(mix(basePaint.mul(ao), color(商用涂装.车身色).mul(ao), isCommercial), color(0x111418), isTwoTone.mul(cov(float(rf.y - 0.04).sub(p.y), fwY)));
       if (spec.slidingDoor) {
         const [sdFront, sdRear, sdTop] = spec.slidingDoor;
         const sdMidZ = (sdFront + sdRear) * 0.5;
@@ -2303,7 +2343,7 @@ function 创建汽车放样材质(spec, fixedColorHex = null) {
       const mirrorTurn = smoothstep(0.05, 0.2, n.z)
         .mul(band(p.y.sub(bc.y + 0.082), 0.006, fwY))
         .mul(cov(float(0.88).sub(ax), fwX));
-      const mirrorCapPaint = mix(basePaint, color(0x121519), max(isTwoTone, isBlackout));
+      const mirrorCapPaint = mix(mix(basePaint, color(0x121519), max(isTwoTone, isBlackout)), color(商用涂装.镜壳色), isCommercial);
       outCol.assign(mix(mix(mirrorCapPaint, color(0x8896a2), mirrorGlass), color(0x98a4ae), mirrorTurn));
       rough.assign(0.12);
       metal.assign(mix(paintMetal, float(0.65), mirrorGlass));
@@ -2337,6 +2377,7 @@ function 创建汽车放样材质(spec, fixedColorHex = null) {
 
 export {
   汽车部件表,
+  涂装码表,
   车身规格表,
   汽车布局,
   取车身半宽,

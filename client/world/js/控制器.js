@@ -17,6 +17,7 @@ import {
 import { 在陆地内, 岸线夹持 } from '../../../shared/domain/陆地.js';
 import { 城市统一量, 创建车漆材质, 创建接触阴影材质 } from './TSL材质.js';
 import { 台地高度 } from '../../../shared/domain/地面过渡.js';
+import { 船只手感_待校准, 推进船只速度 } from '../../../shared/domain/船只手感.js';
 import { 取抓地参数, 转向几何, 过弯需求, 车型抓地型号 } from '../../../shared/domain/手感参数.js';
 import {
   车身规格表,
@@ -416,10 +417,10 @@ class 第三人称控制器管理 {
       ent.position.y = this.activeMode === 'helicopter' || this.activeMode === 'boat' || this.activeMode === 'person'
         ? (Number.isFinite(服务器高度) ? 服务器高度 : ent.position.y)
         : this.getGroundHeight(ent.position.x, ent.position.z, this.activeMode);
-      ent.heading = 朝向;
+      if (this.activeMode !== 'boat') ent.heading = 朝向;
       if (ent.mesh) {
         ent.mesh.position.copy(ent.position);
-        ent.mesh.rotation.y = 朝向;
+        ent.mesh.rotation.y = ent.heading;
       }
       return;
     }
@@ -1027,9 +1028,10 @@ class 第三人称控制器管理 {
     const boat = this.entities.boat;
     const 油门 = Number(this.keys.forward) - Number(this.keys.backward);
     const 转向 = Number(this.keys.left) - Number(this.keys.right);
-    boat.speed += 油门 * 7 * dt;
-    boat.speed *= Math.max(0, 1 - dt * 0.35);
-    boat.speed = Math.max(-5, Math.min(18, boat.speed));
+    const 方向 = 油门 < 0 ? -1 : 1;
+    const 上限 = 油门 < 0 ? 船只手感_待校准.最高速度 * 船只手感_待校准.倒车速度比 : 船只手感_待校准.最高速度;
+    const 速 = Math.min(上限, 推进船只速度(Math.abs(boat.speed), 油门 !== 0, dt));
+    boat.speed = 速 * 方向;
     boat.heading += 转向 * Math.min(1, Math.abs(boat.speed) / 4) * 1.1 * dt;
     boat.position.x += Math.sin(boat.heading) * boat.speed * dt;
     boat.position.z += Math.cos(boat.heading) * boat.speed * dt;

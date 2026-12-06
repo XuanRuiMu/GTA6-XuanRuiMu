@@ -86,13 +86,13 @@ export function 在赌场门口(位置: { x: number; z: number } | null | undefi
 }
 
 export type 货架项 = { id: string; 剩余: number; 限购: number | null; 已购: number };
-export type 商店界面数据 = { 店名: string; 现金: number; 已持有: readonly string[]; 货架?: readonly 货架项[] };
+export type 商店界面数据 = { 店名: string; 现金: number; 已持有: readonly string[]; 背包物品?: readonly string[]; 货架?: readonly 货架项[] };
 export type 赌场界面数据 = { 现金: number; 筹码: number };
 export type 商店动作 = { 买入: (物品id: string) => void; 卖出: (物品id: string) => void; 关闭: () => void };
 export type 赌场动作 = { 买入筹码: (金额: number) => void; 兑换筹码: (金额: number) => void; 开局: (游戏id: string, 下注: number) => void; 关闭: () => void };
 
 const 买入顺序: readonly string[] = ['pistol', 'pistolAmmo', 'shotgun', 'rifle', 'grenade', 'armor', 'food'];
-const 卖出顺序: readonly string[] = ['pistol', 'pistolAmmo', 'shotgun', 'rifle', 'grenade'];
+const 卖出顺序: readonly string[] = Object.keys(收购目录);
 const 赌桌顺序: ReadonlyArray<{ id: string; 键: string }> = [
   { id: 'blackjack', 键: '经济.二十一点' },
   { id: 'roulette', 键: '经济.轮盘' },
@@ -226,14 +226,16 @@ export class 经济界面 {
       const 物品 = (this.商店标签 === '买入' ? 商店目录[物品id] : 收购目录[物品id]);
       if (!物品) continue;
       const 价格 = this.商店标签 === '买入' ? (商店目录[物品id]?.price ?? 0) : (收购目录[物品id]?.回收价 ?? 0);
-      const 判定 = this.商店标签 === '买入' ? 购买判定(数据.现金, 物品id, 数据.已持有) : 卖出判定(数据.现金, 物品id, 数据.已持有);
+      const 可卖持有 = 数据.已持有.concat(数据.背包物品 ?? []);
+      const 判定 = this.商店标签 === '买入' ? 购买判定(数据.现金, 物品id, 数据.已持有) : 卖出判定(数据.现金, 物品id, 可卖持有);
       const 货架项 = 货架?.find(项 => 项.id === 物品id) ?? null;
       const 售罄 = 货架项 !== null && 货架项.剩余 <= 0;
       const 达限 = 货架项 !== null && 货架项.限购 !== null && 货架项.已购 >= 货架项.限购;
       const 行 = 建元素('div', 'economy-row');
       行.setAttribute('role', 'listitem');
       const 名称 = 建元素('span', 'economy-name', 物品名称(物品id));
-      const 标记 = 建元素('span', 'economy-tag', 售罄 ? 取文本('经济.售罄') : 达限 ? 取文本('经济.已达限购') : 数据.已持有.includes(物品id) ? 取文本('经济.持有中') : 取文本('经济.未持有'));
+      const 持有 = this.商店标签 === '买入' ? 数据.已持有.includes(物品id) : 可卖持有.includes(物品id);
+      const 标记 = 建元素('span', 'economy-tag', 售罄 ? 取文本('经济.售罄') : 达限 ? 取文本('经济.已达限购') : 持有 ? 取文本('经济.持有中') : 取文本('经济.未持有'));
       const 价签 = 建元素('span', 'economy-price', `${this.商店标签 === '买入' ? '' : '+'}${买价文本(价格)}`);
       const 按钮 = 建按钮('economy-action', 取文本(`经济.${this.商店标签}`), () => {
         if (this.商店标签 === '买入') 动作.买入(物品id);

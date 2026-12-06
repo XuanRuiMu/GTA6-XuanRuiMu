@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { 空格子列表, 膨胀颜色, 透明像素平均色, 格子覆盖率 } from '../../../shared/domain/树冠图谱.js';
+import { 空格子列表, 膨胀颜色, 透明像素平均色, 格子覆盖率, 树冠基色合规 } from '../../../shared/domain/树冠图谱.js';
 import { 创建树木材质 } from './TSL材质.js';
 import { 多边形与盒相交 } from './建筑碰撞.js';
 import { 桑葚32随机, 位置哈希 } from './随机.js';
@@ -852,7 +852,13 @@ function 创建树阵(_scene, sites, colliders = []) {
     const i = N++;
     plantedSites.add(t);
     dummy.matrix.toArray(mats, i * 16);
-    tint.setHex(SPECIES[sp].tints[Math.floor(r3 * 2.999)]).multiplyScalar(0.82 + r1 * 0.36);
+    const 品种 = SPECIES[sp];
+    const 基色索引 = Math.min(2, Math.max(0, Math.floor(r3 * 2.999)));
+    tint.setHex(品种.tints[基色索引]).multiplyScalar(0.82 + r1 * 0.36);
+    if (!树冠基色合规([tint.r, tint.g, tint.b])) {
+      console.error('[树冠] 实例色未落绿区，回退品种基色', 品种.name, 基色索引, tint.r, tint.g, tint.b);
+      tint.setHex(品种.tints[0]).multiplyScalar(0.9);
+    }
     data.set([tint.r, tint.g, tint.b, sp + r2 * 0.999], i * 4);
     px[i] = t.x;
     py[i] = (t.y || 0) + 6 * s;

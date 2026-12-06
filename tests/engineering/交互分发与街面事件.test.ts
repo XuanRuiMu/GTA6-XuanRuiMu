@@ -36,7 +36,8 @@ test('交互提示键_读按键配置而不是字面量', () => {
   assert.equal(世界交互按键.交互, 'KeyE');
   assert.equal(按键显示名(世界交互按键.交互), 'E');
   assert.ok(HUD文件.includes("import { 世界交互按键 } from '../world/js/按键配置.js';"));
-  assert.ok(HUD文件.includes('按键: 按键显示名(世界交互按键.交互)'));
+  assert.ok(HUD文件.includes('按键: 世界交互按键.交互'), '提示按键必须下发物理码，显示名由 HUD 统一翻译');
+  assert.ok(!HUD文件.includes('按键: 按键显示名('), '提示按键不得下发显示名');
   assert.ok(!HUD文件.includes("按键: 'E'"), '提示键不得写字面量 E');
   assert.ok(HUD文件.includes('this.世界提示按键.textContent = 最佳.按键 ? 按键显示名(最佳.按键) : \'\';'), '世界提示键要按物理码翻译成显示名');
 });
