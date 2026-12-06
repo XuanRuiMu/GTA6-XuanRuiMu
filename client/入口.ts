@@ -7,6 +7,7 @@ import { 设置与引导 } from './ui/设置与引导.js';
 import { 暂停菜单 } from './ui/暂停菜单.js';
 import { 任务失败界面 } from './ui/任务失败界面.js';
 import { 经济交互 } from './gameplay/经济交互.js';
+import './ui/背包界面.css';
 import { 填充界面, 取文本 } from './locales/index.js';
 import { 安装投掷弧线 } from './world/js/投掷弧线.js';
 import { 安装画面标记 } from './world/js/画面标记.js';

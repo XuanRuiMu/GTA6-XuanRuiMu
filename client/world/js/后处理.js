@@ -20,14 +20,14 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 
 
 const LOOKS = {
-  golden:   { exposure: 0.80, contrast: 1.14, saturation: 1.10, balance: [1.045, 1.00, 0.955], bloom: 0.20, threshold: 1.55 },
-  midday:   { exposure: 0.42, contrast: 1.10, saturation: 1.06, balance: [1.015, 1.00, 0.985], bloom: 0.18, threshold: 1.35 },
-  twilight: { exposure: 1.06, contrast: 1.10, saturation: 1.08, balance: [1.025, 0.995, 1.015], bloom: 0.28, threshold: 1.05 },
-  midnight: { exposure: 0.80, contrast: 1.10, saturation: 1.08, balance: [0.985, 1.00, 1.035], bloom: 0.26, threshold: 1.30 }
+  golden:   { exposure: 0.62, contrast: 1.18, saturation: 1.24, balance: [1.045, 1.00, 0.955], bloom: 0.20, threshold: 1.55 },
+  midday:   { exposure: 0.36, contrast: 1.16, saturation: 1.20, balance: [1.015, 1.00, 0.985], bloom: 0.18, threshold: 1.35 },
+  twilight: { exposure: 0.85, contrast: 1.14, saturation: 1.14, balance: [1.025, 0.995, 1.015], bloom: 0.28, threshold: 1.05 },
+  midnight: { exposure: 0.70, contrast: 1.12, saturation: 1.12, balance: [0.985, 1.00, 1.035], bloom: 0.26, threshold: 1.30 }
 };
 
 function 创建后处理(renderer, sceneColor, reflections, occlusion) {
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.0;
 
   const exposure = uniform(1.0);

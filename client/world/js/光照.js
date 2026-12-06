@@ -39,20 +39,21 @@ const MIE_DIRECTIONAL_G = 0.7;
 const SKY_SUN_MIN_Y = Math.sin(-1.5 * Math.PI / 180);
 
 const SHADOW_MIN_SUN_Y = Math.sin(5 * Math.PI / 180);
+const SHADOW_RANGE = 550;
 
 const TIME_PRESETS = {
   golden: {
     id: 'golden',
     sunDir: skyDirection(6, 299), 
     lightColor: 0xffd2a6, 
-    lightIntensity: 4.5,
+    lightIntensity: 6.4,
     hemiSky: 0x9abbe6,
     hemiGround: 0xc88a62, 
-    hemiIntensity: 2.35,
+    hemiIntensity: 1.20,
     skyTop: 0x2c568c,
     skyHorizon: 0xebd1b5,
     fogColor: 0xdcc5ae,
-    fogDensity: 0.00024,
+    fogDensity: 0.00017,
     interiorGlow: 0.48,
     windowLight: 0.30,
     roadWetness: 0.28,
@@ -68,20 +69,20 @@ const TIME_PRESETS = {
   },
   midday: {
     id: 'midday',
-    sunDir: skyDirection(71, 180), 
+    sunDir: skyDirection(58, 118),
     lightColor: 0xfff5e8,
-    lightIntensity: 6.6,
+    lightIntensity: 9.0,
     hemiSky: 0xaad2ff,
     hemiGround: 0xb89678, 
-    hemiIntensity: 2.10,
+    hemiIntensity: 1.05,
     skyTop: 0x225ea8,
     skyHorizon: 0xc8dff5,
     fogColor: 0xc6dcf2,
-    fogDensity: 0.00018,
+    fogDensity: 0.00009,
     interiorGlow: 0.24,
     windowLight: 0.0,
     roadWetness: 0.08,
-    envIntensity: 0.58,
+    envIntensity: 0.72,
     canyonBounce: 0.58,
     mieCoefficient: 0.02, 
     cloudCoverage: 0.32,
@@ -99,7 +100,7 @@ const TIME_PRESETS = {
     lightIntensity: 0.0, 
     hemiSky: 0x4c6ca8,
     hemiGround: 0x6e5048,
-    hemiIntensity: 1.3,
+    hemiIntensity: 1.10,
     skyTop: 0x102248,
     skyHorizon: 0xb86b6c,
     fogColor: 0x353c58,
@@ -125,7 +126,7 @@ const TIME_PRESETS = {
     lightIntensity: 0.5, 
     hemiSky: 0x6e7286, 
     hemiGround: 0x55505c,
-    hemiIntensity: 1.85,
+    hemiIntensity: 1.45,
     skyTop: 0x10131a,
     skyHorizon: 0x3a3029,
     fogColor: 0x1a1816,
@@ -133,7 +134,7 @@ const TIME_PRESETS = {
     interiorGlow: 1.62,
     windowLight: 1.0,
     roadWetness: 0.62,
-    envIntensity: 0.58,
+    envIntensity: 0.72,
     canyonBounce: 0.18,
     mieCoefficient: 0.025,
     cloudCoverage: 0.22,
@@ -256,7 +257,8 @@ class 光照系统 {
     this.sunLight.shadow.updateMatrices = function (light, viewCamera) {
       if (viewCamera === undefined) return;
       origUpdateMatrices.call(this, light, viewCamera);
-      const extra = Math.ceil(550 / Math.max(SHADOW_MIN_SUN_Y, this.getCamera(0).matrixWorld.elements[9]));
+      const 太阳高度 = Math.max(SHADOW_MIN_SUN_Y, Math.abs(light.position.y));
+      const extra = Math.ceil(SHADOW_RANGE / 太阳高度);
       for (let i = 0; i < this.getViewportCount(); i++) {
         const cam = this.getCamera(i);
         cam.translateZ(extra);

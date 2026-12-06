@@ -158,6 +158,7 @@ export type 存档世界 = {
   设任务进度(项: 存档任务项[]): boolean;
   取物品栏(): 存档物品项[];
   设物品栏(项: 存档物品项[]): boolean;
+  取背包?(): 存档物品项[];
   取收藏(): string[];
   设收藏(项: string[]): boolean;
   取载具(): string;
@@ -182,6 +183,7 @@ export function 采集状态(世界: 存档世界, 现在游戏时间分钟?: nu
     任务进度: 世界.取任务进度(),
     原生任务存档: 取缓存原生任务存档(),
     物品栏: 世界.取物品栏(),
+    背包: 世界.取背包?.() ?? [],
     收藏: 世界.取收藏(),
     载具: 世界.取载具(),
     游玩秒数: 世界.取游玩秒数(),
@@ -347,6 +349,13 @@ export function 建世界适配器(): 存档世界 {
       }));
     },
     设物品栏: () => false,
+    取背包() {
+      const 栏 = 自身().物品栏 as { 槽?: unknown } | undefined;
+      if (!Array.isArray(栏?.槽)) return [];
+      return 栏.槽
+        .map((项) => Array.isArray(项) ? { 物品: String(项[0] ?? ''), 数量: Math.max(0, Math.floor(Number(项[1]) || 0)) } : null)
+        .filter((项): 项 is { 物品: string; 数量: number } => 项 !== null && 项.物品.length > 0 && 项.数量 > 0);
+    },
     取收藏: () => 取运行时()?.收藏列表?.() ?? [],
     设收藏: () => false,
     取载具: () => String(自身().vehicleId ?? ''),
@@ -376,6 +385,7 @@ export function 校验可恢复(内容: 存档内容): string | null {
   if (!Number.isFinite(内容.现金) || 内容.现金 < 0 || 内容.现金 > 现金上限) return '现金越界';
   if (内容.收藏.length > 收藏上限) return '收藏越界';
   if (内容.物品栏.some((项) => 项.数量 < 0 || 项.数量 > 备弹上限)) return '物品数量越界';
+  if (内容.背包?.some((项) => 项.数量 < 1 || 项.数量 > 12)) return '物品数量越界';
   return null;
 }
 

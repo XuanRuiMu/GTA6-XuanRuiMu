@@ -1,0 +1,146 @@
+.inventory-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(6, 10, 16, 0.42), rgba(4, 7, 11, 0.72));
+  font-family: 'Barlow Condensed', 'Overpass', system-ui, sans-serif;
+}
+
+.inventory-panel.hidden {
+  display: none;
+}
+
+.inventory-card {
+  width: min(520px, 88vw);
+  padding: 18px 20px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, rgba(16, 22, 30, 0.94), rgba(9, 13, 19, 0.96));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  color: #f2f6fb;
+}
+
+.inventory-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.inventory-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.inventory-capacity {
+  font-size: 12px;
+  color: #9fb2c6;
+}
+
+.inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.inventory-slot {
+  position: relative;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.inventory-slot:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.inventory-slot.empty {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.inventory-slot.selected {
+  border-color: #f2d16b;
+  box-shadow: inset 0 0 0 1px rgba(242, 209, 107, 0.6);
+}
+
+.inventory-slot.dragover {
+  border-color: #62e6e2;
+  background: rgba(98, 230, 226, 0.12);
+}
+
+.inventory-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 15px;
+  font-weight: 800;
+  color: #dbe6f2;
+}
+
+.inventory-icon[data-kind='食物'] {
+  color: #ffd27a;
+  background: rgba(255, 210, 122, 0.14);
+}
+
+.inventory-icon[data-kind='护甲'] {
+  color: #9fc7ff;
+  background: rgba(159, 199, 255, 0.14);
+}
+
+.inventory-icon[data-kind='鱼'] {
+  color: #7fe0c4;
+  background: rgba(127, 224, 196, 0.14);
+}
+
+.inventory-icon[data-kind='赃物'] {
+  color: #ff9db5;
+  background: rgba(255, 157, 181, 0.14);
+}
+
+.inventory-name {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.inventory-category {
+  font-size: 11px;
+  color: #9fb2c6;
+}
+
+.inventory-quantity {
+  position: absolute;
+  right: 9px;
+  bottom: 6px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.inventory-hint {
+  margin: 12px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #8fa4ba;
+}

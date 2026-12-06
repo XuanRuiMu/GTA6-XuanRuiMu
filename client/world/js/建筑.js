@@ -150,7 +150,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
 
   const facades = [
     [创建战前建筑材质, {
-      stoneColor: 0xd8cdb8,
+      stoneColor: 0xc2b7a1,
       trimColor: 0x9e937f,
       windowGlassColor: 0x1a2836,
       windowWidth: 2.6,

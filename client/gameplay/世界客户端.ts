@@ -11,6 +11,8 @@ import { 篮球系统 } from './篮球系统.js';
 import { 发现注册表, 潜水参数, 水域目的地注册表 } from '../../shared/domain/潜水领域.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 武器顺序, 武器表, 是武器编号 } from '../../shared/domain/武器定义.js';
+import { 物品名称键 } from '../../shared/domain/物品定义.js';
+import { 物品栏参数 } from '../../shared/domain/物品栏.js';
 import { 商店表 } from '../../shared/domain/商店实体.js';
 import { 商店目录, 收购目录 } from '../../shared/domain/经济领域.js';
 import { 玩法定义表 } from '../../shared/domain/玩法领域.js';
@@ -712,8 +714,77 @@ export class 世界客户端 {
     return 武器 ? Object.keys(武器).filter(编号 => 是武器编号(编号)) : [];
   }
   背包物品(): string[] {
-    const 栏 = this.快照?.self?.物品栏 as { 物品?: unknown } | undefined;
-    return Array.isArray(栏?.物品) ? 栏.物品.filter((项): 项 is string => typeof 项 === 'string') : [];
+    const 栏 = this.快照?.self?.物品栏 as { 槽?: unknown; 物品?: unknown } | undefined;
+    if (Array.isArray(栏?.槽)) return [...new Set(栏.槽.map((项) => Array.isArray(项) ? 项[0] : null).filter((项): 项 is string => typeof 项 === 'string'))];
+    return Array.isArray(栏?.物品) ? [...new Set(栏.物品.filter((项): 项 is string => typeof 项 === 'string'))] : [];
+  }
+
+  背包快照(): { 槽: Array<{ 物品id: string; 数量: number }>; 格子上限: number; 单格上限: number; 总件数: number } {
+    const 栏 = this.快照?.self?.物品栏 as { 槽?: unknown; 格子上限?: unknown; 单格上限?: unknown; 总件数?: unknown } | undefined;
+    const 槽: Array<{ 物品id: string; 数量: number }> = [];
+    if (Array.isArray(栏?.槽)) {
+      for (const 项 of 栏.槽) {
+        if (!Array.isArray(项) || typeof 项[0] !== 'string' || 项[0].length === 0 || 项[0].length > 48) continue;
+        const 数量 = Math.floor(数字(项[1]));
+        if (!Number.isSafeInteger(数量) || 数量 <= 0) continue;
+        槽.push({ 物品id: 项[0], 数量 });
+        if (槽.length >= 物品栏参数.格子上限) break;
+      }
+    }
+    return {
+      槽,
+      格子上限: Math.max(1, Math.min(物品栏参数.格子上限, Math.floor(数字(栏?.格子上限, 物品栏参数.格子上限)))),
+      单格上限: Math.max(1, Math.min(物品栏参数.单格件数上限, Math.floor(数字(栏?.单格上限, 物品栏参数.单格件数上限)))),
+      总件数: Math.max(0, Math.floor(数字(栏?.总件数, 槽.reduce((和, 墨) => 和 + 墨.数量, 0))))
+    };
+  }
+
+  掉落物列表(): Array<{ id: string; 物品id: string; 数量: number; x: number; z: number; 到期: number }> {
+    const 源 = this.快照?.room?.掉落物;
+    if (!Array.isArray(源)) return [];
+    const 列表: Array<{ id: string; 物品id: string; 数量: number; x: number; z: number; 到期: number }> = [];
+    for (const 项 of 源) {
+      if (!项 || typeof 项 !== 'object' || Array.isArray(项)) continue;
+      const 记录 = 项 as Record<string, unknown>;
+      const id = 文本(记录.id);
+      const 物品id = 文本(记录.物品id);
+      const x = 数字(记录.x, Number.NaN);
+      const z = 数字(记录.z, Number.NaN);
+      if (!id || id.length > 48 || !物品id || 物品id.length > 48 || !Number.isFinite(x) || !Number.isFinite(z)) continue;
+      列表.push({ id, 物品id, 数量: Math.max(1, Math.floor(数字(记录.数量, 1))), x, z, 到期: Math.max(0, 数字(记录.到期)) });
+      if (列表.length >= 物品栏参数.件数上限) break;
+    }
+    return 列表;
+  }
+
+  使用物品(物品id: string, 槽位: number): boolean {
+    if (typeof 物品id !== 'string' || 物品id.length === 0 || 物品id.length > 48) return false;
+    if (!Number.isSafeInteger(槽位) || 槽位 < 0) return false;
+    return this.发送请求('item:use', { 物品id, 槽位 });
+  }
+
+  丢弃物品(物品id: string, 槽位: number, 数量: number): boolean {
+    if (typeof 物品id !== 'string' || 物品id.length === 0 || 物品id.length > 48) return false;
+    if (!Number.isSafeInteger(槽位) || 槽位 < 0) return false;
+    if (!Number.isSafeInteger(数量) || 数量 <= 0) return false;
+    return this.发送请求('item:drop', { 物品id, 槽位, 数量 });
+  }
+
+  拆分物品(物品id: string, 槽位: number, 数量: number): boolean {
+    if (typeof 物品id !== 'string' || 物品id.length === 0 || 物品id.length > 48) return false;
+    if (!Number.isSafeInteger(槽位) || 槽位 < 0 || !Number.isSafeInteger(数量) || 数量 <= 0) return false;
+    return this.发送请求('item:split', { 物品id, 槽位, 数量 });
+  }
+
+  合并物品(物品id: string, 槽位: number): boolean {
+    if (typeof 物品id !== 'string' || 物品id.length === 0 || 物品id.length > 48) return false;
+    if (!Number.isSafeInteger(槽位) || 槽位 < 0) return false;
+    return this.发送请求('item:merge', { 物品id, 槽位 });
+  }
+
+  拾取物品(掉落id: string): boolean {
+    if (typeof 掉落id !== 'string' || 掉落id.length === 0 || 掉落id.length > 48) return false;
+    return this.发送请求('item:pickup', { 掉落id });
   }
   购买物品(物品id: string): boolean {
     if (typeof 物品id !== 'string' || !Object.hasOwn(商店目录, 物品id)) return false;
@@ -1215,6 +1286,11 @@ export class 世界客户端 {
     }
     else if (event.type === 'mission:completed' || event.type === 'mission:started') this.闪烁提示(取文本(event.type === 'mission:completed' ? '提示.任务完成' : '提示.任务开始'));
     else if (event.type === 'economy:cashChanged') this.闪烁提示(取文本('提示.现金变动'));
+    else if (event.type === 'item:used') this.闪烁提示(取文本('物品.已使用').replace('{名称}', 取文本(物品名称键(文本(event.payload?.物品id)))));
+    else if (event.type === 'item:dropped') this.闪烁提示(取文本('物品.已丢弃').replace('{名称}', 取文本(物品名称键(文本(event.payload?.物品id)))).replace('{数量}', String(Math.max(1, Math.floor(数字(event.payload?.数量, 1))))));
+    else if (event.type === 'item:picked') this.闪烁提示(取文本('物品.已拾取').replace('{名称}', 取文本(物品名称键(文本(event.payload?.物品id)))).replace('{数量}', String(Math.max(1, Math.floor(数字(event.payload?.数量, 1))))));
+    else if (event.type === 'item:split') this.闪烁提示(取文本('物品.已拆分').replace('{名称}', 取文本(物品名称键(文本(event.payload?.物品id)))).replace('{数量}', String(Math.max(1, Math.floor(数字(event.payload?.数量, 1))))));
+    else if (event.type === 'item:merged') this.闪烁提示(取文本('物品.已合并').replace('{名称}', 取文本(物品名称键(文本(event.payload?.物品id)))));
     else if (event.type === 'room:invite') this.闪烁提示(取文本('提示.好友邀请'));
     else if (event.type === 'player:wave') { this.闪烁提示(取文本('提示.玩家挥手')); window.dispatchEvent(new CustomEvent('leonida:remote-wave', { detail: event.actorId })); }
     else if (event.type === 'team:invited') { this.组队状态 = 'invited'; this.邀请者 = 文本(event.actorId, this.邀请者); this.闪烁提示(取文本('提示.组队邀请').replace('{name}', 文本(event.payload?.name, 'PLAYER'))); this.最近玩家 = 文本(event.actorId, this.最近玩家); }

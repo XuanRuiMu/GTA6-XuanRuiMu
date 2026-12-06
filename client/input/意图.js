@@ -23,7 +23,7 @@ let 锁定点击时刻 = Number.NEGATIVE_INFINITY;
 let 锁定点击指针 = null;
 let 栏位 = 1;
 
-const 面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'death-screen', 'atm-panel', 'economy-panel'];
+const 面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'death-screen', 'atm-panel', 'economy-panel', 'inventory-panel'];
 
 function 现在() {
   try {

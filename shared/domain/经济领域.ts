@@ -1,25 +1,31 @@
-export type 商店物品 = { id: string; price: number; titleKey: string; kind: 'weapon' | 'ammo' | 'armor' | 'food' };
-export const 商店目录: Readonly<Record<string, 商店物品>> = {
-  pistol: { id: 'pistol', price: 500, titleKey: '商店.手枪', kind: 'weapon' },
-  pistolAmmo: { id: 'pistolAmmo', price: 60, titleKey: '商店.手枪弹药', kind: 'ammo' },
-  shotgun: { id: 'shotgun', price: 1800, titleKey: '商店.霰弹枪', kind: 'weapon' },
-  rifle: { id: 'rifle', price: 3000, titleKey: '商店.突击步枪', kind: 'weapon' },
-  grenade: { id: 'grenade', price: 800, titleKey: '商店.手雷', kind: 'weapon' },
-  armor: { id: 'armor', price: 700, titleKey: '商店.护甲', kind: 'armor' },
-  food: { id: 'food', price: 25, titleKey: '商店.食物', kind: 'food' }
-};
+import { 物品定义表, type 物品类别, type 物品定义 } from './物品定义.js';
 
-export type 收购物品 = { id: string; 回收价: number; titleKey: string; kind: 'weapon' | 'ammo' | '赃物' };
-export const 收购目录: Readonly<Record<string, 收购物品>> = {
-  pistol: { id: 'pistol', 回收价: 250, titleKey: '商店.手枪', kind: 'weapon' },
-  pistolAmmo: { id: 'pistolAmmo', 回收价: 30, titleKey: '商店.手枪弹药', kind: 'ammo' },
-  shotgun: { id: 'shotgun', 回收价: 900, titleKey: '商店.霰弹枪', kind: 'weapon' },
-  rifle: { id: 'rifle', 回收价: 1500, titleKey: '商店.突击步枪', kind: 'weapon' },
-  grenade: { id: 'grenade', 回收价: 400, titleKey: '商店.手雷', kind: 'weapon' },
-  赃物袋: { id: '赃物袋', 回收价: 120, titleKey: '商店.赃物袋', kind: '赃物' },
-  现金袋: { id: '现金袋', 回收价: 600, titleKey: '商店.现金袋', kind: '赃物' },
-  散落货袋: { id: '散落货袋', 回收价: 90, titleKey: '商店.散落货袋', kind: '赃物' }
-};
+export type 商店种类 = 'weapon' | 'ammo' | 'armor' | 'food';
+export type 收购种类 = 商店种类 | '鱼' | '赃物';
+export type 商店物品 = { id: string; price: number; titleKey: string; kind: 商店种类 };
+export type 收购物品 = { id: string; 回收价: number; titleKey: string; kind: 收购种类 };
+
+function 商店种类(类别: 物品类别): 商店种类 {
+  if (类别 === '武器') return 'weapon';
+  if (类别 === '弹药') return 'ammo';
+  if (类别 === '护甲') return 'armor';
+  return 'food';
+}
+
+function 收购种类(类别: 物品类别): 收购种类 {
+  return 类别 === '鱼' || 类别 === '赃物' ? 类别 : 商店种类(类别);
+}
+
+const 可买入 = (定义: 物品定义): boolean => 定义.可买入 && 定义.买价 !== null;
+const 可卖出 = (定义: 物品定义): boolean => 定义.可卖出 && 定义.卖价 !== null;
+
+export const 商店目录: Readonly<Record<string, 商店物品>> = Object.freeze(Object.fromEntries(
+  Object.values(物品定义表).filter(可买入).map(定义 => [定义.id, Object.freeze({ id: 定义.id, price: 定义.买价 as number, titleKey: 定义.名称键, kind: 商店种类(定义.类别) })])
+)) as Readonly<Record<string, 商店物品>>;
+
+export const 收购目录: Readonly<Record<string, 收购物品>> = Object.freeze(Object.fromEntries(
+  Object.values(物品定义表).filter(可卖出).map(定义 => [定义.id, Object.freeze({ id: 定义.id, 回收价: 定义.卖价 as number, titleKey: 定义.名称键, kind: 收购种类(定义.类别) })])
+)) as Readonly<Record<string, 收购物品>>;
 
 export type 购买结果 = { ok: boolean; reason?: 'UNKNOWN_ITEM' | 'INSUFFICIENT_FUNDS' | 'ALREADY_OWNED' | 'INVALID_BUYER'; cash: number; item?: 商店物品 };
 export type 卖出结果 = { ok: boolean; reason?: 'UNKNOWN_ITEM' | 'NOT_OWNED' | 'INVALID_SELLER' | 'OVERFLOW'; cash: number; item?: 收购物品 };

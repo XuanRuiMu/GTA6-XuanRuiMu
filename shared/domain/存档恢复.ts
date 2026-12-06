@@ -2,6 +2,8 @@ import { 最大现金 } from './玩家状态.js';
 import { 校验和, 存档版本, type 存档任务项 } from './存档.js';
 import { 城市边界 } from './罪恶都市世界.js';
 import { 武器表, 是武器编号, type 武器编号 } from './武器定义.js';
+import { 物品栏参数, type 物品栏 as 物品栏容器 } from './物品栏.js';
+import { 取物品定义, 物品可入包 } from './物品定义.js';
 import { 收藏注册表 } from './收藏领域.js';
 
 export type 恢复位置 = { x: number; y: number; z: number };
@@ -18,6 +20,7 @@ export type 存档恢复请求 = {
   载具: string | null;
   任务进度: 存档任务项[];
   原生任务存档: Record<string, unknown>;
+  物品栏: 物品栏容器 | null;
 };
 
 export type 存档恢复原因 =
@@ -40,6 +43,7 @@ export type 存档恢复原因 =
   | '任务进度越界'
   | '缺少任务存档'
   | '任务存档越界'
+  | '物品栏越界'
   | '载具越界';
 
 export type 存档恢复结果 =
@@ -56,6 +60,7 @@ export type 恢复回执 = {
   位置: 恢复位置;
   载具: string | null;
   任务: { 进行中: string | null; 已完成: number };
+  物品栏: number;
 };
 
 export const 恢复武器备弹上限 = 100000;
@@ -103,6 +108,7 @@ export function 恢复说明(原因: 存档恢复原因): string {
   if (原因 === '任务进度越界') return '存档任务进度列表不合法';
   if (原因 === '缺少任务存档') return '存档缺少任务进度';
   if (原因 === '任务存档越界') return '存档任务进度不合法';
+  if (原因 === '物品栏越界') return '存档背包数据不合法';
   if (原因 === '载具越界') return '存档载具编号不合法';
   return '存档格式不正确';
 }
@@ -138,6 +144,25 @@ function 解析武器列表(源: unknown): 恢复武器[] | null {
   return 列表;
 }
 
+function 解析背包(源: unknown): 物品栏容器 | null {
+  if (!Array.isArray(源)) return null;
+  const 槽: Array<{ 物品id: string; 数量: number }> = [];
+  let 合计 = 0;
+  for (const 项 of 源) {
+    if (!是对象(项)) return null;
+    const id = 项.物品;
+    if (typeof id !== 'string' || id.length === 0 || id.length > 48) return null;
+    if (!整数在(项.数量, 1, 物品栏参数.单格件数上限)) return null;
+    const 定义 = 取物品定义(id);
+    if (!定义) return null;
+    if (!物品可入包(定义)) continue;
+    槽.push({ 物品id: id, 数量: 项.数量 as number });
+    合计 += 项.数量 as number;
+    if (槽.length > 物品栏参数.格子上限 || 合计 > 物品栏参数.件数上限) return null;
+  }
+  return { 槽, 修订: 0 };
+}
+
 export function 解析存档恢复(消息: unknown): 存档恢复结果 {
   if (!是对象(消息)) return { 成功: false, 原因: '格式' };
   if (!有限数(消息.版本)) return { 成功: false, 原因: '缺少版本' };
@@ -168,6 +193,12 @@ export function 解析存档恢复(消息: unknown): 存档恢复结果 {
 
   const 武器 = 内容.武器 !== undefined ? 解析武器映射(内容.武器) : 解析武器列表(内容.物品栏);
   if (!武器) return { 成功: false, 原因: 内容.武器 !== undefined || Array.isArray(内容.物品栏) ? '武器越界' : '缺少武器' };
+
+  let 恢复物品栏: 物品栏容器 | null = null;
+  if (内容.背包 !== undefined) {
+    恢复物品栏 = 解析背包(内容.背包);
+    if (!恢复物品栏) return { 成功: false, 原因: '物品栏越界' };
+  }
 
   let 当前武器: 武器编号 | null = null;
   if (内容.当前武器 !== undefined && 内容.当前武器 !== null) {
@@ -226,7 +257,8 @@ export function 解析存档恢复(消息: unknown): 存档恢复结果 {
       收藏,
       载具,
       任务进度,
-      原生任务存档: JSON.parse(JSON.stringify(任务存档)) as Record<string, unknown>
+      原生任务存档: JSON.parse(JSON.stringify(任务存档)) as Record<string, unknown>,
+      物品栏: 恢复物品栏
     }
   };
 }

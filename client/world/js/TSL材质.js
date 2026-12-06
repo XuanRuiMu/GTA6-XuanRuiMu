@@ -264,9 +264,76 @@ function 取漫反射纹理(路径) {
 export function 设置各向异性上限(上限) {
   各向异性上限 = Math.max(1, Math.floor(Number(上限) || 16));
   for (const 纹理 of _漫反射纹理缓存.values()) 纹理.anisotropy = 各向异性上限;
+  if (_沥青贴图缓存) _沥青贴图缓存.anisotropy = 各向异性上限;
 }
-const 沥青纹理 = () => 取漫反射纹理(资源地址('textures/asphalt-diffuse.jpg'));
-const 铺装纹理 = () => 取漫反射纹理(资源地址('textures/pavement-diffuse.jpg'));
+
+const 沥青贴图边长 = 512;
+const 沥青贴图覆盖米 = 4.0;
+const 铺装贴图覆盖米 = 2.6;
+const 沥青贴图细频 = 128;
+const 沥青贴图中频 = 32;
+const 沥青贴图粗频 = 8;
+const 沥青贴图大频 = 3;
+const 沥青颗粒下限 = 0.34;
+const 沥青颗粒增益 = 0.66;
+let _沥青贴图缓存 = null;
+
+function 平铺值噪声(边长, 频率, 种子) {
+  const 网格 = new Float32Array(频率 * 频率);
+  let 状态 = 种子 >>> 0;
+  for (let i = 0; i < 网格.length; i++) {
+    状态 ^= 状态 << 13; 状态 >>>= 0;
+    状态 ^= 状态 >>> 17;
+    状态 ^= 状态 << 5; 状态 >>>= 0;
+    网格[i] = (状态 >>> 8) / 16777216;
+  }
+  const 输出 = new Float32Array(边长 * 边长);
+  const 缩放 = 频率 / 边长;
+  for (let y = 0; y < 边长; y++) {
+    const fy = y * 缩放;
+    const y0 = Math.floor(fy) % 频率;
+    const y1 = (y0 + 1) % 频率;
+    const ty = fy - Math.floor(fy);
+    const sy = ty * ty * (3 - 2 * ty);
+    for (let x = 0; x < 边长; x++) {
+      const fx = x * 缩放;
+      const x0 = Math.floor(fx) % 频率;
+      const x1 = (x0 + 1) % 频率;
+      const tx = fx - Math.floor(fx);
+      const sx = tx * tx * (3 - 2 * tx);
+      const a = 网格[y0 * 频率 + x0], b = 网格[y0 * 频率 + x1];
+      const c = 网格[y1 * 频率 + x0], d = 网格[y1 * 频率 + x1];
+      输出[y * 边长 + x] = (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+    }
+  }
+  return 输出;
+}
+
+function 沥青程序化贴图() {
+  if (_沥青贴图缓存) return _沥青贴图缓存;
+  const 细 = 平铺值噪声(沥青贴图边长, 沥青贴图细频, 0x9e3779b9);
+  const 中 = 平铺值噪声(沥青贴图边长, 沥青贴图中频, 0x85ebca6b);
+  const 粗 = 平铺值噪声(沥青贴图边长, 沥青贴图粗频, 0xc2b2ae35);
+  const 大 = 平铺值噪声(沥青贴图边长, 沥青贴图大频, 0x27d4eb2f);
+  const 数据 = new Uint8Array(沥青贴图边长 * 沥青贴图边长 * 4);
+  for (let i = 0; i < 沥青贴图边长 * 沥青贴图边长; i++) {
+    const 颗粒 = 细[i] * 0.62 + 中[i] * 0.26 + 粗[i] * 0.12;
+    const 斑驳 = 粗[i] * 0.45 + 大[i] * 0.55;
+    数据[i * 4] = Math.round(Math.min(1, Math.max(0, 沥青颗粒下限 + 颗粒 * 沥青颗粒增益)) * 255);
+    数据[i * 4 + 1] = Math.round(Math.min(1, Math.max(0, 细[i] * 0.55 + 中[i] * 0.45)) * 255);
+    数据[i * 4 + 2] = Math.round(Math.min(1, Math.max(0, 斑驳 * 0.7 + 细[i] * 0.3)) * 255);
+    数据[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, 大[i])) * 255);
+  }
+  const 贴图 = new THREE.DataTexture(数据, 沥青贴图边长, 沥青贴图边长, THREE.RGBAFormat);
+  贴图.wrapS = 贴图.wrapT = THREE.RepeatWrapping;
+  贴图.magFilter = THREE.LinearFilter;
+  贴图.minFilter = THREE.LinearMipmapLinearFilter;
+  贴图.generateMipmaps = true;
+  贴图.anisotropy = 各向异性上限;
+  贴图.needsUpdate = true;
+  _沥青贴图缓存 = 贴图;
+  return 贴图;
+}
 const 树皮纹理 = () => 取漫反射纹理(资源地址('textures/bark-diffuse.jpg'));
 const 抹灰纹理 = () => 取漫反射纹理(资源地址('textures/plaster-diffuse.jpg'));
 
@@ -1103,9 +1170,11 @@ function 创建战前建筑材质(opts = {}) {
       .mul(brickRnd.mul(0.14).add(1.0))
       .mul(brickShiftVec);
     const masonryWithMortar = mix(masonryTint, masonryTint.mul(0.62), mortarJoint);
+    const 层横带 = 滤波器脉冲(fract(gridV), 0.90, 1.0, fw.y).mul(front);
     const masonryWeathered = mix(masonryWithMortar, cSoot, sootDirt)
       .mul(float(1.0).sub(corniceShadow))
-      .mul(float(1.0).sub(isSillUnderShadow.mul(0.42)))
+      .mul(float(1.0).sub(层横带.mul(0.18)))
+      .mul(float(1.0).sub(isSillUnderShadow.mul(0.52)))
       .mul(float(1.0).sub(acUnderShadow))
       .add(城市统一量.uSunColor.mul(isSillTop.mul(0.24)))
       .add(cStone.mul(0.07))
@@ -1119,8 +1188,8 @@ function 创建战前建筑材质(opts = {}) {
     const recessShade = float(1.0).sub(max(lintelShadow, jambShadow));
 
     const upperGlassBase = mix(aptRoom.xyz.mul(color(0xb6c6bf)), cGlass, upperGrime);
-    const 天空反射 = mix(城市统一量.uSkyHorizonColor, 城市统一量.uSkyTopColor, fresnel.mul(0.6)).mul(fresnel.mul(0.42).add(0.30));
-    const glassCol = mix(upperGlassBase, 天空反射, fresnel.mul(0.45).add(0.44)).mul(recessShade);
+    const 天空反射 = mix(城市统一量.uSkyHorizonColor, 城市统一量.uSkyTopColor, fresnel.mul(0.6)).mul(fresnel.mul(0.30).add(0.20));
+    const glassCol = mix(upperGlassBase, 天空反射, fresnel.mul(0.30).add(0.24)).mul(recessShade);
 
     const frameCol = masonryTint.mul(0.46).mul(recessShade);
     const roofNoise = noise2D(positionWorld.xz.mul(0.35));
@@ -1791,12 +1860,19 @@ const roadCracks = Fn(([wxz, foot, worn]) => {
 });
 
 const ASPHALT_RELIEF = [
-  { f: 8.5, a: 0.005, turn: 0.3 },
-  { f: 19.0, a: 0.0022, turn: 1.1 },
-  { f: 36.0, a: 0.0016, turn: 2.3 },
-  { f: 90.0, a: 0.003, turn: 0.7 },
-  { f: 200.0, a: 0.002, turn: 1.9 }
+  { f: 8.5, a: 0.009, turn: 0.3 },
+  { f: 19.0, a: 0.004, turn: 1.1 },
+  { f: 36.0, a: 0.0028, turn: 2.3 },
+  { f: 90.0, a: 0.005, turn: 0.7 },
+  { f: 200.0, a: 0.0035, turn: 1.9 }
 ];
+const 路面网格角 = 29.02 * Math.PI / 180;
+const 车辙纵向频率 = 0.035;
+const 车辙横向频率 = 2.2;
+const 车辙阈值 = 0.62;
+const 车辙过渡 = 0.22;
+const 车辙暗化 = 0.3;
+const 油带暗化 = 0.34;
 const reliefCellsPerPixel = (i, extent) => extent.mul(ASPHALT_RELIEF[i].f);
 const asphaltReliefResolved = (i, foot) => float(1.0).sub(smoothstep(0.2, 0.5, reliefCellsPerPixel(i, min(foot.x, foot.y))));
 const asphaltReliefUnresolved = (i, foot) =>
@@ -1814,8 +1890,8 @@ function 创建路面材质() {
     roughness: 0.65
   });
 
-  const cAsphaltDark = color(0x3e4043);
-  const cAsphaltLight = color(0x6a6c70);
+  const cAsphaltDark = color(0x35373b);
+  const cAsphaltLight = color(0x77797e);
   const cOldPatch = color(0x77787a);
   const cFreshPatch = color(0x3b3c3f);
   const cSealant = color(0x343537);
@@ -1939,18 +2015,37 @@ function 创建路面材质() {
       smoothstep(0.58, 0.84, tableNoise(vec2(wx.mul(0.42), wz.mul(0.42))).w).mul(detail));
     const mottle = tableNoise(vec2(wx.mul(0.9), wz.mul(0.9)).add(41.0)).x.mul(0.65).add(tableNoise(vec2(wx.mul(2.3), wz.mul(2.3)).add(7.0)).y.mul(0.35));
 
-    const 沥青 = texture(沥青纹理(), positionWorld.xz).rgb;
-    const baseAsphalt = mix(
-      mix(
-        cAsphaltDark,
-        cAsphaltLight,
-        microAggregate.sub(0.5).mul(0.3).add(fineGrain.sub(0.5).mul(0.16)).add(patchNoise.sub(0.5).mul(0.08))
-          .add(smoothstep(0.3, 0.7, mottle).sub(0.5).mul(0.08)).add(0.45)
-      )
-        .mul(float(1.0).sub(oilyStain.mul(0.18))),
-      沥青,
-      detail
+    const 沥青样 = texture(沥青程序化贴图(), positionWorld.xz.div(沥青贴图覆盖米));
+    const 沥青颗粒 = 沥青样.r;
+    const 沥青斑驳 = 沥青样.b;
+    const 沥青大斑 = 沥青样.a;
+    const 沿轴 = vec2(
+      wx.mul(Math.cos(路面网格角)).add(wz.mul(Math.sin(路面网格角))),
+      wz.mul(Math.cos(路面网格角)).sub(wx.mul(Math.sin(路面网格角)))
     );
+    const 车辙 = max(
+      smoothstep(车辙阈值, 车辙阈值 + 车辙过渡, tableNoise(vec2(沿轴.x.mul(车辙纵向频率), 沿轴.y.mul(车辙横向频率))).y),
+      smoothstep(车辙阈值, 车辙阈值 + 车辙过渡, tableNoise(vec2(沿轴.y.mul(车辙纵向频率), 沿轴.x.mul(车辙横向频率))).x)
+    );
+    const 油带 = max(
+      smoothstep(0.7, 0.92, tableNoise(vec2(沿轴.x.mul(0.02), 沿轴.y.mul(1.1)).add(53.0)).z),
+      smoothstep(0.7, 0.92, tableNoise(vec2(沿轴.y.mul(0.02), 沿轴.x.mul(1.1)).add(91.0)).z)
+    );
+    const baseAsphalt = mix(
+      cAsphaltDark,
+      cAsphaltLight,
+      沥青颗粒.sub(0.5).mul(0.62)
+        .add(沥青斑驳.sub(0.5).mul(0.30))
+        .add(沥青大斑.sub(0.5).mul(0.34))
+        .add(smoothstep(0.3, 0.7, mottle).sub(0.5).mul(0.26))
+        .add(microAggregate.sub(0.35).mul(0.16))
+        .add(patchNoise.sub(0.5).mul(0.16))
+        .add(fineGrain.sub(0.5).mul(0.10))
+        .add(0.48)
+    )
+      .mul(float(1.0).sub(oilyStain.mul(0.18)))
+      .mul(float(1.0).sub(车辙.mul(车辙暗化)))
+      .mul(float(1.0).sub(油带.mul(油带暗化)));
 
     const patchCol = mix(mix(baseAsphalt, cOldPatch, 0.45).mul(1.08), cFreshPatch, patchFresh);
     const repaired = mix(baseAsphalt, patchCol, patchCover)
@@ -1971,7 +2066,9 @@ function 创建路面材质() {
       const slope = 0.384 * ASPHALT_RELIEF[i].a * ASPHALT_RELIEF[i].f;
       unresolved = unresolved.add(asphaltReliefUnresolved(i, foot).mul(2.0 * slope * slope));
     }
-    const micro = float(0.58).add(worn.mul(0.06)).add(tableNoise(positionWorld.xz.mul(0.7).add(5.0)).w.sub(0.5).mul(0.1));
+    const 沥青粗样 = texture(沥青程序化贴图(), positionWorld.xz.div(沥青贴图覆盖米)).b;
+    const micro = float(0.58).add(worn.mul(0.06)).add(tableNoise(positionWorld.xz.mul(0.7).add(5.0)).w.sub(0.5).mul(0.1))
+      .add(沥青粗样.sub(0.5).mul(0.22));
     const asphalt = sqrt(sqrt(pow(micro, 4.0).add(unresolved)));
     const dry = mix(asphalt, float(0.45), max(patchSeal, tarSnake))
       .sub(oilDrip.mul(0.15))
@@ -2010,6 +2107,7 @@ function 创建路面材质() {
       relief = relief.add(asphaltReliefOctave(i, positionWorld.xz, gx, gy).mul(asphaltReliefResolved(i, foot)));
     }
     const chipRelief = chips.mul(0.0015).mul(midFade);
+    const 沥青粒高 = texture(沥青程序化贴图(), positionWorld.xz.div(沥青贴图覆盖米)).g.sub(0.5).mul(0.0045);
     const snakeBead = tarSnake.mul(0.0018);
     const crackGroove = crack.mul(0.003).mul(smoothstep(0.03, 0.006, px));
     const patchStep = smoothstep(ramp, ramp.negate(), patchDist).mul(hasPatch).mul(0.004);
@@ -2017,7 +2115,7 @@ function 创建路面材质() {
     const bowl = pothole.mul(0.03);
     const manholeRelief = manhole.z.sub(0.004).mul(coarseFade);
 
-    const height = swell.add(ripples).add(relief.mul(float(1.0).sub(film.mul(0.5)))).add(chipRelief).add(snakeBead)
+    const height = swell.add(ripples).add(relief.mul(float(1.0).sub(film.mul(0.5)))).add(沥青粒高).add(chipRelief).add(snakeBead)
       .sub(crackGroove).add(patchStep).add(sealBead).sub(bowl);
     return bumpNormal(mix(height, manholeRelief, isManhole).mul(float(1.0).sub(puddle)));
   })();
@@ -2122,6 +2220,8 @@ function 创建人行道材质() {
   const swPuddle = swWet.y.mul(smoothstep(0.5, 0.9, normalWorldGeometry.y));
   const swFresnel = pow(float(1.0).sub(clamp(normalize(cameraPosition.sub(positionWorld)).y, 0.0, 1.0)), 5.0).mul(0.98).add(0.02);
   const pixelSize = length(fwidth(positionWorld.xz));
+  const 足迹 = fwidth(positionWorld.xz);
+  const 细节尺度 = min(足迹.x, 足迹.y);
 
   const FLAG = 1.524;
   const wxz = positionWorld.xz;
@@ -2144,7 +2244,7 @@ function 创建人行道材质() {
     const notReplaced = float(1.0).sub(replaced.mul(0.8)).toVar();
     const coord = vec2(gumCoord).toVar();
     const id = vec2(gumId).toVar();
-    return fadedDetail(px.lessThan(0.04), 0.0, () => {
+    return fadedDetail(细节尺度.lessThan(0.04), 0.0, () => {
       const gumDensity = smoothstep(0.3, 0.8, noise2D(wxz.mul(0.07).add(5.3))).mul(0.4).add(0.12).mul(notReplaced);
       return fadedDetail(hash2D(id.add(vec2(7.7, 3.3))).greaterThanEqual(float(1.0).sub(gumDensity)), 0.0, () => {
         const gumCentre = vec2(hash2D(id.add(vec2(11.3, 2.9))), hash2D(id.add(vec2(23.9, 17.4)))).mul(0.6).add(0.2);
@@ -2152,7 +2252,7 @@ function 创建人行道材质() {
         const gumWobble = noise2D(coord.mul(9.0)).sub(0.5).mul(0.35).add(1.0);
         const gumDist = length(fract(coord).sub(gumCentre)).mul(gumCell).mul(gumWobble);
         const gumAA = max(px, 0.001);
-        return smoothstep(gumRadius.add(gumAA), gumRadius.sub(gumAA.mul(0.5)), gumDist).mul(smoothstep(0.04, 0.015, px));
+        return smoothstep(gumRadius.add(gumAA), gumRadius.sub(gumAA.mul(0.5)), gumDist).mul(smoothstep(0.04, 0.015, 细节尺度));
       });
     });
   })();
@@ -2170,37 +2270,33 @@ function 创建人行道材质() {
   mat.colorNode = Fn(() => {
     const wx = positionWorld.x;
     const wz = positionWorld.z;
-    const px = float(pixelSize).toVar();
     const camDist = length(positionWorld.sub(cameraPosition)).toVar();
     const detail = smoothstep(190.0, 16.0, camDist).toVar();
 
     const tone = noise2D(vec2(wx.mul(0.48), wz.mul(0.48)));
     const stainField = noise2D(vec2(wx.mul(0.8), wz.mul(0.8)).add(17.0)).mul(0.65).add(noise2D(vec2(wx.mul(2.6), wz.mul(2.6))).mul(0.35));
     const stain = smoothstep(0.52, 0.86, stainField).mul(mix(float(0.24), float(0.08), replaced));
-    const grit = fadedDetail(px.lessThan(0.07).and(camDist.lessThan(190.0)), 0.0, () =>
-      noise2D(vec2(wx.mul(14.0), wz.mul(14.0))).sub(0.5).mul(0.07).mul(detail).mul(smoothstep(0.07, 0.02, px)));
-    const mottle = fadedDetail(px.lessThan(0.15), 0.0, () =>
+    const grit = fadedDetail(细节尺度.lessThan(0.07).and(camDist.lessThan(190.0)), 0.0, () =>
+      noise2D(vec2(wx.mul(14.0), wz.mul(14.0))).sub(0.5).mul(0.07).mul(detail).mul(smoothstep(0.07, 0.02, 细节尺度)));
+    const mottle = fadedDetail(细节尺度.lessThan(0.15), 0.0, () =>
       noise2D(vec2(wx.mul(3.1), wz.mul(3.1)).add(41.0)).mul(0.6).add(noise2D(vec2(wx.mul(7.3), wz.mul(7.3))).mul(0.4))
-        .sub(0.5).mul(0.12).mul(smoothstep(0.15, 0.05, px)));
-    const aggregate = fadedDetail(px.lessThan(0.02), 0.0, () =>
-      noise2D(vec2(wx.mul(55.0), wz.mul(55.0))).sub(0.5).mul(0.08).mul(smoothstep(0.02, 0.006, px)));
+        .sub(0.5).mul(0.12).mul(smoothstep(0.15, 0.05, 细节尺度)));
+    const aggregate = fadedDetail(细节尺度.lessThan(0.02), 0.0, () =>
+      noise2D(vec2(wx.mul(55.0), wz.mul(55.0))).sub(0.5).mul(0.08).mul(smoothstep(0.02, 0.006, 细节尺度)));
 
     const flagTone = flagHash.sub(0.5).mul(0.2).add(1.0).mul(mix(float(1.0), float(1.1), replaced));
-    const 铺装 = texture(铺装纹理(), positionWorld.xz).rgb.mul(flagTone).mul(float(1.0).sub(stain.mul(0.5)));
-    const concrete = mix(
-      mix(cConcreteB, cConcreteA, tone)
-        .mul(flagTone)
-        .mul(float(1.0).sub(stain))
-        .mul(mottle.add(1.0))
-        .add(grit.add(aggregate).mul(0.6))
-        .mul(tooledBand.mul(0.06).add(1.0))
-        .mul(float(1.0).sub(jointGrime.mul(0.18))),
-      铺装,
-      detail
-    );
+    const 铺装颗粒 = texture(沥青程序化贴图(), positionWorld.xz.div(铺装贴图覆盖米));
+    const concrete = mix(cConcreteB, cConcreteA, tone.mul(0.55).add(铺装颗粒.r.mul(0.45)))
+      .mul(flagTone)
+      .mul(float(1.0).sub(stain))
+      .mul(mottle.add(1.0))
+      .add(grit.add(aggregate).mul(0.6))
+      .add(铺装颗粒.r.sub(0.5).mul(0.16))
+      .mul(tooledBand.mul(0.08).add(1.0))
+      .mul(float(1.0).sub(jointGrime.mul(0.18)));
 
     const withGum = mix(concrete, mix(cGumNew, cGumOld, gumAge), gum.mul(mix(float(0.9), float(0.45), gumAge)));
-    const withJoints = withGum.mul(float(1.0).sub(joints.mul(0.72))).mul(float(1.0).sub(crack.mul(0.5))).mul(float(1.0).sub(jointGrime.mul(0.12)));
+    const withJoints = withGum.mul(float(1.0).sub(joints.mul(0.85))).mul(float(1.0).sub(crack.mul(0.62))).mul(float(1.0).sub(jointGrime.mul(0.16)));
 
     return withJoints
       .mul(mix(float(1.0), float(0.72), max(swWet.x, swPuddle)))
@@ -2223,15 +2319,16 @@ function 创建人行道材质() {
     const detail = smoothstep(140.0, 14.0, camDist);
     const rampPx = px.mul(2.0);
 
-    const groove = float(1.0).sub(smoothstep(0.003, max(float(0.012), rampPx), edgeDist)).mul(0.006).mul(smoothstep(0.02, 0.006, px));
+    const groove = float(1.0).sub(smoothstep(0.003, max(float(0.012), rampPx), edgeDist)).mul(0.006).mul(smoothstep(0.02, 0.006, 细节尺度));
     const tiltAngle = hash2D(flagId.add(vec2(2.3, 13.1))).mul(Math.PI * 2.0);
     const tiltSlope = hash2D(flagId.add(vec2(29.3, 3.7))).mul(0.012).mul(float(1.0).sub(replaced));
     const tilt = dot(flagLocal, vec2(cos(tiltAngle), sin(tiltAngle))).mul(FLAG).mul(tiltSlope)
       .mul(smoothstep(0.0, max(float(0.06), px.mul(3.0)), edgeDist));
     const grain = fadedDetail(camDist.lessThan(140.0), 0.0, () => noise2D(vec2(wx.mul(4.5), wz.mul(4.5))).sub(0.5).mul(0.003));
-    const pores = fadedDetail(px.lessThan(0.012), 0.0, () =>
+    const 铺装粒高 = texture(沥青程序化贴图(), positionWorld.xz.div(铺装贴图覆盖米)).g.sub(0.5).mul(0.0032);
+    const pores = fadedDetail(细节尺度.lessThan(0.012), 0.0, () =>
       noise2D(vec2(wx.mul(38.0), wz.mul(38.0))).sub(0.5).mul(0.0008).mul(smoothstep(0.012, 0.004, px)));
-    const height = grain.add(pores).add(tilt).sub(groove).sub(crack.mul(0.0015)).add(gum.mul(0.0008))
+    const height = grain.add(铺装粒高).add(pores).add(tilt).sub(groove).sub(crack.mul(0.0015)).add(gum.mul(0.0008))
       .mul(detail).mul(float(1.0).sub(swPuddle));
     return bumpNormal(height);
   })();

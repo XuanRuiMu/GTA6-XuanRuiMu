@@ -108,7 +108,7 @@ test('房间_库存耗尽后买不到', () => {
 test('快照_只下发有货商店的库存条目', () => {
   const { 房间 } = 新房间();
   const 库存 = 房间.快照('a').room?.商店库存 as Record<string, unknown>;
-  assert.deepEqual(Object.keys(库存).sort(), ['BianLiDian', 'DangPu']);
+  assert.deepEqual(Object.keys(库存).sort(), ['BianLiDian', 'CanTing01', 'DangPu', 'ErShouDian01', 'JiaYouZhan01', 'JiuLeiDian01']);
   assert.equal(Object.hasOwn(库存, 'DaJinKu'), false);
 });
 

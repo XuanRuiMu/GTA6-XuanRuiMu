@@ -360,10 +360,11 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
           if (!成功) {
             const 射击原因 = 动作 === 'combat:shoot' ? room.射击拒绝(state.id!) : null;
             if (动作 === 'combat:shoot' && 射击原因 === null) return false;
+            const 物品原因 = 动作.startsWith('item:') ? room.物品拒绝(state.id!) : null;
             const 登车 = 动作 === 'enter' ? room.登车拒绝(state.id!, String(参数[0] ?? ''), 参数[1] === 1 ? 'passenger' : 'driver') : null;
             const 码 = 登车?.码 ?? (射击原因 === null ? 'ACTION_REJECTED' : 'SHOT_REJECTED');
-            玩法日志('warn', '动作拒绝', { 用户: state.id, 动作, 码, ...(射击原因 === null ? {} : { 射击原因 }), ...(typeof 登车?.距离米 === 'number' ? { 平面距离: Number(登车.距离米.toFixed(2)) } : {}) });
-            send(socket, { type: 'action:rejected', code: 码, messageKey: 登车 ? 登车拒绝文本键(登车.码) : 射击原因 === null ? '操作失败' : `战斗.${射击原因}`, action: 动作, ...(射击原因 === null ? {} : { 原因: 射击原因 }) });
+            玩法日志('warn', '动作拒绝', { 用户: state.id, 动作, 码, ...(射击原因 === null ? {} : { 射击原因 }), ...(物品原因 === null ? {} : { 物品原因 }), ...(typeof 登车?.距离米 === 'number' ? { 平面距离: Number(登车.距离米.toFixed(2)) } : {}) });
+            send(socket, { type: 'action:rejected', code: 码, messageKey: 登车 ? 登车拒绝文本键(登车.码) : 物品原因 !== null ? `物品.原因.${物品原因}` : 射击原因 === null ? '操作失败' : `战斗.${射击原因}`, action: 动作, ...(射击原因 === null ? {} : { 原因: 射击原因 }), ...(物品原因 === null ? {} : { 原因: 物品原因 }) });
           }
           return 成功;
         };
@@ -404,6 +405,11 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'shop:sell') return void 执行动作('shop:sell', message.itemId);
         if (message.type === 'store:buy') return void 执行动作('store:buy', message.itemId);
         if (message.type === 'store:sell') return void 执行动作('store:sell', message.itemId);
+        if (message.type === 'item:use') return void 执行动作('item:use', message.物品id, message.槽位);
+        if (message.type === 'item:drop') return void 执行动作('item:drop', message.物品id, message.槽位, undefined, message.数量);
+        if (message.type === 'item:split') return void 执行动作('item:split', message.物品id, message.槽位, undefined, message.数量);
+        if (message.type === 'item:merge') return void 执行动作('item:merge', message.物品id, message.槽位);
+        if (message.type === 'item:pickup') return void 执行动作('item:pickup', message.掉落id);
         if (message.type === 'bank:deposit') return void 执行动作('bank:deposit', message.amount);
         if (message.type === 'bank:withdraw') return void 执行动作('bank:withdraw', message.amount);
         if (message.type === 'play:start') return void 执行动作('play:start', `${message.gameId}|${message.venueId}`);

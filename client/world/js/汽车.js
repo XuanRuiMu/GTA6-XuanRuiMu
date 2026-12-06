@@ -46,6 +46,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
 import { 部件, 镜像截面, 圆角矩形形状, 圆角盒 } from './载具.js';
+import { 涂装码 } from '../../../shared/domain/载具涂装.js';
 
 
 const 汽车部件表 = {
@@ -60,14 +61,7 @@ const 汽车部件表 = {
   REAR: 8
 };
 
-const 涂装码表 = {
-  无: 0,
-  警用: 1,
-  波罗出租: 2,
-  出租执照: 3,
-  双色: 4,
-  商用: 5
-};
+const 涂装码表 = 涂装码;
 
 const 商用涂装 = {
   车身色: 0xe4e5df,

@@ -68,7 +68,7 @@ function 构建地标(scene) {
   const metlifeSignMat = new THREE.MeshBasicNodeMaterial({ map: metlifeSignTex });
 
   const LIMESTONE_CROWN = {
-    stoneColor: 0xdad0bc,
+    stoneColor: 0xbfb5a0,
     trimColor: 0xa89e8a,
     windowGlassColor: 0x1a2836,
     windowWidth: 2.5,
@@ -80,7 +80,7 @@ function 构建地标(scene) {
     seed: 19.31
   };
   const MARBLE_STONE = {
-    stoneColor: 0xe6e0d4,
+    stoneColor: 0xc9c2b2,
     trimColor: 0xa09888,
     windowGlassColor: 0x1a2634,
     windowWidth: 2.4,

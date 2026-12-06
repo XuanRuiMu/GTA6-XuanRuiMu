@@ -9,6 +9,7 @@ import { 商店表 } from '../../shared/domain/商店实体.js';
 import { 商店目录, 收购目录 } from '../../shared/domain/经济领域.js';
 import { 随机事件定义表 } from '../../shared/domain/随机事件.js';
 import { 赌场锚点, 赌桌限额 } from '../../shared/domain/赌场领域.js';
+import { 取物品定义 } from '../../shared/domain/物品定义.js';
 
 const 便利店 = 商店表['BianLiDian'];
 const 当铺距离 = (位置: { x: number; z: number }) => Math.hypot(位置.x - 商店表['DangPu'].x, 位置.z - 商店表['DangPu'].z);
@@ -54,7 +55,7 @@ test('经济_购买判定_弹药必须先有枪', () => {
 });
 
 test('经济_购买判定_目录外商品判为无此商品', () => {
-  assert.equal(购买判定(5000, 'smg', []).原因键, '经济.原因.无此商品');
+  assert.equal(购买判定(5000, 'rpg', []).原因键, '经济.原因.无此商品');
 });
 
 test('经济_卖出判定_未持有与已持有', () => {
@@ -154,7 +155,7 @@ test('经济_入口提示文案替换店名与动作', () => {
 test('经济_买入卖出目录与收购目录对得上_没有买不到的死商品', () => {
   const 赃物 = new Set(随机事件定义表.flatMap(定义 => 定义.赃物 ? [定义.赃物.物品id] : []));
   for (const id of Object.keys(收购目录)) {
-    assert.ok(Object.hasOwn(商店目录, id) || 赃物.has(id), `收购目录多出 ${id}：既买不到也不是随机事件赃物`);
+    assert.ok(Object.hasOwn(商店目录, id) || 赃物.has(id) || 取物品定义(id)?.类别 === '鱼', `收购目录多出 ${id}：既买不到也不是随机事件赃物或鱼`);
   }
   for (const id of 赃物) assert.ok(Object.hasOwn(收购目录, id), `赃物 ${id} 必须能销赃`);
   assert.ok(当铺, '商店表里必须有当铺才能卖出');

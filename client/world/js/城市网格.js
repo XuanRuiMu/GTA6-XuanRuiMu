@@ -463,9 +463,9 @@ function createWaterfrontPierMaterials() {
     const fwx = max(fwidth(h).div(bay), 0.0005);
     const win = band(fy, sill, head, fwy).mul(band(fx, wf.mul(-0.5).add(0.5), wf.mul(0.5).add(0.5), fwx)).mul(wall).mul(step(1.2, y));
     const rnd = hash(vec2(floor(h.div(bay)), floor(y.div(fh)).add(bv.mul(17.0))));
-    const wallCol = P.c([0xdadddb, 0xe2dbc8, 0xb4b7b3, 0xb0a691, 0xa39b8e, 0x84463a, 0xefeee8, 0x2f353a, 0x587061, 0x2a3033, 0xc3beb2]);
+    const wallCol = P.c([0xb9b8b2, 0xc4bba6, 0xa9aca8, 0xa79d89, 0x968e82, 0x7c4238, 0xd6d2c6, 0x2f353a, 0x587061, 0x2a3033, 0xb3aea3]);
     const glassCol = P.c([0x25303a, 0x29323a, 0x333f49, 0x283039, 0x111111, 0x2b2725, 0, 0x5a7482, 0, 0, 0]);
-    const roofCol = P.c([0x9a9994, 0x8b8a85, 0x91908b, 0x8c867a, 0x7c776e, 0x6b5e55, 0xe5e5e0, 0x343b41, 0x587061, 0x2a3033, 0xbdb8ac]);
+    const roofCol = P.c([0x8a8984, 0x7d7c77, 0x83827d, 0x7d776c, 0x6f6a62, 0x5f534a, 0xcdcac0, 0x343b41, 0x587061, 0x2a3033, 0xada89d]);
     const trim = step(abs(bv.sub(1.0)), 0.5).mul(band(fy, 0.0, 0.08, fwy)); 
     const seam = lines(h, bay, 0.02).mul(0.22).add(step(abs(bv.sub(2.0)), 0.5).mul(lines(h, 0.6, 0.05)).mul(0.18));
     const facade = mix(wallCol.mul(seam.oneMinus()), color(0x55705f), trim);

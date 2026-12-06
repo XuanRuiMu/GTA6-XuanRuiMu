@@ -2,7 +2,7 @@ import type { 玩家输入, 玩家状态, 玩家存档, 领域事件, 网络实�
 import { 从存档创建玩家, 导出玩家存档, 初始玩家存档, 最大筹码, 最大现金, 体力参数, 切换主角, 主角页快照, 卡路里参数 } from '../../shared/domain/玩家状态.js';
 import { 规范化玩家设置, type 玩家设置存档 } from '../../shared/domain/存档.js';
 import { 应用撞击, 规范化损伤, 空损伤, 是车损区域, 损伤等级, 汇总损伤, type 车损区域 as 车损区域类型 } from '../../shared/domain/车辆损伤.js';
-import { 空物品栏, 加入物品, 取出物品, 物品栏快照, 总件数, 取数量, type 物品栏 as 物品栏类型, type 物品变化 } from '../../shared/domain/物品栏.js';
+import { 空物品栏, 加入物品, 取出物品, 拆分物品, 合并物品, 槽位物品, 物品栏快照, 总件数, 取数量, type 物品栏 as 物品栏类型, type 物品变化 } from '../../shared/domain/物品栏.js';
 import { 篮球场地, 篮球投篮上限, 专注单次增益, 专注值上限, 专注增益窗口毫秒, 专注增益窗口上限 } from '../../shared/domain/篮球场地.js';
 import { 武器领域, 护甲吸收, 解算弹道, 受击击退距离, 受击硬直毫秒, 枪口高度米, 命中柱半径米, 命中身高米, 旁听广播半径米, type 弹道柱体, type 弹道盒体, type 射击拒绝原因 } from '../../shared/domain/武器领域.js';
 import { 武器表, 是武器编号, 射击间隔, 近战招式表, 是近战招式, type 武器编号, type 近战招式 } from '../../shared/domain/武器定义.js';
@@ -14,6 +14,7 @@ import {
 import { 街面命中参数, 街面击杀上报冷却毫秒 } from '../../shared/domain/街面命中领域.js';
 import { 赌场领域, type 赌场游戏 } from '../../shared/domain/赌场领域.js';
 import { 经济领域, 收购目录, type 转换记录 } from '../../shared/domain/经济领域.js';
+import { 取物品定义, 取使用效果 } from '../../shared/domain/物品定义.js';
 import { 任务领域, 自拟任务定义表, type 任务目标, type 赌场目标, type 抢劫目标, type 通缉清零目标 } from '../../shared/domain/任务领域.js';
 import { 原生任务领域, type 世界观测, type 触发区, type 目标状态值, type 任务存档, type 任务存档项, type 追击观测 } from '../../shared/domain/原生任务领域.js';
 import { 按任务取绑定 } from '../../shared/domain/任务地点绑定.js';
@@ -128,6 +129,8 @@ type 警员 = { position: 向量; heading: number; cooldown: number; 生命: num
 
 type 特种警力项 = { 种类: 警察单位种类; position: 向量; heading: number; cooldown: number; 生命: number; 行为: 警察单位 };
 
+type 掉落点 = { id: string; 物品id: string; 数量: number; x: number; y: number; z: number; 到期: number };
+
 export interface 邀请记录 { id: string; fromId: string; toId: string; expiresAt: number }
 
 export class 世界房间 {
@@ -138,6 +141,11 @@ export class 世界房间 {
   static readonly 载具同步半径 = 150;
   static readonly 船只同步半径 = 600;
   static readonly 储物互动半径 = 6;
+  static readonly 掉落距离 = 1.2;
+  static readonly 拾取半径 = 3;
+  static readonly 掉落持续毫秒 = 60000;
+  static readonly 掉落同步半径 = 80;
+  static readonly 掉落上限 = 64;
   static readonly 载具撞击冷却毫秒 = 200;
   static readonly 载具爆炸半径 = 7;
   static readonly 载具爆炸伤害 = 120;
@@ -172,6 +180,9 @@ export class 世界房间 {
   private readonly 物品变化记录 = new Map<string, 物品变化[]>();
   private readonly 开放储物 = new Map<string, string>();
   private readonly 载具储物表 = new Map<string, 物品栏类型>();
+  private readonly 掉落物表 = new Map<string, 掉落点>();
+  private 掉落序号 = 0;
+  private readonly 物品拒绝原因 = new Map<string, string>();
   private readonly 台球会话 = new Map<string, 台球局面>();
   private readonly 台球场地 = new Map<string, string>();
   private readonly 台球最近 = new Map<string, { 白球碰库次数: number; 本杆落袋数: number; 开球: boolean; 八号落袋: boolean }>();
@@ -566,7 +577,7 @@ export class 世界房间 {
     player.移动速度 = 0;
   }
 
-  动作(id: string, action: string, arg?: string | boolean | number, 下注?: number | string, 局标识?: string): boolean {
+  动作(id: string, action: string, arg?: string | boolean | number, 下注?: number | string, 局标识?: string, 数量?: number): boolean {
     const player = this.玩家.get(id);
     if (!player) return false;
     if (action === 'invite') return typeof arg === 'string' && this.邀请玩家(id, arg);
@@ -694,6 +705,11 @@ export class 世界房间 {
     if (action === 'shop:sell' && typeof arg === 'string') return this.卖出(player, arg);
     if (action === 'store:buy' && typeof arg === 'string') return this.线上购买(player, arg);
     if (action === 'store:sell' && typeof arg === 'string') return this.线上卖出(player, arg);
+    if (action === 'item:use' && typeof arg === 'string' && typeof 下注 === 'number') return this.使用物品(player, arg, 下注);
+    if (action === 'item:drop' && typeof arg === 'string' && typeof 下注 === 'number' && typeof 数量 === 'number') return this.丢弃物品(player, arg, 下注, 数量);
+    if (action === 'item:split' && typeof arg === 'string' && typeof 下注 === 'number' && typeof 数量 === 'number') return this.拆分槽(player, arg, 下注, 数量);
+    if (action === 'item:merge' && typeof arg === 'string' && typeof 下注 === 'number') return this.合并槽(player, arg, 下注);
+    if (action === 'item:pickup' && typeof arg === 'string') return this.拾取掉落(player, arg);
     if (action === 'bank:deposit' && typeof arg === 'number') return this.银行存入(player, arg);
     if (action === 'bank:withdraw' && typeof arg === 'number') return this.银行取出(player, arg);
     if (action === 'rob:start' && typeof arg === 'string') return this.开始抢劫(player, arg);
@@ -833,6 +849,7 @@ export class 世界房间 {
     player.heading = 请求.朝向;
     player.cash = 请求.现金;
     if (请求.银行 !== null) player.bank = 请求.银行;
+    if (请求.物品栏) player.物品栏 = { 槽: 请求.物品栏.槽.map(槽 => ({ ...槽 })), 修订: player.物品栏.修订 + 1 };
     player.weapons = 武器;
     player.weapon = 当前武器;
     player.收藏条目 = [...请求.收藏];
@@ -866,11 +883,12 @@ export class 世界房间 {
     this.潜水.恢复(id, this.潜水参与者(player), player.水下发现, false, 潜水参数.最大氧气);
     player.存档修订 = Math.min(1e15, player.存档修订 + 1);
     const 回执: 恢复回执 = {
-      恢复: ['位置', '朝向', '现金', ...(请求.银行 !== null ? ['银行存款'] : []), '武器', '收藏', '任务进度', ...(载具 ? ['载具'] : [])],
+      恢复: ['位置', '朝向', '现金', ...(请求.银行 !== null ? ['银行存款'] : []), '武器', ...(请求.物品栏 ? ['物品栏'] : []), '收藏', '任务进度', ...(载具 ? ['载具'] : [])],
       降级,
       现金: player.cash,
       银行: player.bank,
       武器: Object.keys(武器).length,
+      物品栏: 请求.物品栏 ? 总件数(请求.物品栏) : 0,
       收藏: player.收藏条目.length,
       位置: { ...player.position },
       载具,
@@ -913,7 +931,7 @@ export class 世界房间 {
       players: [...this.玩家.values()].map(player => ({ id: player.id, displayName: player.displayName, position: { ...player.position }, heading: player.heading, health: player.health, alive: player.alive, vehicleId: player.vehicleId, vehicleSeat: player.vehicleSeat, character: player.character, weapon: player.weapon, 本地模式: player.本地模式, action: this.角色动作.get(player.id)?.动作 ?? 'idle', actionSpeed: this.角色动作.get(player.id)?.speed ?? 0, actionServerTime: Date.now() })),
       entities: this.网络载具(自己).concat(this.警察实体(自己)).concat([...this.店铺警卫.entries()].flatMap(([shopId, 警卫列表]) => 警卫列表.map((警卫, 序号) => ({ id: `guard-${shopId}-${序号}`, kind: 'ped' as const, position: { x: 警卫.x, y: 0, z: 警卫.z }, heading: 0, variant: 'security' })))),
       self: 自己 ? { id: 自己.id, displayName: 自己.displayName, position: { ...自己.position }, 室内: 自己.室内 ? { ...自己.室内, 中心: { x: 自己.室内.中心.x, z: 自己.室内.中心.z } } : null, heading: 自己.heading, health: 自己.health, armor: 自己.armor, 体力: Math.round(自己.体力), alive: 自己.alive, vehicleId: 自己.vehicleId, vehicleSeat: 自己.vehicleSeat, 撞击: 自己.撞击 ? { ...自己.撞击 } : undefined, cash: 自己.cash, casinoChips: this.筹码.get(自己.id) ?? 0, bank: 自己.bank, weapon: 自己.weapon, weapons: structuredClone(自己.weapons), wantedLevel: 自己.wantedLevel, wantedHeat: 自己.wantedHeat, 通缉状态: this.通缉.get(自己.id)?.state ?? 'none', 通缉热区: this.通缉.get(自己.id)?.热区() ?? null, missionProgress: { ...自己.missionProgress }, character: 自己.character, 本地模式: 自己.本地模式, action: this.角色动作.get(自己.id)?.动作 ?? 'idle', 氧气: 自己.氧气, 水下发现: [...自己.水下发现], 篮球得分: 自己.篮球得分, 篮球剩余毫秒: 自己.篮球剩余毫秒, 篮球投篮数: 自己.篮球投篮数, 篮球目标: 自己.篮球目标, 篮球进行中: 自己.篮球进行中, 篮球冷却到: 自己.篮球冷却到, focus: 自己.专注值, 主角: 主角页快照(自己), 抢劫: this.抢劫.快照(自己.id, this.时钟()), 玩法: this.玩法快照(自己.id), 姿态: { 蹲伏: this.战姿态.get(自己.id)?.蹲伏 === true, 瞄准: this.战姿态.get(自己.id)?.瞄准 === true, 掩体: this.取掩体快照(自己.id) }, 附近警察: this.附近警察(自己), 物品栏: 物品栏快照(自己.物品栏, this.取出物品变化(自己.id)), 副手: 自己.副手 ? { 武器id: 自己.副手.武器id, magazine: 自己.副手.magazine, reserve: 自己.副手.reserve } : null, 收藏: [...自己.收藏条目], 挑战完成: [...自己.挑战状态.挑战完成], 金牌: [...自己.挑战状态.金牌], 篮筐进度: 计算篮筐进度(自己.篮筐完成表), 原生任务修订: 任务存档修订, ...(需发任务存档 ? { 原生任务存档: structuredClone(自己.原生任务存档 ?? {}) } : {}) } : undefined,
-      room: { id: this.id, maxPlayers: 世界房间.容量, 动物: this.动物.快照(), 随机事件: this.随机事件.快照(自己 ? 自己.position : null), 商店库存: this.商店库存.快照(forId), invites: [...this.邀请.values()].filter(invite => !forId || invite.toId === forId || invite.fromId === forId), 商店: this.商店快照(), ...(自己 ? { 完成度: this.完成度(自己) } : {}) },
+      room: { id: this.id, maxPlayers: 世界房间.容量, 掉落物: this.掉落物快照(自己), 动物: this.动物.快照(), 随机事件: this.随机事件.快照(自己 ? 自己.position : null), 商店库存: this.商店库存.快照(forId), invites: [...this.邀请.values()].filter(invite => !forId || invite.toId === forId || invite.fromId === forId), 商店: this.商店快照(), ...(自己 ? { 完成度: this.完成度(自己) } : {}) },
       missions: forId ? this.任务进度快照(forId) : [],
       legacyMissions: forId ? this.旧任务快照(forId) : [],
       objectives: forId ? this.任务目标快照(forId) : [],
@@ -1705,6 +1723,114 @@ export class 世界房间 {
     return 物品栏快照(玩家.物品栏);
   }
 
+  物品拒绝(id: string): string | null {
+    return this.物品拒绝原因.get(id) ?? null;
+  }
+
+  掉落物快照(观察者?: 玩家状态): 掉落点[] {
+    const 现在 = this.时钟();
+    const 列表: 掉落点[] = [];
+    for (const [id, 记录] of this.掉落物表) {
+      if (记录.到期 <= 现在) { this.掉落物表.delete(id); continue; }
+      if (观察者 && Math.hypot(记录.x - 观察者.position.x, 记录.z - 观察者.position.z) > 世界房间.掉落同步半径) continue;
+      列表.push({ ...记录 });
+      if (列表.length >= 世界房间.掉落上限) break;
+    }
+    return 列表;
+  }
+
+  private 物品失败(player: 玩家状态, 原因: string): false {
+    this.物品拒绝原因.set(player.id, 原因);
+    return false;
+  }
+
+  private 使用物品(player: 玩家状态, 物品id: string, 槽位: unknown): boolean {
+    this.物品拒绝原因.delete(player.id);
+    const 定义 = 取物品定义(物品id);
+    if (!定义) return this.物品失败(player, '物品非法');
+    const 槽 = 槽位物品(player.物品栏, 槽位);
+    if (!槽 || 槽.物品id !== 物品id) return this.物品失败(player, '不在背包');
+    if (!player.alive) return this.物品失败(player, '状态不允许');
+    if (player.本地模式 === 'diving') return this.物品失败(player, '状态不允许');
+    const 效果 = 取使用效果(物品id);
+    if (!效果) return this.物品失败(player, '不可使用');
+    if (效果.回血 !== undefined) player.health = Math.min(100, player.health + 效果.回血);
+    if (定义.类别 === '食物') player.卡路里 = Math.min(卡路里参数.上限, player.卡路里 + 卡路里参数.食物补给);
+    if (效果.护甲 !== undefined) player.armor = Math.min(100, player.armor + 效果.护甲);
+    if (!this.物品栏取出(player, 物品id, 1)) return this.物品失败(player, '不在背包');
+    this.events.push({ type: 'item:used', actorId: player.id, payload: { 物品id, 类别: 定义.类别, health: player.health, armor: player.armor, 卡路里: player.卡路里, 剩余: 取数量(player.物品栏, 物品id) } });
+    return true;
+  }
+
+  private 丢弃物品(player: 玩家状态, 物品id: string, 槽位: unknown, 数量: unknown): boolean {
+    this.物品拒绝原因.delete(player.id);
+    if (!player.alive) return this.物品失败(player, '状态不允许');
+    const 槽 = 槽位物品(player.物品栏, 槽位);
+    if (!槽 || 槽.物品id !== 物品id) return this.物品失败(player, '不在背包');
+    const 件数 = Math.floor(Number(数量));
+    if (!Number.isSafeInteger(件数) || 件数 <= 0 || 件数 > 槽.数量) return this.物品失败(player, '数量非法');
+    const 点 = this.落点(player);
+    if (!this.物品栏取出(player, 物品id, 件数)) return this.物品失败(player, '不在背包');
+    const 掉落 = this.生成掉落点(物品id, 件数, 点);
+    this.events.push({ type: 'item:dropped', actorId: player.id, payload: { id: 掉落.id, 物品id, 数量: 件数, x: 掉落.x, z: 掉落.z, 到期: 掉落.到期, 剩余: 取数量(player.物品栏, 物品id) } });
+    return true;
+  }
+
+  private 拆分槽(player: 玩家状态, 物品id: string, 槽位: unknown, 数量: unknown): boolean {
+    this.物品拒绝原因.delete(player.id);
+    const 结果 = 拆分物品(player.物品栏, 物品id, 槽位, Number(数量));
+    if (!结果.ok) return this.物品失败(player, 结果.原因);
+    player.物品栏 = 结果.栏;
+    this.记录物品变化(player.id, 结果.变化);
+    this.events.push({ type: 'item:split', actorId: player.id, payload: { 物品id, 数量: 结果.变化.数量, 总件数: 总件数(player.物品栏) } });
+    return true;
+  }
+
+  private 合并槽(player: 玩家状态, 物品id: string, 槽位: unknown): boolean {
+    this.物品拒绝原因.delete(player.id);
+    const 结果 = 合并物品(player.物品栏, 物品id, 槽位);
+    if (!结果.ok) return this.物品失败(player, 结果.原因);
+    player.物品栏 = 结果.栏;
+    this.记录物品变化(player.id, 结果.变化);
+    this.events.push({ type: 'item:merged', actorId: player.id, payload: { 物品id, 总件数: 总件数(player.物品栏) } });
+    return true;
+  }
+
+  private 拾取掉落(player: 玩家状态, 掉落id: string): boolean {
+    this.物品拒绝原因.delete(player.id);
+    const 记录 = this.掉落物表.get(掉落id);
+    if (!记录 || 记录.到期 <= this.时钟()) {
+      this.掉落物表.delete(掉落id);
+      return this.物品失败(player, '掉落不存在');
+    }
+    if (!player.alive) return this.物品失败(player, '状态不允许');
+    if (距离(player.position, { x: 记录.x, y: 记录.y, z: 记录.z }) > 世界房间.拾取半径) return this.物品失败(player, '距离过远');
+    if (!this.物品栏加入(player, 记录.物品id, 记录.数量)) return this.物品失败(player, '背包已满');
+    this.掉落物表.delete(掉落id);
+    this.events.push({ type: 'item:picked', actorId: player.id, payload: { id: 掉落id, 物品id: 记录.物品id, 数量: 记录.数量 } });
+    return true;
+  }
+
+  private 落点(player: 玩家状态): 向量 {
+    return 约束世界坐标({
+      x: player.position.x + Math.sin(player.heading) * 世界房间.掉落距离,
+      y: player.position.y,
+      z: player.position.z + Math.cos(player.heading) * 世界房间.掉落距离
+    });
+  }
+
+  private 生成掉落点(物品id: string, 数量: number, 点: 向量): 掉落点 {
+    this.掉落序号 = this.掉落序号 >= 1e9 ? 1 : this.掉落序号 + 1;
+    const 记录: 掉落点 = { id: `drop-${this.掉落序号}`, 物品id, 数量, x: 点.x, y: 点.y, z: 点.z, 到期: this.时钟() + 世界房间.掉落持续毫秒 };
+    this.掉落物表.set(记录.id, 记录);
+    while (this.掉落物表.size > 世界房间.掉落上限) {
+      const 最旧 = this.掉落物表.keys().next().value;
+      if (最旧 === undefined) break;
+      this.掉落物表.delete(最旧);
+    }
+    return 记录;
+  }
+
   private 载具储物(载具: 网络实体): 物品栏类型 {
     let 储物 = this.载具储物表.get(载具.id);
     if (!储物) { 储物 = 空物品栏(); this.载具储物表.set(载具.id, 储物); }
@@ -2414,16 +2540,18 @@ export class 世界房间 {
     }
     const result = 经济领域.购买(player.cash, itemId, Object.keys(player.weapons));
     if (!result.ok || !result.item || !Number.isSafeInteger(result.cash) || result.cash < 0) return false;
-    if (!this.物品栏加入(player, itemId, 1)) {
+    const 入包 = result.item.kind === 'armor' || result.item.kind === 'food';
+    if (入包 && !this.物品栏加入(player, itemId, 1)) {
       this.日志('warn', '购买因物品栏已满被拒', { 玩家: player.id, 物品: itemId });
       return false;
     }
     if (商店id) this.商店库存.结算(商店id, player.id, itemId);
     player.cash = result.cash;
-    if (result.item.kind === 'armor') player.armor = Math.min(100, player.armor + 100);
+    const 使用效果 = 取使用效果(itemId);
+    if (result.item.kind === 'armor') player.armor = Math.min(100, player.armor + (使用效果?.护甲 ?? 0));
     else if (result.item.kind === 'weapon' && 是武器编号(itemId)) this.武器.给予(player, itemId, 武器表[itemId].magazine);
     else if (result.item.kind === 'food') {
-      player.health = Math.min(100, player.health + 25);
+      player.health = Math.min(100, player.health + (使用效果?.回血 ?? 0));
       player.卡路里 = Math.min(卡路里参数.上限, player.卡路里 + 卡路里参数.食物补给);
     } else if (result.item.kind === 'ammo' && 弹药武器 && 是武器编号(弹药武器)) this.武器.给予(player, 弹药武器 as 武器编号, 12);
     const 渠道 = 商店id ?? 'store';
@@ -2449,7 +2577,9 @@ export class 世界房间 {
     const 当铺 = 商店('DangPu');
     if (!当铺) return false;
     if (Math.hypot(player.position.x - 当铺.x, player.position.z - 当铺.z) > 当铺.radius) return false;
-    if (!是武器编号(itemId)) return this.卖出赃物(player, itemId);
+    const 定义 = 取物品定义(itemId);
+    if (!定义) return false;
+    if (定义.类别 !== '武器' && 定义.类别 !== '弹药') return this.卖出赃物(player, itemId);
     return this.结算卖出(player, itemId);
   }
 
@@ -2472,13 +2602,21 @@ export class 世界房间 {
   }
 
   private 结算卖出(player: 玩家状态, itemId: string): boolean {
-    const 武器 = 是武器编号(itemId);
-    const 持有 = 武器 ? Object.keys(player.weapons) : player.物品栏.槽.filter(槽 => 槽.数量 > 0).map(槽 => 槽.物品id);
+    const 定义 = 取物品定义(itemId);
+    if (!定义 || !定义.可卖出) return false;
+    const 弹药武器 = 定义.类别 === '弹药' ? itemId.slice(0, -4) : null;
+    if (弹药武器 && (!是武器编号(弹药武器) || (player.weapons[弹药武器]?.reserve ?? 0) < 1)) return false;
+    const 持有 = 定义.类别 === '武器'
+      ? Object.keys(player.weapons)
+      : 弹药武器 ? [itemId] : player.物品栏.槽.filter(槽 => 槽.数量 > 0).map(槽 => 槽.物品id);
     const result = 经济领域.卖出(player.cash, itemId, 持有);
     if (!result.ok || !result.item) return false;
-    if (武器) {
+    if (定义.类别 === '武器' && 是武器编号(itemId)) {
       delete player.weapons[itemId];
       if (player.weapon === itemId) player.weapon = 'fists';
+    } else if (弹药武器 && 是武器编号(弹药武器)) {
+      const 槽 = player.weapons[弹药武器];
+      if (槽) 槽.reserve -= 1;
     } else if (!this.物品栏取出(player, itemId, 1)) return false;
     player.cash = result.cash;
     this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: result.item.回收价, reason: `shop:sell:${itemId}` } });

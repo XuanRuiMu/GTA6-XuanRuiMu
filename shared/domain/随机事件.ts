@@ -1,5 +1,6 @@
 import { 目的地注册表, 约束世界坐标 } from './罪恶都市世界.js';
 import type { 犯罪类型 } from './玩家状态.js';
+import { 物品名称键 } from './物品定义.js';
 
 export type 随机事件类别 = '街头抢劫' | '街头斗殴' | '运钞车被劫' | '翻车事故' | '警车追逐' | '故障车求救' | '抛锚面包车';
 
@@ -57,9 +58,9 @@ export interface 随机事件定义 {
   制止专注: number;
 }
 
-const 赃物袋 = Object.freeze({ 物品id: '赃物袋', 名称键: '商店.赃物袋' });
-const 现金袋 = Object.freeze({ 物品id: '现金袋', 名称键: '商店.现金袋' });
-const 货袋 = Object.freeze({ 物品id: '散落货袋', 名称键: '商店.散落货袋' });
+const 赃物袋 = Object.freeze({ 物品id: '赃物袋', 名称键: 物品名称键('赃物袋') });
+const 现金袋 = Object.freeze({ 物品id: '现金袋', 名称键: 物品名称键('现金袋') });
+const 货袋 = Object.freeze({ 物品id: '散落货袋', 名称键: 物品名称键('散落货袋') });
 
 export const 随机事件定义表: readonly 随机事件定义[] = Object.freeze([
   Object.freeze({

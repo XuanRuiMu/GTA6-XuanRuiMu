@@ -73,6 +73,11 @@ export type 客户端消息 =
   | { type: 'shop:sell'; itemId: string }
   | { type: 'store:buy'; itemId: string }
   | { type: 'store:sell'; itemId: string }
+  | { type: 'item:use'; 物品id: string; 槽位: number }
+  | { type: 'item:drop'; 物品id: string; 槽位: number; 数量: number }
+  | { type: 'item:split'; 物品id: string; 槽位: number; 数量: number }
+  | { type: 'item:merge'; 物品id: string; 槽位: number }
+  | { type: 'item:pickup'; 掉落id: string }
   | { type: 'bank:deposit'; amount: number }
   | { type: 'bank:withdraw'; amount: number }
   | { type: 'casino:buy'; amount: number }
@@ -109,6 +114,14 @@ function 是字符串(value: unknown, 最大长度: number): value is string {
 
 function 是数量(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 1000000000;
+}
+
+function 是槽位(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 71;
+}
+
+function 是件数(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= 72;
 }
 
 export function 解析客户端消息(raw: unknown): 客户端消息 | null {
@@ -221,6 +234,11 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
     return { type: 'casino:play', gameId: data.gameId, ...(data.bet === undefined ? {} : { bet: data.bet }), ...(data.roundId === undefined ? {} : { roundId: data.roundId }) };
   }
   if (data.type === 'shop:buy') return 是字符串(data.itemId, 32) ? { type: 'shop:buy', itemId: data.itemId } : null;
+  if (data.type === 'item:use') return 是字符串(data.物品id, 48) && 是槽位(data.槽位) ? { type: 'item:use', 物品id: data.物品id, 槽位: data.槽位 } : null;
+  if (data.type === 'item:drop') return 是字符串(data.物品id, 48) && 是槽位(data.槽位) && 是件数(data.数量) ? { type: 'item:drop', 物品id: data.物品id, 槽位: data.槽位, 数量: data.数量 } : null;
+  if (data.type === 'item:split') return 是字符串(data.物品id, 48) && 是槽位(data.槽位) && 是件数(data.数量) ? { type: 'item:split', 物品id: data.物品id, 槽位: data.槽位, 数量: data.数量 } : null;
+  if (data.type === 'item:merge') return 是字符串(data.物品id, 48) && 是槽位(data.槽位) ? { type: 'item:merge', 物品id: data.物品id, 槽位: data.槽位 } : null;
+  if (data.type === 'item:pickup') return 是字符串(data.掉落id, 48) ? { type: 'item:pickup', 掉落id: data.掉落id } : null;
   if (data.type === 'animal:interact') {
     if (!是字符串(data.animalId, 64) || (data.interaction !== 'pet' && data.interaction !== 'feed' && data.interaction !== 'praise')) return null;
     return { type: 'animal:interact', animalId: data.animalId, interaction: data.interaction };

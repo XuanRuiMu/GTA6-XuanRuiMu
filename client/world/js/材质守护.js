@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { vec4 } from 'three/tsl';
-import { 材质节点字段, 坏节点字段 } from '../../../shared/domain/材质校验.js';
+import { 材质节点字段, 坏节点字段, 材质缺外观 } from '../../../shared/domain/材质校验.js';
 
 const 品红 = 0xff00ff;
 const 轮询间隔 = 500;
@@ -10,6 +10,7 @@ export function 创建材质守护({ 场景, 容器, 记录 = console }) {
   const 已替换 = new WeakSet();
   let 渲染错误数 = 0;
   let 最后错误 = '';
+  let 白模 = [];
 
   const 原error = console.error.bind(console);
   console.error = (...参数) => {
@@ -106,7 +107,33 @@ export function 创建材质守护({ 场景, 容器, 记录 = console }) {
     标记.style.display = 'block';
   };
 
+  const 白模巡检 = () => {
+    const 命中 = [];
+    场景.traverse((对象) => {
+      if (!对象.visible || (!对象.isMesh && !对象.isPoints)) return;
+      const 材质们 = Array.isArray(对象.material) ? 对象.material : [对象.material];
+      for (const 材质 of 材质们) {
+        if (!材质) continue;
+        if (!材质缺外观({
+          类型: 材质.type,
+          颜色: '#' + (材质.color?.getHexString?.() ?? '无'),
+          顶点色: !!材质.vertexColors,
+          实例色: !!对象.instanceColor,
+          有色节点: !!材质.colorNode,
+          有贴图: !!材质.map,
+          有法线贴图: !!材质.normalMap,
+          金属度: Number(材质.metalness) || 0,
+          透明: !!材质.transparent || Number(材质.transmission) > 0,
+          自发光: '#' + (材质.emissive?.getHexString?.() ?? '000000')
+        })) continue;
+        if (命中.length < 20) 命中.push((对象.name || 对象.type) + '｜' + (材质.name || 材质.type));
+      }
+    });
+    白模 = 命中;
+  };
+
   const 巡检 = () => {
+    白模巡检();
     let 新增 = 0;
     场景.traverse((对象) => {
       if (!对象.isMesh && !对象.isPoints && !对象.isLine && !对象.isSprite) return;
@@ -144,7 +171,7 @@ export function 创建材质守护({ 场景, 容器, 记录 = console }) {
       标记.remove();
     },
     状态() {
-      return { 失败数: 失败.size, 渲染错误数, 失败: [...失败.values()].map((项) => ({ 名称: 项.名称, 字段: 项.字段, 对象: 项.对象, 栈: 项.栈 || '' })), 最后错误 };
+      return { 失败数: 失败.size, 渲染错误数, 白模数: 白模.length, 白模: [...白模], 失败: [...失败.values()].map((项) => ({ 名称: 项.名称, 字段: 项.字段, 对象: 项.对象, 栈: 项.栈 || '' })), 最后错误 };
     }
   };
 }

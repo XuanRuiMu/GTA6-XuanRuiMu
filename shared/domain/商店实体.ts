@@ -1,4 +1,5 @@
 import { 约束世界坐标 } from './罪恶都市世界.js';
+import { 物品定义表 } from './物品定义.js';
 import type { 犯罪类型 } from './玩家状态.js';
 
 export type 商店类型 = '便利店' | '当铺' | '珠宝店' | '小银行' | '大金库' | '餐厅' | '酒类店' | '二手店' | '加油站';
@@ -52,6 +53,14 @@ export interface 商店定义 {
   来源: '当前街区块派生的可玩数据';
 }
 
+function 货架商品(商店id: string): readonly string[] {
+  return Object.values(物品定义表).filter(定义 => 定义.货架.includes(商店id)).map(定义 => 定义.id);
+}
+
+function 建货架(商店id: string, 库存: Readonly<Record<string, number>>, 限购: Readonly<Record<string, number>>): 商店货架 {
+  return { 商品: 货架商品(商店id), 库存, 限购 };
+}
+
 function 建店(定义: Omit<商店定义, 'x' | 'z' | '来源'> & { x: number; z: number }): 商店定义 {
   const 点 = 约束世界坐标({ x: 定义.x, z: 定义.z });
   return Object.freeze({ ...定义, x: 点.x, z: 点.z, 来源: '当前街区块派生的可玩数据' }) as 商店定义;
@@ -76,7 +85,7 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 120,
     基础通缉: 1,
     犯罪: 'rob_store',
-      货架: { 商品: ['food', 'armor', 'pistolAmmo'], 库存: { food: 12, armor: 4, pistolAmmo: 20 }, 限购: { food: 3, armor: 1, pistolAmmo: 5 } },
+      货架: 建货架('BianLiDian', { food: 12, armor: 4, pistolAmmo: 20 }, { food: 3, armor: 1, pistolAmmo: 5 }),
   补货毫秒: 10 * 60 * 1000
   }),
   'DangPu': 建店({
@@ -97,7 +106,7 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 500,
     基础通缉: 1,
     犯罪: 'rob_store',
-      货架: { 商品: ['pistol', 'shotgun', 'grenade', 'pistolAmmo', 'armor'], 库存: { pistol: 3, shotgun: 2, grenade: 4, pistolAmmo: 10, armor: 2 }, 限购: { grenade: 2, shotgun: 1, armor: 1 } },
+      货架: 建货架('DangPu', { pistol: 3, smg: 2, shotgun: 2, sniper: 1, grenade: 4, pistolAmmo: 10, armor: 2 }, { smg: 1, sniper: 1, grenade: 2, shotgun: 1, armor: 1 }),
   补货毫秒: 10 * 60 * 1000
   }),
   'ZhuBaoDian': 建店({
@@ -118,7 +127,7 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 1400,
     基础通缉: 2,
     犯罪: 'jewelry_robbery',
-      货架: { 商品: [], 库存: {}, 限购: {} },
+      货架: 建货架('ZhuBaoDian', {}, {}),
   补货毫秒: 15 * 60 * 1000
   }),
   'XiaoYinHang': 建店({
@@ -139,7 +148,7 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 3000,
     基础通缉: 2,
     犯罪: 'bank_robbery',
-      货架: { 商品: [], 库存: {}, 限购: {} },
+      货架: 建货架('XiaoYinHang', {}, {}),
   补货毫秒: 20 * 60 * 1000
   }),
   'CanTing01': 建店({
@@ -160,7 +169,7 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 160,
     基础通缉: 1,
     犯罪: 'rob_store',
-    货架: { 商品: ['food', 'armor'], 库存: { food: 16, armor: 3 }, 限购: { food: 4, armor: 1 } },
+    货架: 建货架('CanTing01', { food: 16, armor: 3 }, { food: 4, armor: 1 }),
     补货毫秒: 10 * 60 * 1000
   }),
   'JiuLeiDian01': 建店({
@@ -181,7 +190,7 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 200,
     基础通缉: 1,
     犯罪: 'rob_store',
-    货架: { 商品: ['food'], 库存: { food: 20 }, 限购: { food: 3 } },
+    货架: 建货架('JiuLeiDian01', { food: 20 }, { food: 3 }),
     补货毫秒: 10 * 60 * 1000
   }),
   'ErShouDian01': 建店({
@@ -202,7 +211,7 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 350,
     基础通缉: 1,
     犯罪: 'rob_store',
-    货架: { 商品: ['pistol', 'shotgun', 'armor', 'pistolAmmo'], 库存: { pistol: 2, shotgun: 1, armor: 2, pistolAmmo: 12 }, 限购: { pistol: 1, shotgun: 1, armor: 1 } },
+    货架: 建货架('ErShouDian01', { pistol: 2, smg: 1, shotgun: 1, armor: 2, pistolAmmo: 12 }, { pistol: 1, smg: 1, shotgun: 1, armor: 1 }),
     补货毫秒: 12 * 60 * 1000
   }),
   'JiaYouZhan01': 建店({
@@ -223,7 +232,7 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 240,
     基础通缉: 1,
     犯罪: 'rob_store',
-    货架: { 商品: ['food', 'armor', 'pistolAmmo'], 库存: { food: 14, armor: 3, pistolAmmo: 16 }, 限购: { food: 4, armor: 1, pistolAmmo: 4 } },
+    货架: 建货架('JiaYouZhan01', { food: 14, armor: 3, pistolAmmo: 16 }, { food: 4, armor: 1, pistolAmmo: 4 }),
     补货毫秒: 10 * 60 * 1000
   }),
   'DaJinKu': 建店({
@@ -244,7 +253,7 @@ export const 商店表: Readonly<Record<string, 商店定义>> = Object.freeze({
     赃物上限: 6000,
     基础通缉: 3,
     犯罪: 'vault_robbery',
-      货架: { 商品: [], 库存: {}, 限购: {} },
+      货架: 建货架('DaJinKu', {}, {}),
   补货毫秒: 30 * 60 * 1000
   })
 });
@@ -336,7 +345,7 @@ export class 商店库存领域 {
 
   快照(玩家id?: string): Record<string, 货架条目[]> {
     const 结果: Record<string, 货架条目[]> = {};
-    for (const id of 商店顺序) {
+    for (const id of Object.keys(商店表)) {
       const 条目 = this.条目(id, 玩家id ?? '');
       if (条目.length > 0) 结果[id] = 条目;
     }

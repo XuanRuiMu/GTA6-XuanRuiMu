@@ -1,5 +1,7 @@
-export type 武器编号 = 'fists' | 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'sniper' | 'grenade';
-export const 武器顺序: readonly 武器编号[] = ['fists', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper', 'grenade'];
+import { 取物品定义, 武器物品编号 } from './物品定义.js';
+
+export type 武器编号 = (typeof 武器物品编号)[number];
+export const 武器顺序: readonly 武器编号[] = 武器物品编号;
 export interface 武器定义 {
   id: 武器编号;
   nameKey: string;
@@ -13,15 +15,19 @@ export interface 武器定义 {
   pellets: number;
   automatic: boolean;
 }
-export const 武器表: Readonly<Record<武器编号, 武器定义>> = {
-  fists: { id: 'fists', nameKey: '武器.拳头', damage: 15, rpm: 0, magazine: 0, range: 1.5, spreadDeg: 0, reloadSeconds: 0, 切换Seconds: 0.15, pellets: 1, automatic: false },
-  pistol: { id: 'pistol', nameKey: '武器.手枪', damage: 25, rpm: 300, magazine: 12, range: 60, spreadDeg: 1.5, reloadSeconds: 1.5, 切换Seconds: 0.25, pellets: 1, automatic: false },
-  smg: { id: 'smg', nameKey: '武器.冲锋枪', damage: 18, rpm: 800, magazine: 30, range: 45, spreadDeg: 3, reloadSeconds: 1.8, 切换Seconds: 0.35, pellets: 1, automatic: true },
-  shotgun: { id: 'shotgun', nameKey: '武器.霰弹枪', damage: 12, rpm: 70, magazine: 8, range: 20, spreadDeg: 8, reloadSeconds: 2.5, 切换Seconds: 0.4, pellets: 8, automatic: false },
-  rifle: { id: 'rifle', nameKey: '武器.突击步枪', damage: 30, rpm: 600, magazine: 30, range: 90, spreadDeg: 2, reloadSeconds: 2.2, 切换Seconds: 0.35, pellets: 1, automatic: true },
-  sniper: { id: 'sniper', nameKey: '武器.狙击步枪', damage: 200, rpm: 40, magazine: 5, range: 300, spreadDeg: 0, reloadSeconds: 2.5, 切换Seconds: 0.45, pellets: 1, automatic: false },
-  grenade: { id: 'grenade', nameKey: '武器.手雷', damage: 70, rpm: 45, magazine: 1, range: 26, spreadDeg: 3, reloadSeconds: 1, 切换Seconds: 0.5, pellets: 1, automatic: false }
+type 武器参数 = Omit<武器定义, 'id' | 'nameKey'>;
+const 参数表: Readonly<Record<武器编号, 武器参数>> = {
+  fists: { damage: 15, rpm: 0, magazine: 0, range: 1.5, spreadDeg: 0, reloadSeconds: 0, 切换Seconds: 0.15, pellets: 1, automatic: false },
+  pistol: { damage: 25, rpm: 300, magazine: 12, range: 60, spreadDeg: 1.5, reloadSeconds: 1.5, 切换Seconds: 0.25, pellets: 1, automatic: false },
+  smg: { damage: 18, rpm: 800, magazine: 30, range: 45, spreadDeg: 3, reloadSeconds: 1.8, 切换Seconds: 0.35, pellets: 1, automatic: true },
+  shotgun: { damage: 12, rpm: 70, magazine: 8, range: 20, spreadDeg: 8, reloadSeconds: 2.5, 切换Seconds: 0.4, pellets: 8, automatic: false },
+  rifle: { damage: 30, rpm: 600, magazine: 30, range: 90, spreadDeg: 2, reloadSeconds: 2.2, 切换Seconds: 0.35, pellets: 1, automatic: true },
+  sniper: { damage: 200, rpm: 40, magazine: 5, range: 300, spreadDeg: 0, reloadSeconds: 2.5, 切换Seconds: 0.45, pellets: 1, automatic: false },
+  grenade: { damage: 70, rpm: 45, magazine: 1, range: 26, spreadDeg: 3, reloadSeconds: 1, 切换Seconds: 0.5, pellets: 1, automatic: false }
 };
+export const 武器表: Readonly<Record<武器编号, 武器定义>> = Object.freeze(Object.fromEntries(
+  武器顺序.map(id => [id, Object.freeze({ id, nameKey: 取物品定义(id)?.名称键 ?? id, ...参数表[id] })])
+)) as Readonly<Record<武器编号, 武器定义>>;
 export function 是武器编号(value: unknown): value is 武器编号 {
   return typeof value === 'string' && Object.hasOwn(武器表, value);
 }

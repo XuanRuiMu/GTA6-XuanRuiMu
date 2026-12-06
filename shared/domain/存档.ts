@@ -17,6 +17,7 @@ export type 存档内容 = {
   任务进度: 存档任务项[];
   原生任务存档: Record<string, unknown> | null;
   物品栏: 存档物品项[];
+  背包?: 存档物品项[];
   收藏: string[];
   载具: string;
   游玩秒数: number;
@@ -63,6 +64,7 @@ export function 规范化内容(原始: unknown): 存档内容 | null {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
   const 任务源 = Array.isArray(源.任务进度) ? 源.任务进度 : [];
   const 物品源 = Array.isArray(源.物品栏) ? 源.物品栏 : [];
+  const 背包源 = Array.isArray(源.背包) ? 源.背包 : null;
   const 收藏源 = Array.isArray(源.收藏) ? 源.收藏 : [];
   const 武器源 = (源.武器 && typeof 源.武器 === 'object' ? 源.武器 : {}) as Record<string, unknown>;
   const 武器: Record<string, { magazine: number; reserve: number }> = {};
@@ -97,6 +99,17 @@ export function 规范化内容(原始: unknown): 存档内容 | null {
       })
       .filter((项): 项 is 存档物品项 => 项 !== null)
       .slice(0, 100),
+    ...(背包源 ? {
+      背包: 背包源
+        .map((项) => {
+          const 记录 = (项 ?? {}) as Record<string, unknown>;
+          const 物品 = 文本(记录.物品, 48);
+          if (!物品) return null;
+          return { 物品, 数量: 整数(记录.数量) };
+        })
+        .filter((项): 项 is 存档物品项 => 项 !== null)
+        .slice(0, 100)
+    } : {}),
     收藏: 收藏源.map((项) => 文本(项, 64)).filter((项) => 项.length > 0).slice(0, 500),
     载具: 文本(源.载具, 48),
     游玩秒数: 整数(源.游玩秒数),

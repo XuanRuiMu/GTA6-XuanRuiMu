@@ -3,6 +3,10 @@ import { 商店表, 商店顺序, 店内距离, type 商店定义 } from '../../
 import { 经济界面, 在赌场门口, 买价文本 } from '../ui/经济界面.js';
 import { 世界交互按键 } from '../world/js/按键配置.js';
 import { 赌场锚点 } from '../../shared/domain/赌场领域.js';
+import { 背包界面, type 背包面板动作, type 背包面板数据 } from '../ui/背包界面.js';
+import { 掉落物呈现 } from './掉落物呈现.js';
+import { 物品栏参数 } from '../../shared/domain/物品栏.js';
+import * as 意图 from '../input/意图.js';
 
 const 经济提示来源 = '商店';
 const 商店提示优先级 = 30;
@@ -28,6 +32,13 @@ type 世界接口 = {
   动物互动?: (动物id: string, 互动: string) => void;
   商店状态?: () => Record<string, unknown>;
   发送动作?: (动作: string, 参数?: Record<string, unknown>) => void;
+  背包快照?: () => 背包面板数据;
+  掉落物列表?: () => Array<{ id: string; 物品id: string; 数量: number; x: number; z: number; 到期: number }>;
+  使用物品?: (物品id: string, 槽位: number) => boolean;
+  丢弃物品?: (物品id: string, 槽位: number, 数量: number) => boolean;
+  拆分物品?: (物品id: string, 槽位: number, 数量: number) => boolean;
+  合并物品?: (物品id: string, 槽位: number) => boolean;
+  拾取物品?: (掉落id: string) => boolean;
 };
 
 type 窗口扩展 = { __leonidaWorld?: 世界接口; __game?: { controllerManager?: { getActiveEntity?: () => { position?: { x?: number; y?: number; z?: number } } | null; activeMode?: string } } };
@@ -89,6 +100,8 @@ export function 拒绝原因键(动作: unknown): string {
 
 export class 经济交互 {
   private readonly 界面 = new 经济界面();
+  private readonly 背包 = new 背包界面();
+  private readonly 掉落物 = new 掉落物呈现({ 拾取: (掉落id) => { this.世界()?.拾取物品?.(掉落id); }, 取玩家位置: () => this.读取位置() });
   private 入口: 经济入口 = null;
   private 位置: { x: number; z: number } | null = null;
   private 定时器 = 0;
@@ -101,6 +114,13 @@ export class 经济交互 {
       this.关闭();
       return;
     }
+    if (event.repeat) return;
+    if (!意图.是按下(event, '背包')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (this.背包.可见()) { this.背包.关闭(); return; }
+    if (意图.有打开面板() || this.界面.可见()) return;
+    this.打开背包();
   };
   private readonly 世界动作 = (event: Event) => {
     if ((event as CustomEvent<{ 来源?: unknown }>).detail?.来源 !== 经济提示来源) return;
@@ -141,6 +161,15 @@ export class 经济交互 {
     }
     if (类型 === 'animal:interaction:failed') this.界面.提示(取文本('经济.动物.失败'));
   };
+
+  打开背包(): void {
+    if (this.背包.可见()) return;
+    this.背包.打开(this.背包数据(), this.背包动作());
+  }
+
+  背包可见(): boolean {
+    return this.背包.可见();
+  }
 
   启动(): void {
     this.界面.启动();
@@ -211,6 +240,8 @@ export class 经济交互 {
     if (商店) 候选 = 候选.filter(项 => 项.入口?.类型 !== '赌场');
     候选.sort((左, 右) => 左.距离 - 右.距离);
     this.入口 = 候选[0]?.入口 ?? null;
+    this.掉落物.更新(this.世界()?.掉落物列表?.() ?? []);
+    if (this.背包.可见()) this.背包.刷新(this.背包数据());
     const 文本 = this.入口 && !this.界面.可见() ? 入口提示文本(this.入口, 商店 ? 取文本(商店.商店.titleKey) : '') : '';
     const 节点 = document.getElementById('economy-hint');
     if (节点 && !节点.classList.contains('hidden')) { 节点.textContent = ''; 节点.classList.add('hidden'); }
@@ -327,6 +358,36 @@ export class 经济交互 {
   private 背包物品(): string[] {
     const 列表 = this.世界()?.背包物品?.();
     return Array.isArray(列表) ? 列表 : [];
+  }
+
+  private 背包数据(): 背包面板数据 {
+    const 数据 = this.世界()?.背包快照?.();
+    if (数据 && Array.isArray(数据.槽)) return 数据;
+    return { 槽: [], 格子上限: 物品栏参数.格子上限, 单格上限: 物品栏参数.单格件数上限, 总件数: 0 };
+  }
+
+  private 背包动作(): 背包面板动作 {
+    const 世界 = () => this.世界();
+    const 项 = (槽位: number) => this.背包数据().槽[槽位];
+    return {
+      使用: (槽位: number) => {
+        const 选中 = 项(槽位);
+        if (选中) 世界()?.使用物品?.(选中.物品id, 槽位);
+      },
+      丢弃: (槽位: number, 数量: number) => {
+        const 选中 = 项(槽位);
+        if (选中) 世界()?.丢弃物品?.(选中.物品id, 槽位, 数量);
+      },
+      拆分: (槽位: number, 数量: number) => {
+        const 选中 = 项(槽位);
+        if (选中) 世界()?.拆分物品?.(选中.物品id, 槽位, 数量);
+      },
+      合并: (源槽位: number, _目标槽位: number) => {
+        const 选中 = 项(源槽位);
+        if (选中) 世界()?.合并物品?.(选中.物品id, 源槽位);
+      },
+      关闭: () => this.背包.关闭()
+    };
   }
 
   private 货架(商店id: string): Array<{ id: string; 剩余: number; 限购: number | null; 已购: number }> {

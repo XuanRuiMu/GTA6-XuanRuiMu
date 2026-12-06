@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { existsSync, openSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { spawn, execSync } from 'node:child_process';
@@ -9,6 +10,7 @@ import { createRequire as 建需 } from 'node:module';
 const 需 = 建需(import.meta.url);
 const { tsImport: 载ts } = await import(pathToFileURL(需.resolve('tsx/esm/api')).href);
 const { 判靠近探针 } = await 载ts(pathToFileURL(resolve('shared/domain/取证判据.ts')).href, import.meta.url);
+const { 船只手感_待校准, 推算滑行距离 } = await 载ts(pathToFileURL(resolve('shared/domain/船只手感.ts')).href, import.meta.url);
 
 const 端口世界 = Number(process.env.GTA6_WORLD_PORT || 8789);
 const 端口页面 = Number(process.env.GTA6_DEV_PORT || 5177);
@@ -53,8 +55,20 @@ async function 启动服务() {
   清理端口(端口世界);
   清理端口(端口页面);
   await new Promise(完成 => setTimeout(完成, 900));
+  let 清档 = false;
+  for (let 次 = 0; 次 < 30 && !清档; 次++) {
+    for (const 后缀 of ['', '-shm', '-wal']) {
+      try { rmSync(`${process.env.GTA6_SQLITE_PATH}${后缀}`, { force: true }); } catch {}
+    }
+    清档 = !existsSync(process.env.GTA6_SQLITE_PATH);
+    if (!清档) await new Promise(完成 => setTimeout(完成, 500));
+  }
+  if (!清档) process.env.GTA6_SQLITE_PATH = resolve(输出目录, `取证-${Date.now()}.sqlite`);
+  记('清理存档', { 成功: 清档, 路径: process.env.GTA6_SQLITE_PATH });
   const 环境 = { ...process.env, GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: process.env.GTA6_SQLITE_PATH, GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET, GTA6_MOVE_PROBE: process.env.GTA6_MOVE_PROBE || 甲票源, PORT: String(端口世界), GTA6_WORLD_PORT: String(端口世界), GTA6_DEV_PORT: String(端口页面) };
-  进程表.世界 = spawn(process.execPath, ['--import', 'tsx', 'server/网络/世界服务.ts'], { stdio: 'ignore', env: 环境 });
+  await mkdir(输出目录, { recursive: true });
+  const 世界日志 = openSync(resolve(输出目录, '服务.log'), 'w');
+  进程表.世界 = spawn(process.execPath, ['--import', 'tsx', 'server/网络/世界服务.ts'], { stdio: ['ignore', 世界日志, 世界日志], env: 环境 });
   进程表.页面 = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--config', 'scripts/载具取证.vite.config.mjs', '--port', String(端口页面), '--strictPort'], { stdio: 'ignore', env: 环境 });
   for (let 次数 = 0; 次数 < 150; 次数++) {
     await new Promise(完成 => setTimeout(完成, 500));
@@ -329,6 +343,11 @@ async function 降落重试(页, 目的地, 判据, 毫秒 = 24000) {
 }
 
 async function 降落(页, 目的地) {
+  try {
+    await 页.waitForFunction(() => window.__leonidaWorld?.socket?.readyState === 1, null, { timeout: 8000 });
+  } catch {
+    return { 失败: '世界套接字未连上', 目的地 };
+  }
   return 页.evaluate(值 => {
     window.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: 值 }));
     return true;
@@ -374,7 +393,12 @@ async function 主流程() {
 
     const 序甲 = { 值: 600000 };
     const 序乙 = { 值: 700000 };
-    const 初 = await 状态(甲.页);
+    let 初 = await 状态(甲.页);
+    if (初.自己.vehicleId) {
+      await 发送取证(甲.页, '甲', { type: 'vehicle:exit' }, 1500);
+      初 = await 等条件(甲.页, 值 => 值.自己.vehicleId === null, 8000);
+      记('强制离车', { 车辆: 初.自己.vehicleId ?? null, 位置: 初.自己.position ?? null });
+    }
     let 船 = 初.实体.find(体 => 体.variant === 'boat') || null;
     let 机 = 初.实体.find(体 => 体.variant === 'helicopter') || null;
     const 船落 = 船 ? null : await 降落重试(甲.页, 'haibin', 值 => Math.abs((值.自己.position?.x ?? 0) + 1858.3) < 8);
@@ -434,7 +458,8 @@ async function 主流程() {
           await 甲.页.evaluate(() => window.__leonidaWorld?.发送('vehicle:exit'));
           const 下船 = await 等条件(甲.页, 值 => 值.自己.vehicleId === null, 12000);
           const 图3 = await 截图(甲.页, '快艇-3-下船后');
-          const 通过 = 追踪结果.到达 && 船位移 > 40 && 航行.自己.本地模式 === 'boat' && 航行.游戏状态 === 'driving' && 下船.自己.vehicleId === null && 下船.自己.本地模式 !== 'boat';
+          const 滑行下限 = 推算滑行距离() * 0.8;
+          const 通过 = 追踪结果.到达 && 船位移 >= 滑行下限 && 船位移 <= 船只手感_待校准.最高速度 * 6 + 1 && 航行.自己.本地模式 === 'boat' && 航行.游戏状态 === 'driving' && 下船.自己.vehicleId === null && 下船.自己.本地模式 !== 'boat';
           项快艇 = {
             名称: '快艇',
             通过,
@@ -448,6 +473,7 @@ async function 主流程() {
               HUD交互文本: 航行.提示,
               坐标文本: 航行.坐标文本,
               快艇位移: Number(船位移.toFixed(2)),
+              位移口径: `单次油门后按船只手感滑行：阻力 ${船只手感_待校准.阻力每秒}/s、上限 ${船只手感_待校准.最高速度} m/s，六秒滑行理论 ${Number(推算滑行距离().toFixed(1))} 米，判据取八成以上且不超过全速上限`,
               玩家位移: Number(人位移.toFixed(2)),
               起点: 起船,
               终点: 末船,
@@ -634,9 +660,17 @@ async function 主流程() {
         const 船位 = (离船.实体.find(体 => 体.id === 船.id) || {}).position;
         const 离船距船 = 船位 && 离船.自己.position ? Number(Math.hypot(离船.自己.position.x - 船位.x, 离船.自己.position.z - 船位.z).toFixed(2)) : null;
         记('离船落点', { 离船距船, 离船位置: 离船.自己.position });
+        let 靠近 = null;
+        if (船位 && 离船距船 !== null && 离船距船 > 2.0) {
+          try {
+            靠近 = await 追踪(乙.页, 序乙.值, { x: 船位.x, z: 船位.z }, 'swim', 1.8, 40, null, { 段名: '抢座靠近' });
+            序乙.值 += (靠近.帧 ?? 靠近.步) + 2;
+          } catch { 靠近 = null; }
+        }
         const 抢 = await 发送取证(乙.页, '乙', { type: 'vehicle:enter', vehicleId: 船.id, seat: 'driver' }, 1500);
         const 抢态 = await 状态(乙.页);
-        明细.push({ 名称: '同船第二人抢驾驶位', 发送报文: 抢.报文, 服务端响应: 抢.非快照, 乙车辆: 抢态.自己.vehicleId, 判定: String(抢态.自己.vehicleId) === 'null' ? '被拒绝' : '错误接受' });
+        const 抢码 = 抢.非快照.find(帧 => 帧.type === 'action:rejected')?.code ?? null;
+        明细.push({ 名称: '同船第二人抢驾驶位', 发送报文: 抢.报文, 服务端响应: 抢.非快照, 拒绝码: 抢码, 抢前距船: 靠近 ? 靠近.距离 : 离船距船, 乙车辆: 抢态.自己.vehicleId, 判定: String(抢态.自己.vehicleId) === 'null' ? '被拒绝' : '错误接受' });
 
         const 错模 = await 发送取证(甲.页, '甲', { type: 'input', sequence: 序甲.值++, clientTime: Date.now(), moveX: -1, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 18, vehicleMode: 'helicopter', character: 'lucia' }, 1500);
         const 错态 = await 状态(甲.页);

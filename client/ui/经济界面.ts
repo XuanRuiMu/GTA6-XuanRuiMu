@@ -91,7 +91,7 @@ export type 赌场界面数据 = { 现金: number; 筹码: number };
 export type 商店动作 = { 买入: (物品id: string) => void; 卖出: (物品id: string) => void; 关闭: () => void };
 export type 赌场动作 = { 买入筹码: (金额: number) => void; 兑换筹码: (金额: number) => void; 开局: (游戏id: string, 下注: number) => void; 关闭: () => void };
 
-const 买入顺序: readonly string[] = ['pistol', 'pistolAmmo', 'shotgun', 'rifle', 'grenade', 'armor', 'food'];
+const 买入顺序: readonly string[] = Object.keys(商店目录);
 const 卖出顺序: readonly string[] = Object.keys(收购目录);
 const 赌桌顺序: ReadonlyArray<{ id: string; 键: string }> = [
   { id: 'blackjack', 键: '经济.二十一点' },

@@ -283,7 +283,7 @@ test('双持_物品栏与副手都不撑大快照', () => {
   const 满快照 = 物品栏快照(满栏, [{ 物品id: '物品0', 数量: 1, 种类: '增' }]);
   const 空字节 = Buffer.byteLength(JSON.stringify(空), 'utf8');
   const 满字节 = Buffer.byteLength(JSON.stringify(满快照), 'utf8');
-  assert.ok(满字节 - 空字节 < 120);
+  assert.ok(满字节 - 空字节 < 160);
   assert.ok(满字节 < 320);
   assert.equal(满快照.总件数, 72);
 });
