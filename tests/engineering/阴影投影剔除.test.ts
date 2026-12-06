@@ -6,7 +6,9 @@ import { 剔除判定, 投影剔除半径 } from '../../shared/domain/距离剔�
 const 剔除源码 = readFileSync(new URL('../../client/world/js/场景剔除.js', import.meta.url), 'utf8');
 
 test('实例化投影物按实例包围球建表', () => {
-  assert.match(剔除源码, /o\.isInstancedMesh && o\.boundingSphere \? o\.boundingSphere : o\.geometry\.boundingSphere/);
+  assert.match(剔除源码, /if \(object\.isInstancedMesh\) \{/);
+  assert.match(剔除源码, /球 = object\.boundingSphere/);
+  assert.match(剔除源码, /const 球 = 取包围球\(o\);/);
 });
 
 test('切片判定时刷实例包围球', () => {

@@ -1,37 +1,149 @@
-import { getCountries, getCountryCallingCode, parsePhoneNumberFromString } from 'libphonenumber-js/min';
+import { getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min';
 
 export const 大陆区号 = '86';
-const 主要国家 = ['1', '7', '39', '44', '47', '61', '212', '262', '290', '358', '590', '599'];
+export const 大陆手机号长度 = 11;
+const 大陆手机号式 = /^1[3-9]\d{9}$/;
+const 主区号国: Record<string, CountryCode> = { '1': 'US', '7': 'RU', '39': 'IT', '44': 'GB', '47': 'NO', '61': 'AU', '212': 'MA', '262': 'RE', '290': 'SH', '358': 'FI', '590': 'GP', '599': 'CW' };
 
 export type 区号选项 = { 区号: string; 国家: string; 名称: string };
 export type 记住账号 = { 区号: string; 本地号: string };
 export type 账号选项 = { 记住账号: boolean; 记住密码: boolean; 自动登录: boolean };
 export type 登录凭据 = { token: string; refreshToken?: string; refreshTokenId?: string };
+export type 手机号判定 = { 合法: boolean; 国际号: string; 国家: CountryCode | null };
+
+function 建区名表(语言: string): Intl.DisplayNames | null {
+  try { return new Intl.DisplayNames([语言], { type: 'region' }); } catch { return null; }
+}
+
+function 建拼音序(): Intl.Collator | null {
+  try { return new Intl.Collator('zh-Hans-CN', { collation: 'pinyin' }); } catch { return null; }
+}
+
+const 中文区名 = 建区名表('zh-CN');
+const 英文区名 = 建区名表('en');
+const 拼音序 = 建拼音序();
+
+function 区名(表: Intl.DisplayNames | null, 国家: CountryCode): string {
+  if (!表) return String(国家);
+  try {
+    const 名 = 表.of(国家);
+    return 名 && 名 !== '' ? 名 : String(国家);
+  } catch {
+    return String(国家);
+  }
+}
+
+function 比名(甲: string, 乙: string): number {
+  if (拼音序) return 拼音序.compare(甲, 乙);
+  return 甲.localeCompare(乙, 'zh-Hans-CN');
+}
 
 export const 区号列表: readonly 区号选项[] = (() => {
-  const 中文 = new Intl.DisplayNames(['zh-CN'], { type: 'region' });
-  const 英文 = new Intl.DisplayNames(['en'], { type: 'region' });
-  return getCountries().map(国家 => ({ 区号: getCountryCallingCode(国家), 国家, 名称: `${中文.of(国家) || 英文.of(国家) || 国家} +${getCountryCallingCode(国家)}` })).sort((a, b) => {
-    if (a.国家 === 'CN') return -1;
-    if (b.国家 === 'CN') return 1;
-    const 主要A = 主要国家.includes(a.区号) && a.国家 !== 'US' ? 1 : 0;
-    const 主要B = 主要国家.includes(b.区号) && b.国家 !== 'US' ? 1 : 0;
-    return 主要A - 主要B || a.名称.localeCompare(b.名称, 'zh-CN');
+  const 原始 = getCountries().map(国家 => ({ 区号: String(getCountryCallingCode(国家)), 国家, 中文名: 区名(中文区名, 国家), 英文名: 区名(英文区名, 国家) }));
+  const 排序后 = [...原始].sort((甲, 乙) => {
+    if (甲.国家 === 'CN') return -1;
+    if (乙.国家 === 'CN') return 1;
+    return 比名(甲.中文名, 乙.中文名) || 比名(甲.英文名, 乙.英文名) || 甲.国家.localeCompare(乙.国家);
   });
+  const 分组 = new Map<string, typeof 排序后>();
+  for (const 项 of 排序后) {
+    const 组 = 分组.get(项.区号);
+    if (组) 组.push(项);
+    else 分组.set(项.区号, [项]);
+  }
+  const 结果: 区号选项[] = [];
+  const 已收 = new Set<string>();
+  for (const 项 of 排序后) {
+    if (已收.has(项.区号)) continue;
+    已收.add(项.区号);
+    const 组 = 分组.get(项.区号) ?? [项];
+    if (组.length > 1) {
+      const 主国 = 主区号国[项.区号];
+      组.sort((甲, 乙) => (甲.国家 === 主国 ? 0 : 1) - (乙.国家 === 主国 ? 0 : 1) || 比名(甲.中文名, 乙.中文名));
+    }
+    for (const 成员 of 组) 结果.push({ 区号: 成员.区号, 国家: 成员.国家, 名称: `${成员.中文名} +${成员.区号}` });
+  }
+  return 结果;
 })();
 
+const 已收录区号 = new Set(区号列表.map(项 => 项.区号));
+
+export function 归一区号(值: unknown): string {
+  const 数字 = String(值 ?? '').replace(/\D/g, '');
+  return 数字 === '' ? 大陆区号 : 数字;
+}
+
+export function 本地数字(值: unknown): string {
+  return String(值 ?? '').replace(/\D/g, '');
+}
+
+export function 组国际号(区号: string, 本地号: string): string {
+  const 本地 = 本地数字(本地号);
+  if (本地 === '') return '';
+  return `+${归一区号(区号)}${本地}`;
+}
+
+export function 判定国际号(国际号: string): 手机号判定 {
+  const 原文 = String(国际号 ?? '').trim();
+  if (!/^\+\d{4,15}$/.test(原文)) return { 合法: false, 国际号: 原文, 国家: null };
+  if (原文.startsWith(`+${大陆区号}`) && !大陆手机号式.test(原文.slice(大陆区号.length + 1))) {
+    return { 合法: false, 国际号: 原文, 国家: 'CN' };
+  }
+  try {
+    const 解析 = parsePhoneNumberFromString(原文);
+    if (!解析) return { 合法: false, 国际号: 原文, 国家: null };
+    return { 合法: 解析.isValid(), 国际号: 解析.number, 国家: 解析.country ?? null };
+  } catch {
+    return { 合法: false, 国际号: 原文, 国家: null };
+  }
+}
+
+export function 判定本地号(区号: string, 本地号: string): 手机号判定 {
+  const 本地 = 本地数字(本地号);
+  if (本地 === '') return { 合法: false, 国际号: '', 国家: null };
+  return 判定国际号(组国际号(区号, 本地));
+}
+
 export function 国际手机号(区号: string, 本地号: string): string {
-  const 国家 = 区号列表.find(item => item.区号 === String(区号).replace(/\D/g, ''));
-  if (!国家) return '';
-  const parsed = parsePhoneNumberFromString(`+${国家.区号}${String(本地号).replace(/\D/g, '')}`);
-  return parsed?.isValid() ? parsed.number : '';
+  const 判定 = 判定本地号(区号, 本地号);
+  return 判定.合法 ? 判定.国际号 : '';
+}
+
+export function 取出本地号(国际号: string, 区号: string): string {
+  const 原文 = String(国际号 ?? '').trim();
+  const 前缀 = `+${归一区号(区号)}`;
+  return 原文.startsWith(前缀) ? 本地数字(原文.slice(前缀.length)) : '';
+}
+
+export function 归一本号码(区号: string, 原始: string): string {
+  const 数字 = 本地数字(原始);
+  const 码 = 归一区号(区号);
+  if (数字.length <= 码.length || !数字.startsWith(码)) return 数字;
+  const 余 = 数字.slice(码.length);
+  if (判定国际号(`+${数字}`).合法 && 判定本地号(码, 余).合法) return 余;
+  return 数字;
+}
+
+export function 区号可用(区号: string): boolean {
+  return 已收录区号.has(归一区号(区号));
+}
+
+export function 区号最长字符(): number {
+  return Math.max(...区号列表.map(项 => 项.区号.length), 2);
+}
+
+export function 是否大陆号(国际号: string): boolean {
+  const 原文 = String(国际号 ?? '').trim();
+  return 原文.startsWith(`+${大陆区号}`) && 大陆手机号式.test(原文.slice(大陆区号.length + 1));
 }
 
 export function 拆分手机号(value: string): 记住账号 | null {
-  for (const item of [...区号列表].sort((a, b) => b.区号.length - a.区号.length)) {
-    if (!value.startsWith(`+${item.区号}`)) continue;
-    const 本地号 = value.slice(item.区号.length + 1);
-    if (国际手机号(item.区号, 本地号)) return { 区号: item.区号, 本地号 };
+  const 数字 = 本地数字(value);
+  if (数字.length < 5) return null;
+  for (const 码 of [...已收录区号].sort((a, b) => b.length - a.length || a.localeCompare(b))) {
+    if (!数字.startsWith(码)) continue;
+    const 本地号 = 数字.slice(码.length);
+    if (本地号 !== '' && 判定本地号(码, 本地号).合法) return { 区号: 码, 本地号 };
   }
   return null;
 }

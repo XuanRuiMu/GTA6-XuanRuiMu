@@ -1,21 +1,26 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>GRAND THEFT AUTO VI</title>
+  <title>侠盗猎车手</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#0b0b0d" />
+  <meta name="author" content="玄锐暮" />
+  <meta name="copyright" content="燃烧之陨" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="apple-touch-icon" href="./图标/图标-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./图标/apple-touch-icon.png" />
+  <link rel="icon" href="./图标/图标.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./图标/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="./图标/favicon-16.png" />
   <script>try{var m=localStorage.getItem('leonida.theme');var d=m==='浅色'?'light':m==='跟随系统'?((window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'):'dark';document.documentElement.setAttribute('data-theme',d);document.documentElement.style.colorScheme=d}catch(e){document.documentElement.setAttribute('data-theme','dark')}</script>
   <link rel="preload" href="./images/login-cover.jpg" as="image" />
   <link rel="preload" href="./images/login-wechat-button.png" as="image" />
   <link rel="preload" href="./images/login-qq-button.png" as="image" />
-  <link rel="icon" href="data:," /><link rel="stylesheet" href="./SlopNewYork/css/style.css" /><link rel="stylesheet" href="./client/ui/主题令牌.css" /><link rel="stylesheet" href="./client/ui/app.css" /><link rel="stylesheet" href="./client/ui/gameplay.css" /><link rel="stylesheet" href="./client/ui/实机HUD.css" /><link rel="stylesheet" href="./client/ui/设置与引导.css" /><link rel="stylesheet" href="./client/ui/入口.css" /><link rel="stylesheet" href="./client/ui/认证令牌.css" /><link rel="stylesheet" href="./client/ui/认证卡片.css" />
-  <meta name="description" content="Open-world action experience set in Vice City and the state of Leonida." />
+  <link rel="stylesheet" href="./SlopNewYork/css/style.css" /><link rel="stylesheet" href="./client/ui/主题令牌.css" /><link rel="stylesheet" href="./client/ui/app.css" /><link rel="stylesheet" href="./client/ui/gameplay.css" /><link rel="stylesheet" href="./client/ui/实机HUD.css" /><link rel="stylesheet" href="./client/ui/设置与引导.css" /><link rel="stylesheet" href="./client/ui/入口.css" /><link rel="stylesheet" href="./client/ui/认证令牌.css" /><link rel="stylesheet" href="./client/ui/认证卡片.css" />
+  <meta name="description" content="燃烧之陨出品的侠盗猎车手开放世界联机作品：罪恶城与利奥尼达州。" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <script type="importmap">
     {
@@ -216,6 +221,11 @@
   <section id="entry-screen" aria-label="Game entry" data-i18n-aria="界面.入口">
     <div class="entry-stage">
       <img class="entry-cover" src="./images/login-cover.jpg" alt="GRAND THEFT AUTO VI" />
+      <div class="首页英雄">
+        <h1 id="首页标题" class="首页标题 字效-扫光 字效-逐字" aria-label="侠盗猎车手" data-i18n-aria="首页.标题"></h1>
+        <img class="首页适龄" src="./images/适龄提示.png" alt="" data-i18n-alt="首页.适龄提示" draggable="false" />
+        <p class="首页声明" data-i18n="首页.声明"></p>
+      </div>
       <div class="entry-actions">
         <button id="entry-wechat" class="entry-wechat" type="button" data-i18n-aria="入口.微信"><img class="entry-button-art" src="./images/login-wechat-button.png" alt="" draggable="false" /><span class="visually-hidden" data-i18n="入口.微信">与微信好友玩</span></button>
         <button id="entry-qq" class="entry-qq" type="button" data-i18n-aria="入口.QQ"><img class="entry-button-art" src="./images/login-qq-button.png" alt="" draggable="false" /><span class="visually-hidden" data-i18n="入口.QQ">与QQ好友玩</span></button>
@@ -299,10 +309,10 @@
                   <div class="rz-行">
                     <span class="rz-定号">+86</span>
                     <div class="rz-主位">
-                      <input id="rz-reg-tel" class="rz-域" type="tel" inputmode="tel" autocomplete="tel" placeholder=" " maxlength="15" />
+                      <input id="rz-reg-tel" class="rz-域" type="tel" inputmode="tel" autocomplete="tel" placeholder=" " maxlength="11" />
                       <label class="rz-浮" for="rz-reg-tel" data-i18n="手机号">手机号</label>
                     </div>
-                    <button id="rz-reg-quhao" class="rz-区入口" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="手机号区号" data-i18n-aria="界面.区号" data-i18n="认证.非86手机号">非+86手机号</button>
+                    <button id="rz-reg-quhao" class="rz-区入口" type="button" data-i18n="认证.非86手机号">非+86手机号</button>
                   </div>
                 </div>
                 <div class="rz-组">
@@ -351,6 +361,57 @@
                   <span class="rz-约文"><span data-i18n="认证.已读">我已阅读并同意</span><button id="rz-reg-terms" class="rz-约链" type="button" data-i18n="认证.用户协议">用户协议</button><span data-i18n="认证.和">和</span><button id="rz-reg-privacy" class="rz-约链" type="button" data-i18n="认证.隐私政策">隐私政策</button></span>
                 </div>
               </form>
+              <form id="rz-feidalu" class="rz-面" hidden novalidate>
+                <p class="rz-醒" data-i18n="认证.非大陆注册标题">非大陆手机号注册</p>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <button id="rz-feidalu-quhao" class="rz-选钮" type="button" data-区号="852" aria-haspopup="listbox" aria-expanded="false" aria-label="手机号区号" data-i18n-aria="界面.区号">
+                      <span class="rz-选钮号">+852</span>
+                      <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </button>
+                    <div class="rz-主位">
+                      <input id="rz-feidalu-tel" class="rz-域" type="tel" inputmode="tel" autocomplete="tel" placeholder=" " maxlength="18" />
+                      <label class="rz-浮" for="rz-feidalu-tel" data-i18n="手机号">手机号</label>
+                    </div>
+                  </div>
+                </div>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <div class="rz-主位">
+                      <input id="rz-feidalu-name" class="rz-域" type="text" autocomplete="username" placeholder=" " maxlength="30" />
+                      <label class="rz-浮" for="rz-feidalu-name" data-i18n="注册.用户名">用户名</label>
+                    </div>
+                  </div>
+                </div>
+                <div class="rz-组">
+                  <div class="rz-行">
+                    <div class="rz-主位">
+                      <input id="rz-feidalu-pwd" class="rz-域" type="password" autocomplete="new-password" placeholder=" " />
+                      <label class="rz-浮" for="rz-feidalu-pwd" data-i18n="密码">密码</label>
+                    </div>
+                    <button id="rz-feidalu-eye" class="rz-眼" type="button" aria-pressed="false" aria-label="显示密码" data-i18n-aria="认证.显示密码">
+                      <svg class="rz-眼开" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>
+                      <svg class="rz-眼闭 隐藏" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="rz-组 上浮">
+                  <div class="rz-行">
+                    <div class="rz-主位 无底线">
+                      <input id="rz-feidalu-birth" class="rz-域" type="text" inputmode="numeric" autocomplete="bday" placeholder="YYYY-MM-DD" maxlength="10" aria-describedby="rz-feidalu-birth-hint" />
+                      <label class="rz-浮" for="rz-feidalu-birth" data-i18n="认证.出生日期">出生日期</label>
+                    </div>
+                    <button id="rz-feidalu-cal" class="rz-历钮" type="button" aria-expanded="false" aria-label="选择出生日期" data-i18n-aria="认证.选择出生日期">
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                    </button>
+                  </div>
+                  <p id="rz-feidalu-birth-hint" class="rz-提示" data-i18n="认证.年龄说明">需年满 18 周岁</p>
+                </div>
+                <div class="rz-约">
+                  <span class="rz-约框"><input id="rz-feidalu-consent" type="checkbox" aria-label="同意条款" data-i18n-aria="认证.同意条款" /></span>
+                  <span class="rz-约文"><span data-i18n="认证.已读">我已阅读并同意</span><button id="rz-feidalu-terms" class="rz-约链" type="button" data-i18n="认证.用户协议">用户协议</button><span data-i18n="认证.和">和</span><button id="rz-feidalu-privacy" class="rz-约链" type="button" data-i18n="认证.隐私政策">隐私政策</button></span>
+                </div>
+              </form>
               <form id="rz-reset" class="rz-面" hidden novalidate>
                 <p class="rz-醒" data-i18n="认证.找回标题">找回密码</p>
                 <p class="rz-提示" data-i18n="认证.找回说明">输入注册时的手机号，我们会把验证码发到这台手机上。</p>
@@ -397,6 +458,8 @@
           <div class="rz-脚">
             <button id="rz-login-submit" class="rz-主钮" type="submit" form="rz-login" disabled data-i18n="认证.登录">登录</button>
             <button id="rz-reg-submit" class="rz-主钮" type="submit" form="rz-register" hidden disabled data-i18n="认证.注册">注册</button>
+            <button id="rz-feidalu-submit" class="rz-主钮" type="submit" form="rz-feidalu" hidden disabled data-i18n="认证.注册">注册</button>
+            <button id="rz-feidalu-back" class="rz-另钮" type="button" hidden data-i18n="认证.返回大陆注册">返回大陆手机号注册</button>
             <div id="rz-reset-foot" hidden>
               <button id="rz-reset-submit" class="rz-主钮" type="submit" form="rz-reset" disabled data-i18n="认证.重置">重置密码</button>
               <button id="rz-reset-back" class="rz-另钮" type="button" data-i18n="认证.返回登录">返回登录</button>
@@ -482,7 +545,6 @@
         <span class="radar-alt-read">▲ <span id="flight-altitude-value">0</span> <span id="flight-altitude-unit" data-i18n="仪表.高度单位">英尺</span></span>
       </div>
     </aside>
-    <button id="设置齿轮" class="设置齿轮" type="button" aria-haspopup="dialog" aria-label="Settings" data-i18n-aria="界面.设置"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd"><path d="M19.14 12.94a7.07 7.07 0 0 0 .05-.94c0-.32-.02-.63-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.1 7.1 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.24-1.12.56-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.76 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.03.31-.05.62-.05.94 0 .32.02.63.05.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.42.34.6.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.04.24.25.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54c.58-.24 1.12-.56 1.62-.94l2.39.96c.22.08.46 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 8.6a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8Z"/></svg></button>
   </div>
   <div id="hud-carry" class="hud-carry hidden"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg><span id="hud-carry-text"></span></div>
   <div id="hud-notice" class="hud-notice hidden" role="status" aria-live="polite"></div>
@@ -625,7 +687,6 @@
       <button id="pause-menu-store" class="pause-menu-item" type="button" data-主菜单项="商店" data-i18n="主菜单.商店" disabled aria-disabled="true">STORE</button>
       <button id="pause-menu-help" class="pause-menu-item" type="button" data-主菜单项="帮助" data-i18n="主菜单.帮助">HELP</button>
       <button id="pause-menu-photo" class="pause-menu-item" type="button" data-主菜单项="摄影棚" data-i18n="主菜单.摄影棚" disabled aria-disabled="true">PHOTO STUDIO</button>
-      <button id="pause-menu-settings" class="pause-menu-item" type="button" data-主菜单项="设置" data-i18n="设置">SETTINGS</button>
       <button id="pause-menu-retry" class="pause-menu-item" type="button" data-主菜单项="重试检查点" data-i18n="主菜单.重试检查点" disabled>RETRY CHECKPOINT</button>
       <button id="pause-menu-restart" class="pause-menu-item" type="button" data-主菜单项="重启任务" data-i18n="主菜单.重启任务" disabled>RESTART MISSION</button>
       <button id="pause-menu-online" class="pause-menu-item pause-menu-extra" type="button" data-主菜单项="联机" data-i18n="暂停.联机">ONLINE</button>
@@ -830,7 +891,8 @@
     </div>
   </section>
 
-<script type="module" src="./client/入口.ts"></script></body>
+<button id="设置齿轮" class="设置齿轮 置顶设置齿轮" type="button" aria-haspopup="dialog" aria-label="Settings" data-i18n-aria="界面.设置" title="Settings" data-i18n-title="界面.设置"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd"><path d="M19.14 12.94a7.07 7.07 0 0 0 .05-.94c0-.32-.02-.63-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.1 7.1 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.24-1.12.56-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.76 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.03.31-.05.62-.05.94 0 .32.02.63.05.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.42.34.6.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.04.24.25.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54c.58-.24 1.12-.56 1.62-.94l2.39.96c.22.08.46 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 8.6a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8Z"/></svg></button>
+<script type="module" src="./client/入口.ts"></script><script type="module" src="./client/ui/首页英雄入口.ts"></script></body>
 </html>
 
 

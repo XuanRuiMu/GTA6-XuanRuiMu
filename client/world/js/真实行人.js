@@ -3,6 +3,25 @@ import { 读取人群资源, 准备人物模型 } from './人物资源.js';
 
 const 池容量 = 48;
 const 远距 = 120;
+const 影半径 = 0.42;
+
+let _影贴图 = null;
+function 取影贴图() {
+  if (_影贴图 || typeof document === 'undefined') return _影贴图;
+  const 画布 = document.createElement('canvas');
+  画布.width = 画布.height = 64;
+  const 笔 = 画布.getContext('2d');
+  if (!笔) return null;
+  const 渐变 = 笔.createRadialGradient(32, 32, 2, 32, 32, 32);
+  渐变.addColorStop(0, 'rgba(0,0,0,0.55)');
+  渐变.addColorStop(0.55, 'rgba(0,0,0,0.28)');
+  渐变.addColorStop(1, 'rgba(0,0,0,0)');
+  笔.fillStyle = 渐变;
+  笔.fillRect(0, 0, 64, 64);
+  _影贴图 = new THREE.CanvasTexture(画布);
+  _影贴图.colorSpace = THREE.SRGBColorSpace;
+  return _影贴图;
+}
 
 class 人物槽 {
   constructor(scene) {
@@ -27,6 +46,7 @@ class 人物槽 {
     const { gltf } = await 读取人群资源(character);
     if (this.character !== character) return false;
     const model = 准备人物模型(gltf.scene);
+    model.traverse((节点) => { if (节点.isMesh) 节点.castShadow = false; });
     this.root.add(model);
     this.mixer = new THREE.AnimationMixer(model);
     for (const clip of gltf.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
@@ -62,6 +82,29 @@ export class 近景人物池 {
     this.候选 = [];
     this.槽 = Array.from({ length: 池容量 }, () => new 人物槽(scene));
     this.相机位置 = new THREE.Vector3();
+    this.帧号 = 1;
+    this._影矩阵 = new THREE.Matrix4();
+    this._影位置 = new THREE.Vector3();
+    this._影四元 = new THREE.Quaternion();
+    this._影缩放 = new THREE.Vector3(影半径, 影半径, 影半径);
+    const 贴图 = 取影贴图();
+    const 影材质 = new THREE.MeshBasicMaterial({
+      map: 贴图,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2
+    });
+    const 影几何 = new THREE.PlaneGeometry(2, 2);
+    影几何.rotateX(-Math.PI / 2);
+    this.阴影 = new THREE.InstancedMesh(影几何, 影材质, 池容量);
+    this.阴影.name = '近景人物影';
+    this.阴影.frustumCulled = false;
+    this.阴影.renderOrder = 2;
+    this.阴影.count = 0;
+    scene.add(this.阴影);
   }
 
   async 创建(ped) {
@@ -82,22 +125,26 @@ export class 近景人物池 {
     if (!camera) return;
     camera.getWorldPosition(this.相机位置);
     this.候选.length = 0;
+    this.帧号 = this.帧号 >= 2147483000 ? 1 : this.帧号 + 1;
     for (const ped of peds) {
       if (!ped.placed || ped.fall) continue;
       const dx = ped.x - this.相机位置.x, dz = ped.z - this.相机位置.z;
       const distance = Math.hypot(dx, dz);
-      if (distance <= 远距) this.候选.push({ ped, distance });
+      if (distance > 远距) continue;
+      ped._真实距离 = distance;
+      ped._真实活跃 = this.帧号;
+      this.候选.push(ped);
     }
-    this.候选.sort((a, b) => a.distance - b.distance);
-    const active = new Set(this.候选.slice(0, 池容量).map(item => item.ped));
+    this.候选.sort((a, b) => a._真实距离 - b._真实距离);
     for (const [ped, slot] of this.地图) {
-      if (active.has(ped)) continue;
+      if (ped._真实活跃 === this.帧号) continue;
       slot.root.visible = false;
       slot.busy = false;
       slot.播放('idle');
       this.地图.delete(ped);
     }
-    for (const { ped, distance } of this.候选.slice(0, 池容量)) {
+    let 影数 = 0;
+    for (const ped of this.候选.slice(0, 池容量)) {
       let slot = this.地图.get(ped);
       if (!slot) {
         if (ped._真实人物请求) continue;
@@ -115,14 +162,20 @@ export class 近景人物池 {
       const speed = Math.hypot(ped.rig.vx || 0, ped.rig.vz || 0);
       slot.root.position.set(ped.x, ped.node ? 0.012 : 0.22, ped.z);
       slot.root.rotation.y = ped.rig.yaw || 0;
-      slot.root.visible = distance < 远距;
+      slot.root.visible = true;
       slot.播放(speed > 1.5 ? 'run' : speed > 0.04 ? 'walk' : 'idle');
       slot.mixer.update(Math.min(dt, 0.08));
+      this._影位置.set(ped.x, (ped.node ? 0.012 : 0.22) + 0.02, ped.z);
+      this._影矩阵.compose(this._影位置, this._影四元, this._影缩放);
+      this.阴影.setMatrixAt(影数++, this._影矩阵);
     }
+    this.阴影.count = 影数;
+    if (影数) this.阴影.instanceMatrix.needsUpdate = true;
   }
 
   清理() {
     for (const slot of this.槽) slot.停止();
     this.地图.clear();
+    this.阴影.count = 0;
   }
 }

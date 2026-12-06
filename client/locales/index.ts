@@ -42,4 +42,8 @@ export function 填充界面(根: ParentNode = document): void {
     const 键 = 节点.getAttribute('data-i18n-title');
     if (键) 节点.setAttribute('title', 取文本(键));
   });
+  根.querySelectorAll('[data-i18n-alt]').forEach(节点 => {
+    const 键 = 节点.getAttribute('data-i18n-alt');
+    if (键) 节点.setAttribute('alt', 取文本(键));
+  });
 }

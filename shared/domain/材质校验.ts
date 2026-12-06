@@ -75,6 +75,14 @@ export function 材质缺外观(材质: 材质外观): boolean {
   return !材质.顶点色 && !材质.实例色 && !材质.有色节点 && !材质.有贴图 && !材质.有法线贴图;
 }
 
+export const 白模白名单: Readonly<Record<string, string>> = Object.freeze({
+  '22_Lips_1_30_30': '主角模型 GLB 自带的独立唇部网格材质，白色底、无贴图无节点，面积仅覆盖嘴唇，用户已列为已知项，不做替换'
+});
+
+export function 白模放行(材质名: string): string | null {
+  return Object.prototype.hasOwnProperty.call(白模白名单, 材质名) ? 白模白名单[材质名] : null;
+}
+
 export function 审计受光材质(材质列表: readonly 材质外观[], 对象名?: (索引: number) => string): string[] {
   const 问题: string[] = [];
   材质列表.forEach((材质, 索引) => {

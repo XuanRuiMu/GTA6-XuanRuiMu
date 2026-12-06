@@ -1,5 +1,5 @@
-const 缓存名 = 'gta6-离线-1';
-const 预缓存 = ['./', './index.html', './manifest.webmanifest', './图标/图标-192.png', './图标/图标-512.png'];
+const 缓存名 = 'gta6-离线-2';
+const 预缓存 = ['./', './index.html', './manifest.webmanifest', './图标/图标-192.png', './图标/图标-512.png', './图标/图标-512-maskable.png', './图标/apple-touch-icon.png', './图标/favicon-32.png', './images/适龄提示.png'];
 
 self.addEventListener('install', (事件) => {
   事件.waitUntil(

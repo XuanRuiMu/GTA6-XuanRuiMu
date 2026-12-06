@@ -1,4 +1,21 @@
-.settings-panel,
+.settings-panel {
+  position: fixed;
+  z-index: 88;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--外观-线-70);
+  background: var(--外观-面-37);
+  color: var(--外观-字-56);
+  box-shadow: 0 24px 80px var(--外观-影-04);
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  font-size: calc(14px * var(--ui-scale, 1));
+}
+
 .tutorial-panel {
   position: fixed;
   z-index: 66;
@@ -9,18 +26,7 @@
   background: var(--外观-面-37);
   color: var(--外观-字-56);
   box-shadow: 0 24px 80px var(--外观-影-04);
-}
-
-.settings-panel {
-  display: flex;
-  flex-direction: column;
-  width: min(760px, calc(100vw - 32px));
-  max-height: calc(100dvh - 48px);
-  padding: 0;
-  font-size: calc(14px * var(--ui-scale, 1));
-}
-
-.tutorial-panel {
+  display: block;
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   overflow: auto;
@@ -36,6 +42,33 @@
   padding: 18px 22px 12px;
   border-bottom: 1px solid var(--外观-面-184);
 }
+
+.settings-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.settings-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--外观-线-30);
+  border-radius: 8px;
+  background: var(--外观-面-29);
+  color: var(--外观-字-96);
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+
+.settings-action:hover:not(:disabled) { background: var(--外观-面-149); border-color: var(--外观-线-41); }
+
+.settings-action:disabled { opacity: .45; cursor: not-allowed; }
+
+.settings-action:focus-visible { outline: 2px solid var(--外观-字-04); outline-offset: 2px; }
 
 .settings-panel h2,
 .tutorial-panel h2 {

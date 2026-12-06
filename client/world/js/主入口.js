@@ -1,6 +1,7 @@
 import { 取文本 } from '../../locales/index.js';
 import * as THREE from 'three/webgpu';
 import { 创建材质守护 } from './材质守护.js';
+import { 创建诊断, 诊断开启 } from './诊断.js';
 import { 街面命中参数, 街面击杀上报冷却毫秒 } from '../../../shared/domain/街面命中领域.js';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, smoothstep, max } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
@@ -195,6 +196,8 @@ async function initApp() {
   globalThis.__game.街道家具 = 街道家具系统;
   globalThis.__game.街道家具表 = { 人行道: cityGrid.sidewalks, 建筑: allColliders, 街区: 街区表, 道路: 道路表 };
   globalThis.__game.材质守护 = 创建材质守护({ 场景: scene });
+  const 诊断 = 诊断开启() ? 创建诊断({ 渲染器: renderer, 取材质守护: () => globalThis.__game?.材质守护 }) : null;
+  if (诊断) globalThis.__game.诊断 = 诊断;
   window.addEventListener('pagehide', () => { 抢劫交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 街道家具系统.销毁(); 射击反馈系统.销毁(); 任务演出系统.销毁(); 战斗输入.销毁(); globalThis.__game.材质守护.停止(); }, { once: true });
   globalThis.dispatchEvent(new CustomEvent('leonida:ready'));
   window.addEventListener('pagehide', (event) => { if (!event.persisted) audioSystem.dispose(); });
@@ -1048,6 +1051,7 @@ async function initApp() {
     lastRenderedAt = now;
     const rawDt = (now - lastTime) * 0.001;
     lastTime = now;
+    诊断?.记录帧(rawDt * 1000);
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
     elapsed += dt;
 
@@ -1106,7 +1110,9 @@ async function initApp() {
       for (const o of culled) o.frustumCulled = true;
       markInit('warmup');
     }
+    诊断?.重置渲染统计();
     渲染一帧();
+    诊断?.记录渲染();
     if (!warmedUp) {
       warmedUp = true;
       markInit('firstFrame');

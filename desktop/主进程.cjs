@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, shell, nativeImage } = require('electron');
 const http = require('node:http');
 const https = require('node:https');
 const net = require('node:net');
@@ -6,8 +6,15 @@ const tls = require('node:tls');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { 模式表, 默认模式, 归一模式, 下一模式, 读取模式, 写入模式 } = require('./窗口模式.cjs');
+
 const 线上源地址 = process.env.GTA6_DESKTOP_ORIGIN || 'https://gta6.xuanruimu.top';
-const 线上路径前缀 = '/GTA6';
+const 应用名 = '侠盗猎车手';
+const 作者名 = '玄锐暮';
+const 版权方 = '燃烧之陨';
+app.setName(应用名);
+app.setAboutPanelOptions({ applicationName: 应用名, applicationVersion: app.getVersion(), version: app.getVersion(), copyright: `© ${版权方} ${作者名}`, credits: `作者：${作者名}　公司（版权）：${版权方}` });
+const 转发路由 = ['/api', '/world'];
 const 客户端目录 =
   [path.join(app.getAppPath(), 'dist', 'client'), path.join(process.cwd(), 'dist', 'client')].find((项) => fs.existsSync(项)) ||
   path.join(app.getAppPath(), 'dist', 'client');
@@ -46,6 +53,17 @@ const 类型表 = new Map([
 
 let 主窗口 = null;
 let 服务 = null;
+let 当前端口 = 0;
+let 当前模式 = 默认模式;
+let 重建中 = false;
+
+const 模式配置路径 = () => path.join(app.getPath('userData'), '窗口模式.json');
+
+const 模式窗口参数 = (模式) => {
+  if (模式 === '无边框') return { frame: false, fullscreen: false, resizable: true, maximizable: false, movable: true };
+  if (模式 === '窗口化') return { frame: true, fullscreen: false, resizable: true, maximizable: true, movable: true };
+  return { frame: false, fullscreen: true, resizable: true, maximizable: false, movable: true };
+};
 
 function 读取版本() {
   for (const 根 of [app.getAppPath(), process.cwd()]) {
@@ -99,17 +117,47 @@ function 送出文件(请求, 响应, 文件路径, 状态码 = 200) {
   });
 }
 
+function 转发路径(路由) {
+  return 转发路由.some((前缀) => 路由 === 前缀 || 路由.startsWith(前缀 + '/'));
+}
+
+function 解码路径(路径名) {
+  try {
+    return decodeURIComponent(路径名);
+  } catch {
+    return 路径名;
+  }
+}
+
+function 解析上游(请求) {
+  return new URL(请求.url, 线上源地址);
+}
+
+function 改写头部(请求, 目标, 保留连接 = false) {
+  const 头部 = { ...请求.headers, host: 目标.host };
+  if (!保留连接) delete 头部.connection;
+  if (头部.origin) 头部.origin = 目标.origin;
+  if (头部.referer) {
+    try {
+      const 来源 = new URL(头部.referer);
+      头部.referer = 目标.origin + 来源.pathname + 来源.search;
+    } catch {
+      delete 头部.referer;
+    }
+  }
+  return 头部;
+}
+
 function 转发接口(请求, 响应) {
   let 目标;
   try {
-    目标 = new URL(线上路径前缀 + 请求.url, 线上源地址);
+    目标 = 解析上游(请求);
   } catch {
     响应.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });
     响应.end(JSON.stringify({ code: 'GTA6_DESKTOP_UPSTREAM_URL_INVALID' }));
     return;
   }
-  const 头部 = { ...请求.headers, host: 目标.host };
-  delete 头部.connection;
+  const 头部 = 改写头部(请求, 目标);
   const 上游 = (目标.protocol === 'http:' ? http : https).request(目标, { method: 请求.method, headers: 头部 }, (上游响应) => {
     响应.writeHead(上游响应.statusCode || 502, 上游响应.headers);
     上游响应.pipe(响应);
@@ -124,8 +172,12 @@ function 转发接口(请求, 响应) {
 function 代理升级(请求, 套接字, 头部) {
   let 目标;
   try {
-    目标 = new URL(线上路径前缀 + 请求.url, 线上源地址);
+    目标 = 解析上游(请求);
   } catch {
+    套接字.destroy();
+    return;
+  }
+  if (!转发路径(解码路径(目标.pathname))) {
     套接字.destroy();
     return;
   }
@@ -140,11 +192,12 @@ function 代理升级(请求, 套接字, 头部) {
   };
   远端.setNoDelay(true);
   远端.once(安全 ? 'secureConnect' : 'connect', () => {
-    const 头部行 = Object.entries(请求.headers)
-      .filter(([名]) => 名.toLowerCase() !== 'host')
+    const 上游头部 = 改写头部(请求, 目标, true);
+    const 头部行 = Object.entries(上游头部)
+      .filter(([名]) => !['host', 'connection'].includes(名.toLowerCase()))
       .map(([名, 值]) => `${名}: ${值}`)
       .join('\r\n');
-    远端.write(`${请求.method} ${目标.pathname}${目标.search} HTTP/1.1\r\nhost: ${目标.host}\r\n${头部行}\r\n\r\n`);
+    远端.write(`${请求.method} ${目标.pathname}${目标.search} HTTP/1.1\r\nhost: ${目标.host}\r\nconnection: Upgrade\r\n${头部行}\r\n\r\n`);
     if (头部 && 头部.length > 0) 远端.write(头部);
     套接字.pipe(远端);
     远端.pipe(套接字);
@@ -216,7 +269,7 @@ function 拦截快捷键(窗口) {
     const 控制 = 输入.control || 输入.meta;
     if (键 === 'f11') {
       事件.preventDefault();
-      窗口.setFullScreen(!窗口.isFullScreen());
+      切换窗口模式(下一模式(当前模式));
       return;
     }
     const 开发者 = 键 === 'f12' || (控制 && 输入.shift && ['i', 'j', 'c'].includes(键));
@@ -226,7 +279,7 @@ function 拦截快捷键(窗口) {
   });
 }
 
-function 创建窗口(端口) {
+function 创建窗口(端口, 模式) {
   const 首页地址 = `http://127.0.0.1:${端口}/`;
   const 窗口 = new BrowserWindow({
     width: 1600,
@@ -234,10 +287,11 @@ function 创建窗口(端口) {
     minWidth: 1024,
     minHeight: 640,
     show: false,
-    fullscreen: true,
     backgroundColor: '#000000',
-    title: 'GTA6',
+    title: 应用名,
+    icon: nativeImage.createFromPath(path.join(__dirname, '图标.ico')),
     autoHideMenuBar: true,
+    ...模式窗口参数(模式),
     webPreferences: {
       preload: path.join(__dirname, '预加载.cjs'),
       contextIsolation: true,
@@ -245,11 +299,14 @@ function 创建窗口(端口) {
       sandbox: false,
       spellcheck: false,
       backgroundThrottling: false,
-      additionalArguments: [`--gta6-客户端版本=${读取版本()}`]
+      additionalArguments: [`--gta6-客户端版本=${读取版本()}`, `--gta6-窗口模式=${模式}`]
     }
   });
   窗口.setMenuBarVisibility(false);
-  窗口.once('ready-to-show', () => 窗口.show());
+  窗口.once('ready-to-show', () => {
+    if (模式 === '无边框') 窗口.maximize();
+    窗口.show();
+  });
   窗口.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -262,10 +319,57 @@ function 创建窗口(端口) {
   });
   拦截快捷键(窗口);
   窗口.on('closed', () => {
-    主窗口 = null;
+    if (主窗口 === 窗口) 主窗口 = null;
   });
   窗口.loadURL(首页地址);
   主窗口 = 窗口;
+  当前端口 = 端口;
+  当前模式 = 模式;
+}
+
+function 重建窗口(模式) {
+  const 旧窗口 = 主窗口;
+  const 端口 = 当前端口 || (服务 && 服务.listening ? 服务.address().port : 0);
+  if (!端口) return 当前模式;
+  主窗口 = null;
+  重建中 = true;
+  if (旧窗口 && !旧窗口.isDestroyed()) 旧窗口.destroy();
+  创建窗口(端口, 模式);
+  重建中 = false;
+  主窗口?.once('ready-to-show', () => 主窗口?.focus());
+  return 当前模式;
+}
+
+function 切换窗口模式(模式) {
+  const 规范 = 归一模式(模式) ?? 当前模式;
+  写入模式(模式配置路径(), 规范);
+  if (主窗口 && 规范 !== 当前模式) {
+    当前模式 = 规范;
+    重建窗口(规范);
+  } else {
+    当前模式 = 规范;
+  }
+  return 当前模式;
+}
+
+function 注册窗口通道() {
+  ipcMain.handle('gta6:窗口:设置模式', (事件, 模式) => 切换窗口模式(模式));
+  ipcMain.handle('gta6:窗口:取模式', () => 当前模式);
+  ipcMain.handle('gta6:窗口:模式表', () => [...模式表]);
+  ipcMain.handle('gta6:窗口:最小化', () => {
+    主窗口?.minimize();
+    return true;
+  });
+  ipcMain.handle('gta6:窗口:最大化', () => {
+    if (!主窗口) return false;
+    if (主窗口.isMaximized()) 主窗口.unmaximize();
+    else 主窗口.maximize();
+    return 主窗口.isMaximized();
+  });
+  ipcMain.handle('gta6:窗口:关闭', () => {
+    主窗口?.close();
+    return true;
+  });
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -278,18 +382,21 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
+    注册窗口通道();
     try {
       const 端口 = await 启动服务();
-      创建窗口(端口);
+      创建窗口(端口, 读取模式(模式配置路径()));
     } catch (错误) {
       console.error('GTA6_DESKTOP_SERVER_FAILED', 错误);
       app.quit();
     }
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0 && 服务 && 服务.listening) 创建窗口(服务.address().port);
+      if (BrowserWindow.getAllWindows().length === 0 && 服务 && 服务.listening) 创建窗口(服务.address().port, 当前模式);
     });
   });
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => {
+    if (!重建中) app.quit();
+  });
   app.on('before-quit', () => {
     if (服务) 服务.close();
   });

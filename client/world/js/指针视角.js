@@ -24,6 +24,10 @@ export function 转视角角(偏航, 俯仰, dx, dy, 灵敏度 = 指针灵敏度
 const 空锁定回调 = (锁定) => { void 锁定; };
 const 空事件回调 = (事件) => { void 事件; };
 
+export function 面板打开需释放锁定(面板打开, 锁定元素) {
+  return Boolean(面板打开) && Boolean(锁定元素);
+}
+
 function 解析灵敏度(灵敏度) {
   if (typeof 灵敏度 === 'function') {
     try {
@@ -47,7 +51,8 @@ export function 安装指针锁定({
   取增量 = null,
   设锁定请求 = 空事件回调,
   设降级 = 空锁定回调,
-  自动请求 = true
+  自动请求 = true,
+  阻止请求 = null
 }) {
   let 已锁定 = false;
   let 已降级 = false;
@@ -69,6 +74,7 @@ export function 安装指针锁定({
     if (事件?.pointerType === 'touch') return false;
     if (事件 && typeof 事件.button === 'number' && 事件.button !== 0) return false;
     if (已锁定) return false;
+    if (typeof 阻止请求 === 'function' && 阻止请求()) return false;
     const 请求 = 画布?.requestPointerLock;
     if (typeof 请求 !== 'function') {
       标记降级('不支持');

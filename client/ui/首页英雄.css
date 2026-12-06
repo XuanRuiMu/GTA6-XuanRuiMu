@@ -1,0 +1,139 @@
+:root {
+  --首页-金属-1: #8a6a2f;
+  --首页-金属-2: #f3d79a;
+  --首页-金属-3: #fffdf4;
+  --首页-金属-4: #d9b26c;
+  --首页-金属-5: #a8802f;
+  --首页-金属-6: #f7e3ae;
+  --首页-金属-7: #fff8e6;
+  --首页-金属-字: #f0dcae;
+  --首页-金属-影: rgba(0, 0, 0, .5);
+  --首页-光晕-低: rgba(240, 220, 174, .28);
+  --首页-光晕-高: rgba(240, 220, 174, .55);
+  --首页-霓虹-字: #e2f4ff;
+  --首页-霓虹-近: rgba(126, 202, 255, .9);
+  --首页-霓虹-中: rgba(92, 150, 255, .55);
+  --首页-霓虹-远: rgba(58, 118, 255, .32);
+  --首页-故障-字: #f6f1e6;
+  --首页-故障-红: rgba(255, 60, 90, .78);
+  --首页-故障-蓝: rgba(60, 190, 255, .78);
+  --首页-声明-字: rgba(255, 255, 255, .42);
+  --首页-声明-影: rgba(0, 0, 0, .55);
+}
+
+.首页英雄 { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.首页标题 {
+  position: absolute;
+  left: 57.865cqw;
+  top: 30.423cqh;
+  width: 19.583cqw;
+  height: 7.635cqh;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--认证-正文字族);
+  font-size: 3.9166cqw;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--首页-金属-字);
+  user-select: none;
+}
+.首页字 { display: inline-block; will-change: transform, opacity; }
+.首页适龄 {
+  position: absolute;
+  left: clamp(14px, 1.5cqw, 32px);
+  bottom: clamp(14px, 2.4cqh, 28px);
+  height: clamp(96px, 16.5cqh, 120px);
+  width: auto;
+  filter: drop-shadow(0 6px 14px var(--外观-影-06));
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.首页声明 {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(8px, 1.6cqh, 16px);
+  transform: translateX(-50%);
+  margin: 0;
+  width: max-content;
+  max-width: min(72cqw, 760px);
+  text-align: center;
+  font-family: var(--认证-正文字族);
+  font-size: 12.5px;
+  line-height: 1.6;
+  letter-spacing: .02em;
+  color: var(--首页-声明-字);
+  text-shadow: 0 1px 3px var(--首页-声明-影);
+  white-space: normal;
+  word-break: break-word;
+}
+.字效-扫光 .首页字 {
+  background-image: linear-gradient(104deg, var(--首页-金属-1) 0%, var(--首页-金属-2) 16%, var(--首页-金属-3) 30%, var(--首页-金属-4) 44%, var(--首页-金属-5) 58%, var(--首页-金属-6) 74%, var(--首页-金属-7) 86%, var(--首页-金属-1) 100%);
+  background-size: 260% 100%;
+  background-position: 0% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 1px 3px var(--首页-金属-影);
+}
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .字效-扫光 .首页字 { color: var(--首页-金属-字); background-image: none; }
+}
+.字效-霓虹 { color: var(--首页-霓虹-字); }
+.字效-霓虹 .首页字 { text-shadow: 0 0 6px var(--首页-霓虹-近), 0 0 18px var(--首页-霓虹-中), 0 0 34px var(--首页-霓虹-远); }
+.字效-打字机 .首页字 { font-variant-numeric: tabular-nums; }
+.字效-故障 { color: var(--首页-故障-字); }
+.字效-视差 .首页字 { transition: transform .18s ease-out; }
+@media (prefers-reduced-motion: no-preference) {
+  .字效-扫光 .首页字 { animation: 扫光 6.4s linear infinite, 呼吸光晕 3.6s ease-in-out infinite; }
+  .字效-逐字 .首页字 { animation: 逐字入场 .8s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--序, 0) * 90ms); }
+  .字效-扫光.字效-逐字 .首页字 { animation: 扫光 6.4s linear infinite, 呼吸光晕 3.6s ease-in-out infinite, 逐字入场 .8s cubic-bezier(.16, 1, .3, 1) both; animation-delay: 0s, 0s, calc(var(--序, 0) * 90ms); }
+  .字效-霓虹 .首页字 { animation: 霓虹呼吸 2.8s ease-in-out infinite; }
+  .字效-打字机 .首页字 { animation: 打字显现 .01s steps(1, end) both; animation-delay: calc(var(--序, 0) * 170ms); }
+  .字效-打字机::after {
+    content: '';
+    position: absolute;
+    right: -.16em;
+    top: 50%;
+    width: .06em;
+    height: .78em;
+    margin-top: -.39em;
+    background: var(--首页-金属-字);
+    animation: 打字光标 1.1s steps(1, end) infinite;
+  }
+  .字效-故障 .首页字 { animation: 故障抖动 3.2s steps(1, end) infinite; animation-delay: calc(var(--序, 0) * 130ms); }
+}
+@keyframes 扫光 {
+  from { background-position: 0% 50%; }
+  to { background-position: 260% 50%; }
+}
+@keyframes 呼吸光晕 {
+  0%, 100% { filter: drop-shadow(0 0 6px var(--首页-光晕-低)); }
+  50% { filter: drop-shadow(0 0 16px var(--首页-光晕-高)); }
+}
+@keyframes 逐字入场 {
+  from { opacity: 0; transform: translate3d(0, .42em, 0) scale(.94); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes 霓虹呼吸 {
+  0%, 100% { opacity: .86; }
+  50% { opacity: 1; }
+}
+@keyframes 打字显现 {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
+@keyframes 打字光标 {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+@keyframes 故障抖动 {
+  0%, 88%, 100% { transform: none; text-shadow: 0 1px 3px var(--首页-金属-影); }
+  89% { transform: translate3d(-.08em, 0, 0); text-shadow: -.06em 0 var(--首页-故障-红), .06em 0 var(--首页-故障-蓝); }
+  91% { transform: translate3d(.1em, -.03em, 0); text-shadow: .07em 0 var(--首页-故障-红), -.07em 0 var(--首页-故障-蓝); }
+  93% { transform: translate3d(-.04em, .02em, 0); text-shadow: -.04em 0 var(--首页-故障-红), .04em 0 var(--首页-故障-蓝); }
+  95% { transform: none; text-shadow: 0 1px 3px var(--首页-金属-影); }
+}

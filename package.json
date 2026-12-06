@@ -2,6 +2,8 @@
   "name": "leonida-world",
   "version": "0.1.0",
   "private": true,
+  "description": "作者：玄锐暮 · 公司（版权）：燃烧之陨 · 语言：中文 · 侠盗猎车手开放世界联机作品",
+  "author": "玄锐暮",
   "type": "module",
   "engines": {
     "node": ">=20"

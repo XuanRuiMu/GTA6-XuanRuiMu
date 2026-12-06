@@ -72,6 +72,7 @@ import {
 } from './城市配置.js';
 import { 桑葚32随机 } from './随机.js';
 import { 立面参数表, 首层窗台高, 夜光白天系数, 夜光夜间系数, 夜光夜间底数, 远景窗块启用距离, 远景窗块满额距离 } from '../../../shared/domain/立面规格.js';
+import { 材质族表 } from '../../../shared/domain/材质族.js';
 
 
 const 城市统一量 = {
@@ -813,7 +814,8 @@ function 创建幕墙材质(opts = {}) {
     metalness: 0.72,
     roughness: 0.12
   });
-  mat.name = '立面-幕墙';
+  mat.name = '立面-幕墙';
+  mat.userData.材质族 = { 族: '金属', 法线强度: 0.16, 粗糙度: 0.36, 金属度: 0.82 };
   mat.userData.立面风格 = '幕墙';
 
   const cGlass = uniform(new THREE.Color(glassTint));
@@ -1008,7 +1010,8 @@ function 创建战前建筑材质(opts = {}) {
     metalness: 0.06,
     roughness: 0.76
   });
-  mat.name = '立面-战前砖石';
+  mat.name = '立面-战前砖石';
+  mat.userData.材质族 = { 族: '砖石', 法线强度: 0.45, 粗糙度: 0.76, 金属度: 0.06 };
   mat.userData.立面风格 = '战前砖石';
 
   const cStone = uniform(new THREE.Color(stoneColor));
@@ -1428,11 +1431,18 @@ function 创建克莱斯勒皇冠材质() {
   return mat;
 }
 
+const 车漆法线强度 = 0.15;
+const 车漆粗糙度 = 0.11;
+const 车漆金属度 = 0.56;
+const 车漆清漆 = 0.95;
+
 function 创建车漆材质(baseHex = 0xffc218) {
   if (_carPaintCache.has(baseHex)) return _carPaintCache.get(baseHex);
-  const mat = new THREE.MeshStandardNodeMaterial({
-    metalness: 0.56,
-    roughness: 0.11
+  const mat = new THREE.MeshPhysicalNodeMaterial({
+    metalness: 车漆金属度,
+    roughness: 车漆粗糙度,
+    clearcoat: 车漆清漆,
+    clearcoatRoughness: 0.045
   });
 
   const cBase = color(baseHex);
@@ -1448,7 +1458,166 @@ function 创建车漆材质(baseHex = 0xffc218) {
     return mix(cBase, 车漆反射, fresnel.mul(0.34)).add(城市统一量.uSunColor.mul(clearcoatSpec));
   })();
 
+  mat.normalNode = Fn(() => {
+    const 金属片 = tableNoiseFine(positionWorld.xz.mul(64.0)).x.sub(0.5)
+      .add(tableNoiseFine(positionWorld.xz.mul(150.0).add(11.0)).y.sub(0.5).mul(0.6));
+    return bumpNormal(金属片.mul(车漆法线强度 * 0.0032));
+  })();
+
+  mat.name = '车漆';
+  mat.userData.材质族 = { 族: '车漆', 法线强度: 车漆法线强度, 粗糙度: 车漆粗糙度, 金属度: 车漆金属度, 清漆: 车漆清漆 };
   _carPaintCache.set(baseHex, mat);
+  return mat;
+}
+
+const _carGlassCache = new Map();
+const _混凝土缓存 = new Map();
+const _金属缓存 = new Map();
+const _木材缓存 = new Map();
+
+function 族中值(区间) {
+  return (区间[0] + 区间[1]) * 0.5;
+}
+
+function 创建车玻璃材质(底色 = 0x16202a) {
+  if (_carGlassCache.has(底色)) return _carGlassCache.get(底色);
+  const 族 = 材质族表.车玻璃;
+  const 法线强度 = 族中值(族.法线强度);
+  const 粗糙度 = 族中值(族.粗糙度);
+  const 金属度 = 族中值(族.金属度);
+  const 透光 = 族中值(族.透光);
+  const 清漆 = 族中值(族.清漆);
+  const cBase = new THREE.Color(底色);
+  const mat = new THREE.MeshPhysicalNodeMaterial({
+    metalness: 金属度,
+    roughness: 粗糙度,
+    clearcoat: 清漆,
+    clearcoatRoughness: 0.02,
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  mat.name = '车玻璃';
+  mat.userData.材质族 = { 族: '车玻璃', 法线强度, 粗糙度, 金属度, 清漆, 透光 };
+  mat.colorNode = Fn(() => {
+    const viewDir = normalize(cameraPosition.sub(positionWorld));
+    const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorld))), 0.0, 1.0), 3.0);
+    const 天光 = mix(城市统一量.uSkyHorizonColor, 城市统一量.uSkyTopColor, 0.58);
+    return mix(color(cBase), 天光, fresnel.mul(0.84).add(0.05));
+  })();
+  mat.opacityNode = Fn(() => {
+    const viewDir = normalize(cameraPosition.sub(positionWorld));
+    const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorld))), 0.0, 1.0), 2.2);
+    return clamp(float(透光).mul(float(1.0).sub(fresnel.mul(0.42))).add(fresnel.mul(0.34)), 0.0, 1.0);
+  })();
+  mat.normalNode = Fn(() => {
+    const 波纹 = tableNoiseFine(vec2(positionWorld.x.mul(2.6), positionWorld.y.mul(2.2)).add(37.0)).x.sub(0.5);
+    return bumpNormal(波纹.mul(法线强度 * 0.0006));
+  })();
+  _carGlassCache.set(底色, mat);
+  return mat;
+}
+
+function 创建混凝土材质(opts = {}) {
+  const { 基色 = 0x9c988f, 污渍 = 0.55, 板缝间距 = 0.62 } = opts;
+  const 键 = 基色 + '_' + 污渍 + '_' + 板缝间距;
+  if (_混凝土缓存.has(键)) return _混凝土缓存.get(键);
+  const 族 = 材质族表.混凝土;
+  const 法线强度 = 族中值(族.法线强度);
+  const 粗糙度 = 族中值(族.粗糙度);
+  const 金属度 = 族中值(族.金属度);
+  const cBase = uniform(new THREE.Color(基色));
+  const mat = new THREE.MeshStandardNodeMaterial({ metalness: 金属度, roughness: 粗糙度 });
+  mat.name = '混凝土';
+  mat.userData.材质族 = { 族: '混凝土', 法线强度, 粗糙度, 金属度 };
+  mat.colorNode = Fn(() => {
+    const p = positionWorld.xz;
+    const 骨料 = tableNoise(p.mul(2.3)).x;
+    const 砂眼 = tableNoiseFine(p.mul(11.0).add(13.0)).y;
+    const 板缝 = gridLine(positionWorld.y, 板缝间距, 0.008).mul(0.55);
+    const 拉杆孔 = gridLine(positionWorld.y, 1.86, 0.06).mul(gridLine(positionWorld.x.add(positionWorld.z).mul(0.5), 1.86, 0.06)).mul(0.4);
+    const 雨痕 = smoothstep(0.58, 0.9, tableNoise(vec2(p.x.mul(0.09), positionWorld.y.mul(0.33)).add(5.0)).z).mul(污渍);
+    const 斑驳 = mix(float(1.0), float(0.86), 雨痕).mul(float(0.9).add(骨料.mul(0.2))).mul(float(0.94).add(砂眼.mul(0.12)));
+    const 灰化 = mix(mix(color(0x8f8b83), color(0xb5b1a6), 骨料), color(0x6f6c66), 雨痕);
+    return mix(color(cBase), 灰化, 0.45).mul(斑驳).mul(float(1.0).sub(板缝)).mul(float(1.0).sub(拉杆孔));
+  })();
+  mat.roughnessNode = Fn(() => {
+    const 斑 = tableNoise(positionWorld.xz.mul(0.9)).x;
+    const 湿 = smoothstep(0.62, 0.92, tableNoise(vec2(positionWorld.x.mul(0.07), positionWorld.y.mul(0.21))).w).mul(0.14);
+    return clamp(float(粗糙度).sub(斑.mul(0.05)).sub(湿), 族.粗糙度[0], 族.粗糙度[1]);
+  })();
+  mat.normalNode = Fn(() => {
+    const p = positionWorld.xz;
+    const 起伏 = tableNoise(p.mul(1.6)).x.sub(0.5).mul(0.55)
+      .add(tableNoise(p.mul(6.4)).y.sub(0.5).mul(0.28))
+      .add(tableNoiseFine(p.mul(13.0)).z.sub(0.5).mul(0.17));
+    const 缝 = gridLine(positionWorld.y, 板缝间距, 0.008).mul(-0.9);
+    return bumpNormal(起伏.add(缝).mul(法线强度 * 0.01));
+  })();
+  _混凝土缓存.set(键, mat);
+  return mat;
+}
+
+const 金属平带 = Object.freeze({ 抛光度: 0.3, 风化度: 0.52 });
+
+function 创建金属护栏材质(opts = {}) {
+  const { 底 = 0x9aa3a1, 风化 = 0.5, 分隔高 = 1.1 } = opts;
+  const 键 = 底 + '_' + 风化 + '_' + 分隔高;
+  if (_金属缓存.has(键)) return _金属缓存.get(键);
+  const 族 = 材质族表.金属;
+  const 法线强度 = 族中值(族.法线强度);
+  const 粗糙度 = 金属平带.抛光度 + (金属平带.风化度 - 金属平带.抛光度) * 风化;
+  const 金属度 = 族中值(族.金属度);
+  const cBase = uniform(new THREE.Color(底));
+  const mat = new THREE.MeshStandardNodeMaterial({ metalness: 金属度, roughness: 粗糙度 });
+  mat.name = '金属护栏';
+  mat.userData.材质族 = { 族: '金属', 法线强度, 粗糙度, 金属度 };
+  mat.colorNode = Fn(() => {
+    const 竖向 = tableNoise(vec2(positionWorld.x.add(positionWorld.z).mul(2.2), positionWorld.y.mul(0.45))).x;
+    const 锈迹 = smoothstep(0.72, 0.96, tableNoise(vec2(positionWorld.y.mul(0.7), positionWorld.x.add(positionWorld.z).mul(0.9))).z).mul(float(风化));
+    const 锌花 = mix(color(0xc3cac6), color(0x7f8785), 竖向);
+    return mix(mix(color(cBase), 锌花, 0.55), color(0x6b4a38), 锈迹.mul(0.7));
+  })();
+  mat.roughnessNode = Fn(() => {
+    const 带 = step(0.5, fract(positionWorld.y.div(分隔高)));
+    const 纹 = tableNoise(vec2(positionWorld.y.mul(3.1), positionWorld.x.add(positionWorld.z).mul(0.5))).y;
+    return clamp(mix(金属平带.抛光度, 金属平带.风化度, max(带.mul(0.6), 纹.mul(0.7))).add(float(风化).mul(0.05)), 族.粗糙度[0], 族.粗糙度[1]);
+  })();
+  mat.normalNode = Fn(() => {
+    const 凹 = tableNoise(vec2(positionWorld.x.add(positionWorld.z).mul(1.8), positionWorld.y.mul(2.4))).x.sub(0.5);
+    return bumpNormal(凹.mul(法线强度 * 0.01));
+  })();
+  _金属缓存.set(键, mat);
+  return mat;
+}
+
+function 创建木质家具材质(opts = {}) {
+  const { 底色 = 0x8a5a34, 纹理密度 = 26.0 } = opts;
+  const 键 = 底色 + '_' + 纹理密度;
+  if (_木材缓存.has(键)) return _木材缓存.get(键);
+  const 族 = 材质族表.木材;
+  const 法线强度 = 族中值(族.法线强度);
+  const 粗糙度 = 族中值(族.粗糙度);
+  const 金属度 = 族中值(族.金属度);
+  const cBase = uniform(new THREE.Color(底色));
+  const mat = new THREE.MeshStandardNodeMaterial({ metalness: 金属度, roughness: 粗糙度 });
+  mat.name = '木材';
+  mat.userData.材质族 = { 族: '木材', 法线强度, 粗糙度, 金属度 };
+  mat.colorNode = Fn(() => {
+    const 纹 = tableNoise(vec2(positionWorld.x.add(positionWorld.z).mul(1.1), positionWorld.y.mul(纹理密度))).x;
+    const 年轮 = sin(纹.mul(48.0)).mul(0.5).add(0.5);
+    const 节疤 = smoothstep(0.86, 0.98, tableNoise(positionWorld.xz.mul(3.4)).z);
+    return mix(color(cBase), color(0x5d3c22), 年轮.mul(0.35).add(节疤.mul(0.4)));
+  })();
+  mat.roughnessNode = Fn(() => {
+    const 纹 = tableNoise(vec2(positionWorld.x.add(positionWorld.z).mul(1.1), positionWorld.y.mul(纹理密度))).y;
+    return clamp(float(粗糙度).add(纹.sub(0.5).mul(0.12)), 族.粗糙度[0], 族.粗糙度[1]);
+  })();
+  mat.normalNode = Fn(() => {
+    const 凹 = sin(tableNoise(vec2(positionWorld.y.mul(纹理密度), positionWorld.x.add(positionWorld.z))).x.mul(40.0)).mul(0.5);
+    return bumpNormal(凹.mul(法线强度 * 0.006));
+  })();
+  _木材缓存.set(键, mat);
   return mat;
 }
 
@@ -1459,7 +1628,7 @@ class FoliageLightingModel extends THREE.PhysicalLightingModel {
     const { lightDirection, lightColor, reflectedLight } = lightData;
     const translucency = builder.material.translucencyNode;
     const 叶面权重 = attribute('aTree', 'vec4').x;
-    const 镜面基线 = vec3(reflectedLight.directSpecular).toVar('叶镜面基线');
+    const 镜面基线 = vec3(reflectedLight.directSpecular).toVar();
     if (translucency) {
       const scatter = normalize(lightDirection.add(normalView.mul(0.3)));
       const through = pow(clamp(dot(positionViewDirection, scatter.negate()), 0.0, 1.0), 3.0);
@@ -2164,6 +2333,7 @@ function 创建路面材质() {
     return reflectCol.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(城市统一量.uInteriorGlow).mul(0.07);
   })();
 
+  mat.name = '路面';
   return mat;
 }
 
@@ -2358,6 +2528,7 @@ function 创建人行道材质() {
     return bumpNormal(height);
   })();
 
+  mat.name = '人行道';
   return mat;
 }
 
@@ -2397,6 +2568,7 @@ function 创建路缘石材质() {
     return bumpNormal(grain);
   })();
 
+  mat.name = '路缘石';
   return mat;
 }
 
@@ -3376,6 +3548,10 @@ export {
   创建立面砌块,
   创建克莱斯勒皇冠材质,
   创建车漆材质,
+  创建车玻璃材质,
+  创建混凝土材质,
+  创建金属护栏材质,
+  创建木质家具材质,
   创建树木材质,
   创建公园铺装材质,
   创建公园围墙材质,

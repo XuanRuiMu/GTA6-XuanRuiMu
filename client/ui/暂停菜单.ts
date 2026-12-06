@@ -18,7 +18,7 @@ export type 暂停标签编号 = (typeof 暂停标签定义)[number]['编号'];
 
 export type 工具页编号 = '游戏' | '联机';
 
-export type 主菜单动作 = '页签' | '工具' | '商店' | '设置' | '帮助' | '摄影棚' | '重试检查点' | '重启任务' | '禁用';
+export type 主菜单动作 = '页签' | '工具' | '商店' | '帮助' | '摄影棚' | '重试检查点' | '重启任务' | '禁用';
 
 export const 主菜单项定义 = Object.freeze([
   Object.freeze({ 编号: '地图', 按钮id: 'pause-menu-map', 标题键: '主菜单.地图', 动作: '页签' as 主菜单动作, 目标: '地图' as 暂停标签编号 }),
@@ -26,7 +26,6 @@ export const 主菜单项定义 = Object.freeze([
   Object.freeze({ 编号: '商店', 按钮id: 'pause-menu-store', 标题键: '主菜单.商店', 动作: '商店' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '帮助', 按钮id: 'pause-menu-help', 标题键: '主菜单.帮助', 动作: '帮助' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '摄影棚', 按钮id: 'pause-menu-photo', 标题键: '主菜单.摄影棚', 动作: '摄影棚' as 主菜单动作, 目标: '' }),
-  Object.freeze({ 编号: '设置', 按钮id: 'pause-menu-settings', 标题键: '设置', 动作: '设置' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '重试检查点', 按钮id: 'pause-menu-retry', 标题键: '主菜单.重试检查点', 动作: '重试检查点' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '重启任务', 按钮id: 'pause-menu-restart', 标题键: '主菜单.重启任务', 动作: '重启任务' as 主菜单动作, 目标: '' })
 ] as const);
@@ -387,9 +386,6 @@ export class 暂停菜单 {
         return;
       case '摄影棚':
         this.打开摄影棚();
-        return;
-      case '设置':
-        window.dispatchEvent(new CustomEvent('leonida:settings', { detail: 'settings' }));
         return;
       case '帮助':
         document.getElementById('pause-guide')?.click();

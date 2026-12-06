@@ -14,8 +14,8 @@ const 取层 = (文本: string, 标记: string): number => {
   return Number(匹配![1]);
 };
 
-test('阶梯：经济 58 → 储物 59 → 飘字/死亡/任务失败 60 → 暂停 62 → 设置 66 → 入口 70 → 认证 75 → 闸门 90 → 加载 100', () => {
-  const 阶梯 = ['经济面板', '载具储物', '世界飘字', '暂停菜单', '设置与教程', '入口', '认证', '竖屏闸门', '加载'] as const;
+test('阶梯：经济 58 → 储物 59 → 飘字/死亡/任务失败 60 → 暂停 62 → 教程 66 → 入口 70 → 认证 75 → 置顶设置 88 → 闸门 90 → 加载 100 → 置顶齿轮 130', () => {
+  const 阶梯 = ['经济面板', '载具储物', '世界飘字', '暂停菜单', '设置与教程', '入口', '认证', '置顶设置面板', '竖屏闸门', '加载', '置顶齿轮'] as const;
   for (let 序 = 1; 序 < 阶梯.length; 序 += 1) {
     assert.ok(界面层级[阶梯[序 - 1]] <= 界面层级[阶梯[序]], `${阶梯[序 - 1]} 没有低于 ${阶梯[序]}`);
   }
@@ -27,8 +27,10 @@ test('阶梯：经济 58 → 储物 59 → 飘字/死亡/任务失败 60 → 暂
   assert.equal(界面层级.任务失败, 60);
   assert.equal(界面层级.暂停菜单, 62);
   assert.equal(界面层级.设置与教程, 66);
+  assert.equal(界面层级.置顶设置面板, 88);
   assert.equal(界面层级.竖屏闸门, 90);
   assert.equal(界面层级.加载, 100);
+  assert.equal(界面层级.置顶齿轮, 130);
 });
 
 test('任何面板打开时游戏浮层都在它下面', () => {
@@ -56,7 +58,9 @@ test('样式表实测层级跟表一致，且都压过游戏浮层', () => {
     ['client/ui/实机HUD.css', '.death-screen', 界面层级.死亡屏],
     ['client/ui/实机HUD.css', '.mission-failed', 界面层级.任务失败],
     ['client/ui/实机HUD.css', '#pause-panel', 界面层级.暂停菜单],
-    ['client/ui/设置与引导.css', '.settings-panel', 界面层级.设置与教程],
+    ['client/ui/设置与引导.css', '.settings-panel', 界面层级.置顶设置面板],
+    ['client/ui/设置与引导.css', '.tutorial-panel', 界面层级.设置与教程],
+    ['client/ui/入口.css', '.置顶设置齿轮', 界面层级.置顶齿轮],
     ['client/ui/入口.css', '#entry-screen', 界面层级.入口],
     ['client/ui/认证卡片.css', 'z-index', 界面层级.认证],
     ['client/styles/css/style.css', '#touch-portrait-gate', 界面层级.竖屏闸门],

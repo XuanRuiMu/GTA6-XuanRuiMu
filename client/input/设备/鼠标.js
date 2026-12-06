@@ -1,4 +1,4 @@
-import { 安装指针锁定 } from '../../world/js/指针视角.js';
+import { 安装指针锁定, 面板打开需释放锁定 } from '../../world/js/指针视角.js';
 import { 读取鼠标参数, 读取触屏参数, 滚轮缩放步长, 捏合缩放系数 } from '../输入参数.js';
 import { 鼠标视角增量, 触屏视角增量 } from '../灵敏度.js';
 import { 取动作定义 } from '../动作.js';
@@ -47,6 +47,7 @@ export function 安装鼠标输入(选项 = {}) {
   };
   let 拖拽中 = false;
   let 已降级 = false;
+  let 面板占据 = 意图.有打开面板();
 
   const 锁定控制器 = 安装指针锁定({
     画布,
@@ -56,18 +57,43 @@ export function 安装鼠标输入(选项 = {}) {
       意图.视角累加(意图.输入源.键盘, 增量.偏航, 增量.俯仰);
     },
     设锁定: (锁定) => {
+      if (锁定 && 面板占据) {
+        console.error('[指针锁定] 面板打开时不得持有指针锁定');
+        锁定控制器.释放();
+        return;
+      }
       选项.设锁定?.(锁定);
-      document.body.classList.toggle('pointer-locked', 锁定);
-      document.body.classList.toggle('pointer-lock-fallback', 已降级 && !锁定);
+      文档.body?.classList?.toggle('pointer-locked', 锁定);
+      文档.body?.classList?.toggle('pointer-lock-fallback', 已降级 && !锁定);
       if (!锁定 && 已降级) 显示提示(取文本('输入.锁定提示'));
     },
     设锁定请求: (事件) => 意图.标记锁定请求(事件),
     设降级: () => {
       已降级 = true;
-      document.body.classList.add('pointer-lock-fallback');
+      文档.body?.classList?.add('pointer-lock-fallback');
       显示提示(取文本('输入.锁定提示'));
-    }
+    },
+    阻止请求: () => 面板占据
   });
+
+  const 同步面板占据 = () => {
+    const 打开 = 意图.有打开面板();
+    if (打开 === 面板占据) return;
+    面板占据 = 打开;
+    if (面板打开需释放锁定(打开, 文档.pointerLockElement)) 锁定控制器.释放();
+    window.dispatchEvent(new CustomEvent('leonida:panel-state', { detail: 打开 }));
+  };
+
+  const 面板观察器 = typeof MutationObserver === 'function' && 文档.body
+    ? new MutationObserver(() => 同步面板占据())
+    : null;
+  面板观察器?.observe(文档.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+
+  const 按键释放 = (事件) => {
+    if (事件.code !== 'Escape' || !锁定控制器.已锁定()) return;
+    锁定控制器.释放();
+  };
+  文档.addEventListener?.('keydown', 按键释放, true);
 
  画布.style.touchAction = 'none';
 
@@ -145,6 +171,8 @@ export function 安装鼠标输入(选项 = {}) {
     清空指针,
     销毁() {
       锁定控制器.销毁();
+      面板观察器?.disconnect();
+      文档.removeEventListener?.('keydown', 按键释放, true);
       清空指针();
       window.removeEventListener('blur', 失焦);
       文档.removeEventListener('visibilitychange', 可见性);

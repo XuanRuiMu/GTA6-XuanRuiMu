@@ -1,7 +1,7 @@
 {
-  "name": "GTA6 内测版",
-  "short_name": "GTA6",
-  "description": "浏览器里的 GTA6 风格开放世界内测版",
+  "name": "侠盗猎车手",
+  "short_name": "侠盗猎车手",
+  "description": "作者：玄锐暮 · 公司（版权）：燃烧之陨 · 语言：中文",
   "lang": "zh-CN",
   "id": "./",
   "start_url": "./",
@@ -25,7 +25,7 @@
       "purpose": "any"
     },
     {
-      "src": "./图标/图标-512.png",
+      "src": "./图标/图标-512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

@@ -1015,8 +1015,18 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
     }
   }
 
+  function 统计() {
+    return {
+      路灯灯罩: lampHeadMatrices.length,
+      行人灯球: pedPostMatrices.length,
+      路名牌: streetBladeMatrices.length,
+      信号灯: signalIntersections.length,
+      音频信号: audioSignals.length
+    };
+  }
+
   scene.add(group);
-  return { group, footprints, signalClock, signalIntersections, audioSignals, treeField, update };
+  return { group, footprints, signalClock, signalIntersections, audioSignals, treeField, update, 统计 };
 }
 
 export { 构建街道细节 };

@@ -22,6 +22,23 @@ const _c = new THREE.Vector3();
 
 const triangleCount = (geo) => (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
 
+const _球 = new THREE.Sphere();
+
+function 取包围球(object) {
+  const geometry = object.geometry;
+  if (!geometry) return null;
+  let 球;
+  if (object.isInstancedMesh) {
+    if (!object.boundingSphere || object.boundingSphere.radius < 0) object.computeBoundingSphere();
+    球 = object.boundingSphere;
+  } else {
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    球 = geometry.boundingSphere;
+  }
+  if (!球 || !Number.isFinite(球.radius) || 球.radius < 0) return null;
+  return _球.copy(球).applyMatrix4(object.matrixWorld);
+}
+
 function instanceSize(mesh) {
   const geo = mesh.geometry;
   if (!geo.boundingBox) geo.computeBoundingBox();
@@ -120,6 +137,7 @@ function proxyableMaterial(mat) {
 
 function replaceWithChunks(mesh, cell) {
   const parent = mesh.parent;
+  if (!parent || !mesh.geometry) return [];
   const chunks = chunkInstancedMesh(mesh, cell);
   parent.remove(mesh);
   chunks.forEach((chunk, k) => {
@@ -151,19 +169,19 @@ function 布置场景剔除(scene, roots, shadow = null) {
   };
   for (const root of roots) {
     root.traverse((o) => {
+      if (o.isInstancedMesh && o.count === 0) { o.castShadow = false; return; }
       if (!isStaticMesh(o)) return;
       if (!o.isInstancedMesh) {
         if (o.userData.cullDistance > 0) {
-          if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-          const sphere = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
-          pushCulled(o, sphere, o.userData.cullDistance);
+          const sphere = 取包围球(o);
+          if (sphere) pushCulled(o, sphere.clone(), o.userData.cullDistance);
         }
         return;
       }
       if (o.count < 32 || o.count !== o.instanceMatrix.count) return;
-      if (o.count * triangleCount(o.geometry) < 8000) return;
-      if (!o.boundingSphere) o.computeBoundingSphere();
-      if (o.boundingSphere.radius < 800) return;
+      if (!o.geometry || o.count * triangleCount(o.geometry) < 8000) return;
+      if (!o.boundingSphere || o.boundingSphere.radius < 0) o.computeBoundingSphere();
+      if (!o.boundingSphere || !(o.boundingSphere.radius >= 800)) return;
       chunkable.push(o);
     });
   }
@@ -215,7 +233,7 @@ function 布置场景剔除(scene, roots, shadow = null) {
     const sources = [];
     for (const root of roots) {
       root.traverse((o) => {
-        if (!o.castShadow || !isStaticMesh(o) || !proxyableMaterial(o.material)) return;
+        if (!o.castShadow || !isStaticMesh(o) || !o.geometry || !proxyableMaterial(o.material)) return;
         if (o.isInstancedMesh && o.count !== o.instanceMatrix.count) return;
         if (o.userData.shadowStandIn) {
           sources.push(o);
@@ -225,8 +243,9 @@ function 布置场景剔除(scene, roots, shadow = null) {
         if (tris < 8000) return;
         let radius;
         if (o.isInstancedMesh) {
-          if (!o.boundingSphere) o.computeBoundingSphere();
-          radius = o.boundingSphere.radius;
+          if (!o.boundingSphere || o.boundingSphere.radius < 0) o.computeBoundingSphere();
+          radius = o.boundingSphere?.radius;
+          if (!Number.isFinite(radius) || radius < 0) return;
         } else {
           if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
           radius = o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis();
@@ -323,9 +342,8 @@ function 布置场景剔除(scene, roots, shadow = null) {
   const 投影列表 = [];
   scene.traverse((o) => {
     if (!o.isMesh || !o.castShadow) return;
-    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-    if (o.isInstancedMesh && !o.boundingSphere) o.computeBoundingSphere();
-    const 球 = (o.isInstancedMesh && o.boundingSphere ? o.boundingSphere : o.geometry.boundingSphere).clone().applyMatrix4(o.matrixWorld);
+    const 球 = 取包围球(o);
+    if (!球) return;
     const 判距 = 球.radius < SHADOW_DETAIL_SIZE ? Math.min(投影半径, SHADOW_DETAIL_RADIUS) + 球.radius : 投影半径 + 球.radius;
     投影列表.push({ mesh: o, 实例球: Boolean(o.isInstancedMesh && o.boundingSphere), x: 球.center.x, z: 球.center.z, 半径: 球.radius, 半径平方: 判距 * 判距, 在范围内: true });
   });
@@ -357,6 +375,11 @@ function 更新场景剔除(cameraPosition) {
   state.切片起点 = 切片.下一帧起点;
   for (let i = 切片.起点; i < 切片.终点; i++) {
     const 项 = 列表[i];
+    if (项.mesh.isInstancedMesh && 项.mesh.count === 0) {
+      项.mesh.castShadow = false;
+      项.在范围内 = false;
+      continue;
+    }
     if (项.实例球 && 项.mesh.boundingSphere) {
       const 球 = 项.mesh.boundingSphere;
       项.x = 球.center.x + 项.mesh.matrixWorld.elements[12];

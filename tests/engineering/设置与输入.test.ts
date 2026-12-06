@@ -217,7 +217,7 @@ test('设置源码_所有取文本键在两种语言中都存在', () => {
   }
 });
 
-test('设置面板_层级压住所有游戏内浮层且低于入口与认证', () => {
+test('设置面板_层级压住所有游戏内浮层与入口认证且低于闸门加载', () => {
   const 设置样式 = readFileSync(`${项目根}client/ui/设置与引导.css`, 'utf8');
   const HUD样式 = readFileSync(`${项目根}client/ui/实机HUD.css`, 'utf8');
   const 玩法样式 = readFileSync(`${项目根}client/ui/gameplay.css`, 'utf8');
@@ -237,7 +237,7 @@ test('设置面板_层级压住所有游戏内浮层且低于入口与认证', (
     assert.notEqual(命中, null, `找不到层级：${选择器}`);
     return Number(命中![1]);
   };
-  const 面板层 = 取层级(设置样式, '.settings-panel,');
+  const 面板层 = 取层级(设置样式, '.settings-panel {');
   const 教程层 = 取层级(设置样式, '.tutorial-panel {');
   const 飘字层 = 取层级(飘字源码, 'zIndex');
   const 储物层 = Number(储物源码.match(/bottom: '27%'[^}]*?zIndex: '(\d+)'/)![1]);
@@ -247,13 +247,13 @@ test('设置面板_层级压住所有游戏内浮层且低于入口与认证', (
   const 经济层 = 取层级(玩法样式, '.economy-panel {');
   const 入口层 = 取层级(入口样式, '#entry-screen {');
   const 认证层 = 取层级(认证样式, '#auth-screen {');
-  assert.equal(面板层, 66);
+  assert.equal(面板层, 88);
   assert.equal(教程层, 66);
   for (const [名, 层] of [['世界飘字', 飘字层], ['载具储物', 储物层], ['任务失败', 失败层], ['死亡屏', 死亡层], ['暂停菜单', 暂停层], ['经济面板', 经济层]] as const) {
     assert.ok(面板层 > 层, `设置面板层级 ${面板层} 未压住${名} ${层}`);
   }
-  assert.ok(面板层 < 入口层, `设置面板层级 ${面板层} 不该高过入口屏 ${入口层}`);
-  assert.ok(面板层 < 认证层, `设置面板层级 ${面板层} 不该高过认证卡 ${认证层}`);
+  assert.ok(面板层 > 入口层, `设置面板层级 ${面板层} 要压过入口屏 ${入口层}`);
+  assert.ok(面板层 > 认证层, `设置面板层级 ${面板层} 要压过认证卡 ${认证层}`);
 });
 
 test('账号页签_改密码入口跳现有找回页且不新开页面', () => {

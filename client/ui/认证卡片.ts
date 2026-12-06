@@ -1,8 +1,8 @@
 import { 取文本 } from '../locales/index.js';
 import { 动效开启 } from './动效偏好.js';
-import { 区号列表, 国际手机号, 应用选项联动, 保存账号选项, 读取记住账号, 验证码冷却毫秒, type 账号选项 } from './账号数据.js';
+import { 大陆区号, 区号列表, 区号最长字符, 国际手机号, 归一本号码, 应用选项联动, 保存账号选项, 读取记住账号, 验证码冷却毫秒, type 账号选项 } from './账号数据.js';
 
-export type 认证模式 = '登录' | '注册' | '找回';
+export type 认证模式 = '登录' | '注册' | '非大陆' | '找回';
 export type 验证码用途 = 'zhuCe' | 'chongZhiMiMa';
 export type 认证结果 = { 成功: boolean; 文案: string };
 export type 人机挑战 = { 票据: string; 图形: string; 有效期秒: number };
@@ -83,11 +83,17 @@ export function 可注册提交(手机号: string, 验证码: string, 用户名:
   return 同意条款 && 可注册(手机号, 验证码, 用户名, 密码, 出生日期, 今天);
 }
 
+export function 可境外注册提交(手机号: string, 用户名: string, 密码: string, 出生日期: string, 同意条款: boolean, 今天: Date = new Date()): boolean {
+  if (手机号.length === 0 || !用户名合法(用户名) || 密码.length === 0) return false;
+  const 周龄 = 计算周龄(出生日期, 今天);
+  return 同意条款 && 周龄 !== null && 周龄 >= 最小注册年龄;
+}
+
 export function 可重置(手机号: string, 验证码: string, 密码: string, 确认密码: string): boolean {
   return 手机号.length > 0 && 验证码合法(验证码) && 密码.length > 0 && 密码 === 确认密码;
 }
 
-const 模式次序: readonly 认证模式[] = ['登录', '注册', '找回'];
+const 模式次序: readonly 认证模式[] = ['登录', '注册', '非大陆', '找回'];
 
 export function 切换方向(从: 认证模式, 到: 认证模式): '左' | '右' {
   return 模式次序.indexOf(到) >= 模式次序.indexOf(从) ? '左' : '右';
@@ -214,9 +220,9 @@ export function 默认选项(): 账号选项 {
   return { 记住账号: false, 记住密码: false, 自动登录: false };
 }
 
-type 面板钥匙 = '登录' | '注册' | '找回';
+type 面板钥匙 = '登录' | '注册' | '非大陆' | '找回';
 
-type 面板引用 = { 面板: HTMLElement; 区号: HTMLButtonElement; 电话: HTMLInputElement; 组: HTMLElement };
+type 面板引用 = { 面板: HTMLElement; 区号: HTMLButtonElement | null; 电话: HTMLInputElement; 组: HTMLElement };
 
 const 元素 = <T extends HTMLElement = HTMLElement>(编号: string) => document.getElementById(编号) as T | null;
 
@@ -240,6 +246,12 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     注册用户名: '',
     注册密码: '',
     注册生日: '',
+    非大陆区号: '852',
+    非大陆电话: '',
+    非大陆用户名: '',
+    非大陆密码: '',
+    非大陆生日: '',
+    非大陆同意: false,
     找回电话: '',
     找回验证码: '',
     找回密码: '',
@@ -260,28 +272,35 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
 
   let 切卡动画: Animation | null = null;
   let 退场序号 = 0;
-  const 面板表: Record<面板钥匙, string> = { 登录: 'rz-login', 注册: 'rz-register', 找回: 'rz-reset' };
-  const 区号表: Record<面板钥匙, string> = { 登录: 'rz-login-quhao', 注册: 'rz-reg-quhao', 找回: 'rz-reset-quhao' };
-  const 电话表: Record<面板钥匙, string> = { 登录: 'rz-login-tel', 注册: 'rz-reg-tel', 找回: 'rz-reset-tel' };
+  const 面板表: Record<面板钥匙, string> = { 登录: 'rz-login', 注册: 'rz-register', 非大陆: 'rz-feidalu', 找回: 'rz-reset' };
+  const 区号表: Record<面板钥匙, string> = { 登录: 'rz-login-quhao', 注册: 'rz-reg-quhao', 非大陆: 'rz-feidalu-quhao', 找回: 'rz-reset-quhao' };
+  const 电话表: Record<面板钥匙, string> = { 登录: 'rz-login-tel', 注册: 'rz-reg-tel', 非大陆: 'rz-feidalu-tel', 找回: 'rz-reset-tel' };
 
   function 面板(钥匙: 面板钥匙): 面板引用 | null {
     const 面板元素 = 元素(面板表[钥匙]);
-    const 区号元素 = 元素<HTMLButtonElement>(区号表[钥匙]);
     const 电话元素 = 元素<HTMLInputElement>(电话表[钥匙]);
     const 组 = 电话元素?.closest('.rz-组');
-    if (!面板元素 || !区号元素 || !电话元素 || !(组 instanceof HTMLElement)) return null;
-    return { 面板: 面板元素, 区号: 区号元素, 电话: 电话元素, 组 };
+    if (!面板元素 || !电话元素 || !(组 instanceof HTMLElement)) return null;
+    return { 面板: 面板元素, 区号: 元素<HTMLButtonElement>(区号表[钥匙]), 电话: 电话元素, 组 };
   }
 
   function 取值(钥匙: 面板钥匙, 种类: '区号' | '电话'): string {
-    if (种类 === '区号') return 钥匙 === '登录' ? 状态.登录区号 : 钥匙 === '注册' ? 状态.注册区号 : 状态.找回区号;
-    return 钥匙 === '登录' ? 状态.登录电话 : 钥匙 === '注册' ? 状态.注册电话 : 状态.找回电话;
+    if (种类 === '区号') {
+      if (钥匙 === '登录') return 状态.登录区号;
+      if (钥匙 === '注册') return 大陆区号;
+      if (钥匙 === '非大陆') return 状态.非大陆区号;
+      return 状态.找回区号;
+    }
+    if (钥匙 === '登录') return 状态.登录电话;
+    if (钥匙 === '注册') return 状态.注册电话;
+    if (钥匙 === '非大陆') return 状态.非大陆电话;
+    return 状态.找回电话;
   }
 
   function 置区号(钥匙: 面板钥匙, 值: string): void {
     if (钥匙 === '登录') 状态.登录区号 = 值;
-    else if (钥匙 === '注册') 状态.注册区号 = 值;
-    else 状态.找回区号 = 值;
+    else if (钥匙 === '非大陆') 状态.非大陆区号 = 值;
+    else if (钥匙 === '找回') 状态.找回区号 = 值;
   }
 
   function 国际号(钥匙: 面板钥匙): string {
@@ -289,22 +308,24 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   }
 
   function 同步区号钮(): void {
-    for (const 钥匙 of ['登录', '注册', '找回'] as const) {
+    for (const 钥匙 of ['登录', '注册', '非大陆', '找回'] as const) {
       const 引用 = 面板(钥匙);
       if (!引用) continue;
-      引用.区号.dataset.区号 = 取值(钥匙, '区号');
-      const 文本 = 引用.区号.querySelector('.rz-选钮号') ?? 引用.组.querySelector('.rz-定号');
+      const 文本 = 引用.区号?.querySelector('.rz-选钮号') ?? 引用.组.querySelector('.rz-定号');
       if (文本) 文本.textContent = `+${取值(钥匙, '区号')}`;
+      if (引用.区号) 引用.区号.dataset.区号 = 取值(钥匙, '区号');
     }
   }
 
   function 同步浮动(): void {
-    for (const 钥匙 of ['登录', '注册', '找回'] as const) 面板(钥匙)?.组.classList.toggle('有值', 取值(钥匙, '电话').length > 0);
+    for (const 钥匙 of ['登录', '注册', '非大陆', '找回'] as const) 面板(钥匙)?.组.classList.toggle('有值', 取值(钥匙, '电话').length > 0);
     for (const [编号, 值] of [
       ['rz-login-pwd', 状态.登录密码],
       ['rz-reg-code', 状态.注册验证码],
       ['rz-reg-name', 状态.注册用户名],
       ['rz-reg-pwd', 状态.注册密码],
+      ['rz-feidalu-name', 状态.非大陆用户名],
+      ['rz-feidalu-pwd', 状态.非大陆密码],
       ['rz-reset-code', 状态.找回验证码],
       ['rz-reset-pwd', 状态.找回密码],
       ['rz-reset-confirm', 状态.找回确认]
@@ -356,6 +377,12 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       注册钮.disabled = 状态.提交中 || !可注册提交(国际号('注册'), 状态.注册验证码, 状态.注册用户名, 状态.注册密码, 状态.注册生日, 状态.同意条款);
       注册钮.setAttribute('aria-busy', 状态.提交中 && 状态.模式 === '注册' ? 'true' : 'false');
       注册钮.textContent = 状态.提交中 && 状态.模式 === '注册' ? 取文本('认证.注册中') : 取文本('认证.注册');
+    }
+    const 非大陆钮 = 元素<HTMLButtonElement>('rz-feidalu-submit');
+    if (非大陆钮) {
+      非大陆钮.disabled = 状态.提交中 || !可境外注册提交(国际号('非大陆'), 状态.非大陆用户名, 状态.非大陆密码, 状态.非大陆生日, 状态.非大陆同意);
+      非大陆钮.setAttribute('aria-busy', 状态.提交中 && 状态.模式 === '非大陆' ? 'true' : 'false');
+      非大陆钮.textContent = 状态.提交中 && 状态.模式 === '非大陆' ? 取文本('认证.注册中') : 取文本('认证.注册');
     }
     const 重置钮 = 元素<HTMLButtonElement>('rz-reset-submit');
     if (重置钮) {
@@ -411,7 +438,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     状态.模式 = 模式;
     清错误();
     关闭浮层();
-    for (const 钥匙 of ['登录', '注册', '找回'] as const) {
+    for (const 钥匙 of ['登录', '注册', '非大陆', '找回'] as const) {
       const 面 = 元素(面板表[钥匙]);
       if (!面) continue;
       面.hidden = 钥匙 !== 模式;
@@ -423,14 +450,17 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     }
     元素('rz-login-submit')?.toggleAttribute('hidden', 模式 !== '登录');
     元素('rz-reg-submit')?.toggleAttribute('hidden', 模式 !== '注册');
+    元素('rz-feidalu-submit')?.toggleAttribute('hidden', 模式 !== '非大陆');
+    元素('rz-feidalu-back')?.toggleAttribute('hidden', 模式 !== '非大陆');
     元素('rz-reset-foot')?.toggleAttribute('hidden', 模式 !== '找回');
+    const 注册签活 = 模式 === '注册' || 模式 === '非大陆';
     const 登录签 = 元素('rz-tab-login');
     const 注册签 = 元素('rz-tab-register');
-    登录签?.classList.toggle('活', 模式 !== '注册');
-    注册签?.classList.toggle('活', 模式 === '注册');
-    登录签?.setAttribute('aria-selected', 模式 !== '注册' ? 'true' : 'false');
-    注册签?.setAttribute('aria-selected', 模式 === '注册' ? 'true' : 'false');
-    元素('rz-tabs')?.classList.toggle('注', 模式 === '注册');
+    登录签?.classList.toggle('活', !注册签活);
+    注册签?.classList.toggle('活', 注册签活);
+    登录签?.setAttribute('aria-selected', 注册签活 ? 'false' : 'true');
+    注册签?.setAttribute('aria-selected', 注册签活 ? 'true' : 'false');
+    元素('rz-tabs')?.classList.toggle('注', 注册签活);
     元素('rz-scroll')?.scrollTo({ top: 0 });
     同步卷轴杆(模式);
     同步浮动();
@@ -460,7 +490,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
 
   function 关闭浮层(): void {
     for (const 编号 of ['rz-country-pop', 'rz-country-veil', 'rz-calendar-pop', 'rz-calendar-veil']) 元素(编号)?.remove();
-    for (const 编号 of ['rz-login-quhao', 'rz-reg-quhao', 'rz-reset-quhao', 'rz-reg-cal']) 元素(编号)?.setAttribute('aria-expanded', 'false');
+    for (const 编号 of ['rz-login-quhao', 'rz-feidalu-quhao', 'rz-reset-quhao', 'rz-reg-cal', 'rz-feidalu-cal']) 元素(编号)?.setAttribute('aria-expanded', 'false');
   }
 
   function 定位浮层(浮层: HTMLElement, 锚: HTMLElement): void {
@@ -478,11 +508,12 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
 
   function 打开区号列表(钥匙: 面板钥匙): void {
     const 引用 = 面板(钥匙);
-    if (!引用) return;
+    if (!引用 || !引用.区号) return;
     const 已开 = 元素('rz-country-pop');
     const 已开钥匙 = 已开?.dataset.钥匙;
     关闭浮层();
     if (已开 && 已开钥匙 === 钥匙) return;
+    const 可用 = 钥匙 === '非大陆' ? 区号列表.filter(项 => 项.区号 !== 大陆区号) : 区号列表;
     const 遮 = document.createElement('div');
     遮.id = 'rz-country-veil';
     遮.className = 'rz-遮';
@@ -506,7 +537,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     const 当前 = 取值(钥匙, '区号');
     const 渲染 = (词: string): void => {
       const 过滤 = 词.trim().toLowerCase();
-      const 候选 = 区号列表.filter(项 => 过滤 === '' || 项.名称.toLowerCase().includes(过滤) || 项.区号.includes(过滤));
+      const 候选 = 可用.filter(项 => 过滤 === '' || 项.名称.toLowerCase().includes(过滤) || 项.区号.includes(过滤));
       列表.replaceChildren();
       for (const 项 of 候选.slice(0, 200)) {
         const 钮 = document.createElement('button');
@@ -544,12 +575,25 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     搜.focus();
   }
 
+  function 非大陆生日口(): boolean {
+    return 状态.模式 === '非大陆';
+  }
+
+  function 读生日(): string {
+    return 非大陆生日口() ? 状态.非大陆生日 : 状态.注册生日;
+  }
+
+  function 写生日(值: string): void {
+    if (非大陆生日口()) 状态.非大陆生日 = 值;
+    else 状态.注册生日 = 值;
+  }
+
   function 打开日历(): void {
-    const 输入 = 元素<HTMLInputElement>('rz-reg-birth');
-    const 钮 = 元素<HTMLButtonElement>('rz-reg-cal');
+    const 输入 = 元素<HTMLInputElement>(非大陆生日口() ? 'rz-feidalu-birth' : 'rz-reg-birth');
+    const 钮 = 元素<HTMLButtonElement>(非大陆生日口() ? 'rz-feidalu-cal' : 'rz-reg-cal');
     if (!输入 || !钮) return;
     关闭浮层();
-    const 解析 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(状态.注册生日);
+    const 解析 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(读生日());
     const 今 = new Date();
     状态.生日年 = 解析 ? Number(解析[1]) : 今.getFullYear() - 最小注册年龄;
     状态.生日月 = 解析 ? Number(解析[2]) : 今.getMonth() + 1;
@@ -601,12 +645,12 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
         日钮.className = 'rz-历日';
         日钮.textContent = String(日);
         const 串 = 格式化日期(状态.生日年, 状态.生日月, 日);
-        if (串 === 状态.注册生日) 日钮.classList.add('选');
+        if (串 === 读生日()) 日钮.classList.add('选');
         else if (串 === 今串) 日钮.classList.add('今');
         const 周龄 = 计算周龄(串, new Date());
         日钮.disabled = 周龄 === null || 周龄 < 最小注册年龄;
         日钮.addEventListener('click', () => {
-          状态.注册生日 = 串;
+          写生日(串);
           输入.value = 串;
           输入.closest('.rz-组')?.classList.add('有值');
           关闭浮层();
@@ -698,7 +742,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     if (状态.发送中) return;
     const 答案 = (元素<HTMLInputElement>('rz-captcha-answer')?.value ?? '').trim().toUpperCase();
     const 手机号 = 国际号(状态.人机用途 === 'zhuCe' ? '注册' : '找回');
-    if (!手机号) { 关人机(); 显示错误(取文本('手机号格式错误')); return; }
+    if (!手机号) { 关人机(); 显示错误(取文本('认证.手机号格式不正确')); return; }
     if (状态.人机不可用) { await 跳过人机(); return; }
     if (!状态.人机 || !人机答案合法(答案)) { 人机失败文案(取文本('认证.人机格式'), false); return; }
     状态.发送中 = true;
@@ -714,7 +758,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   async function 跳过人机(): Promise<void> {
     const 用途 = 状态.人机用途;
     const 手机号 = 国际号(用途 === 'zhuCe' ? '注册' : '找回');
-    if (!手机号) { 关人机(); 显示错误(取文本('手机号格式错误')); return; }
+    if (!手机号) { 关人机(); 显示错误(取文本('认证.手机号格式不正确')); return; }
     状态.发送中 = true;
     同步发码钮(用途);
     const 结果 = await 服务.发送验证码(手机号, 用途);
@@ -728,7 +772,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   function 发码(用途: 验证码用途): void {
     if (状态.发送中 || 状态.剩余秒 > 0) return;
     const 手机号 = 国际号(用途 === 'zhuCe' ? '注册' : '找回');
-    if (!手机号) { 显示错误(取文本('手机号格式错误')); return; }
+    if (!手机号) { 显示错误(取文本('认证.手机号格式不正确')); return; }
     清错误();
     开人机(用途);
   }
@@ -736,7 +780,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   async function 提交登录(): Promise<void> {
     if (状态.提交中) return;
     const 手机号 = 国际号('登录');
-    if (!可登录(手机号, 状态.登录密码)) { 显示错误(取文本('手机号格式错误')); return; }
+    if (!可登录(手机号, 状态.登录密码)) { 显示错误(取文本('认证.手机号格式不正确')); return; }
     清错误();
     状态.提交中 = true;
     同步提交钮();
@@ -751,10 +795,31 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     显示错误(结果.文案, 可重试文案(结果.文案));
   }
 
+  async function 提交境外注册(): Promise<void> {
+    if (状态.提交中) return;
+    const 手机号 = 国际号('非大陆');
+    if (!手机号) { 显示错误(取文本('认证.手机号格式不正确')); return; }
+    if (!用户名合法(状态.非大陆用户名)) { 显示错误(取文本('认证.用户名规则')); return; }
+    if (状态.非大陆密码.length === 0) { 显示错误(取文本('认证.密码为空')); return; }
+    const 周龄 = 计算周龄(状态.非大陆生日, new Date());
+    if (周龄 === null) { 显示错误(取文本('认证.出生日期无效')); return; }
+    if (周龄 < 最小注册年龄) { 显示错误(取文本('认证.未成年')); return; }
+    if (!状态.非大陆同意) { 显示错误(取文本('认证.需同意条款')); return; }
+    清错误();
+    状态.提交中 = true;
+    同步提交钮();
+    const 结果 = await 服务.注册({ 手机号, 验证码: '', 用户名: 状态.非大陆用户名, 密码: 状态.非大陆密码, 出生日期: 状态.非大陆生日, 境外: true });
+    状态.提交中 = false;
+    同步提交钮();
+    if (结果.成功) { 选项.登录成功(); return; }
+    显示错误(结果.文案, true);
+  }
+
   async function 提交注册(): Promise<void> {
     if (状态.提交中) return;
+    if (状态.模式 === '非大陆') { await 提交境外注册(); return; }
     const 手机号 = 国际号('注册');
-    if (!手机号) { 显示错误(取文本('手机号格式错误')); return; }
+    if (!手机号) { 显示错误(取文本('认证.手机号格式不正确')); return; }
     if (!验证码合法(状态.注册验证码)) { 显示错误(取文本('认证.验证码六位')); return; }
     if (!用户名合法(状态.注册用户名)) { 显示错误(取文本('认证.用户名规则')); return; }
     if (状态.注册密码.length === 0) { 显示错误(取文本('认证.密码为空')); return; }
@@ -765,7 +830,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     清错误();
     状态.提交中 = true;
     同步提交钮();
-    const 结果 = await 服务.注册({ 手机号, 验证码: 状态.注册验证码, 用户名: 状态.注册用户名, 密码: 状态.注册密码, 出生日期: 状态.注册生日, 境外: 状态.注册区号 !== '86' });
+    const 结果 = await 服务.注册({ 手机号, 验证码: 状态.注册验证码, 用户名: 状态.注册用户名, 密码: 状态.注册密码, 出生日期: 状态.注册生日, 境外: false });
     状态.提交中 = false;
     同步提交钮();
     if (结果.成功) { 选项.登录成功(); return; }
@@ -775,7 +840,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   async function 提交重置(): Promise<void> {
     if (状态.提交中) return;
     const 手机号 = 国际号('找回');
-    if (!手机号) { 显示错误(取文本('手机号格式错误')); return; }
+    if (!手机号) { 显示错误(取文本('认证.手机号格式不正确')); return; }
     if (!验证码合法(状态.找回验证码)) { 显示错误(取文本('认证.验证码六位')); return; }
     if (状态.找回密码.length === 0) { 显示错误(取文本('认证.密码为空')); return; }
     if (状态.找回密码 !== 状态.找回确认) { 显示错误(取文本('认证.两次不一致')); return; }
@@ -871,13 +936,15 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   }
 
   function 绑定输入(): void {
-    for (const 钥匙 of ['登录', '注册', '找回'] as const) {
+    for (const 钥匙 of ['登录', '注册', '非大陆', '找回'] as const) {
       const 输入 = 元素<HTMLInputElement>(电话表[钥匙]);
+      const 上限 = 15 + 区号最长字符();
       输入?.addEventListener('input', () => {
-        const 净化 = 输入.value.replace(/\D/g, '').slice(0, 15);
+        const 净化 = 归一本号码(取值(钥匙, '区号'), 输入.value).slice(0, 上限);
         if (输入.value !== 净化) 输入.value = 净化;
         if (钥匙 === '登录') 状态.登录电话 = 净化;
         else if (钥匙 === '注册') 状态.注册电话 = 净化;
+        else if (钥匙 === '非大陆') 状态.非大陆电话 = 净化;
         else 状态.找回电话 = 净化;
         同步浮动();
         同步提交钮();
@@ -888,6 +955,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     for (const [编号, 赋值] of [
       ['rz-login-pwd', () => 状态.登录密码],
       ['rz-reg-pwd', () => 状态.注册密码],
+      ['rz-feidalu-pwd', () => 状态.非大陆密码],
       ['rz-reset-pwd', () => 状态.找回密码],
       ['rz-reset-confirm', () => 状态.找回确认]
     ] as const) {
@@ -896,6 +964,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
         const 值 = 输入.value;
         if (编号 === 'rz-login-pwd') 状态.登录密码 = 值;
         else if (编号 === 'rz-reg-pwd') 状态.注册密码 = 值;
+        else if (编号 === 'rz-feidalu-pwd') 状态.非大陆密码 = 值;
         else if (编号 === 'rz-reset-pwd') 状态.找回密码 = 值;
         else 状态.找回确认 = 值;
         void 赋值;
@@ -916,21 +985,26 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     }
     const 用户名 = 元素<HTMLInputElement>('rz-reg-name');
     用户名?.addEventListener('input', () => { 状态.注册用户名 = 用户名.value; 同步浮动(); 同步提交钮(); });
-    const 生日 = 元素<HTMLInputElement>('rz-reg-birth');
-    生日?.addEventListener('input', () => {
-      const 在尾 = 生日.selectionStart === 生日.value.length;
-      const 掩码 = 掩码日期(生日.value);
-      生日.value = 掩码;
-      if (在尾) 生日.setSelectionRange(掩码.length, 掩码.length);
-      状态.注册生日 = 掩码;
-      生日.closest('.rz-组')?.classList.add('有值');
-      同步提交钮();
-    });
-    生日?.addEventListener('blur', () => {
-      const 规范 = 解析日期输入(状态.注册生日);
-      if (规范) { 状态.注册生日 = 规范; 生日.value = 规范; }
-      同步提交钮();
-    });
+    const 境外用户名 = 元素<HTMLInputElement>('rz-feidalu-name');
+    境外用户名?.addEventListener('input', () => { 状态.非大陆用户名 = 境外用户名.value; 同步浮动(); 同步提交钮(); });
+    for (const [编号, 写入] of [['rz-reg-birth', (值: string) => { 状态.注册生日 = 值; }], ['rz-feidalu-birth', (值: string) => { 状态.非大陆生日 = 值; }]] as const) {
+      const 生日 = 元素<HTMLInputElement>(编号);
+      生日?.addEventListener('input', () => {
+        const 在尾 = 生日.selectionStart === 生日.value.length;
+        const 掩码 = 掩码日期(生日.value);
+        生日.value = 掩码;
+        if (在尾) 生日.setSelectionRange(掩码.length, 掩码.length);
+        写入(掩码);
+        生日.closest('.rz-组')?.classList.add('有值');
+        同步提交钮();
+      });
+      生日?.addEventListener('blur', () => {
+        const 当前 = 编号 === 'rz-reg-birth' ? 状态.注册生日 : 状态.非大陆生日;
+        const 规范 = 解析日期输入(当前);
+        if (规范) { 写入(规范); 生日.value = 规范; }
+        同步提交钮();
+      });
+    }
     for (const 输入 of document.querySelectorAll<HTMLInputElement>('#auth-screen .rz-域')) {
       输入.addEventListener('animationstart', () => 同步浮动());
     }
@@ -949,10 +1023,13 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     });
     元素('rz-reset-back')?.addEventListener('click', () => 切面板('登录', 切换方向(状态.模式, '登录')));
     元素('rz-login-quhao')?.addEventListener('click', event => { event.stopPropagation(); 打开区号列表('登录'); });
-    元素('rz-reg-quhao')?.addEventListener('click', event => { event.stopPropagation(); 打开区号列表('注册'); });
+    元素('rz-reg-quhao')?.addEventListener('click', () => 切面板('非大陆', 切换方向(状态.模式, '非大陆')));
+    元素('rz-feidalu-quhao')?.addEventListener('click', event => { event.stopPropagation(); 打开区号列表('非大陆'); });
+    元素('rz-feidalu-back')?.addEventListener('click', () => 切面板('注册', 切换方向(状态.模式, '注册')));
     元素('rz-reset-quhao')?.addEventListener('click', event => { event.stopPropagation(); 打开区号列表('找回'); });
     元素('rz-reg-cal')?.addEventListener('click', event => { event.stopPropagation(); 打开日历(); });
-    for (const [钮编号, 输入编号] of [['rz-login-eye', 'rz-login-pwd'], ['rz-reg-eye', 'rz-reg-pwd']] as const) {
+    元素('rz-feidalu-cal')?.addEventListener('click', event => { event.stopPropagation(); 打开日历(); });
+    for (const [钮编号, 输入编号] of [['rz-login-eye', 'rz-login-pwd'], ['rz-reg-eye', 'rz-reg-pwd'], ['rz-feidalu-eye', 'rz-feidalu-pwd']] as const) {
       const 钮 = 元素<HTMLButtonElement>(钮编号);
       const 输入 = 元素<HTMLInputElement>(输入编号);
       钮?.addEventListener('mousedown', event => event.preventDefault());
@@ -975,8 +1052,11 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       });
     }
     元素('rz-reg-consent')?.addEventListener('change', event => { 状态.同意条款 = (event.target as HTMLInputElement).checked; 同步提交钮(); });
+    元素('rz-feidalu-consent')?.addEventListener('change', event => { 状态.非大陆同意 = (event.target as HTMLInputElement).checked; 同步提交钮(); });
     元素('rz-reg-terms')?.addEventListener('click', () => 打开条款('用户协议'));
     元素('rz-reg-privacy')?.addEventListener('click', () => 打开条款('隐私政策'));
+    元素('rz-feidalu-terms')?.addEventListener('click', () => 打开条款('用户协议'));
+    元素('rz-feidalu-privacy')?.addEventListener('click', () => 打开条款('隐私政策'));
     元素('rz-terms-close')?.addEventListener('click', 关条款);
     元素('rz-terms-ok')?.addEventListener('click', 关条款);
     元素('rz-terms')?.addEventListener('pointerdown', event => { if (event.target === 元素('rz-terms')) 关条款(); });
@@ -984,10 +1064,11 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     元素('rz-reset-send')?.addEventListener('click', () => 发码('chongZhiMiMa'));
     元素('rz-login')?.addEventListener('submit', event => { event.preventDefault(); void 提交登录(); });
     元素('rz-register')?.addEventListener('submit', event => { event.preventDefault(); void 提交注册(); });
+    元素('rz-feidalu')?.addEventListener('submit', event => { event.preventDefault(); void 提交注册(); });
     元素('rz-reset')?.addEventListener('submit', event => { event.preventDefault(); void 提交重置(); });
     元素('rz-error-retry')?.addEventListener('click', () => {
       if (状态.模式 === '登录') void 提交登录();
-      else if (状态.模式 === '注册') void 提交注册();
+      else if (状态.模式 === '注册' || 状态.模式 === '非大陆') void 提交注册();
       else void 提交重置();
     });
     元素('rz-error-close')?.addEventListener('click', 清错误);
@@ -1031,6 +1112,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
 
   return {
     绑定(): void {
+      元素<HTMLInputElement>('rz-feidalu-tel')?.setAttribute('maxlength', String(15 + 区号最长字符()));
       绑定输入();
       绑定按钮();
     },

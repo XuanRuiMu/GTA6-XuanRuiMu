@@ -1,7 +1,7 @@
 module.exports = {
   appId: 'top.xuanruimu.gta6',
-  productName: 'GTA6',
-  copyright: 'GTA6 内测版',
+  productName: '侠盗猎车手',
+  copyright: '© 燃烧之陨 玄锐暮',
   asar: true,
   compression: 'maximum',
   npmRebuild: false,
@@ -21,7 +21,7 @@ module.exports = {
   },
   win: {
     target: [{ target: 'portable', arch: ['x64'] }],
-    icon: 'public/图标/图标-512.png',
+    icon: 'desktop/图标.ico',
     artifactName: 'GTA6.exe'
   },
   portable: {

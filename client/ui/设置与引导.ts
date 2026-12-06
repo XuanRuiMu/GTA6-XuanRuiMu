@@ -14,6 +14,8 @@ import { 创建主屏安装内容 } from './主屏安装.js';
 import { 读取震动设置, 保存震动设置, type 震动设置 } from './手柄震动.js';
 import { 挂载意见反馈, 解析相册, 相册存储键, type 意见反馈控制器 } from './意见反馈.js';
 import { 外观模式列表, 读取外观模式, 保存外观模式, 订阅外观变更, type 外观模式 } from './主题.js';
+import { 返回上一层, 回到主页, 撤销上一步, 可撤销, 订阅撤销状态, 记录撤销 } from './设置入口.js';
+import { 英雄动效表, 读取英雄动效, 保存英雄动效 } from './首页英雄.js';
 
 export { 血腥度存储键, 断肢存储键, 血腥度上限 };
 
@@ -70,6 +72,7 @@ const 缩放存储键 = 'leonida.uiScale';
 const 对比度存储键 = 'leonida.contrast';
 const 读屏存储键 = 'leonida.screenreader';
 const 标签存储键 = 'leonida.settingsTab';
+const 窗口模式键表: Record<string, string> = { '全屏': '设置.窗口模式.全屏', '无边框': '设置.窗口模式.无边框', '窗口化': '设置.窗口模式.窗口化' };
 const 关闭面板顺序 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'weapon-wheel', 'social-panel', 'pause-panel', 'death-screen'] as const;
 const 监控面板 = [...关闭面板顺序, 'entry-screen', 'auth-screen'] as const;
 
@@ -162,6 +165,11 @@ export class 设置与引导 {
   private readonly 缩放控件: Array<{ 输入: HTMLInputElement; 输出: HTMLOutputElement }> = [];
   private readonly 对比度控件: HTMLInputElement[] = [];
   private 重新引导按钮: HTMLButtonElement | null = null;
+  private 撤销按钮: HTMLButtonElement | null = null;
+  private 取消撤销订阅: (() => void) | null = null;
+  private 窗口设置模式: ((模式: string) => Promise<unknown>) | null = null;
+  private 窗口取模式: (() => Promise<unknown>) | null = null;
+  private 窗口模式表: (() => Promise<unknown>) | null = null;
   private 手柄状态 = { 已连接: false, 名称: '' };
   private 手柄状态节点: HTMLElement | null = null;
   private 面板观察器: MutationObserver | null = null;
@@ -175,6 +183,7 @@ export class 设置与引导 {
   private readonly 开关监听 = (event: Event) => {
     const key = (event as CustomEvent<string>).detail;
     if (key === 'settings') this.切换设置();
+    if (key === 'open-settings') this.切换设置(true);
     if (key === 'guide') this.显示引导();
   };
   private readonly 按键 = (event: KeyboardEvent) => {
@@ -231,6 +240,7 @@ export class 设置与引导 {
     document.addEventListener('click', this.点击守卫, true);
     this.取消语言订阅 = 订阅语言变更(() => this.应用全部文案());
     this.取消外观订阅 = 订阅外观变更(() => this.同步外观控件());
+    this.取消撤销订阅 = 订阅撤销状态(可用 => { if (this.撤销按钮) this.撤销按钮.disabled = !可用; });
     this.应用视觉设置();
     this.启动面板观察();
     this.应用音频();
@@ -250,6 +260,9 @@ export class 设置与引导 {
     this.取消语言订阅 = null;
     this.取消外观订阅?.();
     this.取消外观订阅 = null;
+    this.取消撤销订阅?.();
+    this.取消撤销订阅 = null;
+    this.撤销按钮 = null;
     this.面板观察器?.disconnect();
     this.面板观察器 = null;
   }
@@ -331,8 +344,10 @@ export class 设置与引导 {
   }
 
   private 关闭设置(): void {
+    const 原本可见 = !!this.面板 && !this.面板.classList.contains('hidden');
     this.面板?.classList.add('hidden');
     window.dispatchEvent(new Event('leonida:map-close'));
+    if (原本可见) 记录撤销('settings-panel');
   }
 
   private 切换设置(force = false): void {
@@ -350,6 +365,8 @@ export class 设置与引导 {
       this.选择标签(this.当前标签, false);
       this.聚焦当前标签();
       this.反馈控制器?.刷新列表();
+    } else {
+      记录撤销('settings-panel');
     }
     window.dispatchEvent(new Event(open ? 'leonida:map-open' : 'leonida:map-close'));
   }
@@ -363,13 +380,31 @@ export class 设置与引导 {
     this.绑定文案(root, '设置', 'aria-label');
     const header = document.createElement('div');
     header.className = 'settings-header';
+    const actions = document.createElement('div');
+    actions.className = 'settings-actions';
+    actions.setAttribute('role', 'group');
+    this.绑定文案(actions, '设置.操作', 'aria-label');
+    const back = 按钮('settings-back', 取文本('设置.操作.返回'));
+    back.className = 'settings-action';
+    this.绑定文案(back, '设置.操作.返回');
+    back.addEventListener('click', () => 返回上一层());
+    const home = 按钮('settings-home', 取文本('设置.操作.主页'));
+    home.className = 'settings-action';
+    this.绑定文案(home, '设置.操作.主页');
+    home.addEventListener('click', () => 回到主页());
+    this.撤销按钮 = 按钮('settings-undo', 取文本('设置.操作.撤销'));
+    this.撤销按钮.className = 'settings-action';
+    this.绑定文案(this.撤销按钮, '设置.操作.撤销');
+    this.撤销按钮.disabled = !可撤销();
+    this.撤销按钮.addEventListener('click', () => 撤销上一步());
+    actions.append(back, home, this.撤销按钮);
     const title = document.createElement('h2');
     title.id = 'settings-title';
     this.绑定文案(title, '设置');
     const close = 按钮('settings-close', '×');
     this.绑定文案(close, '设置.关闭', 'aria-label');
     close.addEventListener('click', () => this.关闭设置());
-    header.append(title, close);
+    header.append(actions, title, close);
     const tabs = document.createElement('div');
     tabs.className = 'settings-tabs';
     tabs.setAttribute('role', 'tablist');
@@ -388,7 +423,8 @@ export class 设置与引导 {
     }
     const pages = document.createElement('div');
     pages.className = 'settings-pages';
-    this.页面填充(pages, '显示', [this.创建外观行('display-theme'), this.创建引导开关(), this.创建文字缩放行('display-ui-scale'), this.创建对比度开关('display-contrast'), this.创建坐标开关(), this.创建血腥度行(), this.创建断肢开关(), this.创建雷达形状行(), this.创建距离单位行(), this.创建雷达说明(), ...this.创建字幕内容()]);
+    const 窗口模式行 = this.创建窗口模式行();
+    this.页面填充(pages, '显示', [this.创建外观行('display-theme'), ...(窗口模式行 ? [窗口模式行] : []), this.创建引导开关(), this.创建首页动效行(), this.创建文字缩放行('display-ui-scale'), this.创建对比度开关('display-contrast'), this.创建坐标开关(), this.创建血腥度行(), this.创建断肢开关(), this.创建雷达形状行(), this.创建距离单位行(), this.创建雷达说明(), ...this.创建字幕内容()]);
     this.页面填充(pages, '画面', this.创建画质内容());
     this.页面填充(pages, '音量', this.创建音量内容());
     this.页面填充(pages, '控制', this.创建控制内容());
@@ -438,6 +474,44 @@ export class 设置与引导 {
 
   private 聚焦当前标签(): void {
     this.标签按钮.get(this.当前标签)?.focus({ preventScroll: true });
+  }
+
+  private 创建窗口模式行(): HTMLElement | null {
+    const 窗口 = (globalThis as {
+      __GTA6窗口?: {
+        设置模式?: (模式: string) => Promise<unknown>;
+        取模式?: () => Promise<unknown>;
+        模式表?: () => Promise<unknown>;
+      };
+    }).__GTA6窗口;
+    if (!窗口 || typeof 窗口.设置模式 !== 'function' || typeof 窗口.取模式 !== 'function' || typeof 窗口.模式表 !== 'function') return null;
+    this.窗口设置模式 = 窗口.设置模式;
+    this.窗口取模式 = 窗口.取模式;
+    this.窗口模式表 = 窗口.模式表;
+    const 选择 = document.createElement('select');
+    选择.id = 'settings-window-mode';
+    选择.disabled = true;
+    const 行 = 标签(取文本('设置.窗口模式'), 选择);
+    this.绑定文案(行, '设置.窗口模式');
+    this.绑定文案(选择, '设置.窗口模式', 'aria-label');
+    选择.addEventListener('change', () => { void this.窗口设置模式?.(选择.value); });
+    void this.同步窗口模式控件(选择);
+    return 行;
+  }
+
+  private async 同步窗口模式控件(选择: HTMLSelectElement): Promise<void> {
+    if (!this.窗口取模式) return;
+    const [模式们, 当前] = await Promise.all([this.窗口模式表 ? this.窗口模式表() : Promise.resolve([]), this.窗口取模式()]);
+    if (!Array.isArray(模式们)) return;
+    选择.replaceChildren();
+    for (const 模式 of 模式们) {
+      if (typeof 模式 !== 'string' || !(模式 in 窗口模式键表)) continue;
+      const 项 = 选项(模式, 取文本(窗口模式键表[模式]));
+      if (模式 === 当前) 项.selected = true;
+      this.绑定文案(项, 窗口模式键表[模式]);
+      选择.appendChild(项);
+    }
+    选择.disabled = 选择.options.length === 0;
   }
 
   private 创建引导开关(): HTMLLabelElement {
@@ -1001,7 +1075,34 @@ export class 设置与引导 {
     const 说明 = document.createElement('p');
     说明.className = 'settings-note';
     this.绑定文案(说明, '设置.关于说明');
-    return [行, 说明];
+    return [行, this.创建版权行('设置.关于作者', '版权.作者'), this.创建版权行('设置.关于公司', '版权.公司'), this.创建版权行('设置.关于语言', '版权.语言'), 说明];
+  }
+
+  private 创建版权行(标签键: string, 值键: string): HTMLElement {
+    const 行 = document.createElement('div');
+    行.className = 'settings-account';
+    const 标签元素 = document.createElement('span');
+    this.绑定文案(标签元素, 标签键);
+    const 值 = document.createElement('strong');
+    this.绑定文案(值, 值键);
+    行.append(标签元素, 值);
+    return 行;
+  }
+
+  private 创建首页动效行(): HTMLElement {
+    const 选择 = document.createElement('select');
+    选择.id = 'settings-hero-effect';
+    for (const 项 of 英雄动效表) {
+      const option = 选项(项.值, 取文本(项.键));
+      if (读取英雄动效() === 项.值) option.selected = true;
+      this.绑定文案(option, 项.键);
+      选择.appendChild(option);
+    }
+    const 行 = 标签(取文本('设置.首页动效'), 选择);
+    this.绑定文案(行, '设置.首页动效');
+    this.绑定文案(选择, '设置.首页动效', 'aria-label');
+    选择.addEventListener('change', () => 保存英雄动效(选择.value));
+    return 行;
   }
 
   private 渲染手柄状态(): void {
@@ -1129,8 +1230,10 @@ export class 设置与引导 {
   }
 
   private 关闭引导(): void {
+    const 原本可见 = !!this.引导面板 && !this.引导面板.classList.contains('hidden');
     保存开关('leonida.tutorial.seen', true);
     this.引导面板?.classList.add('hidden');
     window.dispatchEvent(new Event('leonida:map-close'));
+    if (原本可见 && 读取开关('leonida.tutorial.enabled', true)) 记录撤销('tutorial-panel');
   }
 }
