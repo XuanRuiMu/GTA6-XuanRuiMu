@@ -402,6 +402,8 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'rob:start') return void 执行动作('rob:start', message.shopId);
         if (message.type === 'rob:phase') return void 执行动作('rob:phase', message.phase);
         if (message.type === 'shop:sell') return void 执行动作('shop:sell', message.itemId);
+        if (message.type === 'store:buy') return void 执行动作('store:buy', message.itemId);
+        if (message.type === 'store:sell') return void 执行动作('store:sell', message.itemId);
         if (message.type === 'bank:deposit') return void 执行动作('bank:deposit', message.amount);
         if (message.type === 'bank:withdraw') return void 执行动作('bank:withdraw', message.amount);
         if (message.type === 'play:start') return void 执行动作('play:start', `${message.gameId}|${message.venueId}`);

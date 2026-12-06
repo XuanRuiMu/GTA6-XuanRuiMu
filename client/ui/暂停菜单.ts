@@ -4,6 +4,8 @@ import { 存档界面 } from './存档界面.js';
 import { 安装自动存档, 安装存档缓存, 建本地存储, 建世界适配器, type 自动存档句柄 } from '../gameplay/存档.js';
 import { 渲染任务列表, 渲染任务详情, 渲染任务简报, type 任务日志动作 } from './任务日志界面.js';
 import type { 完成度明细, 任务快照项 } from '../gameplay/世界客户端.js';
+import { 非零犯罪记录 } from '../../shared/domain/犯罪记录.js';
+import { 体型标题键, type 主角编号, type 主角页快照 } from '../../shared/domain/玩家状态.js';
 
 export const 暂停标签定义 = Object.freeze([
   Object.freeze({ 编号: '主角', 按钮id: 'pause-profile', 页面id: 'pause-page-主角', 标题键: '暂停.主角' }),
@@ -16,14 +18,14 @@ export type 暂停标签编号 = (typeof 暂停标签定义)[number]['编号'];
 
 export type 工具页编号 = '游戏' | '联机';
 
-export type 主菜单动作 = '页签' | '工具' | '设置' | '帮助' | '重试检查点' | '重启任务' | '禁用';
+export type 主菜单动作 = '页签' | '工具' | '商店' | '设置' | '帮助' | '摄影棚' | '重试检查点' | '重启任务' | '禁用';
 
 export const 主菜单项定义 = Object.freeze([
   Object.freeze({ 编号: '地图', 按钮id: 'pause-menu-map', 标题键: '主菜单.地图', 动作: '页签' as 主菜单动作, 目标: '地图' as 暂停标签编号 }),
   Object.freeze({ 编号: '游戏', 按钮id: 'pause-menu-game', 标题键: '主菜单.游戏', 动作: '工具' as 主菜单动作, 目标: '游戏' as 工具页编号 }),
-  Object.freeze({ 编号: '商店', 按钮id: 'pause-menu-store', 标题键: '主菜单.商店', 动作: '禁用' as 主菜单动作, 目标: '' }),
+  Object.freeze({ 编号: '商店', 按钮id: 'pause-menu-store', 标题键: '主菜单.商店', 动作: '商店' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '帮助', 按钮id: 'pause-menu-help', 标题键: '主菜单.帮助', 动作: '帮助' as 主菜单动作, 目标: '' }),
-  Object.freeze({ 编号: '摄影棚', 按钮id: 'pause-menu-photo', 标题键: '主菜单.摄影棚', 动作: '禁用' as 主菜单动作, 目标: '' }),
+  Object.freeze({ 编号: '摄影棚', 按钮id: 'pause-menu-photo', 标题键: '主菜单.摄影棚', 动作: '摄影棚' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '设置', 按钮id: 'pause-menu-settings', 标题键: '设置', 动作: '设置' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '重试检查点', 按钮id: 'pause-menu-retry', 标题键: '主菜单.重试检查点', 动作: '重试检查点' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '重启任务', 按钮id: 'pause-menu-restart', 标题键: '主菜单.重启任务', 动作: '重启任务' as 主菜单动作, 目标: '' })
@@ -43,23 +45,6 @@ export function 重开可用项(任务列表: ReadonlyArray<{ status?: unknown }
   };
 }
 
-const 犯罪项: ReadonlyArray<{ 键: string; 标题键: string }> = [
-  { 键: 'shot_fired', 标题键: '暂停.犯罪.开枪' },
-  { 键: 'kill_ped', 标题键: '暂停.犯罪.击杀平民' },
-  { 键: 'kill_cop', 标题键: '暂停.犯罪.击杀警员' },
-  { 键: 'kill_swat', 标题键: '暂停.犯罪.击杀特警' },
-  { 键: 'attack_helicopter', 标题键: '暂停.犯罪.袭击直升机' },
-  { 键: 'explosion', 标题键: '暂停.犯罪.制造爆炸' },
-  { 键: 'carjack', 标题键: '暂停.犯罪.劫车' },
-  { 键: 'steal_police_vehicle', 标题键: '暂停.犯罪.盗警车' },
-  { 键: 'rob_ped', 标题键: '暂停.犯罪.抢劫路人' },
-  { 键: 'rob_store', 标题键: '暂停.犯罪.抢劫商店' },
-  { 键: 'hit_cop_vehicle', 标题键: '暂停.犯罪.撞击警车' },
-  { 键: 'hit_cop', 标题键: '暂停.犯罪.袭击警员' },
-  { 键: 'jewelry_robbery', 标题键: '暂停.犯罪.珠宝劫案' },
-  { 键: 'bank_robbery', 标题键: '暂停.犯罪.银行劫案' },
-  { 键: 'vault_robbery', 标题键: '暂停.犯罪.金库劫案' }
-];
 
 export function 下一个暂停标签(编号: unknown, 偏移: unknown): 暂停标签编号 {
   const 总数 = 暂停标签定义.length;
@@ -97,6 +82,7 @@ type 窗口扩展 = {
   __leonidaLatestPlayers?: unknown[];
   __leonidaSelfCash?: number;
   __leonidaSelfAssets?: { cash?: number; bank?: number };
+  __经济入口?: { 打开线上商店?: () => void };
   __leonidaWaypoint?: { x: number; z: number; name?: string } | null;
 };
 
@@ -142,6 +128,16 @@ function 星级文本(值: unknown): string | null {
   if (值 === undefined || 值 === null || !Number.isFinite(Number(值))) return null;
   const 星数 = Math.max(0, Math.min(6, Math.floor(Number(值))));
   return 星数 === 0 ? 取文本('暂停.无通缉') : '★'.repeat(星数);
+}
+
+function 体型文本(编号: unknown): string | null {
+  const 键 = 体型标题键(编号);
+  return 键 ? 取文本(键) : null;
+}
+
+function 卡路里文本(值: unknown): string | null {
+  if (值 === undefined || 值 === null || !Number.isFinite(Number(值))) return null;
+  return `${Math.round(Math.max(0, Number(值)))} ${取文本('暂停.卡路里单位')}`;
 }
 
 function 设置统计项(节点: HTMLElement, 文本: string | null): void {
@@ -283,6 +279,7 @@ export class 暂停菜单 {
       this.主菜单按钮表.set(定义.编号, 按钮);
     }
     this.绑定按钮();
+    this.注入主角样式();
     this.渲染主菜单();
     this.选择标签('主角', false);
     this.渲染头部();
@@ -385,6 +382,12 @@ export class 暂停菜单 {
       case '工具':
         this.打开工具页(定义.目标 as 工具页编号);
         return;
+      case '商店':
+        this.打开商店();
+        return;
+      case '摄影棚':
+        this.打开摄影棚();
+        return;
       case '设置':
         window.dispatchEvent(new CustomEvent('leonida:settings', { detail: 'settings' }));
         return;
@@ -400,6 +403,18 @@ export class 暂停菜单 {
       case '禁用':
         return;
     }
+  }
+
+  private 打开商店(): void {
+    const 入口 = 取窗口().__经济入口;
+    if (!入口?.打开线上商店) return;
+    window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: false }));
+    入口.打开线上商店();
+  }
+
+  private 打开摄影棚(): void {
+    window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: false }));
+    window.dispatchEvent(new Event('leonida:photo-mode'));
   }
 
   private 重试检查点(): void {
@@ -425,9 +440,13 @@ export class 暂停菜单 {
   渲染主菜单(): void {
     const 可用 = 重开可用项(this.取任务列表());
     for (const 定义 of 主菜单项定义) {
-      if (定义.动作 !== '重试检查点' && 定义.动作 !== '重启任务' && 定义.动作 !== '禁用') continue;
       const 按钮 = this.主菜单按钮表.get(定义.编号);
       if (!按钮) continue;
+      if (定义.动作 !== '重试检查点' && 定义.动作 !== '重启任务' && 定义.动作 !== '禁用') {
+        按钮.disabled = false;
+        按钮.setAttribute('aria-disabled', 'false');
+        continue;
+      }
       const 可点 = 定义.动作 === '禁用' ? false : 定义.动作 === '重试检查点' ? 可用.重试检查点 : 可用.重启任务;
       按钮.disabled = !可点;
       按钮.setAttribute('aria-disabled', String(!可点));
@@ -478,6 +497,19 @@ export class 暂停菜单 {
     按钮.dataset.i18n = 键;
     按钮.textContent = 取文本(键);
     按钮.classList.toggle('pause-danger', this.离开待确认);
+  }
+
+  private 注入主角样式(): void {
+    if (document.getElementById('pause-actor-style')) return;
+    const 样式 = document.createElement('style');
+    样式.id = 'pause-actor-style';
+    样式.textContent = `
+      .pause-actor { display: grid; gap: 10px; align-content: start; }
+      .pause-actor-crime { display: grid; gap: 4px; margin-top: 2px; }
+      .pause-actor-crime .pause-crime-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+      .pause-crime-empty { color: var(--外观-字-45); font-size: 12.5px; letter-spacing: .04em; }
+    `;
+    document.head?.appendChild?.(样式);
   }
 
   private 注入存档样式(): void {
@@ -549,46 +581,49 @@ export class 暂停菜单 {
 
   渲染主角页(): void {
     const 自身 = this.自身快照;
-    const 角色 = 自身?.character === 'jason' ? 'jason' : 'lucia';
+    const 主角 = (自身?.主角 && typeof 自身.主角 === 'object' ? 自身.主角 : null) as 主角页快照 | null;
+    const 当前: 主角编号 = 主角?.当前 ?? (自身?.character === 'jason' ? 'jason' : 'lucia');
     const 资产 = 取窗口().__leonidaSelfAssets;
     for (const 卡 of document.querySelectorAll<HTMLElement>('#pause-page-主角 .pause-actor')) {
-      const 当前 = 卡.dataset.主角 === 角色;
-      卡.classList.toggle('pause-actor-current', 当前);
+      const 编号: 主角编号 = 卡.dataset.主角 === 'jason' ? 'jason' : 'lucia';
+      const 是当前 = 编号 === 当前;
+      卡.classList.toggle('pause-actor-current', 是当前);
       const 标记 = 卡.querySelector<HTMLElement>('.pause-actor-tag');
-      if (标记) 标记.hidden = !当前;
-      const 值表: Record<string, string | null> = 当前 ? {
-        现金: 金额文本(自身?.cash ?? 资产?.cash ?? 取窗口().__leonidaSelfCash),
-        银行: 金额文本(自身?.bank ?? 资产?.bank),
-        健康: 百分比文本(自身?.health),
-        耐力: 百分比文本(自身?.体力),
-        专注: 百分比文本(自身?.focus),
-        通缉: 星级文本(自身?.wantedLevel)
-      } : {};
+      if (标记) 标记.hidden = !是当前;
+      const 档案 = 主角?.档案?.[编号] ?? null;
+      const 值表: Record<string, string | null> = {
+        现金: 是当前 ? 金额文本(自身?.cash ?? 资产?.cash ?? 取窗口().__leonidaSelfCash) : null,
+        银行: 是当前 ? 金额文本(自身?.bank ?? 资产?.bank) : null,
+        健康: 是当前 ? 百分比文本(自身?.health) : null,
+        耐力: 百分比文本(档案 ? 档案.体力 : 是当前 ? 自身?.体力 : null),
+        专注: 是当前 ? 百分比文本(自身?.focus) : null,
+        通缉: 是当前 ? 星级文本(自身?.wantedLevel) : null,
+        体型: 档案 ? 体型文本(档案.体型) : null,
+        卡路里: 档案 ? 卡路里文本(档案.卡路里) : null
+      };
       for (const 项 of 卡.querySelectorAll<HTMLElement>('dd[data-字段]')) {
         设置统计项(项, 值表[项.dataset.字段 ?? ''] ?? null);
       }
+      this.渲染角色犯罪(卡, 档案?.犯罪统计);
     }
-    this.渲染犯罪档案();
+    document.getElementById('pause-crime-heading')?.toggleAttribute('hidden', true);
+    document.getElementById('pause-crime-list')?.toggleAttribute('hidden', true);
   }
 
-  渲染犯罪档案(): void {
-    const 容器 = document.getElementById('pause-crime-list');
-    const 原始 = this.自身快照?.crimeRecord;
-    const 有档案 = Boolean(原始) && typeof 原始 === 'object' && !Array.isArray(原始);
-    document.getElementById('pause-crime-heading')?.toggleAttribute('hidden', !有档案);
-    容器?.toggleAttribute('hidden', !有档案);
-    if (!容器 || !有档案) return;
-    const 计数 = 原始 as Record<string, unknown>;
-    const 行 = 犯罪项.flatMap(项 => {
-      const 次数 = Math.max(0, Math.floor(Number(计数[项.键]) || 0));
-      return 次数 > 0 ? [{ ...项, 次数 }] : [];
-    }).sort((甲, 乙) => 乙.次数 - 甲.次数);
-    if (!行.length) { 容器.replaceChildren(建空状态('暂停.犯罪空')); return; }
-    容器.replaceChildren(...行.map(项 => {
-      const 行节点 = 建元素('div', 'pause-crime-row');
-      行节点.append(建元素('span', '', 取文本(项.标题键)), 建元素('strong', '', String(项.次数)));
-      return 行节点;
-    }));
+  private 渲染角色犯罪(卡: HTMLElement, 统计: unknown): void {
+    const 容器 = 卡.querySelector<HTMLElement>('.pause-actor-crime') ?? document.createElement('div');
+    容器.className = 'pause-actor-crime';
+    const 行 = 非零犯罪记录(统计);
+    if (!行.length) {
+      容器.replaceChildren(建元素('span', 'pause-crime-empty', 取文本('暂停.犯罪空')));
+    } else {
+      容器.replaceChildren(...行.map(项 => {
+        const 行节点 = 建元素('div', 'pause-crime-row');
+        行节点.append(建元素('span', '', 取文本(项.标题键)), 建元素('strong', '', String(项.次数)));
+        return 行节点;
+      }));
+    }
+    if (!容器.isConnected) 卡.appendChild(容器);
   }
 
   渲染地图(): void {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { 状态条可见, 状态条段填充, 状态条段数待补充, 通缉星状态, HUD静止淡出毫秒, 罗盘应显示, 弹药分段, 弹药应显示, 弹药文本, 武器显示条件, 本地交互提示, 游戏状态模式, 近战提示可用, 近战提示文本 } from '../../client/ui/游戏HUD.js';
+import { 状态条可见, 状态条段填充, 状态条段数, 通缉星状态, HUD静止淡出毫秒, 罗盘应显示, 弹药分段, 弹药应显示, 弹药文本, 武器显示条件, 本地交互提示, 游戏状态模式, 近战提示可用, 近战提示文本 } from '../../client/ui/游戏HUD.js';
 import { 动作表 } from '../../client/input/动作.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
 
@@ -70,8 +70,10 @@ test('状态条_越界数值按 0 到 100 夹住', () => {
   assert.deepEqual(状态条可见(false, 0, 0, 0), { 生命: true, 体力: false, 专注: false });
 });
 
-test('状态条_四段按值切分且每段只吃自己那截', () => {
-  assert.equal(状态条段数待补充, 4);
+test('状态条_单段连续条按值切分且每段只吃自己那截', () => {
+  assert.equal(状态条段数, 1);
+  assert.deepEqual(状态条段填充(50, 1), [0.5]);
+  assert.deepEqual(状态条段填充(100, 1), [1]);
   assert.deepEqual(状态条段填充(0, 4), [0, 0, 0, 0]);
   assert.deepEqual(状态条段填充(100, 4), [1, 1, 1, 1]);
   assert.deepEqual(状态条段填充(50, 4), [1, 1, 0, 0]);
@@ -114,9 +116,13 @@ test('通缉星与状态条_样式钉住十六比九小地图与官方星几何'
   assert.equal(取令牌('--HUD-星高'), 'max(16px, 2.04vh)');
   assert.equal(取令牌('--HUD-星距'), 'max(6px, 0.625vw)');
   assert.match(取块(样式, '.wanted-star.wanted-star-empty {'), /fill: transparent;/);
-  assert.match(取块(样式, '.wanted-star.wanted-star-red {'), /var\(--HUD-通缉星红待补充\)/);
+  assert.match(取块(样式, '.wanted-star.wanted-star-red {'), /var\(--HUD-通缉星红待校准\)/);
   assert.match(样式, /@keyframes wanted-flash \{[^}]*0%, 100% \{ opacity: 1; \}[^}]*50% \{ opacity: var\(--HUD-星闪最低\); \}/);
   assert.equal(取令牌('--HUD-星闪周期'), '0.6s');
+  assert.equal(取令牌('--HUD-血条粉'), '#eda6bf');
+  assert.equal(取令牌('--HUD-体力色'), '#6be2cc');
+  assert.equal(取令牌('--HUD-专注色'), '#a384f8');
+  assert.equal(取令牌('--HUD-状态条段隙'), '0px');
   const 星列 = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
   assert.ok(星列.indexOf('id="wanted-stars"') < 星列.indexOf('id="hud-money"'), '通缉星行必须排在金钱行之上');
 });

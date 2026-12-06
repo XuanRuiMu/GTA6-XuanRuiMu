@@ -3,6 +3,7 @@ import { 开枪默认, 受击抖动 } from '../../../shared/domain/手感参数.
 import { 取文本 } from '../../locales/index.js';
 import { 世界飘字 } from './世界飘字.js';
 import { 出血设置存储键, 血腥度存储键, 断肢设置存储键, 血腥度上限, 夹血腥度 } from '../../../shared/domain/血腥参数.js';
+import { 断肢等级下限 } from '../../../shared/domain/战斗领域.js';
 
 const 光斑尺寸 = 128;
 const 弹孔上限 = 64;
@@ -400,6 +401,7 @@ class 射击反馈 {
 
   断肢喷发(位置) {
     if (!this.血液设置.开启 || !this.血液设置.断肢 || !位置) return;
+    if (this.血液设置.等级 < 断肢等级下限) return;
     const 原点 = this.临时点.set(位置.x, 位置.y, 位置.z);
     for (const 槽 of this.血液) {
       槽.精灵.position.copy(原点);

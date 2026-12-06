@@ -264,7 +264,7 @@ body > .hud-bottom-left {
   transform: scaleX(0);
   transition: transform .25s;
 }
-.status-row[data-status='health'] .status-seg-fill { background: var(--HUD-血条粉待补充); }
+.status-row[data-status='health'] .status-seg-fill { background: var(--HUD-血条粉); }
 .status-row[data-status='stamina'] .status-seg-fill { background: var(--HUD-体力色); }
 .status-row[data-status='focus'] .status-seg-fill { background: var(--HUD-专注色); }
 .status-row[data-status='health'].status-armor-ring .status-icon {
@@ -324,7 +324,7 @@ body > .hud-bottom-left {
 .wanted-star.wanted-star-pursuit { fill: var(--外观-字-04); stroke: var(--外观-字-126); stroke-width: 1.2; }
 .wanted-star.wanted-star-empty { fill: transparent; stroke: var(--外观-字-04); stroke-width: 1.2; }
 .wanted-star.wanted-star-flash { fill: var(--外观-字-04); stroke: var(--外观-字-126); stroke-width: 1.2; animation: wanted-flash var(--HUD-星闪周期) ease-in-out infinite; }
-.wanted-star.wanted-star-red { fill: var(--HUD-通缉星红待补充); stroke: var(--外观-字-126); stroke-width: 1.2; }
+.wanted-star.wanted-star-red { fill: var(--HUD-通缉星红待校准); stroke: var(--外观-字-126); stroke-width: 1.2; }
 @keyframes wanted-flash {
   0%, 100% { opacity: 1; }
   50% { opacity: var(--HUD-星闪最低); }

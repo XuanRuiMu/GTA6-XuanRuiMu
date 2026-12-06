@@ -38,7 +38,7 @@ import { 抢劫交互 } from './抢劫交互.js';
 import { 玩法交互 } from './玩法交互.js';
 import { 室内入口 } from './室内入口.js';
 import { 创建街道家具 } from './街道家具.js';
-import { 射击反馈 } from './射击反馈.js';
+import { 射击反馈, 命中部位喷溅强度 } from './射击反馈.js';
 import { 由服务端损伤, 触发项, 应爆炸, 空车况 } from './车辆损伤.js';
 import { 任务演出 } from './任务演出.js';
 import { 射击靶呈现 } from './射击靶呈现.js';
@@ -471,6 +471,14 @@ async function initApp() {
     if (现在 - 街面击杀上报时刻 < 街面击杀上报冷却毫秒) return;
     街面击杀上报时刻 = 现在;
     globalThis.__leonidaWorld?.发送?.('traffic:street-kill', { x: Number(命中.x.toFixed(2)), z: Number(命中.z.toFixed(2)) });
+  });
+  window.addEventListener('leonida:ped-sever', (事件) => {
+    const 详情 = 事件?.detail;
+    if (!详情) return;
+    const 点 = { x: Number(详情.x), y: Number(详情.y), z: Number(详情.z) };
+    if (![点.x, 点.y, 点.z].every(Number.isFinite)) return;
+    射击反馈系统.断肢喷发(点);
+    射击反馈系统.血液喷溅(点, 命中部位喷溅强度[详情.命中部位] ?? 1);
   });
   window.addEventListener('leonida:punch', () => {
     const 实体 = controllerManager.getActiveEntity();

@@ -57,7 +57,8 @@ const BONE = {
 };
 const BONE_COUNT = 15;
 const APPEARANCE = BONE_COUNT * 2;
-const STRIDE = APPEARANCE + 4;
+const STRIDE = APPEARANCE + 5;
+const 断肢槽 = STRIDE - 2;
 
 const THIGH = 0.42;
 const SHIN = 0.42;
@@ -128,6 +129,7 @@ function ragdollBindPoints(female) {
 const RAGDOLL_BIND = [ragdollBindPoints(0), ragdollBindPoints(1)];
 
 const PART = { BODY: 0, LEG: 1, SHOE: 2, ARM: 3, HAND: 4, HEAD: 5, HAIR: 6, LONG_HAIR: 7 };
+const 断肢码 = Object.freeze({ 无: 0, 左臂: 1, 右臂: 2, 头: 3, 左腿: 4, 右腿: 5 });
 
 function ringY(y, rx, rzF, rzB, cz, n, ex = 2, bump = null, cx = 0) {
   const e = 2 / ex;
@@ -697,6 +699,200 @@ function 构建行人几何体(detail = 1) {
   return geo;
 }
 
+const 肢体部件 = Object.freeze({
+  左臂: Object.freeze([PART.ARM, PART.HAND]),
+  右臂: Object.freeze([PART.ARM, PART.HAND]),
+  头: Object.freeze([PART.HEAD, PART.HAIR, PART.LONG_HAIR]),
+  左腿: Object.freeze([PART.LEG, PART.SHOE]),
+  右腿: Object.freeze([PART.LEG, PART.SHOE])
+});
+const 肢体骨 = Object.freeze({ 左臂: BONE.UPPER_ARM_L, 右臂: BONE.UPPER_ARM_R, 头: BONE.HEAD, 左腿: BONE.THIGH_L, 右腿: BONE.THIGH_R });
+const 肢体侧 = Object.freeze({ 左臂: 1, 右臂: -1, 头: 0, 左腿: 1, 右腿: -1 });
+
+const _肢体几何 = new Map();
+
+export function 断肢几何(肢体) {
+  const 缓存 = _肢体几何.get(肢体);
+  if (缓存) return 缓存;
+  const 部件 = 肢体部件[肢体];
+  if (!部件) return null;
+  const 源 = 构建行人几何体(1);
+  const 位置 = 源.getAttribute('position');
+  const 法线 = 源.getAttribute('normal');
+  const 皮肤 = 源.getAttribute('skin');
+  const 索引 = 源.index.array;
+  const 侧 = 肢体侧[肢体];
+  const 原点 = BIND[0][肢体骨[肢体]];
+  const 顶点表 = new Map();
+  const 顶点 = [];
+  const 法向 = [];
+  const 序号 = [];
+  for (let k = 0; k < 索引.length; k += 3) {
+    let 合格 = true;
+    for (let j = 0; j < 3 && 合格; j++) {
+      const v = 索引[k + j];
+      const 部件号 = Math.round(皮肤.getW(v));
+      if (!部件.includes(部件号)) 合格 = false;
+      else if (侧 !== 0 && (侧 > 0 ? 位置.getX(v) <= 0 : 位置.getX(v) >= 0)) 合格 = false;
+    }
+    if (!合格) continue;
+    for (let j = 0; j < 3; j++) {
+      const v = 索引[k + j];
+      let 目标 = 顶点表.get(v);
+      if (目标 === undefined) {
+        目标 = 顶点.length / 3;
+        顶点表.set(v, 目标);
+        顶点.push(位置.getX(v) - 原点.x, 位置.getY(v) - 原点.y, 位置.getZ(v) - 原点.z);
+        法向.push(法线.getX(v), 法线.getY(v), 法线.getZ(v));
+      }
+      序号.push(目标);
+    }
+  }
+  const 几何 = new THREE.BufferGeometry();
+  几何.setAttribute('position', new THREE.Float32BufferAttribute(顶点, 3));
+  几何.setAttribute('normal', new THREE.Float32BufferAttribute(法向, 3));
+  几何.setIndex(序号);
+  几何.computeBoundingBox();
+  几何.computeBoundingSphere();
+  const 结果 = Object.freeze({ 肢体, 几何, 顶点数: 顶点.length / 3, 三角形数: 序号.length / 3, 包围盒: 几何.boundingBox, 原点: 原点.clone() });
+  _肢体几何.set(肢体, 结果);
+  return 结果;
+}
+
+export function 断肢塌陷骨(部件号, x, 码) {
+  if (!(码 >= 断肢码.左臂 && 码 <= 断肢码.右腿)) return -1;
+  const 左 = x > 0;
+  if (码 === 断肢码.头) return 部件号 === PART.HEAD || 部件号 === PART.HAIR || 部件号 === PART.LONG_HAIR ? BONE.HEAD : -1;
+  if (码 === 断肢码.左臂 || 码 === 断肢码.右臂) {
+    if (部件号 !== PART.ARM && 部件号 !== PART.HAND) return -1;
+    if (左 !== (码 === 断肢码.左臂)) return -1;
+    return 码 === 断肢码.左臂 ? BONE.UPPER_ARM_L : BONE.UPPER_ARM_R;
+  }
+  if (部件号 !== PART.LEG && 部件号 !== PART.SHOE) return -1;
+  if (左 !== (码 === 断肢码.左腿)) return -1;
+  return 码 === 断肢码.左腿 ? BONE.THIGH_L : BONE.THIGH_R;
+}
+
+export function 肢体挂点(肢体, x, z, 朝向, 缩放 = 1, 地面Y = 0) {
+  const 骨 = BIND[0][肢体骨[肢体]];
+  const 侧向 = 骨.x * 缩放;
+  return { x: x + Math.cos(朝向) * 侧向, y: 地面Y + 骨.y * 缩放, z: z - Math.sin(朝向) * 侧向 };
+}
+
+const 断肢容量 = 6;
+const 断肢重力 = 9.81;
+const 断肢弹性 = 0.24;
+const 断肢摩擦 = 0.72;
+const 断肢存留秒 = 26;
+const 断肢步长上限 = 0.05;
+const _池轴 = new THREE.Vector3();
+const _池增量 = new THREE.Quaternion();
+const _池矩阵 = new THREE.Matrix4();
+const _池标尺 = new THREE.Vector3();
+
+class 断肢池 {
+  constructor() {
+    this.组 = new THREE.Group();
+    this.组.name = '断肢';
+    this.肢体 = new Map();
+    const 材质 = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.74, metalness: 0 });
+    for (const 名 of ['左臂', '右臂', '头', '左腿', '右腿']) {
+      const 记录 = 断肢几何(名);
+      if (!记录) continue;
+      const 网格 = new THREE.InstancedMesh(记录.几何, 材质, 断肢容量);
+      网格.name = `断肢:${名}`;
+      网格.castShadow = true;
+      网格.receiveShadow = true;
+      网格.frustumCulled = false;
+      网格.count = 0;
+      this.组.add(网格);
+      this.肢体.set(名, {
+        网格,
+        槽: Array.from({ length: 断肢容量 }, () => ({ 激活: false, 位置: new THREE.Vector3(), 速度: new THREE.Vector3(), 四元: new THREE.Quaternion(), 角速: new THREE.Vector3(), 生命: 0 })),
+        游标: 0
+      });
+    }
+    this.活动数 = 0;
+  }
+
+  get meshes() {
+    return [this.组];
+  }
+
+  抛出(肢体, { 位置, 推力X = 0, 推力Z = 0, 朝向 = 0, 颜色 = null, 缩放 = 1 }) {
+    const 组 = this.肢体.get(肢体);
+    if (!组 || !位置) return false;
+    const 位 = 组.游标 % 组.槽.length;
+    组.游标++;
+    const 槽 = 组.槽[位];
+    槽.激活 = true;
+    槽.生命 = 断肢存留秒;
+    槽.位置.set(位置.x, 位置.y, 位置.z);
+    const 推 = Math.hypot(推力X, 推力Z);
+    const 角度 = Math.random() * Math.PI * 2;
+    const 冲 = 1.4 + Math.random() * 1.8;
+    槽.速度.set(
+      (推 > 1e-4 ? 推力X / 推 : Math.cos(角度)) * 冲 + (Math.random() - 0.5) * 0.5,
+      1.6 + Math.random() * 1.5,
+      (推 > 1e-4 ? 推力Z / 推 : Math.sin(角度)) * 冲 + (Math.random() - 0.5) * 0.5
+    );
+    槽.四元.setFromAxisAngle(AY, 朝向);
+    槽.角速.set(Math.random() * 8 - 4, Math.random() * 8 - 4, Math.random() * 8 - 4);
+    组.网格.setMatrixAt(位, _池矩阵.compose(槽.位置, 槽.四元, _池标尺.setScalar(缩放)));
+    if (颜色) 组.网格.setColorAt(位, 颜色);
+    组.网格.instanceMatrix.needsUpdate = true;
+    if (组.网格.instanceColor) 组.网格.instanceColor.needsUpdate = true;
+    组.网格.count = Math.max(组.网格.count, 位 + 1);
+    组.网格.visible = true;
+    return true;
+  }
+
+  更新(dt, 地面) {
+    const 步 = Math.min(dt, 断肢步长上限);
+    this.活动数 = 0;
+    for (const 组 of this.肢体.values()) {
+      let 到 = 0;
+      for (let i = 0; i < 组.槽.length; i++) {
+        const 槽 = 组.槽[i];
+        if (!槽.激活) {
+          _池矩阵.makeScale(0, 0, 0);
+          组.网格.setMatrixAt(i, _池矩阵);
+          continue;
+        }
+        槽.生命 -= dt;
+        if (槽.生命 <= 0) {
+          槽.激活 = false;
+          _池矩阵.makeScale(0, 0, 0);
+          组.网格.setMatrixAt(i, _池矩阵);
+          continue;
+        }
+        const 地面Y = 地面 ? 地面(槽.位置.x, 槽.位置.z) : 0;
+        槽.速度.y -= 断肢重力 * 步;
+        槽.位置.addScaledVector(槽.速度, 步);
+        if (槽.位置.y <= 地面Y + 0.06) {
+          槽.位置.y = 地面Y + 0.06;
+          槽.速度.y = 槽.速度.y < -0.6 ? -槽.速度.y * 断肢弹性 : 0;
+          槽.速度.x *= 断肢摩擦;
+          槽.速度.z *= 断肢摩擦;
+          槽.角速.multiplyScalar(0.55);
+        }
+        const 转速 = 槽.角速.length();
+        if (转速 > 1e-4) {
+          _池轴.copy(槽.角速).divideScalar(转速);
+          _池增量.setFromAxisAngle(_池轴, 转速 * 步);
+          槽.四元.premultiply(_池增量).normalize();
+        }
+        组.网格.setMatrixAt(i, _池矩阵.compose(槽.位置, 槽.四元, _池标尺.setScalar(1)));
+        到 = i + 1;
+        this.活动数++;
+      }
+      组.网格.count = 到;
+      组.网格.instanceMatrix.needsUpdate = true;
+      组.网格.visible = 到 > 0;
+    }
+  }
+}
+
 const COAT_COLORS = [0x2b3a52, 0x33332f, 0x8a6a44, 0x5a2f2f, 0x4f5238, 0x6a6a66, 0x222024, 0x7d3f22];
 const COAT_COLORS_F = [0x7a2630, 0xb89a72, 0x2e3e5c, 0x1f1d22, 0xc9c1b2, 0x5b6b4a, 0x8c5a7a, 0x3c3c40];
 const TEE_COLORS = [0xe6e4de, 0x1d1d1f, 0x8b8e94, 0x2b3651, 0x5c6849, 0x9a3434, 0x9db4cf, 0xd3c3a2];
@@ -798,6 +994,8 @@ function 创建行人材质(pose, detail = 1) {
   const info = pose.element(base.add(STRIDE - 1)); 
   const look = personLook(pose, base);
   const female = info.y;
+  const 断码 = pose.element(base.add(断肢槽));
+  const 码匹配 = (码) => step(abs(断码.x.sub(码)), 0.25);
 
   const skinAttr = attribute('skin', 'vec4');
   const posAttr = attribute('position', 'vec3');
@@ -820,13 +1018,29 @@ function 创建行人材质(pose, detail = 1) {
     const bareLeg = isLeg.mul(look.shorts).mul(smoothstep(look.bareBelow.add(0.01), look.bareBelow.sub(0.03), posAttr.y));
     const calf = mix(mix(0.36, 0.1, female), mix(0.1, 0.03, female), smoothstep(0.16, 0.34, posAttr.y));
     const slim = bareArm.mul(0.15).add(bareLeg.mul(calf));
+    const 左侧 = step(0.0, posAttr.x);
+    const 右侧 = step(0.0, posAttr.x.mul(-1.0));
+    const 臂件 = max(isArm, isHand);
+    const 腿件 = max(isLeg, isShoe);
+    const 头件 = max(isHead, isHairPart);
+    const 掩码 = max(
+      max(码匹配(断肢码.左臂).mul(臂件).mul(左侧), 码匹配(断肢码.右臂).mul(臂件).mul(右侧)),
+      max(max(码匹配(断肢码.头).mul(头件), 码匹配(断肢码.左腿).mul(腿件).mul(左侧)), 码匹配(断肢码.右腿).mul(腿件).mul(右侧))
+    );
+    const 目标骨 = 码匹配(断肢码.左臂).mul(BONE.UPPER_ARM_L)
+      .add(码匹配(断肢码.右臂).mul(BONE.UPPER_ARM_R))
+      .add(码匹配(断肢码.头).mul(BONE.HEAD))
+      .add(码匹配(断肢码.左腿).mul(BONE.THIGH_L))
+      .add(码匹配(断肢码.右腿).mul(BONE.THIGH_R));
+    const 未断 = float(1.0).sub(掩码);
     const p = posAttr
       .add(vec3(extra.x, 0.0, extra.y).mul(info.z.sub(1.0).sub(slim)))
       .add(attribute('femaleDelta', 'vec3').mul(info.y))
-      .add(attribute('hairDelta', 'vec3').mul(hairAmount));
+      .add(attribute('hairDelta', 'vec3').mul(hairAmount))
+      .mul(未断);
     const n = attribute('normal', 'vec3');
-    const w = skin.z;
-    const ia = base.add(int(skin.x).mul(2));
+    const w = skin.z.mul(未断);
+    const ia = base.add(int(mix(skin.x, 目标骨, 掩码)).mul(2));
     const ib = base.add(int(skin.y).mul(2));
     const qa = pose.element(ia);
     const ta = pose.element(ia.add(1));
@@ -1424,6 +1638,16 @@ class 行人骨架 {
     this.pose = new Float32Array(STRIDE * 4);
     this.pose.set(personAppearance(seed, this.female), APPEARANCE * 4);
     this.pose.set([seed, this.female, girth, hair], (STRIDE - 1) * 4);
+  }
+
+  断肢(码) {
+    this.pose[断肢槽 * 4] = Number.isFinite(码) ? 码 : 断肢码.无;
+  }
+
+  肢体颜色(肢体) {
+    const 包 = this.pose[(APPEARANCE + (肢体 === '头' ? 0 : 2)) * 4];
+    const 线 = (值) => Math.pow(值 / 255, 2);
+    return new THREE.Color(线(包 % 256), 线(Math.floor(包 / 256) % 256), 线(Math.floor(包 / 65536) % 256));
   }
 
   get legLength() {
@@ -2489,5 +2713,5 @@ for (const rise of [俯卧起身时序, 仰卧起身时序]) {
 
 export {
   BONE as 行人骨骼表, 构建行人几何体, 创建行人材质, 行人群, 行人骨架, 俯卧起身时序, 仰卧起身时序,
-  起身混合比例
+  起身混合比例, 断肢池, 断肢码, PART as 行人部件表
 };

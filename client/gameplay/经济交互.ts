@@ -26,6 +26,7 @@ type 世界接口 = {
   商店货架?: (商店id: string) => Array<{ id: string; 剩余: number; 限购: number | null; 已购: number }>;
   动物互动?: (动物id: string, 互动: string) => void;
   商店状态?: () => Record<string, unknown>;
+  发送动作?: (动作: string, 参数?: Record<string, unknown>) => void;
 };
 
 type 窗口扩展 = { __leonidaWorld?: 世界接口; __game?: { controllerManager?: { getActiveEntity?: () => { position?: { x?: number; y?: number; z?: number } } | null; activeMode?: string } } };
@@ -77,8 +78,8 @@ export function 动物互动动作(动物: 动物目标): 'pet' | 'praise' {
 }
 
 export function 拒绝原因键(动作: unknown): string {
-  if (动作 === 'shop:buy') return '经济.原因.交易被拒';
-  if (动作 === 'shop:sell') return '经济.原因.卖出被拒';
+  if (动作 === 'shop:buy' || 动作 === 'store:buy') return '经济.原因.交易被拒';
+  if (动作 === 'shop:sell' || 动作 === 'store:sell') return '经济.原因.卖出被拒';
   if (动作 === 'casino:buy' || 动作 === 'casino:cashout') return '经济.原因.兑换被拒';
   if (动作 === 'casino:play') return '经济.原因.赌桌被拒';
   if (动作 === 'animal:interact') return '经济.动物.失败';
@@ -91,6 +92,7 @@ export class 经济交互 {
   private 位置: { x: number; z: number } | null = null;
   private 定时器 = 0;
   private 上次刷新 = '';
+  private 线上 = false;
   private readonly 按键 = (event: KeyboardEvent) => {
     if (event.code === 'Escape' && this.界面.可见()) {
       event.preventDefault();
@@ -182,8 +184,16 @@ export class 经济交互 {
     window.dispatchEvent(new Event('leonida:menu-open'));
   }
 
+  打开线上商店(): void {
+    this.线上 = true;
+    this.界面.打开商店({ 店名: 取文本('主菜单.商店'), 现金: this.现金(), 已持有: this.已持有() }, this.线上动作());
+    this.清理商店说明();
+    window.dispatchEvent(new Event('leonida:menu-open'));
+  }
+
   关闭(): void {
     if (!this.界面.可见()) return;
+    this.线上 = false;
     this.界面.关闭();
     window.dispatchEvent(new Event('leonida:menu-close'));
   }
@@ -224,10 +234,34 @@ export class 经济交互 {
   }
 
   private 刷新面板(): void {
+    if (this.线上) {
+      if (!this.界面.可见()) return;
+      this.界面.刷新商店({ 店名: 取文本('主菜单.商店'), 现金: this.现金(), 已持有: this.已持有() }, this.线上动作());
+      this.清理商店说明();
+      return;
+    }
     const 入口 = this.入口;
     if (!入口) return;
     if (入口.类型 === '商店') this.界面.刷新商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有(), 货架: this.货架(入口.商店.id) }, this.商店动作());
     else if (入口.类型 === '赌场') this.界面.刷新赌场({ 现金: this.现金(), 筹码: this.筹码() }, this.赌场动作());
+  }
+
+  private 线上动作() {
+    return {
+      买入: (物品id: string) => {
+        this.世界()?.发送动作?.('store:buy', { itemId: 物品id });
+        window.setTimeout(() => this.刷新面板(), 200);
+      },
+      卖出: (物品id: string) => {
+        this.世界()?.发送动作?.('store:sell', { itemId: 物品id });
+        window.setTimeout(() => this.刷新面板(), 200);
+      },
+      关闭: () => this.关闭()
+    };
+  }
+
+  private 清理商店说明(): void {
+    document.querySelector('#economy-card .economy-note')?.remove();
   }
 
   private 商店动作() {

@@ -225,7 +225,7 @@ function 夹百分比(值: unknown): number {
   return Math.max(0, Math.min(100, Number(值) || 0));
 }
 
-export const 状态条段数待补充 = 4;
+export const 状态条段数 = 1;
 export const HUD静止淡出毫秒 = 8000;
 
 export function 状态条可见(战斗: boolean, 血量: unknown, 体力: unknown, 专注: unknown): { 生命: boolean; 体力: boolean; 专注: boolean } {
@@ -392,6 +392,7 @@ export class 游戏HUD {
   private 上次状态: 界面状态 = {};
   private 上次模式: 游戏模式 = 'explore';
   private 上次通缉 = 0;
+  private readonly 拍照 = new 拍照模式();
   private HUD活跃到 = 0;
   private 活跃签名 = '';
   private readonly 唤醒HUD = () => {
@@ -582,6 +583,8 @@ export class 游戏HUD {
     window.addEventListener('leonida:gamepad-interact', this.唤醒HUD);
     window.addEventListener('leonida:输入动作', this.唤醒HUD);
     this.唤醒HUD();
+    this.拍照.启动();
+    (window as unknown as { __leonidaPhoto?: 拍照模式 }).__leonidaPhoto = this.拍照;
   }
 
   private 建立状态段(): void {
@@ -589,7 +592,7 @@ export class 游戏HUD {
       const 状态键 = 行.dataset.status ?? '';
       const 轨道 = 行.querySelector<HTMLElement>('.status-track');
       if (!状态键 || !轨道) continue;
-      const 段们 = Array.from({ length: 状态条段数待补充 }, () => {
+      const 段们 = Array.from({ length: 状态条段数 }, () => {
         const 段 = document.createElement('span');
         段.className = 'status-seg';
         const 填 = document.createElement('span');
@@ -946,5 +949,270 @@ export class 游戏HUD {
       this.导航路径?.setAttribute('d', 转向路径[转向] || 转向路径.straight);
       this.导航箭头.style.transform = `rotate(${转向旋转[转向] || 0}deg)`;
     }
+  }
+}
+
+export const 拍照参数 = Object.freeze({
+  拖拽偏航每像素: 0.004,
+  拖拽俯仰每像素: 0.003,
+  方向键偏航每秒: 1.1,
+  方向键俯仰每秒: 0.7,
+  俯仰下限: -1.15,
+  俯仰上限: 1.15,
+  镜头每格: 0.08,
+  镜头下限: 0.5,
+  镜头上限: 2.2
+});
+
+type 拍照相机 = { orbitYawOffset: number; orbitPitchOffset: number; 目标镜距倍率: number };
+type 拍照窗口 = { __game?: { cameraSystem?: 拍照相机 } };
+
+export type 拍照记录 = { 数据: string; 字节数: number; 生成时刻: number };
+
+const 夹 = (值: number, 下限: number, 上限: number): number => Math.max(下限, Math.min(上限, 值));
+
+export function 截图文件名(时刻: number): string {
+  const 值 = Number.isFinite(时刻) ? Math.max(0, Math.floor(时刻)) : 0;
+  return `leonida-${值}.png`;
+}
+
+export function 截图字节数(数据: string): number {
+  if (typeof 数据 !== 'string' || !数据.startsWith('data:')) return 0;
+  const 逗号 = 数据.indexOf(',');
+  if (逗号 < 0) return 0;
+  const 正文 = 数据.slice(逗号 + 1);
+  if (!正文) return 0;
+  const 填充 = 正文.endsWith('==') ? 2 : 正文.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((正文.length * 3) / 4) - 填充);
+}
+
+export class 拍照模式 {
+  private 层: HTMLElement | null = null;
+  private 状态: HTMLElement | null = null;
+  private 相机: 拍照相机 | null = null;
+  private 备份: { 偏航: number; 俯仰: number; 镜距: number } | null = null;
+  private readonly 隐藏表: Array<{ 元素: HTMLElement; 原显示: string }> = [];
+  private readonly 按键集 = new Set<string>();
+  private 拖拽: { x: number; y: number } | null = null;
+  private 帧 = 0;
+  private 上次时刻 = 0;
+  激活 = false;
+  最近照片: 拍照记录 | null = null;
+
+  启动(): void {
+    if (this.层) return;
+    this.建层();
+    window.addEventListener('leonida:photo-mode', this.切换);
+    window.addEventListener('keydown', this.按键, true);
+    window.addEventListener('keyup', this.抬键, true);
+    window.addEventListener('blur', this.清键);
+  }
+
+  切换 = (): void => {
+    if (this.激活) this.退出();
+    else this.进入();
+  };
+
+  进入(): void {
+    if (this.激活) return;
+    const 相机 = (window as unknown as 拍照窗口).__game?.cameraSystem;
+    if (!相机) return;
+    this.相机 = 相机;
+    this.备份 = { 偏航: 相机.orbitYawOffset, 俯仰: 相机.orbitPitchOffset, 镜距: 相机.目标镜距倍率 };
+    this.激活 = true;
+    this.最近照片 = null;
+    this.设状态('');
+    this.隐藏界面();
+    this.层?.classList.remove('hidden');
+    document.body.classList.add('拍照模式');
+    document.body.classList.add('game-paused');
+    window.dispatchEvent(new Event('leonida:menu-open'));
+    this.上次时刻 = performance.now();
+    this.帧 = window.requestAnimationFrame(this.循环);
+    this.层?.querySelector<HTMLButtonElement>('#photo-shutter')?.focus({ preventScroll: true });
+  }
+
+  退出(): void {
+    if (!this.激活) return;
+    this.激活 = false;
+    window.cancelAnimationFrame(this.帧);
+    this.帧 = 0;
+    this.按键集.clear();
+    this.拖拽 = null;
+    if (this.相机 && this.备份) {
+      this.相机.orbitYawOffset = this.备份.偏航;
+      this.相机.orbitPitchOffset = this.备份.俯仰;
+      this.相机.目标镜距倍率 = this.备份.镜距;
+    }
+    this.相机 = null;
+    this.备份 = null;
+    还原界面(this.隐藏表);
+    this.层?.classList.add('hidden');
+    document.body.classList.remove('拍照模式');
+    document.body.classList.remove('game-paused');
+    window.dispatchEvent(new Event('leonida:menu-close'));
+  }
+
+  快门(): 拍照记录 | null {
+    const 画布 = document.querySelector<HTMLCanvasElement>('#canvas-container canvas');
+    if (!画布) { this.设状态(取文本('拍照.失败')); return null; }
+    let 数据 = '';
+    try { 数据 = 画布.toDataURL('image/png'); } catch { 数据 = ''; }
+    if (!数据.startsWith('data:image/')) { this.设状态(取文本('拍照.失败')); return null; }
+    const 记录: 拍照记录 = { 数据, 字节数: 截图字节数(数据), 生成时刻: Date.now() };
+    this.最近照片 = 记录;
+    const 链接 = document.createElement('a');
+    链接.href = 数据;
+    链接.download = 截图文件名(记录.生成时刻);
+    链接.rel = 'noopener';
+    链接.click();
+    this.设状态(取文本('拍照.已保存'));
+    return 记录;
+  }
+
+  private readonly 循环 = (时刻: number): void => {
+    if (!this.激活) return;
+    const 秒 = Math.max(0, Math.min(0.1, (时刻 - this.上次时刻) / 1000));
+    this.上次时刻 = 时刻;
+    const 相机 = this.相机;
+    if (相机) {
+      const 偏航方向 = Number(this.按键集.has('ArrowLeft')) - Number(this.按键集.has('ArrowRight'));
+      const 俯仰方向 = Number(this.按键集.has('ArrowUp')) - Number(this.按键集.has('ArrowDown'));
+      if (偏航方向 !== 0) 相机.orbitYawOffset += 偏航方向 * 拍照参数.方向键偏航每秒 * 秒;
+      if (俯仰方向 !== 0) 相机.orbitPitchOffset = 夹(相机.orbitPitchOffset + 俯仰方向 * 拍照参数.方向键俯仰每秒 * 秒, 拍照参数.俯仰下限, 拍照参数.俯仰上限);
+    }
+    this.帧 = window.requestAnimationFrame(this.循环);
+  };
+
+  private readonly 按键 = (事件: KeyboardEvent): void => {
+    if (!this.激活) return;
+    if (事件.code === 'Escape') {
+      事件.preventDefault();
+      事件.stopImmediatePropagation();
+      this.退出();
+      return;
+    }
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(事件.code)) {
+      事件.preventDefault();
+      事件.stopImmediatePropagation();
+      this.按键集.add(事件.code);
+    }
+  };
+
+  private readonly 抬键 = (事件: KeyboardEvent): void => {
+    this.按键集.delete(事件.code);
+  };
+
+  private readonly 清键 = (): void => {
+    this.按键集.clear();
+    this.拖拽 = null;
+  };
+
+  private readonly 按下 = (事件: PointerEvent): void => {
+    if (!this.激活 || 事件.button !== 0) return;
+    if (事件.target instanceof HTMLElement && 事件.target.closest('button')) return;
+    this.拖拽 = { x: 事件.clientX, y: 事件.clientY };
+  };
+
+  private readonly 移动 = (事件: PointerEvent): void => {
+    if (!this.激活 || !this.拖拽 || !this.相机) return;
+    const 横 = 事件.clientX - this.拖拽.x;
+    const 纵 = 事件.clientY - this.拖拽.y;
+    this.拖拽 = { x: 事件.clientX, y: 事件.clientY };
+    this.相机.orbitYawOffset += 横 * 拍照参数.拖拽偏航每像素;
+    this.相机.orbitPitchOffset = 夹(this.相机.orbitPitchOffset + 纵 * 拍照参数.拖拽俯仰每像素, 拍照参数.俯仰下限, 拍照参数.俯仰上限);
+  };
+
+  private readonly 松开 = (): void => {
+    this.拖拽 = null;
+  };
+
+  private readonly 滚轮 = (事件: WheelEvent): void => {
+    if (!this.激活 || !this.相机) return;
+    事件.preventDefault();
+    const 方向 = 事件.deltaY < 0 ? -1 : 1;
+    this.相机.目标镜距倍率 = 夹(this.相机.目标镜距倍率 + 方向 * 拍照参数.镜头每格, 拍照参数.镜头下限, 拍照参数.镜头上限);
+  };
+
+  private 建层(): void {
+    const 层 = document.createElement('section');
+    层.id = 'photo-layer';
+    层.className = 'photo-layer hidden';
+    层.setAttribute('role', 'dialog');
+    层.setAttribute('aria-modal', 'true');
+    层.setAttribute('aria-label', 取文本('拍照.标题'));
+    const 顶 = document.createElement('div');
+    顶.className = 'photo-top';
+    const 标题 = document.createElement('strong');
+    标题.textContent = 取文本('拍照.标题');
+    顶.appendChild(标题);
+    const 底 = document.createElement('div');
+    底.className = 'photo-bottom';
+    const 快门 = document.createElement('button');
+    快门.id = 'photo-shutter';
+    快门.type = 'button';
+    快门.className = 'photo-shutter';
+    快门.textContent = 取文本('拍照.快门');
+    快门.setAttribute('aria-label', 取文本('拍照.快门'));
+    快门.addEventListener('click', () => { this.快门(); });
+    const 退出按钮 = document.createElement('button');
+    退出按钮.id = 'photo-exit';
+    退出按钮.type = 'button';
+    退出按钮.className = 'photo-exit';
+    退出按钮.textContent = 取文本('拍照.退出');
+    退出按钮.addEventListener('click', () => this.退出());
+    const 状态 = document.createElement('p');
+    状态.id = 'photo-status';
+    状态.className = 'photo-status';
+    状态.setAttribute('role', 'status');
+    this.状态 = 状态;
+    底.append(快门, 退出按钮, 状态);
+    层.append(顶, 底);
+    层.addEventListener('pointerdown', this.按下);
+    层.addEventListener('pointermove', this.移动);
+    层.addEventListener('pointerup', this.松开);
+    层.addEventListener('pointercancel', this.松开);
+    层.addEventListener('wheel', this.滚轮, { passive: false });
+    const 样式 = document.createElement('style');
+    样式.id = 'photo-style';
+    样式.textContent = `
+      .photo-layer { position: fixed; inset: 0; z-index: 62; display: grid; align-content: space-between; padding: 22px; background: transparent; color: #ffffff; font-family: 'Barlow Condensed', Impact, sans-serif; cursor: grab; }
+      .photo-layer.hidden { display: none; }
+      .photo-layer:active { cursor: grabbing; }
+      .photo-top { display: flex; justify-content: space-between; align-items: center; }
+      .photo-top strong { font-size: 18px; letter-spacing: .18em; text-transform: uppercase; text-shadow: 0 2px 10px rgba(0, 0, 0, .8); }
+      .photo-bottom { display: flex; align-items: center; gap: 14px; justify-self: center; }
+      .photo-shutter, .photo-exit { min-height: 46px; min-width: 132px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .45); background: rgba(10, 10, 14, .55); color: #ffffff; font: 700 14px/1 'Barlow Condensed', Impact, sans-serif; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; }
+      .photo-shutter { background: #a81f63; border-color: #c81e55; }
+      .photo-shutter:hover, .photo-exit:hover { background: rgba(255, 255, 255, .22); }
+      .photo-shutter:focus-visible, .photo-exit:focus-visible { outline: 3px solid #62e6e2; outline-offset: 2px; }
+      .photo-status { min-width: 120px; margin: 0; font-size: 13px; letter-spacing: .08em; color: #b8ffd9; }
+    `;
+    document.head.appendChild(样式);
+    document.body.appendChild(层);
+    this.层 = 层;
+  }
+
+  private 隐藏界面(): void {
+    还原界面(this.隐藏表);
+    for (const 子 of Array.from(document.body.children)) {
+      if (!(子 instanceof HTMLElement)) continue;
+      if (子.id === 'canvas-container' || 子.id === 'photo-layer' || 子.id === 'loading-overlay') continue;
+      if (子.tagName === 'SCRIPT' || 子.tagName === 'STYLE' || 子.tagName === 'LINK') continue;
+      if (子.classList.contains('hidden')) continue;
+      this.隐藏表.push({ 元素: 子, 原显示: 子.style.display });
+      子.style.display = 'none';
+    }
+  }
+
+  private 设状态(文字: string): void {
+    if (this.状态) this.状态.textContent = 文字;
+  }
+}
+
+function 还原界面(表: Array<{ 元素: HTMLElement; 原显示: string }>): void {
+  while (表.length > 0) {
+    const 项 = 表.pop();
+    if (项) 项.元素.style.display = 项.原显示;
   }
 }

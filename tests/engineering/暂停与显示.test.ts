@@ -61,6 +61,7 @@ const {
 } = await import('../../client/world/js/地图筛选.js');
 const { 地图兴趣点列表, 类别兴趣点计数 } = await import('../../client/world/js/地图兴趣点.js');
 const 中文表: Record<string, string> = (await import('../../client/locales/zh-CN.js')).文本 as unknown as Record<string, string>;
+const { 犯罪项定义 } = await import('../../shared/domain/犯罪记录.js');
 const 英文表: Record<string, string> = (await import('../../client/locales/en-US.js')).文本 as unknown as Record<string, string>;
 
 const 页面 = readFileSync(`${项目根}index.html`, 'utf8');
@@ -121,7 +122,7 @@ test('暂停标签_方向键循环与HomeEnd边界', () => {
 test('主菜单项_八项官方顺序页面与翻译齐全', () => {
   assert.deepEqual(主菜单项定义.map(定义 => 定义.编号), ['地图', '游戏', '商店', '帮助', '摄影棚', '设置', '重试检查点', '重启任务']);
   assert.deepEqual(主菜单项定义.map(定义 => 定义.按钮id), ['pause-menu-map', 'pause-menu-game', 'pause-menu-store', 'pause-menu-help', 'pause-menu-photo', 'pause-menu-settings', 'pause-menu-retry', 'pause-menu-restart']);
-  assert.deepEqual(主菜单项定义.map(定义 => 定义.动作), ['页签', '工具', '禁用', '帮助', '禁用', '设置', '重试检查点', '重启任务']);
+  assert.deepEqual(主菜单项定义.map(定义 => 定义.动作), ['页签', '工具', '商店', '帮助', '摄影棚', '设置', '重试检查点', '重启任务']);
   for (const 定义 of 主菜单项定义) {
     assert.ok(页面.includes(`id="${定义.按钮id}"`), `页面缺少主菜单项：${定义.按钮id}`);
     assert.notEqual(中文表[定义.标题键], undefined, `缺少中文：${定义.标题键}`);
@@ -164,10 +165,19 @@ test('主角页_双角色卡与犯罪档案字段齐全', () => {
   assert.equal(中文表['主菜单.待补充说明'], undefined, '禁用项不得有提示文案');
   assert.equal(英文表['主菜单.待补充说明'], undefined, '禁用项不得有提示文案');
   assert.ok(!暂停源码.includes('待补充'), '暂停菜单不得渲染占位说明');
-  assert.ok(页面.includes('id="pause-menu-store" class="pause-menu-item" type="button" data-主菜单项="商店" data-i18n="主菜单.商店" disabled aria-disabled="true"'));
-  assert.ok(页面.includes('id="pause-menu-photo" class="pause-menu-item" type="button" data-主菜单项="摄影棚" data-i18n="主菜单.摄影棚" disabled aria-disabled="true"'));
+  assert.ok(页面.includes('id="pause-menu-store"'));
+  assert.ok(页面.includes('id="pause-menu-photo"'));
+  assert.ok(暂停源码.includes("case '商店'"), '商店必须接真实经济面板');
+  assert.ok(暂停源码.includes('打开线上商店'), '商店按钮要打开可购买界面');
+  assert.ok(暂停源码.includes("case '摄影棚'"), '摄影棚必须接拍照模式');
+  assert.ok(暂停源码.includes('leonida:photo-mode'), '摄影棚按钮要进入拍照模式');
+  assert.ok(暂停源码.includes("按钮.disabled = false"), '商店与摄影棚不得保持禁用态');
   assert.ok(暂停源码.includes('leonida:world-snapshot'));
-  assert.equal((暂停源码.match(/标题键: '暂停\.犯罪\./g) ?? []).length, 15);
+  assert.equal(犯罪项定义.length, 15);
+  for (const 项 of 犯罪项定义) {
+    assert.notEqual(中文表[项.标题键], undefined, `缺少中文：${项.标题键}`);
+    assert.notEqual(英文表[项.标题键], undefined, `缺少英文：${项.标题键}`);
+  }
 });
 
 test('暂停菜单_键盘焦点与手柄入口接线齐全', () => {

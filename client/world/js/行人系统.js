@@ -1,11 +1,13 @@
 import { 取街块 } from './城市配置.js';
 import { 创建行人路线 } from './行人路线.js';
-import { 行人群, 行人骨架, 俯卧起身时序, 仰卧起身时序, 起身混合比例 } from './行人.js';
+import { 行人群, 行人骨架, 俯卧起身时序, 仰卧起身时序, 起身混合比例, 断肢池, 断肢码, 肢体挂点 } from './行人.js';
 import { 布娃娃, 布娃娃关节点 } from './布娃娃.js';
 import { 载具撞人参数, 扫掠撞人, 计算撞人反应 } from '../../../shared/domain/载具撞人领域.js';
 import { 伪随机 } from './随机.js';
-import { 射线命中行人 } from '../../../shared/domain/街面命中领域.js';
+import { 射线命中行人, 街面命中参数 } from '../../../shared/domain/街面命中领域.js';
 import { 线段穿体比例 } from './建筑碰撞.js';
+import { 判定命中部位, 可见断肢 } from '../../../shared/domain/战斗领域.js';
+import { 读取出血设置 } from './射击反馈.js';
 
 const NUM_PEDS = 480; 
 const PED_BASE = 340;
@@ -53,6 +55,50 @@ function crowdDensity(x, z) {
 }
 const roadBusyness = (e) => (e.axis === 'ave' || e.general ? 1.3 : e.half >= 7 ? 1.15 : 0.8);
 
+
+export const 恐慌参数 = Object.freeze({
+  触发半径: 15,
+  传播半径: 9,
+  传播跳数: 2,
+  持续最短秒: 4,
+  持续最长秒: 7,
+  反应最短秒: 0.12,
+  反应最长秒: 0.9,
+  传播延迟最短秒: 0.25,
+  传播延迟最长秒: 0.7,
+  失控速度: 5.2,
+  枪响冷却秒: 0.35,
+  倒地半径: 12,
+  折返冷却秒: 1.2
+});
+
+const 恐慌触发半径数 = Number(恐慌参数.触发半径);
+
+export function 恐慌命中(事件X, 事件Z, 行人X, 行人Z, 半径 = 恐慌触发半径数) {
+  const 距离 = Math.hypot(行人X - 事件X, 行人Z - 事件Z);
+  return { 命中: 距离 <= 半径, 距离 };
+}
+
+export function 恐慌持续秒(种子, 距离, 半径 = 恐慌触发半径数) {
+  const 近 = 1 - Math.min(1, Math.max(0, 距离 / Math.max(半径, 1e-3)));
+  const 抖 = 伪随机(种子, 11);
+  return 恐慌参数.持续最短秒 + (恐慌参数.持续最长秒 - 恐慌参数.持续最短秒) * (0.3 + 0.4 * 近 + 0.3 * 抖);
+}
+
+export function 恐慌逃离方向(ux, uz, 行人X, 行人Z, 事件X, 事件Z) {
+  const 沿 = (行人X - 事件X) * ux + (行人Z - 事件Z) * uz;
+  return 沿 >= 0 ? 1 : -1;
+}
+
+export function 恐慌阶段(现在, 起始, 结束) {
+  if (!Number.isFinite(起始) || !Number.isFinite(结束) || !(结束 > 起始)) return '无';
+  if (现在 < 起始) return '等待';
+  if (现在 < 结束) return '恐慌';
+  return '结束';
+}
+
+const 断肢命中有效期秒 = 0.25;
+const 断肢尸上限 = 6;
 const KNOCK_SPEED = 载具撞人参数.最低相对速度;
 const LIE_MIN = 1.2, LIE_MAX = 6, LIE_LIMIT = 14;
 const RAGDOLL_RANGE = 160; 
@@ -73,6 +119,12 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
   }
 
   const pedCrowd = new 行人群(NUM_PEDS);
+  const 断肢池实例 = new 断肢池();
+  const 断肢尸群 = new 行人群(断肢尸上限, { farDistance: Infinity });
+  断肢尸群.meshes.forEach((网格, 序) => { 网格.name = `断肢尸群${序}`; });
+  let 场景已挂 = false;
+  let 事件编号 = 0;
+  let 上次枪响 = Number.NEGATIVE_INFINITY;
   const peds = [];
   for (let i = 0; i < NUM_PEDS; i++) {
     const female = 伪随机(i, 1) < 0.48;
@@ -124,6 +176,17 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       type: 'pedestrian',
       fall: null, 
       ragdoll: null,
+      恐慌事件: 0,
+      恐慌起始: 0,
+      恐慌结束: 0,
+      恐慌传播到: 0,
+      恐慌激活: 0,
+      恐慌X: 0,
+      恐慌Z: 0,
+      恐慌跳: 0,
+      恐慌折返At: 0,
+      断肢码: 0,
+      最近命中: null,
       rig: new 行人骨架({
         seed: i * 1.6180339 + 0.13,
         female,
@@ -307,6 +370,121 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     return false;
   }
 
+
+  function 计划恐慌(p, 编号, x, z, 跳数, 距离) {
+    if (p.恐慌事件 === 编号) return false;
+    p.恐慌事件 = 编号;
+    p.恐慌X = x;
+    p.恐慌Z = z;
+    p.恐慌跳 = 跳数;
+    p.恐慌起始 = clock + 恐慌参数.反应最短秒 + (恐慌参数.反应最长秒 - 恐慌参数.反应最短秒) * 伪随机(p.index, 编号);
+    p.恐慌结束 = p.恐慌起始 + 恐慌持续秒(p.index + 编号 * 0.37, 距离);
+    p.恐慌传播到 = p.恐慌起始 + 恐慌参数.传播延迟最短秒 + (恐慌参数.传播延迟最长秒 - 恐慌参数.传播延迟最短秒) * 伪随机(p.index, 编号 + 1);
+    p.恐慌激活 = 0;
+    return true;
+  }
+
+  function 让范围恐慌(x, z, 半径, 编号, 跳数) {
+    let 数 = 0;
+    for (let i = 0; i < NUM_PEDS; i++) {
+      const p = peds[i];
+      if (!p.placed || p.fall || p.恐慌事件 === 编号) continue;
+      const 判定 = 恐慌命中(x, z, p.x, p.z, 半径);
+      if (!判定.命中) continue;
+      if (计划恐慌(p, 编号, x, z, 跳数, 判定.距离)) 数++;
+    }
+    return 数;
+  }
+
+  function 触发恐慌(x, z, 半径 = 恐慌参数.触发半径) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
+    事件编号++;
+    return 让范围恐慌(x, z, 半径, 事件编号, 0);
+  }
+
+  function 枪响(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
+    if (clock - 上次枪响 < 恐慌参数.枪响冷却秒) return 0;
+    上次枪响 = clock;
+    return 触发恐慌(x, z, 恐慌参数.触发半径);
+  }
+
+  function 恐慌推进(p) {
+    if (p.恐慌事件 <= 0) return false;
+    const 阶段 = 恐慌阶段(clock, p.恐慌起始, p.恐慌结束);
+    if (阶段 === '结束') {
+      p.恐慌事件 = 0;
+      p.恐慌激活 = 0;
+      p.恐慌传播到 = 0;
+      return false;
+    }
+    if (阶段 !== '恐慌') return false;
+    if (p.恐慌激活 !== p.恐慌事件) {
+      p.恐慌激活 = p.恐慌事件;
+      if (p.conversation) endConversation(p.conversation);
+      const 方向 = 恐慌逃离方向(p.ux, p.uz, p.x, p.z, p.恐慌X, p.恐慌Z);
+      if (方向 !== p.dir) turnPed(p, 方向);
+      p.pause = 0;
+      p.waiting = false;
+      p.恐慌折返At = clock + 恐慌参数.折返冷却秒;
+      p.restTime = Math.max(p.restTime, clock + 恐慌参数.传播延迟最长秒);
+      p.socialTime = Math.max(p.socialTime, clock + 恐慌参数.传播延迟最长秒);
+    }
+    return true;
+  }
+
+  function 恐慌传播(p) {
+    if (p.恐慌事件 <= 0 || p.恐慌传播到 <= 0 || clock < p.恐慌传播到) return;
+    p.恐慌传播到 = 0;
+    if (p.恐慌跳 >= 恐慌参数.传播跳数) return;
+    让范围恐慌(p.x, p.z, 恐慌参数.传播半径, p.恐慌事件, p.恐慌跳 + 1);
+  }
+
+  function 挂钩场景() {
+    if (场景已挂) return;
+    const 场景 = globalThis.__game?.scene;
+    if (!场景 || !场景.add) return;
+    场景.add(断肢池实例.组);
+    for (const 网格 of 断肢尸群.meshes) 场景.add(网格);
+    场景已挂 = true;
+  }
+
+  function 当前武器编号() {
+    const 编号 = globalThis.__leonidaWorld?.快照?.self?.weapon;
+    return typeof 编号 === 'string' && 编号 ? 编号 : 'fists';
+  }
+
+  function 尝试断肢(p, 推力X, 推力Z) {
+    const 命中 = p.最近命中;
+    p.最近命中 = null;
+    if (!命中 || p.断肢码 || clock - 命中.时刻 > 断肢命中有效期秒) return null;
+    const 设置 = 读取出血设置();
+    const 肢体 = 可见断肢({ 血腥度: 设置.等级, 断肢开关: 设置.断肢, 武器: 当前武器编号(), 部位: 命中.部位, 距离米: 命中.距离, 侧: 命中.侧 });
+    if (!肢体) return null;
+    const 码 = 断肢码[肢体];
+    p.断肢码 = 码;
+    p.rig.断肢(码);
+    const 挂点 = 肢体挂点(肢体, p.x, p.z, p.rig.yaw, p.rig.s, pedGround(p, p.x, p.z));
+    const 颜色 = p.rig.肢体颜色(肢体);
+    断肢池实例.抛出(肢体, { 位置: 挂点, 推力X, 推力Z, 朝向: p.rig.yaw, 颜色, 缩放: p.rig.s });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('leonida:ped-sever', { detail: { x: 挂点.x, y: 挂点.y, z: 挂点.z, 部位: 肢体, 命中部位: 命中.部位, 码 } }));
+    }
+    return 肢体;
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('leonida:fire', () => {
+      if (player.active) 枪响(player.x, player.z);
+    });
+    window.addEventListener('leonida:world-event', (事件) => {
+      const 详情 = 事件?.detail;
+      if (详情?.type !== 'combat:shot') return;
+      const 点 = 详情.payload ?? {};
+      枪响(Number(点.x), Number(点.z));
+    });
+  }
+
   const PED_ACCEL = 1.3; 
   const PED_BRAKE = 1.6; 
   const TURN_TIME = 0.85; 
@@ -378,6 +556,11 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
   }
 
   function avoidPlayer(p) {
+    if (clock < p.恐慌结束) {
+      p.avoidUntil = 0;
+      p.resumeDir = 0;
+      return;
+    }
     if (p.resumeDir && (clock >= p.avoidUntil || !pedRange)) {
       if (p.dir !== p.resumeDir) {
         turnPed(p, p.resumeDir);
@@ -642,8 +825,9 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
 
   const walkedNodes = [];
   function walk(p, dt) {
+    const 恐慌中 = 恐慌推进(p);
     const avoiding = clock < p.avoidUntil;
-    const brake = avoiding ? PED_ESCAPE_BRAKE : PED_BRAKE;
+    const brake = avoiding || 恐慌中 ? PED_ESCAPE_BRAKE : PED_BRAKE;
     if (p.pause > 0) p.pause = Math.max(0, p.pause - dt);
     const ahead = p.dir > 0 ? p.len - p.t : p.t;
     const gdx = p.x - p.goalX, gdz = p.z - p.goalZ;
@@ -672,13 +856,13 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       p.nextLeg = 0;
       if (!p.node && p.nextRoute) atCurb(p);
     }
-    if (!p.node && p.route?.edge && p.t > 6 && p.t < p.len - 6 && clock >= p.restTime && p.shift === 0 && p.shiftTarget === 0
+    if (!恐慌中 && !p.node && p.route?.edge && p.t > 6 && p.t < p.len - 6 && clock >= p.restTime && p.shift === 0 && p.shiftTarget === 0
       && crowdAt(p.x, p.z, 1.2) <= 1) {
       p.busy = crowdDensity(p.x, p.z);
       p.pause = (1.5 + Math.random() * 3) * Math.sqrt(p.busy);
       p.restTime = clock + (35 + Math.random() * 55) / p.busy;
     }
-    let vMax = avoiding ? p.avoidSpeed : p.pause > 0 || p.conversation ? 0 : p.speed * clamp(1.12 - 0.1 * p.busy, 0.72, 1);
+    let vMax = 恐慌中 ? 恐慌参数.失控速度 : avoiding ? p.avoidSpeed : p.pause > 0 || p.conversation ? 0 : p.speed * clamp(1.12 - 0.1 * p.busy, 0.72, 1);
     if (!p.nextRoute) vMax = Math.min(vMax, Math.sqrt(2 * brake * ahead));
     let room = Infinity;
     if (!p.node && p.nextRoute) {
@@ -726,6 +910,13 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
         canCross = walk && (avoiding || clock >= p.walkAt) && mayCross(p) && !playerComing(p);
       }
       room = s <= KERB + 1e-6 && !canCross ? Math.max(0, KERB - s) : Infinity;
+      if (恐慌中 && !canCross && room <= 0 && clock >= p.恐慌折返At) {
+        turnPed(p, -p.dir);
+        p.恐慌折返At = clock + 恐慌参数.折返冷却秒;
+        p.v = 恐慌参数.失控速度 * 0.5;
+        room = Infinity;
+        canCross = false;
+      }
       for (const q of p.node.curb) {
         if (q === p || q.node !== p.node || q.side !== p.side || q.dir !== p.dir || Math.abs(q.line - p.line) > 0.55) continue;
         const gap = curbProgress(q) - s;
@@ -749,7 +940,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       if (vMax === 0) p.blocked = 0;
     }
     vMax = Math.min(vMax, Math.sqrt(2 * brake * room));
-    p.v += clamp(vMax - p.v, -(avoiding ? brake : 2 * brake) * dt, (avoiding ? PED_ESCAPE_ACCEL : PED_ACCEL) * dt);
+    p.v += clamp(vMax - p.v, -(avoiding || 恐慌中 ? brake : 2 * brake) * dt, (avoiding || 恐慌中 ? PED_ESCAPE_ACCEL : PED_ACCEL) * dt);
     const movement = Math.min(p.v * dt, room);
     if (p.v * dt > room) p.v = 0;
     let t = p.t + p.dir * movement;
@@ -781,8 +972,9 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       } else if (!avoiding) {
         p.dir = -p.dir;
         p.walkAt = -1;
-        p.v = 0;
-        p.pause = TURN_TIME;
+        p.v = 恐慌中 ? p.v * 0.4 : 0;
+        p.pause = 恐慌中 ? 0 : TURN_TIME;
+        p.恐慌折返At = clock + 恐慌参数.折返冷却秒;
       }
     }
     p.t = t;
@@ -950,6 +1142,9 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     for (let m = 0; m < movers.length; m++) movers[m].dt = dt;
     meet(dt);
     gatherCurbs();
+    挂钩场景();
+    断肢池实例.更新(dt, worldGround);
+    断肢尸群.begin();
     pedCrowd.begin();
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
@@ -958,6 +1153,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
         updateFall(p, dt);
         continue;
       }
+      恐慌传播(p);
       walk(p, dt);
       const hit = movers.length ? struck(p) : null;
       if (hit) {
@@ -968,6 +1164,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       renderPed(p, dt);
     }
     pedCrowd.end();
+    断肢尸群.end();
   }
 
   let world = {
@@ -1033,6 +1230,8 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     p.waiting = false;
     p.walkAt = -1;
     p.shift = p.shiftTarget = 0;
+    p.最近命中 = null;
+    触发恐慌(p.x, p.z, 恐慌参数.倒地半径);
     if (onHit) onHit(p, mover);
   }
 
@@ -1043,8 +1242,12 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       const 命中 = 射线命中行人(起点, 方向, { x: p.x, z: p.z }, 最远);
       if (!命中) continue;
       if (最近 && 命中.距离 >= 最近.距离) continue;
-      最近 = { 行人: p, 距离: 命中.距离, x: 命中.x, y: 命中.y, z: 命中.z, 部位: 命中.y > 1.3 ? '头' : '躯干' };
+      const 横向 = (命中.x - p.x) * Math.cos(p.rig.yaw) - (命中.z - p.z) * Math.sin(p.rig.yaw);
+      const 高度比 = (命中.y - 街面命中参数.行人最低高) / (街面命中参数.行人最高高 - 街面命中参数.行人最低高);
+      const 部位 = 判定命中部位(高度比, Math.abs(横向) / 街面命中参数.行人半径);
+      最近 = { 行人: p, 距离: 命中.距离, x: 命中.x, y: 命中.y, z: 命中.z, 部位, 侧: 横向 };
     }
+    if (最近) 最近.行人.最近命中 = { 部位: 最近.部位, 距离: 最近.距离, 侧: 最近.侧, 时刻: clock };
     return 最近;
   }
 
@@ -1087,10 +1290,17 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     p.waiting = false;
     p.walkAt = -1;
     p.shift = p.shiftTarget = 0;
+    尝试断肢(p, 推力X, 推力Z);
+    触发恐慌(p.x, p.z, 恐慌参数.倒地半径);
     return true;
   }
 
   function updateFall(p, dt) {
+    if (p.恐慌事件) {
+      p.恐慌事件 = 0;
+      p.恐慌激活 = 0;
+      p.恐慌传播到 = 0;
+    }
     if (p.fall.mode !== 'tumble' && movers.length) {
       const hit = struck(p);
       if (hit) knockDown(p, hit);
@@ -1107,7 +1317,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       if (draw) rig.fromRagdoll(ragdoll.x);
       f.lie = ragdoll.asleep ? f.lie + dt : 0;
       const wait = Math.min(LIE_MAX, LIE_MIN + ragdoll.impact * 0.22);
-      if ((f.lie > wait || f.time > LIE_LIMIT) && !ragdoll.contact.includes(2) && !ragdoll.covered(movers)) startRise(p);
+      if (!p.断肢码 && (f.lie > wait || f.time > LIE_LIMIT) && !ragdoll.contact.includes(2) && !ragdoll.covered(movers)) startRise(p);
     } else if (f.mode === 'rise') {
       const t = clock - f.start;
       const rise = f.rise;
@@ -1145,6 +1355,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       rig.update(dt, p.x, p.z, d > 0.05 ? Math.atan2(ox, oz) : Math.atan2(p.ux * p.dir, p.uz * p.dir), p.fall ? worldGround : pedGround, p, 0, draw);
     }
     if (draw) pedCrowd.add(rig, Math.sqrt(distSq));
+    if (p.断肢码) 断肢尸群.add(rig, 0);
   }
 
   function startRise(p) {
@@ -1169,6 +1380,9 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
 
   return {
     peds, meshes: pedCrowd.meshes, update, fallen,
+    恐慌: 触发恐慌,
+    枪响,
+    断肢池: 断肢池实例,
     setWorld(w) { world = w; },
     setDensity(value) { densityScale = Math.max(0.1, Math.min(2, Number(value) || 1)); },
     setHitListener(listener) { onHit = listener; },

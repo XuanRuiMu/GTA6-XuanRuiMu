@@ -1,4 +1,5 @@
 import type { 向量 } from './玩家状态.js';
+import { 血腥度上限 } from './血腥参数.js';
 
 export type 掩体高度 = '高' | '低';
 export type 掩体定义 = { id: string; x: number; z: number; 朝向: number; 长度: number; 厚度: number; 高度: 掩体高度 };
@@ -127,6 +128,34 @@ export function 判定命中档位(部位: 命中部位, 命中后血量: number
 export function 允许断肢(武器: string, 部位: 命中部位, 距离米: number): boolean {
   if (部位 !== '头' || 武器 !== 'shotgun') return false;
   return Number.isFinite(距离米) && 距离米 <= 断肢霰弹距离米_待补充;
+}
+
+export type 断肢部位 = '头' | '左臂' | '右臂' | '左腿' | '右腿';
+
+export const 断肢肢体码 = Object.freeze({ 无: 0, 左臂: 1, 右臂: 2, 头: 3, 左腿: 4, 右腿: 5 });
+
+export const 断肢四肢规则_待补充 = Object.freeze({
+  武器: 'shotgun',
+  霰弹距离米: 断肢霰弹距离米_待补充,
+  允许部位: Object.freeze(['手', '腿'] as const)
+});
+
+export const 断肢等级下限 = 血腥度上限;
+
+export function 判定断肢部位(武器: string, 部位: 命中部位, 距离米: number, 侧 = 1): 断肢部位 | null {
+  if (部位 === '头') return 允许断肢(武器, 部位, 距离米) ? '头' : null;
+  if (部位 !== '手' && 部位 !== '腿') return null;
+  if (武器 !== 断肢四肢规则_待补充.武器) return null;
+  if (!(Number.isFinite(距离米) && 距离米 <= 断肢四肢规则_待补充.霰弹距离米)) return null;
+  const 右 = Number(侧) < 0;
+  return 部位 === '手' ? (右 ? '右臂' : '左臂') : (右 ? '右腿' : '左腿');
+}
+
+export function 可见断肢(选项: { 血腥度: unknown; 断肢开关: unknown; 武器: string; 部位: 命中部位; 距离米: number; 侧?: number }): 断肢部位 | null {
+  if (选项.断肢开关 === false) return null;
+  const 档 = Math.round(Number(选项.血腥度));
+  if (!Number.isFinite(档) || 档 < 断肢等级下限) return null;
+  return 判定断肢部位(选项.武器, 选项.部位, 选项.距离米, 选项.侧);
 }
 
 export type 警力配置 = { 步行警员: number; 巡逻车: number; 空中单位: number; 拦截点: number };

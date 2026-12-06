@@ -70,6 +70,8 @@ export type 客户端消息 =
   | { type: 'event:trigger' }
   | { type: 'shop:buy'; itemId: string }
   | { type: 'shop:sell'; itemId: string }
+  | { type: 'store:buy'; itemId: string }
+  | { type: 'store:sell'; itemId: string }
   | { type: 'bank:deposit'; amount: number }
   | { type: 'bank:withdraw'; amount: number }
   | { type: 'casino:buy'; amount: number }
@@ -201,6 +203,8 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'collect:take') return 是字符串(data.item, 64) ? { type: 'collect:take', item: data.item } : null;
   if (data.type === 'event:trigger') return Object.keys(data).every(key => key === 'type') ? { type: 'event:trigger' } : null;
   if (data.type === 'shop:sell') return 是字符串(data.itemId, 32) ? { type: 'shop:sell', itemId: data.itemId } : null;
+  if (data.type === 'store:buy') return 是字符串(data.itemId, 32) ? { type: 'store:buy', itemId: data.itemId } : null;
+  if (data.type === 'store:sell') return 是字符串(data.itemId, 32) ? { type: 'store:sell', itemId: data.itemId } : null;
   if (data.type === 'bank:deposit') return 是数量(data.amount) && data.amount > 0 ? { type: 'bank:deposit', amount: data.amount } : null;
   if (data.type === 'bank:withdraw') return 是数量(data.amount) && data.amount > 0 ? { type: 'bank:withdraw', amount: data.amount } : null;
   if (data.type === 'casino:buy') return 是数量(data.amount) ? { type: 'casino:buy', amount: data.amount } : null;
