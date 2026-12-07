@@ -1361,6 +1361,71 @@ async function initApp() {
   const 段始 = () => { 段起点 = performance.now(); };
   const 段止 = (名) => { 长帧探针.记录段(名, performance.now() - 段起点); };
 
+  const 人物取证开 = (() => {
+    try { return new URLSearchParams(location.search).get('人物取证') === '1'; } catch { return false; }
+  })();
+  if (人物取证开) {
+    const 装人物取证 = () => {
+      const 实体 = controllerManager.getActiveEntity?.();
+      const 状态 = 实体?.真实人物;
+      if (!状态) return false;
+      for (const 子 of scene.children) 子.visible = 子 === 实体.mesh;
+      for (const 子 of 实体.mesh.children) 子.visible = 子 === 状态.容器;
+      状态.容器.visible = true;
+      const 平涂 = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+      状态.容器.traverse(节点 => { if (!节点.isMesh) return; 节点.__原材质 = 节点.material; 节点.material = 平涂; });
+      scene.background = new THREE.Color(0x000000);
+      scene.fog = null;
+      const 相机 = cameraSystem.camera;
+      let 方位 = 0;
+      cameraSystem.update = () => { 摆位(); };
+      const 摆位 = () => {
+        const 中心 = new THREE.Vector3();
+        状态.容器.getWorldPosition(中心);
+        const 角 = 方位 * Math.PI / 180;
+        const 距 = (1.75 / 0.8 / 2) / Math.tan(30 * Math.PI / 360);
+        相机.fov = 30;
+        相机.aspect = innerWidth / innerHeight;
+        相机.near = 0.01;
+        相机.far = 5000;
+        相机.position.set(中心.x + Math.sin(角) * 距, 中心.y + 0.875, 中心.z + Math.cos(角) * 距);
+        相机.lookAt(中心.x, 中心.y + 0.875, 中心.z);
+        相机.updateProjectionMatrix();
+        相机.updateMatrixWorld(true);
+      };
+      globalThis.__人物取证 = {
+        设方位(度) { 方位 = 度; 摆位(); return 方位; },
+        摆位,
+        身份() {
+          let 网格数 = 0; let 蒙皮数 = 0; let 骨骼数 = 0;
+          const 材质集 = new Set(); const 贴图集 = new Set();
+          状态.容器.traverse(节点 => {
+            if (节点.isSkinnedMesh) { 蒙皮数++; 骨骼数 = Math.max(骨骼数, 节点.skeleton?.bones?.length ?? 0); }
+            if (!节点.isMesh) return;
+            网格数++;
+            for (const 材质 of (Array.isArray(节点.material) ? 节点.material : [节点.material])) if (材质) 材质集.add(材质.uuid);
+          });
+          return { 网格数, 蒙皮数, 骨骼数, 材质数: 材质集.size, 平涂材质数: 1 * 材质集.size > 0 ? 1 : 0 };
+        },
+        原身份() {
+          let 网格数 = 0; let 蒙皮数 = 0; let 骨骼数 = 0; const 贴图集 = new Set(); const 材质集 = new Set();
+          状态.容器.traverse(节点 => {
+            if (节点.isSkinnedMesh) { 蒙皮数++; 骨骼数 = Math.max(骨骼数, 节点.skeleton?.bones?.length ?? 0); }
+            if (!节点.isMesh) return;
+            网格数++;
+            const 材质 = 节点.__原材质 ?? 节点.material;
+            for (const 项 of (Array.isArray(材质) ? 材质 : [材质])) { if (!项) continue; 材质集.add(项.uuid); if (项.map) 贴图集.add(项.map.uuid); }
+          });
+          return { 网格数, 蒙皮数, 骨骼数, 材质数: 材质集.size, 贴图数: 贴图集.size };
+        }
+      };
+      return true;
+    };
+    if (!装人物取证()) {
+      const 句柄 = setInterval(() => { if (装人物取证()) clearInterval(句柄); }, 400);
+    }
+  }
+
   renderer.setAnimationLoop((now) => {
     const frameInterval = Number(globalThis.__game?.quality?.帧间隔) || 0;
     if (frameInterval > 0 && now - lastRenderedAt + 0.5 < frameInterval) return;
