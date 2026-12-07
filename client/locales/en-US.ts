@@ -746,6 +746,7 @@ export const 文本 = {
   '主菜单.商店': 'STORE',
   '主菜单.帮助': 'HELP',
   '主菜单.摄影棚': 'PHOTO STUDIO',
+  '主菜单.设置': 'SETTINGS',
   '主菜单.重试检查点': 'RETRY CHECKPOINT',
   '主菜单.重启任务': 'RESTART MISSION',
   '拍照.标题': 'PHOTO STUDIO',
