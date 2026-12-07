@@ -10,7 +10,6 @@ import { 文本 as zh文本 } from '../../client/locales/zh-CN.js';
 import { 文本 as en文本 } from '../../client/locales/en-US.js';
 import { 查找最近玩法场地, 玩法回合文本, 玩法剩余时间, 构建玩法面板, 提取登车候选, 可登车优先 } from '../../client/world/js/玩法交互.js';
 import { 登车半径米 } from '../../shared/domain/登车载具.js';
-import { 手机应用注册表, 统计项目, 完成度百分比 } from '../../client/gameplay/手机应用.js';
 import { 规范化抢劫快照, 规范化玩法快照, 规范化商店快照, 规范化完成度 } from '../../client/gameplay/世界客户端.js';
 import { 取当前绑定 } from '../../client/input/绑定.js';
 import { 世界交互按键 as 世界交互按键 } from '../../client/world/js/按键配置.js';
@@ -137,16 +136,6 @@ test('世界交互_快照规范化拒绝非法阶段并裁剪完成度', () => {
   assert.equal(规范化完成度({ 主线: 1 }), null);
 });
 
-test('统计应用_注册表包含统计且百分比四舍五入裁剪', () => {
-  const 注册表 = new 手机应用注册表();
-  assert.equal(注册表.获取('stats')?.标题键, '统计.标题');
-  assert.equal(统计项目.length, 6);
-  assert.equal(完成度百分比(0), 0);
-  assert.equal(完成度百分比(0.126), 13);
-  assert.equal(完成度百分比(2), 100);
-  assert.equal(完成度百分比(-1), 0);
-  assert.equal(完成度百分比(Number.NaN), 0);
-});
 
 test('世界交互_页面样式挂载与发送封装齐全', () => {
   for (const 标记 of ['id="world-hint"', 'id="store-status"', 'id="robbery-hud"', 'id="play-hud"', 'id="world-action-touch"', 'id="play-charge-touch"', 'id="play-target"', 'id="play-charge"']) assert.equal(页面.includes(标记), true, 标记);
@@ -155,9 +144,7 @@ test('世界交互_页面样式挂载与发送封装齐全', () => {
   for (const 片段 of ["'rob:start'", "'rob:phase'", "'play:start'", "'play:act'", "'play:finish'", "'play:abort'", "'collect:take'", '完成度()']) assert.equal(客户端.includes(片段), true, 片段);
   for (const 占位 of ['{sec}', '{shop}', '{count}']) assert.equal(抢劫文件.includes(占位), true, 占位);
   assert.equal(客户端.includes('{amount}'), true);
-  assert.equal(手机.includes('渲染统计'), true);
-  assert.equal(手机.includes('更新统计页面'), true);
-  for (const 选择器 of ['.world-hint', '.robbery-hud', '.play-hud', '.phone-stats', '.phone-stat-fill']) assert.equal(样式.includes(选择器), true, 选择器);
+  for (const 选择器 of ['.world-hint', '.robbery-hud', '.play-hud']) assert.equal(样式.includes(选择器), true, 选择器);
   for (const 动作 of ['交互', '玩法提交', '玩法结算', '玩法放弃']) assert.equal(按键.includes(`'${动作}'`), true, 动作);
   const 交互键 = 世界交互按键 as Record<string, string>;
   const 当前绑定 = 取当前绑定() as Record<string, string[]>;

@@ -18,7 +18,6 @@ export const 手机存储 = Object.freeze({
   短视频: 'leonida.phone.shorts',
   短信线程: 'leonida.phone.threads',
   通知已读: 'leonida.phone.notifRead',
-  统计最好: 'leonida.phone.bests',
   行程历史: 'leonida.phone.rides',
   镜头: 'leonida.phone.lens',
   主题: 'leonida.phone.theme',
@@ -699,7 +698,7 @@ export function 建好友行(好友: readonly 好友来源[], 在线: readonly �
   }).sort((甲, 乙) => Number(乙.在线) - Number(甲.在线) || 甲.名称.localeCompare(乙.名称));
 }
 
-export const 默认应用顺序 = Object.freeze(['photos', 'friends', 'missions', 'travel', 'camera', 'news', 'ringtones', 'bank', 'stats', 'shorts', 'music', 'map', 'messages', 'mail']);
+export const 默认应用顺序 = Object.freeze(['photos', 'friends', 'missions', 'travel', 'camera', 'news', 'ringtones', 'bank', 'shorts', 'music', 'map', 'messages', 'mail']);
 
 export function 规整应用顺序(顺序: unknown, 全部: readonly string[]): string[] {
   const 已存 = Array.isArray(顺序) ? 顺序.filter((项): 项 is string => typeof 项 === 'string' && 全部.includes(项)) : [];
@@ -765,61 +764,6 @@ export function 聚合通知(输入: {
 
 export function 未读通知数(通知: readonly 通知条目[]): number {
   return 通知.reduce((合计, 项) => 合计 + (项.已读 ? 0 : 1), 0);
-}
-
-export type 统计输入 = {
-  现金: number;
-  存款: number;
-  击杀: number;
-  通缉: number;
-  游玩毫秒: number;
-  收藏数: number;
-  收藏总数: number;
-  任务完成: number;
-  任务总数: number;
-  最常开的车: string;
-};
-
-export type 统计行 = { 键: string; 标签键: string; 数值: string; 百分比: number };
-
-export const 载具名称键表: Readonly<Record<string, string>> = Object.freeze({
-  taxi: '手机.统计.车.出租车',
-  boat: '手机.统计.车.快艇',
-  helicopter: '手机.统计.车.直升机',
-  bicycle: '手机.统计.车.自行车',
-  race: '手机.统计.车.跑车',
-  plane: '手机.统计.车.飞机',
-  police: '手机.统计.车.警车',
-  未知: '手机.统计.车.未知'
-});
-
-export function 载具名称键(型号: string): string {
-  return 载具名称键表[型号] ?? 载具名称键表['未知'];
-}
-
-export function 建统计数据(输入: 统计输入): 统计行[] {
-  const 完成率 = 输入.任务总数 > 0 ? 输入.任务完成 / 输入.任务总数 : 0;
-  const 收藏率 = 输入.收藏总数 > 0 ? 输入.收藏数 / 输入.收藏总数 : 0;
-  return [
-    { 键: '现金', 标签键: '手机.统计.现金', 数值: `$${输入.现金.toLocaleString('en-US')}`, 百分比: Math.round(夹(输入.现金 / 100000, 0, 1) * 100) },
-    { 键: '存款', 标签键: '手机.统计.存款', 数值: `$${输入.存款.toLocaleString('en-US')}`, 百分比: Math.round(夹(输入.存款 / 100000, 0, 1) * 100) },
-    { 键: '击杀', 标签键: '手机.统计.击杀', 数值: String(输入.击杀), 百分比: Math.round(夹(输入.击杀 / 50, 0, 1) * 100) },
-    { 键: '通缉', 标签键: '手机.统计.通缉', 数值: `${输入.通缉} / 6`, 百分比: Math.round(夹(输入.通缉 / 6, 0, 1) * 100) },
-    { 键: '游玩', 标签键: '手机.统计.游玩', 数值: 时间长度(输入.游玩毫秒), 百分比: Math.round(夹(输入.游玩毫秒 / (30 * 3600 * 1000), 0, 1) * 100) },
-    { 键: '收藏', 标签键: '手机.统计.收藏', 数值: `${输入.收藏数} / ${输入.收藏总数}`, 百分比: Math.round(夹(收藏率, 0, 1) * 100) },
-    { 键: '任务', 标签键: '手机.统计.任务', 数值: `${输入.任务完成} / ${输入.任务总数}`, 百分比: Math.round(夹(完成率, 0, 1) * 100) },
-    { 键: '座驾', 标签键: '手机.统计.座驾', 数值: '', 百分比: 0 }
-  ];
-}
-
-export type 排行榜 = { 最高通缉: number; 最多现金: number; 单日最长游玩: number };
-
-export function 更新最好记录(旧: Partial<排行榜> | null, 输入: { 通缉: number; 现金: number; 游玩毫秒: number }): 排行榜 {
-  return {
-    最高通缉: Math.max(有限整数(旧?.最高通缉, 0), 有限整数(输入.通缉, 0)),
-    最多现金: Math.max(有限整数(旧?.最多现金, 0), 有限整数(输入.现金, 0)),
-    单日最长游玩: Math.max(有限整数(旧?.单日最长游玩, 0), 有限整数(输入.游玩毫秒, 0))
-  };
 }
 
 export type 短视频条目 = { 编号: string; 类别: 新闻类别; 标题键: string; 正文键: string; 时长毫秒: number; 地点键: string; 图片: string; 点赞基数: number };

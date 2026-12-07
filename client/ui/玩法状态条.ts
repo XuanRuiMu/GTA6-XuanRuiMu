@@ -17,7 +17,6 @@ export interface 状态条数据 {
   标题: string;
   行: 状态条行[];
   收尾?: '成功' | '失败' | null;
-  备注?: string;
 }
 
 const 不可得 = () => 取文本('玩法状态.不可得');
@@ -270,8 +269,7 @@ export function 篮筐状态条(进度: 篮筐进度 | null, 本次命中: boole
     类型: '篮筐',
     标题: 取文本('玩法.篮筐'),
     行: 行们,
-    收尾: 进度.是否达标 ? '成功' : null,
-    备注: 取文本('篮筐.派生说明')
+    收尾: 进度.是否达标 ? '成功' : null
   };
 }
 
@@ -305,12 +303,6 @@ export function 渲染状态条(容器: HTMLElement | null, 数据: 状态条数
     收尾.textContent = 取文本(数据.收尾 === '成功' ? '玩法状态.成功' : '玩法状态.失败');
     容器.appendChild(收尾);
   }
-  if (数据.备注) {
-    const 备注 = document.createElement('div');
-    备注.className = 'playstatus-note';
-    备注.textContent = 数据.备注;
-    容器.appendChild(备注);
-  }
 }
 
 const 样式 = `
@@ -324,7 +316,6 @@ const 样式 = `
 .playstatus-result{margin-top:8px;padding:6px 8px;border-radius:8px;text-align:center;font-weight:800;letter-spacing:.1em;min-height:44px;display:flex;align-items:center;justify-content:center}
 .playstatus-成功{background:rgba(64,190,120,.22);color:#a8ffcd;border:1px solid rgba(110,235,170,.45)}
 .playstatus-失败{background:rgba(200,60,70,.22);color:#ffc2c7;border:1px solid rgba(255,140,150,.45)}
-.playstatus-note{margin-top:6px;font-size:11px;line-height:1.3;color:rgba(214,232,255,.6)}
 @media (max-width:720px){.play-status{left:8px;right:8px;max-width:none;top:auto;bottom:calc(96px + env(safe-area-inset-bottom))}}
 `;
 

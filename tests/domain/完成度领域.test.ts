@@ -41,7 +41,7 @@ test('完成度_分项总数来自注册表', () => {
   for (const 分项 of 完成度分项表) assert.ok(Number.isInteger(完成度总数表[分项]) && 完成度总数表[分项] > 0);
   assert.equal(完成度总数表.任务, 8);
   assert.equal(完成度总数表.挑战, 22);
-  assert.equal(完成度总数表.收藏, 14);
+  assert.equal(完成度总数表.收藏, 12);
   assert.equal(完成度总数表.随机事件, 15);
   assert.equal(完成度总数表.载具收集, 7);
   assert.equal(完成度总数表.地名探索, 7);

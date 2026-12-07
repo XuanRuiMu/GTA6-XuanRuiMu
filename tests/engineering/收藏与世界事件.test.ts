@@ -13,7 +13,7 @@ import { 文本 as en文本 } from '../../client/locales/en-US.js';
 
 const 交互文件 = readFileSync(new URL('../../client/world/js/抢劫交互.js', import.meta.url), 'utf8');
 const 地图文件 = readFileSync(new URL('../../client/world/js/纽约地图.js', import.meta.url), 'utf8');
-const 允许形状 = ['卡片', '书本', '蛋', '石台', '观察牌', '火烈鸟'];
+const 允许形状 = ['卡片', '书本', '石台', '观察牌', '火烈鸟'];
 interface 兴趣点 { 类别: string; id: string; x: number; z: number; 名称键: string }
 interface 假场景接口 { add(项: unknown): number; remove(项: unknown): void; 容器: unknown[] }
 const 假场景 = (): 假场景接口 => {
@@ -25,16 +25,16 @@ const 假场景 = (): 假场景接口 => {
   };
 };
 
-test('收藏世界表现_十四条收藏都能解析出允许形状的外观', () => {
-  assert.equal(收藏总数, 14);
+test('收藏世界表现_十二条收藏都能解析出允许形状的外观', () => {
+  assert.equal(收藏总数, 12);
   for (const 条目 of 收藏注册表) {
     const 外观 = 取收藏外观(条目);
     assert.ok(外观 && 允许形状.includes(外观.形状), `${条目.id} 缺外观`);
   }
 });
 
-test('收藏世界表现_八种收藏类型全部有外观规格', () => {
-  const 类型们: 收藏类型[] = ['收藏卡', '杂志', '书籍', '漫画', '彩蛋', '冥想点', '动物观察', '违禁品'];
+test('收藏世界表现_七种收藏类型全部有外观规格', () => {
+  const 类型们: 收藏类型[] = ['收藏卡', '杂志', '书籍', '漫画', '冥想点', '动物观察', '违禁品'];
   for (const 类型 of 类型们) {
     const 外观 = 收藏外观表[类型];
     assert.ok(外观, `${类型} 缺外观`);
@@ -98,10 +98,10 @@ test('收藏实体_每帧只转动可视范围内的收藏物', () => {
 });
 
 test('收藏进度_按注册表计数并忽略未知编号', () => {
-  assert.deepEqual(计算收藏进度([]), { 已收集: 0, 总数: 14, 完成: false });
-  assert.deepEqual(计算收藏进度(null), { 已收集: 0, 总数: 14, 完成: false });
+  assert.deepEqual(计算收藏进度([]), { 已收集: 0, 总数: 12, 完成: false });
+  assert.deepEqual(计算收藏进度(null), { 已收集: 0, 总数: 12, 完成: false });
   const 部分 = 收藏注册表.slice(0, 3).map(项 => 项.id);
-  assert.deepEqual(计算收藏进度([...部分, '不存在的条目']), { 已收集: 3, 总数: 14, 完成: false });
+  assert.deepEqual(计算收藏进度([...部分, '不存在的条目']), { 已收集: 3, 总数: 12, 完成: false });
   assert.equal(计算收藏进度(收藏注册表.map(项 => 项.id)).完成, true);
 });
 
@@ -126,16 +126,9 @@ test('兴趣点_收藏类别覆盖十四条收藏', () => {
   assert.deepEqual(new Set(收藏点.map((点: 兴趣点) => 点.id)), new Set(收藏注册表.map(项 => 项.id)));
 });
 
-test('来源分级_两个彩蛋点标记待补充其余为派生数据', () => {
-  const 待补充 = 收藏注册表.filter(项 => 项.来源分级 === '待补充');
-  assert.deepEqual(待补充.map(项 => 项.id).sort(), ['彩蛋-01', '彩蛋-02']);
-  for (const 项 of 待补充) {
-    assert.match(项.来源, /待补充/);
-    assert.ok(!/已核验/.test(项.来源));
-  }
-  for (const 项 of 收藏注册表) {
-    if (项.来源分级 === '派生数据') assert.match(项.来源, /派生/);
-  }
+test('收藏注册表_不再含待补充标记的彩蛋占位点', () => {
+  assert.equal(收藏注册表.some(项 => 项.id.startsWith('彩蛋')), false);
+  assert.equal(收藏注册表.some(项 => 项.titleKey.startsWith('收藏.彩蛋')), false);
 });
 
 test('接线_大地图与小地图都用已收集状态灰化收藏标记', () => {
@@ -242,7 +235,7 @@ test('随机事件车辆_翻车运钞车故障车都有形且车轮贴地', () =
 test('文案_随机事件七类名称观察介入与结果键中英文齐全', () => {
   const 中文 = zh文本 as Record<string, string>;
   const 英文 = en文本 as Record<string, string>;
-  const 键表 = ['收藏.进度', '收藏.全部完成', '收藏.待补充', '随机事件.介入.制止', '随机事件.介入.参与', '随机事件.介入.报警', '随机事件.结果.制止', '随机事件.结果.参与', '随机事件.结果.报警'];
+  const 键表 = ['收藏.进度', '收藏.全部完成', '随机事件.介入.制止', '随机事件.介入.参与', '随机事件.介入.报警', '随机事件.结果.制止', '随机事件.结果.参与', '随机事件.结果.报警'];
   for (const 定义 of 随机事件定义表) {
     const 表现 = 随机事件场景表现表[定义.类别];
     键表.push(表现.名称键, 表现.观察键);
@@ -264,5 +257,5 @@ test('接线_抢劫交互挂载收藏实体与随机场景呈现', () => {
   assert.match(交互文件, /事件\.type === 'collection:found'/);
   assert.ok(!交互文件.includes("事件.type === 'random:event'"), '旧 random:event 分发必须删除');
   assert.match(交互文件, /this\.收藏实体\?\.刷新\(this\.已收集\)/);
-  assert.match(交互文件, /来源分级 === '待补充'/);
+  assert.ok(!交互文件.includes('待补充'), '玩家提示不得出现待补充标注');
 });

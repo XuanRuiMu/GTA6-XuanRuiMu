@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃声设置, 银行资产状态, 资讯条目, 图文条目, 计算任务进度, 计算银行档位金额, 银行档位可用, 银行金额档位, 任务类型键 } from '../../client/gameplay/手机应用.js';
+import { 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃声设置, 银行资产状态, 资讯条目, 计算任务进度, 计算银行档位金额, 银行档位可用, 银行金额档位, 任务类型键 } from '../../client/gameplay/手机应用.js';
 import { 规范化任务快照 } from '../../client/gameplay/世界客户端.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
@@ -10,7 +10,7 @@ import { 取文本 } from '../../client/locales/index.js';
 import {
   生成新闻, 生成短视频, 筛选新闻, 估算行程, 出行参数, 出行方式表, 短信线程表, 线程消息列表, 线程未读数, 当前线程选项, 推进线程, 规范化线程存档,
   信件表, 铃声表, 播放合成铃声, 规整流水, 追加流水, 推断流水种类, 流水上限, 规整自定义标记, 新增标记, 删除标记, 自定义标记上限,
-  相册分组, 建好友行, 规整应用顺序, 移动应用, 移动应用到, 分页应用, 搜索应用, 聚合通知, 未读通知数, 建统计数据, 最近地点,
+  相册分组, 建好友行, 规整应用顺序, 移动应用, 移动应用到, 分页应用, 搜索应用, 聚合通知, 未读通知数, 最近地点,
   规整镜头设置, 滤镜样式, 镜头滤镜表, 默认镜头设置, 电台视图列表, 默认应用顺序
 } from '../../client/gameplay/手机数据.js';
 import { 切换集合, 未读信件数, 可见信件, 规整邮件状态 } from '../../client/gameplay/手机消息.js';
@@ -25,7 +25,7 @@ const 待合并文案 = JSON.parse(readFileSync(`${项目根}临时文件/文案
 
 test('手机应用注册表_包含全部页面且拒绝未知编号', () => {
   const 注册表 = new 手机应用注册表();
-  assert.deepEqual(注册表.列表().map(应用 => 应用.编号), ['photos', 'friends', 'missions', 'travel', 'camera', 'news', 'ringtones', 'bank', 'stats', 'shorts', 'music', 'map', 'messages', 'mail']);
+  assert.deepEqual(注册表.列表().map(应用 => 应用.编号), ['photos', 'friends', 'missions', 'travel', 'camera', 'news', 'ringtones', 'bank', 'shorts', 'music', 'map', 'messages', 'mail']);
   assert.equal(注册表.获取('news')?.标题键, '手机.新闻');
   assert.equal(注册表.获取('missing'), undefined);
 });
@@ -146,21 +146,14 @@ test('手机手柄_同时按下方向与确认各自独立触发', () => {
   assert.equal(手柄.更新(按键), null);
 });
 
-test('手机资讯与图文流_引用真实任务和存在的本地媒体且无视频伪装', () => {
+test('手机资讯_引用真实任务且两种语言齐全', () => {
   assert.equal(资讯条目.length, 3);
-  assert.equal(图文条目.length, 3);
   for (const 条目 of 资讯条目) {
     assert.ok(任务定义表[条目.任务编号]);
     assert.notEqual(中文表[条目.标题键], undefined);
     assert.notEqual(英文表[条目.标题键], undefined);
     assert.notEqual(中文表[条目.正文键], undefined);
     assert.notEqual(英文表[条目.正文键], undefined);
-  }
-  for (const 条目 of 图文条目) {
-    assert.ok(existsSync(`${项目根}public/${条目.图片}`));
-    assert.notEqual(中文表[条目.标题键], undefined);
-    assert.notEqual(英文表[条目.标题键], undefined);
-    assert.equal(条目.视频, null);
   }
 });
 
@@ -580,18 +573,6 @@ test('通知聚合_分类计数与已读过滤', () => {
   assert.equal(聚合通知({ 短信: [], 任务: [], 好友: [], 新闻: [], 已读: [] }).length, 0);
 });
 
-test('统计面板_数值与百分比均在合法区间', () => {
-  const 行 = 建统计数据({ 现金: 1000, 存款: 2000, 击杀: 5, 通缉: 3, 游玩毫秒: 3600000, 收藏数: 2, 收藏总数: 10, 任务完成: 1, 任务总数: 4, 最常开的车: 'taxi' });
-  assert.equal(行.length, 8);
-  for (const 项 of 行) assert.ok(项.百分比 >= 0 && 项.百分比 <= 100, 项.键);
-  assert.equal(行.find(项 => 项.键 === '现金')?.数值, '$1,000');
-  assert.equal(行.find(项 => 项.键 === '游玩')?.数值, '1:00');
-  assert.equal(行.find(项 => 项.键 === '任务')?.数值, '1 / 4');
-  assert.equal(行.find(项 => 项.键 === '收藏')?.百分比, 20);
-  assert.equal(行.find(项 => 项.键 === '通缉')?.数值, '3 / 6');
-  const 空 = 建统计数据({ 现金: 0, 存款: 0, 击杀: 0, 通缉: 0, 游玩毫秒: 0, 收藏数: 0, 收藏总数: 0, 任务完成: 0, 任务总数: 0, 最常开的车: '' });
-  assert.ok(空.every(项 => 项.百分比 === 0));
-});
 
 test('镜头设置_滤镜表唯一且设置规整回落默认', () => {
   assert.equal(镜头滤镜表.length, 5);

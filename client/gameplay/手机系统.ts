@@ -6,7 +6,7 @@ import { 读取登录凭据 } from '../ui/账号数据.js';
 import { 报告会话失效, 响应认证失效 } from '../ui/会话失效.js';
 import { 解析资产明细, type 资产窗口 } from './资产桥.js';
 import {
-  手机存储, 夹, 有限整数, 最近地点, 相册分组, 相册按日分组, 时间长度,
+  手机存储, 夹, 最近地点, 相册分组, 相册按日分组,
   新闻类别列表, 生成新闻, 筛选新闻, 事件转新闻类别, type 新闻类别, type 新闻条目, type 新闻事件输入,
   出行方式表, 估算行程, 规整行程, 行程历史上限, type 行程记录,
   铃声表, 播放合成铃声, type 铃声定义, type 音频上下文接口,
@@ -15,11 +15,10 @@ import {
   流水上限, 规整流水, 追加流水, 推断流水种类, type 流水条目,
   规整自定义标记, 新增标记, 删除标记, 自定义标记上限, type 自定义标记,
   规范化好友列表, 建好友行, 默认应用顺序, 规整应用顺序, 移动应用, 移动应用到, 分页应用, 搜索应用, 聚合通知, 未读通知数, type 好友来源, type 在线玩家, type 好友行, type 通知条目,
-  建统计数据, 更新最好记录, 载具名称键, type 排行榜,
   生成短视频, type 短视频条目, 电台视图列表, 镜头滤镜表, 默认镜头设置, 规整镜头设置, 滤镜样式, type 镜头设置
 } from './手机数据.js';
 import { 规整邮件状态, 切换集合, 未读信件数, 可见信件, 规整信件状态, type 邮件状态 } from './手机消息.js';
-import { 建节点, 建按钮 as 界面按钮, 建条形, 建搜索框, 设置文本, 跟随主题 } from './手机前端.js';
+import { 建节点, 建按钮 as 界面按钮, 建搜索框, 设置文本, 跟随主题 } from './手机前端.js';
 import * as 意图 from '../input/意图.js';
 import { 镜头预设 } from '../world/js/摄像机.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
@@ -30,8 +29,7 @@ import { 地图兴趣点列表 } from '../world/js/地图兴趣点.js';
 import { 地图类别定义 } from '../world/js/地图筛选.js';
 import { 纽约地理 } from '../world/js/纽约地理数据.js';
 import { 室内场所表 } from '../../shared/domain/室内场所.js';
-import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
-import { 图文条目, 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃声设置, 银行资产状态, 资讯条目, 计算任务进度, 任务类型键, 银行金额档位, 计算银行档位金额, 银行档位可用, 统计项目, 完成度百分比, 取款机点位, 最近取款机, 取款校验, 短视频播放器, 判定数据状态, 状态文案键, 状态可重试, type 手机应用编号, type 手机页面, type 手机数据状态, type 取款问题 } from './手机应用.js';
+import { 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃声设置, 银行资产状态, 资讯条目, 计算任务进度, 任务类型键, 银行金额档位, 计算银行档位金额, 银行档位可用, 取款机点位, 最近取款机, 取款校验, 短视频播放器, 判定数据状态, 状态文案键, 状态可重试, type 手机应用编号, type 手机页面, type 手机数据状态, type 取款问题 } from './手机应用.js';
 import { 归一化短信, 归并短信, 未读总数, 标记联系人已读, 应当推送, 初始短信, 时间日期, type 短信条目 } from './手机消息.js';
 import { 绘制手机地图, 拖动视图, 缩放视图, 钳制视图, 命中标记, 屏幕外标记数量, 世界距离, type 地图视图, type 地图标记, type 地图数据 } from './手机地图.js';
 import { 选最近登车候选, type 登车候选 } from '../../shared/domain/登车载具.js';
@@ -343,20 +341,9 @@ export class 手机系统 {
     });
     const 现在 = Date.now();
     for (const 玩家 of this.在线玩家) this.同玩[玩家.id] = 现在;
-    const 载具id = typeof 自我?.vehicleId === 'string' ? 自我.vehicleId : '';
-    if (载具id && 载具id !== this.上次载具) {
-      this.上次载具 = 载具id;
-      const 实体 = 实体列表.find(项 => 项?.id === 载具id);
-      const 型号 = typeof 实体?.variant === 'string' ? 实体.variant : '未知';
-      this.载具计数[型号] = (this.载具计数[型号] ?? 0) + 1;
-    }
-    const 现金 = Number((window as unknown as 资产窗口).__leonidaSelfAssets?.cash);
-    const 通缉值 = Math.max(0, Math.min(6, Math.floor(Number(自我?.wantedLevel) || 0)));
-    this.最好 = 更新最好记录(this.最好, { 通缉: 通缉值, 现金: Number.isFinite(现金) ? 现金 : 0, 游玩毫秒: 现在 - this.启动时刻 });
     this.推送通缉(自我);
     if (!this.可见()) return;
     const 当前 = this.页面栈.当前().应用;
-    if (当前 === 'stats') this.更新统计页面();
     if (当前 === 'map') this.刷新地图画面();
   };
   private 取世界客户端(): 世界接口 | undefined {
@@ -574,7 +561,6 @@ export class 手机系统 {
       if (页面.应用 === 'news') this.渲染新闻(页面, 页面创建按钮, body);
       if (页面.应用 === 'ringtones') this.渲染铃声(页面创建按钮, body);
       if (页面.应用 === 'bank') this.渲染银行(页面创建按钮, body);
-      if (页面.应用 === 'stats') this.渲染统计(body);
       if (页面.应用 === 'shorts') this.渲染短视频(body);
       if (页面.应用 === 'music') this.渲染音乐(body);
       if (页面.应用 === 'map') this.渲染地图(页面创建按钮, body);
@@ -2070,106 +2056,21 @@ export class 手机系统 {
   }
 
 
-  private 取完成度(): 完成度明细 | null {
-    const 明细 = this.取世界客户端()?.完成度?.();
-    return 明细 && typeof 明细 === 'object' ? 明细 : null;
-  }
-
-  private 创建统计行(键: string, 标签: string, 值: unknown, 总行 = false): HTMLElement {
-    const 行 = document.createElement('div');
-    行.className = `phone-stat-row${总行 ? ' phone-stat-total' : ''}`;
-    行.dataset.statKey = 键;
-    const 名称 = document.createElement('span');
-    名称.className = 'phone-stat-label';
-    名称.textContent = 标签;
-    const 轨道 = document.createElement('span');
-    轨道.className = 'phone-stat-track';
-    const 填充 = document.createElement('span');
-    填充.className = 'phone-stat-fill';
-    填充.style.width = `${完成度百分比(值)}%`;
-    轨道.appendChild(填充);
-    const 数值 = document.createElement('span');
-    数值.className = 'phone-stat-value';
-    数值.textContent = `${完成度百分比(值)}%`;
-    行.append(名称, 轨道, 数值);
-    return 行;
-  }
-
-  private 渲染统计(body: HTMLElement): void {
-    const 明细 = this.取完成度();
-    const 面板 = 建节点('section', 'phone-stats');
-    const 标题 = 建节点('h3', '', 取文本('统计.标题'));
-    const 总行 = this.创建统计行('总', 取文本('统计.总'), 明细?.总 ?? 0, true);
-    const 列表 = 建节点('div', 'phone-stat-list');
-    for (const 项目 of 统计项目) 列表.appendChild(this.创建统计行(项目.键, 取文本或(项目.标签键, 项目.键), 明细?.[项目.键] ?? 0));
-    面板.append(标题, 总行, 列表);
-    if (!明细) {
-      const 状态块 = this.建状态块(this.数据状态(0), '统计.暂无', () => this.重连世界());
-      if (状态块) 面板.appendChild(状态块);
-    }
-    const 座驾 = Object.entries(this.载具计数).sort((甲, 乙) => 乙[1] - 甲[1])[0]?.[0] ?? '未知';
-    const 实况 = 建节点('section', 'phone-metrics');
-    实况.appendChild(建节点('h4', '', 取文本('手机.统计.实况')));
-    for (const 行 of 建统计数据({
-      现金: this.银行.可见金额() ?? 0,
-      存款: this.银行.可见存款() ?? 0,
-      击杀: this.击杀,
-      通缉: this.上次通缉,
-      游玩毫秒: Date.now() - this.启动时刻,
-      收藏数: Math.round((this.取完成度()?.['收藏'] ?? 0) * 收藏注册表.length),
-      收藏总数: 收藏注册表.length,
-      任务完成: this.任务列表().filter(项 => 项.status === 'completed').length,
-      任务总数: this.任务列表().length,
-      最常开的车: 座驾
-    })) {
-      const 行节点 = 建节点('div', 'phone-metric');
-      行节点.dataset.metricKey = 行.键;
-      const 值 = 行.键 === '座驾' ? 取文本(载具名称键(行.数值 || 座驾)) : 行.数值;
-      行节点.append(建节点('span', 'phone-metric-label', 取文本(行.标签键)), 建节点('strong', 'phone-metric-value', 值));
-      行节点.appendChild(建条形(行.百分比, 'phone-bar'));
-      实况.appendChild(行节点);
-    }
-    面板.appendChild(实况);
-    const 排行 = 建节点('section', 'phone-bests');
-    排行.appendChild(建节点('h4', '', 取文本('手机.统计.排行')));
-    for (const [键, 标签键, 值] of [
-      ['最高通缉', '手机.统计.最高通缉', `${this.最好.最高通缉} / 6`],
-      ['最多现金', '手机.统计.最多现金', `$${this.最好.最多现金.toLocaleString('en-US')}`],
-      ['最长游玩', '手机.统计.最长游玩', 时间长度(this.最好.单日最长游玩)]
-    ] as const) {
-      const 行 = 建节点('div', 'phone-best-row');
-      行.dataset.bestKey = 键;
-      行.append(建节点('span', '', 取文本(标签键)), 建节点('strong', '', 值));
-      排行.appendChild(行);
-    }
-    面板.appendChild(排行);
-    body.appendChild(面板);
-  }
-
-  private 更新统计页面(): void {
-    const 面板 = document.querySelector<HTMLElement>('#phone-content .phone-stats');
-    if (!面板) return;
-    const 明细 = this.取完成度();
-    for (const 行 of 面板.querySelectorAll<HTMLElement>('[data-stat-key]')) {
-      const 键 = 行.dataset.statKey as keyof 完成度明细 | '总' | undefined;
-      const 值 = 键 && 明细 ? 明细[键] : 0;
-      const 数值 = 行.querySelector<HTMLElement>('.phone-stat-value');
-      const 填充 = 行.querySelector<HTMLElement>('.phone-stat-fill');
-      if (数值) 数值.textContent = `${完成度百分比(值)}%`;
-      if (填充) 填充.style.width = `${完成度百分比(值)}%`;
-    }
-  }
-
   private 短视频列表(): Array<{ 编号: string; 标题键: string; 正文键: string; 图片: string; 来源键: string; 时长毫秒: number; 类别: string; 地点键: string; 点赞基数: number }> {
-    const 事件流 = 生成短视频(this.新闻种子, this.事件日志, Date.now());
-    if (事件流.length) {
-      return 事件流.map((项: 短视频条目) => ({ 编号: 项.编号, 标题键: 项.标题键, 正文键: 项.正文键, 图片: 项.图片, 来源键: '手机.短视频.来源.事件', 时长毫秒: 项.时长毫秒, 类别: 项.类别, 地点键: 项.地点键, 点赞基数: 项.点赞基数 }));
-    }
-    return 图文条目.map(项 => ({ 编号: 项.编号, 标题键: 项.标题键, 正文键: 项.正文键, 图片: 项.图片, 来源键: 项.来源键, 时长毫秒: 3500, 类别: '随机', 地点键: '地点.罪恶都市', 点赞基数: 40 }));
+    return 生成短视频(this.新闻种子, this.事件日志, Date.now())
+      .map((项: 短视频条目) => ({ 编号: 项.编号, 标题键: 项.标题键, 正文键: 项.正文键, 图片: 项.图片, 来源键: '手机.短视频.来源.事件', 时长毫秒: 项.时长毫秒, 类别: 项.类别, 地点键: 项.地点键, 点赞基数: 项.点赞基数 }));
   }
 
   private 渲染短视频(body: HTMLElement): void {
     const 列表 = this.短视频列表();
+    if (!列表.length) {
+      const 空区块 = 建节点('section', 'phone-shorts');
+      空区块.setAttribute('aria-label', 取文本('界面.短视频播放器'));
+      空区块.appendChild(建节点('p', 'phone-hint', 取文本('手机.短视频.空')));
+      body.appendChild(空区块);
+      this.停止短视频();
+      return;
+    }
     if (!this.短视频 || this.短视频帧数 !== 列表.length) {
       this.短视频 = new 短视频播放器(列表.length);
       this.短视频帧数 = 列表.length;
@@ -2177,8 +2078,6 @@ export class 手机系统 {
     const 区块 = 建节点('section', 'phone-shorts');
     区块.setAttribute('aria-label', 取文本('界面.短视频播放器'));
     区块.dataset.shortCount = String(列表.length);
-    区块.appendChild(建节点('strong', 'phone-media-status', 取文本('手机.短视频.本地派生')));
-    区块.appendChild(建节点('p', 'phone-hint', 取文本('手机.短视频.降级说明')));
     const 舞台 = 建节点('figure', 'phone-shorts-stage');
     const 图 = document.createElement('img');
     图.className = 'phone-shorts-image';
@@ -2249,15 +2148,6 @@ export class 手机系统 {
     if (this.短视频分享状态) 区块.appendChild(建节点('p', 'phone-share-status', this.短视频分享状态));
     const 评论 = 建节点('ul', 'phone-shorts-comments');
     区块.appendChild(评论);
-    const 素材 = 建节点('ul', 'phone-shorts-materials');
-    for (const [帧, 项] of 列表.entries()) {
-      const 条 = 建节点('li', '');
-      条.dataset.frame = String(帧);
-      条.textContent = 取文本(项.标题键);
-      素材.appendChild(条);
-    }
-    区块.appendChild(素材);
-    区块.appendChild(建节点('p', 'phone-hint', 取文本('手机.短视频.说明')));
     body.appendChild(区块);
     this.刷新短视频互动();
     this.更新短视频舞台();
@@ -2305,7 +2195,7 @@ export class 手机系统 {
   }
 
   private 开始短视频(): void {
-    if (!this.短视频) this.短视频 = new 短视频播放器(图文条目.length);
+    if (!this.短视频) this.短视频 = new 短视频播放器(this.短视频列表().length);
     this.短视频上次毫秒 = performance.now();
     if (this.短视频定时器) return;
     this.短视频定时器 = window.setInterval(this.短视频循环, 200);
@@ -2344,7 +2234,6 @@ export class 手机系统 {
     设置文本(document.querySelector<HTMLElement>('#phone-content .phone-shorts-title'), 取文本(条目.标题键));
     设置文本(document.querySelector<HTMLElement>('#phone-content .phone-shorts-text'), 取文本(条目.正文键));
     设置文本(document.querySelector<HTMLElement>('#phone-content .phone-shorts-source'), `${取文本(条目.来源键)} · ${取文本或(条目.地点键, 条目.地点键)}`);
-    for (const 项 of document.querySelectorAll<HTMLElement>('#phone-content .phone-shorts-materials li')) 项.classList.toggle('active', 项.dataset.frame === String(播放器.帧序号()));
     this.刷新短视频互动();
     this.更新短视频进度();
   }
@@ -2473,10 +2362,7 @@ export class 手机系统 {
     提交.className = 'atm-submit';
     提交.textContent = 取文本('取款机.确认');
     提交.addEventListener('click', () => this.提交取款());
-    const 说明 = document.createElement('p');
-    说明.className = 'atm-note';
-    说明.textContent = 取文本('取款机.说明');
-    卡片.append(头, 地点, 资产, 限额, 标签, 档位, 状态, 提交, 说明);
+    卡片.append(头, 地点, 资产, 限额, 标签, 档位, 状态, 提交);
     面板.appendChild(卡片);
     this.更新取款机面板();
   }
@@ -2691,11 +2577,6 @@ export class 手机系统 {
   private 队伍: 队伍显示 | null = null;
   private 队伍邀请: 队伍邀请显示[] = [];
   private 转账提示 = '';
-  private 击杀 = 0;
-  private readonly 启动时刻 = Date.now();
-  private 载具计数: Record<string, number> = {};
-  private 上次载具 = '';
-  private 最好: 排行榜 = { 最高通缉: 0, 最多现金: 0, 单日最长游玩: 0 };
   private 应用顺序: string[] = [...默认应用顺序];
   private 应用页 = 0;
   private 应用关键词 = '';
@@ -2722,19 +2603,17 @@ export class 手机系统 {
     if (!详情 || typeof 详情.type !== 'string') return;
     const 类型 = 详情.type;
     const 载荷 = 详情.payload ?? {};
-    const 自我id = String((window as { __leonidaSelfId?: unknown }).__leonidaSelfId ?? '');
     const x = Number(载荷.x);
     const z = Number(载荷.z);
     const 地点键 = Number.isFinite(x) && Number.isFinite(z) ? 最近地点(x, z).键 : '';
     if (事件转新闻类别(类型) || 类型 === 'player:died') this.追加事件({ type: 类型, 时间: Date.now(), 地点键 });
-    if (类型 === 'combat:hit' && String(详情.actorId) === 自我id) this.击杀 += 1;
     this.刷新新闻();
     if (!this.可见()) return;
     const 当前 = this.页面栈.当前();
     if (类型 === 'economy:transfer' && 当前.应用 === 'bank') { this.转账提示 = 取文本('手机.银行.转账成功'); this.渲染(); return; }
     if ((类型 === 'team:joined' || 类型 === 'team:left' || 类型 === 'team:kicked' || 类型 === 'team:leader' || 类型 === 'team:disbanded' || 类型 === 'team:invited') && 当前.应用 === 'friends') { this.渲染(); return; }
     if (当前.应用 === 'news' && !当前.参数) this.渲染();
-    else if (当前.应用 === 'shorts' || 当前.应用 === 'stats') this.渲染();
+    else if (当前.应用 === 'shorts') this.渲染();
   };
   private 追加事件(记录: 新闻事件输入): void {
     this.事件日志 = [记录, ...this.事件日志].slice(0, 60);
@@ -2758,11 +2637,6 @@ export class 手机系统 {
     this.电台收藏 = Array.isArray(电台) ? 电台.filter(项 => Number.isSafeInteger(项) && Number(项) >= 0 && Number(项) < 8).map(Number) : [];
     const 音量 = Number(this.读取本地(手机存储.音量));
     this.音量 = Number.isFinite(音量) && 音量 >= 0 && 音量 <= 1 ? 音量 : 0.5;
-    const 最好 = this.读取本地(手机存储.统计最好);
-    if (最好 && typeof 最好 === 'object') {
-      const 记录 = 最好 as Record<string, unknown>;
-      this.最好 = { 最高通缉: 有限整数(记录.最高通缉, 0), 最多现金: 有限整数(记录.最多现金, 0), 单日最长游玩: 有限整数(记录.单日最长游玩, 0) };
-    }
   }
 
   private 保存偏好(): void {
@@ -2776,7 +2650,6 @@ export class 手机系统 {
     this.写入本地(手机存储.同玩, this.同玩);
     this.写入本地(手机存储.音乐收藏, this.电台收藏);
     this.写入本地(手机存储.音量, this.音量);
-    this.写入本地(手机存储.统计最好, this.最好);
   }
 
   private 保存线程(): void {

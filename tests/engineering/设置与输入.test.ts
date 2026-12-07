@@ -31,8 +31,8 @@ const 中文表: Record<string, string> = 中文;
 const 英文表: Record<string, string> = 英文;
 const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
 
-test('设置标签_九组齐全且顺序与翻译键正确', () => {
-  assert.deepEqual(设置标签定义.map(定义 => 定义.编号), ['显示', '画面', '音量', '控制', '游戏', '无障碍', '账号', '反馈', '关于']);
+test('设置标签_八组齐全且顺序与翻译键正确', () => {
+  assert.deepEqual(设置标签定义.map(定义 => 定义.编号), ['显示', '画面', '音量', '控制', '游戏', '无障碍', '账号', '关于']);
   for (const 定义 of 设置标签定义) {
     assert.notEqual(中文表[定义.标题键], undefined, `缺少中文：${定义.标题键}`);
     assert.notEqual(英文表[定义.标题键], undefined, `缺少英文：${定义.标题键}`);

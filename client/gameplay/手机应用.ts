@@ -3,7 +3,7 @@ import { 铃声表, 取铃声, 手机存储 } from './手机数据.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
 
-export type 手机应用编号 = 'home' | 'photos' | 'friends' | 'missions' | 'travel' | 'camera' | 'news' | 'ringtones' | 'bank' | 'stats' | 'shorts' | 'music' | 'map' | 'messages' | 'mail';
+export type 手机应用编号 = 'home' | 'photos' | 'friends' | 'missions' | 'travel' | 'camera' | 'news' | 'ringtones' | 'bank' | 'shorts' | 'music' | 'map' | 'messages' | 'mail';
 export type 手机应用 = { 编号: Exclude<手机应用编号, 'home'>; 标题键: string; 摘要键: string; 色相: number };
 export type 手机页面 = { 应用: 手机应用编号; 参数?: string };
 
@@ -18,7 +18,6 @@ const 应用定义: readonly 手机应用[] = Object.freeze(([
   { 编号: 'news', 标题键: '手机.新闻', 摘要键: '手机.应用.新闻', 色相: 352 },
   { 编号: 'ringtones', 标题键: '手机.铃声', 摘要键: '手机.应用.铃声', 色相: 82 },
   { 编号: 'bank', 标题键: '银行', 摘要键: '手机.应用.银行', 色相: 142 },
-  { 编号: 'stats', 标题键: '统计.标题', 摘要键: '手机.应用.统计', 色相: 270 },
   { 编号: 'shorts', 标题键: '手机.短视频', 摘要键: '手机.应用.短视频', 色相: 318 },
   { 编号: 'music', 标题键: '手机.音乐', 摘要键: '手机.应用.音乐', 色相: 220 },
   { 编号: 'map', 标题键: '手机.地图', 摘要键: '手机.应用.地图', 色相: 195 },
@@ -185,29 +184,6 @@ export const 资讯条目: readonly 资讯条目[] = [
   { 编号: 'article-3', 任务编号: 'casino-opening', 标题键: '手机.新闻.赌场标题', 正文键: '手机.新闻.赌场正文' },
 ];
 
-export type 图文条目 = { 编号: string; 标题键: string; 正文键: string; 图片: string; 来源键: string; 视频: null };
-export const 图文条目: readonly 图文条目[] = [
-  { 编号: 'city', 标题键: '手机.短视频.城市标题', 正文键: '手机.短视频.城市正文', 图片: 'textures/asphalt-diffuse.jpg', 来源键: '手机.短视频.城市来源', 视频: null },
-  { 编号: 'character', 标题键: '手机.短视频.角色标题', 正文键: '手机.短视频.角色正文', 图片: 'models/source/lucia/textures/22_Bandana.Bandana_0.2_10_0_baseColor.jpeg', 来源键: '手机.短视频.角色来源', 视频: null },
-  { 编号: 'environment', 标题键: '手机.短视频.环境标题', 正文键: '手机.短视频.环境正文', 图片: 'textures/bark-diffuse.jpg', 来源键: '手机.短视频.环境来源', 视频: null },
-];
-
-export type 统计项目键 = '主线' | '可选' | '收藏' | '发现' | '挑战' | '金牌';
-export const 统计项目: readonly { 键: 统计项目键; 标签键: string }[] = [
-  { 键: '主线', 标签键: '统计.主线' },
-  { 键: '可选', 标签键: '统计.可选' },
-  { 键: '收藏', 标签键: '统计.收藏' },
-  { 键: '发现', 标签键: '统计.发现' },
-  { 键: '挑战', 标签键: '统计.挑战' },
-  { 键: '金牌', 标签键: '统计.金牌' },
-];
-
-export function 完成度百分比(value: unknown): number {
-  const 数值 = Number(value);
-  if (!Number.isFinite(数值)) return 0;
-  return Math.round(Math.max(0, Math.min(1, 数值)) * 100);
-}
-
 export type 取款机点位 = {
   编号: string;
   名称键: string;
@@ -216,7 +192,6 @@ export type 取款机点位 = {
   x: number;
   z: number;
   半径: number;
-  来源: '当前街区块派生的可玩数据';
 };
 
 export const 取款机交互半径 = 4;
@@ -243,7 +218,7 @@ function 建取款机(定义: typeof 取款机定义[number]): 取款机点位 {
       z = 起点.z + 单位Z * 偏移;
     }
   }
-  return Object.freeze({ 编号: 定义.编号, 名称键: 定义.名称键, 商店id: 定义.商店id, 商店名键: 商店.titleKey, x, z, 半径: 取款机交互半径, 来源: '当前街区块派生的可玩数据' });
+  return Object.freeze({ 编号: 定义.编号, 名称键: 定义.名称键, 商店id: 定义.商店id, 商店名键: 商店.titleKey, x, z, 半径: 取款机交互半径 });
 }
 
 export const 取款机点位: readonly 取款机点位[] = Object.freeze(取款机定义.map(建取款机));

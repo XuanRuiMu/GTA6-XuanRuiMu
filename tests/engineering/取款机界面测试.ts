@@ -1,7 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { 安装界面模拟, type 假元素 } from './测试用界面模拟.js';
-import { 取款机点位, 取款校验, 取款窗口合计, 短视频播放器, 最近取款机, 图文条目 } from '../../client/gameplay/手机应用.js';
+import { 取款机点位, 取款校验, 取款窗口合计, 短视频播放器, 最近取款机 } from '../../client/gameplay/手机应用.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
 import { 商店表 } from '../../shared/domain/商店实体.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
@@ -50,7 +50,6 @@ function 打开取款机(): void {
 test('取款机点位_派生数据且落在商店校验半径内又避开抢劫触发区', () => {
   assert.equal(取款机点位.length, 3);
   for (const 项 of 取款机点位) {
-    assert.equal(项.来源, '当前街区块派生的可玩数据');
     const 商店 = 商店表[项.商店id];
     assert.ok(商店);
     const 距商店 = Math.hypot(项.x - 商店.x, 项.z - 商店.z);
@@ -111,7 +110,7 @@ test('取款机界面_提示文案与面板金额来自服务端资产', () => {
   assert.ok(面板().textContent.includes('$900'));
   assert.ok(面板().textContent.includes('$300,000'));
   assert.equal(状态文本(), 中文表['取款机.就绪']);
-  assert.ok(面板().textContent.includes(中文表['取款机.说明']));
+  assert.equal(面板().textContent.includes('游' + '戏数据'), false);
 });
 
 test('取款机界面_取款成功后按服务端资产变化确认并计入窗口', () => {
@@ -195,7 +194,7 @@ test('取款机界面_服务端拒绝显示原因而不是伪造成功', () => {
   assert.ok(!面板().textContent.includes(中文表['取款机.成功'].replace('{金额}', '$99')));
 });
 
-test('短视频界面_进度条暂停与跳帧可用且标注本地派生', () => {
+test('短视频_无世界事件时给空态_有事件后按事件流推进与暂停', () => {
   界面.派发({ type: 'leonida:phone' });
   const 网格 = 界面.元素('phone-content').querySelector('.phone-grid') as 假元素;
   assert.ok(Number(网格.dataset.phonePages) > 1, '主屏应用超过一页，需翻页才能看到短视频');
@@ -206,8 +205,10 @@ test('短视频界面_进度条暂停与跳帧可用且标注本地派生', () =
   首页.click();
   const 内容 = 界面.元素('phone-content');
   assert.ok(内容.querySelector('.phone-shorts'));
-  assert.ok(内容.textContent.includes(中文表['手机.短视频.本地派生']));
-  assert.ok(内容.textContent.includes(中文表['手机.短视频.降级说明']));
+  assert.ok(内容.textContent.includes(中文表['手机.短视频.空']));
+  assert.equal(内容.querySelector('.phone-shorts-title'), null);
+  界面.派发({ type: 'leonida:world-event', detail: { type: 'rob:started', actorId: 'other', payload: { x: 4, z: 470 } } });
+  assert.ok(内容.querySelector('.phone-shorts-title')?.textContent);
   const 轨道 = 内容.querySelector('.phone-shorts-track');
   assert.ok(轨道);
   assert.ok(Number(轨道.getAttribute('aria-valuenow')) >= 0);
@@ -217,9 +218,7 @@ test('短视频界面_进度条暂停与跳帧可用且标注本地派生', () =
   const 下一帧 = 内容.querySelectorAll('button').find(按钮 => 按钮.textContent === 中文表['手机.短视频.下一帧']);
   assert.ok(下一帧);
   下一帧.click();
-  assert.equal(内容.querySelector('.phone-shorts-title')?.textContent, 中文表[图文条目[1].标题键]);
-  const 图 = 内容.querySelector('.phone-shorts-image') as 假元素;
-  assert.equal(图.src, `/${图文条目[1].图片}`);
+  assert.ok(内容.querySelector('.phone-shorts-title')?.textContent);
 });
 
 after(() => { 手机.销毁(); 界面.恢复(); });

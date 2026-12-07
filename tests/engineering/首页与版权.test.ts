@@ -113,30 +113,28 @@ test('首页_适龄提示与底部声明落位且文案进语言包', () => {
 test('版权_作者公司与语言四处副本完全一致', () => {
   const 清单 = JSON.parse(读('package.json'));
   assert.equal(清单.author, '玄锐暮');
-  assert.ok(String(清单.description).includes('玄锐暮') && String(清单.description).includes('燃烧之陨') && String(清单.description).includes('中文'));
+  assert.equal(清单.description, 'Grand Theft Auto VI — Vice City, Leonida.');
   const 打包 = 读('desktop/打包配置.cjs');
   assert.ok(/productName: '侠盗猎车手'/.test(打包));
   assert.ok(/copyright: '© 燃烧之陨 玄锐暮'/.test(打包));
   assert.ok(/icon: 'desktop\/图标\.ico'/.test(打包));
   const 清单文件 = JSON.parse(读('public/manifest.webmanifest'));
-  assert.equal(清单文件.name, '侠盗猎车手');
-  assert.equal(清单文件.short_name, '侠盗猎车手');
+  assert.equal(清单文件.name, 'Grand Theft Auto VI');
+  assert.equal(清单文件.short_name, 'GTA VI');
   assert.equal(清单文件.lang, 'zh-CN');
   const 页面 = 读('index.html');
   assert.equal(页面.includes('<html lang="zh-CN">'), true);
   assert.equal(页面.includes('<meta name="author" content="玄锐暮" />'), true);
   assert.equal(页面.includes('<meta name="copyright" content="燃烧之陨" />'), true);
-  assert.equal(页面.includes('<title>侠盗猎车手</title>'), true);
+  assert.equal(页面.includes('<title>Grand Theft Auto VI</title>'), true);
+  assert.equal(页面.includes('Grand Theft Auto VI — Vice City, Leonida.'), true);
   for (const 旧 of ['GTA6 内测版', 'GTA6', 'leonida-world']) assert.equal(清单文件.description.includes(旧), false);
-  for (const 键 of ['设置.关于作者', '设置.关于公司', '设置.关于语言', '版权.作者', '版权.公司', '版权.语言'] as const) {
-    assert.ok(String(中文表[键]).length > 0);
-    assert.ok(String(英文表[键]).length > 0);
-  }
-  assert.equal(中文表['版权.作者'], '玄锐暮');
-  assert.equal(中文表['版权.公司'], '燃烧之陨');
-  assert.equal(中文表['版权.语言'], '中文');
   const 设置 = 读('client/ui/设置与引导.ts');
-  assert.ok(设置.includes("this.创建版权行('设置.关于作者', '版权.作者')"));
+  assert.equal(设置.includes('创建版权行'), false, '关于页不再署个人与公司名');
+  for (const 键 of ['版权.作者', '版权.公司', '版权.语言', '设置.关于作者', '设置.关于公司', '设置.关于语言']) {
+    assert.equal(Object.hasOwn(中文表, 键), false, 键);
+    assert.equal(Object.hasOwn(英文表, 键), false, 键);
+  }
   const 主进程 = 读('desktop/主进程.cjs');
   assert.ok(主进程.includes("const 应用名 = '侠盗猎车手'"));
   assert.ok(主进程.includes("const 作者名 = '玄锐暮'"));

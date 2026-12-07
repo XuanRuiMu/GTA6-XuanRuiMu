@@ -53,7 +53,6 @@ const 样式内容 = `
 .challenge-row__bar span { display: block; height: 100%; background: var(--vice-cyan, var(--外观-字-90)); }
 .challenge-row__reward { grid-column: 1 / -1; font-size: 11px; letter-spacing: .06em; color: var(--外观-字-88); }
 .challenge-basket { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--外观-面-203); background: var(--外观-面-190); }
-.challenge-basket__note { font-size: 11px; color: var(--外观-字-18); line-height: 1.35; }
 @media (max-width: 820px) {
   .play-stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .play-stage__side { max-height: 38vh; }
