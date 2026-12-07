@@ -8,6 +8,7 @@ import { 任务定义表, type 任务类型 } from '../../shared/domain/任务�
 import { 安全平面位置 } from '../../shared/domain/位置护栏.js';
 import { 存取参数, 经济领域 } from '../../shared/domain/经济领域.js';
 import { 篮球系统 } from './篮球系统.js';
+import { 读口袋现金, 写口袋现金, type 资产快照, type 资产窗口 } from './资产桥.js';
 import { 发现注册表, 潜水参数, 水域目的地注册表 } from '../../shared/domain/潜水领域.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 武器顺序, 是武器编号 } from '../../shared/domain/武器定义.js';
@@ -199,16 +200,13 @@ export function 发放成就奖励(奖励: 成就奖励, 接口: 成就发放接
   return { 发放, 现金, 称号, 涂装, 载具 };
 }
 
-type 资产窗口 = { __leonidaSelfCash?: number; __leonidaSelfAssets?: { cash?: number; bank?: number } };
-
 export function 建成就发放接口(): 成就发放接口 {
   const 窗口 = globalThis as unknown as 资产窗口;
   return {
-    取现金: () => Math.max(0, Math.floor(Number(窗口.__leonidaSelfCash) || 0)),
+    取现金: 读口袋现金,
     写现金: (值: number) => {
-      窗口.__leonidaSelfCash = 值;
+      写口袋现金(值);
       const 银行 = Math.max(0, Math.floor(Number(窗口.__leonidaSelfAssets?.bank) || 0));
-      窗口.__leonidaSelfAssets = { cash: 值, bank: 银行 };
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('leonida:assets', { detail: { cash: 值, bank: 银行 } }));
       return true;
     },
@@ -1546,9 +1544,9 @@ export class 世界客户端 {
     const selfZ = 数字(position?.z);
     const money = 元素('hud-money'); if (money) money.textContent = `$${Math.round(数字(self.cash)).toLocaleString('en-US')}`;
     const 手机金额 = 元素('phone-money'); if (手机金额) 手机金额.textContent = `$${Math.round(数字(self.cash)).toLocaleString('en-US')}`;
-    (window as { __leonidaSelfCash?: number }).__leonidaSelfCash = Math.round(数字(self.cash));
-    const 资产 = { cash: Math.round(数字(self.cash)), bank: Math.round(数字(self.bank)) };
-    (window as { __leonidaSelfAssets?: { cash: number; bank: number } }).__leonidaSelfAssets = 资产;
+    const 资产: 资产快照 = { cash: Math.round(数字(self.cash)), bank: Math.round(数字(self.bank)) };
+    (window as unknown as 资产窗口).__leonidaSelfCash = 资产.cash;
+    (window as unknown as 资产窗口).__leonidaSelfAssets = 资产;
     window.dispatchEvent(new CustomEvent('leonida:assets', { detail: 资产 }));
     const count = 元素('hud-players'); if (count) count.textContent = 取文本('游戏.玩家数').replace('{n}', String(snapshot.players.length));
     for (const event of snapshot.events || []) this.处理世界事件(event);

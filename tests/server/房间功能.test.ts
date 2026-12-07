@@ -55,9 +55,10 @@ test('房间_任务完成按定义奖励一次_放弃后可重接', () => {
   assert.equal(room.动作('a', 'mission:complete'), true);
   assert.equal(room.动作('a', 'mission:complete'), false);
   assert.equal(player.missionProgress['welcome-vice-city'], 2);
-  assert.equal(player.cash, 1250);
+  assert.equal(player.cash + player.bank, 1250);
+  assert.ok(player.cash <= 999);
   assert.equal(room.动作('a', 'mission:complete'), false);
-  assert.equal(player.cash, 1250);
+  assert.equal(player.cash + player.bank, 1250);
   assert.equal(room.动作('a', 'mission:accept', 'welcome-vice-city'), false);
 
   const second = new 世界房间();
@@ -170,15 +171,15 @@ test('组队任务_参与者各得一次奖励_离队与重复完成安全', () 
   乙.position = { x: -1853, y: 0, z: -2991 };
   assert.equal(room.动作('b', 'mission:complete'), true);
   assert.equal(room.动作('b', 'mission:complete'), false);
-  assert.equal(甲.cash, 初始现金.甲 + 750);
-  assert.equal(乙.cash, 初始现金.乙 + 750);
+  assert.equal(甲.cash + 甲.bank, 初始现金.甲 + 750);
+  assert.equal(乙.cash + 乙.bank, 初始现金.乙 + 750);
   assert.equal(room.动作('a', 'mission:complete'), false);
   assert.equal(room.动作('b', 'mission:complete'), false);
   room.离开('b');
   assert.equal(room.动作('a', 'player:interact', 'b', 'wave'), false);
   assert.equal(room.任务目录快照().length, 103);
   assert.equal(room.快照('a').legacyMissions?.length, 8);
-  assert.equal(room.快照('a').self?.cash, 初始现金.甲 + 750);
+  assert.equal((room.快照('a').self?.cash ?? 0) + (room.快照('a').self?.bank ?? 0), 初始现金.甲 + 750);
 });
 
 test('组队任务_自动推进同步_离队不丢步骤', () => {
@@ -237,7 +238,7 @@ test('组队任务_先组队后接任务_双方共享同一实例', () => {
   assert.equal(room.动作('a', 'mission:complete'), true);
   甲.position = { x: -1853, y: 0, z: -2991 };
   assert.equal(room.动作('a', 'mission:complete'), true);
-  assert.equal(甲.cash, 1250);
+  assert.equal(甲.cash + 甲.bank, 1250);
 });
 
 test('组队任务_离队成员重进后恢复共享完成状态', () => {
@@ -257,11 +258,11 @@ test('组队任务_离队成员重进后恢复共享完成状态', () => {
   room.推进(0.25);
   assert.equal(甲.missionProgress['welcome-vice-city'], 2);
   const 重进 = room.加入('b', '乙', 乙存档);
-  assert.equal(重进.cash, 1250);
+  assert.equal(重进.cash + 重进.bank, 1250);
   assert.equal(room.快照('b').legacyMissions?.some(item => item.id === 'welcome-vice-city'), false);
   room.离开('b');
   const 再次重进 = room.加入('b', '乙', 乙存档);
-  assert.equal(再次重进.cash, 1250);
+  assert.equal(再次重进.cash + 再次重进.bank, 1250);
   assert.equal(再次重进.missionProgress['welcome-vice-city'], 2);
 });
 
@@ -282,8 +283,8 @@ test('组队任务_离队奖励保存到持久化桥且现金不超过上限', (
   甲.position = { x: -1858.3, y: 0, z: -2986.6 };
   room.推进(0.25);
   room.推进(0.25);
-  assert.equal(已落盘.at(-1)?.cash, 最大现金);
-  assert.equal(room.离线存档快照('b')?.cash, 最大现金);
+  assert.equal((已落盘.at(-1)?.cash ?? 0) + (已落盘.at(-1)?.bank ?? 0), 最大现金);
+  assert.equal((room.离线存档快照('b')?.cash ?? 0) + (room.离线存档快照('b')?.bank ?? 0), 最大现金);
 });
 
 test('重连_内存权威存档不被较旧外部现金覆盖', () => {

@@ -325,6 +325,26 @@ body > .hud-bottom-left {
 .wanted-star.wanted-star-empty { fill: transparent; stroke: var(--外观-字-04); stroke-width: 1.2; }
 .wanted-star.wanted-star-flash { fill: var(--外观-字-04); stroke: var(--外观-字-126); stroke-width: 1.2; animation: wanted-flash var(--HUD-星闪周期) ease-in-out infinite; }
 .wanted-star.wanted-star-red { fill: var(--HUD-通缉星红待校准); stroke: var(--外观-字-126); stroke-width: 1.2; }
+.wanted-heat { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: 25px; color: var(--外观-字-04); filter: drop-shadow(0 1px 2px var(--外观-影-12)); }
+.wanted-heat.hidden { display: none; }
+.wanted-heat-icon { width: 25px; height: 25px; flex: 0 0 auto; }
+.wanted-heat-云监控 { color: var(--HUD-识别云监控待校准); }
+.hud-assets { display: grid; justify-items: end; gap: 1px; }
+.hud-asset { display: flex; align-items: center; gap: 6px; font: 700 30px/1 'Barlow Condensed', Impact, sans-serif; letter-spacing: 1px; }
+.hud-asset-bank { font-size: 20px; color: var(--HUD-识别云监控待校准); }
+.hud-asset-cash { color: var(--HUD-现金绿待校准); }
+.hud-asset-icon { display: inline-grid; place-items: center; width: 17px; height: 17px; font: 900 14px/1 'Barlow Condensed', Impact, sans-serif; }
+.hud-asset-bank .hud-asset-icon { border-radius: 50%; background: currentColor; }
+.hud-asset-bank .hud-asset-icon::after { content: 'b'; color: var(--外观-面-08); font-size: 12px; }
+.hud-asset-cash .hud-asset-icon { border-radius: 3px; background: currentColor; }
+#hud-money { display: none; }
+.wardrobe-panel { position: fixed; z-index: 45; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 32px)); padding: 22px; display: grid; gap: 14px; border: 1px solid var(--外观-面-191); background: var(--外观-面-41); color: var(--外观-字-01); box-shadow: 0 18px 48px var(--外观-影-30); }
+.wardrobe-title { margin: 0; font: 700 22px/1.2 'Barlow Condensed', Impact, sans-serif; letter-spacing: .06em; }
+.wardrobe-list { display: grid; gap: 8px; }
+.wardrobe-item { display: grid; gap: 2px; justify-items: start; padding: 10px 14px; border: 1px solid var(--外观-线-74); background: var(--外观-面-65); color: var(--外观-字-01); text-align: left; }
+.wardrobe-item span { color: var(--外观-字-92); font-size: 13px; }
+.wardrobe-item.wardrobe-current { border-color: var(--外观-线-43); box-shadow: inset 0 0 0 1px var(--外观-线-43); }
+.wardrobe-close { justify-self: end; min-height: 40px; padding: 0 22px; border: 0; background: var(--外观-面-93); color: var(--外观-字-01); font-weight: 800; }
 @keyframes wanted-flash {
   0%, 100% { opacity: 1; }
   50% { opacity: var(--HUD-星闪最低); }
@@ -680,6 +700,7 @@ body.hud-minimized .objective-hud { display: none !important; }
   .status-track { width: 128px; height: 9px; }
   .status-icon { width: 20px; height: 20px; }
   .wanted-star { width: 21px; height: 21px; }
+  .wanted-heat-icon { width: 22px; height: 22px; }
   #hud-money { font-size: 24px; }
   #hud-ammo { font-size: 21px; }
   .basketball-label, #basketball-score { font-size: 24px; }
@@ -1486,6 +1507,7 @@ body.touch-enabled #minimap-card .radar-alt-read { font-size: 12px; }
 body.touch-enabled .wanted-hud { gap: 4px; }
 body.touch-enabled #hud-money { font-size: 23px; }
 body.touch-enabled .wanted-star { width: 17px; height: 17px; }
+body.touch-enabled .wanted-heat-icon { width: 19px; height: 19px; }
 body.touch-enabled #hud-ammo { font-size: 19px; }
 body.touch-enabled #hud-ammo-mag { font-size: 19px; }
 body.touch-enabled #hud-ammo-sep { font-size: 13px; }
@@ -1612,6 +1634,7 @@ body[data-hud活跃='1'] #minimap-card.panel.radar {
   body.touch-enabled .quick-slots { display: none; }
   body.touch-enabled #hud-money { font-size: 19px; }
   body.touch-enabled .wanted-star { width: 15px; height: 15px; }
+  body.touch-enabled .wanted-heat-icon { width: 17px; height: 17px; }
   body.touch-enabled #hud-ammo { font-size: 17px; }
   body.touch-enabled .hud-police { font-size: 11px; }
   body.touch-enabled .hud-bottom-left { top: calc(max(var(--edge), env(safe-area-inset-top)) + 76px); max-width: 30vw; }

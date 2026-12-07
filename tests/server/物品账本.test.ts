@@ -83,13 +83,13 @@ test('双记账_弹药只记备弹且可以从备弹卖出', () => {
   const { 房间, 玩家 } = 新建房间();
   到店(玩家, 当铺);
   assert.equal(房间.动作('p1', 'shop:buy', 'pistol'), true);
-  const 原现金 = 玩家.cash;
+  const 原总额 = 玩家.cash + 玩家.bank;
   assert.equal(房间.动作('p1', 'shop:buy', 'pistolAmmo'), true);
   assert.equal(玩家.weapons.pistol?.reserve, 12);
   assert.equal(取数量(玩家.物品栏, 'pistolAmmo'), 0);
   assert.equal(房间.动作('p1', 'shop:sell', 'pistolAmmo'), true);
   assert.equal(玩家.weapons.pistol?.reserve, 11);
-  assert.equal(玩家.cash, 原现金 - 60 + (收购目录['pistolAmmo']?.回收价 ?? 0));
+  assert.equal(玩家.cash + 玩家.bank, 原总额 - 60 + (收购目录['pistolAmmo']?.回收价 ?? 0));
 });
 
 test('双记账_卖护甲食物与鱼都能清格入账', () => {
@@ -99,12 +99,12 @@ test('双记账_卖护甲食物与鱼都能清格入账', () => {
   assert.equal(房间.动作('p1', 'shop:buy', 'food'), true);
   玩家.物品栏 = { 槽: [...玩家.物品栏.槽, { 物品id: '旗鱼', 数量: 1 }], 修订: 玩家.物品栏.修订 + 1 };
   到店(玩家, 当铺);
-  const 原现金 = 玩家.cash;
+  const 原总额 = 玩家.cash + 玩家.bank;
   assert.equal(房间.动作('p1', 'shop:sell', 'armor'), true);
   assert.equal(房间.动作('p1', 'shop:sell', 'food'), true);
   assert.equal(房间.动作('p1', 'shop:sell', '旗鱼'), true);
   assert.equal(已用格(玩家.物品栏), 0);
-  assert.equal(玩家.cash, 原现金 + 200 + 10 + 600);
+  assert.equal(玩家.cash + 玩家.bank, 原总额 + 200 + 10 + 600);
 });
 
 test('双记账_旧存档幽灵格在载入时按定义表清洗', () => {
@@ -127,17 +127,17 @@ test('读档_背包随存档回退且买货读档再卖货不赚钱', () => {
   assert.equal(房间.动作('p1', 'shop:buy', 'food'), true);
   assert.equal(房间.动作('p1', 'shop:buy', 'food'), true);
   assert.equal(总件数(玩家.物品栏), 2);
-  玩家.cash = 1000;
-  const 结果 = 房间.恢复存档('p1', 存档消息(读档内容({ 背包: [] })));
+  玩家.cash = 900;
+  const 结果 = 房间.恢复存档('p1', 存档消息(读档内容({ 现金: 900, 背包: [] })));
   assert.equal(结果.ok, true);
   if (!结果.ok) return;
   assert.ok(结果.回执.恢复.includes('物品栏'));
   assert.equal(结果.回执.物品栏, 0);
   assert.equal(总件数(玩家.物品栏), 0, '读档把买来的货清掉');
-  assert.equal(玩家.cash, 1000, '现金回到存档值');
+  assert.equal(玩家.cash, 900, '现金回到存档值');
   到店(玩家, 当铺);
   assert.equal(房间.动作('p1', 'shop:sell', 'food'), false, '读档后无货可卖');
-  assert.equal(玩家.cash, 1000, '买货读档卖货净赚为零');
+  assert.equal(玩家.cash, 900, '买货读档卖货净赚为零');
 });
 
 test('读档_背包按存档数量恢复', () => {
@@ -171,12 +171,12 @@ test('商店_smg与sniper能买能卖_鱼可卖', () => {
   assert.equal(房间.动作('p1', 'shop:buy', 'sniper'), true);
   assert.ok(玩家.weapons.smg);
   assert.ok(玩家.weapons.sniper);
-  const 买后 = 玩家.cash;
+  const 买后总额 = 玩家.cash + 玩家.bank;
   assert.equal(房间.动作('p1', 'shop:sell', 'smg'), true);
   assert.equal(房间.动作('p1', 'shop:sell', 'sniper'), true);
   assert.equal(玩家.weapons.smg, undefined);
   assert.equal(玩家.weapons.sniper, undefined);
-  assert.equal(玩家.cash, 买后 + 1100 + 2800);
+  assert.equal(玩家.cash + 玩家.bank, 买后总额 + 1100 + 2800);
   assert.equal(Object.hasOwn(收购目录, 'smg'), true);
   assert.equal(Object.hasOwn(收购目录, 'sniper'), true);
 });

@@ -232,12 +232,13 @@ test('世界房间_成就领取发放现金且一次性', () => {
   状态.已解锁.push('战斗-初试身手');
   状态.已领取.push('战斗-初试身手');
   房间.保存玩家进度('a', { 槽位: '1', 成就: 序列化成就({ ...状态, 已领取: [] }) });
-  const 前 = Number((房间.存档('a') as unknown as Record<string, unknown>).cash);
+  const 总额 = () => { const 档 = 房间.存档('a') as unknown as Record<string, unknown>; return Number(档.cash) + Number(档.bank); };
+  const 前 = 总额();
   assert.equal(房间.动作('a', 'achievement:claim', '战斗-初试身手'), true);
-  const 后 = Number((房间.存档('a') as unknown as Record<string, unknown>).cash);
+  const 后 = 总额();
   assert.equal(后, 前 + 800);
   assert.equal(房间.动作('a', 'achievement:claim', '战斗-初试身手'), false);
-  assert.equal(Number((房间.存档('a') as unknown as Record<string, unknown>).cash), 后);
+  assert.equal(总额(), 后);
 });
 
 test('世界房间_旧权威存档缺字段按空处理', () => {
