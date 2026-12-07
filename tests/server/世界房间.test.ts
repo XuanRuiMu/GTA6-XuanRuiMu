@@ -67,6 +67,19 @@ test('场所入口_传送落到门外街面且发事件_未知入口与冷却被
   assert.equal(room.动作('a', 'world:teleport', 入口.id), false);
 });
 
+test('场所入口_室内状态下拒绝传送避免服务端位置被室内局部坐标吞掉', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  const 场所 = 室内场所表['shang-dian-bianli'];
+  玩家.position = { ...入门位置(场所) };
+  assert.equal(room.提交输入('a', 基础输入(1, { 室内: 造室内(场所, 0, -4) })), true);
+  assert.ok(玩家.室内);
+  const 前 = { ...玩家.position };
+  assert.equal(room.动作('a', 'world:teleport', 场所入口注册表[0]!.id), false);
+  assert.deepEqual(玩家.position, 前);
+  assert.ok(玩家.室内);
+});
+
 test('角色动作_服务端计算并广播且客户端不能伪造载具驾驶', () => {
   const room = new 世界房间();
   room.加入('a', '甲', null);

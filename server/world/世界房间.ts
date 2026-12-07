@@ -3241,6 +3241,7 @@ export class 世界房间 {
 
   private 地图传送(player: 玩家状态, targetId: string): boolean {
     if (player.vehicleId) return false;
+    if (player.室内) return false;
     if (Date.now() < player.传送冷却到) return false;
     if (player.本地模式 === 'parachute') return false;
     if (player.wantedLevel > 0) return false;

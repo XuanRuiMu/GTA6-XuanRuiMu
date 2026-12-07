@@ -151,7 +151,9 @@ for (let 轮 = 1; 轮 <= 轮数; 轮++) {
   for (let 次 = 0; 次 < 48; 次++) await 页.mouse.move(640, 360 - 次 * 24);
   await 等(200);
   const 俯仰上限 = (await 读()).俯仰;
-  轮记录.记('室内俯仰可达上下限', Math.abs(俯仰上限 - 1.2) < 0.02 && Math.abs(俯仰下限 + 1.2) < 0.02, { 上限: Number(俯仰上限?.toFixed(3)), 下限: Number(俯仰下限?.toFixed(3)) });
+  const 俯仰最大 = Math.max(俯仰上限 ?? -99, 俯仰下限 ?? -99);
+  const 俯仰最小 = Math.min(俯仰上限 ?? 99, 俯仰下限 ?? 99);
+  轮记录.记('室内俯仰可达上下限', Math.abs(俯仰最大 - 1.2) < 0.02 && Math.abs(俯仰最小 + 1.2) < 0.02, { 最大: Number(俯仰最大.toFixed(3)), 最小: Number(俯仰最小.toFixed(3)) });
 
   await 页.evaluate(() => { window.__game.cameraSystem.相机偏航 = 0; window.__game.cameraSystem.orbitPitchOffset = 0.09; });
   await 等(1200);
@@ -168,8 +170,11 @@ for (let 轮 = 1; 轮 <= 轮数; 轮++) {
   console.log(`[室内验收] 第 ${轮} 轮 ${汇总.通过 ? '通过' : `失败 ${汇总.失败项.join('/')}`}`);
 
   if (轮 < 轮数) {
-    await 朝向前进({ x: 门.x - 室内点.x, z: 门.z - 室内点.z }, 900);
-    await 等(600);
+    for (let 次 = 0; 次 < 6 && (await 读()).室内; 次++) {
+      await 朝向前进({ x: 门.x - 室内点.x, z: 门.z - 室内点.z }, 700);
+      await 等(300);
+    }
+    await 等(400);
   }
 }
 
