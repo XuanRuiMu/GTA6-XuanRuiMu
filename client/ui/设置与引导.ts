@@ -110,6 +110,20 @@ const 标签存储键 = 'leonida.settingsTab';
 const 窗口模式键表: Record<string, string> = { '全屏': '设置.窗口模式.全屏', '无边框': '设置.窗口模式.无边框', '窗口化': '设置.窗口模式.窗口化' };
 const 关闭面板顺序 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'weapon-wheel', 'social-panel', 'pause-panel', 'death-screen'] as const;
 const 监控面板 = [...关闭面板顺序, 'entry-screen', 'auth-screen'] as const;
+const 键盘接管面板 = 关闭面板顺序;
+
+export function 应吞面板按键(可见: Record<string, boolean>): boolean {
+  return 键盘接管面板.some(编号 => 可见[编号] === true);
+}
+
+export type 设置按键处置 = '放行' | '关闭层' | '拦截';
+
+export function 判定设置按键(可见: Record<string, boolean>, 码: string): 设置按键处置 {
+  if (码 === 'Escape') return '关闭层';
+  if (!应吞面板按键(可见)) return '放行';
+  if (码 === 'Tab' && 应放行武器轮盘Tab(可见)) return '放行';
+  return '拦截';
+}
 
 export function 文字缩放索引(缩放: unknown): number {
   const 数值 = Number(缩放);
@@ -223,14 +237,16 @@ export class 设置与引导 {
     if (key === 'guide') this.显示引导();
   };
   private readonly 按键 = (event: KeyboardEvent) => {
-    if (!this.有面板打开()) return;
+    const 可见 = this.可见面板表();
+    if (!Object.values(可见).some(Boolean)) return;
     if (是否正在捕获改键()) return;
-    if (event.code === 'Escape') {
+    const 处置 = 判定设置按键(可见, event.code);
+    if (处置 === '放行') return;
+    if (处置 === '关闭层') {
       if (this.关闭最上层面板()) { event.preventDefault(); event.stopImmediatePropagation(); }
       return;
     }
     if (event.code === 'Tab') {
-      if (应放行武器轮盘Tab(this.可见面板表())) return;
       event.stopImmediatePropagation();
       return;
     }

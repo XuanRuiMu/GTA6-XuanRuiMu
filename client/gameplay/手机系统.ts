@@ -2,6 +2,7 @@ import { 取文本, 订阅语言变更 } from '../locales/index.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 接口地址 } from '../network/接口地址.js';
 import { 读取登录凭据 } from '../ui/账号数据.js';
+import { 报告会话失效, 响应认证失效 } from '../ui/会话失效.js';
 import { 解析资产明细, type 资产窗口 } from './资产桥.js';
 import {
   手机存储, 夹, 有限整数, 最近地点, 相册分组, 相册按日分组, 时间长度,
@@ -2846,7 +2847,10 @@ export class 手机系统 {
     if (!凭据?.token) { this.好友加载过 = true; this.好友 = this.DOM好友(); return; }
     this.好友请求中 = true;
     void fetch(接口地址('好友/列表'), { headers: { authorization: `Bearer ${凭据.token}` } })
-      .then(响应 => 响应.ok ? 响应.json() : null)
+      .then(响应 => {
+        if (响应认证失效(响应.status)) 报告会话失效();
+        return 响应.ok ? 响应.json() : null;
+      })
       .then((数据: unknown) => {
         const 列表 = 规范化好友列表(数据);
         this.好友 = 列表.length ? 列表 : this.DOM好友();

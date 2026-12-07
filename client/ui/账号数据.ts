@@ -291,6 +291,23 @@ export function 提取登录令牌(载荷: unknown): 登录凭据 | null {
   return { token, refreshToken: 清洗(数据['刷新令牌']), refreshTokenId: 清洗(数据['刷新令牌ID']) };
 }
 
+export function 令牌过期时刻(token: string): number {
+  try {
+    const 片段 = String(token).split('.')[1];
+    if (!片段) return 0;
+    const 补全 = 片段.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(片段.length / 4) * 4, '=');
+    const 数据 = JSON.parse(atob(补全)) as { exp?: unknown };
+    return typeof 数据.exp === 'number' && Number.isFinite(数据.exp) ? 数据.exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function 令牌已过期(token: string, 现在: number = Date.now()): boolean {
+  const 过期 = 令牌过期时刻(token);
+  return 过期 > 0 && 过期 <= 现在;
+}
+
 export function 冷却剩余毫秒(上次毫秒: number, 现在: number, 窗口毫秒 = 验证码冷却毫秒): number {
   if (!Number.isFinite(上次毫秒) || !Number.isFinite(现在) || 上次毫秒 <= 0) return 0;
   const 经过 = 现在 - 上次毫秒;
