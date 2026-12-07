@@ -1,9 +1,25 @@
 export const 登车半径米 = 4;
+export const 抢车半径米 = 1.9;
 
 export const 登车重试次数 = 6;
 export const 登车重试间隔毫秒 = 120;
 
 export type 登车候选 = { id: string; x: number; z: number };
+
+export function 到候选距离(位置: { x: number; z: number }, 候选: 登车候选): number {
+  return Math.hypot(候选.x - 位置.x, 候选.z - 位置.z);
+}
+
+export function 是否可抢车(距离米: number, 有司机: boolean): boolean {
+  return Boolean(有司机) && Number.isFinite(距离米) && 距离米 <= 抢车半径米;
+}
+
+export type 登车交互结论 = {
+  id: string;
+  距离米: number;
+  有司机: boolean;
+  抢车: boolean;
+};
 
 export function 选最近登车候选(位置: { x: number; z: number }, 候选们: readonly 登车候选[]): 登车候选 | null {
   let 最近: { 候选: 登车候选; 距离: number } | null = null;

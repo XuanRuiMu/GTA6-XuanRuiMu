@@ -67,6 +67,7 @@ export type 客户端消息 =
   | { type: 'traffic:street-kill'; x: number; z: number }
   | { type: 'player:respawn' }
   | { type: 'vehicle:enter'; vehicleId: string; seat?: 'driver' | 'passenger' }
+  | { type: 'vehicle:carjack'; vehicleId: string }
   | { type: 'vehicle:exit' }
   | { type: 'vehicle:parachute' }
   | { type: 'dive:enter' }
@@ -224,6 +225,7 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   }
   if (data.type === 'player:respawn') return { type: 'player:respawn' };
   if (data.type === 'vehicle:enter') return 是字符串(data.vehicleId, 64) && (data.seat === undefined || data.seat === 'driver' || data.seat === 'passenger') ? { type: 'vehicle:enter', vehicleId: data.vehicleId, ...(data.seat === undefined ? {} : { seat: data.seat }) } : null;
+  if (data.type === 'vehicle:carjack') return 是字符串(data.vehicleId, 64) ? { type: 'vehicle:carjack', vehicleId: data.vehicleId } : null;
   if (data.type === 'vehicle:exit') return { type: 'vehicle:exit' };
   if (data.type === 'vehicle:parachute') return { type: 'vehicle:parachute' };
   if (data.type === 'dive:enter') return { type: 'dive:enter' };
