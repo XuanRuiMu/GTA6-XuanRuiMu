@@ -54,8 +54,8 @@ function 完成加载(): void {
 }
 function 进入游戏(): void {
   已认证 = true;
-  卡片?.关闭();
   设置认证可见(false);
+  卡片?.关闭();
   元素('entry-screen')?.classList.add('hidden');
   window.dispatchEvent(new Event('leonida:authenticated'));
   启动加载();
@@ -103,18 +103,6 @@ function 接收登录(data: Record<string, unknown>, 自动登录: boolean, 立�
   退避到 = 0;
   if (立即进入) 进入游戏();
   return { 成功: true, 文案: '' };
-}
-
-let 收束中 = false;
-async function 登录成功后(): Promise<void> {
-  if (收束中 || 已认证) return;
-  收束中 = true;
-  try {
-    await 卡片?.登录收束();
-  } finally {
-    收束中 = false;
-  }
-  进入游戏();
 }
 
 const 服务: 认证服务 = {
@@ -186,23 +174,14 @@ let 卡片: ReturnType<typeof 挂载认证卡片> | null = null;
 async function 恢复会话(): Promise<void> {
   const 凭据 = 读取登录凭据();
   if (!凭据) { 显示入口(); return; }
-  if (读取账号选项().自动登录) {
-    已认证 = true;
-    window.dispatchEvent(new Event('leonida:authenticated'));
-    启动加载();
-    if (!凭据.refreshToken && !凭据.refreshTokenId) return;
-    try {
-      const data = await 请求(接口地址('认证/刷新'), { refreshToken: 凭据.refreshTokenId || 凭据.refreshToken });
-      if (data.ok) { 接收登录(data, true); return; }
-    } catch {}
-    已认证 = false;
-    清除登录凭据();
-    显示入口();
-    return;
-  }
-  已认证 = true;
-  window.dispatchEvent(new Event('leonida:authenticated'));
-  启动加载();
+  if (!凭据.refreshToken && !凭据.refreshTokenId) { 进入游戏(); return; }
+  try {
+    const data = await 请求(接口地址('认证/刷新'), { refreshToken: 凭据.refreshTokenId || 凭据.refreshToken });
+    if (data.ok && 接收登录(data, true, false).成功) { 进入游戏(); return; }
+  } catch {}
+  已认证 = false;
+  清除登录凭据();
+  显示入口();
 }
 
 function 填充条款链接(): void {
@@ -219,7 +198,7 @@ export function 初始化界面(): void {
       元素('auth-screen')?.classList.add('hidden');
       元素('pause-panel')?.classList.remove('hidden');
     },
-    登录成功: () => { void 登录成功后(); }
+    登录成功: () => { 进入游戏(); }
   }, {
     get 用户协议(): string { return 当前语言() === 'en-US' ? 用户协议英文 : 用户协议中文; },
     get 隐私政策(): string { return 当前语言() === 'en-US' ? 隐私政策英文 : 隐私政策中文; }

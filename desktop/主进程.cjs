@@ -18,7 +18,8 @@ const 转发路由 = ['/api', '/world'];
 const 客户端目录 =
   [path.join(app.getAppPath(), 'dist', 'client'), path.join(process.cwd(), 'dist', 'client')].find((项) => fs.existsSync(项)) ||
   path.join(app.getAppPath(), 'dist', 'client');
-const 端口偏好 = Number(process.env.GTA6_DESKTOP_PORT) || 0;
+const 固定端口 = Number(process.env.GTA6_DESKTOP_PORT) || 47816;
+const 端口候选数 = 10;
 
 const 类型表 = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -58,6 +59,56 @@ let 当前模式 = 默认模式;
 let 重建中 = false;
 
 const 模式配置路径 = () => path.join(app.getPath('userData'), '窗口模式.json');
+const 登录信息路径 = () => path.join(app.getPath('userData'), '登录信息.json');
+const 本地端口路径 = () => path.join(app.getPath('userData'), '本地端口.json');
+
+function 读取本地端口() {
+  try {
+    const 内容 = JSON.parse(fs.readFileSync(本地端口路径(), 'utf8'));
+    const 端口 = Number(内容 && 内容.端口);
+    return Number.isInteger(端口) && 端口 > 1024 && 端口 < 65536 ? 端口 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function 写入本地端口(端口) {
+  try {
+    fs.mkdirSync(path.dirname(本地端口路径()), { recursive: true });
+    fs.writeFileSync(本地端口路径(), JSON.stringify({ 端口 }), { encoding: 'utf8' });
+  } catch {}
+}
+
+function 读取登录信息() {
+  try {
+    const 内容 = JSON.parse(fs.readFileSync(登录信息路径(), 'utf8'));
+    return 内容 && typeof 内容 === 'object' && !Array.isArray(内容) ? 内容 : null;
+  } catch {
+    return null;
+  }
+}
+
+function 写入登录信息(信息) {
+  if (!信息 || typeof 信息 !== 'object' || Array.isArray(信息)) return false;
+  try {
+    fs.mkdirSync(path.dirname(登录信息路径()), { recursive: true });
+    const 临时 = `${登录信息路径()}.tmp`;
+    fs.writeFileSync(临时, JSON.stringify(信息), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(临时, 登录信息路径());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function 清除登录信息() {
+  try {
+    fs.rmSync(登录信息路径(), { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const 模式窗口参数 = (模式) => {
   if (模式 === '无边框') return { frame: false, fullscreen: false, resizable: true, maximizable: false, movable: true };
@@ -253,13 +304,36 @@ function 处理请求(请求, 响应) {
   });
 }
 
-function 启动服务() {
+function 尝端口(端口) {
   return new Promise((结束, 失败) => {
     服务 = http.createServer(处理请求);
     服务.on('upgrade', 代理升级);
-    服务.on('error', 失败);
-    服务.listen(端口偏好, '127.0.0.1', () => 结束(服务.address().port));
+    服务.once('error', (错误) => {
+      try { 服务.close(); } catch {}
+      if (错误 && 错误.code === 'EADDRINUSE') { 失败(错误); return; }
+      失败(错误);
+    });
+    服务.listen(端口, '127.0.0.1', () => {
+      服务.removeAllListeners('error');
+      服务.on('error', (错误) => console.error('GTA6_DESKTOP_SERVER_ERROR', 错误));
+      结束(服务.address().port);
+    });
   });
+}
+
+async function 启动服务() {
+  const 上次 = 读取本地端口();
+  const 候选 = [...new Set([上次, 固定端口, ...Array.from({ length: 端口候选数 }, (_, 序) => 固定端口 + 序 + 1)].filter(端口 => 端口 > 0))];
+  let 最后错误 = null;
+  for (const 端口 of 候选) {
+    try {
+      const 实得 = await 尝端口(端口);
+      if (实得 !== 上次) 写入本地端口(实得);
+      if (实得 !== 固定端口) console.warn('GTA6_DESKTOP_PORT_SHIFT', `固定端口 ${固定端口} 不可用，改用 ${实得} 并写盘复用`);
+      return 实得;
+    } catch (错误) { 最后错误 = 错误; }
+  }
+  throw 最后错误 ?? new Error('GTA6_DESKTOP_PORT_UNAVAILABLE');
 }
 
 function 拦截快捷键(窗口) {
@@ -299,7 +373,7 @@ function 创建窗口(端口, 模式) {
       sandbox: false,
       spellcheck: false,
       backgroundThrottling: false,
-      additionalArguments: [`--gta6-客户端版本=${读取版本()}`, `--gta6-窗口模式=${模式}`]
+      additionalArguments: [`--gta6-客户端版本=${读取版本()}`, `--gta6-窗口模式=${模式}`, `--gta6-登录路径=${登录信息路径()}`]
     }
   });
   窗口.setMenuBarVisibility(false);
@@ -370,6 +444,9 @@ function 注册窗口通道() {
     主窗口?.close();
     return true;
   });
+  ipcMain.handle('gta6:登录:读取', () => 读取登录信息());
+  ipcMain.handle('gta6:登录:保存', (事件, 信息) => 写入登录信息(信息));
+  ipcMain.handle('gta6:登录:清除', () => 清除登录信息());
 }
 
 if (!app.requestSingleInstanceLock()) {
