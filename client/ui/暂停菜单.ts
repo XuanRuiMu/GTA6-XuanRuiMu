@@ -8,6 +8,7 @@ import type { 资产窗口 } from '../gameplay/资产桥.js';
 import type { 完成度明细, 任务快照项 } from '../gameplay/世界客户端.js';
 import { 非零犯罪记录 } from '../../shared/domain/犯罪记录.js';
 import { 体型标题键, type 主角编号, type 主角页快照 } from '../../shared/domain/玩家状态.js';
+import { 游戏时钟时分 } from '../../shared/domain/世界时钟.js';
 
 export const 暂停标签定义 = Object.freeze([
   Object.freeze({ 编号: '主角', 按钮id: 'pause-profile', 页面id: 'pause-page-主角', 标题键: '暂停.主角' }),
@@ -523,13 +524,14 @@ export class 暂停菜单 {
     }
     const 时钟 = document.getElementById('pause-clock');
     if (时钟) {
-      const 现在 = new Date();
       const 区域 = 当前语言() === 'en-US' ? 'en-US' : 'zh-CN';
-      const 星期 = new Intl.DateTimeFormat(区域, { weekday: 'long' }).format(现在);
+      const 星期 = new Intl.DateTimeFormat(区域, { weekday: 'long' }).format(new Date());
+      const 分钟 = Number((globalThis as { __leonidaGameMinute?: number }).__leonidaGameMinute);
+      const { 时, 分 } = 游戏时钟时分(Number.isFinite(分钟) ? 分钟 : 0);
       时钟.textContent = 取文本('暂停.今日')
         .replace('{星期}', 星期)
-        .replace('{时}', String(现在.getHours()).padStart(2, '0'))
-        .replace('{分}', String(现在.getMinutes()).padStart(2, '0'));
+        .replace('{时}', String(时).padStart(2, '0'))
+        .replace('{分}', String(分).padStart(2, '0'));
     }
     const 现金 = document.getElementById('pause-cash');
     if (现金) 现金.textContent = 金额文本(取窗口().__leonidaSelfCash);
