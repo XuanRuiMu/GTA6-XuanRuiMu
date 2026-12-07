@@ -469,6 +469,9 @@ function 规范化好友(item: unknown): 玩家资料 {
   return { id: 文本(用户.id || 用户.yong_hu_id || raw.friendId), name: 文本(profile.yong_hu_ming || profile.name || 用户.yong_hu_ming || 用户.name || 用户.id, 'PLAYER'), signature: 文本(profile.qian_ming || profile.signature), online: raw.online === true || 用户.online === true };
 }
 
+const 载具模式 = (模式: unknown): 'car' | 'boat' | 'helicopter' | 'cyclist' =>
+  模式 === 'boat' ? 'boat' : 模式 === 'helicopter' ? 'helicopter' : 模式 === 'cyclist' ? 'cyclist' : 'car';
+
 export class 世界客户端 {
   private socket: WebSocket | null = null;
   private 序列 = 0;
@@ -506,13 +509,20 @@ export class 世界客户端 {
   private readonly 出生同步监听 = () => { if (!this.已同步出生) this.同步出生位置(); };
   private 同步出生位置(): void {
     if (this.已同步出生) return;
-    const position = this.快照?.self?.position as { x?: number; z?: number } | undefined;
+    const 自己 = this.快照?.self as { position?: { x?: number; y?: number; z?: number }; heading?: unknown; vehicleId?: unknown; vehicleSeat?: unknown; 本地模式?: unknown } | undefined;
+    const position = 自己?.position;
     if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
     const manager = window.__game?.controllerManager;
     if (!manager?.setMode || !manager.teleportActiveTo) return;
+    const 朝向 = 数字(自己?.heading, 0);
+    const 载具 = typeof 自己?.vehicleId === 'string' && 自己.vehicleId.length > 0 ? 自己.vehicleId : '';
+    const 座位 = 自己?.vehicleSeat === 'passenger' ? 'passenger' : 'driver';
     try {
-      manager.setMode('person');
-      manager.teleportActiveTo(Number(position.x), Number(position.z), 0);
+      if (载具) manager.设置服务器载具?.(载具, 座位, 座位 === 'passenger' ? 'person' : 载具模式(自己?.本地模式));
+      else if (自己?.本地模式 === 'diving') manager.设置服务器潜水?.(true);
+      else if (自己?.本地模式 === 'parachute') manager.设置服务器跳伞?.(true);
+      else manager.setMode('person');
+      manager.teleportActiveTo(Number(position.x), Number(position.z), 朝向, 数字(position.y));
     } catch (error) {
       console.error('出生同步失败', error instanceof Error ? error.message : '未知错误');
       return;

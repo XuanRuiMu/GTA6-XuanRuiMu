@@ -50,4 +50,4 @@ export function 读取数据库迁移(): string {
   return readFileSync(new URL('../../docs/数据库迁移.sql', import.meta.url), 'utf8');
 }
 
-export { 权威存档建表语句 } from './存档库.js';
+export { 权威存档建表语句, 权威存档SQLite建表语句, 权威存档架构版本 } from './存档库.js';
