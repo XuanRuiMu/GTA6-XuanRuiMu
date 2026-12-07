@@ -22,8 +22,8 @@ function 建房(种子?: Partial<玩家存档>): { 房间: 世界房间; 玩家:
 function 布置权威(玩家: 玩家状态): void {
   玩家.position = { x: 120, y: 0, z: -340 };
   玩家.heading = 0.5;
-  玩家.cash = 8000;
-  玩家.bank = 3000;
+  玩家.cash = 800;
+  玩家.bank = 7200;
   玩家.weapons = { fists: { magazine: 0, reserve: 0 }, pistol: { magazine: 7, reserve: 35 } };
   玩家.weapon = 'pistol';
   玩家.物品栏 = { 槽: [{ 物品id: 'food', 数量: 2 }], 修订: 玩家.物品栏.修订 + 1 };
@@ -45,9 +45,9 @@ test('权威_客户端上传十二位现金与银行_服务端数值不变并记
   布置权威(玩家);
   const 结果 = 房间.恢复权威存档(账号, 加载({ 现金: 1e12, 银行: 1e12 }), 权威(玩家));
   assert.equal(结果.ok, true);
-  assert.equal(玩家.cash, 8000);
-  assert.equal(玩家.bank, 3000);
-  assert.equal(结果.ok && 结果.回执.现金, 8000);
+  assert.equal(玩家.cash, 800);
+  assert.equal(玩家.bank, 7200);
+  assert.equal(结果.ok && 结果.回执.现金, 800);
   assert.deepEqual(结果.ok && 结果.回执.越权!.sort(), ['现金', '银行'].sort());
   assert.ok(日志.some(项 => 项.事件 === '存档越权字段已忽略' && 项.级别 === 'warn'));
 });
@@ -75,8 +75,8 @@ test('权威_客户端伪造校验和不产生任何提权', () => {
     内容: { 位置: { x: 120, y: 0, z: -340 }, 朝向: 0.5, 现金: 1e12, 银行: 1e12, 武器: { pistol: { magazine: 999, reserve: 100000 } }, 物品栏: [{ 物品: 'food', 数量: 999 }], 收藏: ['不存在'], 载具: 'car-1', 原生任务存档: { 版本: 1, 活动任务: null, 任务: {}, 已错过: [] } }
   }, 权威(玩家));
   assert.equal(结果.ok, true);
-  assert.equal(玩家.cash, 8000);
-  assert.equal(玩家.bank, 3000);
+  assert.equal(玩家.cash, 800);
+  assert.equal(玩家.bank, 7200);
   assert.deepEqual(玩家.weapons.pistol, { magazine: 7, reserve: 35 });
   assert.equal(玩家.物品栏.槽.length, 1);
   assert.deepEqual(玩家.收藏条目, ['收藏卡-01']);
@@ -190,8 +190,8 @@ test('权威_保存玩家进度只接受非经济字段_现金武器被忽略并
     收藏: ['不存在-99']
   });
   assert.equal(结果.ok, true);
-  assert.equal(玩家.cash, 8000);
-  assert.equal(玩家.bank, 3000);
+  assert.equal(玩家.cash, 800);
+  assert.equal(玩家.bank, 7200);
   assert.deepEqual(玩家.weapons.pistol, { magazine: 7, reserve: 35 });
   assert.deepEqual(玩家.物品栏.槽, [{ 物品id: 'food', 数量: 2 }]);
   assert.deepEqual(玩家.收藏条目, ['收藏卡-01']);
@@ -204,10 +204,10 @@ test('权威_保存玩家进度只接受非经济字段_现金武器被忽略并
 });
 
 test('权威_无权威存档时旧档只用非经济字段合成_经济保持服务端当前值', () => {
-  const { 房间, 玩家 } = 建房({ cash: 1234, bank: 5678 });
+  const { 房间, 玩家 } = 建房({ cash: 800, bank: 5678 });
   const 结果 = 房间.恢复权威存档(账号, 加载({ 位置: { x: 200, y: 0, z: 300 }, 朝向: 0.9, 现金: 1e12, 银行: 1e12, 武器: { pistol: { magazine: 9, reserve: 99999 } } }), null);
   assert.equal(结果.ok, true);
-  assert.equal(玩家.cash, 1234);
+  assert.equal(玩家.cash, 800);
   assert.equal(玩家.bank, 5678);
   assert.deepEqual(玩家.position, { x: 200, y: 0, z: 300 });
   assert.equal(玩家.heading, 0.9);
@@ -257,11 +257,11 @@ test('权威_走网络上传巨额现金只拿到服务端数值', async () => {
       else await new Promise(完成 => setTimeout(完成, 20));
     }
     assert.ok(事件, '未收到 save:loaded');
-    assert.equal(事件!.payload.现金, 8000);
-    assert.equal(事件!.payload.快照.现金, 8000);
+    assert.equal(事件!.payload.现金, 800);
+    assert.equal(事件!.payload.快照.现金, 800);
     assert.equal(事件!.payload.快照.武器.pistol.reserve, 35);
     assert.ok(事件!.payload.越权.includes('现金'));
-    assert.equal(应用.room.玩家.get(用户)!.cash, 8000);
+    assert.equal(应用.room.玩家.get(用户)!.cash, 800);
   } finally {
     套接字.close();
     await 应用.关闭();
@@ -279,7 +279,7 @@ test('权威存档库_按账号与槽位隔离_读回的是服务端导出快照
   await 库.写入(账号, '2', { ...甲档, cash: 12 });
   const 一号 = await 库.读取(账号, '1');
   const 二号 = await 库.读取(账号, '2');
-  assert.equal(一号?.cash, 8000);
+  assert.equal(一号?.cash, 800);
   assert.equal(二号?.cash, 12);
   assert.equal(await 库.读取('别人', '1'), null);
   await 库.删除(账号, '1');

@@ -39,7 +39,6 @@ export class 衣柜界面 {
     if (事件.code !== 衣柜按键 || 事件.repeat || 事件.ctrlKey || 事件.metaKey || 事件.altKey) return;
     const 目标 = 事件.target as HTMLElement | null;
     if (目标 && (目标.tagName === 'INPUT' || 目标.tagName === 'TEXTAREA' || 目标.isContentEditable)) return;
-    if (document.body.dataset.hud隐藏 === '1') return;
     事件.preventDefault();
     this.切换();
   };
