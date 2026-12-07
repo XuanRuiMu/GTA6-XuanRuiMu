@@ -1,4 +1,4 @@
-import { 取街块, 取分区, 取岛屿边界纵坐标 } from './城市配置.js';
+import { 取街块, 取分区, 取岛屿边界纵坐标, 取区域植被 } from './城市配置.js';
 import { 位置哈希 } from './随机.js';
 import { 品种区域权重 } from '../../../shared/domain/植被图谱.js';
 
@@ -43,8 +43,9 @@ function 判定植被区域(x, z, 街块) {
   return '住宅';
 }
 
-function 取区域品种(区域, 掷点) {
-  const 名表 = 区域品种表[区域] ?? 区域品种表.住宅;
+function 取区域品种(区域, 掷点, 位置 = null) {
+  const 生态 = 位置 ? 取区域植被(位置.x, 位置.z) : null;
+  const 名表 = 生态 && 生态.length ? 生态 : (区域品种表[区域] ?? 区域品种表.住宅);
   let 总 = 0;
   const 权重们 = 名表.map(名 => {
     const 权 = Math.max(0, Number(品种区域权重(名, 区域)) || 0);
@@ -130,7 +131,7 @@ function 布放街道树木(points, existingSites, isClear) {
     const r = 位置哈希(x, 6.1, z);
     const 街区种子 = 位置哈希(edge.block.cx, 7.3, edge.block.cz);
     const 区域 = 判定植被区域(x, z, edge.block);
-    const 品名 = 取区域品种(区域, 街区种子);
+    const 品名 = 取区域品种(区域, 街区种子, { x, z });
     const yaw = Math.atan2(edge.dx, edge.dz);
     const site = { x, y: 0.22, z, scale: narrow ? 0.54 + r * 0.1 : 0.6 + r * 0.2,
       species: 品名,

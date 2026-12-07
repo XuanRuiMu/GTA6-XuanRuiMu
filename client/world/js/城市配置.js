@@ -2,6 +2,7 @@ import { 纽约地理 } from './纽约地理数据.js';
 import { 点是否在多边形内 } from './多边形.js';
 import { 罪恶都市地名, 罪恶都市标签, 罪恶都市路名 } from './罪恶都市地名.js';
 import { 取文本 } from '../../locales/index.js';
+import { 区域表, 取区域 as 取区域定义, 取区域参数 as 取生态参数 } from '../../../shared/domain/区域表.js';
 
 
 const toPts = (flat) => {
@@ -603,6 +604,18 @@ function oldAxis(table, v, keepWithin = 20, rowScale = 1) {
 }
 const 旧帧坐标换算 = (x, z) => ({ x: oldAxis(OLD_AVE_X, x, 20, 0.6), z: oldAxis(OLD_ST_Z, z, 14, 0.68) });
 
+const 区域轮廓表 = new Map(区域表.map((区域) => [区域.id, [
+  { x: 区域.bounds.minX, z: 区域.bounds.minZ },
+  { x: 区域.bounds.maxX, z: 区域.bounds.minZ },
+  { x: 区域.bounds.maxX, z: 区域.bounds.maxZ },
+  { x: 区域.bounds.minX, z: 区域.bounds.maxZ }
+]]));
+const 区域轮廓集 = 区域表.map((区域) => 区域轮廓表.get(区域.id));
+const 取区域 = (x, z) => 取区域定义(x, z);
+const 区域参数 = (x, z) => 取生态参数(取区域(x, z)?.id);
+const 取区域植被 = (x, z) => 区域参数(x, z).植被;
+const 取区域天际线 = (x, z) => 区域参数(x, z).天际线;
+
 function 是否在输入框打字(e) {
   return e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT');
 }
@@ -676,6 +689,12 @@ export {
   取地点标签,
   旧帧坐标换算,
   是否在输入框打字,
+  区域表,
+  区域轮廓集,
+  取区域,
+  区域参数,
+  取区域植被,
+  取区域天际线,
   信号灯相位,
   黄灯剩余秒,
   行人过街信号

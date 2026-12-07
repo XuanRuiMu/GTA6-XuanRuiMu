@@ -22,7 +22,10 @@ export const 目的地注册表: readonly 目的地[] = Object.freeze([
   { id: 'jiaowai', x: -859.7, z: -5668.5, heading: 0, titleKey: '地点.郊区', 类别: '郊区' },
   { id: 'jichang', x: -1683.2, z: -5269, heading: Math.PI, titleKey: '地点.机场', 类别: '机场' }
 ]);
-const 目的地索引 = new Map(目的地注册表.map(目的地 => [目的地.id, 目的地]));
+export const 区域目的地注册表: readonly 目的地[] = Object.freeze([
+  { id: 'haibin-slice', x: -1160, z: 4890, heading: Math.PI, titleKey: '区域.罪恶都市海滩', 类别: '海滨' }
+]);
+const 目的地索引 = new Map([...目的地注册表, ...区域目的地注册表].map(目的地 => [目的地.id, 目的地]));
 const 限幅 = (值: number, 最小: number, 最大: number) => Math.max(最小, Math.min(最大, 值));
 const 数值 = (值: unknown, 回退: number) => typeof 值 === 'number' && Number.isFinite(值) ? 值 : 回退;
 function 海岸区间(z: number): Array<{ 西侧: number; 东侧: number }> {

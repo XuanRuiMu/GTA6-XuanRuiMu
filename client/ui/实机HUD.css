@@ -101,6 +101,33 @@ body > .hud-bottom-left {
   border-radius: 14px;
 }
 
+#minimap-card .hud-region {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--外观-面-98);
+  color: var(--外观-字-02);
+  font: 700 11px/1.1 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px var(--外观-字-128);
+  pointer-events: none;
+  transition: opacity .3s ease, transform .3s ease;
+}
+
+#minimap-card .hud-region.跨区 {
+  color: var(--外观-字-01);
+  background: var(--外观-面-137);
+  box-shadow: 0 0 0 1px var(--外观-线-78) inset;
+}
+
+#minimap-card .hud-region.hidden { display: none; }
+
 #minimap-card .radar-mode {
   position: absolute;
   left: 9px;
@@ -1467,7 +1494,8 @@ body.touch-enabled .hud-top-stack { top: max(var(--edge), env(safe-area-inset-to
 body.touch-enabled #minimap-card.panel.radar { width: 148px; border-radius: 12px; }
 body.touch-enabled #minimap-card.panel.radar.radar-circle { width: 96px; height: 96px; }
 body.touch-enabled #minimap-card .radar-north { transform: rotate(var(--north-angle, 0deg)) translateY(-33px) translateX(-50%); }
-body.touch-enabled #minimap-card .radar-mode { left: 7px; bottom: 6px; font-size: 10.5px; }
+body.touch-enabled #minimap-card .hud-region { font-size: 10px; letter-spacing: .12em; }
+#minimap-card .radar-mode { left: 7px; bottom: 6px; font-size: 10.5px; }
 body.touch-enabled #minimap-card .radar-mode .icon { width: 11px; height: 11px; }
 body.touch-enabled #minimap-card .radar-alt-read { font-size: 12px; }
 body.touch-enabled .wanted-hud { gap: 4px; }

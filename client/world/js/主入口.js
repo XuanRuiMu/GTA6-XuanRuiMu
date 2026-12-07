@@ -17,6 +17,8 @@ import { 创建场景颜色快照 } from './水面.js';
 import { 构建行政区 } from './行政区.js';
 import { 构建地标 } from './地标.js';
 import { 构建城市街块 } from './建筑.js';
+import { 生成垂直切片, 切片开关 } from './街区生成器/生成器注册.js';
+import { 构建区域切片 } from './切片构建.js';
 import { 构建街道细节 } from './街道细节.js';
 import { 创建交通系统, 创建高速车流 } from './交通.js';
 import { 构建路面标线 } from './路面标线.js';
@@ -208,7 +210,18 @@ async function initApp() {
   await showLoadingStage('blocks');
   const cityBlocks = 构建城市街块(scene, landmarkColliders);
   markInit('blocks');
-  const allColliders = [...landmarkColliders, ...cityBlocks.colliders, ...boroughs.colliders, ...(cityGrid.colliders || [])];
+  const 切片设置 = 切片开关();
+  let 区域切片 = null;
+  if (切片设置.开) {
+    try {
+      const 切片结果 = 生成垂直切片({ 形态: 切片设置.形态 });
+      区域切片 = 构建区域切片(scene, 切片结果);
+      console.info(`[世界区域] ${切片结果.区域id} ${切片结果.生成器}：建筑 ${切片结果.统计.建筑}、路网 ${切片结果.统计.路网段}、树木 ${切片结果.统计.树木}、家具 ${切片结果.统计.街道家具}、运河 ${切片结果.统计.运河段}`);
+    } catch (错误) {
+      console.error('[世界区域] 垂直切片构建失败，退回旧网格形态', 错误);
+    }
+  }
+  const allColliders = [...landmarkColliders, ...cityBlocks.colliders, ...boroughs.colliders, ...(cityGrid.colliders || []), ...(区域切片?.colliders || [])];
 
   await showLoadingStage('streetDetails');
   const [灯杆布放, 图集预计算] = await Promise.all([街面灯杆承诺, 叶簇图集承诺]);
@@ -251,6 +264,7 @@ async function initApp() {
   });
   let mapSystem = null;
   const cameraSystem = new 摄像机系统(renderer.domElement, controllerManager);
+  if (区域切片?.trees) 注册每帧回调(() => 区域切片.trees.update(cameraSystem.camera.position));
   cityGrid.水面系统.设置相机(cameraSystem.camera);
   const touchControls = new 触屏控制(controllerManager);
   const audioSystem = new 音响引擎({
@@ -286,6 +300,8 @@ async function initApp() {
   const 室内系统 = new 室内入口({ 场景: scene, 控制器: controllerManager, 相机: cameraSystem });
   globalThis.__game.worldInteractions = { 抢劫: 抢劫交互系统, 玩法: 玩法交互系统 };
   globalThis.__game.室内 = 室内系统;
+  globalThis.__game.区域切片 = 区域切片;
+  globalThis.__game.区域 = { 开关: 切片设置, 切片段数: 区域切片?.统计 ?? null };
   globalThis.__game.街道家具 = 街道家具系统;
   globalThis.__game.街面涂鸦 = 街面涂鸦;
   globalThis.__game.街道家具表 = { 人行道: cityGrid.sidewalks, 建筑: allColliders, 街区: 街区表, 道路: 道路表 };
