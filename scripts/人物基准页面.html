@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>人物基准</title><style>html,body{margin:0;background:#000;overflow:hidden}#信息{position:fixed;left:8px;top:8px;color:#0f0;font:12px monospace;white-space:pre}</style></head>
+<body>
+<div id="信息">初始化</div>
+<script type="module">
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+const 视场角 = 30;
+const 竖向占比 = 0.8;
+const 解码目录 = '/models/decoders/';
+const 资源名 = { lucia: 'Lucia', jason: 'Jason', casualwoman: 'CasualWoman', casualman: 'CasualMan' };
+
+const 场景 = new THREE.Scene();
+场景.background = new THREE.Color(0x000000);
+const 渲染器 = new THREE.WebGPURenderer({ antialias: true });
+渲染器.setSize(innerWidth, innerHeight);
+渲染器.setPixelRatio(1);
+document.body.appendChild(渲染器.domElement);
+await 渲染器.init();
+const 相机 = new THREE.PerspectiveCamera(视场角, innerWidth / innerHeight, 0.01, 5000);
+场景.add(new THREE.HemisphereLight(0xffffff, 0x808080, 2.2));
+const 主光 = new THREE.DirectionalLight(0xffffff, 2.4);
+主光.position.set(1.2, 2.4, 1.8);
+场景.add(主光);
+
+const draco = new DRACOLoader();
+draco.setDecoderPath(解码目录);
+const 加载器 = new GLTFLoader();
+加载器.setDRACOLoader(draco);
+加载器.setMeshoptDecoder(MeshoptDecoder);
+
+const 平涂材质 = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+
+function 量蒙皮包围(根) {
+  const 最小 = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const 最大 = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  const 点 = new THREE.Vector3();
+  const 收 = (v) => { 最小.min(v); 最大.max(v); };
+  根.traverse(节点 => {
+    if (节点.isBone) { 收(节点.getWorldPosition(点)); return; }
+    if (节点.isSkinnedMesh) {
+      const 数 = 节点.geometry?.attributes?.position?.count ?? 0;
+      const 步 = Math.max(1, Math.floor(数 / 4000));
+      for (let i = 0; i < 数; i += 步) { 节点.getVertexPosition(i, 点).applyMatrix4(节点.matrixWorld); 收(点); }
+      return;
+    }
+    if (!节点.isMesh || !节点.geometry) return;
+    if (!节点.geometry.boundingBox) 节点.geometry.computeBoundingBox();
+    const 盒 = 节点.geometry.boundingBox;
+    if (!盒) return;
+    for (const x of [盒.min.x, 盒.max.x]) for (const y of [盒.min.y, 盒.max.y]) for (const z of [盒.min.z, 盒.max.z]) {
+      点.set(x, y, z).applyMatrix4(节点.matrixWorld);
+      收(点);
+    }
+  });
+  return new THREE.Box3(最小, 最大);
+}
+
+let 当前 = null;
+
+async function 构建(角色, 模式 = '裸模型') {
+  const 键 = 资源名[String(角色).toLowerCase()];
+  if (!键) throw new Error('未知角色:' + 角色);
+  if (当前) 场景.remove(当前.根);
+  let gltf;
+  let 根;
+  if (模式 === '游戏管线') {
+    const { 读取人物资源, 准备人物模型 } = await import('/client/world/js/人物资源.js');
+    const 读 = await 读取人物资源(String(角色).toLowerCase());
+    if (!读 || 读.占位) throw new Error('读取人物资源占位或失败');
+    gltf = 读.gltf;
+    根 = 准备人物模型(gltf.scene, 1.75);
+    根.updateMatrixWorld(true);
+  } else {
+    gltf = await 加载器.loadAsync(`/models/${键}.glb`);
+    根 = gltf.scene;
+  }
+  根.updateMatrixWorld(true);
+  const 骨架 = [];
+  根.traverse(节点 => { if (节点.isSkinnedMesh) 骨架.push(节点.skeleton); });
+  for (const 骨骼 of 骨架) 骨骼.pose();
+  根.updateMatrixWorld(true);
+  const 原材质 = [];
+  根.traverse(节点 => { if (节点.isMesh) 原材质.push([节点, 节点.material]); });
+  const 包围 = 量蒙皮包围(根);
+  const 尺寸 = 包围.getSize(new THREE.Vector3());
+  const 中心 = 包围.getCenter(new THREE.Vector3());
+  let 网格数 = 0; let 三角数 = 0; const 贴图集 = new Set(); let 骨骼数 = 0; const 材质集 = new Set();
+  根.traverse(节点 => {
+    if (节点.isSkinnedMesh) 骨骼数 = Math.max(骨骼数, 节点.skeleton?.bones?.length ?? 0);
+    if (!节点.isMesh) return;
+    网格数++;
+    const 索引 = 节点.geometry?.index;
+    三角数 += Math.floor((索引 ? 索引.count : (节点.geometry?.attributes?.position?.count ?? 0)) / 3);
+    for (const 材质 of (Array.isArray(节点.material) ? 节点.material : [节点.material])) {
+      if (!材质) continue;
+      材质集.add(材质.uuid);
+      for (const 项 of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (材质[项]) 贴图集.add(材质[项].uuid);
+    }
+  });
+  场景.add(根);
+  当前 = { 根, 原材质, 包围, 尺寸, 中心, 角色: 键, gltf };
+  window.__基准信息 = {
+    角色: 键, 文件: `/models/${键}.glb`, 网格数, 三角数, 材质数: 材质集.size, 贴图数: 贴图集.size, 骨骼数,
+    尺寸: { x: Number(尺寸.x.toFixed(4)), y: Number(尺寸.y.toFixed(4)), z: Number(尺寸.z.toFixed(4)) },
+    中心: { x: Number(中心.x.toFixed(4)), y: Number(中心.y.toFixed(4)), z: Number(中心.z.toFixed(4)) },
+    动画数: gltf.animations.length
+  };
+  设方位(0);
+  return window.__基准信息;
+}
+
+function 设方位(角度度, 俯角 = 0) {
+  const θ = 角度度 * Math.PI / 180;
+  const 高度 = 当前.尺寸.y;
+  const 距离 = (高度 / 竖向占比 / 2) / Math.tan(视场角 * Math.PI / 360);
+  const 中心 = 当前.中心.clone();
+  相机.position.set(中心.x + Math.sin(θ) * 距离, 中心.y + Math.sin(俯角 * Math.PI / 180) * 距离, 中心.z + Math.cos(θ) * 距离);
+  相机.lookAt(中心);
+  相机.updateMatrixWorld(true);
+  渲染器.render(场景, 相机);
+  return { 距离: Number(距离.toFixed(4)), 高度: Number(高度.toFixed(4)), 相机: 相机.position.toArray().map(v => Number(v.toFixed(4))) };
+}
+
+function 平涂(开) {
+  for (const [节点, 材质] of 当前.原材质) 节点.material = 开 ? 平涂材质 : 材质;
+  if (开) { 场景.background = new THREE.Color(0x000000); }
+  else { 场景.background = new THREE.Color(0x101820); }
+  渲染器.render(场景, 相机);
+}
+
+let 混合器 = null;
+
+async function 播动画(名) {
+  if (!当前.片段) {
+    const { 读取人物资源 } = await import('/client/world/js/人物资源.js');
+    const 字符 = 当前.角色 === 'Jason' ? 'jason' : 'lucia';
+    const { gltf } = await 读取人物资源(字符);
+    当前.片段 = gltf.animations;
+  }
+  混合器 = new THREE.AnimationMixer(当前.根);
+  const 片段 = 当前.片段.find(项 => 项.name.toLowerCase() === String(名).toLowerCase()) ?? 当前.片段[0];
+  if (!片段) return { 缺: true };
+  const 动作 = 混合器.clipAction(片段);
+  动作.reset().setEffectiveWeight(1).play();
+  动作.time = 0;
+  混合器.update(0);
+  当前.根.updateMatrixWorld(true);
+  渲染器.render(场景, 相机);
+  return { 名: 片段.name, 时长: 片段.duration, 轨道: 片段.tracks.length, 片段数: 当前.片段.length };
+}
+
+function 静态姿势() {
+  if (混合器) { 混合器.stopAllAction(); 混合器 = null; }
+  当前.根.traverse(节点 => { if (节点.isSkinnedMesh && 节点.skeleton) 节点.skeleton.pose(); });
+  当前.根.updateMatrixWorld(true);
+  渲染器.render(场景, 相机);
+  return true;
+}
+
+window.__基准 = {
+  就绪: false,
+  构建,
+  设方位,
+  平涂,
+  播动画,
+  静态姿势,
+  info: () => window.__基准信息,
+  尺寸: () => ({ 宽: innerWidth, 高: innerHeight, 视场角, 竖向占比 })
+};
+
+await 构建('lucia');
+window.__基准.就绪 = true;
+document.getElementById('信息').textContent = JSON.stringify(window.__基准信息, null, 1);
+</script>
+</body>
+</html>
