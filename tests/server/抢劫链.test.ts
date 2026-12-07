@@ -41,14 +41,15 @@ test('抢劫链_便利店全流程服务端判定并自动完成抢劫任务', (
   推进时间(便利店.收银.收银毫秒);
   assert.equal(房间.动作('p1', 'rob:phase', 'cashier'), true);
   assert.equal(玩家.missionProgress['heist-shop'], 2);
-  const 收银后现金 = 玩家.cash;
-  assert.ok(收银后现金 >= 1000 + 750 + 便利店.收银.收入下限 + 1500);
+  const 收银后总额 = 玩家.cash + 玩家.bank;
+  assert.ok(收银后总额 >= 1000 + 750 + 便利店.收银.收入下限 + 1500);
+  assert.ok(玩家.cash <= 999);
   assert.equal((房间.快照('p1').self?.抢劫 as Record<string, unknown> | null | undefined)?.阶段, '监控');
   推进时间(便利店.监控毫秒);
   assert.equal(房间.动作('p1', 'rob:phase', 'hack'), true);
   assert.equal((房间.快照('p1').self?.抢劫 as Record<string, unknown> | null | undefined)?.阶段, '赃物');
   assert.equal(房间.动作('p1', 'rob:phase', 'loot'), true);
-  assert.ok(玩家.cash >= 收银后现金 + 便利店.赃物下限);
+  assert.ok(玩家.cash + 玩家.bank >= 收银后总额 + 便利店.赃物下限);
   assert.equal((房间.快照('p1').self?.抢劫 as Record<string, unknown> | null | undefined)?.阶段, '逃亡');
   房间.玩家.get('p1')!.position = { x: 便利店.x + 便利店.radius + 8, y: 0, z: 便利店.z };
   房间.推进(0.05);
@@ -108,24 +109,22 @@ test('抢劫链_任务进行中禁止传送与上车中断抢劫', () => {
   assert.equal(玩家.alive, true);
 });
 
-test('银行_存取受单笔与窗口上限约束且窗口到期重置', () => {
-  const { 房间, 推进时间 } = 新建房间();
-  const 玩家 = 房间.加入('p1', '甲', { ...初始玩家存档(), cash: 300000 });
+test('银行_存取只动口袋现金且受口袋上限约束', () => {
+  const { 房间 } = 新建房间();
+  const 玩家 = 房间.加入('p1', '甲', { ...初始玩家存档(), cash: 999, bank: 200000 });
   房间.玩家.get('p1')!.position = { x: -1851, y: 0, z: -2980 };
-  assert.equal(房间.动作('p1', 'bank:deposit', 100000), true);
-  assert.equal(看到存款(房间, 'p1'), 100000);
-  assert.equal(房间.动作('p1', 'bank:deposit', 100000), true);
-  assert.equal(看到存款(房间, 'p1'), 200000);
-  assert.equal(房间.动作('p1', 'bank:deposit', 100000), false);
+  assert.equal(房间.动作('p1', 'bank:deposit', 100000), false, '存款不能超过随身现金');
   assert.equal(房间.动作('p1', 'bank:deposit', 存取参数.单笔上限 + 1), false);
   assert.equal(房间.动作('p1', 'bank:deposit', 0), false);
-  assert.equal(玩家.cash, 100000);
-  推进时间(存取参数.窗口毫秒 + 1);
-  assert.equal(房间.动作('p1', 'bank:deposit', 100000), true);
-  assert.equal(看到存款(房间, 'p1'), 300000);
+  assert.equal(房间.动作('p1', 'bank:deposit', 1.5), false);
+  assert.equal(玩家.cash, 999);
+  assert.equal(房间.动作('p1', 'bank:deposit', 999), true);
+  assert.equal(看到存款(房间, 'p1'), 200999);
   assert.equal(玩家.cash, 0);
-  assert.equal(房间.动作('p1', 'bank:withdraw', 100000), true);
-  assert.equal(玩家.cash, 100000);
+  assert.equal(房间.动作('p1', 'bank:withdraw', 1000), false, '取款不得超过口袋上限');
+  assert.equal(房间.动作('p1', 'bank:withdraw', 999), true);
+  assert.equal(玩家.cash, 999);
+  assert.equal(房间.动作('p1', 'bank:withdraw', 1), false, '口袋已满不能再取');
   function 看到存款(房间: 世界房间, id: string): number {
     return Number(房间.快照(id).self?.bank ?? 0);
   }

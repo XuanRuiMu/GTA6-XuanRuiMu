@@ -36,6 +36,90 @@ export const 存取参数 = Object.freeze({
   窗口金额上限: 250000
 });
 
+export const 口袋现金上限 = 999;
+export const 分层账户上限 = 1000000000;
+
+export const 死亡掉落参数 = Object.freeze({
+  口袋比例: 0.1,
+  最低保留: 0
+});
+
+export type 现金账户 = { 现金: number; 银行: number };
+export type 分层去向 = '现金' | '银行' | '混合';
+
+export function 规范金额(值: unknown, 上限 = 分层账户上限): number {
+  if (typeof 值 !== 'number' || !Number.isFinite(值) || 值 <= 0) return 0;
+  return Math.min(上限, Math.floor(值));
+}
+
+export function 规范账户(现金: unknown, 银行: unknown): 现金账户 {
+  const 银行值 = 规范金额(银行);
+  const 现金值 = 规范金额(现金);
+  const 溢出 = Math.max(0, 现金值 - 口袋现金上限);
+  return { 现金: 现金值 - 溢出, 银行: Math.min(分层账户上限, 银行值 + 溢出) };
+}
+
+export function 清洗账户(账户: 现金账户): 现金账户 {
+  return { 现金: 规范金额(账户.现金), 银行: 规范金额(账户.银行) };
+}
+
+export function 口袋可收(账户: 现金账户): number {
+  return Math.max(0, 口袋现金上限 - 清洗账户(账户).现金);
+}
+
+export function 入账(账户: 现金账户, 金额: unknown): 现金账户 {
+  const 规范 = 规范账户(账户.现金, 账户.银行);
+  const 进 = 规范金额(金额, 分层账户上限 - 规范.现金 - 规范.银行);
+  if (进 <= 0) return 规范;
+  const 入袋 = Math.min(进, 口袋现金上限 - 规范.现金);
+  return { 现金: 规范.现金 + 入袋, 银行: Math.min(分层账户上限, 规范.银行 + (进 - 入袋)) };
+}
+
+export function 扣款(账户: 现金账户, 金额: unknown): 现金账户 | null {
+  const 规范 = 清洗账户(账户);
+  const 出 = 规范金额(金额);
+  if (出 <= 0 || 出 > 规范.现金 + 规范.银行) return null;
+  const 现金出 = Math.min(规范.现金, 出);
+  return { 现金: 规范.现金 - 现金出, 银行: 规范.银行 - (出 - 现金出) };
+}
+
+export function 存入银行(账户: 现金账户, 金额: unknown): 现金账户 | null {
+  const 规范 = 清洗账户(账户);
+  const 存 = 规范金额(金额);
+  if (存 <= 0 || 存 > 规范.现金 || 规范.银行 + 存 > 分层账户上限) return null;
+  return { 现金: 规范.现金 - 存, 银行: 规范.银行 + 存 };
+}
+
+export function 取出到口袋(账户: 现金账户, 金额: unknown): 现金账户 | null {
+  const 规范 = 清洗账户(账户);
+  const 取 = 规范金额(金额);
+  if (取 <= 0 || 取 > 规范.银行 || 取 > 口袋可收(规范)) return null;
+  return { 现金: 规范.现金 + 取, 银行: 规范.银行 - 取 };
+}
+
+export function 口袋取款上限(账户: 现金账户): number {
+  const 规范 = 清洗账户(账户);
+  return Math.min(规范.银行, 口袋可收(规范));
+}
+
+export function 死亡掉落(账户: 现金账户, 比例: number = 死亡掉落参数.口袋比例): { 账户: 现金账户; 掉落: number } {
+  const 规范 = 清洗账户(账户);
+  const 比 = typeof 比例 === 'number' && Number.isFinite(比例) ? Math.max(0, Math.min(1, 比例)) : 死亡掉落参数.口袋比例;
+  const 掉落 = Math.max(0, Math.min(规范.现金 - 死亡掉落参数.最低保留, Math.round(规范.现金 * 比)));
+  return { 账户: { 现金: 规范.现金 - 掉落, 银行: 规范.银行 }, 掉落 };
+}
+
+export function 被抢(账户: 现金账户, 金额: unknown): { 账户: 现金账户; 被抢: number } {
+  const 规范 = 清洗账户(账户);
+  const 目标 = 规范金额(金额);
+  const 实际 = Math.min(规范.现金, 目标);
+  return { 账户: { 现金: 规范.现金 - 实际, 银行: 规范.银行 }, 被抢: 实际 };
+}
+
+export function 支付(账户: 现金账户, 金额: unknown): 现金账户 | null {
+  return 扣款(账户, 金额);
+}
+
 export const 任务重玩参数 = Object.freeze({
   奖励系数: 0.25,
   奖励下限: 0

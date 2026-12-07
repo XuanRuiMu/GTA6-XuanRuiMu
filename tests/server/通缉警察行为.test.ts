@@ -338,17 +338,19 @@ test('警察_六星空旷处满血到死亡不少于三秒', () => {
   for (const 项 of 伤害) assert.ok(Number(项.payload?.damage) > 0 && Number(项.payload?.damage) <= 24, '单发伤害不得超过每秒伤害上限');
 });
 
-test('警察_六星被车撞死要交出全部口袋现金且复活不再清零', () => {
+test('警察_六星被车撞死按分层掉落口袋现金且复活不再清零', () => {
   const { 房间, 甲 } = 建房间();
   甲.wantedLevel = 6;
   甲.wantedHeat = 100;
   甲.cash = 760;
+  甲.bank = 4000;
   甲.health = 4;
   (房间 as unknown as { 死亡(id: string, 原因: 'player' | 'police'): void }).死亡('a', 'player');
-  assert.equal(甲.cash, 0, '六星非清场出口必须付出代价');
+  assert.equal(甲.cash, 684, '六星死亡按 10% 掉落随身现金');
+  assert.equal(甲.bank, 4000, '死亡不碰 BuckMe');
   assert.equal(甲.wantedLevel, 0, '付出代价后通缉解除');
   const 罚 = 房间.取出事件('a').find(项 => 项.type === 'police:fine');
-  assert.equal(罚?.payload?.现金, 760);
+  assert.equal(罚?.payload?.现金, 76);
   assert.equal(房间.动作('a', 'respawn'), true);
   assert.equal(甲.alive, true);
   assert.equal(甲.wantedLevel, 0);
