@@ -4,6 +4,7 @@ import { 创建材质守护 } from './材质守护.js';
 import { 创建诊断, 诊断开启 } from './诊断.js';
 import { 安装绘制计数器 } from './绘制计数器.js';
 import { 街面命中参数, 街面击杀上报冷却毫秒 } from '../../../shared/domain/街面命中领域.js';
+import { 推进游戏分钟, 游戏时钟时段, 时段对应预设, 取预设起始分钟 } from '../../../shared/domain/世界时钟.js';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, smoothstep, max } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -614,6 +615,9 @@ async function initApp() {
   let 行人区域 = '住宅区';
   let 行人时段 = '黄昏';
   let 时间缩放 = 1;
+  let 游戏分钟 = 取预设起始分钟((() => { try { return localStorage.getItem('leonida.time') || 'golden'; } catch { return 'golden'; } })());
+  let 上次时段 = 游戏时钟时段(游戏分钟);
+  globalThis.__leonidaGameMinute = 游戏分钟;
 
   const 警服表 = Object.freeze({
     patrol: Object.freeze({ 上衣: 0x1f3159, 衬衫: 0x9aa7c4, 裤: 0x141820, 鞋: 0x121214, 领带: 0x0d1526 }),
@@ -1138,7 +1142,13 @@ async function initApp() {
     if (任务演出系统.请求相机预设(预设)) return;
     selectCamera(预设, true);
   });
-  window.addEventListener('leonida:time-set', (e) => selectTime(String(e.detail || 'golden')));
+  window.addEventListener('leonida:time-set', (e) => {
+    const 预设 = String(e.detail || 'golden');
+    游戏分钟 = 取预设起始分钟(预设);
+    上次时段 = 游戏时钟时段(游戏分钟);
+    globalThis.__leonidaGameMinute = 游戏分钟;
+    selectTime(预设);
+  });
   window.addEventListener('leonida:time-scale', (e) => { 时间缩放 = 钳制时间缩放(e?.detail?.值 ?? e?.detail); });
   window.addEventListener('leonida:sound-set', (e) => {
     try { localStorage.setItem('leonida.sound', e.detail !== false ? '1' : '0'); } catch {   }
@@ -1445,6 +1455,13 @@ async function initApp() {
     段止('画质');
     const dt = 世界帧间隔(rawDt, 时间缩放);
     elapsed += dt;
+    游戏分钟 = 推进游戏分钟(游戏分钟, rawDt);
+    globalThis.__leonidaGameMinute = 游戏分钟;
+    const 时钟时段 = 游戏时钟时段(游戏分钟);
+    if (时钟时段 !== 上次时段) {
+      上次时段 = 时钟时段;
+      selectTime(时段对应预设[时钟时段]);
+    }
 
     段始();
     gamepadControls.update(帧dt);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   车库参数, 载具规格表, 取车种, 取载具规格, 空储物栏, 放入储物, 取出储物, 储物总件数, 储物总重量,
   储物格数, 规范化储物栏, 最近道路点, 车库点位表, 在车库范围内, 建车库, 登记载具, 存车, 取车, 召唤,
-  登记被盗, 找回, 卖车, 裁决取用
+  登记被盗, 找回, 卖车, 裁决取用, 注册载具, 取登记费, 取售价
 } from '../../shared/domain/车库领域.js';
 import { 东西道路X, 东西道路Z } from '../../shared/domain/罪恶都市世界.js';
 
@@ -188,4 +188,26 @@ test('车库_多人同抢一辆车裁决确定', () => {
     { 玩家id: 'b', 载具id: 'car-1', 时间: 100 }
   ]);
   assert.deepEqual(乙, 甲);
+});
+
+test('车库_登记按车价收费并装追踪器且给出售价', () => {
+  const 初 = 登记载具(建车库('p1'), 'car-1', 'coupe');
+  assert.ok(初.ok);
+  const 车库 = 初.ok ? 初.车库 : 建车库('p1');
+  const 规格 = 取载具规格('coupe');
+  const 费用 = 取登记费(规格);
+  const 售价 = 取售价(规格);
+  assert.ok(费用 >= 车库参数.最低登记费);
+  assert.ok(费用 < 售价);
+  assert.equal(注册载具(车库, 'car-1', 费用 - 1).ok, false, '现金不足应拒绝');
+  const 成功 = 注册载具(车库, 'car-1', 费用);
+  assert.ok(成功.ok);
+  if (成功.ok) {
+    assert.equal(成功.数据.费用, 费用);
+    assert.equal(成功.数据.追踪器, true);
+    assert.equal(成功.数据.售价, 售价);
+    assert.equal(成功.车库.车位.find(车 => 车.载具id === 'car-1')?.追踪器, true);
+  }
+  assert.equal(注册载具(成功.ok ? 成功.车库 : 车库, 'car-1', 1e9).ok, false, '重复登记应拒绝');
+  assert.equal(注册载具(建车库('p2'), 'car-1', 1e9).ok, false, '非本车库载具应拒绝');
 });

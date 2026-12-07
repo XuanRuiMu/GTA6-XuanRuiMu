@@ -45,6 +45,7 @@ type 界面状态 = {
   cash?: unknown;
   bank?: unknown;
   通缉识别?: unknown;
+  姿态?: { 瞄准?: unknown } | null;
   抢劫?: { 阶段?: unknown } | null;
 };
 
@@ -236,11 +237,12 @@ function 夹百分比(值: unknown): number {
 export const 状态条段数 = 1;
 export const HUD静止淡出毫秒 = 8000;
 
-export function 状态条可见(战斗: boolean, 血量: unknown, 体力: unknown, 专注: unknown): { 生命: boolean; 体力: boolean; 专注: boolean } {
+export function 状态条可见(_战斗: boolean, 血量: unknown, 体力: unknown, 专注: unknown, 瞄准 = false, 专注模式 = false): { 生命: boolean; 体力: boolean; 专注: boolean } {
   const 血 = 夹百分比(血量);
   const 体 = 夹百分比(体力);
   const 专 = 夹百分比(专注);
-  return { 生命: 血 < 100 || 体 > 0 || 专 > 0, 体力: 体 > 0, 专注: 专 > 0 && !战斗 };
+  const 专注显示 = 专 > 0 && (瞄准 === true || 专注模式 === true);
+  return { 生命: 血 < 100 || 体 > 0 || 专注显示, 体力: 体 > 0, 专注: 专注显示 };
 }
 
 export function 状态条段填充(值: unknown, 段数: unknown): number[] {
@@ -914,7 +916,8 @@ export class 游戏HUD {
     const 体力 = Math.max(0, Math.min(100, Number(状态.体力) || 0));
     const 专注 = Math.max(0, Math.min(100, Number(状态.focus) || 0));
     const 战斗 = 通缉 > 0 || 状态模式 === 'wanted';
-    const 条可见 = 状态条可见(战斗, 血量, 体力, 专注);
+    const 瞄准 = 状态.姿态?.瞄准 === true;
+    const 条可见 = 状态条可见(战斗, 血量, 体力, 专注, 瞄准);
     this.设置状态条('health', 血量);
     this.生命行?.classList.toggle('hidden', !条可见.生命);
     this.生命行?.classList.toggle('status-armor-ring', 护甲 > 0);
@@ -922,7 +925,7 @@ export class 游戏HUD {
     this.体力行?.classList.toggle('hidden', !条可见.体力);
     this.设置状态条('focus', 专注);
     if (this.专注薄条) this.专注薄条.style.width = `${专注}%`;
-    this.专注薄条框?.classList.toggle('hidden', 专注 <= 0);
+    this.专注薄条框?.classList.toggle('hidden', !条可见.专注);
     this.专注行?.classList.toggle('hidden', !条可见.专注 || 状态模式 === 'diving');
     document.body.classList.toggle('player-injured', 血量 < 40);
     const 武器视图 = 武器显示条件(状态);

@@ -1,5 +1,6 @@
 import { 反序列化成就, 序列化成就, type 成就存档 } from './成就领域.js';
 import { 完成度领域, type 完成度存档 } from './完成度领域.js';
+import { 规范化服装存档, type 服装存档 } from './服装领域.js';
 
 export const 存档版本 = 1;
 export const 存档槽位数量 = 3;
@@ -29,6 +30,7 @@ export type 存档内容 = {
   地名: string;
   成就?: 成就存档;
   完成度?: 完成度存档;
+  服装?: 服装存档;
   室内探索?: string[];
   载具收集?: string[];
   地名探索?: string[];
@@ -83,6 +85,7 @@ export function 规范化内容(原始: unknown): 存档内容 | null {
   }
   const 成就 = 源.成就 && typeof 源.成就 === 'object' ? 序列化成就(反序列化成就(源.成就).状态) : null;
   const 完成度 = 源.完成度 && typeof 源.完成度 === 'object' ? 恢复完成度存档(源.完成度) : null;
+  const 服装 = 源.服装 && typeof 源.服装 === 'object' ? 规范化服装存档(源.服装) : null;
   const 室内探索 = 规范化编号表(源.室内探索);
   const 载具收集 = 规范化编号表(源.载具收集);
   const 地名探索 = 规范化编号表(源.地名探索);
@@ -132,6 +135,7 @@ export function 规范化内容(原始: unknown): 存档内容 | null {
     地名: 文本(源.地名, 64),
     ...(成就 ? { 成就 } : {}),
     ...(完成度 ? { 完成度 } : {}),
+    ...(服装 ? { 服装 } : {}),
     ...(室内探索.length > 0 ? { 室内探索 } : {}),
     ...(载具收集.length > 0 ? { 载具收集 } : {}),
     ...(地名探索.length > 0 ? { 地名探索 } : {})
