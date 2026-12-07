@@ -1,12 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { 近景人物批, 可合批行人, 实例可绘制, 人物实例化参数 } from './人物实例化.js';
+import { 读取人群资源, 准备人物模型 } from './人物资源.js';
 import { 行人LOD距离阈值米 } from '../../../shared/domain/行人外观表.js';
 
-const 池容量 = 人物实例化参数.总实例上限;
+const 池容量 = 48;
 const 远距 = 行人LOD距离阈值米.远景;
 const 影半径 = 0.42;
-const 人行道高 = 0.012;
-const 车行道高 = 0.22;
 
 let _影贴图 = null;
 function 取影贴图() {
@@ -26,15 +24,66 @@ function 取影贴图() {
   return _影贴图;
 }
 
+class 人物槽 {
+  constructor(scene) {
+    this.root = new THREE.Group();
+    this.root.visible = false;
+    this.root.name = '近景真实人物';
+    this.mixer = null;
+    this.actions = new Map();
+    this.current = '';
+    this.character = '';
+    this.busy = false;
+    scene.add(this.root);
+  }
+
+  async 设置(character) {
+    if (this.character === character) return true;
+    this.character = character;
+    this.root.clear();
+    this.root.visible = false;
+    this.mixer = null;
+    this.actions.clear();
+    const { gltf } = await 读取人群资源(character);
+    if (this.character !== character) return false;
+    const model = 准备人物模型(gltf.scene);
+    model.traverse((节点) => { if (节点.isMesh) 节点.castShadow = false; });
+    this.root.add(model);
+    this.mixer = new THREE.AnimationMixer(model);
+    for (const clip of gltf.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
+    this.播放('idle');
+    return true;
+  }
+
+  播放(name) {
+    if (!this.mixer || this.current === name) return;
+    const next = this.actions.get(name) || this.actions.get('idle') || this.actions.values().next().value;
+    if (!next) return;
+    const previous = this.actions.get(this.current);
+    if (previous && previous !== next) previous.fadeOut(0.16);
+    next.reset().fadeIn(0.16).play();
+    this.current = name;
+  }
+
+  停止() {
+    this.mixer?.stopAllAction();
+    this.root.clear();
+    this.root.visible = false;
+    this.mixer = null;
+    this.actions.clear();
+    this.current = '';
+    this.character = '';
+  }
+}
+
 export class 近景人物池 {
   constructor(scene) {
     this.scene = scene;
-    this.批量 = new 近景人物批(scene);
-    void this.批量.准备();
+    this.地图 = new Map();
     this.候选 = [];
-    this.男表 = [];
-    this.女表 = [];
+    this.槽 = Array.from({ length: 池容量 }, () => new 人物槽(scene));
     this.相机位置 = new THREE.Vector3();
+    this.帧号 = 1;
     this._影矩阵 = new THREE.Matrix4();
     this._影位置 = new THREE.Vector3();
     this._影四元 = new THREE.Quaternion();
@@ -59,44 +108,76 @@ export class 近景人物池 {
     scene.add(this.阴影);
   }
 
+  async 创建(ped) {
+    const slot = this.槽.find(item => !item.busy);
+    if (!slot) return null;
+    slot.busy = true;
+    try {
+      const ok = await slot.设置(ped.rig.female ? 'lucia' : 'jason');
+      if (!ok) slot.busy = false;
+      return ok ? slot : null;
+    } catch {
+      slot.busy = false;
+      return null;
+    }
+  }
+
   更新(peds, camera, dt) {
     if (!camera) return;
     camera.getWorldPosition(this.相机位置);
     this.候选.length = 0;
+    this.帧号 = this.帧号 >= 2147483000 ? 1 : this.帧号 + 1;
     for (const ped of peds) {
-      if (!可合批行人(ped)) continue;
+      if (!ped.placed || ped.fall) continue;
       const dx = ped.x - this.相机位置.x, dz = ped.z - this.相机位置.z;
-      const 距离 = Math.hypot(dx, dz);
-      if (!实例可绘制(距离) || 距离 > 远距) continue;
-      ped._真实距离 = 距离;
+      const distance = Math.hypot(dx, dz);
+      if (distance > 远距) continue;
+      ped._真实距离 = distance;
+      ped._真实活跃 = this.帧号;
       this.候选.push(ped);
     }
-    this.候选.sort((甲, 乙) => 甲._真实距离 - 乙._真实距离);
-    this.男表.length = 0;
-    this.女表.length = 0;
+    this.候选.sort((a, b) => a._真实距离 - b._真实距离);
+    for (const [ped, slot] of this.地图) {
+      if (ped._真实活跃 === this.帧号) continue;
+      slot.root.visible = false;
+      slot.busy = false;
+      slot.播放('idle');
+      this.地图.delete(ped);
+    }
     let 影数 = 0;
-    for (const ped of this.候选) {
-      if (影数 >= 池容量) break;
-      const 地面 = ped.node ? 人行道高 : 车行道高;
-      (ped.rig.female ? this.女表 : this.男表).push({ 行人: ped, 地面 });
-      this._影位置.set(ped.x, 地面 + 0.02, ped.z);
+    for (const ped of this.候选.slice(0, 池容量)) {
+      let slot = this.地图.get(ped);
+      if (!slot) {
+        if (ped._真实人物请求) continue;
+        ped._真实人物请求 = true;
+        void this.创建(ped).then(result => {
+          if (result) {
+            result.busy = true;
+            this.地图.set(ped, result);
+          }
+          ped._真实人物请求 = false;
+        });
+        continue;
+      }
+      if (!slot.mixer) continue;
+      const speed = Math.hypot(ped.rig.vx || 0, ped.rig.vz || 0);
+      slot.root.position.set(ped.x, ped.node ? 0.012 : 0.22, ped.z);
+      slot.root.rotation.y = ped.rig.yaw || 0;
+      slot.root.visible = true;
+      const 静态行为 = ped.行为 === '排队' || ped.行为 === '交谈';
+      slot.播放(静态行为 ? 'idle' : speed > 1.5 ? 'run' : speed > 0.04 ? 'walk' : 'idle');
+      slot.mixer.update(Math.min(dt, 0.08));
+      this._影位置.set(ped.x, (ped.node ? 0.012 : 0.22) + 0.02, ped.z);
       this._影矩阵.compose(this._影位置, this._影四元, this._影缩放);
       this.阴影.setMatrixAt(影数++, this._影矩阵);
     }
     this.阴影.count = 影数;
     if (影数) this.阴影.instanceMatrix.needsUpdate = true;
-    this.批量.更新(this.男表, this.女表, dt);
-  }
-
-  统计() {
-    return this.批量.统计();
   }
 
   清理() {
-    this.批量.清理();
+    for (const slot of this.槽) slot.停止();
+    this.地图.clear();
     this.阴影.count = 0;
-    this.候选.length = 0;
-    this.男表.length = 0;
-    this.女表.length = 0;
   }
 }
