@@ -182,8 +182,8 @@ test('矩阵_断网_离线信号与余额隐藏联动', () => {
   assert.ok(内容().textContent.includes('$50'));
 });
 
-test('矩阵_语言切换_两套语言下应用标题与状态均更新', () => {
-  设置语言('en-US');
+test('矩阵_语言切换_两套语言下应用标题与状态均更新', async () => {
+  await 设置语言('en-US');
   打开('bank');
   assert.equal(标题(), 英文表['银行']);
   assert.ok(内容().textContent.includes(英文表['银行.现金']));
@@ -193,7 +193,7 @@ test('矩阵_语言切换_两套语言下应用标题与状态均更新', () => 
   打开('shorts');
   assert.equal(标题(), 英文表['手机.短视频']);
   assert.ok(内容().textContent.includes(英文表['手机.短视频.本地派生']));
-  设置语言('zh-CN');
+  await 设置语言('zh-CN');
   assert.equal(标题(), 中文表['手机.短视频']);
   for (const 应用 of 应用清单) {
     打开(应用.编号);

@@ -1,7 +1,7 @@
 import { 读取音频设置, 保存音频设置, 引导步骤列表, 读取字幕设置, 保存字幕设置, type 音频设置, type 字幕背景, type 字幕大小, type 字幕时机 } from './设置数据.js';
 import { 应用画质输入, 应用画质档位, 应用画质细项, 画质输入, 分辨率缩放选项, 画质细项文案键, 帧率选项, type 画质档位, type 画质开关 } from './画质设置.js';
 import { 画质档序 } from '../../shared/domain/画质档.js';
-import { 当前语言, 设置语言, 取文本, 订阅语言变更 } from '../locales/index.js';
+import { 当前语言, 设置语言, 取文本, 确保语言载入, 订阅语言变更 } from '../locales/index.js';
 import { 读取登录凭据 } from './账号数据.js';
 import { 出血设置存储键, 断肢设置存储键 as 断肢存储键, 血腥度存储键, 血腥度上限, 夹血腥度 } from '../../shared/domain/血腥参数.js';
 import { 创建输入设置, 是否正在捕获改键 } from './输入设置界面.js';
@@ -1081,7 +1081,9 @@ export class 设置与引导 {
     const 语言行 = 标签(取文本('设置.语言'), 语言);
     this.绑定文案(语言行, '设置.语言');
     this.绑定文案(语言, '设置.语言', 'aria-label');
-    语言.addEventListener('change', () => 设置语言(语言.value));
+    语言.addEventListener('change', () => { void 设置语言(语言.value); });
+    语言.addEventListener('pointerenter', () => { void 确保语言载入('en-US'); });
+    语言.addEventListener('focus', () => { void 确保语言载入('en-US'); });
     const 时间 = document.createElement('select');
     时间.id = 'settings-time';
     const 当前时段 = 读取文本值('leonida.time', 'golden');
