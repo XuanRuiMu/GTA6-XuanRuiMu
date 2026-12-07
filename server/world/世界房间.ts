@@ -89,6 +89,7 @@ import { 输入已过期 } from '../../shared/domain/移动输入参数.js';
 import { 船只手感_待校准, 滑行船只速度 } from '../../shared/domain/船只手感.js';
 import { 反序列化成就, 序列化成就, 领取奖励 as 领取成就奖励 } from '../../shared/domain/成就领域.js';
 import { 完成度领域 } from '../../shared/domain/完成度领域.js';
+import { 规范化服装存档 } from '../../shared/domain/服装领域.js';
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
 
 const 任务进度码: Readonly<Record<string, number>> = Object.freeze({
@@ -98,7 +99,7 @@ const 任务进度码: Readonly<Record<string, number>> = Object.freeze({
   已完成: 2, completed: 2
 });
 
-type 额外进度 = { 成就?: unknown; 完成度?: unknown; 室内探索?: string[]; 载具收集?: string[]; 地名探索?: string[] };
+type 额外进度 = { 成就?: unknown; 完成度?: unknown; 服装?: unknown; 室内探索?: string[]; 载具收集?: string[]; 地名探索?: string[] };
 
 const 探索编号上限 = 200;
 const 室内编号集 = new Set(Object.keys(室内场所表));
@@ -132,6 +133,10 @@ function 清洗额外进度(原始: unknown): { 值: 额外进度; 接受: strin
     领域.恢复(源.完成度);
     const 存档 = 领域.存档();
     if (存档.最近获得.length > 0 || 存档.里程碑已领.length > 0) { 值.完成度 = 存档; 接受.push('完成度'); }
+  }
+  if (源.服装 && typeof 源.服装 === 'object') {
+    const 服装 = 规范化服装存档(源.服装);
+    if (JSON.stringify(服装).length <= 100_000) { 值.服装 = 服装; 接受.push('服装'); }
   }
   const 室内 = 清洗编号表(源.室内探索, 室内编号集);
   if (室内.length > 0) { 值.室内探索 = 室内; 接受.push('室内探索'); }

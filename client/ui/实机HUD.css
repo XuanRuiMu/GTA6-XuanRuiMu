@@ -345,6 +345,17 @@ body > .hud-bottom-left {
 .wardrobe-item span { color: var(--外观-字-92); font-size: 13px; }
 .wardrobe-item.wardrobe-current { border-color: var(--外观-线-43); box-shadow: inset 0 0 0 1px var(--外观-线-43); }
 .wardrobe-close { justify-self: end; min-height: 40px; padding: 0 22px; border: 0; background: var(--外观-面-93); color: var(--外观-字-01); font-weight: 800; }
+.wardrobe-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.wardrobe-tab { flex: 1 1 0; min-height: 36px; padding: 0 10px; border: 1px solid var(--外观-线-74); background: var(--外观-面-65); color: var(--外观-字-92); font-weight: 700; font-size: 13px; }
+.wardrobe-tab.wardrobe-tab-active { border-color: var(--外观-线-43); color: var(--外观-字-01); box-shadow: inset 0 0 0 1px var(--外观-线-43); }
+.wardrobe-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wardrobe-slots { display: grid; gap: 6px; border-top: 1px solid var(--外观-线-74); padding-top: 10px; }
+.wardrobe-slots-title { font-weight: 700; font-size: 13px; letter-spacing: .04em; color: var(--外观-字-92); }
+.wardrobe-slot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+.wardrobe-slot-name { font-weight: 700; font-size: 13px; }
+.wardrobe-slot-summary { color: var(--外观-字-92); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wardrobe-slot-save, .wardrobe-slot-apply { min-height: 30px; padding: 0 12px; border: 1px solid var(--外观-线-74); background: var(--外观-面-65); color: var(--外观-字-01); font-size: 12px; }
+.wardrobe-slot-apply:disabled { opacity: .4; }
 @keyframes wanted-flash {
   0%, 100% { opacity: 1; }
   50% { opacity: var(--HUD-星闪最低); }
