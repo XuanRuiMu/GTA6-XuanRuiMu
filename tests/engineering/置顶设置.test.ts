@@ -195,6 +195,7 @@ test('置顶设置_Esc 无面板时打开设置，有面板时交给面板自己
   const 环境 = 安装环境();
   try {
     设置入口.安装设置入口();
+    环境.入口屏.classList.add('hidden');
     const ESC = { type: 'keydown', code: 'Escape', target: { tagName: 'BODY' }, preventDefault: () => {}, stopImmediatePropagation: () => {} };
     环境.窗口.dispatchEvent(ESC);
     assert.deepEqual(环境.事件记录.at(-1), { type: 'leonida:settings', detail: 'settings' });
@@ -203,6 +204,22 @@ test('置顶设置_Esc 无面板时打开设置，有面板时交给面板自己
     const 条数 = 环境.事件记录.filter(项 => 项.type === 'leonida:settings').length;
     环境.窗口.dispatchEvent(ESC);
     assert.equal(环境.事件记录.filter(项 => 项.type === 'leonida:settings').length, 条数, '面板打开时 Esc 不再向上重复开面板');
+  } finally {
+    环境.还原();
+  }
+});
+
+test('置顶设置_入口层或认证层可见时Esc不开设置盖在上面', () => {
+  const 环境 = 安装环境();
+  try {
+    设置入口.安装设置入口();
+    const ESC = { type: 'keydown', code: 'Escape', target: { tagName: 'BODY' }, preventDefault: () => {}, stopImmediatePropagation: () => {} };
+    环境.窗口.dispatchEvent(ESC);
+    assert.equal(环境.事件记录.filter(项 => 项.type === 'leonida:settings').length, 0, '入口层可见时 Esc 不得打开设置');
+    环境.入口屏.classList.add('hidden');
+    环境.事件记录.length = 0;
+    环境.窗口.dispatchEvent(ESC);
+    assert.deepEqual(环境.事件记录.at(-1), { type: 'leonida:settings', detail: 'settings' }, '入口层隐藏后 Esc 才打开设置');
   } finally {
     环境.还原();
   }

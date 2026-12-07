@@ -1,6 +1,7 @@
 import { 取文本, 当前语言 } from '../locales/index.js';
 import { 接口地址 } from '../network/接口地址.js';
-import { 保存登录凭据, 读取登录凭据, 清除登录凭据, 读取账号选项, 保存账号选项, 认证文案键, 提取登录令牌, 冷却剩余毫秒, 登录退避毫秒, 认证超时毫秒, 时区 } from './账号数据.js';
+import { 保存登录凭据, 读取登录凭据, 清除登录凭据, 读取账号选项, 保存账号选项, 认证文案键, 提取登录令牌, 冷却剩余毫秒, 登录退避毫秒, 认证超时毫秒, 时区, 令牌已过期 } from './账号数据.js';
+import { 订阅会话失效 } from './会话失效.js';
 import { 挂载认证卡片, 抹去认证层, 默认选项, type 认证服务, type 认证结果, type 人机挑战 as 卡片人机挑战, type 验证码用途 } from './认证卡片.js';
 import 用户协议中文 from './条款/用户协议.txt?raw';
 import 隐私政策中文 from './条款/隐私政策.txt?raw';
@@ -16,6 +17,7 @@ let 已认证 = false;
 let 连续登录失败 = 0;
 let 退避到 = 0;
 let 上次发码 = 0;
+let 失效处理中 = false;
 
 function 启动世界(): void {
   if (世界) return;
@@ -62,6 +64,7 @@ function 完成加载(): void {
 }
 function 进入游戏(): void {
   已认证 = true;
+  window.dispatchEvent(new Event('leonida:settings-sync-start'));
   设置认证可见(false);
   卡片?.关闭();
   元素('entry-screen')?.classList.add('hidden');
@@ -69,6 +72,7 @@ function 进入游戏(): void {
   启动加载();
 }
 function 退出登录(): void {
+  window.dispatchEvent(new Event('leonida:settings-sync-stop'));
   世界?.停止();
   世界 = null;
   已认证 = false;
@@ -182,7 +186,11 @@ let 卡片: ReturnType<typeof 挂载认证卡片> | null = null;
 async function 恢复会话(): Promise<void> {
   const 凭据 = 读取登录凭据();
   if (!凭据) { 显示入口(); return; }
-  if (!凭据.refreshToken && !凭据.refreshTokenId) { 进入游戏(); return; }
+  if (!凭据.refreshToken && !凭据.refreshTokenId) {
+    if (令牌已过期(凭据.token)) { 清除登录凭据(); 显示入口(); return; }
+    进入游戏();
+    return;
+  }
   try {
     const data = await 请求(接口地址('认证/刷新'), { refreshToken: 凭据.refreshTokenId || 凭据.refreshToken });
     if (data.ok && 接收登录(data, true, false).成功) { 进入游戏(); return; }
@@ -219,6 +227,11 @@ export function 初始化界面(): void {
   元素('pause-resume')?.addEventListener('click', () => window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: false })));
   元素('pause-logout')?.addEventListener('click', 退出登录);
   window.addEventListener('leonida:authenticated', 启动世界);
+  订阅会话失效(() => {
+    if (失效处理中 || (!已认证 && !读取登录凭据())) return;
+    失效处理中 = true;
+    try { 退出登录(); } finally { 失效处理中 = false; }
+  });
   window.addEventListener('leonida:world-ready', () => { 场景已就绪 = true; 完成加载(); });
   window.addEventListener('leonida:player-ready', () => { 玩家已就绪 = true; 完成加载(); });
   window.addEventListener('leonida:world-failed', () => { 场景已就绪 = false; 隐藏加载(); 已认证 = false; 显示入口(); });

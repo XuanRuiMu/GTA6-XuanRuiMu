@@ -4,6 +4,7 @@ import { 读取登录凭据 } from './账号数据.js';
 import { 绑定存储键, 归一化绑定, 序列化绑定, 设置当前绑定, 取当前绑定 } from '../input/绑定.js';
 import { 鼠标参数存储键, 触屏参数存储键, 输入参数版本, 归一化鼠标参数, 归一化触屏参数, 读取鼠标参数, 读取触屏参数 } from '../input/输入参数.js';
 import { 画质输入, 应用画质输入 } from './画质设置.js';
+import { 报告会话失效, 响应认证失效 } from './会话失效.js';
 
 export type 音频设置 = { ambient: number; events: number; vehicles: number; people: number; music: number };
 export type 引导步骤 = { titleKey: string; bodyKey: string; actionKey: string };
@@ -133,6 +134,7 @@ const 设置同步间隔毫秒 = 5000;
 
 export async function 拉取服务端设置(令牌: string): Promise<boolean> {
   const 响应 = await fetch(接口地址('settings'), { headers: { authorization: `Bearer ${令牌}` }, signal: AbortSignal.timeout(8000) });
+  if (响应认证失效(响应.status)) 报告会话失效();
   if (!响应.ok) return false;
   const 数据 = await 响应.json() as { shu_ju?: unknown };
   if (!数据.shu_ju) return false;
@@ -146,10 +148,20 @@ export async function 上传服务端设置(令牌: string): Promise<boolean> {
     body: JSON.stringify({ 设置: 采集设置包() }),
     signal: AbortSignal.timeout(8000)
   });
+  if (响应认证失效(响应.status)) 报告会话失效();
   return 响应.ok;
 }
 
 let 同步已启动 = false;
+let 同步计时: number | null = null;
+let 世界在线 = false;
+
+export function 停止设置同步(): void {
+  if (同步计时 !== null) window.clearInterval(同步计时);
+  同步计时 = null;
+  同步已启动 = false;
+  世界在线 = false;
+}
 
 export function 启动设置同步(): void {
   if (同步已启动 || typeof window === 'undefined') return;
@@ -170,6 +182,7 @@ export function 启动设置同步(): void {
     if (应用进行中 || 上报中) return;
     const 文本 = JSON.stringify(采集设置包());
     if (文本 === 上次同步文本) return;
+    if (!世界在线) return;
     上报中 = true;
     try {
       if (await 上传服务端设置(令牌)) 上次同步文本 = 文本;
@@ -181,6 +194,7 @@ export function 启动设置同步(): void {
   for (const 事件名 of ['leonida:audio-settings', 'leonida:subtitle-settings', 'leonida:quality', 'leonida:sound-set', 'leonida:输入参数变更']) {
     window.addEventListener(事件名, () => { void 同步(); });
   }
+
   window.addEventListener('pagehide', () => {
     const 令牌 = 读取登录凭据()?.token ?? '';
     if (!令牌 || 应用进行中) return;
@@ -193,6 +207,13 @@ export function 启动设置同步(): void {
       }).catch(() => {});
     } catch {}
   });
-  window.setInterval(() => { void 同步(); }, 设置同步间隔毫秒);
+  同步计时 = window.setInterval(() => { void 同步(); }, 设置同步间隔毫秒);
   void 同步();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('leonida:online', () => { 世界在线 = true; });
+  window.addEventListener('leonida:offline', () => { 世界在线 = false; });
+  window.addEventListener('leonida:settings-sync-stop', 停止设置同步);
+  window.addEventListener('leonida:settings-sync-start', 启动设置同步);
 }
