@@ -26,7 +26,6 @@ const 地址 = process.env.GTA6_QA_URL || `http://127.0.0.1:${端口页面}/GTA6
 const 输出目录 = resolve('临时文件/街面交通/证据');
 const 锁路径 = process.env.GTA6_BROWSER_LOCK || 'C:/Users/xuanr/.capy/work/gta6-浏览器.lock';
 const 进程表 = { 日志: [] };
-const 结果 = [];
 const 浏览器错误 = [];
 const 网络错误 = [];
 const 场景记录 = [];
@@ -34,7 +33,6 @@ let 浏览器 = null;
 let 锁句柄 = null;
 
 function 记(内容, 细节 = {}) { console.log(`[街面交通取证] ${内容} ${JSON.stringify(细节)}`); }
-const 数 = (值, 位 = 3) => (Number.isFinite(Number(值)) ? Number(Number(值).toFixed(位)) : null);
 const 等 = 毫秒 => new Promise(完成 => setTimeout(完成, 毫秒));
 
 function 拿锁() {
@@ -156,7 +154,15 @@ async function 打开页面(票值, 角色) {
   }, { 票值, 角色 });
   const 页 = await 上下文.newPage();
   页.on('pageerror', 错 => 浏览器错误.push(`pageerror:${错.message}`));
-  页.on('console', 消息 => { if (消息.type() === 'error') 浏览器错误.push(`console:${消息.text().slice(0, 400)}`); });
+  页.on('console', 消息 => {
+    if (消息.type() !== 'error') return;
+    const 文本 = 消息.text().slice(0, 400);
+    浏览器错误.push(`console:${文本}`);
+    if (!文本.includes('Render pipeline creation failed')) return;
+    页.evaluate(() => ({ 档位: window.__game?.quality?.档位 ?? null, 模式: window.__game?.controllerManager?.activeMode ?? null, 载具: window.__leonidaWorld?.快照?.self?.vehicleId ?? null }))
+      .then(上下文 => 记('管线失败上下文', { ...上下文, 文本: 文本.slice(0, 120) }))
+      .catch(() => {});
+  });
   页.on('crash', () => 浏览器错误.push('pagecrash'));
   页.on('response', 响应 => { if (响应.status() >= 400) 网络错误.push({ url: 响应.url(), status: 响应.status() }); });
   await 页.goto(地址, { waitUntil: 'domcontentloaded' });
@@ -282,27 +288,6 @@ async function 观察(页, 名称, 毫秒, 备注 = {}) {
   场景记录.push(汇总);
   记(名称, { 帧率: 汇总.帧率, 最小车距: 汇总.最小车距, 最小车速: 汇总.最小车速, 恐慌帧, 刹停帧, 鸣笛次数: 鸣笛, 碰撞, 事件, 血量: 汇总.血量, 通缉: 汇总.通缉, 倒地帧 });
   return 汇总;
-}
-
-async function 交互探针(页) {
-  return 页.evaluate(() => {
-    const 交通 = window.__game?.trafficSystem;
-    const 管理 = window.__game?.controllerManager;
-    const 位置 = 管理?.getActiveEntity?.()?.position ?? {};
-    let 最近 = null;
-    for (const v of 交通?.cars ?? []) {
-      if (!v.edge) continue;
-      const d = Math.hypot(v.x - 位置.x, v.z - 位置.z);
-      if (!最近 || d < 最近.距离) 最近 = { 序号: v.slot, 距离: Number(d.toFixed(2)), 速度: Number((v.speed || 0).toFixed(2)), x: v.x, z: v.z };
-    }
-    const 车实体 = (window.__leonidaWorld?.快照?.entities || []).filter(体 => 体.kind === 'vehicle');
-    return {
-      最近街车: 最近,
-      服务器载具数: 车实体.length,
-      服务器载具: 车实体.slice(0, 4).map(体 => ({ id: 体.id, x: 体.position?.x, z: 体.position?.z })),
-      HUD提示: window.__leonidaWorld?.HUD?.当前世界提示 ?? null
-    };
-  });
 }
 
 async function 连接陪玩(票) {

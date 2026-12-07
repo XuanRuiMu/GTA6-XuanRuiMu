@@ -7,7 +7,8 @@ import { 按键显示名 } from '../../client/input/绑定.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文 } from '../../client/locales/en-US.js';
 
-const 读 = (相对: string) => readFileSync(new URL(相对, import.meta.url), 'utf8');
+const 读 = (相对: string) => readFileSync(new URL(相对, import.meta.url), 'utf8').split('\r\n').join('\n');
+
 const HUD文件 = 读('../../client/ui/游戏HUD.ts');
 const 交通文件 = 读('../../client/world/js/交通.js');
 const 设置文件 = 读('../../client/ui/设置与引导.ts');
