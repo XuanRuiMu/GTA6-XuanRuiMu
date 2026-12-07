@@ -13,6 +13,7 @@ import { 清理旧临时配置目录 } from './浏览器收尸.mjs';
 process.env.GTA6_JWT_SECRET ||= 'local-development-secret-change-me-32-bytes-minimum';
 process.env.GTA6_ACCOUNT_MODE = 'local';
 process.env.GTA6_SQLITE_PATH = resolve('临时文件/街面交通/取证.sqlite');
+for (const 后缀 of ['', '-wal', '-shm']) { try { unlinkSync(`${process.env.GTA6_SQLITE_PATH}${后缀}`); } catch {} }
 
 const 引入 = createRequire(import.meta.url);
 const 转码入口 = 引入.resolve('tsx/esm/api');
@@ -392,7 +393,19 @@ async function 主流程() {
   const 乙在座 = 乙.快照?.self?.vehicleId === 'car-1';
   const 抢车前 = await 页.evaluate(() => {
     const 世界 = window.__leonidaWorld;
-    return { 自己载具: 世界?.快照?.self?.vehicleId ?? null, 通缉: 世界?.快照?.self?.wantedLevel ?? 0, 提示: 世界?.HUD?.当前世界提示 ?? null };
+    const 表 = [];
+    try { 世界?.HUD?.世界提示表?.forEach?.(值 => 表.push(值)); } catch {}
+    let 候选 = null;
+    try { 候选 = 世界?.载具交互候选?.() ?? null; } catch (错) { 候选 = 'ERROR:' + String(错?.message ?? 错); }
+    return {
+      自己载具: 世界?.快照?.self?.vehicleId ?? null,
+      通缉: 世界?.快照?.self?.wantedLevel ?? 0,
+      自己位置: 世界?.快照?.self?.position ?? null,
+      提示: 世界?.HUD?.当前世界提示 ?? null,
+      提示表: 表,
+      候选,
+      玩家: (世界?.快照?.players || []).map(p => ({ id: p.id, vehicleId: p.vehicleId, seat: p.vehicleSeat }))
+    };
   });
   await 页.keyboard.press('KeyE');
   await 等(1800);
