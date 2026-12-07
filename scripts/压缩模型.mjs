@@ -186,13 +186,14 @@ function 合并重复皮肤(doc) {
 
 async function 编码档位(io, 原件路径, 档位) {
   const doc = await io.read(原件路径);
+  const 有蒙皮 = doc.getRoot().listSkins().length > 0;
   const 步骤 = [prune(), dedup(), weld(), resample()];
   if (档位.简化比 < 1) 步骤.push(simplify({ simplifier: MeshoptSimplifier, ratio: 档位.简化比, error: 档位.简化误差, lockBorder: false }));
-  步骤.push(quantize({
-     quantizePosition: 配置.顶点量化位.位置,
-     quantizeNormal: 配置.顶点量化位.法线,
-     quantizeTexcoord: 配置.顶点量化位.纹理,
-     quantizeWeight: 配置.顶点量化位.权重
+  if (!有蒙皮) 步骤.push(quantize({
+    quantizePosition: 配置.顶点量化位.位置,
+    quantizeNormal: 配置.顶点量化位.法线,
+    quantizeTexcoord: 配置.顶点量化位.纹理,
+    quantizeWeight: 配置.顶点量化位.权重
   }));
   步骤.push(textureCompress({ targetFormat: 档位.纹理格式, encoder: sharp, quality: 档位.纹理质量, resize: [档位.纹理长边, 档位.纹理长边], filter: 配置.纹理插值 }));
   if (档位.编码 === 'draco') 步骤.push(draco({ method: 'edgebreaker' }));

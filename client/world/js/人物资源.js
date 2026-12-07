@@ -50,10 +50,40 @@ export function 动画名称(名称列表, 期望) {
   return 名称列表.find(名称 => 名称.toLowerCase() === 期望) ?? 名称列表[0] ?? '';
 }
 
+function 量蒙皮包围(模型) {
+  const 最小 = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const 最大 = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  const 点 = new THREE.Vector3();
+  const 收 = (v) => { 最小.min(v); 最大.max(v); };
+  模型.traverse(节点 => {
+    if (节点.isBone) { 收(节点.getWorldPosition(点)); return; }
+    if (节点.isSkinnedMesh) {
+      const 数 = 节点.geometry?.attributes?.position?.count ?? 0;
+      const 步 = Math.max(1, Math.floor(数 / 2000));
+      for (let i = 0; i < 数; i += 步) { 节点.getVertexPosition(i, 点).applyMatrix4(节点.matrixWorld); 收(点); }
+      return;
+    }
+    if (!节点.isMesh) return;
+    const 几何 = 节点.geometry;
+    if (!几何) return;
+    if (!几何.boundingBox) 几何.computeBoundingBox();
+    if (!几何.boundingBox) return;
+    for (const x of [几何.boundingBox.min.x, 几何.boundingBox.max.x]) {
+      for (const y of [几何.boundingBox.min.y, 几何.boundingBox.max.y]) {
+        for (const z of [几何.boundingBox.min.z, 几何.boundingBox.max.z]) {
+          点.set(x, y, z).applyMatrix4(节点.matrixWorld);
+          收(点);
+        }
+      }
+    }
+  });
+  return new THREE.Box3(最小, 最大);
+}
+
 export function 准备人物模型(源模型, 身高 = 1.75) {
   const 模型 = 骨骼克隆(源模型);
   模型.updateMatrixWorld(true);
-  const 包围 = new THREE.Box3().setFromObject(模型);
+  const 包围 = 量蒙皮包围(模型);
   const 尺寸 = 包围.getSize(new THREE.Vector3());
   if (!Number.isFinite(尺寸.y) || 尺寸.y <= 0) throw new Error('MODEL_EMPTY');
   const 比例 = 身高 / 尺寸.y;

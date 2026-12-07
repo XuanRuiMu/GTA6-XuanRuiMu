@@ -103,12 +103,15 @@ test('模型体积_近景用压缩编码回退用未压缩编码', () => {
   for (const 模型 of 模型表) {
     const 近 = 解析GLB(path.join(模型目录, 模型.档.近景.文件)).文档;
     const 回 = 解析GLB(path.join(模型目录, 模型.档.回退.文件)).文档;
-    const 近扩展 = 近.extensionsUsed as string[];
-    const 回扩展 = 回.extensionsUsed as string[];
-    assert.ok(近扩展.includes('KHR_draco_mesh_compression'), `${模型.键} 近景未压缩`);
+    const 近扩展 = (近.extensionsUsed ?? []) as string[];
+    const 回扩展 = (回.extensionsUsed ?? []) as string[];
+    const 近压缩 = 近扩展.includes('KHR_draco_mesh_compression') || 近扩展.includes('EXT_meshopt_compression');
+    assert.ok(近压缩, `${模型.键} 近景未压缩`);
     assert.equal(回扩展.includes('KHR_draco_mesh_compression'), false, `${模型.键} 回退仍压缩`);
     assert.equal(回扩展.includes('EXT_meshopt_compression'), false, `${模型.键} 回退仍压meshopt`);
-    assert.equal(回扩展.includes('KHR_mesh_quantization'), true, `${模型.键} 回退未量化`);
+    const 蒙皮 = Boolean(模型.档.近景.蒙皮);
+    if (蒙皮) assert.equal(回扩展.includes('KHR_mesh_quantization'), false, `${模型.键} 蒙皮模型回退仍量化`);
+    else assert.equal(回扩展.includes('KHR_mesh_quantization'), true, `${模型.键} 回退未量化`);
   }
 });
 
@@ -119,11 +122,11 @@ test('模型体积_近中景纹理转WebP回退保留PNG兜底', () => {
       const 图片 = (文档.images ?? []) as Array<{ mimeType?: string }>;
       assert.ok(图片.length > 0, `${模型.键} ${档}`);
       for (const 图 of 图片) assert.equal(图.mimeType, 'image/webp', `${模型.键} ${档} 纹理未转 WebP`);
-      assert.ok((文档.extensionsUsed as string[]).includes('EXT_texture_webp'), `${模型.键} ${档}`);
+      assert.ok(((文档.extensionsUsed ?? []) as string[]).includes('EXT_texture_webp'), `${模型.键} ${档}`);
     }
     const 回 = 解析GLB(path.join(模型目录, 模型.档.回退.文件)).文档;
     for (const 图 of (回.images ?? []) as Array<{ mimeType?: string }>) assert.equal(图.mimeType, 'image/png', `${模型.键} 回退应为 PNG`);
-    assert.equal((回.extensionsUsed as string[]).includes('EXT_texture_webp'), false, `${模型.键} 回退不应依赖 WebP`);
+    assert.equal(((回.extensionsUsed ?? []) as string[]).includes('EXT_texture_webp'), false, `${模型.键} 回退不应依赖 WebP`);
   }
 });
 
