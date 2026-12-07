@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 抢劫领域 } from '../../shared/domain/抢劫领域.js';
-import { 商店表 } from '../../shared/domain/商店实体.js';
+import { 商店表, 抢劫收益档 } from '../../shared/domain/商店实体.js';
 
 const 便利店 = 商店表['BianLiDian'];
 const 当铺 = 商店表['DangPu'];
@@ -50,7 +50,7 @@ test('抢劫_监控需逐个完成_未到时机拒绝', () => {
   assert.equal(抢劫.监控('p1', 门口, 监控起点 + 1).ok, false);
   const 完成 = 抢劫.监控('p1', 门口, 监控起点 + 便利店.监控毫秒);
   assert.ok(完成.ok);
-  if (完成.ok) assert.equal(完成.阶段, '赃物');
+  if (完成.ok) assert.equal(完成.阶段, '保险箱');
   assert.equal(抢劫.里程碑查询('p1', 'BianLiDian', '监控'), 监控起点 + 便利店.监控毫秒);
 });
 
@@ -60,17 +60,18 @@ test('抢劫_赃物到手后进入逃亡_离开店铺才脱身', () => {
   assert.ok(抢劫.收银('p1', 收银口, 便利店.收银.收银毫秒).ok);
   const 监控完成时刻 = 便利店.收银.收银毫秒 + 便利店.监控毫秒;
   assert.ok(抢劫.监控('p1', 门口, 监控完成时刻).ok);
-  const 赃物 = 抢劫.赃物('p1', 门口, 监控完成时刻 + 1);
+  const 出箱时刻 = 完成保险箱(抢劫, 便利店, 'p1', 监控完成时刻);
+  const 赃物 = 抢劫.赃物('p1', 门口, 出箱时刻 + 1);
   assert.ok(赃物.ok);
   if (赃物.ok) {
     assert.ok(赃物.收入 >= 便利店.赃物下限 && 赃物.收入 <= 便利店.赃物上限);
     assert.equal(赃物.阶段, '逃亡');
   }
-  assert.equal(抢劫.逃亡('p1', 门口, 监控完成时刻 + 2).ok, false);
-  assert.equal(抢劫.逃亡('p1', { x: 便利店.x + 便利店.radius + 6, z: 便利店.z }, 监控完成时刻 + 3).ok, false);
-  const 脱身 = 抢劫.逃亡('p1', { x: 便利店.x + 便利店.radius + 7, z: 便利店.z }, 监控完成时刻 + 4);
+  assert.equal(抢劫.逃亡('p1', 门口, 出箱时刻 + 2).ok, false);
+  assert.equal(抢劫.逃亡('p1', { x: 便利店.x + 便利店.radius + 6, z: 便利店.z }, 出箱时刻 + 3).ok, false);
+  const 脱身 = 抢劫.逃亡('p1', { x: 便利店.x + 便利店.radius + 7, z: 便利店.z }, 出箱时刻 + 4);
   assert.equal(脱身.ok, true);
-  assert.equal(抢劫.快照('p1', 监控完成时刻 + 4), null);
+  assert.equal(抢劫.快照('p1', 出箱时刻 + 4), null);
   assert.equal(抢劫.商店营业('BianLiDian'), '关门补货');
 });
 
@@ -144,6 +145,19 @@ test('抢劫_商店快照与营业状态对外可见', () => {
 
 const 珠宝店 = 商店表['ZhuBaoDian'];
 
+function 完成保险箱(抢劫: 抢劫领域, 商店: (typeof 商店表)[string], 玩家id: string, 入箱时刻: number): number {
+  const 点 = { x: 商店.保险箱!.x, z: 商店.保险箱!.z };
+  let 时刻 = 入箱时刻;
+  for (let 阶 = 0; 阶 < 8; 阶 += 1) {
+    const 快照 = 抢劫.快照(玩家id, 时刻);
+    if (!快照 || 快照.阶段 !== '保险箱') break;
+    时刻 += 1000;
+    const 结果 = 抢劫.保险箱(玩家id, 点, 时刻, 0.5);
+    assert.ok(结果.ok, `保险箱第 ${阶 + 1} 阶段应按 0.5 命中`);
+  }
+  return 时刻;
+}
+
 function 进当铺保险箱(抢劫: 抢劫领域): number {
   assert.ok(抢劫.开始('p1', 'DangPu', { x: 当铺.x, z: 当铺.z }, true, 0).ok);
   assert.ok(抢劫.收银('p1', { x: 当铺.收银.x, z: 当铺.收银.z }, 当铺.收银.收银毫秒).ok);
@@ -208,8 +222,9 @@ test('控场_离开范围失效且逃亡阶段不可控场', () => {
   assert.ok(逃亡抢劫.收银('p2', 收银口, 便利店.收银.收银毫秒).ok);
   const 监控完成 = 便利店.收银.收银毫秒 + 便利店.监控毫秒;
   assert.ok(逃亡抢劫.监控('p2', 门口, 监控完成).ok);
-  assert.ok(逃亡抢劫.赃物('p2', 门口, 监控完成 + 1).ok);
-  const 逃亡控场 = 逃亡抢劫.控场('p2', 门口, 监控完成 + 2);
+  const 出箱 = 完成保险箱(逃亡抢劫, 便利店, 'p2', 监控完成);
+  assert.ok(逃亡抢劫.赃物('p2', 门口, 出箱 + 1).ok);
+  const 逃亡控场 = 逃亡抢劫.控场('p2', 门口, 出箱 + 2);
   assert.equal(逃亡控场.ok, false);
   if (!逃亡控场.ok) assert.equal(逃亡控场.原因, '阶段不符');
 });
@@ -307,4 +322,24 @@ test('快照_带出控场监控保险箱进度字段', () => {
   const 开窗快照 = 抢劫.快照('p1', 当铺.收银.收银毫秒 + 当铺.监控毫秒);
   assert.equal(开窗快照?.监控窗口开启毫秒, 0);
   assert.equal(开窗快照?.监控窗口剩余毫秒, 1200);
+});
+
+test('抢劫_收益档_小店保险箱落在2300到7000_大劫落在65000到205000', () => {
+  const 小店类型 = new Set(['便利店', '当铺', '餐厅', '酒类店', '二手店', '加油站']);
+  const 大劫类型 = new Set(['珠宝店', '小银行', '大金库']);
+  const 小店保险箱 = 商店表['BianLiDian'].保险箱;
+  assert.ok(小店保险箱, '便利店需要有保险箱');
+  assert.ok(小店保险箱!.收入下限 >= 2300 && 小店保险箱!.收入上限 <= 7000, '便利店保险箱收益应落在 2300-7000');
+  for (const 商店 of Object.values(商店表)) {
+    if (!商店.保险箱) continue;
+    if (小店类型.has(商店.type)) {
+      assert.ok(商店.保险箱.收入下限 >= 2300 && 商店.保险箱.收入上限 <= 7000, `${商店.id} 小店保险箱应在 2300-7000`);
+    } else if (大劫类型.has(商店.type)) {
+      assert.ok(商店.保险箱.收入下限 >= 65000 && 商店.保险箱.收入上限 <= 205000, `${商店.id} 大劫保险箱应在 65000-205000`);
+    }
+  }
+  assert.equal(抢劫收益档.小店.保险箱下限, 2300);
+  assert.equal(抢劫收益档.小店.保险箱上限, 7000);
+  assert.equal(抢劫收益档.大劫.保险箱下限, 65000);
+  assert.equal(抢劫收益档.大劫.保险箱上限, 205000);
 });

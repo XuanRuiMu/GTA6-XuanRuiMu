@@ -47,7 +47,17 @@ test('抢劫链_便利店全流程服务端判定并自动完成抢劫任务', (
   assert.equal((房间.快照('p1').self?.抢劫 as Record<string, unknown> | null | undefined)?.阶段, '监控');
   推进时间(便利店.监控毫秒);
   assert.equal(房间.动作('p1', 'rob:phase', 'hack'), true);
-  assert.equal((房间.快照('p1').self?.抢劫 as Record<string, unknown> | null | undefined)?.阶段, '赃物');
+  const 便利店快照 = () => 房间.快照('p1').self?.抢劫 as Record<string, unknown> | null | undefined;
+  assert.equal(便利店快照()?.阶段, '保险箱');
+  房间.玩家.get('p1')!.position = { x: 便利店.保险箱!.x, y: 0, z: 便利店.保险箱!.z };
+  for (let 次 = 0; 次 < 20 && 便利店快照()?.阶段 === '保险箱'; 次++) {
+    推进时间(1000);
+    const 快照 = 便利店快照();
+    if (!快照 || 快照.阶段 !== '保险箱') break;
+    assert.equal(房间.动作('p1', 'rob:phase', 'box:500'), true);
+  }
+  房间.玩家.get('p1')!.position = { x: 便利店.x, y: 0, z: 便利店.z };
+  assert.equal(便利店快照()?.阶段, '赃物');
   assert.equal(房间.动作('p1', 'rob:phase', 'loot'), true);
   assert.ok(玩家.cash + 玩家.bank >= 收银后总额 + 便利店.赃物下限);
   assert.equal((房间.快照('p1').self?.抢劫 as Record<string, unknown> | null | undefined)?.阶段, '逃亡');
