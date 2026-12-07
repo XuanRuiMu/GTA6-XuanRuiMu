@@ -466,12 +466,9 @@
   transition-timing-function: var(--认证-曲线-扫出);
 }
 
-.rz-主位:has(.rz-域:focus)::after {
+.rz-主位:has(.rz-域:focus)::after,
+.rz-主位:has(.rz-生日段:focus)::after {
   background-size: 100% 100%, 100% 100%;
-}
-
-.rz-主位.无底线::after {
-  content: none;
 }
 
 .rz-浮 {
@@ -846,24 +843,35 @@
 
 .rz-约 {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   gap: 8px;
   margin: 24px 0;
 }
 
 .rz-约框 {
-  flex: none;
   position: relative;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--认证-触控);
+  width: var(--认证-勾选尺寸);
   height: var(--认证-勾选尺寸);
-  margin-right: calc(var(--认证-勾选尺寸) - var(--认证-触控) + 8px);
+}
+
+.rz-约框::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--认证-触控);
+  height: var(--认证-触控);
+  transform: translate(-50%, -50%);
 }
 
 .rz-约框 input {
+  position: relative;
+  display: block;
   width: var(--认证-勾选尺寸);
   height: var(--认证-勾选尺寸);
   margin: 0;
@@ -879,17 +887,28 @@
 }
 
 .rz-约链 {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--认证-触控);
+  position: relative;
+  display: inline;
   padding: 0;
   background: none;
   border: none;
   color: var(--认证-字-次);
   font: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
+}
+
+.rz-约链::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--认证-触控);
+  transform: translateY(-50%);
 }
 
 .rz-约链:hover {
@@ -1069,83 +1088,251 @@
   font-size: var(--认证-字号-小);
 }
 
-.rz-历 {
-  width: 256px;
-  padding: 12px;
-}
-
-.rz-历头 {
+.rz-生日 {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
+  padding: var(--认证-输入上距) 0 var(--认证-输入下距);
+  cursor: text;
 }
 
-.rz-历年 {
-  flex: 1;
+.rz-生日段 {
+  flex-shrink: 0;
+  width: var(--认证-生日-二宽);
+  padding: 0;
+  border: none;
+  border-bottom: var(--认证-边宽) solid transparent;
+  border-radius: 0;
+  background-color: transparent;
   color: var(--认证-字-主);
-  font-size: var(--认证-字号-中);
-  font-variant-numeric: tabular-nums;
+  font-family: inherit;
+  font-size: var(--认证-生日-字号);
+  letter-spacing: 0.06em;
+  caret-color: var(--认证-字-次);
+  -webkit-text-fill-color: inherit;
+  text-align: center;
+  appearance: none;
+  -webkit-appearance: none;
+  outline: none;
+}
+
+.rz-生日段.rz-生日年 {
+  width: var(--认证-生日-年宽);
+}
+
+.rz-生日段::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+
+.rz-生日段.错 {
+  border-bottom-color: var(--认证-错);
+}
+
+.rz-生日隔 {
+  flex-shrink: 0;
+  color: var(--认证-字-主);
+  font-size: var(--认证-生日-字号);
+  letter-spacing: 0.06em;
+}
+
+.rz-历遮 {
+  position: fixed;
+  inset: 0;
+  z-index: var(--认证-浮层级);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--认证-历-内距);
+  background: var(--认证-历-遮);
+}
+
+.rz-历窗 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--认证-历-缝);
+  width: var(--认证-历-宽);
+  max-width: 100%;
+  max-height: calc(100dvh - var(--认证-历-内距) * 2);
+  padding: var(--认证-历-内距);
+  overflow-y: auto;
+  background-color: var(--认证-历-面);
+  border: var(--认证-边宽) solid var(--认证-历-边);
+  border-radius: var(--认证-历-圆角);
+  color: var(--认证-历-字);
+  animation: rz-历入 var(--认证-动效) var(--认证-曲线-弹出) both;
+}
+
+@keyframes rz-历入 {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rz-历顶 {
+  display: flex;
+  align-items: center;
+  gap: var(--认证-历-缝);
 }
 
 .rz-历翻 {
-  width: 32px;
-  height: 32px;
-  background: transparent;
-  border: 1px solid var(--认证-金-线);
-  border-radius: var(--认证-输入圆角);
-  color: var(--认证-字-次);
-  font-size: var(--认证-字号-中);
-  line-height: 1;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--认证-历-钮);
+  height: var(--认证-历-钮);
+  padding: 5px;
+  background-color: transparent;
+  border: none;
+  border-radius: var(--认证-历-圆角);
+  color: var(--认证-历-次);
+  cursor: pointer;
 }
 
-.rz-历翻:hover {
-  background: var(--认证-金-平);
-  color: var(--认证-字-主);
+.rz-历翻:hover:not(:disabled) {
+  background-color: var(--认证-历-悬);
+  color: var(--认证-历-字);
+}
+
+.rz-历翻:disabled {
+  color: var(--认证-历-提);
+  cursor: not-allowed;
+}
+
+.rz-历翻:focus-visible {
+  outline: var(--认证-聚焦-宽) solid var(--认证-聚焦);
+  outline-offset: var(--认证-聚焦-偏移);
+}
+
+.rz-历箭头 {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rz-历年月 {
+  flex: 1;
+  text-align: center;
+  color: var(--认证-历-字);
+  font-size: var(--认证-字号-中);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .rz-历格 {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--认证-历-缝);
 }
 
-.rz-历周 {
-  padding: 2px 0;
-  color: var(--认证-字-三);
-  font-size: var(--认证-历周字号);
-  text-align: center;
+.rz-历周头 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--认证-历-日宽);
+  color: var(--认证-历-提);
+  font-size: var(--认证-字号-小);
 }
 
 .rz-历日 {
-  height: 32px;
-  background: transparent;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--认证-历-日宽);
+  padding: 0;
+  background-color: transparent;
   border: none;
-  border-radius: 4px;
-  color: var(--认证-字-主);
+  border-radius: var(--认证-历-圆角);
+  color: var(--认证-历-字);
+  font-family: inherit;
   font-size: var(--认证-字号-小);
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
 }
 
-.rz-历日:hover:not(:disabled) {
-  background: var(--认证-金-平);
+.rz-历日:hover {
+  background-color: var(--认证-历-悬);
 }
 
-.rz-历日.今 {
-  box-shadow: inset 0 0 0 1px var(--认证-金-线);
+.rz-历日:focus-visible {
+  outline: var(--认证-聚焦-宽) solid var(--认证-聚焦);
+  outline-offset: calc(var(--认证-聚焦-偏移) * -1);
+}
+
+.rz-历日.补 {
+  color: var(--认证-历-提);
 }
 
 .rz-历日.选 {
-  background: var(--认证-金);
-  color: var(--认证-墨);
+  background-color: var(--认证-历-选底);
+  color: var(--认证-历-字);
   font-weight: 700;
 }
 
-.rz-历日:disabled {
-  color: var(--认证-字-三);
-  opacity: 0.4;
+.rz-历日.今::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: var(--认证-历-缝);
+  transform: translateX(-50%);
+  width: var(--认证-历-今点);
+  height: var(--认证-历-今点);
+  border-radius: 50%;
+  background: var(--认证-金);
+}
+
+.rz-历日[aria-disabled='true'] {
+  color: var(--认证-历-提);
   cursor: not-allowed;
+}
+
+.rz-历脚 {
+  display: flex;
+  gap: var(--认证-历-缝);
+}
+
+.rz-历脚钮 {
+  flex: 1;
+  height: var(--认证-历-钮);
+  background-color: transparent;
+  border: var(--认证-边宽) solid var(--认证-历-边);
+  border-radius: var(--认证-历-圆角);
+  color: var(--认证-历-次);
+  font-family: inherit;
+  font-size: var(--认证-字号-小);
+  cursor: pointer;
+}
+
+.rz-历脚钮:hover:not(:disabled) {
+  background-color: var(--认证-历-悬);
+  color: var(--认证-历-字);
+}
+
+.rz-历脚钮:disabled {
+  color: var(--认证-历-提);
+  cursor: not-allowed;
+}
+
+.rz-历脚钮:focus-visible {
+  outline: var(--认证-聚焦-宽) solid var(--认证-聚焦);
+  outline-offset: var(--认证-聚焦-偏移);
+}
+
+.rz-历脚主 {
+  color: var(--认证-历-字);
+  border-color: var(--认证-历-选底);
+  background-color: var(--认证-历-选底);
+  font-weight: 700;
 }
 
 .rz-遮 {

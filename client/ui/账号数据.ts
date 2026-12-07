@@ -152,6 +152,34 @@ export function 时区(): string {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; }
 }
 
+type 桌面登录桥 = {
+  读取(): unknown;
+  保存(信息: Record<string, unknown>): Promise<unknown>;
+  清除(): Promise<unknown>;
+};
+
+function 登录桥(): 桌面登录桥 | null {
+  const 桥 = (globalThis as { __GTA6登录?: 桌面登录桥 }).__GTA6登录;
+  return 桥 && typeof 桥.读取 === 'function' && typeof 桥.保存 === 'function' ? 桥 : null;
+}
+
+function 桥凭据(): 登录凭据 | null {
+  const 桥 = 登录桥();
+  if (!桥) return null;
+  let 数据: unknown;
+  try { 数据 = 桥.读取(); } catch { return null; }
+  if (!数据 || typeof 数据 !== 'object') return null;
+  const 记录 = 数据 as Record<string, unknown>;
+  const 令牌 = typeof 记录.令牌 === 'string' ? 记录.令牌 : '';
+  if (令牌.length === 0) return null;
+  const 取 = (值: unknown): string | undefined => (typeof 值 === 'string' && 值.length > 0 ? 值 : undefined);
+  return { token: 令牌, refreshToken: 取(记录.刷新令牌), refreshTokenId: 取(记录.刷新令牌ID) };
+}
+
+export function 已保存登录(): boolean {
+  return 桥凭据() !== null || 读取登录凭据() !== null;
+}
+
 export function 保存登录凭据(凭据: 登录凭据, 自动登录: boolean): void {
   try {
     for (const storage of [localStorage, sessionStorage]) for (const key of ['leonida.token', 'leonida.refreshToken', 'leonida.refreshTokenId']) storage.removeItem(key);
@@ -160,9 +188,26 @@ export function 保存登录凭据(凭据: 登录凭据, 自动登录: boolean):
     if (凭据.refreshToken) storage.setItem('leonida.refreshToken', 凭据.refreshToken);
     if (凭据.refreshTokenId) storage.setItem('leonida.refreshTokenId', 凭据.refreshTokenId);
   } catch {}
+  const 桥 = 登录桥();
+  if (!桥) return;
+  try {
+    const 记住 = 读取记住账号();
+    const 选项 = 读取账号选项();
+    void 桥.保存({
+      令牌: 凭据.token,
+      刷新令牌: 凭据.refreshToken ?? '',
+      刷新令牌ID: 凭据.refreshTokenId ?? '',
+      自动登录: 自动登录 || 选项.自动登录,
+      记住账号: 选项.记住账号,
+      记住密码: 选项.记住密码,
+      记住的账号: 记住
+    }).catch(() => undefined);
+  } catch {}
 }
 
 export function 读取登录凭据(): 登录凭据 | null {
+  const 桌面 = 桥凭据();
+  if (桌面) return 桌面;
   try {
     const token = sessionStorage.getItem('leonida.token') || localStorage.getItem('leonida.token');
     if (!token) return null;
@@ -177,6 +222,7 @@ export function 清除登录凭据(): void {
       for (const key of ['leonida.token', 'leonida.refreshToken', 'leonida.refreshTokenId', 'leonida.autoLogin', 'leonida.rememberPassword']) storage.removeItem(key);
     }
   } catch {}
+  try { void 登录桥()?.清除().catch(() => undefined); } catch {}
 }
 
 export function 读取账号选项(): 账号选项 {

@@ -108,20 +108,19 @@ test('验证码倒计时_起点六十秒_归零可重发_发送中禁点', () =>
 
 test('注册门槛_未勾条款或未满十八岁一律不许提交', () => {
   const 今天 = new Date(2026, 11, 3);
-  assert.equal(卡片.可注册提交('13800138000', '123456', '露西亚', 'a12345678', '2000-01-01', true, 今天), true);
-  assert.equal(卡片.可注册提交('13800138000', '123456', '露西亚', 'a12345678', '2000-01-01', false, 今天), false);
-  assert.equal(卡片.可注册提交('', '123456', '露西亚', 'a12345678', '2000-01-01', true, 今天), false);
-  assert.equal(卡片.可注册提交('13800138000', '12345', '露西亚', 'a12345678', '2000-01-01', true, 今天), false);
-  assert.equal(卡片.可注册提交('13800138000', '123456', '', 'a12345678', '2000-01-01', true, 今天), false);
-  assert.equal(卡片.可注册提交('13800138000', '123456', '露西亚', '', '2000-01-01', true, 今天), false);
-  assert.equal(卡片.可注册提交('13800138000', '123456', '露西亚', 'a12345678', '2010-01-01', true, 今天), false);
-  assert.equal(卡片.可注册提交('13800138000', '123456', '露西亚', 'a12345678', '', true, 今天), false);
+  assert.equal(卡片.计算周龄('2000-01-01', 今天)! >= 18, true);
+  assert.equal(卡片.计算周龄('2010-01-01', 今天)! >= 18, false);
+  assert.equal(卡片.可提交大陆结构('13800138000', '123456', '露西亚', 'a12345678', '2000-01-01'), true);
+  assert.equal(卡片.可提交大陆结构('13800138000', '123456', '', 'a12345678', '2000-01-01'), false);
   assert.equal(卡片.最小注册年龄, 18);
   const 页面 = 读('index.html');
   assert.ok(页面.includes('id="rz-reg-consent"'));
   assert.ok(页面.includes('id="rz-reg-terms"'));
   assert.ok(页面.includes('id="rz-reg-privacy"'));
   assert.ok(/id="rz-reg-submit"[^>]*disabled/.test(页面));
+  const 源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(源码.includes("if (!状态.同意条款) { 显示错误(取文本('认证.需同意条款')); return; }"));
+  assert.ok(源码.includes("if (周龄 < 最小注册年龄) { 显示错误(取文本('认证.未成年')); return; }"));
 });
 
 test('人机测试_答案格式门禁_未过不许发送验证码', () => {
@@ -143,10 +142,11 @@ test('人机测试_答案格式门禁_未过不许发送验证码', () => {
 });
 
 test('找回密码_校验成对密码并回落到登录面板', () => {
-  assert.equal(卡片.可重置('13800138000', '123456', 'a12345678', 'a12345678'), true);
-  assert.equal(卡片.可重置('13800138000', '123456', 'a12345678', 'a12345679'), false);
-  assert.equal(卡片.可重置('13800138000', '123456', '', ''), false);
-  assert.equal(卡片.可重置('', '123456', 'a12345678', 'a12345678'), false);
+  assert.equal(卡片.可重置('13800138000', '123456', 'a12345678'), true);
+  assert.equal(卡片.可重置('13800138000', '', 'a12345678'), false);
+  assert.equal(卡片.可重置('13800138000', '123456', ''), false);
+  assert.equal(卡片.可重置('', '123456', 'a12345678'), false);
+  assert.ok(读('client/ui/认证卡片.ts').includes('状态.找回密码 !== 状态.找回确认'));
   assert.equal(卡片.切换方向('找回', '登录'), '右');
   const 页面 = 读('index.html');
   assert.ok(页面.includes('id="rz-forgot"'));
@@ -352,7 +352,7 @@ test('条款_副本与源文件逐字节一致', () => {
   assert.ok(!英文隐私.includes('\r'));
 });
 
-test('出生日期_周岁边界与掩码输入', () => {
+test('出生日期_三段解析_范围夹取_周一起始六周月历', () => {
   const 今天 = new Date(2026, 11, 3);
   assert.equal(卡片.计算周龄('2008-12-03', 今天), 18);
   assert.equal(卡片.计算周龄('2008-12-04', 今天), 17);
@@ -361,22 +361,86 @@ test('出生日期_周岁边界与掩码输入', () => {
   assert.equal(卡片.计算周龄('2027-01-01', 今天), null);
   assert.equal(卡片.计算周龄('2000-02-30', 今天), null);
   assert.equal(卡片.计算周龄('2000-2-3', 今天), null);
-  assert.equal(卡片.掩码日期('19980102'), '1998-01-02');
-  assert.equal(卡片.掩码日期('1998'), '1998');
-  assert.equal(卡片.掩码日期('1998-1'), '1998-1');
-  assert.equal(卡片.解析日期输入('1998-01-02'), '1998-01-02');
-  assert.equal(卡片.解析日期输入('1998-01'), null);
-  assert.equal(卡片.解析日期输入('1998-02-30'), null);
+  assert.deepEqual(卡片.解析生日串('1998-01-02'), { 年: 1998, 月: 1, 日: 2 });
+  assert.deepEqual(卡片.解析生日串('1998-01'), { 年: null, 月: null, 日: null });
+  assert.equal(卡片.生日串({ 年: 1998, 月: 1, 日: 2 }), '1998-01-02');
+  assert.equal(卡片.生日串({ 年: 1998, 月: null, 日: 2 }), '');
+  assert.equal(卡片.内合生日(1899, 12, 31, 今天), false);
+  assert.equal(卡片.内合生日(1900, 1, 1, 今天), true);
+  assert.equal(卡片.内合生日(2027, 1, 1, 今天), false);
+  assert.equal(卡片.内合生日(2000, 2, 30, 今天), false);
+  assert.deepEqual(卡片.夹进生日范围({ 年: 1800, 月: 5, 日: 5 }, 今天), { 年: 1900, 月: 1, 日: 1 });
+  assert.deepEqual(卡片.夹进生日范围({ 年: 2030, 月: 5, 日: 5 }, 今天), { 年: 2026, 月: 12, 日: 3 });
+  assert.equal(卡片.月内天数(2024, 2), 29);
+  assert.equal(卡片.月内天数(2023, 2), 28);
+  assert.deepEqual(卡片.月推移(2026, 12, 1), { 年: 2027, 月: 1, 日: 1 });
+  assert.deepEqual(卡片.月推移(2026, 1, -1), { 年: 2025, 月: 12, 日: 1 });
+  assert.deepEqual(卡片.解析粘贴生日('1998/1/2'), { 年: 1998, 月: 1, 日: 2 });
+  assert.deepEqual(卡片.解析粘贴生日('19980102'), { 年: 1998, 月: 1, 日: 2 });
+  assert.equal(卡片.解析粘贴生日('1998'), null);
+  const 格 = 卡片.六周月历(2026, 12);
+  assert.equal(格.length, 42);
+  assert.equal(格.filter(项 => 项.本月).length, 31);
+  assert.deepEqual(格[0], { 年: 2026, 月: 11, 日: 30, 本月: false });
+  assert.deepEqual(格[1], { 年: 2026, 月: 12, 日: 1, 本月: true });
+  const 页面 = 读('index.html');
+  for (const 编号 of ['rz-reg-birth-nian', 'rz-reg-birth-yue', 'rz-reg-birth-ri', 'rz-feidalu-birth-nian', 'rz-feidalu-birth-yue', 'rz-feidalu-birth-ri']) assert.ok(页面.includes(`id="${编号}"`), `缺少生日段 ${编号}`);
+  assert.ok(页面.includes('class="rz-生日段 rz-生日年"'));
+  assert.equal((页面.match(/class="rz-生日隔"/g) ?? []).length, 4);
+  const 源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(源码.includes('遮.append(窗)'), '日历弹窗必须是遮罩的子节点');
+  assert.ok(源码.includes('document.body.append(遮)'));
+  assert.ok(!源码.includes('document.body.append(遮, 窗)'));
+  assert.ok(源码.includes("事件.stopPropagation();"));
+  assert.equal(中文表['认证.年'], '年');
+  assert.equal(中文表['认证.月'], '月');
+  assert.equal(中文表['认证.日'], '日');
+  assert.equal(英文表['认证.年'], 'Year');
+  const 样式 = 读('client/ui/认证卡片.css');
+  assert.ok(样式.includes('.rz-生日段'));
+  assert.ok(样式.includes('.rz-生日段:focus'));
+  assert.ok(样式.includes('.rz-生日段.错'));
+  assert.ok(样式.includes('.rz-历遮'));
+  assert.ok(样式.includes('.rz-历窗'));
+  assert.ok(样式.includes('--认证-历-日宽'));
 });
 
-test('月历_格子数与翻月跨年正确', () => {
-  assert.equal(卡片.月份天数(2024, 2), 29);
-  assert.equal(卡片.月份天数(2023, 2), 28);
-  const 格 = 卡片.月历格子(2026, 12);
-  assert.equal(格.length % 7, 0);
-  assert.equal(格.filter(日 => 日 !== null).length, 31);
-  assert.deepEqual(卡片.翻月(2026, 12, 1), { 年: 2027, 月: 1 });
-  assert.deepEqual(卡片.翻月(2026, 1, -1), { 年: 2025, 月: 12 });
+test('同意行_勾选框与文案同一条水平中线_无魔法边距', () => {
+  const 样式 = 读('client/ui/认证卡片.css');
+  const 约段 = 样式.slice(样式.indexOf('.rz-约 {'), 样式.indexOf('.rz-约链 {'));
+  assert.ok(/\.rz-约 \{[^}]*align-items: center;/.test(约段), '同意行必须居中对齐');
+  assert.ok(!/align-items: flex-start/.test(约段), '不许顶部对齐');
+  assert.ok(!/margin-right: calc\(var\(--认证-勾选尺寸\)/.test(约段), '不许魔法 margin 补偿');
+  assert.ok(/\.rz-约框 \{[^}]*width: var\(--认证-勾选尺寸\);[^}]*height: var\(--认证-勾选尺寸\);/.test(约段), '勾选框容器就是勾选尺寸');
+  const 链段 = 样式.slice(样式.indexOf('.rz-约链 {'), 样式.indexOf('.rz-约链::before'));
+  assert.ok(链段.includes('display: inline;'));
+  assert.ok(!链段.includes('min-height'), '链接不许撑高行盒');
+  assert.ok(样式.includes('.rz-约链::before'), '链接保留 44px 命中区');
+  const 框段 = 样式.slice(样式.indexOf('.rz-约框 {'), 样式.indexOf('.rz-约框 input {'));
+  assert.ok(/\.rz-约框::before \{[^}]*width: var\(--认证-触控\);[^}]*height: var\(--认证-触控\);/.test(框段), '勾选框命中区应为 44px');
+  assert.ok(框段.includes('position: relative'));
+  assert.ok(/height: var\(--认证-触控\);/.test(样式.slice(样式.indexOf('.rz-约链::before'), 样式.indexOf('.rz-约链:hover'))));
+});
+
+test('注册按钮可用性_结构齐备即可点_校验在提交时给文案', () => {
+  assert.equal(卡片.可提交境外结构('91234567', 'testuser', 'Abc123456', '2000-01-01'), true);
+  assert.equal(卡片.可提交境外结构('', 'testuser', 'Abc123456', '2000-01-01'), false);
+  assert.equal(卡片.可提交境外结构('91234567', '', 'Abc123456', '2000-01-01'), false);
+  assert.equal(卡片.可提交境外结构('91234567', 'testuser', '', '2000-01-01'), false);
+  assert.equal(卡片.可提交境外结构('91234567', 'testuser', 'Abc123456', ''), false);
+  assert.equal(卡片.可提交登录结构('13800138000', 'pwd'), true);
+  assert.equal(卡片.可提交登录结构('', 'pwd'), false);
+  assert.equal(卡片.可提交登录结构('13800138000', ''), false);
+  assert.equal(卡片.可提交大陆结构('13800138000', '123456', '露西亚', 'pwd', '2000-01-01'), true);
+  assert.equal(卡片.可提交大陆结构('13800138000', '', '露西亚', 'pwd', '2000-01-01'), false);
+  assert.equal(卡片.号码位数合理('9123'), true);
+  assert.equal(卡片.号码位数合理('912'), false);
+  assert.equal(卡片.生日已填('2000-01-01'), true);
+  assert.equal(卡片.生日已填('2000-01'), false);
+  const 源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(源码.includes('可提交境外结构(状态.非大陆电话'));
+  assert.ok(源码.includes('可提交大陆结构(状态.注册电话'));
+  assert.ok(!源码.includes('!可境外注册提交(国际号'));
 });
 
 test('文案_中英双语键齐平且无占位符漂移', () => {
