@@ -69,7 +69,7 @@ function 清理端口(端口) {
   } catch {}
 }
 
-export async function 启动实机环境({ 世界端口, 页面端口, 数据目录, 用途 = '实机验收', 节点密码 = 'local-development-secret-change-me-32-bytes-minimum' }) {
+export async function 启动实机环境({ 世界端口, 页面端口, 数据目录, 用途 = '实机验收', 页面配置 = '', 节点密码 = 'local-development-secret-change-me-32-bytes-minimum' }) {
   const 本锁内容 = 获取浏览器锁(用途);
   const 引入 = createRequire(import.meta.url);
   const { tsImport } = await import(pathToFileURL(引入.resolve('tsx/esm/api')).href);
@@ -91,7 +91,7 @@ export async function 启动实机环境({ 世界端口, 页面端口, 数据目
   };
   const 进程 = {
     世界: spawn(process.execPath, ['--import', 'tsx', 'server/网络/世界服务.ts'], { stdio: 'ignore', env: 环境 }),
-    页面: spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(页面端口), '--host', '127.0.0.1', '--strictPort'], { stdio: 'ignore', env: 环境 })
+    页面: spawn(process.execPath, ['node_modules/vite/bin/vite.js', ...(页面配置 ? ['--config', 页面配置] : []), '--port', String(页面端口), '--host', '127.0.0.1', '--strictPort'], { stdio: 'ignore', env: 环境 })
   };
   const 地址 = `http://127.0.0.1:${页面端口}/`;
   const 浏览器 = await (async () => {
