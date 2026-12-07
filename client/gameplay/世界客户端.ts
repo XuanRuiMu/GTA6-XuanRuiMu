@@ -957,14 +957,14 @@ export class 世界客户端 {
     return this.发送请求('storage:take', { 物品id, 数量 });
   }
 
-  车库快照(): { 现金: number; 上限: number; 车位: Array<{ 载具id: string; 车型名: string; 车种: '轿车' | '跑车' | '卡车' | '巴士' | '摩托' | '快艇' | '直升机'; 状态: '世界' | '停放' | '被盗' | '已售'; 状态文本: string; 改装摘要: string; 已投保: boolean }> } | null {
+  车库快照(): { 现金: number; 上限: number; 车位: Array<{ 载具id: string; 车型名: string; 车种: '轿车' | '跑车' | '卡车' | '巴士' | '摩托' | '快艇' | '直升机'; 状态: '世界' | '停放' | '被盗' | '已售'; 状态文本: string; 改装摘要: string; 已投保: boolean; 已装追踪器: boolean; 售价: number; 登记费: number }> } | null {
     const 源 = (this.快照?.room as { 车库?: unknown } | undefined)?.车库;
     if (!源 || typeof 源 !== 'object') return null;
     const 记录 = 源 as { 上限?: unknown; 车位?: unknown };
     const 车种表: Record<string, '轿车' | '跑车' | '卡车' | '巴士' | '摩托' | '快艇' | '直升机'> = { 轿车: '轿车', 跑车: '跑车', 卡车: '卡车', 巴士: '巴士', 摩托: '摩托', 快艇: '快艇', 直升机: '直升机' };
     const 状态键表: Record<string, string> = { 世界: '车库.状态.世界', 停放: '车库.状态.停放', 被盗: '车库.状态.被盗', 已售: '车库.状态.已售' };
     const 状态表: Record<string, '世界' | '停放' | '被盗' | '已售'> = { 世界: '世界', 停放: '停放', 被盗: '被盗', 已售: '已售' };
-    const 车位: Array<{ 载具id: string; 车型名: string; 车种: '轿车' | '跑车' | '卡车' | '巴士' | '摩托' | '快艇' | '直升机'; 状态: '世界' | '停放' | '被盗' | '已售'; 状态文本: string; 改装摘要: string; 已投保: boolean }> = [];
+    const 车位: Array<{ 载具id: string; 车型名: string; 车种: '轿车' | '跑车' | '卡车' | '巴士' | '摩托' | '快艇' | '直升机'; 状态: '世界' | '停放' | '被盗' | '已售'; 状态文本: string; 改装摘要: string; 已投保: boolean; 已装追踪器: boolean; 售价: number; 登记费: number }> = [];
     for (const 项 of Array.isArray(记录.车位) ? 记录.车位 : []) {
       if (!项 || typeof 项 !== 'object') continue;
       const 条目 = 项 as Record<string, unknown>;
@@ -973,7 +973,7 @@ export class 世界客户端 {
       const 车型 = 文本(条目.车型);
       const 状态 = 状态表[文本(条目.状态)] ?? '世界';
       const 车种 = 车种表[文本(条目.车种)] ?? 取车种(车型);
-      车位.push({ 载具id, 车型名: 取文本(取载具规格(车型).名称键), 车种, 状态, 状态文本: 取文本(状态键表[状态] ?? '车库.状态.世界'), 改装摘要: 文本(条目.改装摘要), 已投保: 条目.已投保 === true });
+      车位.push({ 载具id, 车型名: 取文本(取载具规格(车型).名称键), 车种, 状态, 状态文本: 取文本(状态键表[状态] ?? '车库.状态.世界'), 改装摘要: 文本(条目.改装摘要), 已投保: 条目.已投保 === true, 已装追踪器: 条目.已装追踪器 === true, 售价: Math.max(0, Math.floor(数字(条目.售价))), 登记费: Math.max(0, Math.floor(数字(条目.登记费))) });
     }
     return { 现金: this.现金(), 上限: Math.max(0, Math.floor(数字(记录.上限))), 车位 };
   }
@@ -983,6 +983,7 @@ export class 世界客户端 {
   召唤载具(载具id: string): boolean { return this.发送请求('garage:summon', { vehicleId: 载具id }); }
   卖车(载具id: string): boolean { return this.发送请求('garage:sell', { vehicleId: 载具id }); }
   投保载具(载具id: string): boolean { return this.发送请求('garage:insure', { vehicleId: 载具id }); }
+  登记载具(载具id: string): boolean { return this.发送请求('garage:register', { vehicleId: 载具id }); }
   找回车(载具id: string): boolean { return this.发送请求('garage:recover', { vehicleId: 载具id }); }
 
   改装状态(载具id: string): Record<string, number> {

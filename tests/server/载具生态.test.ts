@@ -237,3 +237,21 @@ test('车库_存档带上车库与改装字段并能恢复', () => {
   assert.equal(存档.车库?.车位[0].载具id, 'car-1');
   assert.equal(存档.车库?.车位[0].改装.轮胎, 1);
 });
+
+test('车库_登记按登记费扣款并装追踪器_重复登记被拒', () => {
+  const { 房间 } = 新建房间();
+  const 玩家 = 房间.加入('p1', '甲', null);
+  玩家.cash = 5000;
+  const 点 = 车库点位表[0];
+  就位(房间, 'p1', 点);
+  assert.equal(房间.动作('p1', 'garage:store', 'car-1'), true);
+  const 车位 = 房间.车库快照('p1').车位[0];
+  assert.equal(车位.已装追踪器, false);
+  assert.ok(车位.登记费 >= 100, '登记费不低于最低值');
+  assert.ok(车位.售价 > 车位.登记费, '售价应高于登记费');
+  const 现金前 = 玩家.cash;
+  assert.equal(房间.动作('p1', 'garage:register', 'car-1'), true);
+  assert.equal(玩家.cash, 现金前 - 车位.登记费, '登记费从现金扣除');
+  assert.equal(房间.车库快照('p1').车位[0].已装追踪器, true);
+  assert.equal(房间.动作('p1', 'garage:register', 'car-1'), false, '重复登记必须拒绝');
+});

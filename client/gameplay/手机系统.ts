@@ -18,6 +18,7 @@ import {
   生成短视频, type 短视频条目, 电台视图列表, 镜头滤镜表, 默认镜头设置, 规整镜头设置, 滤镜样式, type 镜头设置
 } from './手机数据.js';
 import { 规整邮件状态, 切换集合, 未读信件数, 可见信件, 规整信件状态, type 邮件状态 } from './手机消息.js';
+import { 格式化游戏时钟 } from '../../shared/domain/世界时钟.js';
 import { 建节点, 建按钮 as 界面按钮, 建搜索框, 设置文本, 跟随主题 } from './手机前端.js';
 import * as 意图 from '../input/意图.js';
 import { 镜头预设 } from '../world/js/摄像机.js';
@@ -1900,8 +1901,8 @@ export class 手机系统 {
     const 信号 = document.getElementById('phone-signal');
     const 通缉 = 取状态栏通缉();
     if (时间) {
-      const 文本 = new Intl.DateTimeFormat(取文本('手机.手机品牌') === 'iFruit' ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
-      设置文本(时间, 文本);
+      const 分钟 = Number((globalThis as { __leonidaGameMinute?: number }).__leonidaGameMinute);
+      设置文本(时间, 格式化游戏时钟(Number.isFinite(分钟) ? 分钟 : 0));
     }
     if (信号) 设置文本(信号, this.银行在线 ? 取文本('手机.在线') : 取文本('手机.离线'));
     if (通缉) 设置文本(通缉, this.上次通缉 > 0 ? '★'.repeat(this.上次通缉) : '');

@@ -8,6 +8,7 @@ import type { 资产窗口 } from '../gameplay/资产桥.js';
 import type { 完成度明细, 任务快照项 } from '../gameplay/世界客户端.js';
 import { 非零犯罪记录 } from '../../shared/domain/犯罪记录.js';
 import { 体型标题键, type 主角编号, type 主角页快照 } from '../../shared/domain/玩家状态.js';
+import { 游戏时钟时分 } from '../../shared/domain/世界时钟.js';
 
 export const 暂停标签定义 = Object.freeze([
   Object.freeze({ 编号: '主角', 按钮id: 'pause-profile', 页面id: 'pause-page-主角', 标题键: '暂停.主角' }),
@@ -20,7 +21,7 @@ export type 暂停标签编号 = (typeof 暂停标签定义)[number]['编号'];
 
 export type 工具页编号 = '游戏' | '联机';
 
-export type 主菜单动作 = '页签' | '工具' | '商店' | '帮助' | '摄影棚' | '重试检查点' | '重启任务' | '禁用';
+export type 主菜单动作 = '页签' | '工具' | '商店' | '帮助' | '摄影棚' | '设置' | '重试检查点' | '重启任务' | '禁用';
 
 export const 主菜单项定义 = Object.freeze([
   Object.freeze({ 编号: '地图', 按钮id: 'pause-menu-map', 标题键: '主菜单.地图', 动作: '页签' as 主菜单动作, 目标: '地图' as 暂停标签编号 }),
@@ -28,6 +29,7 @@ export const 主菜单项定义 = Object.freeze([
   Object.freeze({ 编号: '商店', 按钮id: 'pause-menu-store', 标题键: '主菜单.商店', 动作: '商店' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '帮助', 按钮id: 'pause-menu-help', 标题键: '主菜单.帮助', 动作: '帮助' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '摄影棚', 按钮id: 'pause-menu-photo', 标题键: '主菜单.摄影棚', 动作: '摄影棚' as 主菜单动作, 目标: '' }),
+  Object.freeze({ 编号: '设置', 按钮id: 'pause-menu-settings', 标题键: '主菜单.设置', 动作: '设置' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '重试检查点', 按钮id: 'pause-menu-retry', 标题键: '主菜单.重试检查点', 动作: '重试检查点' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '重启任务', 按钮id: 'pause-menu-restart', 标题键: '主菜单.重启任务', 动作: '重启任务' as 主菜单动作, 目标: '' })
 ] as const);
@@ -392,6 +394,10 @@ export class 暂停菜单 {
       case '帮助':
         document.getElementById('pause-guide')?.click();
         return;
+      case '设置':
+        window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: false }));
+        window.dispatchEvent(new CustomEvent('leonida:settings', { detail: 'open-settings' }));
+        return;
       case '重试检查点':
         this.重试检查点();
         return;
@@ -537,13 +543,14 @@ export class 暂停菜单 {
     }
     const 时钟 = document.getElementById('pause-clock');
     if (时钟) {
-      const 现在 = new Date();
       const 区域 = 当前语言() === 'en-US' ? 'en-US' : 'zh-CN';
-      const 星期 = new Intl.DateTimeFormat(区域, { weekday: 'long' }).format(现在);
+      const 星期 = new Intl.DateTimeFormat(区域, { weekday: 'long' }).format(new Date());
+      const 分钟 = Number((globalThis as { __leonidaGameMinute?: number }).__leonidaGameMinute);
+      const { 时, 分 } = 游戏时钟时分(Number.isFinite(分钟) ? 分钟 : 0);
       时钟.textContent = 取文本('暂停.今日')
         .replace('{星期}', 星期)
-        .replace('{时}', String(现在.getHours()).padStart(2, '0'))
-        .replace('{分}', String(现在.getMinutes()).padStart(2, '0'));
+        .replace('{时}', String(时).padStart(2, '0'))
+        .replace('{分}', String(分).padStart(2, '0'));
     }
     const 现金 = document.getElementById('pause-cash');
     if (现金) 现金.textContent = 金额文本(取窗口().__leonidaSelfCash);

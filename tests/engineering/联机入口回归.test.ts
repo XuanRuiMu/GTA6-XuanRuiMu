@@ -6,6 +6,8 @@ import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文 } from '../../client/locales/en-US.js';
 import { 设置标签定义 } from '../../client/ui/设置与引导.js';
 
+const 中文表: Record<string, string> = 中文;
+const 英文表: Record<string, string> = 英文;
 const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
 const 读文件 = (路径: string): string => readFileSync(`${项目根}${路径}`, 'utf8');
 
@@ -39,8 +41,8 @@ test('暂停菜单_联机页签整页存在且按钮接线齐全', () => {
 
 test('暂停菜单_联机页文案中英齐全且不夹带自拟说明', () => {
   for (const 键 of ['暂停.联机', '暂停.在线玩家', '暂停.队伍状态', '暂停.队伍.无', '暂停.队伍.邀请', '暂停.队伍.已组队', '暂停.邀请组队', '暂停.打开好友面板', '暂停.刷新好友', '暂停.好友空']) {
-    assert.notEqual(中文[键], undefined, `缺少中文：${键}`);
-    assert.notEqual(英文[键], undefined, `缺少英文：${键}`);
+    assert.notEqual(中文表[键], undefined, `缺少中文：${键}`);
+    assert.notEqual(英文表[键], undefined, `缺少英文：${键}`);
   }
 });
 
@@ -65,8 +67,8 @@ test('玩家可见文案_不得出现防御性说明字样', () => {
 
 test('反多余内容_原版没有的说明与彩蛋仍然保持删除', () => {
   for (const 键 of ['设置.关于说明', '设置.关于作者', '设置.关于公司', '设置.关于语言', '手机.短视频.说明', '统计.标题', '手机.应用.统计', '收藏.彩蛋01', '收藏.彩蛋02']) {
-    assert.equal(中文[键], undefined, `多余的键又回来了：${键}`);
-    assert.equal(英文[键], undefined, `多余的键又回来了：${键}`);
+    assert.equal(中文表[键], undefined, `多余的键又回来了：${键}`);
+    assert.equal(英文表[键], undefined, `多余的键又回来了：${键}`);
   }
   assert.equal(页面.includes('内测版，所有数值为可玩性自拟数据'), false);
   assert.equal(页面.includes('侠盗猎车手开放世界联机作品'), false, 'meta 不得回退到自拟说明');

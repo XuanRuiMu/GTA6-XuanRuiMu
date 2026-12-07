@@ -52,13 +52,19 @@ test('游戏状态模式_篮球会话由服务端可达状态决定', () => {
   assert.equal(游戏状态模式({}, 'basketball'), 'basketball');
 });
 
-test('状态条_满血满体力满专注时三条都在', () => {
-  assert.deepEqual(状态条可见(false, 100, 100, 100), { 生命: true, 体力: true, 专注: true });
+test('状态条_满血满体力满专注且瞄准时三条都在', () => {
+  assert.deepEqual(状态条可见(false, 100, 100, 100, true), { 生命: true, 体力: true, 专注: true });
+  assert.deepEqual(状态条可见(false, 100, 100, 100, false, true), { 生命: true, 体力: true, 专注: true });
 });
 
-test('状态条_战斗态只留生命与体力两条', () => {
+test('状态条_空手走路即使满专注也不显示专注条', () => {
+  assert.deepEqual(状态条可见(false, 100, 100, 100), { 生命: true, 体力: true, 专注: false });
+});
+
+test('状态条_战斗态未瞄准只留生命与体力两条', () => {
   assert.deepEqual(状态条可见(true, 100, 100, 100), { 生命: true, 体力: true, 专注: false });
   assert.deepEqual(状态条可见(true, 60, 0, 80), { 生命: true, 体力: false, 专注: false });
+  assert.deepEqual(状态条可见(true, 100, 100, 100, true), { 生命: true, 体力: true, 专注: true });
 });
 
 test('状态条_无体力无专注且满血时整块状态区隐藏', () => {

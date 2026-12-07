@@ -4,7 +4,22 @@ import {
 } from '../../shared/domain/存档.js';
 import { 成就领域, 序列化成就, 反序列化成就, type 成就状态 } from '../../shared/domain/成就领域.js';
 import { 完成度领域, type 完成度输入, type 完成度快照 } from '../../shared/domain/完成度领域.js';
+import { 规范化服装存档, 服装存储键 } from '../../shared/domain/服装领域.js';
 import { 读口袋现金 } from './资产桥.js';
+
+function 读取服装原值(): unknown {
+  try {
+    const 原文 = globalThis.localStorage?.getItem(服装存储键);
+    return 原文 ? JSON.parse(原文) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function 应用服装存档(原始: unknown): void {
+  if (!原始 || typeof 原始 !== 'object') return;
+  try { globalThis.localStorage?.setItem(服装存储键, JSON.stringify(规范化服装存档(原始))); } catch {}
+}
 
 export type 存储接口 = {
   读取(键: string): string | null;
@@ -249,6 +264,7 @@ export function 采集状态(世界: 存档世界, 现在游戏时间分钟?: nu
   if (!位置) return null;
   const 成就 = 序列化成就(成就实例.快照());
   const 完成度 = 完成度实例.存档();
+  const 服装 = 读取服装原值();
   const 探索 = 取探索表();
   const 内容 = 规范化内容({
     角色: 世界.取角色(),
@@ -270,6 +286,7 @@ export function 采集状态(世界: 存档世界, 现在游戏时间分钟?: nu
     地名: 世界.取地名(),
     ...(成就.已解锁.length > 0 || 成就.已领取.length > 0 || Object.keys(成就.进度).length > 0 ? { 成就 } : {}),
     ...(完成度.最近获得.length > 0 || 完成度.里程碑已领.length > 0 ? { 完成度 } : {}),
+    ...(服装 ? { 服装 } : {}),
     ...(探索.室内探索.length > 0 ? { 室内探索: 探索.室内探索 } : {}),
     ...(探索.载具收集.length > 0 ? { 载具收集: 探索.载具收集 } : {}),
     ...(探索.地名探索.length > 0 ? { 地名探索: 探索.地名探索 } : {})
@@ -298,9 +315,10 @@ export function 恢复状态(存档: 存档内容, 世界: 存档世界): 恢复
   return { 成功: 未恢复.length === 0, 已恢复, 未恢复 };
 }
 
-export function 恢复附加进度(原始: { 成就?: unknown; 完成度?: unknown; 室内探索?: unknown; 载具收集?: unknown; 地名探索?: unknown } | null | undefined): void {
+export function 恢复附加进度(原始: { 成就?: unknown; 完成度?: unknown; 服装?: unknown; 室内探索?: unknown; 载具收集?: unknown; 地名探索?: unknown } | null | undefined): void {
   try { 成就实例.设置(反序列化成就(原始?.成就 ?? null).状态); } catch {}
   try { 完成度实例.恢复(原始?.完成度 ?? null); } catch {}
+  try { 应用服装存档(原始?.服装); } catch {}
   try { 应用探索存档(原始); } catch {}
 }
 
@@ -473,6 +491,7 @@ export type 非经济存档字段 = {
   地名: string;
   成就?: ReturnType<typeof 序列化成就>;
   完成度?: ReturnType<完成度领域['存档']>;
+  服装?: unknown;
   室内探索?: string[];
   载具收集?: string[];
   地名探索?: string[];
@@ -483,6 +502,7 @@ export function 采集非经济字段(世界: 存档世界): 非经济存档字�
   if (!位置) return null;
   const 成就 = 序列化成就(成就实例.快照());
   const 完成度 = 完成度实例.存档();
+  const 服装 = 读取服装原值();
   const 探索 = 取探索表();
   return {
     位置: { x: 位置.x, y: 位置.y, z: 位置.z },
@@ -493,6 +513,7 @@ export function 采集非经济字段(世界: 存档世界): 非经济存档字�
     地名: 世界.取地名(),
     ...(成就.已解锁.length > 0 || 成就.已领取.length > 0 || Object.keys(成就.进度).length > 0 ? { 成就 } : {}),
     ...(完成度.最近获得.length > 0 || 完成度.里程碑已领.length > 0 ? { 完成度 } : {}),
+    ...(服装 ? { 服装 } : {}),
     ...(探索.室内探索.length > 0 ? { 室内探索: 探索.室内探索 } : {}),
     ...(探索.载具收集.length > 0 ? { 载具收集: 探索.载具收集 } : {}),
     ...(探索.地名探索.length > 0 ? { 地名探索: 探索.地名探索 } : {})

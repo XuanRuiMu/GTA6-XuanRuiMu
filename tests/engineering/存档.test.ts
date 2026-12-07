@@ -517,9 +517,9 @@ test('暂停菜单_源码里接了存档面板、离开按钮与自动存档', (
   assert.ok(源码.includes('outline: 3px solid #62e6e2'));
 });
 
-test('暂停菜单_页面里有继续地图离开三个入口且设置只剩置顶齿轮', () => {
+test('暂停菜单_页面里有继续地图离开三个入口且设置有官方主菜单项', () => {
   const 页面 = readFileSync(`${项目根}index.html`, 'utf8');
-  assert.equal(页面.includes('pause-menu-settings'), false, '暂停菜单不得再留设置入口');
+  assert.ok(页面.includes('pause-menu-settings'), '官方主菜单需保留设置入口');
   for (const id of ['pause-resume', 'pause-open-map', 'pause-logout', 'pause-progress']) {
     assert.ok(页面.includes(`id="${id}"`), `缺少入口 ${id}`);
   }
