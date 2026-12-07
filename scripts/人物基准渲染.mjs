@@ -40,7 +40,7 @@ try {
     headless: false,
     args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--no-first-run', '--mute-audio']
   });
-  const 上下文 = await 浏览器.newContext({ viewport: { width: 1000, height: 1400 }, deviceScaleFactor: 1 });
+  const 上下文 = await 浏览器.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   const 页 = await 上下文.newPage();
   const 错误 = [];
   页.on('pageerror', 错 => 错误.push(`pageerror:${错.message}`));
@@ -100,7 +100,7 @@ try {
   await 页.evaluate(() => window.__基准.播动画('idle'));
   await 页.waitForTimeout(200);
   await 页.screenshot({ path: `${输出目录}/基准-jason-待机-原材质.png` });
-  await writeFile(`${输出目录}/基准信息.json`, JSON.stringify({ 清单, 错误, 尺寸: { 宽: 1000, 高: 1400, 视场角: 30, 竖向占比: 0.8 } }, null, 2));
+  await writeFile(`${输出目录}/基准信息.json`, JSON.stringify({ 清单, 错误, 尺寸: { 宽: 1440, 高: 900, 视场角: 30, 竖向占比: 0.8 } }, null, 2));
   记('错误', JSON.stringify(错误));
   await 上下文.close();
   await 浏览器.close();

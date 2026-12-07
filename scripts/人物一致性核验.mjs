@@ -8,7 +8,7 @@ const 归一高度 = 800;
 const 判定IoU = 0.85;
 const 判定带宽差 = 0.08;
 const 判定高宽比范围 = [2.4, 4.2];
-const 对端 = process.env.GTA6_对端 || '管线';
+const 对端 = process.env.GTA6_PEER || '管线';
 const 带宽表 = [
   { 名: '头', 起: 0.04, 止: 0.12 },
   { 名: '肩', 起: 0.16, 止: 0.26 },

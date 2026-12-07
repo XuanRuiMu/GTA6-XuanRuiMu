@@ -42,12 +42,7 @@ function 量蒙皮包围(根) {
   const 收 = (v) => { 最小.min(v); 最大.max(v); };
   根.traverse(节点 => {
     if (节点.isBone) { 收(节点.getWorldPosition(点)); return; }
-    if (节点.isSkinnedMesh) {
-      const 数 = 节点.geometry?.attributes?.position?.count ?? 0;
-      const 步 = Math.max(1, Math.floor(数 / 4000));
-      for (let i = 0; i < 数; i += 步) { 节点.getVertexPosition(i, 点).applyMatrix4(节点.matrixWorld); 收(点); }
-      return;
-    }
+    if (节点.isSkinnedMesh) return;
     if (!节点.isMesh || !节点.geometry) return;
     if (!节点.geometry.boundingBox) 节点.geometry.computeBoundingBox();
     const 盒 = 节点.geometry.boundingBox;
