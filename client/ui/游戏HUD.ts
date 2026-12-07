@@ -11,6 +11,7 @@ import { 读取字幕设置, 字幕字号表, 字幕背景表, 字幕可见 } fr
 import type { 任务界面项 } from './任务界面.js';
 import { 识别跟踪器, 识别标题键, 识别类别表 as 识别类别顺序, 规范化识别, type 识别类别 } from '../../shared/domain/通缉领域.js';
 import { 识别图标列表 } from './通缉识别图标.js';
+import type { 资产明细 } from '../gameplay/资产桥.js';
 import { 衣柜界面, 换装事件, 读取当前服装 } from './衣柜界面.js';
 
 export type 游戏模式 = 'explore' | 'driving' | 'wanted' | 'flying' | 'diving' | 'basketball';
@@ -47,7 +48,6 @@ type 界面状态 = {
   抢劫?: { 阶段?: unknown } | null;
 };
 
-type 资产明细 = { cash?: unknown; bank?: unknown };
 const 载具提示来源 = '载具';
 const 玩家提示来源 = '玩家';
 const 载具提示优先级 = 33;

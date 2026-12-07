@@ -2,6 +2,7 @@ import { 取文本, 订阅语言变更 } from '../locales/index.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 接口地址 } from '../network/接口地址.js';
 import { 读取登录凭据 } from '../ui/账号数据.js';
+import { 解析资产明细, type 资产窗口 } from './资产桥.js';
 import {
   手机存储, 夹, 有限整数, 最近地点, 相册分组, 相册按日分组, 时间长度,
   新闻类别列表, 生成新闻, 筛选新闻, 事件转新闻类别, type 新闻类别, type 新闻条目, type 新闻事件输入,
@@ -224,7 +225,7 @@ export class 手机系统 {
     this.银行在线 = true;
     const 资产 = (event as CustomEvent<unknown>).detail;
     this.银行.更新(资产);
-    const 资产记录 = 资产 && typeof 资产 === 'object' ? 资产 as { cash?: unknown; bank?: unknown } : null;
+    const 资产记录 = 解析资产明细(资产);
     const 现金值 = Number(资产记录?.cash);
     const 存款值 = Number(资产记录?.bank);
     if (Number.isSafeInteger(现金值) && Number.isSafeInteger(存款值) && 现金值 >= 0 && 存款值 >= 0) this.记录流水(现金值, 存款值);
@@ -347,7 +348,7 @@ export class 手机系统 {
       const 型号 = typeof 实体?.variant === 'string' ? 实体.variant : '未知';
       this.载具计数[型号] = (this.载具计数[型号] ?? 0) + 1;
     }
-    const 现金 = Number((window as { __leonidaSelfAssets?: { cash?: number } }).__leonidaSelfAssets?.cash);
+    const 现金 = Number((window as unknown as 资产窗口).__leonidaSelfAssets?.cash);
     const 通缉值 = Math.max(0, Math.min(6, Math.floor(Number(自我?.wantedLevel) || 0)));
     this.最好 = 更新最好记录(this.最好, { 通缉: 通缉值, 现金: Number.isFinite(现金) ? 现金 : 0, 游玩毫秒: 现在 - this.启动时刻 });
     this.推送通缉(自我);
@@ -658,7 +659,7 @@ export class 手机系统 {
   }
 
   private 推送资产变动(资产: unknown): void {
-    const 记录 = 资产 && typeof 资产 === 'object' ? 资产 as { cash?: unknown; bank?: unknown } : null;
+    const 记录 = 解析资产明细(资产);
     const 现金 = Number(记录?.cash);
     const 存款 = Number(记录?.bank);
     if (!Number.isSafeInteger(现金) || !Number.isSafeInteger(存款) || 现金 < 0 || 存款 < 0) return;
@@ -1921,7 +1922,7 @@ export class 手机系统 {
   }
 
   private 读取银行资产(): void {
-    const 资产 = (window as { __leonidaSelfAssets?: { cash: number; bank: number } }).__leonidaSelfAssets;
+    const 资产 = (window as unknown as 资产窗口).__leonidaSelfAssets;
     if (!this.银行在线 || !资产) { this.银行.离线(); return; }
     else this.银行.更新(资产);
   }

@@ -28,7 +28,7 @@ import {
 } from '../../shared/domain/通缉领域.js';
 import { 街面命中参数, 街面击杀上报冷却毫秒 } from '../../shared/domain/街面命中领域.js';
 import { 赌场领域, type 赌场游戏 } from '../../shared/domain/赌场领域.js';
-import { 经济领域, 收购目录, 计算重玩奖励, 任务重玩参数, 口袋现金上限, 入账 as 账户入账, 扣款 as 账户扣款, 存入银行 as 账户存入, 取出到口袋 as 账户取出, 死亡掉落 as 账户死亡掉落, 规范账户, type 转换记录 } from '../../shared/domain/经济领域.js';
+import { 经济领域, 收购目录, 计算重玩奖励, 任务重玩参数, 口袋现金上限, 入账 as 账户入账, 扣款 as 账户扣款, 存入银行 as 账户存入, 取出到口袋 as 账户取出, 死亡掉落 as 账户死亡掉落, 被抢 as 账户被抢, 规范账户, type 转换记录 } from '../../shared/domain/经济领域.js';
 import { 转账参数, 结算转账, 追加转账流水, 转账请求编号合法, type 转账拒绝码, type 转账流水条目 } from '../../shared/domain/转账领域.js';
 import { 建队伍状态, 建队伍 as 建队伍领域, 邀请加入 as 邀请加入队伍, 接受邀请 as 接受队伍邀请, 拒绝邀请 as 拒绝队伍邀请, 离开队伍 as 离开队伍领域, 踢出成员 as 踢出队员领域, 转移队长 as 转移队长领域, 清理过期邀请 as 清理过期队伍邀请, 队伍视图 as 取队伍视图, 玩家邀请列表 as 取玩家邀请列表, 队伍成员id列表, type 队伍状态, type 队伍拒绝码, type 队伍视图 as 队伍视图类型, type 队伍邀请视图 } from '../../shared/domain/队伍领域.js';
 import { 取物品定义, 取使用效果 } from '../../shared/domain/物品定义.js';
@@ -2728,12 +2728,14 @@ export class 世界房间 {
     this.清理玩法会话(玩家, '死亡');
     this.玩法.移除(id);
     this.死亡放弃任务(玩家);
+    const 悬赏星级 = 玩家.wantedLevel;
     if (原因 === 'police') {
       玩家.wantedHeat = 0;
       this.增援等级.delete(id);
       this.通缉.get(id)?.清除('police', this.events);
       this.清空警力(id);
-    } else if (玩家.wantedLevel >= 6) {
+    }
+    if (悬赏星级 >= 6) {
       const 掉落 = 账户死亡掉落({ 现金: 玩家.cash, 银行: 玩家.bank });
       玩家.cash = 掉落.账户.现金;
       玩家.bank = 掉落.账户.银行;
@@ -2742,7 +2744,7 @@ export class 世界房间 {
       this.增援等级.delete(id);
       this.通缉.get(id)?.清除('死亡', this.events);
       this.清空警力(id);
-      this.events.push({ type: 'police:fine', actorId: id, payload: { reason: '死亡', level: 6, 现金 } });
+      this.events.push({ type: 'police:fine', actorId: id, payload: { reason: '死亡', level: 悬赏星级, 现金 } });
       this.日志('info', '六星死亡代价', { 玩家: id, 现金 });
     }
     this.events.push({ type: 'player:died', actorId: id, payload: { reason: 原因 } });
@@ -3190,10 +3192,11 @@ export class 世界房间 {
     if (!玩家.alive) return false;
     const 星级 = 玩家.wantedLevel;
     if (星级 > 逮捕最高星级) return false;
-    const 现金 = Math.max(0, Math.round(玩家.cash));
-    玩家.cash = 0;
-    this.events.push({ type: 'police:arrest', actorId: 玩家.id, payload: { level: 星级, 体力: Math.round(玩家.体力), 现金 } });
-    this.日志('info', '玩家被逮捕', { 玩家: 玩家.id, 星级, 现金 });
+    const 没收 = 账户被抢({ 现金: 玩家.cash, 银行: 玩家.bank }, 玩家.cash);
+    玩家.cash = 没收.账户.现金;
+    玩家.bank = 没收.账户.银行;
+    this.events.push({ type: 'police:arrest', actorId: 玩家.id, payload: { level: 星级, 体力: Math.round(玩家.体力), 现金: 没收.被抢 } });
+    this.日志('info', '玩家被逮捕', { 玩家: 玩家.id, 星级, 现金: 没收.被抢 });
     this.收押(玩家);
     this.通缉.get(玩家.id)?.清除('逮捕', this.events);
     return true;
@@ -6057,7 +6060,7 @@ export class 世界房间 {
     const 检查 = 经济领域.检查转换(this.筹码转换记录.get(player.id) ?? [], amount, this.时钟());
     if (!检查.ok) return false;
     if (amount > 0) this.筹码转换记录.set(player.id, 检查.记录);
-    player.cash -= amount;
+    if (!this.分层扣款(player, amount)) return false;
     this.筹码.set(player.id, (this.筹码.get(player.id) ?? 0) + amount);
     this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: -amount, reason: 'casino:buy' } });
     return true;

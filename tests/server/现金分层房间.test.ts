@@ -4,6 +4,7 @@ import { 世界房间 } from '../../server/world/世界房间.js';
 import { 初始玩家存档, type 玩家状态 } from '../../shared/domain/玩家状态.js';
 import { 口袋现金上限 } from '../../shared/domain/经济领域.js';
 import { 商店表 } from '../../shared/domain/商店实体.js';
+import { 玩法定义表 } from '../../shared/domain/玩法领域.js';
 
 function 建房(参数: { 现金?: number; 银行?: number } = {}): { 房间: 世界房间; 玩家: 玩家状态 } {
   const 房间 = new 世界房间('现金分层房', () => 1_700_000_000_000);
@@ -103,4 +104,47 @@ test('分层房间_快照带通缉识别并从犯罪事件写入', () => {
   assert.ok(识别);
   assert.ok(识别!.武器 > 0);
   assert.ok(识别!.外貌 > 0);
+});
+
+test('分层房间_玩法场地费现金不足时回退BuckMe', () => {
+  const { 房间, 玩家 } = 建房({ 现金: 0, 银行: 5000 });
+  const 场地 = 玩法定义表['台球'].场地.find(项 => 项.id === '台球-对赌-1');
+  assert.ok(场地 && 场地.价格 > 0);
+  玩家.position = { x: 场地.x, y: 0, z: 场地.z };
+  assert.equal(房间.动作('a', 'play:start', `台球|${场地.id}:`), true);
+  assert.equal(玩家.cash, 0);
+  assert.equal(玩家.bank, 5000 - 场地.价格);
+  assert.equal(总额(玩家), 5000 - 场地.价格);
+});
+
+test('分层房间_购买筹码只扣口袋现金不动BuckMe', () => {
+  const { 房间, 玩家 } = 建房({ 现金: 900, 银行: 5000 });
+  玩家.position = { x: 4, y: 0, z: 480 };
+  assert.equal(房间.动作('a', 'casino:buy', 100), true);
+  assert.equal(玩家.cash, 800);
+  assert.equal(玩家.bank, 5000);
+  assert.equal(房间.快照('a').self?.casinoChips, 100);
+  assert.equal(房间.动作('a', 'casino:buy', 900), false, '不得动用BuckMe买筹码');
+  assert.equal(玩家.cash, 800);
+});
+
+test('分层房间_转账只动BuckMe不动口袋现金', () => {
+  const { 房间, 玩家 } = 建房({ 现金: 500, 银行: 10000 });
+  const 收款人 = 房间.加入('b', '乙', { ...初始玩家存档(), cash: 0, bank: 0 });
+  const 转账 = (房间 as unknown as { 玩家转账(付款人: 玩家状态, 收款人id: string, 金额: number, 请求id: string): boolean }).玩家转账.bind(房间);
+  assert.equal(转账(玩家, 收款人.id, 1000, 'req-1'), true);
+  assert.equal(玩家.cash, 500);
+  assert.equal(玩家.bank, 8950);
+  assert.equal(收款人.cash, 0);
+  assert.equal(收款人.bank, 1000);
+});
+
+test('分层房间_六星被警察击毙同样按比例掉落且不动BuckMe', () => {
+  const { 房间, 玩家 } = 建房({ 现金: 500, 银行: 2000 });
+  玩家.wantedLevel = 6;
+  玩家.wantedHeat = 100;
+  (房间 as unknown as { 死亡(id: string, 原因: 'player' | 'police'): void }).死亡('a', 'police');
+  assert.equal(玩家.cash, 450);
+  assert.equal(玩家.bank, 2000);
+  assert.equal(玩家.wantedLevel, 0);
 });
