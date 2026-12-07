@@ -22,7 +22,8 @@ export default tseslint.config(
         performance: 'readonly', AudioContext: 'readonly', AudioDestinationNode: 'readonly', AudioNode: 'readonly',
         CustomEvent: 'readonly', Event: 'readonly', Image: 'readonly', getComputedStyle: 'readonly',
         history: 'readonly', innerHeight: 'readonly', innerWidth: 'readonly', location: 'readonly',
-        matchMedia: 'readonly', requestAnimationFrame: 'readonly', sessionStorage: 'readonly'
+        matchMedia: 'readonly', requestAnimationFrame: 'readonly', sessionStorage: 'readonly',
+        OffscreenCanvas: 'readonly', btoa: 'readonly', atob: 'readonly'
       }
     },
     rules: { 'no-undef': 'error', 'no-use-before-define': ['error', { variables: true, functions: false, classes: true }] }

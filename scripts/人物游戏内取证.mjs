@@ -115,6 +115,8 @@ try {
 
   await 页.evaluate(async () => {
     const G = window.__game;
+    const 模块地址 = performance.getEntriesByType("resource").map(项 => 项.name).find(名 => 名.includes("three.webgpu.js"));
+    const T = await import(模块地址);
     const 场景 = G.scene;
     const 实体 = G.controllerManager.getActiveEntity();
     const 玩家根 = 实体.mesh;
@@ -166,17 +168,6 @@ try {
       };
     };
 
-    const 应用机位 = (机位, 宽, 高) => {
-      const 相机 = G.camera;
-      相机.fov = 机位.视场角;
-      相机.aspect = 宽 / 高;
-      相机.near = 0.01;
-      相机.far = 5000;
-      相机.position.set(机位.位置.x, 机位.位置.y, 机位.位置.z);
-      相机.lookAt(机位.目标.x, 机位.目标.y, 机位.目标.z);
-      相机.updateProjectionMatrix();
-      相机.updateMatrixWorld(true);
-    };
 
 
     window.__取证 = {
@@ -295,7 +286,7 @@ try {
   for (const [名, 参数, 动作] of 实机机位表) {
     if (模式 !== 'shots') break;
     await 页.evaluate((动作) => (动作 ? window.__取证.播放(动作) : null), 动作);
-    await 拍(`实机-${角色}-${名}`, { 方位: 参数[0], 占高比: 参数[1], 视场角: 参数[2], 目标高度比: 参数[3], ...实机尺寸 });
+    await 同帧拍(`实机-${角色}-${名}`, { 方位: 参数[0], 占高比: 参数[1], 视场角: 参数[2], 目标高度比: 参数[3], ...实机尺寸 });
   }
 
   if (模式 !== 'shots') {

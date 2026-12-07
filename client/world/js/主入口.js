@@ -1398,7 +1398,7 @@ async function initApp() {
         摆位,
         身份() {
           let 网格数 = 0; let 蒙皮数 = 0; let 骨骼数 = 0;
-          const 材质集 = new Set(); const 贴图集 = new Set();
+          const 材质集 = new Set();
           状态.容器.traverse(节点 => {
             if (节点.isSkinnedMesh) { 蒙皮数++; 骨骼数 = Math.max(骨骼数, 节点.skeleton?.bones?.length ?? 0); }
             if (!节点.isMesh) return;
