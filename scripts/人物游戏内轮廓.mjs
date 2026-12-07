@@ -69,6 +69,18 @@ try {
   结果.原身份 = await 页.evaluate(() => window.__人物取证.原身份());
   记('身份', JSON.stringify(结果.身份), '原身份', JSON.stringify(结果.原身份));
 
+  await 页.evaluate(() => {
+    const 画布 = window.__game.renderer.domElement;
+    const 隐藏 = (节点) => {
+      for (const 子 of [...节点.children]) {
+        if (子 === 画布 || (子.contains && 子.contains(画布))) 隐藏(子);
+        else 子.style.visibility = 'hidden';
+      }
+    };
+    隐藏(document.body);
+    return true;
+  });
+
   for (const 方位 of [0, 90, 180, 270]) {
     结果.机位[`方位${方位}`] = await 页.evaluate((度) => window.__人物取证.设方位(度), 方位);
     await new Promise(完成 => setTimeout(完成, 1500));

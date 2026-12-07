@@ -1377,6 +1377,7 @@ async function initApp() {
       scene.background = new THREE.Color(0x000000);
       scene.fog = null;
       const 相机 = cameraSystem.camera;
+      const 纯黑 = new THREE.Color(0x000000);
       let 方位 = 0;
       cameraSystem.update = () => { 摆位(); };
       const 摆位 = () => {
@@ -1392,6 +1393,9 @@ async function initApp() {
         相机.lookAt(中心.x, 中心.y + 0.875, 中心.z);
         相机.updateProjectionMatrix();
         相机.updateMatrixWorld(true);
+        scene.background = 纯黑;
+        scene.fog = null;
+        for (const 子 of scene.children) if (子 !== 实体.mesh) 子.visible = false;
       };
       globalThis.__人物取证 = {
         设方位(度) { 方位 = 度; 摆位(); return 方位; },
