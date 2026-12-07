@@ -7,7 +7,7 @@ import type { 多人角色 } from './gameplay/多人角色.js';
 import type { 设置与引导 } from './ui/设置与引导.js';
 import type { 经济交互 } from './gameplay/经济交互.js';
 import './ui/背包界面.css';
-import { 填充界面, 取文本 } from './locales/index.js';
+import { 填充界面, 取文本, 确保语言载入 } from './locales/index.js';
 import { 安装手柄震动 } from './ui/手柄震动.js';
 import { 安装输入设备切换 } from './ui/输入提示.js';
 import { 读取手柄映射 } from './ui/手柄映射.js';
@@ -250,7 +250,8 @@ window.addEventListener('keydown', event => {
   if (意图.是(event, '开伞')) { window.dispatchEvent(new Event('leonida:parachute')); return; }
   if (意图.是(event, '组队')) window.dispatchEvent(new CustomEvent('leonida:player-action', { detail: 世界?.组队状态 === 'invited' ? 'team:accept' : 'team:invite' }));
 });
-const 启动 = () => {
+const 启动 = async () => {
+  await 确保语言载入();
   填充界面();
   document.getElementById('btn-phone')?.addEventListener('click', () => window.dispatchEvent(new Event('leonida:phone')));
   document.getElementById('pause-map')?.addEventListener('click', () => { 切换暂停(false); window.dispatchEvent(new Event('leonida:map-request')); });
@@ -258,7 +259,8 @@ const 启动 = () => {
   document.getElementById('respawn-button')?.addEventListener('click', () => window.__leonidaWorld?.发送动作('player:respawn'));
   document.getElementById('social-close')?.addEventListener('click', () => { document.getElementById('social-panel')?.classList.add('hidden'); window.dispatchEvent(new Event('leonida:map-close')); });
 };
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', 启动, { once: true }); else 启动();
+const 开始启动 = (): void => { void 启动(); };
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', 开始启动, { once: true }); else 开始启动();
 
 declare global {
   interface Window { __leonidaWorld?: 世界客户端; __leonidaPhone?: 手机系统; __leonidaServerVehicleCount?: number; __leonidaWeaponCatalog?: string[]; __game?: { scene?: import('three/webgpu').Scene; mapSystem?: { waypoint?: { x: number; z: number; name: string } | null }; controllerManager?: { keys: Record<string, boolean>; activeMode?: string; setMode?(mode: string): void; teleportActiveTo?(x: number, z: number, heading?: number, y?: number): void; 设置服务器载具?(vehicleId: string | null, seat?: string, mode?: string, 型号?: string | null): void; 设置服务器游泳?(游泳: boolean): void; 设置服务器跳伞?(跳伞: boolean): void; 设置服务器潜水?(潜水: boolean): void; 同步服务器高度?(y: number): void; 同步服务器位置?(position: { x: number; y: number; z: number }, heading?: number): void; 服务器载具移动输入?(): { 横: number; 纵: number; 速度: number } | null; getActiveEntity?(): { heading: number; speed?: number; label?: string; position?: { x: number; y: number; z: number } } } }; __leonidaRemotePlayers?: 多人角色; __leonidaLatestPlayers?: Array<Record<string, unknown>>; __leonidaSelfId?: string }
