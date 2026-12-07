@@ -53,6 +53,9 @@ const 基 = {
     }
   },
   optimizeDeps: { exclude: ['three', 'three/webgpu', 'three/tsl', 'three/addons'] },
+  worker: {
+    format: 'es'
+  },
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,

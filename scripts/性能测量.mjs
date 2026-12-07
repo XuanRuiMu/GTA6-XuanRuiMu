@@ -7,7 +7,7 @@ import { mkdir, writeFile, rm } from 'node:fs/promises';
 
 const 网页端口 = 5178;
 const 服务端口 = 8790;
-const 采样毫秒 = 15000;
+const 采样毫秒 = Number(process.env.GTA6_SAMPLE_MS) || 15000;
 const 报告目录 = '临时文件/性能报告';
 const 网页地址 = `http://127.0.0.1:${网页端口}/`;
 const 数据库 = resolve(报告目录, '性能测量.sqlite');
@@ -380,6 +380,6 @@ for (const 项 of 水下) 文档.push(`3. ${项.编号}：平均 ${项.采样?.�
 文档.push(`4. 静态资源：public/ 与 dist/client/assets 合计 124 个文件 114.76 MB，其中 49 个（71.79 MB，占 public 66.89%）无源码引用；three 库在 public/libs3 与 public/三库 各存一份共 5.21 MB，importmap 实际指向 jsDelivr CDN。`);
 await writeFile(`${报告目录}/测量.md`, 文档.join('\n'), 'utf8');
 
-console.log(JSON.stringify({ 组合: 结果.map(项 => ({ 编号: 项.编号, FPS: 项.采样?.平均FPS ?? null, 一分低: 项.采样?.一分低FPS ?? null, p95: 项.采样?.p95帧时间 ?? null, drawCalls: 项.状态?.drawCalls ?? null, 纹理: 项.状态?.纹理数 ?? null, 几何: 项.状态?.几何体数 ?? null, triangles: 项.状态?.triangles ?? null, 堆MB: 项.状态?.js堆字节 ? Math.round(项.状态.js堆字节 / 1048576) : null, 可玩毫秒: 项.可玩毫秒, 错误: 项.错误 })), 泄漏: 泄漏结论.map(项 => ({ 组合: 项.组合, drawCalls: 项.drawCalls, 纹理: 项.纹理数, 几何: 项.几何体数 })), 残留监听: 残留 }, null, 2));
+console.log(JSON.stringify({ 组合: 结果.map(项 => ({ 编号: 项.编号, FPS: 项.采样?.平均FPS ?? null, 一分低: 项.采样?.一分低FPS ?? null, p95: 项.采样?.p95帧时间 ?? null, 最长帧: 项.采样?.最长帧 ?? null, 加载层毫秒: 项.加载层隐藏毫秒, 可玩毫秒: 项.可玩毫秒, drawCalls: 项.状态?.drawCalls ?? null, 纹理: 项.状态?.纹理数 ?? null, 几何: 项.状态?.几何体数 ?? null, triangles: 项.状态?.triangles ?? null, 堆MB: 项.状态?.js堆字节 ? Math.round(项.状态.js堆字节 / 1048576) : null, 可玩毫秒: 项.可玩毫秒, 错误: 项.错误 })), 泄漏: 泄漏结论.map(项 => ({ 组合: 项.组合, drawCalls: 项.drawCalls, 纹理: 项.纹理数, 几何: 项.几何体数 })), 残留监听: 残留 }, null, 2));
 try { await rm(数据库, { force: true }); } catch {}
 process.exit(0);

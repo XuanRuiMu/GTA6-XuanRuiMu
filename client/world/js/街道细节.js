@@ -4,20 +4,17 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   主大道表,
   主横街表,
-  全部大道表,
-  全部街道表,
   取街道纵坐标,
   信号灯时序,
   取街块,
   旧帧坐标换算,
   中央公园范围 as CPB,
-  街区表,
   地标位置表
 } from './城市配置.js';
 import { 城市统一量, 创建蒸汽材质, 创建树池箅材质, 创建神光材质 } from './TSL材质.js';
 import { 创建树阵 } from './树木.js';
+import { 布放灯杆, 布放树位, 建街块判定 } from './街面细节布放.js';
 import { 实景树木 } from './树木地理数据.js';
-import { 布放街道树木 } from './树木布点.js';
 import { 创建地铁入口部件, 创建餐车部件 } from './街道道具.js';
 import { 创建地铁入口 } from './地铁入口.js';
 import { 罪恶都市路名 } from './罪恶都市地名.js';
@@ -95,7 +92,7 @@ function createWalkSignalMaterial(clock) {
   return mat;
 }
 
-function 构建街道细节(scene, colliders = []) {
+async function 构建街道细节(scene, colliders = [], 预计算 = null) {
   const group = new THREE.Group();
   group.name = 'ManhattanStreetDetails';
 
@@ -157,297 +154,40 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   ]);
   const pedGlobeGeo = new THREE.SphereGeometry(0.23, 8, 6).translate(0, 3.84, 0);
 
-  const poleMatrices = [];
-  const armMatrices = [];
-  const yellowBoxMatrices = [];
-  const aveLensMatrices = [];
-  const streetLensMatrices = [];
-  const streetBladeMatrices = [];
-  const walkBoxMatrices = [];
-  const audioSignals = [];
-  const signalIntersections = [];
-  const lampHeadMatrices = [];
-  const pedPostMatrices = [];
-  const cobraLampSites = [];
-  const streetPointSites = [];
-  const POLE_CELL = 8;
-  const poleCells = new Map();
-  function addPole(x, z, width) {
-    const key = Math.floor(x / POLE_CELL) + ',' + Math.floor(z / POLE_CELL);
-    let cell = poleCells.get(key);
-    if (!cell) poleCells.set(key, cell = []);
-    cell.push({ x, z });
-    addFootprint(x, z, width, width, true);
-  }
-
-  const plazaRects = 铺装广场矩形 || [];
-  const inPlaza = (x, z, m = 1.0) =>
-    plazaRects.some((r) => x > r.minX - m && x < r.maxX + m && z > r.minZ - m && z < r.maxZ + m);
-
-  const isOnCurbIsland = (x, z, pad = 0.55) => {
-    const b = 取街块(x, z);
-    if (!b || b.median) return false;
-    if (pad <= 0) return true;
-    const b1 = 取街块(x - pad, z);
-    const b2 = 取街块(x + pad, z);
-    const b3 = 取街块(x, z - pad);
-    const b4 = 取街块(x, z + pad);
-    return !!(b1 && !b1.median && b2 && !b2.median && b3 && !b3.median && b4 && !b4.median);
+  const 布放 = 预计算?.灯杆 ?? 布放灯杆({ 广场矩形: 铺装广场矩形 || [] });
+  const { isOnSidewalk } = 建街块判定(铺装广场矩形 || []);
+  const 取组 = (名) => {
+    const 值 = 布放[名];
+    if (值 && 值.数量 !== undefined) return 值;
+    return { 值: 值 ?? [], 数量: 布放[`${名}数`] ?? (值 ? 值.length / 16 : 0) };
   };
+  const poleMatrices = 取组('灯杆组');
+  const armMatrices = 取组('悬臂组');
+  const yellowBoxMatrices = 取组('黄箱组');
+  const aveLensMatrices = 取组('大道透镜组');
+  const streetLensMatrices = 取组('街灯透镜组');
+  const streetBladeMatrices = 取组('路名牌组');
+  const walkBoxMatrices = 取组('行人灯箱组');
+  const pedPostMatrices = 取组('行人灯杆组');
+  const lampHeadMatrices = 取组('灯头组');
+  const cobraLampSites = 布放.路灯点;
+  const streetPointSites = 布放.行人灯点;
+  const audioSignals = 布放.音频信号;
+  const signalIntersections = 布放.信号路口;
+  footprints.push(...布放.占地);
 
-  const isOnSidewalk = (x, z, pad = 0.55) => {
-    if (!isOnCurbIsland(x, z, pad)) return false;
-    const b = 取街块(x, z);
-    return !(b.park > 0.6) && !inPlaza(x, z, 1.0);
-  };
-
-  const isClearOfPoles = (x, z, minDist = 6.0) => {
-    const md2 = minDist * minDist;
-    for (let ix = Math.floor((x - minDist) / POLE_CELL); ix <= Math.floor((x + minDist) / POLE_CELL); ix++) {
-      for (let iz = Math.floor((z - minDist) / POLE_CELL); iz <= Math.floor((z + minDist) / POLE_CELL); iz++) {
-        for (const p of poleCells.get(ix + ',' + iz) || []) {
-          if ((p.x - x) ** 2 + (p.z - z) ** 2 < md2) return false;
-        }
-      }
-    }
-    return true;
-  };
-
-  for (const ave of 全部大道表) {
-    if (ave.isHighway) continue;
-    for (const st of 全部街道表) {
-      const avenueRun = ave.segs?.find((s) => st.z >= s.z0 && st.z <= s.z1);
-      const streetRun = st.runs?.find((s) => ave.x >= s[0] && ave.x <= s[1]);
-      if (!avenueRun || !streetRun) continue;
-      const cornerOffsetX = (ave.hasMedian ? 33 : avenueRun.w) * 0.5 + 1.25;
-      const cornerOffsetZ = streetRun[3] * 0.5 + 1.25;
-      let placedSignal = false;
-
-      const corners = [
-        { sx: 1, sz: -1, armDir: -1 },
-        { sx: -1, sz: 1, armDir: 1 }
-      ];
-
-      for (const c of corners) {
-        let px = ave.x + c.sx * cornerOffsetX;
-        let pz = st.z + c.sz * cornerOffsetZ;
-        if (!isOnCurbIsland(px, pz, 0.55) || inPlaza(px, pz, 1.0)) {
-          const altX = ave.x + c.sx * (cornerOffsetX + 0.85);
-          const altZ = st.z + c.sz * (cornerOffsetZ + 0.85);
-          if (isOnCurbIsland(altX, altZ, 0.55) && !inPlaza(altX, altZ, 1.0)) {
-            px = altX;
-            pz = altZ;
-          } else {
-            continue;
-          }
-        }
-        if (取街块(px + c.armDir * 3.1, pz) || !isClearOfPoles(px, pz, 6.0)) continue;
-        addPole(px, pz, 0.5);
-        if (!placedSignal) {
-          signalIntersections.push({ x: ave.x, z: st.z });
-          placedSignal = true;
-        }
-
-        dummy.position.set(px, 3.3, pz);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(0.14, 6.4, 0.14);
-        dummy.updateMatrix();
-        poleMatrices.push(dummy.matrix.clone());
-
-        dummy.position.set(px + c.armDir * 0.68, 4.65, pz);
-        dummy.scale.set(1.38, 0.34, 0.08);
-        dummy.updateMatrix();
-        streetBladeMatrices.push(dummy.matrix.clone());
-
-        dummy.position.set(px + c.armDir * 0.24, 3.15, pz);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        walkBoxMatrices.push(dummy.matrix.clone());
-        audioSignals.push({ x: dummy.position.x, y: dummy.position.y, z: dummy.position.z, isAvenue: true });
-
-        const armX = px + c.armDir * 3.25;
-        dummy.position.set(armX, 6.1, pz);
-        dummy.scale.set(6.5, 0.11, 0.11);
-        dummy.updateMatrix();
-        armMatrices.push(dummy.matrix.clone());
-
-        const cornerLampX = px + c.armDir * 1.85;
-        dummy.position.set(cornerLampX, 6.22, pz);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        lampHeadMatrices.push(dummy.matrix.clone());
-        cobraLampSites.push({
-          x: cornerLampX,
-          y: 6.18,
-          z: pz,
-          tx: px + c.armDir * 2.8,
-          tz: pz - c.sz * 1.4
-        });
-
-        for (const armDist of [3.1, 5.5]) {
-          dummy.position.set(px + c.armDir * armDist, 5.42, pz);
-          dummy.rotation.set(0, armDist < 4.0 ? 0 : Math.PI / 2, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          yellowBoxMatrices.push(dummy.matrix.clone());
-          (armDist < 4.0 ? aveLensMatrices : streetLensMatrices).push(dummy.matrix.clone());
-        }
-        dummy.rotation.set(0, 0, 0);
-      }
-    }
-  }
-
-  const allBlocks = 街区表 || [];
-
-  for (const b of allBlocks) {
-    if (!b || !b.poly || b.poly.length < 3 || b.median || b.park > 0.6) continue;
-
-    const poly = b.poly;
-    for (let i = 0; i < poly.length; i++) {
-      const p0 = poly[i];
-      const p1 = poly[(i + 1) % poly.length];
-      const dx = p1.x - p0.x;
-      const dz = p1.z - p0.z;
-      const len = Math.hypot(dx, dz);
-      if (len < 24) continue;
-
-      const ux = dx / len;
-      const uz = dz / len;
-      const mx = (p0.x + p1.x) * 0.5;
-      const mz = (p0.z + p1.z) * 0.5;
-
-      let inx = -uz;
-      let inz = ux;
-      if (取街块(mx + inx * 1.6, mz + inz * 1.6) !== b) {
-        inx = uz;
-        inz = -ux;
-      }
-      if (取街块(mx + inx * 1.6, mz + inz * 1.6) !== b) continue;
-      const outX = -inx;
-      const outZ = -inz;
-      if (取街块(mx + outX * 2.5, mz + outZ * 2.5)) continue;
-
-      const isAvenueEdge = Math.abs(uz) > 0.65;
-      if (isAvenueEdge) {
-        const armYaw = Math.atan2(-outZ, outX);
-        const cobraFracs = inx > 0 ? [0.26, 0.72] : [0.32, 0.78];
-        for (const f of cobraFracs) {
-          const cx = p0.x + dx * f;
-          const cz = p0.z + dz * f;
-          const lx = cx + inx * 1.08;
-          const lz = cz + inz * 1.08;
-          const headX = lx + outX * 2.6;
-          const headZ = lz + outZ * 2.6;
-          if (
-            !isOnSidewalk(lx, lz, 0.55) ||
-            取街块(cx + outX * 2.5, cz + outZ * 2.5) ||
-            取街块(headX, headZ) ||
-            !isClearOfPoles(lx, lz, 6.5)
-          ) {
-            continue;
-          }
-          addPole(lx, lz, 0.45);
-
-          dummy.position.set(lx, 4.3, lz);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(0.12, 8.4, 0.12);
-          dummy.updateMatrix();
-          poleMatrices.push(dummy.matrix.clone());
-
-          dummy.position.set(lx + outX * 1.15, 8.2, lz + outZ * 1.15);
-          dummy.rotation.set(0, armYaw, 0);
-          dummy.scale.set(2.3, 0.09, 0.09);
-          dummy.updateMatrix();
-          armMatrices.push(dummy.matrix.clone());
-
-          dummy.position.set(headX, 8.08, headZ);
-          dummy.rotation.set(0, armYaw, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          lampHeadMatrices.push(dummy.matrix.clone());
-          dummy.rotation.set(0, 0, 0);
-
-          cobraLampSites.push({
-            x: headX,
-            y: 8.02,
-            z: headZ,
-            tx: lx + outX * 3.4,
-            tz: lz + outZ * 3.4
-          });
-        }
-
-        const pedFracs = len >= 48 ? [0.16, 0.50, 0.84] : [0.24, 0.76];
-        for (const f of pedFracs) {
-          const cx = p0.x + dx * f;
-          const cz = p0.z + dz * f;
-          const px = cx + inx * 1.42;
-          const pz = cz + inz * 1.42;
-          if (
-            !isOnSidewalk(px, pz, 0.55) ||
-            取街块(cx + outX * 2.2, cz + outZ * 2.2) ||
-            !isClearOfPoles(px, pz, 5.2)
-          ) {
-            continue;
-          }
-          addPole(px, pz, 0.4);
-
-          dummy.position.set(px, 0.18, pz);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          pedPostMatrices.push(dummy.matrix.clone());
-          streetPointSites.push({
-            x: px,
-            y: 4.02,
-            z: pz,
-            color: 0xffe0aa,
-            intensity: 30,
-            dist: 14.5
-          });
-        }
-      } else if (len >= 36) {
-        const crossFracs = len >= 115 ? [0.20, 0.40, 0.60, 0.80] : [0.24, 0.50, 0.76];
-        for (const f of crossFracs) {
-          const cx = p0.x + dx * f;
-          const cz = p0.z + dz * f;
-          const px = cx + inx * 1.22;
-          const pz = cz + inz * 1.22;
-          if (
-            !isOnSidewalk(px, pz, 0.55) ||
-            取街块(cx + outX * 2.2, cz + outZ * 2.2) ||
-            !isClearOfPoles(px, pz, 5.5)
-          ) {
-            continue;
-          }
-          addPole(px, pz, 0.4);
-
-          dummy.position.set(px, 0.18, pz);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          pedPostMatrices.push(dummy.matrix.clone());
-          streetPointSites.push({
-            x: px,
-            y: 4.02,
-            z: pz,
-            color: 0xffe0aa,
-            intensity: 28,
-            dist: 14.0
-          });
-        }
-      }
-    }
-  }
-
-  function addMatrixArrayInstanced(geo, mat, matrices, castShadow = true) {
-    if (matrices.length === 0) return;
-    const inst = new THREE.InstancedMesh(geo, mat, matrices.length);
+  function addMatrixArrayInstanced(geo, mat, 矩阵组, castShadow = true) {
+    const 数量 = Array.isArray(矩阵组) ? 矩阵组.length : 矩阵组?.数量 ?? 0;
+    if (!数量) return;
+    const inst = new THREE.InstancedMesh(geo, mat, 数量);
     if (castShadow && !mat.isMeshBasicNodeMaterial && mat.type !== 'MeshBasicNodeMaterial' && !mat.transparent) {
       inst.castShadow = true;
       inst.receiveShadow = true;
     }
-    for (let i = 0; i < matrices.length; i++) {
-      inst.setMatrixAt(i, matrices[i]);
+    if (Array.isArray(矩阵组)) {
+      for (let i = 0; i < 数量; i++) inst.setMatrixAt(i, 矩阵组[i]);
+    } else {
+      inst.instanceMatrix.array.set(矩阵组.值);
     }
     inst.instanceMatrix.needsUpdate = true;
     group.add(inst);
@@ -831,10 +571,19 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
 
   for (const s of 公园树位 || []) treePositions.push(s);
 
-  let sidewalkTreePositions = 布放街道树木(实景树木, treePositions,
-    (x, z) => !inPlaza(x, z, 1.5) && isClearOfPoles(x, z, 2.2));
+  let sidewalkTreePositions = 预计算?.树位 ?? null;
+  if (!sidewalkTreePositions && 预计算?.街面任务) {
+    sidewalkTreePositions = await 预计算.街面任务
+      .布放树木({ 点位: 实景树木, 广场矩形: 铺装广场矩形 || [], 杆位: 布放.杆位, 既有树位: treePositions })
+      .then((结果) => 结果.树位)
+      .catch((错) => {
+        console.warn('[街景] 树木布放 worker 失败，改在主线程计算', 错);
+        return null;
+      });
+  }
+  if (!sidewalkTreePositions) sidewalkTreePositions = 布放树位({ 点位: 实景树木, 广场矩形: 铺装广场矩形 || [], 杆位: 布放.杆位, 既有树位: treePositions });
   for (const tree of sidewalkTreePositions) treePositions.push(tree);
-  const treeField = 创建树阵(scene, treePositions, [...colliders, ...subwayColliders]);
+  const treeField = 创建树阵(scene, treePositions, [...colliders, ...subwayColliders], 预计算?.图集 ?? null);
   group.add(treeField.group);
   sidewalkTreePositions = sidewalkTreePositions.filter((t) => treeField.sites.has(t));
   console.info(`[streetDetails] ${treeField.stats.trees} trees (${sidewalkTreePositions.length} street trees)`);

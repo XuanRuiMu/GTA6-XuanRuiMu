@@ -7,8 +7,7 @@ const 阴影代理层 = 3;
 const SHADOW_CASTER_SCALE = 1.25;
 const SHADOW_DETAIL_RADIUS = 140;
 const SHADOW_DETAIL_SIZE = 8;
-const SHADOW_SWEEP_EVERY = 12;
-const SHADOW_SWEEP_SLICES = 6;
+const SHADOW_SWEEP_FRAMES = 30;
 const CULL_PER_METRE = 1100;
 const CULL_MIN = 300; 
 const CULL_MAX = 2000; 
@@ -471,9 +470,8 @@ function 更新场景剔除(cameraPosition) {
 
   const 列表 = state.投影列表;
   if (!列表.length) return;
-  state.帧计数 = (state.帧计数 + 1) % SHADOW_SWEEP_EVERY;
-  if (state.帧计数 !== 0) return;
-  const 切片 = 切片区间(列表.length, Math.ceil(列表.length / SHADOW_SWEEP_SLICES), state.切片起点);
+  state.帧计数 = (state.帧计数 + 1) % SHADOW_SWEEP_FRAMES;
+  const 切片 = 切片区间(列表.length, Math.ceil(列表.length / SHADOW_SWEEP_FRAMES), state.切片起点);
   state.切片起点 = 切片.下一帧起点;
   for (let i = 切片.起点; i < 切片.终点; i++) {
     const 项 = 列表[i];

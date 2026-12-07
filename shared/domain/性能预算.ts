@@ -7,6 +7,104 @@ export type 预算档位 = 画质档位;
 export const 帧目标帧率 = 60;
 export const 升档滞回毫秒 = 1.5;
 
+export type 预编译配置 = {
+  首屏半径米: number;
+  预取半径米: number;
+  首屏并发: number;
+  后台每帧上限: number;
+  空闲帧倍率: number;
+  拥堵帧倍率: number;
+  拥堵暂缓毫秒: number;
+  距离刷新帧: number;
+  后台间隔毫秒: number;
+  启动宽限毫秒: number;
+  清单版本: number;
+  清单键前缀: string;
+};
+
+export const 预编译预算: Readonly<预编译配置> = Object.freeze({
+  首屏半径米: 200,
+  预取半径米: 420,
+  首屏并发: 8,
+  后台每帧上限: 1,
+  空闲帧倍率: 1.15,
+  拥堵帧倍率: 1.4,
+  拥堵暂缓毫秒: 2500,
+  距离刷新帧: 30,
+  后台间隔毫秒: 120,
+  启动宽限毫秒: 2000,
+  清单版本: 1,
+  清单键前缀: 'leonida.预编译清单'
+});
+
+export type 分帧预算配置 = {
+  每帧毫秒: number;
+  批次上限: number;
+  空闲帧倍率: number;
+  拥堵帧倍率: number;
+  拥堵暂缓毫秒: number;
+};
+
+export const 分帧预算: Readonly<分帧预算配置> = Object.freeze({
+  每帧毫秒: 4,
+  批次上限: 2,
+  空闲帧倍率: 1.15,
+  拥堵帧倍率: 1.4,
+  拥堵暂缓毫秒: 1500
+});
+
+export type 分帧任务输入 = { 可见?: boolean; 距离米?: number };
+
+export function 取分帧优先级(输入: 分帧任务输入): number {
+  const 距离 = Number.isFinite(输入?.距离米) ? Number(输入.距离米) : Infinity;
+  if (输入?.可见) return 0;
+  if (距离 <= 180) return 1;
+  return 2;
+}
+
+export function 取分帧预算(帧时间毫秒: number, 目标帧时间毫秒: number, 配置: 分帧预算配置 = 分帧预算): number {
+  const 帧时间 = Number.isFinite(帧时间毫秒) ? 帧时间毫秒 : 0;
+  const 目标 = Number.isFinite(目标帧时间毫秒) && 目标帧时间毫秒 > 0 ? 目标帧时间毫秒 : 16.7;
+  if (帧时间 > 目标 * 配置.拥堵帧倍率) return 0;
+  const 余量 = Math.max(0, 目标 - 帧时间);
+  if (余量 <= 0) return 0;
+  return Math.min(配置.每帧毫秒, 余量);
+}
+
+export const 缩放写入预算: Readonly<{ 最小间隔毫秒: number; 最小变化: number; 帧倍率: number; 超时毫秒: number; 稳定帧数: number }> = Object.freeze({
+  最小间隔毫秒: 1200,
+  最小变化: 0.03,
+  帧倍率: 1,
+  超时毫秒: 5000,
+  稳定帧数: 120
+});
+
+export type 长帧探针配置 = {
+  容量: number;
+  长帧毫秒: number;
+  段栈阈值毫秒: number;
+  栈层: number;
+  段上限: number;
+  冷帧占比: number;
+};
+
+export const 长帧探针默认: Readonly<长帧探针配置 & { 统计窗口: number }> = Object.freeze({
+  容量: 32,
+  长帧毫秒: 65,
+  段栈阈值毫秒: 24,
+  栈层: 6,
+  段上限: 8,
+  冷帧占比: 0.5,
+  统计窗口: 240
+});
+
+export const 地图刷新预算: Readonly<{ 最小间隔毫秒: number; 帧倍率: number }> = Object.freeze({
+  最小间隔毫秒: 33,
+  帧倍率: 1.15
+});
+
+export type 预编译任务输入 = { 可见: boolean; 距离米: number; 动态: boolean };
+
 export const 档位目标帧率: Readonly<Record<预算档位, number>> = Object.freeze({
   low: 50,
   medium: 42,
@@ -264,6 +362,21 @@ export function 升档阈值帧时间(档位: unknown, 滞回毫秒 = 升档滞�
 
 export function 降档阈值帧时间(档位: unknown, 滞回毫秒 = 升档滞回毫秒): number {
   return 档位目标帧时间(档位) + Math.max(0, Number(滞回毫秒) || 0);
+}
+
+export function 取预编译优先级(输入: 预编译任务输入, 配置: 预编译配置 = 预编译预算): number {
+  const 距离 = Number.isFinite(输入.距离米) ? 输入.距离米 : Infinity;
+  if (输入.动态) return 0;
+  if (距离 <= 配置.首屏半径米) return 1;
+  if (输入.可见 || 距离 <= 配置.预取半径米) return 2;
+  return 3;
+}
+
+export function 取每帧编译数(帧时间毫秒: number, 目标帧时间毫秒: number, 配置: 预编译配置 = 预编译预算): number {
+  const 帧时间 = Number.isFinite(帧时间毫秒) ? 帧时间毫秒 : 0;
+  const 目标 = Number.isFinite(目标帧时间毫秒) && 目标帧时间毫秒 > 0 ? 目标帧时间毫秒 : 16.7;
+  if (帧时间 > 目标 * 配置.拥堵帧倍率) return 0;
+  return 帧时间 > 目标 * 配置.空闲帧倍率 ? 0 : 配置.后台每帧上限;
 }
 
 export function 取子系统配额(档位: unknown): 子系统配额 {

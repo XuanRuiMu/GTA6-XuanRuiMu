@@ -84,8 +84,35 @@ export function 透明像素平均色(数据: ArrayLike<number>, 尺寸: number)
   return n ? [Math.round(r / n), Math.round(g / n), Math.round(b / n)] : [0, 0, 0];
 }
 
-export const 岛屿树冠色调 = Object.freeze([0.33, 0.45, 0.24] as const);
-export const 岛屿树冠增益 = 4.6;
+export const 图集暖色红阈值 = 140;
+export const 图集暖色绿阈值 = 100;
+
+export type 叶簇图集处理结果 = {
+  像素: Uint8Array;
+  膨胀轮数: number;
+  空格子: number[];
+  空均色: [number, number, number];
+  覆盖率: number[];
+  暖色告警: boolean;
+};
+
+export function 处理叶簇图集像素(像素: Uint8Array, 尺寸: number, 格数: number): 叶簇图集处理结果 {
+  const 膨胀轮数 = 膨胀颜色(像素, 尺寸);
+  const 空格子 = 空格子列表(像素, 尺寸, 格数);
+  const 空均色 = 透明像素平均色(像素, 尺寸);
+  const 覆盖率: number[] = [];
+  for (let 格 = 0; 格 < 格数 * 格数; 格++) 覆盖率.push(+格子覆盖率(像素, 尺寸, 格数, 格).toFixed(4));
+  return {
+    像素,
+    膨胀轮数,
+    空格子,
+    空均色,
+    覆盖率,
+    暖色告警: 空均色[0] > 图集暖色红阈值 && 空均色[1] > 图集暖色绿阈值
+  };
+}
+
+export const 岛屿树冠色调 = Object.freeze([0.33, 0.45, 0.24] as const);export const 岛屿树冠增益 = 4.6;
 
 export const 树冠基色 = Object.freeze([0.33, 0.45, 0.24] as const);
 export const 树冠色相抬升 = 0.65;

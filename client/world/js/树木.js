@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { 空格子列表, 膨胀颜色, 透明像素平均色, 格子覆盖率, 树冠基色合规 } from '../../../shared/domain/树冠图谱.js';
+import { 处理叶簇图集像素, 树冠基色合规 } from '../../../shared/domain/树冠图谱.js';
 import {
   植被品种表,
   植被品种序,
@@ -24,6 +24,7 @@ const smooth = (e0, e1, x) => {
 };
 
 const ATLAS_SIZE = 1024;
+const 叶簇图集格数 = 2;
 const TILE = ATLAS_SIZE / 2;
 const GUTTER = 8; 
 const TILE_FAR = 3;
@@ -162,7 +163,7 @@ function sprayBounds(prims) {
   return { minX, maxX, minY, maxY };
 }
 
-function 创建叶簇图集() {
+function 绘制叶簇图集像素() {
   const ctx2d = () => {
     const c = document.createElement('canvas');
     c.width = c.height = ATLAS_SIZE;
@@ -274,23 +275,30 @@ function 创建叶簇图集() {
 
   const data = col.getImageData(0, 0, ATLAS_SIZE, ATLAS_SIZE).data;
   const mask = cov.getImageData(0, 0, ATLAS_SIZE, ATLAS_SIZE).data;
-  const level0 = new Uint8Array(ATLAS_SIZE * ATLAS_SIZE * 4);
-  for (let i = 0; i < level0.length; i += 4) {
-    level0[i] = data[i];
-    level0[i + 1] = data[i + 1];
-    level0[i + 2] = data[i + 2];
-    level0[i + 3] = mask[i + 3];
+  const 像素 = new Uint8Array(ATLAS_SIZE * ATLAS_SIZE * 4);
+  for (let i = 0; i < 像素.length; i += 4) {
+    像素[i] = data[i];
+    像素[i + 1] = data[i + 1];
+    像素[i + 2] = data[i + 2];
+    像素[i + 3] = mask[i + 3];
   }
-  膨胀颜色(level0, ATLAS_SIZE);
-  const 空格子 = 空格子列表(level0, ATLAS_SIZE, 2);
-  const 空均色 = 透明像素平均色(level0, ATLAS_SIZE);
-  if (空均色[0] > 140 && 空均色[1] > 100) {
-    console.error('[树冠图谱] 透明区域仍偏暖色，远景 mip 会糊成暖白团', 空均色.join(','));
+  return { 像素, 瓦片米: tileMeters };
+}
+
+function 就地处理叶簇图集像素(绘制) {
+  const 处理 = 处理叶簇图集像素(绘制.像素, ATLAS_SIZE, 2);
+  return { ...处理, 瓦片米: 绘制.瓦片米 };
+}
+
+function 创建叶簇图集(预计算 = null) {
+  const 图集 = 预计算 ?? 就地处理叶簇图集像素(绘制叶簇图集像素());
+  if (图集.暖色告警) {
+    console.error('[树冠图谱] 透明区域仍偏暖色，远景 mip 会糊成暖白团', 图集.空均色.join(','));
   }
-  const 覆盖率 = [0, 1, 2, 3].map((格) => +格子覆盖率(level0, ATLAS_SIZE, 2, 格).toFixed(4));
-  if (空格子.length) {
-    console.error('[树冠图谱] 有格子几乎没有不透明像素，卡片会采到空贴图', 空格子.join(','), '四格覆盖率', 覆盖率.join('/'));
+  if (图集.空格子 && 图集.空格子.length) {
+    console.error('[树冠图谱] 有格子几乎没有不透明像素，卡片会采到空贴图', 图集.空格子.join(','), '四格覆盖率', 图集.覆盖率.join('/'));
   }
+  const level0 = 图集.像素;
   const tex = new THREE.DataTexture(level0, ATLAS_SIZE, ATLAS_SIZE, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.mipmaps = coverageMips(level0, ATLAS_SIZE, 2);
   tex.generateMipmaps = false;
@@ -301,7 +309,7 @@ function 创建叶簇图集() {
   tex.colorSpace = THREE.NoColorSpace;
   tex.needsUpdate = true;
   tex.name = 'TreeLeafAtlas';
-  return { texture: tex, tileMeters };
+  return { texture: tex, tileMeters: 图集.瓦片米, 空格子: 图集.空格子, 空均色: 图集.空均色, 覆盖率: 图集.覆盖率 };
 }
 
 function coverageMips(level0, size, tiles, cutoff = 128) {
@@ -858,10 +866,10 @@ function createTreeClearance(colliders) {
   };
 }
 
-function 创建树阵(_scene, sites, colliders = []) {
+function 创建树阵(_scene, sites, colliders = [], 预计算图集 = null) {
   const group = new THREE.Group();
   group.name = 'Trees';
-  const atlas = 创建叶簇图集();
+  const atlas = 创建叶簇图集(预计算图集);
   const material = 创建树木材质(atlas.texture);
 
   const geos = SPECIES.map((_, s) => [0, 1].map((v) => 创建树木几何体(s, v, atlas.tileMeters)));
@@ -1266,4 +1274,4 @@ function 创建树阵(_scene, sites, colliders = []) {
   return { group, material, atlas, update, meshes: instanced, stats, sites: plantedSites, 设置风速源: 设置树木风速源, 风速: 取树木风速, 设置画质: (档) => { if (档 === 当前画质档) return; 应用画质(档); }, 画质: () => 当前画质档 };
 }
 
-export { 创建树阵, 创建叶簇图集, 创建树木几何体, 设置树木风速源, SPECIES as 树木品种表 };
+export { 创建树阵, 创建叶簇图集, 绘制叶簇图集像素, 创建树木几何体, 设置树木风速源, SPECIES as 树木品种表, ATLAS_SIZE as 叶簇图集尺寸, 叶簇图集格数 };

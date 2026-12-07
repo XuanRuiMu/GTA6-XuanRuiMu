@@ -12,7 +12,7 @@ import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { 创建后处理 } from './后处理.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { 取地点标签, 取岛屿边界纵坐标, 是否在输入框打字, 道路表, 街区表, 纽约地标表, 最近道路, 取街块 } from './城市配置.js';
-import { 构建城市网格 } from './城市网格.js';
+import { 构建城市网格, 铺装广场矩形 } from './城市网格.js';
 import { 创建场景颜色快照 } from './水面.js';
 import { 构建行政区 } from './行政区.js';
 import { 构建地标 } from './地标.js';
@@ -60,6 +60,13 @@ import { 水面常量 } from '../../../shared/domain/水面.js';
 import { 取命中表面, 取近战音效, 路灯应亮, 钳制时间缩放, 世界帧间隔 } from '../../../shared/domain/材质族.js';
 import { 电台界面 } from '../../ui/电台界面.js';
 import { 建每帧画质, 应用画质预算, 建树木风速源, 建画质控制器 } from './画质接线.js';
+import { 创建预编译调度 } from './预编译调度.js';
+import { 建长帧探针 } from './长帧探针.js';
+import { 创建街面细节任务 } from './街面细节任务.js';
+import { 绘制叶簇图集像素, 叶簇图集尺寸, 叶簇图集格数 } from './树木.js';
+import { 阶段文案, 阶段进度 } from '../../ui/加载阶段.js';
+import { 档位目标帧时间, 缩放写入预算, 地图刷新预算 } from '../../../shared/domain/性能预算.js';
+import { 建节流闸 } from './分帧调度.js';
 import { 设置树木风速源 } from './树木.js';
 import { 目的地注册表 } from '../../../shared/domain/罪恶都市世界.js';
 import { 登记探索 } from '../../gameplay/存档.js';
@@ -106,37 +113,23 @@ async function initApp() {
   const 初始画质 = 获取画质设置();
   const 初始预设 = 初始画质.预设;
 
-  const STAGE_MS = {
-    data: 1800, renderer: 50, lighting: 60, cityGrid: 1800, boroughs: 560, landmarks: 200, blocks: 2100,
-    streetDetails: 2200, traffic: 860, roadPaint: 170, controllers: 50, culling: 730, ui: 50, postFX: 60,
-    compile: 3900, warmup: 1950, gpu: 300
-  };
-  const stageNames = Object.keys(STAGE_MS);
-  const totalStageMs = stageNames.reduce((sum, name) => sum + STAGE_MS[name], 0);
-  const loadingStartedAt = performance.now();
-  let loadingStage = { from: 0, to: STAGE_MS.data / totalStageMs };
+  let 已报到进度 = 0;
 
-  const setLoadingProgress = (p, seconds = 0.3) => {
+  const setLoadingProgress = (p, seconds = 0.25) => {
     if (!loadingFill) return;
+    const 值 = Math.min(1, Math.max(已报到进度, p));
+    已报到进度 = 值;
     loadingFill.style.animation = 'none';
-    loadingFill.style.transition = `transform ${seconds}s ${seconds > 0.3 ? 'linear' : 'ease'}`;
-    loadingFill.style.transform = `scaleX(${Math.min(1, Math.max(0, p))})`;
+    loadingFill.style.transition = `transform ${seconds}s ease`;
+    loadingFill.style.transform = `scaleX(${值})`;
   };
-  const setStageProgress = (f) => setLoadingProgress(loadingStage.from + (loadingStage.to - loadingStage.from) * f);
-
-  function beginLoadingStage(message, name, glide = true) {
-    if (loadingStatus) loadingStatus.textContent = message;
-    const index = stageNames.indexOf(name);
-    const before = stageNames.slice(0, index).reduce((sum, n) => sum + STAGE_MS[n], 0);
-    loadingStage = { from: before / totalStageMs, to: (before + STAGE_MS[name]) / totalStageMs };
-    if (!glide) return setLoadingProgress(loadingStage.from);
-    const ranMs = before - STAGE_MS.data;
-    const pace = ranMs >= 1000 ? Math.min(4, Math.max(0.5, (performance.now() - loadingStartedAt) / ranMs)) : 1;
-    setLoadingProgress(loadingStage.to, (STAGE_MS[name] * pace) / 1000);
+  function beginLoadingStage(name) {
+    if (loadingStatus) loadingStatus.textContent = 阶段文案(name);
+    setLoadingProgress(阶段进度(name, 0));
   }
 
-  async function showLoadingStage(message, name, glide) {
-    beginLoadingStage(message, name, glide);
+  async function showLoadingStage(name) {
+    beginLoadingStage(name);
     if (document.hidden) return;
     await new Promise((resolve) => {
       const timeout = setTimeout(resolve, 100);
@@ -147,7 +140,16 @@ async function initApp() {
     });
   }
 
-  await showLoadingStage(取文本('加载.图形'), 'renderer');
+  const 街面任务 = 创建街面细节任务();
+  const 叶簇绘制 = 绘制叶簇图集像素();
+  const 叶簇图集承诺 = 街面任务.图集({ 像素: 叶簇绘制.像素, 尺寸: 叶簇图集尺寸, 格数: 叶簇图集格数 })
+    .then((处理) => ({ ...处理, 瓦片米: 叶簇绘制.瓦片米 }))
+    .catch((错) => {
+      console.warn('[街景] 叶簇图集 worker 失败，改在主线程处理', 错);
+      return null;
+    });
+
+  await showLoadingStage('renderer');
 
   const isFirefox = typeof navigator !== 'undefined' && /Firefox\//.test(navigator.userAgent);
   const renderer = new THREE.WebGPURenderer({
@@ -183,32 +185,39 @@ async function initApp() {
   设置各向异性上限(Math.min(最大各向异性, 初始预设.各向异性级别));
   设置程序化贴图边长(初始预设.程序化贴图边长);
 
-  await showLoadingStage(取文本('加载.天空光照'), 'lighting');
+  await showLoadingStage('lighting');
   const scene = new THREE.Scene();
   const lightingSystem = new 光照系统(scene, renderer);
   设置树木风速源(建树木风速源(() => lightingSystem.天气?.取参数?.()));
   markInit('lighting');
 
-  await showLoadingStage(取文本('加载.街道公园'), 'cityGrid');
+  await showLoadingStage('cityGrid');
   const cityGrid = 构建城市网格(scene);
   markInit('cityGrid');
-  await showLoadingStage(取文本('加载.桥梁外围'), 'boroughs');
+  const 街面灯杆承诺 = 街面任务.布放灯杆({ 广场矩形: 铺装广场矩形 || [] })
+    .catch((错) => {
+      console.warn('[街景] 灯杆布放 worker 失败，改在主线程计算', 错);
+      return null;
+    });
+  await showLoadingStage('boroughs');
   const boroughs = 构建行政区(scene, { sidewalks: cityGrid.sidewalks });
   markInit('boroughs');
-  await showLoadingStage(取文本('加载.地标'), 'landmarks');
+  await showLoadingStage('landmarks');
   const { colliders: landmarkColliders } = 构建地标(scene);
   markInit('landmarks');
-  await showLoadingStage(取文本('加载.建筑立面'), 'blocks');
+  await showLoadingStage('blocks');
   const cityBlocks = 构建城市街块(scene, landmarkColliders);
   markInit('blocks');
   const allColliders = [...landmarkColliders, ...cityBlocks.colliders, ...boroughs.colliders, ...(cityGrid.colliders || [])];
 
-  await showLoadingStage(取文本('加载.街景'), 'streetDetails');
-  const streetDetails = 构建街道细节(scene, allColliders);
+  await showLoadingStage('streetDetails');
+  const [灯杆布放, 图集预计算] = await Promise.all([街面灯杆承诺, 叶簇图集承诺]);
+  const streetDetails = await 构建街道细节(scene, allColliders, { 灯杆: 灯杆布放, 图集: 图集预计算, 街面任务 });
+  街面任务.销毁();
   const 街道家具系统 = 创建街道家具({ 场景: scene, 人行道表: cityGrid.sidewalks, 建筑表: allColliders });
   街道家具系统.设置密度(初始预设.街面实例倍率);
   markInit('streetDetails');
-  await showLoadingStage(取文本('加载.交通行人'), 'traffic');
+  await showLoadingStage('traffic');
   const trafficSystem = 创建交通系统(scene, cityGrid.sidewalks, [
     ...cityGrid.footprints,
     ...streetDetails.footprints,
@@ -216,7 +225,7 @@ async function initApp() {
   ], streetDetails.signalIntersections);
   markInit('traffic');
   const highwayTraffic = 创建高速车流(scene, cityGrid.highwayLanes);
-  await showLoadingStage(取文本('加载.道路标线'), 'roadPaint');
+  await showLoadingStage('roadPaint');
   构建路面标线(scene, trafficSystem.network, cityGrid.roadPaint);
   const 街面涂鸦 = 创建街面涂鸦({
     场景: scene,
@@ -227,7 +236,7 @@ async function initApp() {
   });
   markInit('roadPaint');
 
-  await showLoadingStage(取文本('加载.玩家控制'), 'controllers');
+  await showLoadingStage('controllers');
   const controllerManager = new 第三人称控制器管理(scene, allColliders);
   const 水下生态 = 创建水下生态(scene, controllerManager);
   try {
@@ -288,7 +297,7 @@ async function initApp() {
   window.addEventListener('pagehide', (event) => { if (!event.persisted) audioSystem.销毁(); });
   markInit('controllers');
 
-  await showLoadingStage(取文本('加载.可见性阴影'), 'culling');
+  await showLoadingStage('culling');
   const cullingRoots = ['ManhattanCityGrid', 'ManhattanCityBlocks', 'ManhattanStreetDetails', 'ManhattanLandmarks', 'Boroughs', 'RoadMarkings']
     .map((name) => scene.getObjectByName(name))
     .filter(Boolean);
@@ -320,7 +329,7 @@ async function initApp() {
   scene.matrixWorldAutoUpdate = false;
   markInit('culling');
 
-  await showLoadingStage(取文本('加载.特效界面'), 'ui');
+  await showLoadingStage('ui');
   const scenePass = pass(scene, cameraSystem.camera, { samples: 初始预设.后处理.抗锯齿采样 });
   scenePass.renderTarget.storeMultisampledColorBuffer = true;
   const ssrFade = smoothstep(360.0, 180.0, positionView.z.negate());
@@ -388,17 +397,22 @@ async function initApp() {
       }
     }
   };
+  let 渲染分段 = null;
   const 渲染一帧 = () => {
     const 映射 = renderer.toneMapping;
     const 色域 = renderer.outputColorSpace;
     try {
+      const 起 = performance.now();
       renderPipeline.render();
+      if (渲染分段) 渲染分段('渲染主体', performance.now() - 起);
     } finally {
       if (renderer.toneMapping !== 映射) renderer.toneMapping = 映射;
       if (renderer.outputColorSpace !== 色域) renderer.outputColorSpace = 色域;
     }
+    const 快照起 = performance.now();
     安全调用('场景颜色快照', () => 场景快照.提交());
     安全调用('水面反射快照', () => 反射快照.提交());
+    if (渲染分段) 渲染分段('渲染快照', performance.now() - 快照起);
   };
   const 任务演出系统 = new 任务演出({ 相机系统: cameraSystem, 音频: audioSystem, 后期: colorGrade });
   globalThis.__game.任务演出 = 任务演出系统;
@@ -412,14 +426,14 @@ async function initApp() {
   let 画质基线 = { 档位: 初始预设.档位, 缩放: 初始预设.渲染缩放 };
   let 应用画质 = () => {};
 
-  const 写入渲染缩放 = (缩放) => {
-    const 有效 = Math.max(0.5, Math.min(1, 缩放));
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 有效));
+  const 应用渲染缩放 = (有效) => {
     scenePass.setResolutionScale(有效);
     const 后处理 = activeQuality.预设?.后处理 ?? {};
     ssrPass.resolutionScale = 有效 * (Number(后处理.反射分辨率) || 1);
     aoPass.resolutionScale = 有效 * (Number(后处理.环境光遮蔽分辨率) || 1);
   };
+  const 缩放闸 = 建节流闸({ ...缩放写入预算, 初始值: 初始预设.渲染缩放 });
+  const 写入渲染缩放 = (缩放) => 缩放闸.请求(Math.max(0.5, Math.min(1, 缩放)));
 
   const 画质预算依赖 = {
     设置剔除预算: ({ 档位, 视距米 }) => 设置剔除预算({ 档位, 视距米 }),
@@ -442,7 +456,7 @@ async function initApp() {
       },
       缩放比例: 用户缩放,
       渲染缩放覆盖: 状态.渲染缩放 * 用户缩放
-    });
+    }, true);
     colorGrade.应用后处理预算(状态.档位, 状态.降载级别);
   };
 
@@ -461,7 +475,7 @@ async function initApp() {
   };
   建画质链路();
 
-  应用画质 = (settings) => {
+  应用画质 = (settings, 延迟缩放 = false) => {
     if (!settings || typeof settings !== 'object') return;
     const 预设 = settings.预设 ?? 取画质预设(settings.档位);
     const 开关 = settings.开关 ?? { 阴影: true, 反射: true, 环境光遮蔽: true, 泛光: true, 云: true, 粒子: true, 植被: true };
@@ -479,7 +493,8 @@ async function initApp() {
       开关,
       预设
     };
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 有效缩放));
+    if (延迟缩放) 缩放闸.请求(有效缩放);
+    else renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 有效缩放));
     renderer.setSize(window.innerWidth, window.innerHeight);
     const 阴影开 = 开关.阴影 !== false;
     renderer.shadowMap.enabled = 阴影开;
@@ -1298,102 +1313,85 @@ async function initApp() {
   selectTime(localStorage.getItem('leonida.time') || 'golden', true);
   markInit('ui');
 
-  const COMPILE_POOL = 16;
-  const nextTask = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0)));
-  async function precompileShaders() {
-    await showLoadingStage(取文本('加载.反射辉光'), 'postFX');
-    scene.visible = false;
-    渲染一帧();
-    scene.visible = true;
-    markInit('postFX');
+  await showLoadingStage('postFX');
+  scene.visible = false;
+  渲染一帧();
+  scene.visible = true;
+  markInit('postFX');
 
-    const culled = [];
-    const jobs = [];
-    const jobByMaterial = new Map();
-    const pipelines = new Set();
-    scene.traverseVisible((o) => {
-      if (o.frustumCulled) {
-        culled.push(o);
-        o.frustumCulled = false;
-      }
-      if (!o.isMesh && !o.isLine && !o.isPoints && !o.isSprite) return;
-      if (o.userData.shadowProxy) return;
-      const pipeline = o.userData.sharesPipelineWith || o;
-      if (pipelines.has(pipeline)) return;
-      pipelines.add(pipeline);
-      if (o.isInstancedMesh || Array.isArray(o.material)) {
-        jobs.push([o]);
-        return;
-      }
-      let job = jobByMaterial.get(o.material);
-      if (!job) {
-        job = [];
-        jobByMaterial.set(o.material, job);
-        jobs.push(job);
-      }
-      job.push(o);
-    });
-
-    await showLoadingStage(取文本('加载.着色器').replace('{已完成}', '0').replace('{总批数}', String(jobs.length)), 'compile', false);
-    renderer.setRenderTarget(scenePass.renderTarget);
-    renderer.setMRT(sceneMRT);
-    const compile = async (object) => {
-      await nextTask();
-      try {
-        await renderer.compileAsync(object, cameraSystem.camera, scene);
-      } catch (e) {
-        console.warn('[compile]', e); 
-      }
-    };
-    let next = 0;
-    let done = 0;
-    const worker = async () => {
-      while (next < jobs.length) {
-        const job = jobs[next++];
-        for (const object of job) await compile(object);
-        done++;
-        if (loadingStatus) loadingStatus.textContent = 取文本('加载.着色器').replace('{已完成}', String(done)).replace('{总批数}', String(jobs.length));
-        setStageProgress(done / jobs.length);
-      }
-    };
-    await Promise.all(Array.from({ length: COMPILE_POOL }, worker));
-    renderer.setMRT(null);
-    renderer.setRenderTarget(null);
-    for (const o of culled) o.frustumCulled = true;
-  }
-
-  await precompileShaders();
-  markInit('compile');
-  await showLoadingStage(取文本('加载.首帧阴影'), 'warmup');
+  const 预编译 = 创建预编译调度({
+    渲染器: renderer,
+    场景: scene,
+    相机: cameraSystem.camera,
+    档位: 初始预设.档位,
+    签名: `${初始预设.档位}|${Math.round(cameraSystem.camera.position.x)}|${Math.round(cameraSystem.camera.position.z)}|${scene.children.length}`,
+    动态根表: dynamicRoots,
+    准备: () => {
+      renderer.setRenderTarget(scenePass.renderTarget);
+      renderer.setMRT(sceneMRT);
+    },
+    恢复: () => {
+      renderer.setMRT(null);
+      renderer.setRenderTarget(null);
+    }
+  });
+  预编译.收集();
+  globalThis.__GTA6预编译 = 预编译;
+  await showLoadingStage('warmup');
 
   let lastTime = performance.now();
   let elapsed = 0;
   let fpsTimer = 0;
   let lastRenderedAt = -Infinity;
+  let 上次地图毫秒 = -Infinity;
   let warmedUp = false; 
+
+  const 预热小地图 = () => {
+    if (typeof mapSystem.预热 !== 'function') {
+      mapSystem.update();
+      return;
+    }
+    mapSystem.预热();
+  };
+
+  const 长帧探针 = 建长帧探针();
+  globalThis.__GTA6长帧 = 长帧探针;
+  渲染分段 = (名, 毫秒) => 长帧探针.记录段(名, 毫秒);
+  let 段起点 = 0;
+  const 段始 = () => { 段起点 = performance.now(); };
+  const 段止 = (名) => { 长帧探针.记录段(名, performance.now() - 段起点); };
 
   renderer.setAnimationLoop((now) => {
     const frameInterval = Number(globalThis.__game?.quality?.帧间隔) || 0;
     if (frameInterval > 0 && now - lastRenderedAt + 0.5 < frameInterval) return;
     lastRenderedAt = now;
+    长帧探针.开始帧();
     const rawDt = (now - lastTime) * 0.001;
     lastTime = now;
     诊断?.记录帧(rawDt * 1000);
     const 帧dt = 世界帧间隔(rawDt, 1);
+    段始();
     画质帧?.每帧(帧dt, rawDt * 1000);
+    缩放闸.冲刷(rawDt * 1000, 档位目标帧时间(globalThis.__game?.quality?.档位 ?? 初始预设.档位), 应用渲染缩放);
+    段止('画质');
     const dt = 世界帧间隔(rawDt, 时间缩放);
     elapsed += dt;
 
+    段始();
     gamepadControls.update(帧dt);
     战斗输入.每帧(now);
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
     controllerManager.poseCharacters(dt, cameraSystem.initialized ? cameraSystem.currentPos : null);
     安全调用('室内系统', () => 室内系统.每帧(dt));
+    段止('控制器');
     const 天气参数 = lightingSystem.天气?.取参数?.() ?? 天气参数表.晴;
     const 时段名 = 取预设时段(lightingSystem.activePresetId);
     const 夜间 = 是夜间时段(时段名);
+    段始();
     街道家具系统.每帧(dt, cameraSystem.currentPos, 路灯应亮(夜间, 天气参数.雨量, 天气参数.光照压暗));
+    段止('街道家具');
     const 自己位置 = controllerManager.getActiveEntity().position;
+    段始();
     检测入水(自己位置, Number(自己位置.y) || 0);
     cityGrid.水面系统.更新(dt);
     trafficSystem.setEnvironment(天气参数.雨量, 夜间 ? 1 : 0, { 时段: 时段名, 区域: 行人区域, 档位: globalThis.__game?.quality?.档位 });
@@ -1415,7 +1413,9 @@ async function initApp() {
     globalThis.__leonidaRemotePlayers?.更新(globalThis.__leonidaLatestPlayers || [], globalThis.__leonidaSelfId || '', cameraSystem.camera, dt);
     安全调用('相机系统', () => cameraSystem.update(帧dt, elapsed));
     派发每帧(dt, elapsed);
+    段止('世界杂项');
     streetDetails.signalClock.value = elapsed;
+    段始();
     trafficSystem.update(
       dt,
       elapsed,
@@ -1424,15 +1424,26 @@ async function initApp() {
       controllerManager.activeMode,
       cameraSystem.camera
     );
+    段止('交通');
     highwayTraffic.update(dt, cameraSystem.camera, controllerManager.getActiveEntity(), controllerManager.activeMode);
     if (boroughs.update) boroughs.update(elapsed); 
+    段始();
     cityBlocks.update(cameraSystem.currentPos.x, cameraSystem.currentPos.z);
     if (cityBlocks.updateLights) cityBlocks.updateLights(cameraSystem.camera);
     街面涂鸦.更新(cameraSystem.currentPos);
+    段止('建筑流式');
+    段始();
     if (streetDetails.update) streetDetails.update(cameraSystem.camera);
+    段止('街面细节');
     lightingSystem.update(cameraSystem.currentPos);
     colorGrade.update();
-    mapSystem.update();
+    段始();
+    if (rawDt * 1000 <= 档位目标帧时间(globalThis.__game?.quality?.档位 ?? 初始预设.档位) * 地图刷新预算.帧倍率 &&
+      performance.now() - 上次地图毫秒 >= 地图刷新预算.最小间隔毫秒) {
+      上次地图毫秒 = performance.now();
+      mapSystem.update();
+    }
+    段止('地图');
     const 海岸 = 取岛屿边界纵坐标(自己位置.z);
     const 临海 = Math.min(Math.abs(自己位置.x - 海岸.westX), Math.abs(自己位置.x - 海岸.eastX)) < 120 ? 1 : 0;
     globalThis.__game.环境状态 = { 时段: 时段名, 夜间, 雨量: 天气参数.雨量, 光照压暗: 天气参数.光照压暗 };
@@ -1440,28 +1451,23 @@ async function initApp() {
     audioSystem.设置通缉等级?.(取通缉星级());
     audioSystem.更新(dt, elapsed, cameraSystem.camera, 夜间, { weather: 天气参数.雨量, coastal: 临海 });
     电台栏.每帧();
+    段始();
     if (warmedUp && 任务演出系统.降载?.更新场景剔除 !== false) 更新场景剔除(cameraSystem.camera.position);
+    段止('剔除');
     for (const root of dynamicRoots) root.updateMatrixWorld();
 
     if (!warmedUp) {
-      const culled = [];
-      const pipelines = new Set();
-      scene.traverseVisible((o) => {
-        const pipeline = o.userData.sharesPipelineWith || o;
-        if (pipelines.has(pipeline)) return;
-        pipelines.add(pipeline);
-        if (o.frustumCulled) {
-          culled.push(o);
-          o.frustumCulled = false;
-        }
-      });
       渲染一帧();
-      for (const o of culled) o.frustumCulled = true;
+      安全调用('地图预热', 预热小地图);
       markInit('warmup');
     }
     诊断?.重置渲染统计();
+    段始();
     渲染一帧();
+    段止('渲染');
     诊断?.记录渲染();
+    if (warmedUp) 预编译.每帧(rawDt * 1000, 档位目标帧时间(globalThis.__game?.quality?.档位 ?? 初始预设.档位));
+    长帧探针.结束帧();
 
     if (!warmedUp) {
       warmedUp = true;

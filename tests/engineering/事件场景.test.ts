@@ -12,7 +12,8 @@ import {
 import { 全部随机事件定义表 } from '../../shared/domain/随机事件.js';
 import { 布放街道树木, 判定植被区域, 取区域品种, 区域品种表 } from '../../client/world/js/树木布点.js';
 import { 植被品种序, 海滨风摆加成, 参考风速米每秒 } from '../../shared/domain/植被图谱.js';
-import { 取树木风摆振幅 } from '../../client/world/js/TSL材质.js';
+import { 取树木风摆振幅, 树木风摆振幅 } from '../../client/world/js/TSL材质.js';
+import { 创建树阵 } from '../../client/world/js/树木.js';
 import {
   取岛屿边界纵坐标,
   取大道横坐标,
@@ -234,11 +235,28 @@ test('风摆_无风速或非法风速振幅为零', () => {
 });
 
 test('风摆_树木每帧把天气风速下发到材质 uniform', () => {
-  const 树木源 = readFileSync(new URL('../../client/world/js/树木.js', import.meta.url), 'utf8');
-  const 材质源 = readFileSync(new URL('../../client/world/js/TSL材质.js', import.meta.url), 'utf8');
-  assert.match(树木源, /设置树木风摆\(取树木风速\(\)\)/, '树木每帧应下发风速');
-  assert.match(树木源, /function update\(position\) \{\n\s+设置树木风摆\(取树木风速\(\)\);/, '下发必须在每帧更新里');
-  assert.match(树木源, /设置树木风速源/, '树木要暴露风速源接线');
+  const 图集边长 = 1024;
+  const 预计算图集 = {
+    像素: new Uint8Array(图集边长 * 图集边长 * 4),
+    瓦片米: [1, 1, 1, 1],
+    空格子: [],
+    空均色: [0, 0, 0],
+    覆盖率: [1, 1, 1, 1]
+  };
+  const 树阵 = 创建树阵(假场景(), [], [], 预计算图集 as never);
+  let 天气风速 = 2.4;
+  树阵.设置风速源(() => 天气风速);
+  const 机位 = { x: 0, y: 10, z: 140 };
+  树阵.update(机位);
+  assert.ok(Math.abs(树木风摆振幅.value - 取树木风摆振幅(2.4)) < 1e-9, `首帧未按风速下发，uniform ${树木风摆振幅.value}`);
+  assert.ok(Math.abs(树阵.风速() - 2.4) < 1e-9, '树木必须暴露当前风速源');
+  天气风速 = 11.6;
+  树阵.update(机位);
+  assert.ok(Math.abs(树木风摆振幅.value - 取树木风摆振幅(11.6)) < 1e-9, `次帧风速变化未跟进，uniform ${树木风摆振幅.value}`);
+  天气风速 = 0;
+  树阵.update(机位);
+  assert.equal(树木风摆振幅.value, 0, '无风帧必须归零');
+  const 材质源 = readFileSync(new URL('../../client/world/js/TSL材质.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   assert.match(材质源, /const 树木风摆振幅 = uniform\(0\)/);
   assert.match(材质源, /\.mul\(风摆增益\)/, '风摆振幅必须进入位移');
   assert.match(材质源, /mix\(1\.0, 海滨风摆加成, 海滨棕榈\)/, '海滨棕榈必须有更高增益');

@@ -1401,6 +1401,23 @@ class 纽约地图系统 {
     }
   }
 
+  预热(边长 = 384) {
+    if (this.预热完成) return false;
+    const 尺寸 = Math.max(64, Math.floor(Number(边长) || 384));
+    const 画布 = document.createElement('canvas');
+    画布.width = 尺寸;
+    画布.height = 尺寸;
+    const 上下文 = 画布.getContext('2d');
+    if (!上下文) return false;
+    try {
+      this.drawWorld(上下文, new MapView(0, 0, 1, 尺寸, 尺寸, 1), true);
+      this.预热完成 = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   renderFullMap() {
     if (!this.fullCtx || !this.fullCanvas || !this.isFullMapOpen) return;
     MAP = MAP_ATLAS;

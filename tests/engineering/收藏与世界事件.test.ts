@@ -199,23 +199,42 @@ test('随机事件场景_未知类别不建组', () => {
   呈现.销毁();
 });
 
-test('随机事件场景_七类事件建组并带人群模型', () => {
+test('随机事件场景_七类事件建组并带人群锚点', () => {
   const 源 = readFileSync(new URL('../../client/world/js/随机事件呈现.js', import.meta.url), 'utf8');
   assert.ok(!源.includes('建人形'), '胶囊人形必须整段删除，不能留着被复用');
-  assert.ok(源.includes("from './人物资源.js'"));
-  assert.ok(源.includes('读取人群资源'));
+  assert.ok(源.includes("from './人物实例化.js'"), '事件人物必须走近景人物实例批');
+  assert.ok(源.includes('取共享近景人物批'));
+  assert.ok(!源.includes('读取人群资源'), '事件不得再逐人加载模型，只能登记外部静态实例');
+  const 角色表 = new Map<string, number>();
   for (const 定义 of 随机事件定义表) {
     const 场景 = 假场景();
     const 呈现 = new 随机事件呈现({ 场景, 取地面高度: () => 0 });
     呈现.同步场景([{ id: `random-${定义.id}`, 类别: 定义.类别, x: 0, z: 0, 阶段: '进行中' }]);
     assert.equal(呈现.场景表.size, 1, `${定义.类别} 没能建组`);
     assert.equal(场景.容器.length, 1);
-    const 组 = [...场景.容器][0] as { name: string; getObjectByName(name: string): unknown; traverse(cb: (项: unknown) => void): void };
+    const 组 = [...场景.容器][0] as {
+      name: string;
+      userData: { 人物位表?: unknown[]; 现场预算?: { 角色数: number; 道具数: number } };
+      getObjectByName(name: string): unknown;
+      traverse(cb: (项: unknown) => void): void;
+    };
     assert.match(组.name, new RegExp(定义.类别));
-    组.traverse(() => {});
+    const 人物位表 = 组.userData.人物位表 ?? [];
+    const 预算 = 组.userData.现场预算;
+    assert.ok(预算, `${定义.类别} 缺现场预算`);
+    assert.equal(人物位表.length, 预算.角色数, `${定义.类别} 人物位锚点与预算角色数不一致`);
+    角色表.set(定义.类别, 预算.角色数);
+    let 网格数 = 0;
+    组.traverse((项) => {
+      if ((项 as { isMesh?: boolean }).isMesh) 网格数 += 1;
+    });
+    assert.equal(网格数, 预算.道具数, `${定义.类别} 现场只能有道具网格，人物必须走实例批`);
     呈现.销毁();
     assert.equal(场景.容器.length, 0);
   }
+  const 有角色类别 = [...角色表.values()].filter((数) => 数 >= 1);
+  assert.ok(有角色类别.length >= 4, `带角色的事件类别过少：${有角色类别.length}`);
+  assert.ok(有角色类别.reduce((和, 数) => 和 + 数, 0) >= 8, '事件现场角色锚点总量过少');
 });
 
 test('随机事件车辆_翻车运钞车故障车都有形且车轮贴地', () => {

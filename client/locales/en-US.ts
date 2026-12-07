@@ -615,7 +615,7 @@ export const 文本 = {
   '加载.特效界面': 'Setting up visual effects, map and interface…',
   '加载.反射辉光': 'Preparing reflections and bloom…',
   '加载.着色器': 'Compiling scene shaders… {已完成} / {总批数} batches',
-  '加载.首帧阴影': 'Preparing shadows and the first frame…',
+  '加载.首帧阴影': 'Compiling first-frame shaders and preparing shadows…',
   '加载.等待首帧': 'Waiting for graphics to finish the first frame…',
   '加载.需要WebGPU': 'WEBGPU IS REQUIRED. TRY A RECENT CHROME, EDGE OR SAFARI.',
   '时间.黄金时刻': 'Golden Hour',

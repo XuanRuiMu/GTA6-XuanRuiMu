@@ -7,7 +7,7 @@ import { 取文本 } from '../../locales/index.js';
 import { 世界飘字 } from './世界飘字.js';
 import { 世界交互按键, 当前键显示 } from './按键配置.js';
 import * as 意图 from '../../input/意图.js';
-import { 读取人群资源, 准备人物模型 } from './人物资源.js';
+import { 取共享近景人物批 } from './人物实例化.js';
 
 const 介入文案键 = Object.freeze({ 制止: '随机事件.介入.制止', 参与: '随机事件.介入.参与', 报警: '随机事件.介入.报警' });
 const 介按键位动作 = Object.freeze({ 参与: '事件介入', 报警: '事件报警' });
@@ -21,28 +21,17 @@ function 建发光材质(颜色) {
   return new THREE.MeshStandardMaterial({ color: 颜色, emissive: 颜色, emissiveIntensity: 1.6, roughness: 0.6 });
 }
 
-async function 取人物模型(角色) {
-  try {
-    const { gltf } = await 读取人群资源(角色 === 'jason' ? 'jason' : 'lucia');
-    return 准备人物模型(gltf.scene);
-  } catch (错误) {
-    日志实例().警告('随机事件', '事件人物模型加载失败', { 角色, 原因: 错误 instanceof Error ? 错误.message : String(错误) });
-    return null;
-  }
-}
-
 function 建人物位(组, 名称, 角色, 位置, 朝向, 身高) {
   const 位 = new THREE.Group();
   位.name = 名称;
   位.position.set(位置[0], 位置[1] ?? 0, 位置[2]);
   位.rotation.y = 朝向;
   位.userData.人物位 = true;
+  位.userData.角色 = 角色 === 'jason' ? 'jason' : 'lucia';
+  位.userData.身高 = Number.isFinite(身高) ? 身高 : undefined;
   组.add(位);
-  void 取人物模型(角色).then(模型 => {
-    if (!模型 || !位.parent) return;
-    if (Number.isFinite(身高)) 模型.scale.setScalar(模型.scale.x * (身高 / 1.75));
-    位.add(模型);
-  });
+  const 位们 = 组.userData.人物位表 ?? (组.userData.人物位表 = []);
+  位们.push(位);
   return 位;
 }
 
@@ -993,6 +982,7 @@ export class 随机事件呈现 {
     this.提示场景 = null;
     this.提示签名 = '';
     this.玩家位置 = null;
+    this.人物批 = null;
     this.时间 = 0;
     this.场景帧 = 0;
     this.世界快照处理 = event => this.同步场景(event?.detail?.room?.随机事件);
@@ -1051,11 +1041,49 @@ export class 随机事件呈现 {
   移除场景(事件id) {
     const 记录 = this.场景表.get(事件id);
     if (!记录) return;
+    this.取人物批()?.注销外部前缀(`${事件id}#`);
     this.场景?.remove(记录.组);
     释放组(记录.组);
     this.场景表.delete(事件id);
     if (this.提示场景 === 记录) this.提示场景 = null;
     this.刷新场景提示(null);
+  }
+
+  取人物批() {
+    if (!this.人物批) this.人物批 = 取共享近景人物批(this.场景);
+    return this.人物批;
+  }
+
+  提交人物实例(记录) {
+    const 批 = this.取人物批();
+    const 位们 = 记录?.组?.userData?.人物位表;
+    if (!批 || !Array.isArray(位们)) return 0;
+    const 位置 = new THREE.Vector3();
+    const 四元 = new THREE.Quaternion();
+    const 缩放 = new THREE.Vector3();
+    const 欧拉 = new THREE.Euler(0, 0, 0, 'YXZ');
+    let 数 = 0;
+    for (let 序 = 0; 序 < 位们.length; 序++) {
+      const 位 = 位们[序];
+      const 键 = `${记录.事件id}#${序}`;
+      if (!位 || !位.visible || !位.parent) {
+        批.注销外部静态(键);
+        continue;
+      }
+      位.updateWorldMatrix(true, false);
+      位.matrixWorld.decompose(位置, 四元, 缩放);
+      欧拉.setFromQuaternion(四元, 'YXZ');
+      if (批.登记外部静态(键, {
+        女性: 位.userData.角色 === 'lucia',
+        身高: 位.userData.身高,
+        x: 位置.x,
+        y: 位置.y,
+        z: 位置.z,
+        偏航: 欧拉.y,
+        滚动: 欧拉.z
+      })) 数++;
+    }
+    return 数;
   }
 
   推进场景(步长, 位置) {
@@ -1091,6 +1119,7 @@ export class 随机事件呈现 {
       if (用户.司机 && !记录.已介入) 用户.司机.rotation.z = Math.sin(记录.时间 * 4) * 0.16;
       if (typeof 用户.每帧 === 'function') 用户.每帧(记录.时间, 步长);
       if (记录.已介入) this.应用场景处置(记录, 步长);
+      this.提交人物实例(记录);
       const 玩家 = 位置 && Number.isFinite(位置.x) && Number.isFinite(位置.z) ? 位置 : null;
       if (玩家 && !记录.已观察) {
         const 距离 = Math.hypot(记录.组.position.x - 玩家.x, 记录.组.position.z - 玩家.z);
