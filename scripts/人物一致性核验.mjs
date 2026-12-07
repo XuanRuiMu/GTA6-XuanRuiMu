@@ -124,7 +124,7 @@ function 带宽比(行宽, 高) {
   return 表;
 }
 
-function 高宽比(行宽, 高, 掩, 宽) {
+function 高宽比(行宽, 高) {
   let 最大行宽 = 0;
   for (let y = 0; y < 高; y++) 最大行宽 = Math.max(最大行宽, 行宽[y]);
   return 高 / Math.max(1, 最大行宽);
@@ -168,8 +168,8 @@ async function 比对(角色, 基准名, 游戏名, 方位标签) {
     游戏带宽比: Object.fromEntries(Object.entries(游戏带).map(([k, v]) => [k, Number(v.toFixed(4))])),
     带宽相对差: Object.fromEntries(Object.entries(带宽差).map(([k, v]) => [k, Number(v.toFixed(4))])),
     带宽差最大: Number(Math.max(...Object.values(带宽差)).toFixed(4)),
-    基准高宽比: Number(高宽比(基准行宽, 高, A, 宽).toFixed(4)),
-    游戏高宽比: Number(高宽比(游戏行宽, 高, B, 宽).toFixed(4)),
+    基准高宽比: Number(高宽比(基准行宽, 高).toFixed(4)),
+    游戏高宽比: Number(高宽比(游戏行宽, 高).toFixed(4)),
     基准原尺寸: { 宽: 基准.原宽, 高: 基准.原高 },
     游戏原尺寸: { 宽: 游戏.原宽, 高: 游戏.原高 }
   };

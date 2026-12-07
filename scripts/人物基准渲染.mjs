@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn, execSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { 拿浏览器锁, 放浏览器锁 } from './浏览器锁.mjs';

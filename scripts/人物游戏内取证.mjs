@@ -115,9 +115,6 @@ try {
 
   await 页.evaluate(async () => {
     const G = window.__game;
-    const 已载入 = performance.getEntriesByType('resource').map(项 => 项.name).filter(名 => 名.includes('three.webgpu.js'));
-    const 模块地址 = 已载入.find(名 => 名.includes('?v=')) ?? 已载入[0];
-    const T = await import(模块地址);
     const 场景 = G.scene;
     const 实体 = G.controllerManager.getActiveEntity();
     const 玩家根 = 实体.mesh;
@@ -159,7 +156,6 @@ try {
 
     const 网格材质 = [];
     状态.容器.traverse(节点 => { if (节点.isMesh) 网格材质.push([节点, 节点.material]); });
-    const 平涂材质 = new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide });
 
     const 算机位 = (方位, 占高比, 视场角, 目标高度比) => {
       const 盒 = 量包围();
@@ -187,29 +183,6 @@ try {
       相机.updateMatrixWorld(true);
     };
 
-    let 离屏 = null;
-    const 取离屏 = (宽, 高) => {
-      if (离屏 && 离屏.width === 宽 && 离屏.height === 高) return 离屏;
-      离屏?.dispose?.();
-      离屏 = new T.RenderTarget(宽, 高, { type: T.UnsignedByteType });
-      return 离屏;
-    };
-    const 转PNG = async (像素, 宽, 高) => {
-      const 画布 = new OffscreenCanvas(宽, 高);
-      const 上下文 = 画布.getContext('2d');
-      const 图 = 上下文.createImageData(宽, 高);
-      for (let y = 0; y < 高; y++) {
-        const 源行 = (高 - 1 - y) * 宽 * 4;
-        图.data.set(像素.subarray(源行, 源行 + 宽 * 4), y * 宽 * 4);
-      }
-      上下文.putImageData(图, 0, 0);
-      const 斑点 = await 画布.convertToBlob({ type: 'image/png' });
-      const 缓冲 = new Uint8Array(await 斑点.arrayBuffer());
-      let 二进制 = '';
-      const 块 = 8192;
-      for (let i = 0; i < 缓冲.length; i += 块) 二进制 += String.fromCharCode(...缓冲.subarray(i, i + 块));
-      return btoa(二进制);
-    };
 
     window.__取证 = {
       场景, 玩家根, 状态, 网格材质, 量包围, 算机位,
