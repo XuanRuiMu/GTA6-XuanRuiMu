@@ -45,6 +45,7 @@ import { 模拟步长, 解码视角 } from '../../shared/protocol/消息协议.j
 import { 约束世界坐标, 约束水域坐标, 约束潜水坐标, 解析目的地, 水面高度, 潜水入水高度, 是水域坐标, 步行入水点, 游泳上岸点, 游泳冲刺速度, 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 创建动作状态, 解析角色动作输入, 求解角色动作, 取地面速度档, 地面速度上限, type 动作状态 } from '../../shared/domain/角色动作.js';
 import { 发现注册表, 解析水域目的地, 潜水领域, 潜水参数, type 潜水参与者 } from '../../shared/domain/潜水领域.js';
+import { 解析场所入口 } from '../../shared/domain/场所入口.js';
 import { 商店, 商店表, 商店库存领域, type 店员状态, type 路人心态, type 警卫状态 } from '../../shared/domain/商店实体.js';
 import { 按编号取实体类型, 生成步骤实体, type 实体类型编号, type 实体规格 } from '../../shared/domain/任务实体领域.js';
 import { 新建敌兵战术, 推进敌兵战术, 敌兵当前状态, type 敌兵战术状态 } from '../../shared/domain/任务实体领域.js';
@@ -3249,7 +3250,8 @@ export class 世界房间 {
     if (当前任务?.status === 'active') return false;
     const 陆地目的地 = 解析目的地(targetId);
     const 水域目的地 = 陆地目的地 ? null : 解析水域目的地(targetId);
-    if (!陆地目的地 && !水域目的地) return false;
+    const 场所入口 = 陆地目的地 || 水域目的地 ? null : 解析场所入口(targetId);
+    if (!陆地目的地 && !水域目的地 && !场所入口) return false;
     player.传送冷却到 = Date.now() + 1000;
     this.清理潜水(player);
     player.氧气 = 潜水参数.最大氧气;
@@ -3263,10 +3265,12 @@ export class 世界房间 {
       player.position = { x: 水域目的地.x, y: 水面高度, z: 水域目的地.z };
       this.events.push({ type: 'swim:entered', actorId: player.id, payload: { position: { ...player.position }, reason: 'teleport' } });
     } else {
+      const 落点 = 场所入口 ?? 陆地目的地!;
       player.本地模式 = 'person';
-      player.position = { x: 陆地目的地!.x, y: 0, z: 陆地目的地!.z };
+      player.position = { x: 落点.x, y: 0, z: 落点.z };
     }
-    player.heading = (水域目的地 ?? 陆地目的地)!.heading;
+    player.heading = (水域目的地 ?? 场所入口 ?? 陆地目的地)!.heading;
+    this.日志('info', '地图传送', { 玩家: player.id, 目的地: targetId, 位置: { ...player.position } });
     this.events.push({ type: 'world:teleported', actorId: player.id, payload: { position: { ...player.position } } });
     return true;
   }

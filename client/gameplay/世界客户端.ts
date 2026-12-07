@@ -10,6 +10,7 @@ import { 存取参数, 经济领域 } from '../../shared/domain/经济领域.js'
 import { 篮球系统 } from './篮球系统.js';
 import { 发现注册表, 潜水参数, 水域目的地注册表 } from '../../shared/domain/潜水领域.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
+import { 场所入口注册表 } from '../../shared/domain/场所入口.js';
 import { 武器顺序, 是武器编号 } from '../../shared/domain/武器定义.js';
 import { 同步载具改装 } from '../world/js/载具.js';
 import { 物品名称键 } from '../../shared/domain/物品定义.js';
@@ -44,7 +45,7 @@ import type { 成就奖励 } from '../../shared/domain/成就领域.js';
 import { 推进并通知 } from '../ui/成就面板.js';
 import { 成就实例, 登记探索 } from './存档.js';
 
-const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
+const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表, ...场所入口注册表].map(目的地 => 目的地.id));
 const 世界房间储物半径 = 4.5;
 const 武器目录 = [...武器顺序];
 const 称号存储键 = 'leonida.achievement.titles';

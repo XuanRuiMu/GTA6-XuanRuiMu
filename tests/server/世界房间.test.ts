@@ -15,6 +15,7 @@ function 内部载具按变体(room: 世界房间, variant: string): 载具条�
 import { 玩家出生点, 导出玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 城市边界, 约束世界坐标, 解析目的地, 是水域坐标, 水面高度 } from '../../shared/domain/罪恶都市世界.js';
 import { 潜水参数, 水域目的地注册表, 解析水域目的地 } from '../../shared/domain/潜水领域.js';
+import { 场所入口注册表, 解析场所入口 } from '../../shared/domain/场所入口.js';
 import { 原生任务表 } from '../../shared/domain/任务数据.js';
 import { 室内场所表, 房间中心, 房间旋转, 室内出门世界点, 室内输入参数 } from '../../shared/domain/室内场所.js';
 import { 移动输入过期默认毫秒 } from '../../shared/domain/移动输入参数.js';
@@ -49,6 +50,21 @@ test('世界边界_传送白名单和服务端坐标清洗一致', () => {
   assert.deepEqual(room.快照('a').self?.position, { x: 目的地?.x, y: 0, z: 目的地?.z });
   assert.equal(room.动作('a', 'world:teleport', 'empire'), false);
   assert.deepEqual(room.快照('a').self?.position, { x: 目的地?.x, y: 0, z: 目的地?.z });
+});
+
+test('场所入口_传送落到门外街面且发事件_未知入口与冷却被拒', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('a', '甲', null);
+  玩家.position = { x: 4, y: 0, z: 480 };
+  const 入口 = 解析场所入口(场所入口注册表[0]!.id)!;
+  assert.ok(入口);
+  assert.equal(room.动作('a', 'world:teleport', 入口.id), true);
+  assert.deepEqual(room.快照('a').self?.position, { x: 入口.x, y: 0, z: 入口.z });
+  assert.equal(room.快照('a').self?.heading, 入口.heading);
+  assert.ok(room.取出事件('a').some(event => event.type === 'world:teleported' && (event.payload?.position as { x?: number } | undefined)?.x === 入口.x));
+  assert.equal(room.动作('a', 'world:teleport', '场所入口:不存在的场所'), false);
+  assert.deepEqual(玩家.position, { x: 入口.x, y: 0, z: 入口.z });
+  assert.equal(room.动作('a', 'world:teleport', 入口.id), false);
 });
 
 test('角色动作_服务端计算并广播且客户端不能伪造载具驾驶', () => {
