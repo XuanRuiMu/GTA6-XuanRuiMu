@@ -636,6 +636,9 @@ export class 游戏HUD {
     if (银行) 银行.textContent = 资产文本(明细.bank);
     if (现金) 现金.textContent = 资产文本(明细.cash);
   };
+  private readonly 衣柜监听 = () => {
+    this.衣柜.打开();
+  };
   private readonly 换装监听 = (event: Event) => {
     const 详情 = (event as CustomEvent<{ 变化?: unknown }>).detail;
     if (详情?.变化 === false) return;
@@ -669,6 +672,7 @@ export class 游戏HUD {
     window.addEventListener('leonida:world-event', this.通缉事件);
     window.addEventListener('leonida:assets', this.资产监听);
     window.addEventListener(换装事件, this.换装监听);
+    window.addEventListener('leonida:衣柜', this.衣柜监听);
     this.衣柜.挂载();
     window.addEventListener('keydown', this.世界交互键, true);
     window.addEventListener('leonida:world-action', this.载具动作监听);

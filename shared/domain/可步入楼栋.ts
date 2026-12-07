@@ -18,7 +18,17 @@ export const 可步入场所序列: readonly string[] = Object.freeze([
   'zhu-zhai-gong-yu-ding-ceng',
   'shang-ye-xi-yi-dian',
   'shang-ye-jie-bian-xiao-shi-tan',
-  'yu-le-quan-guan'
+  'yu-le-quan-guan',
+  'shang-dian-zhubao',
+  'gong-gong-jing-cha-ju-ju-liu-qu',
+  'yu-le-ye-dian-hou-tai',
+  'yu-le-ba-dao',
+  'gong-ye-gai-che-hang',
+  'yu-le-du-chang-vip',
+  'wen-hua-mei-shu-guan',
+  'yu-le-lu-yin-peng',
+  'shang-ye-ma-tou-jiu-ba',
+  'gong-ye-wen-shi'
 ]);
 
 export const 一体加载半径 = 26;

@@ -16,11 +16,12 @@ import {
 import {
   构件收集器,
   创建材质库,
-  释放材质库,
+  创建电视材质,
   创建招牌,
   创建陈设,
   创建吊灯,
-  布局地板键
+  布局地板键,
+  设定房间贴图密度
 } from './室内陈设.js';
 
 export const 室内基准高度 = -120;
@@ -39,6 +40,9 @@ export function 创建室内(场景, 规格, 选项 = {}) {
   组.matrixAutoUpdate = false;
 
   const 材质库 = 创建材质库(规格.布局);
+  设定房间贴图密度(材质库, 规格.房间);
+  const 电视材质 = 规格.陈设.some((项) => 项.种类 === '电视') ? 创建电视材质(材质库) : null;
+  const 房间材质 = 电视材质 ? { ...材质库, 屏幕: 电视材质 } : 材质库;
   const 收集器 = new 构件收集器();
   const 半宽 = 房间内净半宽(规格.房间);
   const 半深 = 房间内净半深(规格.房间);
@@ -70,7 +74,7 @@ export function 创建室内(场景, 规格, 选项 = {}) {
   const 光源 = 创建陈设(规格, 收集器).光源;
   创建吊灯(规格, 收集器, 光源);
 
-  const { 组: 构件组, 网格表 } = 收集器.完成(材质库);
+  const { 组: 构件组, 网格表 } = 收集器.完成(房间材质);
   组.add(构件组);
 
   const 门扇 = 创建门扇(材质库, 门宽);
@@ -97,6 +101,11 @@ export function 创建室内(场景, 规格, 选项 = {}) {
 
   let 已销毁 = false;
   let 开启进度 = 0;
+  let 电视开着 = false;
+  const 电视灯 = new THREE.PointLight(0x9fc4ff, 0, Math.max(3.4, 规格.房间.宽 * 0.55), 2);
+  电视灯.castShadow = false;
+  电视灯.position.set(0, 0, 0);
+  组.add(电视灯);
   const 出生 = 出生位置(规格);
   const 出口 = 出口位置(规格);
 
@@ -126,22 +135,26 @@ export function 创建室内(场景, 规格, 选项 = {}) {
       门扇.枢轴.rotation.y = 门扇开启角 * 开启进度;
       门扇.枢轴.updateMatrix();
     },
+    切换电视() {
+      if (!电视材质) return false;
+      电视开着 = !电视开着;
+      电视材质.emissiveIntensity = 电视开着 ? 1.5 : 0.35;
+      电视材质.emissive.setHex(电视开着 ? 0x6d9fd8 : 0x1b2b3a);
+      电视灯.intensity = 电视开着 ? 5.5 : 0;
+      return 电视开着;
+    },
+    有电视: Boolean(电视材质),
+    电视开着() {
+      return 电视开着;
+    },
     销毁() {
       if (已销毁) return;
       已销毁 = true;
       场景.remove(组);
       组.traverse((对象) => {
-        if (对象.isMesh) {
-          对象.geometry?.dispose?.();
-          const 材质 = 对象.material;
-          if (Array.isArray(材质)) for (const 项 of 材质) 项?.dispose?.();
-          else {
-            材质?.map?.dispose?.();
-            材质?.dispose?.();
-          }
-        }
+        if (对象.isMesh) 对象.geometry?.dispose?.();
       });
-      释放材质库(材质库);
+      电视材质?.dispose?.();
     }
   };
 }
@@ -165,7 +178,7 @@ function 创建门扇(材质库, 门宽) {
   枢轴.name = '室内门扇';
   枢轴.position.set(-门宽 / 2, 0, -0.06);
   const 扇宽 = Math.max(0.5, 门宽 - 0.06);
-  const 网格 = new THREE.Mesh(new THREE.BoxGeometry(扇宽, 房间门高 - 0.04, 0.05), 材质库.深木);
+  const 网格 = new THREE.Mesh(new THREE.BoxGeometry(扇宽, 房间门高 - 0.04, 0.05), 材质库.门板 ?? 材质库.深木);
   网格.name = '室内门扇网格';
   网格.position.set(扇宽 / 2, (房间门高 - 0.04) / 2, 0);
   网格.castShadow = false;
