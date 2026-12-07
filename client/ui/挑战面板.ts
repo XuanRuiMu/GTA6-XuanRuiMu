@@ -24,7 +24,7 @@ export type 金牌行 = { 玩法id: string; 已获得: boolean; 门槛: string; 
 
 export type 挑战汇总 = { 挑战完成: number; 挑战总数: number; 金牌完成: number; 金牌总数: number; 挑战比例: number; 金牌比例: number };
 
-export type 篮筐行 = { 文本: string; 已进: number; 总数: number; 达标数: number; 比例: number; 是否达标: boolean; 备注: string };
+export type 篮筐行 = { 文本: string; 已进: number; 总数: number; 达标数: number; 比例: number; 是否达标: boolean };
 
 export type 完成度行 = { 分项: string; 标题键: string; 已: number; 总: number; 比例: number };
 
@@ -109,8 +109,7 @@ export function 构建篮筐行(进度: 篮筐进度): 篮筐行 {
     总数: 进度.总数,
     达标数: 进度.达标数,
     比例: 进度.总数 ? 夹取(进度.已进数 / 进度.总数, 0, 1) : 0,
-    是否达标: 进度.是否达标,
-    备注: 取文本('篮筐.派生说明')
+    是否达标: 进度.是否达标
   };
 }
 
@@ -200,7 +199,7 @@ export class 挑战面板 {
       篮筐填.style.width = `${Math.round(篮筐.比例 * 100)}%`;
       篮筐填.style.background = 篮筐.是否达标 ? 'var(--ok, #5ee08f)' : 'var(--vice-cyan, #62e6e2)';
       篮筐条.appendChild(篮筐填);
-      篮筐块.append(篮筐头, 篮筐条, 建元素('div', 'challenge-row__state', 达标文本(篮筐)), 建元素('div', 'challenge-basket__note', 篮筐.备注));
+      篮筐块.append(篮筐头, 篮筐条, 建元素('div', 'challenge-row__state', 达标文本(篮筐)));
       主体.appendChild(篮筐块);
     }
     根.replaceChildren(头, 主体);

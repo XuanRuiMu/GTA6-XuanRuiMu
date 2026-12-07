@@ -28,11 +28,6 @@ function 建物件(外观, 材质) {
     书脊.name = '书脊';
     书脊.position.x = -宽 * 0.42;
     物.add(书脊);
-  } else if (外观.形状 === '蛋') {
-    const 网格 = new THREE.Mesh(new THREE.SphereGeometry(宽 * 0.5, 18, 14), 材质);
-    网格.name = '蛋';
-    网格.scale.set(1, 高 / 宽, 1);
-    物.add(网格);
   } else if (外观.形状 === '石台') {
     const 台面 = new THREE.Mesh(new THREE.CylinderGeometry(宽 * 0.5, 宽 * 0.56, 高, 20), 材质);
     台面.name = '石台';

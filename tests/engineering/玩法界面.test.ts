@@ -314,7 +314,7 @@ test('篮筐行_进度来自计算篮筐进度并给出达标状态', () => {
   assert.equal(行.比例, 0);
   assert.equal(行.是否达标, false);
   assert.ok(行.文本.includes(String(行.总数)));
-  assert.ok(行.备注.length > 0);
+  assert.equal('备注' in 行, false);
   assert.ok(达标文本(行).length > 0);
 });
 

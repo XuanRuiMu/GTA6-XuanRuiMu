@@ -78,7 +78,7 @@ const 全部大道表 = 纽约地理.avenues.map((a) => {
   };
 });
 全部大道表.push(
-  { id: 'westside', x: -2000, name: '12th Ave / West Coast Hwy', short: 'West Coast Hwy', dir: 0, width: 28, isHighway: true, minZ: 剖切纵坐标, maxZ: 6200, followsShore: 'west' },
+  { id: 'westside', x: -2000, name: 'Tidewater Ave / West Coast Hwy', short: 'West Coast Hwy', dir: 0, width: 28, isHighway: true, minZ: 剖切纵坐标, maxZ: 6200, followsShore: 'west' },
   { id: 'fdr', x: 1500, name: 'East Coast Drive', short: 'East Coast Dr', dir: 0, width: 26, isHighway: true, minZ: 剖切纵坐标, maxZ: 6400, followsShore: 'east' }
 );
 const AVENUE_BY_ID = new Map(全部大道表.map((a) => [a.id, a]));

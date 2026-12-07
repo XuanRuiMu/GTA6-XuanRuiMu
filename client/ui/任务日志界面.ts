@@ -93,7 +93,7 @@ function 绘制缩略图(画布: HTMLCanvasElement, 标注: string): void {
 function 建缩略图(任务: 任务界面项): HTMLElement {
   const 信息 = 拆分任务描述(取文本(任务.descriptionKey));
   const 容器 = 建元素('div', 'mission-log-map');
-  const 标注 = 信息.接取地点 || 取文本('任务.日志.地图待补充');
+  const 标注 = 信息.接取地点 || '';
   const 画布 = document.createElement('canvas');
   画布.className = 'mission-log-map-canvas';
   画布.setAttribute('role', 'img');

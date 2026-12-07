@@ -47,7 +47,7 @@ Object.defineProperty(globalThis, 'document', {
 
 const {
   暂停标签定义, 下一个暂停标签, 暂停方向偏移, 暂停状态键,
-  主菜单项定义, 扩展菜单项定义, 重开可用项
+  主菜单项定义, 重开可用项
 } = await import('../../client/ui/暂停菜单.js');
 const {
   归一化距离单位, 归一化雷达形状, 读取距离单位, 读取雷达形状,
@@ -133,9 +133,8 @@ test('主菜单项_七项顺序页面与翻译齐全且不再带设置入口', (
   const 菜单区 = 页面.slice(页面.indexOf('id="pause-main-menu"'), 页面.indexOf('id="pause-tabs"'));
   const 顺序 = [...菜单区.matchAll(/id="(pause-menu-[a-z]+|pause-exit)"/g)].map(项 => 项[1]);
   assert.deepEqual(顺序.slice(0, 7), 主菜单项定义.map(定义 => 定义.按钮id));
-  assert.deepEqual(顺序.slice(-2), ['pause-menu-online', 'pause-exit'], '扩展入口排在官方 7 项之后');
-  assert.ok(菜单区.includes('pause-menu-extra'), '扩展入口需要视觉分隔类');
-  assert.deepEqual(扩展菜单项定义.map(定义 => 定义.编号), ['联机']);
+  assert.deepEqual(顺序.slice(-1), ['pause-exit'], '退出游戏排在官方 7 项之后');
+  assert.equal(菜单区.includes('pause-menu-online'), false, '暂停菜单不得再留联机页签入口');
   assert.ok(菜单区.includes('pause-menu-quit'), '退出游戏需要显眼的危险态样式类');
   assert.ok(暂停源码.includes('this.挂载退出确认()'), '暂停菜单启动时要绑定退出入口');
   assert.ok(暂停源码.includes("import { 挂载退出确认 } from './退出游戏.js'"), '退出入口走统一退出模块');
@@ -202,7 +201,7 @@ test('暂停菜单_键盘焦点与手柄入口接线齐全', () => {
   assert.equal(暂停源码.includes("leonida:settings"), false, '确认设置入口已统一到置顶齿轮，暂停菜单不再直连设置面板');
   assert.ok(暂停源码.includes('任务列表'));
   assert.ok(暂停源码.includes('完成度'));
-  assert.ok(暂停源码.includes('加载好友'));
+  assert.equal(暂停源码.includes('pause-page-联机'), false, '暂停菜单不再渲染联机页');
   assert.ok(手柄源码.includes('leonida:pause-nav'));
   assert.ok(手柄源码.includes('leonida:pause-confirm'));
   assert.equal(计算应关闭面板({ 'pause-panel': true }), 'pause-panel');
@@ -390,7 +389,7 @@ test('暂停菜单与雷达设置_所有可见文案键双语齐全', () => {
   for (const 结果 of 暂停源码.matchAll(/取文本\('([^']+)'\)/g)) 键集.add(结果[1]);
   for (const 结果 of 暂停源码.matchAll(/标题键: '([^']+)'/g)) 键集.add(结果[1]);
   for (const 结果 of 暂停源码.matchAll(/return '([^']+)';/g)) 键集.add(结果[1]);
-  for (const 键 of ['任务.进行中', '任务.已完成', '任务.接取', '暂停.简报空', '暂停.统计空', '暂停.好友空', '暂停.今日', '暂停.奖励', '任务.目标进度', '任务.当前目标', '任务.章节', '暂停.队伍.无', '暂停.队伍.邀请', '暂停.队伍.已组队', '设置.雷达形状', '设置.距离单位', '设置.雷达说明', '雷达.形状.圆', '雷达.形状.方', '雷达.单位.米', '雷达.单位.英尺', 'HUD.投掷', 'HUD.持物', 'HUD.持物.手雷', 'HUD.持物.赃物']) 键集.add(键);
+  for (const 键 of ['任务.进行中', '任务.已完成', '任务.接取', '暂停.简报空', '暂停.统计空', '暂停.今日', '暂停.奖励', '任务.目标进度', '任务.当前目标', '任务.章节', '设置.雷达形状', '设置.距离单位', '设置.雷达说明', '雷达.形状.圆', '雷达.形状.方', '雷达.单位.米', '雷达.单位.英尺', 'HUD.投掷', 'HUD.持物', 'HUD.持物.手雷', 'HUD.持物.赃物']) 键集.add(键);
   assert.ok(键集.size >= 20);
   for (const 键 of 键集) {
     assert.notEqual(中文表[键], undefined, `缺少中文：${键}`);

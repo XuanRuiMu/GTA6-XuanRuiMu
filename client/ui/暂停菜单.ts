@@ -18,7 +18,7 @@ export const 暂停标签定义 = Object.freeze([
 
 export type 暂停标签编号 = (typeof 暂停标签定义)[number]['编号'];
 
-export type 工具页编号 = '游戏' | '联机';
+export type 工具页编号 = '游戏';
 
 export type 主菜单动作 = '页签' | '工具' | '商店' | '帮助' | '摄影棚' | '重试检查点' | '重启任务' | '禁用';
 
@@ -30,10 +30,6 @@ export const 主菜单项定义 = Object.freeze([
   Object.freeze({ 编号: '摄影棚', 按钮id: 'pause-menu-photo', 标题键: '主菜单.摄影棚', 动作: '摄影棚' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '重试检查点', 按钮id: 'pause-menu-retry', 标题键: '主菜单.重试检查点', 动作: '重试检查点' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '重启任务', 按钮id: 'pause-menu-restart', 标题键: '主菜单.重启任务', 动作: '重启任务' as 主菜单动作, 目标: '' })
-] as const);
-
-export const 扩展菜单项定义 = Object.freeze([
-  Object.freeze({ 编号: '联机', 按钮id: 'pause-menu-online', 标题键: '暂停.联机' })
 ] as const);
 
 export type 重开可用状态 = { 重试检查点: boolean; 重启任务: boolean };
@@ -72,15 +68,12 @@ type 世界接口 = {
   完成度?: () => 完成度明细 | null;
   接受任务?: (任务id: string) => void;
   发送动作?: (动作: string, 参数?: Record<string, unknown>) => void;
-  加载好友?: () => Promise<void>;
   停止?: () => void;
   启动?: () => void;
-  组队状态?: 'none' | 'invited' | 'formed';
 };
 
 type 窗口扩展 = 资产窗口 & {
   __leonidaWorld?: 世界接口;
-  __leonidaLatestPlayers?: unknown[];
   __经济入口?: { 打开线上商店?: () => void };
   __leonidaWaypoint?: { x: number; z: number; name?: string } | null;
 };
@@ -269,11 +262,11 @@ export class 暂停菜单 {
       }
       if (页面) this.页面表.set(定义.编号, 页面);
     }
-    for (const 编号 of ['游戏', '联机'] as const) {
+    for (const 编号 of ['游戏'] as const) {
       const 页面 = document.getElementById(`pause-page-${编号}`);
       if (页面) this.工具页表.set(编号, 页面);
     }
-    for (const 定义 of [...主菜单项定义, ...扩展菜单项定义]) {
+    for (const 定义 of 主菜单项定义) {
       const 按钮 = document.getElementById(定义.按钮id) as HTMLButtonElement | null;
       if (!按钮) continue;
       按钮.addEventListener('click', this.点击主菜单);
@@ -354,9 +347,6 @@ export class 暂停菜单 {
       this.渲染头部();
       if (this.存档页) this.存档页.刷新();
       else this.挂载存档界面();
-    } else {
-      this.渲染联机();
-      void this.刷新好友();
     }
     if (聚焦) 页面.focus({ preventScroll: true });
   }
@@ -373,7 +363,6 @@ export class 暂停菜单 {
   }
 
   执行主菜单项(编号: string): void {
-    if (编号 === '联机') { this.打开工具页('联机'); return; }
     const 定义 = 主菜单项定义.find(项 => 项.编号 === 编号);
     if (!定义) return;
     switch (定义.动作) {
@@ -518,14 +507,6 @@ export class 暂停菜单 {
       世界?.停止?.();
       世界?.启动?.();
     });
-    document.getElementById('pause-refresh-friends')?.addEventListener('click', () => { void this.刷新好友(); });
-    document.getElementById('pause-invite')?.addEventListener('click', () => this.邀请附近玩家());
-  }
-
-  private 邀请附近玩家(): void {
-    const 世界 = 取世界();
-    const 动作 = 世界?.组队状态 === 'invited' ? 'team:accept' : 'team:invite';
-    window.dispatchEvent(new CustomEvent('leonida:player-action', { detail: 动作 }));
   }
 
   渲染头部(): void {
@@ -673,36 +654,4 @@ export class 暂停菜单 {
     }));
   }
 
-  渲染联机(): void {
-    const 在线 = 取窗口().__leonidaLatestPlayers;
-    const 玩家 = document.getElementById('pause-players');
-    if (玩家) 玩家.textContent = String(Array.isArray(在线) ? 在线.length : 0);
-    const 队伍 = document.getElementById('pause-crew');
-    if (队伍) {
-      const 状态 = 取世界()?.组队状态;
-      队伍.textContent = 取文本(状态 === 'invited' ? '暂停.队伍.邀请' : 状态 === 'formed' ? '暂停.队伍.已组队' : '暂停.队伍.无');
-    }
-    this.镜像好友();
-  }
-
-  镜像好友(): void {
-    const 容器 = document.getElementById('pause-friend-list');
-    if (!容器) return;
-    const 源 = document.getElementById('friend-list');
-    const 行 = 源 ? [...源.querySelectorAll<HTMLElement>('.friend-row')].map(按钮 => {
-      const 片段 = [...按钮.querySelectorAll('span')];
-      const 名称 = 片段[0]?.textContent || '';
-      const 状态 = 片段[1]?.textContent || '';
-      const 行节点 = 建元素('div', 'pause-friend');
-      行节点.append(建元素('span', '', 名称), 建元素('small', '', 状态));
-      return 行节点;
-    }) : [];
-    if (!行.length) { 容器.replaceChildren(建空状态('暂停.好友空')); return; }
-    容器.replaceChildren(...行);
-  }
-
-  async 刷新好友(): Promise<void> {
-    try { await 取世界()?.加载好友?.(); } catch {}
-    this.镜像好友();
-  }
 }

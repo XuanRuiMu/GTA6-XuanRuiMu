@@ -22,7 +22,6 @@ const 应用清单 = [
   { 编号: 'news', 标题键: '手机.新闻' },
   { 编号: 'ringtones', 标题键: '手机.铃声' },
   { 编号: 'bank', 标题键: '银行' },
-  { 编号: 'stats', 标题键: '统计.标题' },
   { 编号: 'shorts', 标题键: '手机.短视频' },
   { 编号: 'music', 标题键: '手机.音乐' },
   { 编号: 'map', 标题键: '手机.地图' },
@@ -75,7 +74,6 @@ function 断言页面特征(编号: string): void {
   if (编号 === 'news') assert.ok(内容().textContent.includes(中文表['手机.新闻.海滨标题']));
   if (编号 === 'ringtones') assert.ok(内容().textContent.includes(中文表['手机.铃声.说明']));
   if (编号 === 'bank') assert.ok(内容().querySelector('.phone-bank'));
-  if (编号 === 'stats') assert.ok(内容().querySelector('.phone-stats'));
   if (编号 === 'shorts') assert.ok(内容().querySelector('.phone-shorts'));
   if (编号 === 'music') assert.equal(内容().dataset.phoneMusic, 'ready');
   if (编号 === 'map') assert.ok(内容().querySelector('canvas'));
@@ -83,7 +81,7 @@ function 断言页面特征(编号: string): void {
   if (编号 === 'mail') assert.ok(内容().querySelectorAll('.phone-mail-row').length >= 4);
 }
 
-test('矩阵_打开_十五个页面均渲染标题与页面特征', () => {
+test('矩阵_打开_十三个应用页均渲染标题与页面特征', () => {
   上线();
   for (const 应用 of 应用清单) {
     打开(应用.编号);
@@ -148,7 +146,7 @@ test('矩阵_长内容_四十条任务与四十个好友全部渲染', () => {
   assert.ok(内容().querySelectorAll('button').filter(按钮 => 按钮.textContent.startsWith('好友 ')).length === 40);
 });
 
-test('矩阵_空状态_无任务无好友无照片无统计时给出空文案', () => {
+test('矩阵_空状态_无任务无好友无照片时给出空文案', () => {
   界面.世界客户端({ 任务列表: () => [], 发送动作: () => {}, 银行存款: () => true, 银行取款: () => true, 完成度: () => null });
   界面.元素('friend-list').replaceChildren();
   界面.派发({ type: 'leonida:assets-offline' });
@@ -162,9 +160,6 @@ test('矩阵_空状态_无任务无好友无照片无统计时给出空文案', 
   assert.ok(内容().textContent.includes(中文表['好友.暂无']));
   打开('photos');
   assert.ok(内容().textContent.includes(中文表['手机.暂无照片']));
-  打开('stats');
-  assert.ok(内容().textContent.includes(中文表['统计.暂无']));
-  assert.equal(内容().querySelectorAll('.phone-stat-value').every(项 => 项.textContent === '0%'), true);
 });
 
 test('矩阵_断网_离线信号与余额隐藏联动', () => {
@@ -192,7 +187,7 @@ test('矩阵_语言切换_两套语言下应用标题与状态均更新', async 
   assert.equal(标题(), 英文表['手机.任务']);
   打开('shorts');
   assert.equal(标题(), 英文表['手机.短视频']);
-  assert.ok(内容().textContent.includes(英文表['手机.短视频.本地派生']));
+  assert.ok(内容().querySelector('.phone-shorts'));
   await 设置语言('zh-CN');
   assert.equal(标题(), 中文表['手机.短视频']);
   for (const 应用 of 应用清单) {
@@ -248,7 +243,7 @@ function 任务快照(id: string, status: string, 前置满足 = true) {
   return { id, titleKey: '任务.自由探索', descriptionKey: '任务.欢迎来到罪恶都市.描述', reward: 1500, status, steps: ['到达海滨', '与联系人见面'], step: 0, 类型: '主线', 章节: 1, 前置: [], 前置满足 };
 }
 
-test('矩阵_元素_十四个应用各自渲染至少三个可见元素', () => {
+test('矩阵_元素_十三个应用各自渲染至少三个可见元素', () => {
   上线();
   for (const 应用 of 应用清单) {
     打开(应用.编号);
@@ -430,10 +425,10 @@ test('矩阵_主屏_分页与重排顺序持久化', () => {
   assert.equal(第一页.length, 8);
   按钮('[data-phone-pager="next"]')?.click();
   const 第二页 = 内容().querySelectorAll('button').filter(项 => 项.dataset.phoneApp);
-  assert.equal(第二页.length, 6);
+  assert.equal(第二页.length, 5);
   按钮('[data-phone-pager="prev"]')?.click();
   按钮('[data-phone-reorder]')?.click();
-  assert.equal(内容().querySelectorAll('.phone-reorder-row').length, 14);
+  assert.equal(内容().querySelectorAll('.phone-reorder-row').length, 13);
   内容().querySelectorAll('button').find(项 => 项.dataset.phoneMoveApp === 'photos' && 项.dataset.phoneMove === '1')?.click();
   const 首位 = 内容().querySelectorAll('button').filter(项 => 项.dataset.phoneApp)[0];
   assert.equal(首位.dataset.phoneApp, 'friends');
@@ -446,6 +441,7 @@ test('矩阵_主屏_分页与重排顺序持久化', () => {
 });
 
 test('矩阵_短视频_点赞计数与分享提示', () => {
+  界面.派发({ type: 'leonida:world-event', detail: { type: 'rob:started', actorId: 'other', payload: { x: 4, z: 470 } } });
   打开('shorts');
   const 点赞 = 按钮('.phone-shorts-like');
   assert.ok(点赞);
