@@ -54,6 +54,7 @@ export interface 玩家存档 {
   version: 1 | 2;
   战斗冷却?: 战斗冷却存档;
   载具座位?: { 载具id: string; 座位: 'driver' | 'passenger' };
+  载具位置?: { 载具id: string; 位置: 向量; 朝向: number };
   朝向?: number;
   设置?: 玩家设置存档;
   物品栏?: { 槽?: Array<{ 物品id?: unknown; 数量?: unknown }> };

@@ -484,7 +484,10 @@ export class 世界房间 {
     this.收藏.恢复收集(id, player.收藏条目);
     const 附加进度 = 清洗额外进度(最终存档);
     if (Object.keys(附加进度.值).length > 0) this.额外进度.set(id, 附加进度.值);
-    if (!player.vehicleId) this.恢复载具座位(player, 最终存档);
+    if (!player.vehicleId) {
+      this.恢复载具世界位置(player, 最终存档);
+      this.恢复载具座位(player, 最终存档);
+    }
     this.潜水.恢复(id, this.潜水参与者(player), player.水下发现, player.本地模式 === 'diving', player.氧气);
     this.events.push({ type: existing ? 'player:resumed' : 'player:joined', actorId: id });
     return player;
@@ -981,6 +984,8 @@ export class 世界房间 {
     if (!player) return null;
     player.存档修订 = Math.min(1e15, player.存档修订 + 1);
     const 结果 = 导出玩家存档(player) as ReturnType<typeof 导出玩家存档> & { 车库?: unknown };
+    const 当前载具 = player.vehicleId ? this.车辆.get(player.vehicleId) : null;
+    if (当前载具) 结果.载具位置 = { 载具id: 当前载具.id, 位置: { ...当前载具.position }, 朝向: 当前载具.heading };
     结果.车库 = this.车库存档(id);
     return { ...结果, ...this.额外进度.get(id) } as typeof 结果;
   }
@@ -3604,6 +3609,22 @@ export class 世界房间 {
     if (载具.variant === 'helicopter' || 载具.variant === 'plane') return 'helicopter';
     if (载具.variant === 'bicycle') return 'cyclist';
     return 'car';
+  }
+
+  private 恢复载具世界位置(player: 玩家状态, 存档: unknown): void {
+    const 记录 = (存档 && typeof 存档 === 'object' ? (存档 as { 载具位置?: unknown }).载具位置 : null) as { 载具id?: unknown; 位置?: unknown; 朝向?: unknown } | null;
+    if (!记录 || typeof 记录.载具id !== 'string') return;
+    const 载具 = this.车辆.get(记录.载具id);
+    if (!载具) return;
+    const 车主 = this.载具所有者.get(载具.id);
+    if (车主 !== undefined && 车主 !== player.id) return;
+    const 位置 = 记录.位置 as { x?: unknown; y?: unknown; z?: unknown } | null;
+    if (!位置 || typeof 位置.x !== 'number' || typeof 位置.z !== 'number' || !Number.isFinite(位置.x) || !Number.isFinite(位置.z)) return;
+    if (位置在边界外({ x: 位置.x, y: typeof 位置.y === 'number' ? 位置.y : 0, z: 位置.z })) return;
+    const 占用 = [...this.玩家.values()].some(其他 => 其他.vehicleId === 载具.id);
+    if (占用) return;
+    载具.position = { x: 位置.x, y: typeof 位置.y === 'number' && Number.isFinite(位置.y) ? 位置.y : 载具.position.y, z: 位置.z };
+    载具.heading = typeof 记录.朝向 === 'number' && Number.isFinite(记录.朝向) ? 记录.朝向 : 载具.heading;
   }
 
   private 恢复载具座位(player: 玩家状态, 存档: unknown): void {

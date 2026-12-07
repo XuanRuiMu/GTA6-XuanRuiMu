@@ -13,9 +13,9 @@ import { 世界房间 } from '../world/世界房间.js';
 import { 登车拒绝文本键 } from '../../shared/domain/登车载具.js';
 import { 转账拒绝文案键 } from '../../shared/domain/转账领域.js';
 import { 队伍拒绝文案键 } from '../../shared/domain/队伍领域.js';
-import { 本地账号桥, type 账号桥, type 会话用户 } from '../persistence/账号桥接.js';
-import { 共享账号桥 } from '../persistence/共享账号桥.js';
-import { 建存档库, type 存档库 } from '../persistence/存档库.js';
+import { type 账号桥, type 会话用户 } from '../persistence/账号桥接.js';
+import { 装配持久化 } from '../persistence/持久化装配.js';
+import { 取较新存档, type 存档库 } from '../persistence/存档库.js';
 import type { 玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 创建账号应用, type 账号接口依赖 } from './账号接口.js';
 
@@ -79,7 +79,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const app = express();
   const 账号模式 = process.env.GTA6_ACCOUNT_MODE ?? (process.env.GTA6_DATABASE_URL || process.env.DATABASE_URL ? 'shared' : 'local');
   if (!['shared', 'local'].includes(账号模式)) throw new Error('GTA6_ACCOUNT_MODE_INVALID');
-  const 桥 = options.桥 ?? (账号模式 === 'shared' ? 共享账号桥({ 日志: 玩法日志 }) : 本地账号桥());
+  const { 桥, 存档库 } = 装配持久化({ 桥: options.桥, 存档库: options.存档库, 账号模式: 账号模式 as 'shared' | 'local', 日志: 玩法日志 });
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
   app.get('/readyz', (_req, res) => res.status(200).json({ status: 'ok', version: 协议版本, 存档: { 失败次数: 存档失败统计.总数, 按错误码: { ...存档失败统计.按错误码 }, 最后错误: 存档失败统计.最后 } }));
@@ -273,9 +273,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/world', maxPayload: 64 * 1024 });
   const room = options.房间 ?? new 世界房间();
-  const 权威连接串 = 账号模式 === 'shared' ? process.env.GTA6_DATABASE_URL ?? process.env.DATABASE_URL : undefined;
-  const 存档库 = options.存档库 ?? 建存档库({ 连接串: 权威连接串, 日志: 玩法日志 });
-  if (options.存档库 === undefined && 权威连接串) {
+  if (options.存档库 === undefined) {
     存档库.准备().catch(() => 玩法日志('warn', '权威存档建表失败', { 表: 'GTA6权威存档' }));
   }
   if (process.env.GTA6_MOVE_PROBE) app.get('/debug/move-probe', (_req, res) => res.status(200).json({ status: 'ok', 记录: room.取移动探针() }));
@@ -308,7 +306,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     入队(async () => { await 保存反馈(记录); }, '反馈落库失败', { 编号: 记录.编号 }, false);
   };
   const sockets = new Map<WebSocket, 连接状态>();
-  const 连接数 = new Map<string, number>();
+  const 在线账号 = (): string[] => [...new Set([...sockets.values()].map(状态 => 状态.id).filter((id): id is string => typeof id === 'string'))];
   let 已关闭 = false;
   let 关闭Promise: Promise<void> | null = null;
   const 清理任务 = new Set<Promise<void>>();
@@ -338,9 +336,23 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     if (!save) return;
     const 槽位 = room.取存档槽位(id);
     入队(async () => {
-      await 桥.保存存档(id, save);
-      await 存档库.写入(id, 槽位, save as 玩家存档);
+      const 写入们: Array<Promise<void>> = [存档库.写入(id, 槽位, save as 玩家存档)];
+      if (桥.存档独立存储 !== false) 写入们.push(桥.保存存档(id, save));
+      const 结果 = await Promise.allSettled(写入们);
+      const 失败 = 结果.find(项 => 项.status === 'rejected');
+      if (失败) throw (失败 as PromiseRejectedResult).reason;
     }, '存档失败', { 用户: id, 槽位 });
+  };
+  const 读取恢复存档 = async (id: string): Promise<玩家存档 | null> => {
+    let 桥存档: 玩家存档 | null = null;
+    let 权威存档: 玩家存档 | null = null;
+    try { 桥存档 = await 桥.读取存档(id) as 玩家存档 | null; } catch (错误) {
+      玩法日志('warn', '账号库存档读取失败', { 用户: id, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+    }
+    try { 权威存档 = await 存档库.读取最新(id); } catch (错误) {
+      玩法日志('warn', '权威存档读取失败', { 用户: id, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+    }
+    return 取较新存档(桥存档, 权威存档);
   };
   const 设置在线 = async (id: string, online: boolean) => {
     if (!桥.设置在线) return;
@@ -381,7 +393,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
             const resumed = message.resumeToken ? room.有会话(message.resumeToken, user.id) : false;
             const sessionToken = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
             const expiresAt = Date.now() + 10 * 60 * 1000;
-            const save = resumed || 已有连接 ? null : await 桥.读取存档(user.id);
+            const save = resumed || 已有连接 ? null : await 读取恢复存档(user.id);
             if (已关闭 || socket.readyState !== socket.OPEN) return;
             room.加入(user.id, user.name, save, sessionToken);
             for (const [旧连接, 旧状态] of [...sockets.entries()]) {
@@ -650,12 +662,10 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
       const id = state.id;
       state.id = undefined;
       if (!id) return;
-      连接数.set(id, Math.max(0, (连接数.get(id) ?? 1) - 1));
-      if (连接数.get(id) !== 0) return;
-      连接数.delete(id);
+      const 仍在线 = (): boolean => [...sockets.values()].some(其他 => 其他.id === id);
       持久化(id);
       const 完成 = 持久化队列.then(async () => {
-        if ([...连接数.keys()].includes(id)) return;
+        if (仍在线()) return;
         room.离开(id);
         await 设置在线(id, false);
       });
@@ -676,7 +686,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
       await Promise.all([new Promise<void>(resolve => wss.close(() => resolve())), new Promise<void>(resolve => server.close(() => resolve()))]);
         await 持久化队列;
         await Promise.allSettled([...清理任务]);
-        await Promise.all([...连接数.keys()].map(id => 设置在线(id, false)));
+        await Promise.all(在线账号().map(id => 设置在线(id, false)));
       await 存档库.关闭();
       await 桥.关闭();
     })();
