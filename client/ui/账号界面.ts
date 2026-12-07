@@ -1,7 +1,7 @@
 import { 取文本, 当前语言 } from '../locales/index.js';
 import { 接口地址 } from '../network/接口地址.js';
 import { 保存登录凭据, 读取登录凭据, 清除登录凭据, 读取账号选项, 保存账号选项, 认证文案键, 提取登录令牌, 冷却剩余毫秒, 登录退避毫秒, 认证超时毫秒, 时区 } from './账号数据.js';
-import { 挂载认证卡片, 默认选项, type 认证服务, type 认证结果, type 人机挑战 as 卡片人机挑战, type 验证码用途 } from './认证卡片.js';
+import { 挂载认证卡片, 抹去认证层, 默认选项, type 认证服务, type 认证结果, type 人机挑战 as 卡片人机挑战, type 验证码用途 } from './认证卡片.js';
 import 用户协议中文 from './条款/用户协议.txt?raw';
 import 隐私政策中文 from './条款/隐私政策.txt?raw';
 import 用户协议英文 from './条款/用户协议.en.txt?raw';
@@ -30,16 +30,24 @@ function 隐藏加载(): void {
   元素('loading-overlay')?.classList.add('hidden');
   document.body.classList.remove('loading-game');
 }
+function 隐藏认证层(): void {
+  抹去认证层(元素<HTMLElement>('auth-screen'));
+}
 function 显示入口(): void {
   卡片?.关闭();
   元素('entry-screen')?.classList.remove('hidden');
-  元素('auth-screen')?.classList.add('hidden');
+  隐藏认证层();
   隐藏加载();
 }
 function 打开账号(): void {
   卡片?.打开();
 }
-function 设置认证可见(visible: boolean): void { 元素('auth-screen')?.classList.toggle('hidden', !visible); }
+function 设置认证可见(visible: boolean): void {
+  const 屏 = 元素('auth-screen');
+  if (!屏) return;
+  if (visible) 屏.classList.remove('hidden');
+  else 隐藏认证层();
+}
 function 启动加载(): void {
   显示加载();
   if (场景已就绪) 完成加载();

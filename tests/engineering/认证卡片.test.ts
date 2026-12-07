@@ -461,3 +461,56 @@ test('文案_中英双语键齐平且无占位符漂移', () => {
   const 使用 = [...页面.matchAll(/data-i18n="([^"]+)"/g)].map(结果 => 结果[1]);
   for (const 键 of 使用) assert.notEqual(中文映射[键], undefined, `页面引用缺失键 ${键}`);
 });
+
+test('出生日期日历_方向键在窗口捕获阶段先于面板冻结接管且落在今天', () => {
+  const 源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(源码.includes("window.addEventListener('keydown', 日历拦截, true)"), '日历按键要在窗口捕获阶段接管');
+  assert.ok(源码.includes('function 日历拦截(事件: KeyboardEvent): void'));
+  for (const 键 of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']) {
+    assert.ok(源码.includes(`'${键}'`), `日历拦截键缺少 ${键}`);
+  }
+  assert.ok(源码.includes('if (!(事件.target instanceof Node) || !窗.contains(事件.target)) return;'), '键不要求在日格上，只要落在日历窗内');
+  assert.ok(!源码.includes("窗.addEventListener('keydown'"), '日历窗不再自己挂键盘监听，避免与窗口捕获重复走两步');
+  const 今 = 卡片.生日最晚(new Date(2026, 11, 8));
+  assert.deepEqual(今, { 年: 2026, 月: 12, 日: 8 });
+  assert.ok(源码.includes('整段填入(机) ? { 年: 机.确认.年 as number, 月: 机.确认.月 as number, 日: 机.确认.日 as number } : 生日最晚()'), '空日期打开日历要落在今天那一格');
+});
+
+test('遮罩点关闭_先阻止默认聚焦再回焦输入框', () => {
+  const 源码 = 读('client/ui/认证卡片.ts');
+  const 日历段 = 源码.slice(源码.indexOf("遮.id = 'rz-calendar-veil'"), 源码.indexOf("遮.append(窗)"));
+  assert.ok(/事件\.defaultPrevented|事件\.preventDefault\(\)/.test(日历段), '日历遮罩 pointerdown 必须先 preventDefault');
+  assert.ok(/if \(事件\.target !== 遮\) return;\s*事件\.preventDefault\(\);\s*关闭浮层\(\);\s*钮\.focus\(\)/.test(日历段), '日历遮罩关掉后要回到出生日期钮');
+  const 区号段 = 源码.slice(源码.indexOf("遮.id = 'rz-country-veil'"), 源码.indexOf("浮层.id = 'rz-country-pop'"));
+  assert.ok(/事件\.preventDefault\(\)/.test(区号段), '区号遮罩 pointerdown 同样要先 preventDefault');
+  assert.ok(/引用\.区号\?\.focus\(\)/.test(区号段), '区号遮罩关掉后要回到区号钮');
+});
+
+test('ESC_认证页只关浮层_不关认证卡', () => {
+  const 源码 = 读('client/ui/认证卡片.ts');
+  const 段 = 源码.slice(源码.indexOf("document.addEventListener('keydown', event => {"), 源码.indexOf('return {', 源码.indexOf("document.addEventListener('keydown', event => {")));
+  assert.ok(段.includes("event.key !== 'Escape'"), 'ESC 处理必须仍在');
+  assert.ok(段.includes('关条款()') && 段.includes('关人机()') && 段.includes('关闭浮层()'));
+  assert.ok(!段.includes('选项.关闭()'), 'ESC 不许再把整张认证卡关掉');
+});
+
+test('认证层隐藏_一次性加 hidden 并取消层内所有动画', () => {
+  const 已加 = new Set<string>();
+  const 取消: string[] = [];
+  const 屏 = {
+    classList: { add: (名: string) => { 已加.add(名); } },
+    getAnimations: () => [
+      { cancel: () => 取消.push('进场') },
+      { cancel: () => 取消.push('扫光') }
+    ]
+  } as unknown as HTMLElement;
+  卡片.抹去认证层(屏);
+  assert.ok(已加.has('hidden'), '认证层必须立刻 display:none');
+  assert.deepEqual(取消, ['进场', '扫光'], '层内动画必须全部 cancel，不留跑帧');
+  卡片.抹去认证层(null);
+  const 账号源码 = 读('client/ui/账号界面.ts');
+  assert.ok(账号源码.includes('抹去认证层(元素<HTMLElement>(\'auth-screen\'))'));
+  const 进入游戏段 = 账号源码.slice(账号源码.indexOf('function 进入游戏'), 账号源码.indexOf('function 恢复会话'));
+  assert.ok(进入游戏段.includes('设置认证可见(false)'), '登录成功必须走确定性隐藏');
+  assert.ok(!进入游戏段.includes("元素('auth-screen')"), '登录成功不许再直接改认证层 classList');
+});
