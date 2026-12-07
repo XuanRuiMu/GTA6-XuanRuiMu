@@ -94,6 +94,8 @@ const 朝向前进 = async (方向, 毫秒) => {
   await 页.keyboard.up('KeyW');
 };
 
+let 退出码 = 1;
+try {
 await 页.goto(环境.地址, { waitUntil: 'domcontentloaded' });
 await 等待世界就绪(页);
 await 等(800);
@@ -187,6 +189,9 @@ const 新增错误 = 环境.浏览器错误.filter(文本 => !/renderPipeline_Re
 记录.记('浏览器无新增 error', 新增错误.length === 0, { 新增数: 新增错误.length, 已知渲染管线错误: 已知渲染管线.length, 样例: 新增错误.slice(0, 5) });
 
 await writeFile(结果文件, JSON.stringify({ 生成时间: new Date().toISOString(), 场所: 场所id, 入口, 轮数, 汇总: 记录.汇总(), 步骤: 记录.步骤, 轮次: 读数, 浏览器错误: 环境.浏览器错误 }, null, 2), 'utf8');
-await 环境.关闭();
 console.log(`[室内验收] ${JSON.stringify(记录.汇总())}`);
-process.exit(记录.汇总().通过 ? 0 : 1);
+退出码 = 记录.汇总().通过 ? 0 : 1;
+} finally {
+  await 环境.关闭();
+}
+process.exit(退出码);

@@ -141,7 +141,7 @@ export async function 启动实机环境({ 世界端口, 页面端口, 数据目
     for (const 子进程 of Object.values(进程)) { try { 子进程.kill(); } catch {} }
     清理端口(世界端口);
     清理端口(页面端口);
-    try { rmSync(浏览器锁路径, { force: true }); } catch {}
+    try { if (读锁()?.trim() === 本锁内容) rmSync(浏览器锁路径, { force: true }); } catch {}
   };
   return { 页, 浏览器, 地址, 票, 进程, 浏览器错误, 关闭, 启动强制出帧 };
 }

@@ -147,6 +147,8 @@ const 取车道 = async () => {
   return { 前: 目标.前, 车: 目标, 位 };
 };
 
+let 退出码 = 1;
+try {
 await 页.goto(环境.地址, { waitUntil: 'domcontentloaded' });
 await 等待世界就绪(页);
 await 等(800);
@@ -293,7 +295,10 @@ const 已知渲染管线 = 环境.浏览器错误.filter(文本 => /renderPipeli
 const 新增错误 = 环境.浏览器错误.filter(文本 => !/renderPipeline_RenderPipeline_\d+|Invalid RenderPipeline|Invalid CommandBuffer/.test(文本));
 const 结论 = { 轮次: 读数.map(项 => 项.汇总), 通缉: 通缉记录.汇总(), 新增控制台错误: 新增错误.length, 已知渲染管线错误: 已知渲染管线.length };
 await writeFile(结果文件, JSON.stringify({ 生成时间: new Date().toISOString(), 街面点位, 站桩毫秒, 轮数, 结论, 通缉步骤: 通缉记录.步骤, 轮次明细: 读数, 新增错误, 已知渲染管线错误: 已知渲染管线 }, null, 2), 'utf8');
-await 环境.关闭();
 const 全通过 = 结论.轮次.every(项 => 项.通过) && 结论.通缉.通过 && 新增错误.length === 0;
 console.log(`[被撞验收] ${JSON.stringify(结论)}`);
-process.exit(全通过 ? 0 : 1);
+退出码 = 全通过 ? 0 : 1;
+} finally {
+  await 环境.关闭();
+}
+process.exit(退出码);
