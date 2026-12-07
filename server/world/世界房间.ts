@@ -4,7 +4,7 @@ import { 规范化玩家设置, 自动存档槽位, type 玩家设置存档 } fr
 import { 应用撞击, 规范化损伤, 空损伤, 是车损区域, 损伤等级, 汇总损伤, type 车损区域 as 车损区域类型 } from '../../shared/domain/车辆损伤.js';
 import { 加入物品, 取出物品, 拆分物品, 合并物品, 槽位物品, 物品栏快照, 总件数, 取数量, type 物品变化 } from '../../shared/domain/物品栏.js';
 import {
-  车库状态, 建车库, 登记载具, 存车 as 车库存车, 取车 as 车库取车, 召唤 as 车库召唤,
+  车库状态, 建车库, 登记载具, 注册载具, 取售价, 取登记费, 存车 as 车库存车, 取车 as 车库取车, 召唤 as 车库召唤,
   卖车 as 车库卖车, 找回 as 车库找回, 最近车库点位, 取载具规格, 取车种, 空储物栏, 放入储物 as 放入载具储物,
   取出储物 as 取出载具储物, 储物总件数, 储物格数, 储物总重量,
   车库参数, 载具规格表, type 储物栏, type 储物槽
@@ -765,6 +765,7 @@ export class 世界房间 {
     if (action === 'garage:summon' && typeof arg === 'string') return this.召唤车库(player, arg);
     if (action === 'garage:sell' && typeof arg === 'string') return this.出售载具(player, arg);
     if (action === 'garage:insure' && typeof arg === 'string') return this.投保载具(player, arg);
+    if (action === 'garage:register' && typeof arg === 'string') return this.登记车库载具(player, arg);
     if (action === 'garage:recover' && typeof arg === 'string') return this.找回车库(player, arg);
     if (action === 'mod:install' && typeof arg === 'string' && typeof 下注 === 'string') return this.购买改装(player, arg, 下注);
     if (action === 'mod:remove' && typeof arg === 'string' && typeof 下注 === 'string') return this.拆除改装(player, arg, 下注);
@@ -1001,7 +1002,7 @@ export class 世界房间 {
     const 车库 = this.车库(id);
     return {
       上次召唤At: 车库.上次召唤At,
-      车位: 车库.车位.map(车 => ({ 载具id: 车.载具id, 车型: 车.车型, 状态: 车.状态, 改装: { ...车.改装 } }))
+      车位: 车库.车位.map(车 => ({ 载具id: 车.载具id, 车型: 车.车型, 状态: 车.状态, 改装: { ...车.改装 }, 追踪器: 车.追踪器 }))
     };
   }
 
@@ -1013,13 +1014,13 @@ export class 世界房间 {
     const 车库 = 建车库(id);
     for (const 项 of 车位源) {
       if (!项 || typeof 项 !== 'object') continue;
-      const 记录 = 项 as { 载具id?: unknown; 车型?: unknown; 状态?: unknown; 改装?: unknown };
+      const 记录 = 项 as { 载具id?: unknown; 车型?: unknown; 状态?: unknown; 改装?: unknown; 追踪器?: unknown };
       if (typeof 记录.载具id !== 'string' || 记录.载具id.length === 0 || !this.车辆.has(记录.载具id)) continue;
       if (typeof 记录.车型 !== 'string') continue;
       const 状态 = 记录.状态 === '停放' || 记录.状态 === '被盗' || 记录.状态 === '已售' ? 记录.状态 : '世界';
       const 载具 = this.车辆.get(记录.载具id)!;
       const 改装 = 规范化改装(记录.改装);
-      车库.车位.push({ 载具id: 记录.载具id, 车型: 记录.车型, 车种: 取车种(记录.车型), 所有者: id, 状态, 位置: 状态 === '世界' ? { x: 载具.position.x, y: 载具.position.y, z: 载具.position.z, heading: 载具.heading } : null, 改装 });
+      车库.车位.push({ 载具id: 记录.载具id, 车型: 记录.车型, 车种: 取车种(记录.车型), 所有者: id, 状态, 位置: 状态 === '世界' ? { x: 载具.position.x, y: 载具.position.y, z: 载具.position.z, heading: 载具.heading } : null, 改装, 追踪器: 记录.追踪器 === true });
       this.载具改装表.set(记录.载具id, 改装);
       this.载具所有者.set(记录.载具id, id);
       if (状态 === '停放') this.停放载具.add(记录.载具id);
@@ -3386,6 +3387,9 @@ export class 世界房间 {
         改装: { ...车.改装 },
         改装摘要: 改装摘要(车.改装),
         已投保: this.载具保险.get(车.载具id) === true,
+        已装追踪器: 车.追踪器 === true,
+        售价: 取售价(取载具规格(车.车型)),
+        登记费: 取登记费(取载具规格(车.车型)),
         世界位置: 车.位置 ? { ...车.位置 } : null
       }))
     };
@@ -3545,6 +3549,20 @@ export class 世界房间 {
     this.已爆载具.delete(vehicleId);
     this.停放载具.delete(vehicleId);
     this.events.push({ type: 'garage:recovered', actorId: player.id, payload: { vehicleId, 费用: 结果.数据.费用 } });
+    return true;
+  }
+
+  登记车库载具(player: 玩家状态, vehicleId: string): boolean {
+    const 车库 = this.车库(player.id);
+    const 车 = 车库.车位.find(项 => 项.载具id === vehicleId);
+    if (!车) { this.记录车库拒绝(player, 'garage:register', 'GARAGE_NO_VEHICLE'); return false; }
+    const 费用 = 取登记费(取载具规格(车.车型));
+    if (!this.可支付(player, 费用)) { this.记录车库拒绝(player, 'garage:register', 'GARAGE_NOT_ENOUGH_CASH'); return false; }
+    const 结果 = 注册载具(车库, vehicleId, player.cash);
+    if (!结果.ok) { this.记录车库拒绝(player, 'garage:register', 结果.码); return false; }
+    this.分层扣款(player, 结果.数据.费用);
+    this.车库表.set(player.id, 结果.车库);
+    this.events.push({ type: 'garage:registered', actorId: player.id, payload: { vehicleId, 费用: 结果.数据.费用, 追踪器: true, 售价: 结果.数据.售价 } });
     return true;
   }
 

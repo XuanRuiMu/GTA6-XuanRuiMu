@@ -178,6 +178,8 @@ export const 车库参数 = Object.freeze({
   召唤冷却毫秒: 60000,
   找回费: 500,
   卖车折旧比例: 0.6,
+  登记费比例: 0.02,
+  最低登记费: 100,
   道路吸附半径: 240
 });
 
@@ -239,6 +241,7 @@ export type 载具记录 = {
   状态: 载具状态;
   位置: { x: number; y: number; z: number; heading: number } | null;
   改装: Record<string, number>;
+  追踪器: boolean;
 };
 
 export type 车库状态 = {
@@ -258,7 +261,8 @@ export type 车库拒绝码 =
   | 'GARAGE_NOT_ENOUGH_CASH'
   | 'GARAGE_COOLDOWN'
   | 'GARAGE_NO_ROAD'
-  | 'GARAGE_IN_USE';
+  | 'GARAGE_IN_USE'
+  | 'GARAGE_ALREADY_REGISTERED';
 
 export type 车库成功<T> = { ok: true; 车库: 车库状态; 数据: T };
 export type 车库失败 = { ok: false; 码: 车库拒绝码 };
@@ -276,6 +280,28 @@ export function 复制车库(车库: 车库状态): 车库状态 {
   };
 }
 
+export function 取售价(规格: 载具规格): number {
+  return Math.floor(规格.车价 * 车库参数.卖车折旧比例);
+}
+
+export function 取登记费(规格: 载具规格): number {
+  return Math.max(车库参数.最低登记费, Math.round(规格.车价 * 车库参数.登记费比例));
+}
+
+export function 注册载具(车库: 车库状态, 载具id: string, 现金: number): 车库结果<{ 费用: number; 追踪器: boolean; 售价: number }> {
+  const 车 = 找车(车库, 载具id);
+  if (!车) return { ok: false, 码: 'GARAGE_NO_VEHICLE' };
+  if (车.所有者 !== 车库.玩家id) return { ok: false, 码: 'GARAGE_NOT_OWNER' };
+  if (车.状态 === '已售') return { ok: false, 码: 'GARAGE_NO_VEHICLE' };
+  if (车.追踪器) return { ok: false, 码: 'GARAGE_ALREADY_REGISTERED' };
+  const 规格 = 载具规格表[车.车种];
+  const 费用 = 取登记费(规格);
+  if (!Number.isFinite(现金) || 现金 < 费用) return { ok: false, 码: 'GARAGE_NOT_ENOUGH_CASH' };
+  const 副本 = 复制车库(车库);
+  找车(副本, 载具id)!.追踪器 = true;
+  return { ok: true, 车库: 副本, 数据: { 费用, 追踪器: true, 售价: 取售价(规格) } };
+}
+
 export function 找车(车库: 车库状态, 载具id: string): 载具记录 | null {
   return 车库.车位.find(车 => 车.载具id === 载具id) ?? null;
 }
@@ -284,7 +310,7 @@ export function 登记载具(车库: 车库状态, 载具id: string, 车型: str
   const 已有 = 找车(车库, 载具id);
   if (已有) return { ok: true, 车库, 数据: 已有 };
   if (车库.车位.length >= 车库参数.每玩家车位数) return { ok: false, 码: 'GARAGE_FULL' };
-  const 记录: 载具记录 = { 载具id, 车型, 车种: 取车种(车型), 所有者: 车库.玩家id, 状态: '世界', 位置, 改装: {} };
+  const 记录: 载具记录 = { 载具id, 车型, 车种: 取车种(车型), 所有者: 车库.玩家id, 状态: '世界', 位置, 改装: {}, 追踪器: false };
   const 副本 = 复制车库(车库);
   副本.车位.push(记录);
   return { ok: true, 车库: 副本, 数据: 记录 };
@@ -369,7 +395,7 @@ export function 卖车(车库: 车库状态, 载具id: string): 车库结果<{ �
   if (车.状态 === '被盗') return { ok: false, 码: 'GARAGE_STOLEN' };
   if (车.状态 === '已售') return { ok: false, 码: 'GARAGE_NO_VEHICLE' };
   const 规格 = 载具规格表[车.车种];
-  const 金额 = Math.floor(规格.车价 * 车库参数.卖车折旧比例);
+  const 金额 = 取售价(规格);
   const 副本 = 复制车库(车库);
   const 目标 = 找车(副本, 载具id)!;
   目标.状态 = '已售';

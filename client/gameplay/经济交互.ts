@@ -46,6 +46,7 @@ type 世界接口 = {
   召唤载具?: (载具id: string) => void;
   卖车?: (载具id: string) => void;
   投保载具?: (载具id: string) => void;
+  登记载具?: (载具id: string) => void;
   找回车?: (载具id: string) => void;
   改装状态?: (载具id: string) => Record<string, number>;
   安装改装?: (载具id: string, 类别: string) => void;
@@ -225,7 +226,7 @@ export class 经济交互 {
       return;
     }
     if (类型 === 'animal:interaction:failed') this.界面.提示(取文本('经济.动物.失败'));
-    if (类型 === 'garage:stored' || 类型 === 'garage:taken' || 类型 === 'garage:summoned' || 类型 === 'garage:sold' || 类型 === 'garage:insured') {
+    if (类型 === 'garage:stored' || 类型 === 'garage:taken' || 类型 === 'garage:summoned' || 类型 === 'garage:sold' || 类型 === 'garage:insured' || 类型 === 'garage:registered') {
       if (this.车库界面.可见()) this.车库界面.刷新(this.车库数据(), this.车库动作());
       return;
     }
@@ -487,6 +488,7 @@ export class 经济交互 {
       召唤: (载具id) => 世界()?.召唤载具?.(载具id),
       卖车: (载具id) => 世界()?.卖车?.(载具id),
       投保: (载具id) => 世界()?.投保载具?.(载具id),
+      登记: (载具id) => 世界()?.登记载具?.(载具id),
       找回: (载具id) => 世界()?.找回车?.(载具id),
       改装: (载具id, 车型名, 车种) => this.打开改装(载具id, 车型名, 车种),
       关闭: () => { this.车库界面.关闭(); window.dispatchEvent(new Event('leonida:menu-close')); }

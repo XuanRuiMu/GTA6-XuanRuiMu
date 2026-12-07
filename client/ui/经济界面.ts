@@ -321,6 +321,9 @@ export type 车库车位视图 = {
   状态文本: string;
   改装摘要: string;
   已投保: boolean;
+  已装追踪器: boolean;
+  售价: number;
+  登记费: number;
 };
 
 export type 车库界面数据 = { 现金: number; 上限: number; 车位: readonly 车库车位视图[] };
@@ -330,6 +333,7 @@ export type 车库界面动作 = {
   召唤(载具id: string): void;
   卖车(载具id: string): void;
   投保(载具id: string): void;
+  登记(载具id: string): void;
   找回(载具id: string): void;
   改装(载具id: string, 车型名: string, 车种: 车种): void;
   关闭(): void;
@@ -417,7 +421,12 @@ export class 车库界面 {
       信息.appendChild(名);
       const 附 = document.createElement('div');
       Object.assign(附.style, { fontSize: '11px', color: '#9fb2c6' });
-      附.textContent = `${车位.改装摘要 || 取文本('改装.无')}${车位.已投保 ? ` · ${取文本('车库.已投保')}` : ''}`;
+      附.textContent = [
+        车位.改装摘要 || 取文本('改装.无'),
+        车位.已投保 ? 取文本('车库.已投保') : '',
+        车位.已装追踪器 ? 取文本('车库.已装追踪器') : 取文本('车库.未装追踪器'),
+        `${取文本('车库.售价')} ${买价文本(车位.售价)}`
+      ].filter(Boolean).join(' · ');
       信息.appendChild(附);
       行.appendChild(信息);
       const 加按钮 = (文字: string, 点击: () => void, 禁用 = false) => {
@@ -431,6 +440,7 @@ export class 车库界面 {
       加按钮(取文本('车库.召唤'), () => 动作.召唤(车位.载具id), 车位.状态 === '已售');
       加按钮(取文本('改装.标题'), () => 动作.改装(车位.载具id, 车位.车型名, 车位.车种), 车位.状态 === '已售');
       加按钮(取文本('车库.投保'), () => 动作.投保(车位.载具id), 车位.已投保 || 车位.状态 === '已售');
+      加按钮(`${取文本('车库.登记')} ${买价文本(车位.登记费)}`, () => 动作.登记(车位.载具id), 车位.已装追踪器 || 车位.状态 === '已售');
       加按钮(取文本('车库.卖车'), () => 动作.卖车(车位.载具id), 车位.状态 === '已售');
       列表.appendChild(行);
     }
