@@ -1,4 +1,5 @@
 import { 初始化界面 } from './ui/账号界面.js';
+import { 已保存登录 } from './ui/账号数据.js';
 import { 初始化画质 } from './ui/画质设置.js';
 import type { 世界客户端 } from './gameplay/世界客户端.js';
 import type { 手机系统 } from './gameplay/手机系统.js';
@@ -146,7 +147,7 @@ window.addEventListener('leonida:world-ready', () => {
 });
 
 async function 启动世界(): Promise<void> {
-  if (世界已启动 || !localStorage.getItem('leonida.token') && !sessionStorage.getItem('leonida.token')) return;
+  if (世界已启动 || !已保存登录()) return;
   console.info('WORLD_START_阶段', '客户端启动');
   let 客户端: 世界客户端;
   try {

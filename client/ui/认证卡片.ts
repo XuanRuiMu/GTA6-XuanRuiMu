@@ -1,6 +1,6 @@
 import { 取文本 } from '../locales/index.js';
 import { 动效开启 } from './动效偏好.js';
-import { 大陆区号, 区号列表, 区号最长字符, 国际手机号, 归一本号码, 应用选项联动, 保存账号选项, 读取记住账号, 验证码冷却毫秒, type 账号选项 } from './账号数据.js';
+import { 大陆区号, 区号列表, 区号最长字符, 国际手机号, 本地数字, 归一本号码, 应用选项联动, 保存账号选项, 读取记住账号, 验证码冷却毫秒, type 账号选项 } from './账号数据.js';
 
 export type 认证模式 = '登录' | '注册' | '非大陆' | '找回';
 export type 验证码用途 = 'zhuCe' | 'chongZhiMiMa';
@@ -17,24 +17,16 @@ export type 认证服务 = {
   人机挑战(用途: 验证码用途): Promise<人机挑战 | null>;
 };
 export type 认证卡片选项 = { 关闭(): void; 登录成功(): void };
-export type 认证卡片控制器 = { 绑定(): void; 打开(模式?: 认证模式): void; 关闭(): void; 登录收束(): Promise<void>; 当前模式(): 认证模式 };
+export type 认证卡片控制器 = { 绑定(): void; 打开(模式?: 认证模式): void; 关闭(): void; 当前模式(): 认证模式 };
 
 export const 最小注册年龄 = 18;
 const 进场毫秒 = 300;
 const 退场毫秒 = 220;
 const 切卡毫秒 = 450;
-const 收束毫秒 = 900;
-const 飞行毫秒 = 800;
-const 内容淡出毫秒 = 700;
 const 进场位移 = 10;
 const 退场位移 = 80;
 const 退场缩放 = 0.95;
-const 飞行上移 = 24;
-const 飞行缩放 = 0.9;
-const 收束高度 = 28;
-const 收束圆角 = 14;
 const 标准曲线 = 'cubic-bezier(0.4, 0, 0.2, 1)';
-const 软曲线 = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
 
 function 等动画(动画: Animation | null): Promise<void> {
   if (!动画) return Promise.resolve();
@@ -65,32 +57,33 @@ export function 浮动标签上浮(值: string, 聚焦: boolean): boolean {
   return String(值 ?? '').length > 0 || 聚焦;
 }
 
-export function 可登录(手机号: string, 密码: string): boolean {
-  return 手机号.length > 0 && 密码.length > 0;
+export function 可发码(本地号: string, 剩余秒: number, 发送中: boolean): boolean {
+  return 号码位数合理(本地号) && 剩余秒 <= 0 && !发送中;
 }
 
-export function 可发码(手机号: string, 剩余秒: number, 发送中: boolean): boolean {
-  return 手机号.length > 0 && 剩余秒 <= 0 && !发送中;
+export function 号码位数合理(本地号: string): boolean {
+  const 位数 = 本地数字(本地号).length;
+  return 位数 >= 4 && 位数 <= 15;
 }
 
-export function 可注册(手机号: string, 验证码: string, 用户名: string, 密码: string, 出生日期: string, 今天: Date = new Date()): boolean {
-  if (手机号.length === 0 || !验证码合法(验证码) || !用户名合法(用户名) || 密码.length === 0) return false;
-  const 周龄 = 计算周龄(出生日期, 今天);
-  return 周龄 !== null && 周龄 >= 最小注册年龄;
+export function 生日已填(生日: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(生日 ?? ''));
 }
 
-export function 可注册提交(手机号: string, 验证码: string, 用户名: string, 密码: string, 出生日期: string, 同意条款: boolean, 今天: Date = new Date()): boolean {
-  return 同意条款 && 可注册(手机号, 验证码, 用户名, 密码, 出生日期, 今天);
+export function 可提交登录结构(本地号: string, 密码: string): boolean {
+  return 号码位数合理(本地号) && 密码.length > 0;
 }
 
-export function 可境外注册提交(手机号: string, 用户名: string, 密码: string, 出生日期: string, 同意条款: boolean, 今天: Date = new Date()): boolean {
-  if (手机号.length === 0 || !用户名合法(用户名) || 密码.length === 0) return false;
-  const 周龄 = 计算周龄(出生日期, 今天);
-  return 同意条款 && 周龄 !== null && 周龄 >= 最小注册年龄;
+export function 可提交大陆结构(本地号: string, 验证码: string, 用户名: string, 密码: string, 生日: string): boolean {
+  return 号码位数合理(本地号) && 验证码.length > 0 && 用户名.trim().length > 0 && 密码.length > 0 && 生日已填(生日);
 }
 
-export function 可重置(手机号: string, 验证码: string, 密码: string, 确认密码: string): boolean {
-  return 手机号.length > 0 && 验证码合法(验证码) && 密码.length > 0 && 密码 === 确认密码;
+export function 可提交境外结构(本地号: string, 用户名: string, 密码: string, 生日: string): boolean {
+  return 号码位数合理(本地号) && 用户名.trim().length > 0 && 密码.length > 0 && 生日已填(生日);
+}
+
+export function 可重置(本地号: string, 验证码: string, 密码: string): boolean {
+  return 号码位数合理(本地号) && 验证码.length > 0 && 密码.length > 0;
 }
 
 const 模式次序: readonly 认证模式[] = ['登录', '注册', '非大陆', '找回'];
@@ -138,38 +131,75 @@ export function 格式化日期(年: number, 月: number, 日: number): string {
   return `${String(年).padStart(4, '0')}-${String(月).padStart(2, '0')}-${String(日).padStart(2, '0')}`;
 }
 
-export function 掩码日期(值: string): string {
-  const 数字 = String(值 ?? '').replace(/\D/g, '').slice(0, 8);
-  if (数字.length <= 4) return 数字;
-  if (数字.length <= 6) return `${数字.slice(0, 4)}-${数字.slice(4)}`;
-  return `${数字.slice(0, 4)}-${数字.slice(4, 6)}-${数字.slice(6)}`;
-}
+export type 生日日 = { 年: number; 月: number; 日: number };
+export type 生日三段 = { 年: number | null; 月: number | null; 日: number | null };
+export type 生日格 = 生日日 & { 本月: boolean };
 
-export function 解析日期输入(值: string): string | null {
-  const 数字 = String(值 ?? '').replace(/\D/g, '');
-  if (数字.length !== 8) return null;
-  const 结果 = 格式化日期(Number(数字.slice(0, 4)), Number(数字.slice(4, 6)), Number(数字.slice(6, 8)));
-  return 计算周龄(结果, new Date(2999, 11, 31)) === null ? null : 结果;
-}
+export const 生日最早: 生日日 = Object.freeze({ 年: 1900, 月: 1, 日: 1 });
 
-export function 月份天数(年: number, 月: number): number {
+export function 月内天数(年: number, 月: number): number {
   return new Date(年, 月, 0).getDate();
 }
 
-export function 首日星期(年: number, 月: number): number {
-  return new Date(年, 月 - 1, 1).getDay();
+export function 生日最晚(今天: Date = new Date()): 生日日 {
+  return { 年: 今天.getFullYear(), 月: 今天.getMonth() + 1, 日: 今天.getDate() };
 }
 
-export function 月历格子(年: number, 月: number): Array<number | null> {
-  const 格: Array<number | null> = Array.from({ length: 首日星期(年, 月) }, () => null);
-  for (let 日 = 1; 日 <= 月份天数(年, 月); 日 += 1) 格.push(日);
-  while (格.length % 7 !== 0) 格.push(null);
+export function 生日键(值: 生日日): number {
+  return 值.年 * 10000 + 值.月 * 100 + 值.日;
+}
+
+export function 内合生日(年: number, 月: number, 日: number, 今天: Date = new Date()): boolean {
+  if (!Number.isInteger(年) || !Number.isInteger(月) || !Number.isInteger(日)) return false;
+  if (月 < 1 || 月 > 12 || 日 < 1 || 日 > 月内天数(年, 月)) return false;
+  const 键 = 生日键({ 年, 月, 日 });
+  return 键 >= 生日键(生日最早) && 键 <= 生日键(生日最晚(今天));
+}
+
+export function 夹进生日范围(值: 生日日, 今天: Date = new Date()): 生日日 {
+  const 修正 = { 年: 值.年, 月: 值.月, 日: Math.min(值.日, 月内天数(值.年, 值.月)) };
+  if (生日键(修正) < 生日键(生日最早)) return { ...生日最早 };
+  const 最晚 = 生日最晚(今天);
+  return 生日键(修正) > 生日键(最晚) ? 最晚 : 修正;
+}
+
+export function 六周月历(年: number, 月: number): 生日格[] {
+  const 首 = new Date(年, 月 - 1, 1);
+  const 偏移 = (首.getDay() + 6) % 7;
+  const 起 = new Date(年, 月 - 1, 1 - 偏移);
+  const 格: 生日格[] = [];
+  for (let 序 = 0; 序 < 42; 序 += 1) {
+    const 当 = new Date(起.getFullYear(), 起.getMonth(), 起.getDate() + 序);
+    const 本 = 当.getMonth() + 1;
+    const 本year = 当.getFullYear();
+    格.push({ 年: 本year, 月: 本, 日: 当.getDate(), 本月: 本 === 月 && 本year === 年 });
+  }
   return 格;
 }
 
-export function 翻月(年: number, 月: number, 步: number): { 年: number; 月: number } {
+export function 月推移(年: number, 月: number, 步: number): 生日日 {
   const 总计 = 年 * 12 + (月 - 1) + 步;
-  return { 年: Math.floor(总计 / 12), 月: (总计 % 12) + 1 };
+  return { 年: Math.floor(总计 / 12), 月: (总计 % 12) + 1, 日: 1 };
+}
+
+export function 生日串(三段: 生日三段): string {
+  const { 年, 月, 日 } = 三段;
+  if (年 === null || 月 === null || 日 === null) return '';
+  return 格式化日期(年, 月, 日);
+}
+
+export function 解析生日串(值: string): 生日三段 {
+  const 匹配 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(值 ?? ''));
+  if (!匹配) return { 年: null, 月: null, 日: null };
+  return { 年: Number(匹配[1]), 月: Number(匹配[2]), 日: Number(匹配[3]) };
+}
+
+export function 解析粘贴生日(值: string): 生日日 | null {
+  const 带隔 = /^\s*(\d{4})\D+(\d{1,2})\D+(\d{1,2})\s*$/.exec(值);
+  if (带隔) return { 年: Number(带隔[1]), 月: Number(带隔[2]), 日: Number(带隔[3]) };
+  const 数字 = String(值 ?? '').replace(/\D/g, '');
+  if (数字.length < 8) return null;
+  return { 年: Number(数字.slice(0, 4)), 月: Number(数字.slice(4, 6)), 日: Number(数字.slice(6, 8)) };
 }
 
 export type 条款块 = { 类型: '更新' | '章' | '节' | '段'; 文本: string };
@@ -265,9 +295,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     人机用途: 'zhuCe' as 验证码用途,
     人机不可用: false,
     错误定时: 0 as number,
-    计时器: 0 as number,
-    生日年: 0,
-    生日月: 0
+    计时器: 0 as number
   };
 
   let 切卡动画: Animation | null = null;
@@ -368,25 +396,25 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   function 同步提交钮(): void {
     const 登录钮 = 元素<HTMLButtonElement>('rz-login-submit');
     if (登录钮) {
-      登录钮.disabled = 状态.提交中 || !可登录(国际号('登录'), 状态.登录密码);
+      登录钮.disabled = 状态.提交中 || !可提交登录结构(状态.登录电话, 状态.登录密码);
       登录钮.setAttribute('aria-busy', 状态.提交中 && 状态.模式 === '登录' ? 'true' : 'false');
       登录钮.textContent = 状态.提交中 && 状态.模式 === '登录' ? 取文本('认证.登录中') : 取文本('认证.登录');
     }
     const 注册钮 = 元素<HTMLButtonElement>('rz-reg-submit');
     if (注册钮) {
-      注册钮.disabled = 状态.提交中 || !可注册提交(国际号('注册'), 状态.注册验证码, 状态.注册用户名, 状态.注册密码, 状态.注册生日, 状态.同意条款);
+      注册钮.disabled = 状态.提交中 || !可提交大陆结构(状态.注册电话, 状态.注册验证码, 状态.注册用户名, 状态.注册密码, 状态.注册生日);
       注册钮.setAttribute('aria-busy', 状态.提交中 && 状态.模式 === '注册' ? 'true' : 'false');
       注册钮.textContent = 状态.提交中 && 状态.模式 === '注册' ? 取文本('认证.注册中') : 取文本('认证.注册');
     }
     const 非大陆钮 = 元素<HTMLButtonElement>('rz-feidalu-submit');
     if (非大陆钮) {
-      非大陆钮.disabled = 状态.提交中 || !可境外注册提交(国际号('非大陆'), 状态.非大陆用户名, 状态.非大陆密码, 状态.非大陆生日, 状态.非大陆同意);
+      非大陆钮.disabled = 状态.提交中 || !可提交境外结构(状态.非大陆电话, 状态.非大陆用户名, 状态.非大陆密码, 状态.非大陆生日);
       非大陆钮.setAttribute('aria-busy', 状态.提交中 && 状态.模式 === '非大陆' ? 'true' : 'false');
       非大陆钮.textContent = 状态.提交中 && 状态.模式 === '非大陆' ? 取文本('认证.注册中') : 取文本('认证.注册');
     }
     const 重置钮 = 元素<HTMLButtonElement>('rz-reset-submit');
     if (重置钮) {
-      重置钮.disabled = 状态.提交中 || !可重置(国际号('找回'), 状态.找回验证码, 状态.找回密码, 状态.找回确认);
+      重置钮.disabled = 状态.提交中 || !可重置(状态.找回电话, 状态.找回验证码, 状态.找回密码);
       重置钮.setAttribute('aria-busy', 状态.提交中 && 状态.模式 === '找回' ? 'true' : 'false');
       重置钮.textContent = 状态.提交中 && 状态.模式 === '找回' ? 取文本('认证.重置中') : 取文本('认证.重置');
     }
@@ -395,7 +423,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   function 同步发码钮(用途: 验证码用途): void {
     const 钮 = 元素<HTMLButtonElement>(用途 === 'zhuCe' ? 'rz-reg-send' : 'rz-reset-send');
     if (!钮) return;
-    钮.disabled = !可发码(国际号(用途 === 'zhuCe' ? '注册' : '找回'), 状态.剩余秒, 状态.发送中);
+    钮.disabled = !可发码(用途 === 'zhuCe' ? 状态.注册电话 : 状态.找回电话, 状态.剩余秒, 状态.发送中);
     钮.setAttribute('aria-busy', 状态.发送中 ? 'true' : 'false');
     钮.textContent = 倒计时文本(状态.剩余秒, 状态.发送中);
   }
@@ -491,6 +519,8 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   function 关闭浮层(): void {
     for (const 编号 of ['rz-country-pop', 'rz-country-veil', 'rz-calendar-pop', 'rz-calendar-veil']) 元素(编号)?.remove();
     for (const 编号 of ['rz-login-quhao', 'rz-feidalu-quhao', 'rz-reset-quhao', 'rz-reg-cal', 'rz-feidalu-cal']) 元素(编号)?.setAttribute('aria-expanded', 'false');
+    日历按键清理?.();
+    日历按键清理 = null;
   }
 
   function 定位浮层(浮层: HTMLElement, 锚: HTMLElement): void {
@@ -575,96 +605,438 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     搜.focus();
   }
 
-  function 非大陆生日口(): boolean {
-    return 状态.模式 === '非大陆';
+  type 生日钥匙 = '注册' | '非大陆';
+  type 生日段名 = '年' | '月' | '日';
+  type 生日机 = {
+    确认: 生日三段;
+    输入: Record<生日段名, string>;
+    已处理: boolean;
+    离开过: boolean;
+    焦点: 生日日;
+    查看: { 年: number; 月: number };
+  };
+  const 段名表: readonly 生日段名[] = ['年', '月', '日'];
+  const 段数位: Record<生日段名, number> = { 年: 4, 月: 2, 日: 2 };
+  const 段后缀: Record<生日段名, string> = { 年: 'nian', 月: 'yue', 日: 'ri' };
+  const 生日编号: Record<生日钥匙, { 组: string; 钮: string; 前缀: string; 写: (值: string) => void }> = {
+    注册: { 组: 'rz-reg-birth', 钮: 'rz-reg-cal', 前缀: 'rz-reg-birth', 写: (值: string) => { 状态.注册生日 = 值; } },
+    非大陆: { 组: 'rz-feidalu-birth', 钮: 'rz-feidalu-cal', 前缀: 'rz-feidalu-birth', 写: (值: string) => { 状态.非大陆生日 = 值; } }
+  };
+
+  function 新生日机(): 生日机 {
+    const 今 = 生日最晚();
+    return { 确认: { 年: null, 月: null, 日: null }, 输入: { 年: '', 月: '', 日: '' }, 已处理: false, 离开过: false, 焦点: 今, 查看: { 年: 今.年, 月: 今.月 } };
   }
 
-  function 读生日(): string {
-    return 非大陆生日口() ? 状态.非大陆生日 : 状态.注册生日;
+  const 生日机表: Record<生日钥匙, 生日机> = { 注册: 新生日机(), 非大陆: 新生日机() };
+  let 滚轮累计 = 0;
+  let 日历按键清理: (() => void) | null = null;
+
+  function 段元素(钥匙: 生日钥匙, 名: 生日段名): HTMLInputElement | null {
+    return 元素<HTMLInputElement>(`${生日编号[钥匙].前缀}-${段后缀[名]}`);
   }
 
-  function 写生日(值: string): void {
-    if (非大陆生日口()) 状态.非大陆生日 = 值;
-    else 状态.注册生日 = 值;
+  function 组元素(钥匙: 生日钥匙): HTMLElement | null {
+    return 元素(生日编号[钥匙].组);
   }
 
-  function 打开日历(): void {
-    const 输入 = 元素<HTMLInputElement>(非大陆生日口() ? 'rz-feidalu-birth' : 'rz-reg-birth');
-    const 钮 = 元素<HTMLButtonElement>(非大陆生日口() ? 'rz-feidalu-cal' : 'rz-reg-cal');
-    if (!输入 || !钮) return;
+  function 钮元素(钥匙: 生日钥匙): HTMLButtonElement | null {
+    return 元素<HTMLButtonElement>(生日编号[钥匙].钮);
+  }
+
+  function 整段填入(机: 生日机): boolean {
+    return 机.确认.年 !== null && 机.确认.月 !== null && 机.确认.日 !== null;
+  }
+
+  function 生日可用(机: 生日机): boolean {
+    return 整段填入(机) && 内合生日(机.确认.年 as number, 机.确认.月 as number, 机.确认.日 as number);
+  }
+
+  function 段出错(机: 生日机, 名: 生日段名): boolean {
+    if (!机.已处理) return false;
+    const 最晚 = 生日最晚();
+    const 值 = 机.确认[名];
+    if (值 === null) return 机.离开过 && 机.输入[名] === '';
+    if (名 === '年') return 值 < 生日最早.年 || 值 > 最晚.年;
+    if (名 === '月') {
+      if (值 < 1 || 值 > 12) return true;
+      if (机.确认.年 === 最晚.年 && 值 > 最晚.月) return true;
+      return 机.确认.年 === 生日最早.年 && 值 < 生日最早.月;
+    }
+    if (值 < 1) return true;
+    const 月合法 = 机.确认.月 !== null && 机.确认.月 >= 1 && 机.确认.月 <= 12;
+    const 本月 = 机.确认.年 !== null && 月合法 ? 月内天数(机.确认.年, 机.确认.月 as number) : 31;
+    if (值 > 本月) return true;
+    if (机.确认.年 === 最晚.年 && 机.确认.月 === 最晚.月 && 值 > 最晚.日) return true;
+    return 机.确认.年 === 生日最早.年 && 机.确认.月 === 生日最早.月 && 值 < 生日最早.日;
+  }
+
+  function 段范围(机: 生日机, 名: 生日段名): { 下: number; 上: number } {
+    const 最晚 = 生日最晚();
+    if (名 === '年') return { 下: 生日最早.年, 上: 最晚.年 };
+    if (名 === '月') return { 下: 机.确认.年 === 生日最早.年 ? 生日最早.月 : 1, 上: 机.确认.年 === 最晚.年 ? 最晚.月 : 12 };
+    const 下 = 机.确认.年 === 生日最早.年 && 机.确认.月 === 生日最早.月 ? 生日最早.日 : 1;
+    const 本月 = 机.确认.年 !== null && 机.确认.月 !== null ? 月内天数(机.确认.年, 机.确认.月) : 31;
+    const 上 = 机.确认.年 === 最晚.年 && 机.确认.月 === 最晚.月 ? 最晚.日 : 本月;
+    return { 下, 上 };
+  }
+
+  function 生日回显(钥匙: 生日钥匙): void {
+    const 机 = 生日机表[钥匙];
+    for (const 名 of 段名表) {
+      const 输入 = 段元素(钥匙, 名);
+      if (!输入) continue;
+      const 确认值 = 机.确认[名];
+      const 文本 = 机.输入[名] !== '' ? 机.输入[名] : 确认值 === null ? '' : String(确认值).padStart(段数位[名], '0');
+      if (输入.value !== 文本) 输入.value = 文本;
+      const 错 = 段出错(机, 名);
+      输入.classList.toggle('错', 错);
+      输入.setAttribute('aria-invalid', 错 ? 'true' : 'false');
+    }
+    const 有值 = 段名表.some(名 => 机.输入[名] !== '' || 机.确认[名] !== null);
+    组元素(钥匙)?.closest('.rz-组')?.classList.toggle('有值', 有值);
+  }
+
+  function 生日发出(钥匙: 生日钥匙): void {
+    const 机 = 生日机表[钥匙];
+    生日编号[钥匙].写(生日可用(机) ? 生日串(机.确认) : '');
+    同步提交钮();
+  }
+
+  function 生日提交段(钥匙: 生日钥匙, 名: 生日段名, 值: number | null): void {
+    const 机 = 生日机表[钥匙];
+    机.确认[名] = 值;
+    机.输入[名] = '';
+    生日发出(钥匙);
+    生日回显(钥匙);
+  }
+
+  function 生日聚焦段(钥匙: 生日钥匙, 名: 生日段名): void {
+    const 输入 = 段元素(钥匙, 名);
+    if (!输入) return;
+    输入.focus();
+    输入.select();
+  }
+
+  function 生日步进(钥匙: 生日钥匙, 名: 生日段名, 步: number, 停留?: 生日段名): void {
+    const 机 = 生日机表[钥匙];
+    const 当前 = 机.确认[名];
+    const 范围 = 段范围(机, 名);
+    const 新值 = 当前 === null ? (步 > 0 ? 范围.下 : 范围.上) : Math.min(Math.max(当前 + 步, 范围.下), 范围.上);
+    生日提交段(钥匙, 名, 新值);
+    生日聚焦段(钥匙, 停留 ?? 名);
+  }
+
+  function 生日移动焦点(钥匙: 生日钥匙, 名: 生日段名, 方向: number, 事件: KeyboardEvent): void {
+    const 目标 = 段名表[段名表.indexOf(名) + 方向];
+    if (!目标) return;
+    const 输入 = 段元素(钥匙, 名);
+    const 文本 = 输入?.value ?? '';
+    const 在位 = 方向 > 0 ? (输入?.selectionStart ?? 0) >= 文本.length : (输入?.selectionEnd ?? 0) <= 0;
+    if (!在位) return;
+    事件.preventDefault();
+    生日聚焦段(钥匙, 目标);
+  }
+
+  function 生日按键(钥匙: 生日钥匙, 名: 生日段名, 事件: KeyboardEvent): void {
+    const 机 = 生日机表[钥匙];
+    const 路径: Record<string, () => void> = {
+      ArrowUp: () => 生日步进(钥匙, 名, 1),
+      ArrowDown: () => 生日步进(钥匙, 名, -1),
+      PageUp: () => 生日步进(钥匙, '年', 1, 名),
+      PageDown: () => 生日步进(钥匙, '年', -1, 名),
+      ArrowRight: () => 生日移动焦点(钥匙, 名, 1, 事件),
+      ArrowLeft: () => 生日移动焦点(钥匙, 名, -1, 事件)
+    };
+    const 走 = 路径[事件.key];
+    if (!走) return;
+    机.已处理 = true;
+    if (事件.key === 'ArrowRight' || 事件.key === 'ArrowLeft') {
+      走();
+      return;
+    }
+    事件.preventDefault();
+    走();
+  }
+
+  function 生日输入(钥匙: 生日钥匙, 名: 生日段名, 原文: string): void {
+    const 机 = 生日机表[钥匙];
+    机.已处理 = true;
+    const 数字 = String(原文 ?? '').replace(/\D/g, '').slice(-段数位[名]);
+    机.输入[名] = 数字;
+    const 输入 = 段元素(钥匙, 名);
+    if (输入 && 输入.value !== 数字) 输入.value = 数字;
+    if (数字 === '') {
+      生日提交段(钥匙, 名, null);
+      return;
+    }
+    if (数字.length === 段数位[名]) {
+      生日提交段(钥匙, 名, Number(数字));
+      const 下一名 = 名 === '年' ? '月' : 名 === '月' ? '日' : null;
+      if (下一名) 生日聚焦段(钥匙, 下一名);
+      return;
+    }
+    生日回显(钥匙);
+    生日发出(钥匙);
+  }
+
+  function 生日失焦(钥匙: 生日钥匙, 名: 生日段名, 去向: EventTarget | null): void {
+    const 机 = 生日机表[钥匙];
+    if (机.输入[名] !== '') 生日提交段(钥匙, 名, Number(机.输入[名]));
+    const 组 = 组元素(钥匙);
+    if (!(去向 instanceof Node) || !组?.contains(去向)) {
+      机.离开过 = true;
+      生日回显(钥匙);
+    }
+  }
+
+  function 生日粘贴(钥匙: 生日钥匙, 事件: ClipboardEvent): void {
+    const 值 = 解析粘贴生日(事件.clipboardData?.getData('text') ?? '');
+    if (!值) return;
+    事件.preventDefault();
+    const 机 = 生日机表[钥匙];
+    机.已处理 = true;
+    机.确认 = { 年: 值.年, 月: 值.月, 日: 值.日 };
+    机.输入 = { 年: '', 月: '', 日: '' };
+    生日发出(钥匙);
+    生日回显(钥匙);
+  }
+
+  function 生日点组(钥匙: 生日钥匙, 事件: MouseEvent): void {
+    if ((事件.target as HTMLElement).tagName === 'INPUT') return;
+    const 机 = 生日机表[钥匙];
+    const 空 = 段名表.find(名 => 机.确认[名] === null && 机.输入[名] === '');
+    生日聚焦段(钥匙, 空 ?? '年');
+  }
+
+  function 移动焦点日(钥匙: 生日钥匙, 窗: HTMLElement, 天数: number): void {
+    const 机 = 生日机表[钥匙];
+    const 当 = new Date(机.焦点.年, 机.焦点.月 - 1, 机.焦点.日 + 天数);
+    const 新值 = 夹进生日范围({ 年: 当.getFullYear(), 月: 当.getMonth() + 1, 日: 当.getDate() });
+    机.焦点 = 新值;
+    机.查看 = { 年: 新值.年, 月: 新值.月 };
+    生日渲染(钥匙, 窗)?.focus();
+  }
+
+  function 焦点翻月(钥匙: 生日钥匙, 窗: HTMLElement, 步: number): void {
+    const 机 = 生日机表[钥匙];
+    const 最晚 = 生日最晚();
+    const 下键 = 生日最早.年 * 12 + 生日最早.月 - 1;
+    const 上键 = 最晚.年 * 12 + 最晚.月 - 1;
+    const 当前键 = 机.查看.年 * 12 + 机.查看.月 - 1;
+    const 新键 = Math.min(Math.max(当前键 + 步, 下键), 上键);
+    const 新值 = 月推移(Math.floor(新键 / 12), (新键 % 12) + 1, 0);
+    机.查看 = { 年: 新值.年, 月: 新值.月 };
+    机.焦点 = 夹进生日范围({ 年: 新值.年, 月: 新值.月, 日: Math.min(机.焦点.日, 月内天数(新值.年, 新值.月)) });
+    生日渲染(钥匙, 窗)?.focus();
+  }
+
+  function 日历键(钥匙: 生日钥匙, 窗: HTMLElement, 事件: KeyboardEvent): void {
+    const 机 = 生日机表[钥匙];
+    if (事件.key === 'Escape') {
+      事件.preventDefault();
+      事件.stopPropagation();
+      关闭浮层();
+      钮元素(钥匙)?.focus();
+      return;
+    }
+    if (事件.key === 'Tab') {
+      const 可 = [...窗.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].filter(钮 => 钮.tabIndex !== -1);
+      if (可.length === 0) return;
+      const 序 = 可.indexOf(document.activeElement as HTMLButtonElement);
+      const 新序 = 事件.shiftKey ? (序 <= 0 ? 可.length - 1 : 序 - 1) : 序 < 0 || 序 >= 可.length - 1 ? 0 : 序 + 1;
+      事件.preventDefault();
+      可[新序].focus();
+      return;
+    }
+    if (!(事件.target as HTMLElement).classList.contains('rz-历日')) return;
+    const 键名 = 事件.key.length === 1 ? 事件.key.toLowerCase() : 事件.key;
+    const 移格 = 事件.ctrlKey || 事件.metaKey || 事件.altKey ? undefined : ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, a: -1, d: 1, w: -7, s: 7 } as Record<string, number>)[键名];
+    if (移格 !== undefined) {
+      事件.preventDefault();
+      移动焦点日(钥匙, 窗, 移格);
+      return;
+    }
+    if (事件.key === 'Home' || 事件.key === 'End') {
+      事件.preventDefault();
+      移动焦点日(钥匙, 窗, 事件.key === 'Home' ? 1 - 机.焦点.日 : 月内天数(机.焦点.年, 机.焦点.月) - 机.焦点.日);
+      return;
+    }
+    if (事件.key === 'PageUp' || 事件.key === 'PageDown') {
+      事件.preventDefault();
+      const 步 = 事件.key === 'PageUp' ? -1 : 1;
+      焦点翻月(钥匙, 窗, 事件.shiftKey ? 步 * 12 : 步);
+    }
+  }
+
+  function 日历滚轮(钥匙: 生日钥匙, 窗: HTMLElement, 事件: WheelEvent): void {
+    if (窗.scrollHeight > 窗.clientHeight) return;
+    事件.preventDefault();
+    滚轮累计 += 事件.deltaY;
+    if (Math.abs(滚轮累计) < 50) return;
+    const 步 = 滚轮累计 > 0 ? 1 : -1;
+    滚轮累计 = 0;
+    焦点翻月(钥匙, 窗, 步);
+  }
+
+  function 选生日(钥匙: 生日钥匙, 值: 生日日): void {
+    if (!内合生日(值.年, 值.月, 值.日)) return;
+    const 机 = 生日机表[钥匙];
+    机.确认 = { 年: 值.年, 月: 值.月, 日: 值.日 };
+    机.输入 = { 年: '', 月: '', 日: '' };
+    机.已处理 = true;
+    生日发出(钥匙);
+    生日回显(钥匙);
     关闭浮层();
-    const 解析 = /^(\d{4})-(\d{2})-(\d{2})$/.exec(读生日());
-    const 今 = new Date();
-    状态.生日年 = 解析 ? Number(解析[1]) : 今.getFullYear() - 最小注册年龄;
-    状态.生日月 = 解析 ? Number(解析[2]) : 今.getMonth() + 1;
+    钮元素(钥匙)?.focus();
+  }
+
+  function 造翻页钮(图径: string, 标签: string, 禁用: boolean, 点击: () => void): HTMLButtonElement {
+    const 钮 = document.createElement('button');
+    钮.type = 'button';
+    钮.className = 'rz-历翻';
+    钮.setAttribute('aria-label', 标签);
+    钮.disabled = 禁用;
+    const 图 = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    图.setAttribute('viewBox', '0 0 24 24');
+    图.setAttribute('aria-hidden', 'true');
+    图.setAttribute('focusable', 'false');
+    图.setAttribute('class', 'rz-历箭头');
+    const 路 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    路.setAttribute('d', 图径);
+    图.append(路);
+    钮.append(图);
+    钮.addEventListener('click', 点击);
+    return 钮;
+  }
+
+  function 生日渲染(钥匙: 生日钥匙, 窗: HTMLElement): HTMLButtonElement | null {
+    const 机 = 生日机表[钥匙];
+    const 最晚 = 生日最晚();
+    const 选 = 整段填入(机) ? { 年: 机.确认.年 as number, 月: 机.确认.月 as number, 日: 机.确认.日 as number } : null;
+    窗.replaceChildren();
+    const 顶 = document.createElement('div');
+    顶.className = 'rz-历顶';
+    const 查看键 = 机.查看.年 * 12 + 机.查看.月 - 1;
+    const 最下键 = 生日最早.年 * 12 + 生日最早.月 - 1;
+    const 最上键 = 最晚.年 * 12 + 最晚.月 - 1;
+    const 上年钮 = 造翻页钮('M11 7l-5 5 5 5M18 7l-5 5 5 5', 取文本('认证.上一年'), 查看键 <= 最下键, () => 焦点翻月(钥匙, 窗, -12));
+    const 上月钮 = 造翻页钮('M15 5l-7 7 7 7', 取文本('认证.上一月'), 查看键 <= 最下键, () => 焦点翻月(钥匙, 窗, -1));
+    const 下月钮 = 造翻页钮('M9 5l7 7-7 7', 取文本('认证.下一月'), 查看键 >= 最上键, () => 焦点翻月(钥匙, 窗, 1));
+    const 下年钮 = 造翻页钮('M13 7l5 5-5 5M6 7l5 5-5 5', 取文本('认证.下一年'), 查看键 >= 最上键, () => 焦点翻月(钥匙, 窗, 12));
+    const 年月 = document.createElement('span');
+    年月.className = 'rz-历年月';
+    年月.id = `${生日编号[钥匙].前缀}-日历年月`;
+    年月.textContent = 取文本('认证.日历年月').replace('{年}', String(机.查看.年)).replace('{月}', String(机.查看.月));
+    顶.append(上年钮, 上月钮, 年月, 下月钮, 下年钮);
+    窗.append(顶);
+
+    const 格 = document.createElement('div');
+    格.className = 'rz-历格';
+    格.setAttribute('role', 'grid');
+    格.setAttribute('aria-labelledby', 年月.id);
+    for (const 名 of 取文本('认证.星期一起').split(',')) {
+      const 周 = document.createElement('span');
+      周.className = 'rz-历周头';
+      周.setAttribute('role', 'columnheader');
+      周.textContent = 名;
+      格.append(周);
+    }
+    let 焦点钮: HTMLButtonElement | null = null;
+    for (const 项 of 六周月历(机.查看.年, 机.查看.月)) {
+      const 钮 = document.createElement('button');
+      钮.type = 'button';
+      钮.className = 'rz-历日';
+      钮.setAttribute('role', 'gridcell');
+      const 键 = 生日键(项);
+      const 是今 = 键 === 生日键(最晚);
+      const 是选 = 选 !== null && 键 === 生日键(选);
+      const 是焦 = 键 === 生日键(机.焦点);
+      const 可点 = 内合生日(项.年, 项.月, 项.日);
+      钮.dataset.键 = String(键);
+      钮.classList.toggle('补', !项.本月);
+      钮.classList.toggle('今', 是今);
+      钮.classList.toggle('选', 是选);
+      钮.classList.toggle('焦', 是焦);
+      钮.textContent = String(项.日);
+      钮.tabIndex = 是焦 ? 0 : -1;
+      钮.setAttribute('aria-selected', 是选 ? 'true' : 'false');
+      if (是今) 钮.setAttribute('aria-current', 'date');
+      if (!可点) 钮.setAttribute('aria-disabled', 'true');
+      const 标签 = 取文本('认证.日期标签').replace('{年}', String(项.年)).replace('{月}', String(项.月)).replace('{日}', String(项.日));
+      钮.setAttribute('aria-label', 是今 ? `${取文本('认证.今天')} ${标签}` : 标签);
+      钮.addEventListener('click', () => 选生日(钥匙, { 年: 项.年, 月: 项.月, 日: 项.日 }));
+      if (是焦) 焦点钮 = 钮;
+      格.append(钮);
+    }
+    窗.append(格);
+
+    const 脚 = document.createElement('div');
+    脚.className = 'rz-历脚';
+    const 今钮 = document.createElement('button');
+    今钮.type = 'button';
+    今钮.className = 'rz-历脚钮';
+    今钮.textContent = 取文本('认证.今天');
+    今钮.setAttribute('aria-label', 取文本('认证.回到今天'));
+    今钮.disabled = !内合生日(最晚.年, 最晚.月, 最晚.日);
+    今钮.addEventListener('click', () => {
+      if (!内合生日(最晚.年, 最晚.月, 最晚.日)) return;
+      if (机.查看.年 === 最晚.年 && 机.查看.月 === 最晚.月) { 选生日(钥匙, 最晚); return; }
+      焦点翻月(钥匙, 窗, 最晚.年 * 12 + 最晚.月 - 1 - 查看键);
+    });
+    const 完钮 = document.createElement('button');
+    完钮.type = 'button';
+    完钮.className = 'rz-历脚钮 rz-历脚主';
+    完钮.textContent = 取文本('认证.完成');
+    完钮.setAttribute('aria-label', 取文本('认证.完成'));
+    完钮.addEventListener('click', () => {
+      关闭浮层();
+      钮元素(钥匙)?.focus();
+    });
+    脚.append(今钮, 完钮);
+    窗.append(脚);
+    return 焦点钮;
+  }
+
+  function 生日打开(钥匙: 生日钥匙): void {
+    const 机 = 生日机表[钥匙];
+    const 钮 = 钮元素(钥匙);
+    if (!钮) return;
+    关闭浮层();
+    const 起 = 夹进生日范围(整段填入(机) ? { 年: 机.确认.年 as number, 月: 机.确认.月 as number, 日: 机.确认.日 as number } : 生日最晚());
+    机.焦点 = 起;
+    机.查看 = { 年: 起.年, 月: 起.月 };
+    滚轮累计 = 0;
     const 遮 = document.createElement('div');
     遮.id = 'rz-calendar-veil';
-    遮.className = 'rz-遮';
-    遮.addEventListener('pointerdown', 关闭浮层);
-    const 浮层 = document.createElement('div');
-    浮层.id = 'rz-calendar-pop';
-    浮层.className = 'rz-浮层 rz-历';
-    浮层.setAttribute('role', 'dialog');
-    浮层.setAttribute('aria-label', 取文本('认证.选择出生日期'));
-    const 今串 = 格式化日期(今.getFullYear(), 今.getMonth() + 1, 今.getDate());
-    const 渲染 = (): void => {
-      浮层.replaceChildren();
-      const 头 = document.createElement('div');
-      头.className = 'rz-历头';
-      const 翻前 = document.createElement('button');
-      翻前.type = 'button';
-      翻前.className = 'rz-历翻';
-      翻前.textContent = '‹';
-      翻前.setAttribute('aria-label', 取文本('认证.上一月'));
-      const 年月 = document.createElement('span');
-      年月.className = 'rz-历年';
-      年月.textContent = `${状态.生日年} ${String(状态.生日月).padStart(2, '0')}`;
-      const 翻后 = document.createElement('button');
-      翻后.type = 'button';
-      翻后.className = 'rz-历翻';
-      翻后.textContent = '›';
-      翻后.setAttribute('aria-label', 取文本('认证.下一月'));
-      翻前.addEventListener('click', () => { const 翻 = 翻月(状态.生日年, 状态.生日月, -1); 状态.生日年 = 翻.年; 状态.生日月 = 翻.月; 渲染(); });
-      翻后.addEventListener('click', () => { const 翻 = 翻月(状态.生日年, 状态.生日月, 1); 状态.生日年 = 翻.年; 状态.生日月 = 翻.月; 渲染(); });
-      头.append(翻前, 年月, 翻后);
-      const 格 = document.createElement('div');
-      格.className = 'rz-历格';
-      for (const 名 of 取文本('认证.星期').split(',')) {
-        const 周 = document.createElement('span');
-        周.className = 'rz-历周';
-        周.textContent = 名;
-        格.append(周);
+    遮.className = 'rz-历遮';
+    遮.addEventListener('pointerdown', 事件 => {
+      if (事件.target !== 遮) return;
+      关闭浮层();
+      钮.focus();
+    });
+    const 窗 = document.createElement('div');
+    窗.id = 'rz-calendar-pop';
+    窗.className = 'rz-历窗';
+    窗.setAttribute('role', 'dialog');
+    窗.setAttribute('aria-modal', 'true');
+    窗.setAttribute('aria-label', 取文本('认证.选择出生日期'));
+    窗.addEventListener('keydown', (事件) => 日历键(钥匙, 窗, 事件));
+    窗.addEventListener('wheel', (事件) => 日历滚轮(钥匙, 窗, 事件), { passive: false });
+    遮.append(窗);
+    document.body.append(遮);
+    const 文档键 = (事件: KeyboardEvent): void => {
+      if (事件.defaultPrevented) return;
+      if (事件.key === 'Escape' && 元素('rz-calendar-pop')) {
+        事件.preventDefault();
+        关闭浮层();
+        钮.focus();
       }
-      for (const 日 of 月历格子(状态.生日年, 状态.生日月)) {
-        if (日 === null) {
-          格.append(document.createElement('span'));
-          continue;
-        }
-        const 日钮 = document.createElement('button');
-        日钮.type = 'button';
-        日钮.className = 'rz-历日';
-        日钮.textContent = String(日);
-        const 串 = 格式化日期(状态.生日年, 状态.生日月, 日);
-        if (串 === 读生日()) 日钮.classList.add('选');
-        else if (串 === 今串) 日钮.classList.add('今');
-        const 周龄 = 计算周龄(串, new Date());
-        日钮.disabled = 周龄 === null || 周龄 < 最小注册年龄;
-        日钮.addEventListener('click', () => {
-          写生日(串);
-          输入.value = 串;
-          输入.closest('.rz-组')?.classList.add('有值');
-          关闭浮层();
-          同步提交钮();
-          输入.focus();
-        });
-        格.append(日钮);
-      }
-      浮层.append(头, 格);
     };
-    渲染();
-    document.body.append(遮, 浮层);
+    document.addEventListener('keydown', 文档键);
+    日历按键清理 = () => document.removeEventListener('keydown', 文档键);
     钮.setAttribute('aria-expanded', 'true');
-    定位浮层(浮层, 输入.closest('.rz-组') ?? 钮);
+    生日渲染(钥匙, 窗)?.focus();
   }
 
   function 开人机(用途: 验证码用途): void {
@@ -780,7 +1152,9 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   async function 提交登录(): Promise<void> {
     if (状态.提交中) return;
     const 手机号 = 国际号('登录');
-    if (!可登录(手机号, 状态.登录密码)) { 显示错误(取文本('认证.手机号格式不正确')); return; }
+    if (!号码位数合理(状态.登录电话)) { 显示错误(取文本('认证.手机号格式不正确')); return; }
+    if (状态.登录密码.length === 0) { 显示错误(取文本('认证.密码为空')); return; }
+    if (!手机号) { 显示错误(取文本('认证.手机号格式不正确')); return; }
     清错误();
     状态.提交中 = true;
     同步提交钮();
@@ -798,6 +1172,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   async function 提交境外注册(): Promise<void> {
     if (状态.提交中) return;
     const 手机号 = 国际号('非大陆');
+    if (!号码位数合理(状态.非大陆电话)) { 显示错误(取文本('认证.手机号格式不正确')); return; }
     if (!手机号) { 显示错误(取文本('认证.手机号格式不正确')); return; }
     if (!用户名合法(状态.非大陆用户名)) { 显示错误(取文本('认证.用户名规则')); return; }
     if (状态.非大陆密码.length === 0) { 显示错误(取文本('认证.密码为空')); return; }
@@ -819,6 +1194,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     if (状态.提交中) return;
     if (状态.模式 === '非大陆') { await 提交境外注册(); return; }
     const 手机号 = 国际号('注册');
+    if (!号码位数合理(状态.注册电话)) { 显示错误(取文本('认证.手机号格式不正确')); return; }
     if (!手机号) { 显示错误(取文本('认证.手机号格式不正确')); return; }
     if (!验证码合法(状态.注册验证码)) { 显示错误(取文本('认证.验证码六位')); return; }
     if (!用户名合法(状态.注册用户名)) { 显示错误(取文本('认证.用户名规则')); return; }
@@ -952,13 +1328,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
         同步发码钮('chongZhiMiMa');
       });
     }
-    for (const [编号, 赋值] of [
-      ['rz-login-pwd', () => 状态.登录密码],
-      ['rz-reg-pwd', () => 状态.注册密码],
-      ['rz-feidalu-pwd', () => 状态.非大陆密码],
-      ['rz-reset-pwd', () => 状态.找回密码],
-      ['rz-reset-confirm', () => 状态.找回确认]
-    ] as const) {
+    for (const 编号 of ['rz-login-pwd', 'rz-reg-pwd', 'rz-feidalu-pwd', 'rz-reset-pwd', 'rz-reset-confirm'] as const) {
       const 输入 = 元素<HTMLInputElement>(编号);
       输入?.addEventListener('input', () => {
         const 值 = 输入.value;
@@ -967,7 +1337,6 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
         else if (编号 === 'rz-feidalu-pwd') 状态.非大陆密码 = 值;
         else if (编号 === 'rz-reset-pwd') 状态.找回密码 = 值;
         else 状态.找回确认 = 值;
-        void 赋值;
         同步浮动();
         同步提交钮();
       });
@@ -987,23 +1356,17 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     用户名?.addEventListener('input', () => { 状态.注册用户名 = 用户名.value; 同步浮动(); 同步提交钮(); });
     const 境外用户名 = 元素<HTMLInputElement>('rz-feidalu-name');
     境外用户名?.addEventListener('input', () => { 状态.非大陆用户名 = 境外用户名.value; 同步浮动(); 同步提交钮(); });
-    for (const [编号, 写入] of [['rz-reg-birth', (值: string) => { 状态.注册生日 = 值; }], ['rz-feidalu-birth', (值: string) => { 状态.非大陆生日 = 值; }]] as const) {
-      const 生日 = 元素<HTMLInputElement>(编号);
-      生日?.addEventListener('input', () => {
-        const 在尾 = 生日.selectionStart === 生日.value.length;
-        const 掩码 = 掩码日期(生日.value);
-        生日.value = 掩码;
-        if (在尾) 生日.setSelectionRange(掩码.length, 掩码.length);
-        写入(掩码);
-        生日.closest('.rz-组')?.classList.add('有值');
-        同步提交钮();
-      });
-      生日?.addEventListener('blur', () => {
-        const 当前 = 编号 === 'rz-reg-birth' ? 状态.注册生日 : 状态.非大陆生日;
-        const 规范 = 解析日期输入(当前);
-        if (规范) { 写入(规范); 生日.value = 规范; }
-        同步提交钮();
-      });
+    for (const 钥匙 of ['注册', '非大陆'] as const) {
+      组元素(钥匙)?.addEventListener('click', 事件 => 生日点组(钥匙, 事件));
+      for (const 名 of 段名表) {
+        const 输入 = 段元素(钥匙, 名);
+        if (!输入) continue;
+        输入.addEventListener('input', () => 生日输入(钥匙, 名, 输入.value));
+        输入.addEventListener('focus', () => 输入.select());
+        输入.addEventListener('blur', 事件 => 生日失焦(钥匙, 名, 事件.relatedTarget));
+        输入.addEventListener('keydown', 事件 => 生日按键(钥匙, 名, 事件));
+        输入.addEventListener('paste', 事件 => 生日粘贴(钥匙, 事件));
+      }
     }
     for (const 输入 of document.querySelectorAll<HTMLInputElement>('#auth-screen .rz-域')) {
       输入.addEventListener('animationstart', () => 同步浮动());
@@ -1027,8 +1390,8 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     元素('rz-feidalu-quhao')?.addEventListener('click', event => { event.stopPropagation(); 打开区号列表('非大陆'); });
     元素('rz-feidalu-back')?.addEventListener('click', () => 切面板('注册', 切换方向(状态.模式, '注册')));
     元素('rz-reset-quhao')?.addEventListener('click', event => { event.stopPropagation(); 打开区号列表('找回'); });
-    元素('rz-reg-cal')?.addEventListener('click', event => { event.stopPropagation(); 打开日历(); });
-    元素('rz-feidalu-cal')?.addEventListener('click', event => { event.stopPropagation(); 打开日历(); });
+    元素('rz-reg-cal')?.addEventListener('click', event => { event.stopPropagation(); 生日打开('注册'); });
+    元素('rz-feidalu-cal')?.addEventListener('click', event => { event.stopPropagation(); 生日打开('非大陆'); });
     for (const [钮编号, 输入编号] of [['rz-login-eye', 'rz-login-pwd'], ['rz-reg-eye', 'rz-reg-pwd'], ['rz-feidalu-eye', 'rz-feidalu-pwd']] as const) {
       const 钮 = 元素<HTMLButtonElement>(钮编号);
       const 输入 = 元素<HTMLInputElement>(输入编号);
@@ -1134,6 +1497,8 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       回填记住账号();
       if (模式 === '找回') 回填找回电话();
       回填角色();
+      生日回显('注册');
+      生日回显('非大陆');
       同步记住勾选();
       同步区号钮();
       同步提交钮();
@@ -1162,46 +1527,6 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
         return;
       }
       屏?.classList.add('hidden');
-    },
-    登录收束(): Promise<void> {
-      状态.已开 = false;
-      关闭浮层();
-      关人机();
-      关条款();
-      清错误();
-      const 屏 = 元素('auth-screen');
-      const 卡 = 元素('rz-card');
-      if (!屏 || !卡 || 屏.classList.contains('hidden') || !动效开启()) {
-        屏?.classList.add('hidden');
-        return Promise.resolve();
-      }
-      const 起高 = 卡.getBoundingClientRect().height;
-      const 样式 = getComputedStyle(卡);
-      const 身 = 卡.querySelector<HTMLElement>('.rz-身');
-      const 收束 = 卡.animate(
-        [
-          { height: `${起高}px`, borderRadius: 样式.borderRadius, paddingTop: 样式.paddingTop, paddingBottom: 样式.paddingBottom },
-          { height: `${收束高度}px`, borderRadius: `${收束圆角}px`, paddingTop: '0px', paddingBottom: '0px' }
-        ],
-        { duration: 收束毫秒, easing: 标准曲线, fill: 'forwards' }
-      );
-      身?.animate([{ opacity: '1' }, { opacity: '0' }], { duration: 内容淡出毫秒, easing: 标准曲线, fill: 'forwards' });
-      return 等动画(收束)
-        .then(() => {
-          const 飞行 = 卡.animate(
-            [{ opacity: '1', transform: 'none' }, { opacity: '0', transform: `translateY(-${飞行上移}px) scale(${飞行缩放})` }],
-            { duration: 飞行毫秒, easing: 软曲线, fill: 'forwards' }
-          );
-          return 等动画(飞行).then(() => {
-            收束.cancel();
-            飞行.cancel();
-          });
-        })
-        .then(() => {
-          卡.style.height = '';
-          卡.style.overflow = '';
-          屏.classList.add('hidden');
-        });
     },
     当前模式(): 认证模式 {
       return 状态.模式;

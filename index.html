@@ -353,9 +353,9 @@
                 </div>
                 <div class="rz-组 上浮">
                   <div class="rz-行">
-                    <div class="rz-主位 无底线">
-                      <input id="rz-reg-birth" class="rz-域" type="text" inputmode="numeric" autocomplete="bday" placeholder="YYYY-MM-DD" maxlength="10" aria-describedby="rz-reg-birth-hint" />
-                      <label class="rz-浮" for="rz-reg-birth" data-i18n="认证.出生日期">出生日期</label>
+                    <div class="rz-主位 rz-生日位" id="rz-reg-birth" role="group" aria-label="出生日期" data-i18n-aria="认证.出生日期" aria-describedby="rz-reg-birth-hint">
+                      <div class="rz-生日"><input id="rz-reg-birth-nian" class="rz-生日段 rz-生日年" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="YYYY" maxlength="4" aria-required="true" aria-label="年" data-i18n-aria="认证.年" /><span class="rz-生日隔" aria-hidden="true">-</span><input id="rz-reg-birth-yue" class="rz-生日段" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="MM" maxlength="2" aria-required="true" aria-label="月" data-i18n-aria="认证.月" /><span class="rz-生日隔" aria-hidden="true">-</span><input id="rz-reg-birth-ri" class="rz-生日段" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="DD" maxlength="2" aria-required="true" aria-label="日" data-i18n-aria="认证.日" /></div>
+                      <label class="rz-浮" for="rz-reg-birth-nian" data-i18n="认证.出生日期">出生日期</label>
                     </div>
                     <button id="rz-reg-cal" class="rz-历钮" type="button" aria-expanded="false" aria-label="选择出生日期" data-i18n-aria="认证.选择出生日期">
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
@@ -404,9 +404,9 @@
                 </div>
                 <div class="rz-组 上浮">
                   <div class="rz-行">
-                    <div class="rz-主位 无底线">
-                      <input id="rz-feidalu-birth" class="rz-域" type="text" inputmode="numeric" autocomplete="bday" placeholder="YYYY-MM-DD" maxlength="10" aria-describedby="rz-feidalu-birth-hint" />
-                      <label class="rz-浮" for="rz-feidalu-birth" data-i18n="认证.出生日期">出生日期</label>
+                    <div class="rz-主位 rz-生日位" id="rz-feidalu-birth" role="group" aria-label="出生日期" data-i18n-aria="认证.出生日期" aria-describedby="rz-feidalu-birth-hint">
+                      <div class="rz-生日"><input id="rz-feidalu-birth-nian" class="rz-生日段 rz-生日年" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="YYYY" maxlength="4" aria-required="true" aria-label="年" data-i18n-aria="认证.年" /><span class="rz-生日隔" aria-hidden="true">-</span><input id="rz-feidalu-birth-yue" class="rz-生日段" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="MM" maxlength="2" aria-required="true" aria-label="月" data-i18n-aria="认证.月" /><span class="rz-生日隔" aria-hidden="true">-</span><input id="rz-feidalu-birth-ri" class="rz-生日段" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="DD" maxlength="2" aria-required="true" aria-label="日" data-i18n-aria="认证.日" /></div>
+                      <label class="rz-浮" for="rz-feidalu-birth-nian" data-i18n="认证.出生日期">出生日期</label>
                     </div>
                     <button id="rz-feidalu-cal" class="rz-历钮" type="button" aria-expanded="false" aria-label="选择出生日期" data-i18n-aria="认证.选择出生日期">
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
