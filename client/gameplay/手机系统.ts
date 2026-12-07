@@ -1,5 +1,6 @@
 import { 取文本, 订阅语言变更 } from '../locales/index.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
+import { 出行地点表, 解析出行地点 } from '../../shared/domain/场所入口.js';
 import { 接口地址 } from '../network/接口地址.js';
 import { 读取登录凭据 } from '../ui/账号数据.js';
 import { 报告会话失效, 响应认证失效 } from '../ui/会话失效.js';
@@ -1285,7 +1286,7 @@ export class 手机系统 {
     }
     body.appendChild(方式条);
     const 加价 = 出行方式表.find(项 => 项.编号 === this.出行方式值)?.加价 ?? 1;
-    const 终点 = 目的地注册表.find(项 => 项.id === this.出行目的地) ?? null;
+    const 终点 = 解析出行地点(this.出行目的地);
     if (this.出行状态) body.appendChild(建节点('p', 'phone-share-status', this.出行状态));
     if (终点) {
       const 估算 = 估算行程(this.位置, 终点, 加价);
@@ -1301,7 +1302,7 @@ export class 手机系统 {
       body.appendChild(卡片);
     }
     const 列表 = 建节点('div', 'phone-travel-destinations');
-    for (const 目的地 of 目的地注册表) {
+    for (const 目的地 of 出行地点表) {
       const 估算 = 估算行程(this.位置, 目的地, 加价);
       const 按钮 = 界面按钮(`${取文本(目的地.titleKey)} · $${估算.车费} · ${估算.分钟} min`, () => {
         this.出行目的地 = 目的地.id;

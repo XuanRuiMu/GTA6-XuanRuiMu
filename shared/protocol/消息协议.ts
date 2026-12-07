@@ -2,6 +2,7 @@ import { 解析目的地 } from '../domain/罪恶都市世界.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
 import { 反馈列表上限, 是反馈编号, type 反馈视图 } from '../domain/反馈领域.js';
 import { 规范室内输入, type 室内输入 } from '../domain/室内场所.js';
+import { 解析场所入口 } from '../domain/场所入口.js';
 import { 是近战招式 } from '../domain/武器定义.js';
 import { 是闪避方向 } from '../domain/近战领域.js';
 import type { 介入方式 } from '../domain/随机事件.js';
@@ -231,7 +232,7 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'dive:enter') return { type: 'dive:enter' };
   if (data.type === 'dive:exit') return { type: 'dive:exit' };
   if (data.type === 'dive:discover') return 是字符串(data.pointId, 64) ? { type: 'dive:discover', pointId: data.pointId } : null;
-  if (data.type === 'world:teleport') return 解析目的地(data.destination) || 解析水域目的地(data.destination) ? { type: 'world:teleport', destination: data.destination as string } : null;
+  if (data.type === 'world:teleport') return 解析目的地(data.destination) || 解析水域目的地(data.destination) || 解析场所入口(data.destination) ? { type: 'world:teleport', destination: data.destination as string } : null;
   if (data.type === 'mission:accept') return data.missionId === undefined || 是字符串(data.missionId, 32) ? { type: 'mission:accept', ...(data.missionId === undefined ? {} : { missionId: data.missionId }) } : null;
   if (data.type === 'mission:complete') return Object.keys(data).every(key => key === 'type') ? { type: 'mission:complete' } : null;
   if (data.type === 'mission:restart') return data.missionId === undefined || 是字符串(data.missionId, 32) ? { type: 'mission:restart', ...(data.missionId === undefined ? {} : { missionId: data.missionId }) } : null;
