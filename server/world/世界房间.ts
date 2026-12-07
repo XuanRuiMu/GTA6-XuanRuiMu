@@ -3620,6 +3620,7 @@ export class 世界房间 {
     if (车主 !== undefined && 车主 !== player.id) return;
     const 位置 = 记录.位置 as { x?: unknown; y?: unknown; z?: unknown } | null;
     if (!位置 || typeof 位置.x !== 'number' || typeof 位置.z !== 'number' || !Number.isFinite(位置.x) || !Number.isFinite(位置.z)) return;
+    if (位置在边界外({ x: 位置.x, y: typeof 位置.y === 'number' ? 位置.y : 0, z: 位置.z })) return;
     const 占用 = [...this.玩家.values()].some(其他 => 其他.vehicleId === 载具.id);
     if (占用) return;
     载具.position = { x: 位置.x, y: typeof 位置.y === 'number' && Number.isFinite(位置.y) ? 位置.y : 载具.position.y, z: 位置.z };

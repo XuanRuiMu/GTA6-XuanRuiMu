@@ -169,10 +169,9 @@ export function 建SQLite存档库(路径: string, 日志?: 存档库日志): �
       const 槽位值 = 合法槽位(槽位);
       if (!账号值 || !槽位值 || !是存档对象(存档)) return;
       const 现有 = 取('SELECT "数据" FROM "GTA6权威存档" WHERE "用户id" = ? AND "槽位" = ? LIMIT 1', [账号值, 槽位值]);
-      const 现有修订 = 现有 && typeof 现有.数据 === 'string' ? Number((JSON.parse(现有.数据) as { saveVersion?: unknown }).saveVersion ?? 0) : -1;
-      const 新修订 = Number((存档 as { saveVersion?: unknown }).saveVersion ?? 0);
-      if (现有修订 > 新修订) {
-        日志?.('warn', '权威存档旧修订被拒写', { 用户: 账号值, 槽位: 槽位值, 现有修订, 新修订 });
+      const 现有存档 = 现有 && typeof 现有.数据 === 'string' ? JSON.parse(现有.数据) as 玩家存档 : null;
+      if (现有存档 && 是旧修订(现有存档, 存档)) {
+        日志?.('warn', '权威存档旧修订被拒写', { 用户: 账号值, 槽位: 槽位值, 现有修订: Number((现有存档 as { saveVersion?: unknown }).saveVersion ?? 0), 新修订: Number((存档 as { saveVersion?: unknown }).saveVersion ?? 0) });
         return;
       }
       执行('INSERT INTO "GTA6权威存档"("用户id", "槽位", "数据", "更新时间") VALUES(?, ?, ?, ?) ON CONFLICT("用户id", "槽位") DO UPDATE SET "数据" = excluded."数据", "更新时间" = excluded."更新时间"', [账号值, 槽位值, JSON.stringify(存档), Date.now()]);

@@ -18,6 +18,7 @@ export interface 账号桥 {
   验证(token: string): Promise<会话用户 | null>;
   读取存档(id: string): Promise<unknown>;
   保存存档(id: string, save: 玩家存档): Promise<void>;
+  存档独立存储?: boolean;
   查资料(id: string, viewer: string): Promise<账号资料 | null>;
   查好友(id: string): Promise<账号资料[]>;
   保存签名(id: string, signature: string): Promise<void>;
@@ -160,6 +161,7 @@ export function 本地账号桥(options: { 存档库?: 存档库 } = {}): 账号
     } catch { return null; }
   };
   const 构造桥: 账号桥 & { sign: (id: string, name: string) => string; signRefresh: (id: string) => string; 加好友: (a: string, b: string) => void } = {
+    存档独立存储: !权威库,
     sign: (id, name) => sign({ sub: id, name, tokenType: 'access', qianFaHaoMiao: Date.now() }, 固定密钥, { algorithm: 'HS256', expiresIn: '25m', jwtid: randomUUID() }),
     signRefresh: id => sign({ sub: id, tokenType: 'refresh' }, 固定密钥, { algorithm: 'HS256', expiresIn: '25m', jwtid: randomUUID() }),
     async 验证(token) { return 验证令牌(token); },

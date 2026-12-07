@@ -336,10 +336,9 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     if (!save) return;
     const 槽位 = room.取存档槽位(id);
     入队(async () => {
-      const 结果 = await Promise.allSettled([
-        桥.保存存档(id, save),
-        存档库.写入(id, 槽位, save as 玩家存档)
-      ]);
+      const 写入们: Array<Promise<void>> = [存档库.写入(id, 槽位, save as 玩家存档)];
+      if (桥.存档独立存储 !== false) 写入们.push(桥.保存存档(id, save));
+      const 结果 = await Promise.allSettled(写入们);
       const 失败 = 结果.find(项 => 项.status === 'rejected');
       if (失败) throw (失败 as PromiseRejectedResult).reason;
     }, '存档失败', { 用户: id, 槽位 });
