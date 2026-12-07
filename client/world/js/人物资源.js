@@ -66,7 +66,7 @@ export function 准备人物模型(源模型, 身高 = 1.75) {
     if (!节点.isMesh) return;
     节点.castShadow = true;
     节点.receiveShadow = true;
-    节点.frustumCulled = true;
+    节点.frustumCulled = !节点.isSkinnedMesh;
   });
   return 容器;
 }
