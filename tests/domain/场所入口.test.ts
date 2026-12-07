@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { 可步入场所序列, 在一体内 } from '../../shared/domain/可步入楼栋.js';
-import { 室内场所表 } from '../../shared/domain/室内场所.js';
+import { 可步入场所序列, 在一体内, 解算一体移动 } from '../../shared/domain/可步入楼栋.js';
+import { 室内场所表, 房间中心 } from '../../shared/domain/室内场所.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 场所入口离门米, 场所入口注册表, 场所入口坐标, 出行地点表, 解析场所入口, 解析出行地点 } from '../../shared/domain/场所入口.js';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
@@ -58,4 +58,24 @@ test('协议层_场所入口传送消息不再被丢弃', () => {
   assert.deepEqual(解析客户端消息(JSON.stringify({ type: 'world:teleport', destination: 入口.id })), { type: 'world:teleport', destination: 入口.id });
   assert.equal(解析客户端消息(JSON.stringify({ type: 'world:teleport', destination: '场所入口:不存在的场所' })), null);
   assert.deepEqual(解析客户端消息(JSON.stringify({ type: 'world:teleport', destination: 'haibin' })), { type: 'world:teleport', destination: 'haibin' });
+});
+
+test('场所入口_沿门洞直走能进入室内且步子不被挡死', () => {
+  for (const 入口 of 场所入口注册表) {
+    const 场所 = 室内场所表[入口.场所id]!;
+    const 中心 = 房间中心(场所);
+    const 总长 = Math.hypot(中心.x - 入口.x, 中心.z - 入口.z);
+    const 单位 = { x: (中心.x - 入口.x) / 总长, z: (中心.z - 入口.z) / 总长 };
+    let 位置 = { x: 入口.x, z: 入口.z };
+    let 进入 = false;
+    let 空转 = 0;
+    for (let 步 = 0; 步 < 120 && !进入; 步++) {
+      const 下一点 = 解算一体移动(场所, 位置.x + 单位.x * 0.1, 位置.z + 单位.z * 0.1, 0.48);
+      if (Math.hypot(下一点.x - 位置.x, 下一点.z - 位置.z) < 1e-6) 空转 += 1;
+      位置 = 下一点;
+      if (在一体内(场所, 位置.x, 位置.z)) 进入 = true;
+    }
+    assert.equal(进入, true, `${入口.id} 沿直线走不进室内`);
+    assert.ok(空转 <= 2, `${入口.id} 走路被挡死 ${空转} 次`);
+  }
 });
