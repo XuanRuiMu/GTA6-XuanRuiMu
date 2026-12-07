@@ -240,44 +240,76 @@ try {
         return true;
       },
       背景隔离() { return 场景.background ? 'unchanged' : 'none'; },
-      渲染取图: async ({ 方位, 占高比, 视场角 = 30, 目标高度比 = 0.5 }) => {
-        const 机位 = 算机位(方位, 占高比, 视场角, 目标高度比);
-        window.__机位覆盖 = { ...机位, 宽: innerWidth, 高: innerHeight };
-        return { 信息: { 高: Number(机位.高.toFixed(4)), 距: Number(机位.距.toFixed(4)), 相机: [机位.位置.x, 机位.位置.y, 机位.位置.z].map(值 => Number(值.toFixed(3))), 盒: 机位.盒 } };
-      },
-      藏角色(开) { 状态.容器.visible = 开; return 状态.容器.visible; },
-      接管相机() {
-        if (window.__接管已装) return true;
-        const 原 = G.cameraSystem.update.bind(G.cameraSystem);
-        G.cameraSystem.update = (...实参) => {
-          原(...实参);
-          if (window.__机位覆盖) 应用机位(window.__机位覆盖, window.__画布宽 ?? innerWidth, window.__画布高 ?? innerHeight);
+      同帧双渲染: async ({ 方位, 占高比 = 0.8, 视场角 = 30, 宽, 高 }) => {
+        const 渲染器 = G.renderer;
+        const 相机 = G.camera;
+        const 中心 = new T.Vector3();
+        状态.容器.getWorldPosition(中心);
+        const 四元 = new T.Quaternion();
+        状态.容器.getWorldQuaternion(四元);
+        const 身高中点 = 1.75 * 0.5;
+        const 距 = (1.75 * 占高比 / 2) / Math.tan(视场角 * Math.PI / 360);
+        const θ = 方位 * Math.PI / 180;
+        const 偏移 = new T.Vector3(Math.sin(θ) * 距, 身高中点, Math.cos(θ) * 距).applyQuaternion(四元);
+        相机.fov = 视场角;
+        相机.aspect = 宽 / 高;
+        相机.near = 0.01;
+        相机.far = 5000;
+        相机.position.copy(中心).add(偏移);
+        相机.lookAt(中心.x, 中心.y + 身高中点, 中心.z);
+        相机.updateProjectionMatrix();
+        相机.updateMatrixWorld(true);
+        const 目标 = new T.RenderTarget(宽, 高, { type: T.UnsignedByteType });
+        const 读 = async () => { const 缓冲 = await 渲染器.readRenderTargetPixelsAsync(目标, 0, 0, 宽, 高); return 缓冲; };
+        渲染器.setRenderTarget(目标);
+        渲染器.render(场景, 相机);
+        const 甲 = await 读();
+        状态.容器.visible = false;
+        渲染器.render(场景, 相机);
+        const 乙 = await 读();
+        状态.容器.visible = true;
+        渲染器.setRenderTarget(null);
+        if (!甲 || !乙) throw new Error("读回失败");
+        const 掩 = new Uint8Array(宽 * 高);
+        const 差图 = new Uint8Array(宽 * 高 * 3);
+        let 面积 = 0, 最小x = 宽, 最小y = 高, 最大x = -1, 最大y = -1;
+        for (let y = 0; y < 高; y++) for (let x = 0; x < 宽; x++) {
+          const i = ((高 - 1 - y) * 宽 + x) * 4;
+          const d = Math.abs(甲[i] - 乙[i]) + Math.abs(甲[i + 1] - 乙[i + 1]) + Math.abs(甲[i + 2] - 乙[i + 2]);
+          const 在 = d > 24;
+          if (在) { 掩[y * 宽 + x] = 255; 面积++; if (x < 最小x) 最小x = x; if (x > 最大x) 最大x = x; if (y < 最小y) 最小y = y; if (y > 最大y) 最大y = y; }
+          const k = (y * 宽 + x) * 3;
+          差图[k] = 在 ? 255 : 0; 差图[k + 1] = 在 ? 255 : 0; 差图[k + 2] = 在 ? 255 : 0;
+        }
+        const 剪影 = new Uint8Array(宽 * 高 * 3);
+        for (let i = 0; i < 宽 * 高; i++) { const v = 掩[i]; 剪影[i * 3] = v; 剪影[i * 3 + 1] = v; 剪影[i * 3 + 2] = v; }
+        const 编码 = async (数据) => {
+          const 画布 = new OffscreenCanvas(宽, 高);
+          const 上下文 = 画布.getContext("2d");
+          const 图 = 上下文.createImageData(宽, 高);
+          图.data.set(数据.buffer ? new Uint8ClampedArray(数据.buffer) : 数据);
+          for (let i = 3; i < 图.data.length; i += 4) 图.data[i] = 255;
+          上下文.putImageData(图, 0, 0);
+          const 斑点 = await 画布.convertToBlob({ type: "image/png" });
+          const 缓冲 = new Uint8Array(await 斑点.arrayBuffer());
+          let 二进制 = "";
+          for (let i = 0; i < 缓冲.length; i += 8192) 二进制 += String.fromCharCode(...缓冲.subarray(i, i + 8192));
+          return btoa(二进制);
         };
-        window.__接管已装 = true;
-        return true;
-      },
-      定尺寸(宽, 高) { window.__画布宽 = 宽; window.__画布高 = 高; return true; },
+        return { 剪影: await 编码(剪影), 差图: await 编码(差图), 面积, 框: 最大x >= 0 ? [最大x - 最小x + 1, 最大y - 最小y + 1] : [0, 0], 相机: [相机.position.x, 相机.position.y, 相机.position.z].map(v => Number(v.toFixed(3))) };
+      }
     };
     return true;
   });
 
-  await 页.evaluate(() => window.__取证.接管相机());
-  await new Promise(完成 => setTimeout(完成, 1500));
 
-  const 拍 = async (名, 参数) => {
+  const 同帧拍 = async (名, 方位) => {
     const 起 = Date.now();
-    const 出 = await 页.evaluate(async (参数) => window.__取证.渲染取图(参数), 参数);
-    await new Promise(完成 => setTimeout(完成, 1400));
-    for (let 次 = 0; 次 < 3; 次++) {
-      try { await 页.screenshot({ path: `${输出目录}/${名}.png`, timeout: 90000, animations: 'disabled' }); break; }
-      catch (错误) { if (次 === 2) throw 错误; await new Promise(完成 => setTimeout(完成, 1500)); }
-    }
-    await 页.evaluate(() => window.__取证.藏角色(false));
-    await new Promise(完成 => setTimeout(完成, 900));
-    await 页.screenshot({ path: `${输出目录}/${名}-空.png`, timeout: 90000, animations: 'disabled' });
-    await 页.evaluate(() => window.__取证.藏角色(true));
-    记('拍', 名, `${Date.now() - 起}ms`);
-    return 出.信息;
+    const 出 = await 页.evaluate(async (参数) => window.__取证.同帧双渲染(参数), { 方位, 宽: 轮廓尺寸.宽, 高: 轮廓尺寸.高 });
+    await writeFile(`${输出目录}/${名}.png`, Buffer.from(出.剪影, "base64"));
+    await writeFile(`${输出目录}/差异-${名}.png`, Buffer.from(出.差图, "base64"));
+    记("同帧", 名, `面积${出.面积} 框${出.框.join("x")} ${Date.now() - 起}ms`);
+    return 出;
   };
 
   const 实机机位表 = [
@@ -294,24 +326,17 @@ try {
   }
 
   if (模式 !== 'shots') {
-  结果.机位.包围 = await 页.evaluate(() => window.__取证.量包围());
-  const 绑定数 = await 页.evaluate(() => window.__取证.绑定姿势());
-  记('绑定姿势骨架数', 绑定数);
-  await 页.evaluate(() => { window.__取证.绑定姿势(); window.__取证.隐藏世界(true); });
+  await 页.evaluate(() => window.__取证.绑定姿势());
   for (const 方位 of [0, 90, 180, 270]) {
-    结果.机位[`方位${方位}`] = await 拍(`游戏内-${角色}-方位${方位}-平涂`, { 方位, 占高比: 0.8, 视场角: 30, 目标高度比: 0.5, ...轮廓尺寸 });
+    结果.机位[`方位${方位}`] = await 同帧拍(`游戏内-${角色}-方位${方位}-平涂`, 方位);
   }
-  await 页.evaluate(() => window.__取证.背景隔离(false));
-  await 拍(`游戏内-${角色}-方位0-原材质`, { 方位: 0, 占高比: 0.8, 视场角: 30, 目标高度比: 0.5, ...轮廓尺寸 });
-  const 待机 = await 页.evaluate(() => window.__取证.播放('idle'));
-  记('待机动作', JSON.stringify(待机));
-  await 页.evaluate(() => window.__取证.背景隔离(true));
-  await 拍(`游戏内-${角色}-待机-平涂`, { 方位: 0, 占高比: 0.8, 视场角: 30, 目标高度比: 0.5, ...轮廓尺寸 });
-  await 页.evaluate(() => window.__取证.背景隔离(false));
-  await 拍(`游戏内-${角色}-待机-原材质`, { 方位: 0, 占高比: 0.8, 视场角: 30, 目标高度比: 0.5, ...轮廓尺寸 });
-  await 页.evaluate(() => window.__取证.隐藏世界(false));
-  await 页.evaluate(() => { window.__机位覆盖 = null; });
+  const 待机动作 = await 页.evaluate(() => window.__取证.播放("idle"));
+  记("待机动作", JSON.stringify(待机动作));
+  await 页.evaluate(() => window.__取证.播放("idle"));
+  结果.机位.待机 = await 同帧拍(`游戏内-${角色}-待机-平涂`, 0);
   }
+
+
 
   await writeFile(`${输出目录}/游戏内信息-${角色}.json`, JSON.stringify(结果, null, 2));
   记('请求', JSON.stringify([...new Set(结果.请求)]));
