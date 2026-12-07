@@ -890,6 +890,35 @@ body.hud-minimized .objective-hud { display: none !important; }
 #pause-panel .pause-menu-item:disabled { opacity: .38; cursor: not-allowed; }
 #pause-panel .pause-menu-item.pause-menu-extra { margin-left: auto; border-left: 1px solid var(--外观-面-188); border-radius: 0; padding-left: 16px; color: var(--外观-字-104); }
 
+#pause-panel .pause-menu-item.pause-menu-quit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  border-left: 1px solid var(--外观-面-188);
+  border-radius: 0;
+  padding: 6px 12px 6px 16px;
+  color: var(--外观-退出字);
+}
+
+#pause-panel .pause-menu-item.pause-menu-quit:hover:not(:disabled) {
+  background: var(--外观-退出面);
+  color: var(--外观-退出字);
+}
+
+#pause-panel .pause-menu-item.pause-menu-quit.is-待确认 {
+  background: var(--外观-退出线);
+  color: var(--外观-选中字);
+}
+
+#pause-panel .pause-menu-quit .icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
 #pause-panel .pause-main-note {
   margin: 0;
   padding: 4px clamp(12px, 2.2vw, 34px) 0;

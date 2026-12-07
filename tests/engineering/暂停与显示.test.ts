@@ -131,11 +131,15 @@ test('主菜单项_七项顺序页面与翻译齐全且不再带设置入口', (
     assert.notEqual(英文表[定义.标题键], undefined, `缺少英文：${定义.标题键}`);
   }
   const 菜单区 = 页面.slice(页面.indexOf('id="pause-main-menu"'), 页面.indexOf('id="pause-tabs"'));
-  const 顺序 = [...菜单区.matchAll(/id="(pause-menu-[a-z]+)"/g)].map(项 => 项[1]);
+  const 顺序 = [...菜单区.matchAll(/id="(pause-menu-[a-z]+|pause-exit)"/g)].map(项 => 项[1]);
   assert.deepEqual(顺序.slice(0, 7), 主菜单项定义.map(定义 => 定义.按钮id));
-  assert.equal(顺序.at(-1), 'pause-menu-online', '扩展入口排在官方 7 项之后');
+  assert.deepEqual(顺序.slice(-2), ['pause-menu-online', 'pause-exit'], '扩展入口排在官方 7 项之后');
   assert.ok(菜单区.includes('pause-menu-extra'), '扩展入口需要视觉分隔类');
   assert.deepEqual(扩展菜单项定义.map(定义 => 定义.编号), ['联机']);
+  assert.ok(菜单区.includes('pause-menu-quit'), '退出游戏需要显眼的危险态样式类');
+  assert.ok(暂停源码.includes('this.挂载退出确认()'), '暂停菜单启动时要绑定退出入口');
+  assert.ok(暂停源码.includes("import { 挂载退出确认 } from './退出游戏.js'"), '退出入口走统一退出模块');
+  assert.equal(暂停源码.includes("if (编号 === '退出')"), false, '退出入口不能被主菜单动作直接触发，必须二次确认');
   assert.ok(页面.includes('aria-disabled') || 暂停源码.includes('aria-disabled'));
 });
 
