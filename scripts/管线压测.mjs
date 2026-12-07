@@ -174,6 +174,7 @@ async function 启动服务() {
 
 const 探针脚本 = ({ 故障注入 }) => {
   const 探针 = { 记录: [], 全部: [], 注入: { 故障注入, 异步调用数: 0 }, 预热中: false, 计数: { 预热管线: 0, 预热多目标管线: 0, 首绘管线: 0, 首绘多目标管线: 0, 预热单目标管线: [] } };
+  globalThis.navigator?.gpu?.requestAdapter?.().then(适配器 => { 探针.适配器 = 适配器?.info ? { 厂商: 适配器.info.vendor ?? null, 架构: 适配器.info.architecture ?? null, 设备: 适配器.info.device ?? null, 描述: 适配器.info.description ?? null } : null; }).catch(() => {});
   globalThis.__管线探针 = 探针;
   const 代码表 = new WeakMap();
   if (!globalThis.GPUDevice) return;
