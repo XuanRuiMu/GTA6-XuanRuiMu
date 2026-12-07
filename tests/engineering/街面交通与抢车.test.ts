@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { 路面行人警戒, 街面行人警戒参数 } from '../../shared/domain/街面行人警戒.js';
+import { 路面行人警戒, 街面行人警戒参数, 停止距离米 } from '../../shared/domain/街面行人警戒.js';
 import { 抢车半径米, 登车半径米, 是否可抢车, 到候选距离, 选最近登车候选 } from '../../shared/domain/登车载具.js';
 import { 世界房间 } from '../../server/world/世界房间.js';
 
@@ -19,6 +19,27 @@ test('路面行人警戒_站车道正中刹停', () => {
   assert.equal(结论.级别, '刹停');
   assert.equal(结论.鸣笛, true);
   assert.ok(结论.制动距离米 > 8 && 结论.制动距离米 < 10);
+});
+
+test('路面行人警戒_停止距离按最大减速度计算_超过抓不住就刹不住', () => {
+  assert.equal(停止距离米(0), 0);
+  assert.equal(停止距离米(12), 12);
+  assert.equal(停止距离米(24), 48);
+  assert.equal(停止距离米(-5), 0);
+  assert.equal(停止距离米(Number.NaN), Number.POSITIVE_INFINITY);
+  assert.equal(路面行人警戒(26, 0.2, 0.86, 2.25, 0.32, 12).级别, '刹停', '23.43m 够停');
+  assert.equal(路面行人警戒(12, 0.2, 0.86, 2.25, 0.32, 12).级别, '刹不住', '9.43m 不够停 12m 的停止距离');
+  assert.equal(路面行人警戒(12, 0.2, 0.86, 2.25, 0.32, 4).级别, '刹停', '低速 1.33m 停止距离足够');
+  assert.equal(路面行人警戒(12, 0.2, 0.86, 2.25, 0.32, 30).级别, '刹不住');
+  assert.equal(路面行人警戒(15, 1.7, 0.86, 2.25, 0.32, 12).级别, '放缓');
+});
+
+test('交通_刹不住时不再对玩家跟车制动也不绕行', () => {
+  const 加速段 = 交通文件.slice(交通文件.indexOf('function accelerate(v) {'), 交通文件.indexOf('function react(v, dt) {'));
+  assert.ok(加速段.includes("const 刹不住 = 警戒.级别 === '刹不住'"));
+  assert.ok(加速段.includes('const pg = 刹不住 || (v.panic && v.evadeSide) ? Infinity : playerGap(v, 0)'));
+  const 反应段 = 交通文件.slice(交通文件.indexOf('function react(v, dt) {'), 交通文件.indexOf('function calm(v) {'));
+  assert.ok(反应段.includes("警戒.级别 !== '刹不住' && d.time * Math.max(1, v.speed) > 停止距离米(v.speed)) dodge(v, d)"), '刹不住时既不跟车也不绕行');
 });
 
 test('路面行人警戒_站路中央黄线上也该被看见并鸣笛', () => {
