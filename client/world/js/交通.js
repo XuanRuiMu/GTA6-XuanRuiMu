@@ -25,7 +25,7 @@ import {
 } from '../../../shared/domain/交通规则.js';
 import { 城市统一量, 创建接触阴影材质, 创建车灯光斑材质 } from './TSL材质.js';
 import { 射线命中车体, 街面命中参数, 归一化方向 } from '../../../shared/domain/街面命中领域.js';
-import { 路面行人警戒, 街面行人警戒参数 } from '../../../shared/domain/街面行人警戒.js';
+import { 路面行人警戒, 街面行人警戒参数, 停止距离米 } from '../../../shared/domain/街面行人警戒.js';
 import {
   前照灯配置,
   布置车辆前照灯,
@@ -1108,7 +1108,9 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       }
       cap = bendSpeed(v, v.conn);
     }
-    const pg = v.panic && v.evadeSide ? Infinity : playerGap(v, 0);
+    const 警戒 = 路面警示(v);
+    const 刹不住 = 警戒.级别 === '刹不住';
+    const pg = 刹不住 || (v.panic && v.evadeSide) ? Infinity : playerGap(v, 0);
     if (pg > 0 && pg < LOOKAHEAD) {
       worst = Math.min(worst, brake(v, pg, v.pSpeed));
       if (pg < v.gap) {
@@ -1116,7 +1118,6 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
         v.leaderSpeed = v.pSpeed;
       }
     }
-    const 警戒 = 路面警示(v);
     if (警戒.级别 === '刹停') {
       worst = Math.min(worst, brake(v, 警戒.制动距离米, 0));
       if (警戒.制动距离米 < v.gap) {
@@ -1144,7 +1145,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
 
   function 路面警示(v) {
     if (!player.active) return 无线警戒;
-    return 路面行人警戒(v.pAhead, v.pRight, v.halfWidth, v.half, player.halfL);
+    return 路面行人警戒(v.pAhead, v.pRight, v.halfWidth, v.half, player.halfL, v.speed);
   }
 
   function react(v, dt) {
@@ -1170,7 +1171,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       return;
     }
     if (v.warning && 警戒.鸣笛 && clock >= (v.nextHonk ?? 0)) 街面鸣笛(v);
-    if (d.time < AVOID_NOTICE && v.speed > 0.8) dodge(v, d);
+    if (d.time < AVOID_NOTICE && v.speed > 0.8 && 警戒.级别 !== '刹不住' && d.time * Math.max(1, v.speed) > 停止距离米(v.speed)) dodge(v, d);
   }
 
   function calm(v) {
