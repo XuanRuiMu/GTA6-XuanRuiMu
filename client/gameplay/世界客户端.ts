@@ -1,6 +1,7 @@
 import { 取文本 } from '../locales/index.js';
 import { 规范附近警察, 预测追捕点位, 本地追捕状态, 本地搜索半径, type 警察点位, type 追捕点位 } from './附近警察.js';
 import { 读取登录凭据 } from '../ui/账号数据.js';
+import { 报告会话失效, 响应认证失效 } from '../ui/会话失效.js';
 import { 坐标文本, 游戏HUD, 游戏状态模式 } from '../ui/游戏HUD.js';
 import { 米转英尺, 弧度转罗盘朝向 } from '../../shared/domain/导航参数.js';
 import { 夹视角俯仰 } from '../../shared/domain/视角参数.js';
@@ -8,6 +9,7 @@ import { 任务定义表, type 任务类型 } from '../../shared/domain/任务�
 import { 安全平面位置 } from '../../shared/domain/位置护栏.js';
 import { 存取参数, 经济领域 } from '../../shared/domain/经济领域.js';
 import { 篮球系统 } from './篮球系统.js';
+import { 读口袋现金, 写口袋现金, type 资产快照, type 资产窗口 } from './资产桥.js';
 import { 发现注册表, 潜水参数, 水域目的地注册表 } from '../../shared/domain/潜水领域.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 场所入口注册表 } from '../../shared/domain/场所入口.js';
@@ -200,16 +202,13 @@ export function 发放成就奖励(奖励: 成就奖励, 接口: 成就发放接
   return { 发放, 现金, 称号, 涂装, 载具 };
 }
 
-type 资产窗口 = { __leonidaSelfCash?: number; __leonidaSelfAssets?: { cash?: number; bank?: number } };
-
 export function 建成就发放接口(): 成就发放接口 {
   const 窗口 = globalThis as unknown as 资产窗口;
   return {
-    取现金: () => Math.max(0, Math.floor(Number(窗口.__leonidaSelfCash) || 0)),
+    取现金: 读口袋现金,
     写现金: (值: number) => {
-      窗口.__leonidaSelfCash = 值;
+      写口袋现金(值);
       const 银行 = Math.max(0, Math.floor(Number(窗口.__leonidaSelfAssets?.bank) || 0));
-      窗口.__leonidaSelfAssets = { cash: 值, bank: 银行 };
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('leonida:assets', { detail: { cash: 值, bank: 银行 } }));
       return true;
     },
@@ -451,10 +450,16 @@ export function 规范化任务快照(value: unknown): 任务快照项 | null {
 
 function 元素<T extends HTMLElement = HTMLElement>(id: string): T | null { return document.getElementById(id) as T | null; }
 function 读取令牌(): string { return 读取登录凭据()?.token || ''; }
+export function 重连退避毫秒(断线次数: number): number {
+  const 次数 = Number.isFinite(断线次数) ? Math.max(0, Math.floor(断线次数)) : 0;
+  return Math.min(30000, 1500 * 2 ** Math.min(次数, 5));
+}
 async function 请求(url: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<Record<string, unknown>> {
   const token = 读取令牌();
-  const response = await fetch(url, { method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  if (!token) throw new Error('NOT_AUTHENTICATED');
+  const response = await fetch(url, { method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), authorization: `Bearer ${token}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (响应认证失效(response.status)) { 报告会话失效(); throw new Error('AUTHENTICATION_REQUIRED'); }
   if (!response.ok) throw new Error(文本(data.messageKey || data.message, `HTTP_${response.status}`));
   return data;
 }
@@ -478,6 +483,7 @@ export class 世界客户端 {
   private 序列 = 0;
   private 快照: 世界快照 | null = null;
   private 重连次数 = 0;
+  private 断线次数 = 0;
   private 任务目录: 原生任务目录项[] = [];
   private 任务快照列表: 任务快照项[] = [];
   private 任务签名 = '';
@@ -1187,8 +1193,12 @@ export class 世界客户端 {
     const 听点 = 系统.listener;
     const 令牌 = 读取令牌();
     const 地址 = `${接口地址('语音/合成')}?text=${encodeURIComponent(文本.slice(0, 200))}&voice=${encodeURIComponent(音色.slice(0, 64))}`;
-    fetch(地址, { headers: { ...(令牌 ? { authorization: `Bearer ${令牌}` } : {}) }, signal: AbortSignal.timeout(15000) })
-      .then(response => response.ok ? response.arrayBuffer() : Promise.reject())
+    if (!令牌) return;
+    fetch(地址, { headers: { authorization: `Bearer ${令牌}` }, signal: AbortSignal.timeout(15000) })
+      .then(response => {
+        if (响应认证失效(response.status)) 报告会话失效();
+        return response.ok ? response.arrayBuffer() : Promise.reject();
+      })
       .then(buffer => 上下文.decodeAudioData(buffer))
       .then(buffer => {
         const 源 = 上下文.createBufferSource();
@@ -1271,7 +1281,7 @@ export class 世界客户端 {
     window.removeEventListener('leonida:mode', this.处理模式);
     this.socket?.close();
     this.已启动 = false;
-    if (this.启动定时器) window.clearInterval(this.启动定时器);
+    if (this.启动定时器) { window.clearInterval(this.启动定时器); this.启动定时器 = 0; }
     window.removeEventListener('leonida:local-character-ready', this.出生同步监听);
     window.removeEventListener('leonida:teleport-request', this.处理传送);
     window.removeEventListener('keydown', this.处理潜水键);
@@ -1307,7 +1317,11 @@ export class 世界客户端 {
     socket.onmessage = event => {
       let message: Record<string, unknown>;
       try { message = JSON.parse(String(event.data)) as Record<string, unknown>; } catch { return; }
-      if (message.type === 'error') { this.设置状态(取文本(message.code === 'AUTH_FAILED' ? '认证失败' : '离线')); return; }
+      if (message.type === 'error') {
+        if (message.code === 'AUTH_FAILED') { this.停止(); 报告会话失效(); return; }
+        this.设置状态(取文本('离线'));
+        return;
+      }
       if (message.type === 'action:rejected') {
         const 动作 = 文本(message.action);
         if (动作 !== 'combat:shoot') this.闪烁提示(取文本(文本(message.messageKey, '操作失败')));
@@ -1330,6 +1344,8 @@ export class 世界客户端 {
           socket.close();
           return;
         }
+        this.断线次数 = 0;
+        window.dispatchEvent(new Event('leonida:online'));
         this.会话令牌 = 文本(message.sessionToken);
         this.任务目录 = 规范化任务目录(message.missionCatalog);
         this.设置状态(取文本('在线'));
@@ -1352,11 +1368,14 @@ export class 世界客户端 {
       if (message.type === 'event') this.处理世界事件(message as unknown as 世界事件);
     };
     socket.onclose = () => {
-      if (this.已注销) return;
-      日志实例().警告('连接', '连接断开准备重连', { 重连次数: this.重连次数 });
+      if (this.已注销 || !读取令牌()) return;
+      this.断线次数 += 1;
+      const 等待毫秒 = 重连退避毫秒(this.断线次数);
+      日志实例().警告('连接', '连接断开准备重连', { 重连次数: this.重连次数, 断线次数: this.断线次数, 等待毫秒 });
       this.设置状态(取文本('离线'));
       window.dispatchEvent(new Event('leonida:offline'));
-      this.重连计时 = window.setTimeout(() => this.连接(), 1500);
+      if (this.重连计时 !== null) window.clearTimeout(this.重连计时);
+      this.重连计时 = window.setTimeout(() => { this.重连计时 = null; this.连接(); }, 等待毫秒);
     };
     socket.onerror = () => {
       日志实例().警告('连接', '连接出错', {});
@@ -1547,9 +1566,9 @@ export class 世界客户端 {
     const selfZ = 数字(position?.z);
     const money = 元素('hud-money'); if (money) money.textContent = `$${Math.round(数字(self.cash)).toLocaleString('en-US')}`;
     const 手机金额 = 元素('phone-money'); if (手机金额) 手机金额.textContent = `$${Math.round(数字(self.cash)).toLocaleString('en-US')}`;
-    (window as { __leonidaSelfCash?: number }).__leonidaSelfCash = Math.round(数字(self.cash));
-    const 资产 = { cash: Math.round(数字(self.cash)), bank: Math.round(数字(self.bank)) };
-    (window as { __leonidaSelfAssets?: { cash: number; bank: number } }).__leonidaSelfAssets = 资产;
+    const 资产: 资产快照 = { cash: Math.round(数字(self.cash)), bank: Math.round(数字(self.bank)) };
+    (window as unknown as 资产窗口).__leonidaSelfCash = 资产.cash;
+    (window as unknown as 资产窗口).__leonidaSelfAssets = 资产;
     window.dispatchEvent(new CustomEvent('leonida:assets', { detail: 资产 }));
     const count = 元素('hud-players'); if (count) count.textContent = 取文本('游戏.玩家数').replace('{n}', String(snapshot.players.length));
     for (const event of snapshot.events || []) this.处理世界事件(event);

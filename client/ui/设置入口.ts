@@ -1,6 +1,7 @@
 import * as 意图 from '../input/意图.js';
 
 const 面板编号们 = ['pause-panel', 'settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel'];
+const 认证层编号们 = ['entry-screen', 'auth-screen'];
 const 关闭钮表 = [['settings-panel', 'settings-close'], ['tutorial-panel', 'tutorial-close'], ['phone-system', 'phone-close'], ['fullmap-modal', 'close-fullmap-btn'], ['social-panel', 'social-close']] as const;
 const 层顺序 = ['death-screen', 'settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel'] as const;
 const 可恢复层 = new Set(['settings-panel', 'tutorial-panel', 'pause-panel', 'phone-system', 'fullmap-modal']);
@@ -29,6 +30,10 @@ export function 设置已开(): boolean {
 
 export function 入口可见(): boolean {
   return 元素可见('entry-screen');
+}
+
+export function 认证层敞开(): boolean {
+  return 认证层编号们.some(元素可见);
 }
 
 export function 打开设置面板(): void {
@@ -158,7 +163,7 @@ export function 安装设置入口(): void {
     if (!意图.是按下(事件, '暂停') || 事件.ctrlKey || 事件.metaKey || 事件.altKey) return;
     const 目标 = 事件.target as HTMLElement | null;
     if (目标 && /INPUT|TEXTAREA|SELECT/.test(目标.tagName)) return;
-    if (有面板开()) return;
+    if (有面板开() || 认证层敞开()) return;
     事件.preventDefault();
     打开设置面板();
   });

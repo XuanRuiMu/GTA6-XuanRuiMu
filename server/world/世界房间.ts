@@ -28,7 +28,7 @@ import {
 } from '../../shared/domain/通缉领域.js';
 import { 街面命中参数, 街面击杀上报冷却毫秒 } from '../../shared/domain/街面命中领域.js';
 import { 赌场领域, type 赌场游戏 } from '../../shared/domain/赌场领域.js';
-import { 经济领域, 收购目录, 计算重玩奖励, 任务重玩参数, type 转换记录 } from '../../shared/domain/经济领域.js';
+import { 经济领域, 收购目录, 计算重玩奖励, 任务重玩参数, 口袋现金上限, 入账 as 账户入账, 扣款 as 账户扣款, 存入银行 as 账户存入, 取出到口袋 as 账户取出, 死亡掉落 as 账户死亡掉落, 被抢 as 账户被抢, 规范账户, type 转换记录 } from '../../shared/domain/经济领域.js';
 import { 转账参数, 结算转账, 追加转账流水, 转账请求编号合法, type 转账拒绝码, type 转账流水条目 } from '../../shared/domain/转账领域.js';
 import { 建队伍状态, 建队伍 as 建队伍领域, 邀请加入 as 邀请加入队伍, 接受邀请 as 接受队伍邀请, 拒绝邀请 as 拒绝队伍邀请, 离开队伍 as 离开队伍领域, 踢出成员 as 踢出队员领域, 转移队长 as 转移队长领域, 清理过期邀请 as 清理过期队伍邀请, 队伍视图 as 取队伍视图, 玩家邀请列表 as 取玩家邀请列表, 队伍成员id列表, type 队伍状态, type 队伍拒绝码, type 队伍视图 as 队伍视图类型, type 队伍邀请视图 } from '../../shared/domain/队伍领域.js';
 import { 取物品定义, 取使用效果 } from '../../shared/domain/物品定义.js';
@@ -474,7 +474,7 @@ export class 世界房间 {
     const player = existing ?? 从存档创建玩家(id, name, 最终存档);
     this.离线存档.delete(id);
     const 待发 = this.离线奖励.get(id);
-    if (待发 && !existing && !内存档) player.cash += 待发.reward;
+    if (待发 && !existing && !内存档) this.分层入账(player, 待发.reward, 'offline:reward');
     if (待发) player.missionProgress[待发.missionId] = 2;
     this.离线奖励.delete(id);
     player.displayName = name.trim().slice(0, 50);
@@ -841,8 +841,7 @@ export class 世界房间 {
       const 结果 = this.潜水.发现(player.id, arg, null, this.time);
       if (!结果.ok) return false;
       if (!player.水下发现.includes(arg)) player.水下发现.push(arg);
-      const 现金 = 经济领域.奖励(player.cash, 结果.reward);
-      if (现金 !== null) player.cash = 现金;
+      this.分层入账(player, 结果.reward, 'dive:reward');
       this.events.push({ type: 'dive:discovered', actorId: player.id, payload: { pointId: arg, count: player.水下发现.length, total: 发现注册表.length, reward: 结果.reward } });
       return true;
     }
@@ -974,9 +973,7 @@ export class 世界房间 {
     const 结果 = 领取成就奖励(状态, id);
     if (!结果.ok || !结果.奖励) return false;
     const 奖励 = 结果.奖励;
-    const 新现金 = 奖励.现金 > 0 ? 经济领域.奖励(player.cash, 奖励.现金) : player.cash;
-    if (新现金 === null) return false;
-    player.cash = 新现金;
+    if (奖励.现金 > 0) this.分层入账(player, 奖励.现金, 'achievement:reward');
     this.额外进度.set(player.id, { ...现有, 成就: 序列化成就(状态) });
     this.events.push({ type: 'achievement:claimed', actorId: player.id, payload: { id, 奖励: { ...奖励 }, 现金: player.cash } });
     this.资金变动提交?.([player.id]);
@@ -1064,8 +1061,9 @@ export class 世界房间 {
     this.清理潜水(player);
     player.position = { ...请求.位置 };
     player.heading = 请求.朝向;
-    player.cash = 请求.现金;
-    if (请求.银行 !== null) player.bank = 请求.银行;
+    const 恢复账户 = 规范账户(请求.现金, 请求.银行 ?? player.bank);
+    player.cash = 恢复账户.现金;
+    player.bank = 恢复账户.银行;
     if (请求.物品栏) player.物品栏 = { 槽: 请求.物品栏.槽.map(槽 => ({ ...槽 })), 修订: player.物品栏.修订 + 1 };
     player.weapons = 武器;
     player.weapon = 当前武器;
@@ -1229,8 +1227,9 @@ export class 世界房间 {
     this.清理潜水(player);
     player.position = 目标位置;
     player.heading = 请求.朝向 ?? 基准.heading;
-    player.cash = 基准.cash;
-    player.bank = 基准.bank;
+    const 基准账户 = 规范账户(基准.cash, 基准.bank);
+    player.cash = 基准账户.现金;
+    player.bank = 基准账户.银行;
     player.health = 基准.health;
     player.armor = 基准.armor;
     player.weapons = structuredClone(基准.weapons);
@@ -1384,7 +1383,7 @@ export class 世界房间 {
       serverTime: this.time,
       players: [...this.玩家.values()].map(player => ({ id: player.id, displayName: player.displayName, position: { ...player.position }, heading: player.heading, health: player.health, alive: player.alive, vehicleId: player.vehicleId, vehicleSeat: player.vehicleSeat, character: player.character, weapon: player.weapon, 本地模式: player.本地模式, action: this.角色动作.get(player.id)?.动作 ?? 'idle', actionSpeed: this.角色动作.get(player.id)?.speed ?? 0, actionServerTime: Date.now() })),
       entities: this.网络载具(自己).concat(this.警察实体(自己)).concat([...this.店铺警卫.entries()].flatMap(([shopId, 警卫列表]) => 警卫列表.map((警卫, 序号) => ({ id: `guard-${shopId}-${序号}`, kind: 'ped' as const, position: { x: 警卫.x, y: 0, z: 警卫.z }, heading: 0, variant: 'security' })))),
-      self: 自己 ? { id: 自己.id, displayName: 自己.displayName, position: { ...自己.position }, 室内: 自己.室内 ? { ...自己.室内, 中心: { x: 自己.室内.中心.x, z: 自己.室内.中心.z } } : null, heading: 自己.heading, health: 自己.health, armor: 自己.armor, 体力: Math.round(自己.体力), alive: 自己.alive, vehicleId: 自己.vehicleId, vehicleSeat: 自己.vehicleSeat, 撞击: 自己.撞击 ? { ...自己.撞击 } : undefined, cash: 自己.cash, casinoChips: this.筹码.get(自己.id) ?? 0, bank: 自己.bank, weapon: 自己.weapon, weapons: structuredClone(自己.weapons), wantedLevel: 自己.wantedLevel, wantedHeat: 自己.wantedHeat, 通缉状态: this.通缉.get(自己.id)?.state ?? 'none', 通缉热区: this.通缉.get(自己.id)?.热区() ?? null, missionProgress: { ...自己.missionProgress }, character: 自己.character, 本地模式: 自己.本地模式, action: this.角色动作.get(自己.id)?.动作 ?? 'idle', 氧气: 自己.氧气, 水下发现: [...自己.水下发现], 篮球得分: 自己.篮球得分, 篮球剩余毫秒: 自己.篮球剩余毫秒, 篮球投篮数: 自己.篮球投篮数, 篮球目标: 自己.篮球目标, 篮球进行中: 自己.篮球进行中, 篮球冷却到: 自己.篮球冷却到, focus: 自己.专注值, 主角: 主角页快照(自己), 抢劫: this.抢劫.快照(自己.id, this.时钟()), 玩法: this.玩法快照(自己.id), 姿态: { 蹲伏: this.战姿态.get(自己.id)?.蹲伏 === true, 瞄准: this.战姿态.get(自己.id)?.瞄准 === true, 掩体: this.取掩体快照(自己.id) }, 附近警察: this.附近警察(自己), 物品栏: 物品栏快照(自己.物品栏, this.取出物品变化(自己.id)), 副手: 自己.副手 ? { 武器id: 自己.副手.武器id, magazine: 自己.副手.magazine, reserve: 自己.副手.reserve } : null, 收藏: [...自己.收藏条目], 挑战完成: [...自己.挑战状态.挑战完成], 金牌: [...自己.挑战状态.金牌], 篮筐进度: 计算篮筐进度(自己.篮筐完成表), 原生任务修订: 任务存档修订, ...(需发任务存档 ? { 原生任务存档: structuredClone(自己.原生任务存档 ?? {}) } : {}) } : undefined,
+      self: 自己 ? { id: 自己.id, displayName: 自己.displayName, position: { ...自己.position }, 室内: 自己.室内 ? { ...自己.室内, 中心: { x: 自己.室内.中心.x, z: 自己.室内.中心.z } } : null, heading: 自己.heading, health: 自己.health, armor: 自己.armor, 体力: Math.round(自己.体力), alive: 自己.alive, vehicleId: 自己.vehicleId, vehicleSeat: 自己.vehicleSeat, 撞击: 自己.撞击 ? { ...自己.撞击 } : undefined, cash: 自己.cash, casinoChips: this.筹码.get(自己.id) ?? 0, bank: 自己.bank, weapon: 自己.weapon, weapons: structuredClone(自己.weapons), wantedLevel: 自己.wantedLevel, wantedHeat: 自己.wantedHeat, 通缉状态: this.通缉.get(自己.id)?.state ?? 'none', 通缉热区: this.通缉.get(自己.id)?.热区() ?? null, 通缉识别: this.通缉.get(自己.id)?.识别.描述, missionProgress: { ...自己.missionProgress }, character: 自己.character, 本地模式: 自己.本地模式, action: this.角色动作.get(自己.id)?.动作 ?? 'idle', 氧气: 自己.氧气, 水下发现: [...自己.水下发现], 篮球得分: 自己.篮球得分, 篮球剩余毫秒: 自己.篮球剩余毫秒, 篮球投篮数: 自己.篮球投篮数, 篮球目标: 自己.篮球目标, 篮球进行中: 自己.篮球进行中, 篮球冷却到: 自己.篮球冷却到, focus: 自己.专注值, 主角: 主角页快照(自己), 抢劫: this.抢劫.快照(自己.id, this.时钟()), 玩法: this.玩法快照(自己.id), 姿态: { 蹲伏: this.战姿态.get(自己.id)?.蹲伏 === true, 瞄准: this.战姿态.get(自己.id)?.瞄准 === true, 掩体: this.取掩体快照(自己.id) }, 附近警察: this.附近警察(自己), 物品栏: 物品栏快照(自己.物品栏, this.取出物品变化(自己.id)), 副手: 自己.副手 ? { 武器id: 自己.副手.武器id, magazine: 自己.副手.magazine, reserve: 自己.副手.reserve } : null, 收藏: [...自己.收藏条目], 挑战完成: [...自己.挑战状态.挑战完成], 金牌: [...自己.挑战状态.金牌], 篮筐进度: 计算篮筐进度(自己.篮筐完成表), 原生任务修订: 任务存档修订, ...(需发任务存档 ? { 原生任务存档: structuredClone(自己.原生任务存档 ?? {}) } : {}) } : undefined,
       room: { id: this.id, maxPlayers: 世界房间.容量, 掉落物: this.掉落物快照(自己), 动物: this.动物.快照(), 随机事件: this.随机事件.快照(自己 ? 自己.position : null), 商店库存: this.商店库存.快照(forId), invites: [...this.邀请.values()].filter(invite => !forId || invite.toId === forId || invite.fromId === forId), 队伍: forId ? 取队伍视图(this.队伍状态, forId) : null, 队伍邀请: forId ? 取玩家邀请列表(this.队伍状态, forId, this.time) : [], 转账流水: forId ? this.取转账流水(forId) : [], 商店: this.商店快照(), 车库: 自己 ? this.车库快照(自己.id) : null, 载具改装: 自己 ? this.全部载具改装快照() : {}, ...(自己 ? { 完成度: this.完成度(自己) } : {}) },
       missions: forId ? this.任务进度快照(forId) : [],
       legacyMissions: forId ? this.旧任务快照(forId) : [],
@@ -2730,19 +2729,23 @@ export class 世界房间 {
     this.清理玩法会话(玩家, '死亡');
     this.玩法.移除(id);
     this.死亡放弃任务(玩家);
+    const 悬赏星级 = 玩家.wantedLevel;
     if (原因 === 'police') {
       玩家.wantedHeat = 0;
       this.增援等级.delete(id);
       this.通缉.get(id)?.清除('police', this.events);
       this.清空警力(id);
-    } else if (玩家.wantedLevel >= 6) {
-      const 现金 = Math.max(0, Math.round(玩家.cash));
-      玩家.cash = 0;
+    }
+    if (悬赏星级 >= 6) {
+      const 掉落 = 账户死亡掉落({ 现金: 玩家.cash, 银行: 玩家.bank });
+      玩家.cash = 掉落.账户.现金;
+      玩家.bank = 掉落.账户.银行;
+      const 现金 = 掉落.掉落;
       玩家.wantedHeat = 0;
       this.增援等级.delete(id);
       this.通缉.get(id)?.清除('死亡', this.events);
       this.清空警力(id);
-      this.events.push({ type: 'police:fine', actorId: id, payload: { reason: '死亡', level: 6, 现金 } });
+      this.events.push({ type: 'police:fine', actorId: id, payload: { reason: '死亡', level: 悬赏星级, 现金 } });
       this.日志('info', '六星死亡代价', { 玩家: id, 现金 });
     }
     this.events.push({ type: 'player:died', actorId: id, payload: { reason: 原因 } });
@@ -3190,10 +3193,11 @@ export class 世界房间 {
     if (!玩家.alive) return false;
     const 星级 = 玩家.wantedLevel;
     if (星级 > 逮捕最高星级) return false;
-    const 现金 = Math.max(0, Math.round(玩家.cash));
-    玩家.cash = 0;
-    this.events.push({ type: 'police:arrest', actorId: 玩家.id, payload: { level: 星级, 体力: Math.round(玩家.体力), 现金 } });
-    this.日志('info', '玩家被逮捕', { 玩家: 玩家.id, 星级, 现金 });
+    const 没收 = 账户被抢({ 现金: 玩家.cash, 银行: 玩家.bank }, 玩家.cash);
+    玩家.cash = 没收.账户.现金;
+    玩家.bank = 没收.账户.银行;
+    this.events.push({ type: 'police:arrest', actorId: 玩家.id, payload: { level: 星级, 体力: Math.round(玩家.体力), 现金: 没收.被抢 } });
+    this.日志('info', '玩家被逮捕', { 玩家: 玩家.id, 星级, 现金: 没收.被抢 });
     this.收押(玩家);
     this.通缉.get(玩家.id)?.清除('逮捕', this.events);
     return true;
@@ -3476,7 +3480,7 @@ export class 世界房间 {
     const 结果 = 车库卖车(this.车库(player.id), vehicleId);
     if (!结果.ok) { this.记录车库拒绝(player, 'garage:sell', 结果.码); return false; }
     this.车库表.set(player.id, 结果.车库);
-    player.cash = Math.min(最大现金, player.cash + 结果.数据.金额);
+    this.分层入账(player, 结果.数据.金额, 'garage:sell');
     const 载具 = this.车辆.get(vehicleId);
     if (载具) this.划分乘员(载具);
     this.车辆.delete(vehicleId);
@@ -3494,11 +3498,12 @@ export class 世界房间 {
     if (!载具 || !是部件类别(类别)) { this.记录车库拒绝(player, 'mod:install', 'MOD_UNKNOWN_PART'); return false; }
     if (!this.认领载具(player, vehicleId)) { this.记录车库拒绝(player, 'mod:install', 'MOD_NOT_OWNER'); return false; }
     this.注册车库载具(player, vehicleId);
-    const 检查 = 检查安装(this.改装状态(vehicleId), 类别, 取车种(载具.variant), player.cash);
+    const 可用资金 = player.cash + player.bank;
+    const 检查 = 检查安装(this.改装状态(vehicleId), 类别, 取车种(载具.variant), 可用资金);
     if (!检查.ok) { this.记录车库拒绝(player, 'mod:install', 检查.码); return false; }
-    const 结果 = 安装改装件(this.改装状态(vehicleId), 类别, 取车种(载具.variant), player.cash);
+    const 结果 = 安装改装件(this.改装状态(vehicleId), 类别, 取车种(载具.variant), 可用资金);
     if (!结果.ok) { this.记录车库拒绝(player, 'mod:install', 结果.码); return false; }
-    player.cash -= 结果.花费;
+    if (!this.分层扣款(player, 结果.花费)) { this.记录车库拒绝(player, 'mod:install', 'MOD_NOT_ENOUGH'); return false; }
     this.载具改装表.set(vehicleId, 结果.改装);
     const 车库 = this.车库(player.id);
     const 记录 = 车库.车位.find(车 => 车.载具id === vehicleId);
@@ -3513,7 +3518,7 @@ export class 世界房间 {
     if (!this.认领载具(player, vehicleId)) { this.记录车库拒绝(player, 'mod:remove', 'MOD_NOT_OWNER'); return false; }
     const 结果 = 拆除改装件(this.改装状态(vehicleId), 类别, 取车种(载具.variant));
     if (!结果.ok) { this.记录车库拒绝(player, 'mod:remove', 结果.码); return false; }
-    player.cash = Math.min(最大现金, player.cash + 结果.退款);
+    this.分层入账(player, 结果.退款, 'mod:refund');
     this.载具改装表.set(vehicleId, 结果.改装);
     const 车库 = this.车库(player.id);
     const 记录 = 车库.车位.find(车 => 车.载具id === vehicleId);
@@ -3545,8 +3550,8 @@ export class 世界房间 {
     if (!载具) { this.记录车库拒绝(player, 'garage:insure', 'GARAGE_NO_VEHICLE'); return false; }
     const 规格 = 取载具规格(载具.variant);
     const 保费 = 保险费(规格);
-    if (player.cash < 保费) { this.记录车库拒绝(player, 'garage:insure', 'GARAGE_NOT_ENOUGH_CASH'); return false; }
-    player.cash -= 保费;
+    if (!this.可支付(player, 保费)) { this.记录车库拒绝(player, 'garage:insure', 'GARAGE_NOT_ENOUGH_CASH'); return false; }
+    this.分层扣款(player, 保费);
     this.载具保险.set(vehicleId, true);
     this.events.push({ type: 'garage:insured', actorId: player.id, payload: { vehicleId, 保费, cash: player.cash } });
     return true;
@@ -3570,9 +3575,33 @@ export class 世界房间 {
   }
 
   private 物品栏扣除现金(player: 玩家状态, 金额: number): boolean {
-    if (!Number.isSafeInteger(金额) || 金额 < 0 || player.cash < 金额) return false;
-    player.cash -= 金额;
+    return this.分层扣款(player, 金额);
+  }
+
+  private 分层入账(player: 玩家状态, 金额: number, 原因 = 'auto:deposit'): boolean {
+    if (!Number.isSafeInteger(金额) || 金额 <= 0) return false;
+    const 前银行 = player.bank;
+    const 账户 = 账户入账({ 现金: player.cash, 银行: player.bank }, 金额);
+    player.cash = 账户.现金;
+    player.bank = 账户.银行;
+    if (player.bank !== 前银行) this.events.push({ type: 'economy:bankChanged', actorId: player.id, payload: { cash: player.cash, bank: player.bank, delta: player.bank - 前银行, reason: 原因 } });
     return true;
+  }
+
+  private 分层扣款(player: 玩家状态, 金额: number): boolean {
+    if (!Number.isSafeInteger(金额) || 金额 < 0) return false;
+    if (金额 === 0) return true;
+    const 前银行 = player.bank;
+    const 账户 = 账户扣款({ 现金: player.cash, 银行: player.bank }, 金额);
+    if (!账户) return false;
+    player.cash = 账户.现金;
+    player.bank = 账户.银行;
+    if (player.bank !== 前银行) this.events.push({ type: 'economy:bankChanged', actorId: player.id, payload: { cash: player.cash, bank: player.bank, delta: player.bank - 前银行, reason: 'payment' } });
+    return true;
+  }
+
+  private 可支付(player: 玩家状态, 金额: number): boolean {
+    return Number.isSafeInteger(金额) && 金额 >= 0 && player.cash + player.bank >= 金额;
   }
 
   登车拒绝(id: string, vehicleId: string, 座位: 'driver' | 'passenger'): { 码: 登车拒绝码; 距离米: number | null } | null {
@@ -3827,7 +3856,7 @@ export class 世界房间 {
         return false;
       }
     }
-    const result = 经济领域.购买(player.cash, itemId, Object.keys(player.weapons));
+    const result = 经济领域.购买(player.cash + player.bank, itemId, Object.keys(player.weapons));
     if (!result.ok || !result.item || !Number.isSafeInteger(result.cash) || result.cash < 0) return false;
     const 入包 = result.item.kind === 'armor' || result.item.kind === 'food';
     if (入包 && !this.物品栏加入(player, itemId, 1)) {
@@ -3835,7 +3864,7 @@ export class 世界房间 {
       return false;
     }
     if (商店id) this.商店库存.结算(商店id, player.id, itemId);
-    player.cash = result.cash;
+    if (!this.分层扣款(player, result.item.price)) return false;
     const 使用效果 = 取使用效果(itemId);
     if (result.item.kind === 'armor') player.armor = Math.min(100, player.armor + (使用效果?.护甲 ?? 0));
     else if (result.item.kind === 'weapon' && 是武器编号(itemId)) this.武器.给予(player, itemId, 武器表[itemId].magazine);
@@ -3876,11 +3905,11 @@ export class 世界房间 {
     const 收购 = Object.hasOwn(收购目录, itemId) ? 收购目录[itemId] : null;
     if (!收购 || !Number.isSafeInteger(收购.回收价) || 收购.回收价 < 0) return false;
     if (取数量(player.物品栏, itemId) <= 0) return false;
-    if (player.cash + 收购.回收价 > 1000000000) return false;
+    if (player.cash + player.bank + 收购.回收价 > 1000000000) return false;
     const 取出 = 取出物品(player.物品栏, itemId, 1);
     if (!取出.ok) return false;
     player.物品栏 = 取出.栏;
-    player.cash += 收购.回收价;
+    this.分层入账(player, 收购.回收价, `shop:sell:${itemId}`);
     this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: 收购.回收价, reason: `shop:sell:${itemId}` } });
     this.日志('info', '当铺销赃', { 玩家: player.id, 物品: itemId, 回收价: 收购.回收价, 余额: player.cash });
     return true;
@@ -3898,7 +3927,7 @@ export class 世界房间 {
     const 持有 = 定义.类别 === '武器'
       ? Object.keys(player.weapons)
       : 弹药武器 ? [itemId] : player.物品栏.槽.filter(槽 => 槽.数量 > 0).map(槽 => 槽.物品id);
-    const result = 经济领域.卖出(player.cash, itemId, 持有);
+    const result = 经济领域.卖出(player.cash + player.bank, itemId, 持有);
     if (!result.ok || !result.item) return false;
     if (定义.类别 === '武器' && 是武器编号(itemId)) {
       delete player.weapons[itemId];
@@ -3907,7 +3936,7 @@ export class 世界房间 {
       const 槽 = player.weapons[弹药武器];
       if (槽) 槽.reserve -= 1;
     } else if (!this.物品栏取出(player, itemId, 1)) return false;
-    player.cash = result.cash;
+    this.分层入账(player, result.item.回收价, `shop:sell:${itemId}`);
     this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: result.item.回收价, reason: `shop:sell:${itemId}` } });
     return true;
   }
@@ -3923,8 +3952,10 @@ export class 世界房间 {
     const 检查 = 经济领域.检查转换(this.存取记录.get(player.id) ?? [], amount, this.时钟());
     if (!检查.ok) return false;
     this.存取记录.set(player.id, 检查.记录);
-    player.cash -= amount;
-    player.bank += amount;
+    const 账户 = 账户存入({ 现金: player.cash, 银行: player.bank }, amount);
+    if (!账户) return false;
+    player.cash = 账户.现金;
+    player.bank = 账户.银行;
     this.events.push({ type: 'economy:bankChanged', actorId: player.id, payload: { cash: player.cash, bank: player.bank, delta: amount, reason: 'bank:deposit' } });
     this.记录任务动作(player, '支付', { 门店id: 'bank', 花费: amount });
     return true;
@@ -3934,11 +3965,14 @@ export class 世界房间 {
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > player.bank) return false;
     if (!this.在任一商店门口(player) && !this.在银行网点(player)) return false;
     if (player.cash + amount > 最大现金) return false;
+    if (amount > 口袋现金上限 - player.cash) return false;
     const 检查 = 经济领域.检查转换(this.存取记录.get(player.id) ?? [], amount, this.时钟());
     if (!检查.ok) return false;
     this.存取记录.set(player.id, 检查.记录);
-    player.cash += amount;
-    player.bank -= amount;
+    const 账户 = 账户取出({ 现金: player.cash, 银行: player.bank }, amount);
+    if (!账户) return false;
+    player.cash = 账户.现金;
+    player.bank = 账户.银行;
     this.events.push({ type: 'economy:bankChanged', actorId: player.id, payload: { cash: player.cash, bank: player.bank, delta: -amount, reason: 'bank:withdraw' } });
     this.记录任务动作(player, '支付', { 门店id: 'bank', 花费: amount });
     return true;
@@ -4051,8 +4085,7 @@ export class 世界房间 {
       return false;
     }
     if (结果.收入 > 0) {
-      const 现金 = 经济领域.奖励(player.cash, 结果.收入);
-      if (现金 !== null) player.cash = 现金;
+      this.分层入账(player, 结果.收入, 'rob:loot');
       this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: 结果.收入, reason: 'rob:loot' } });
     }
     this.events.push({ type: 'rob:progress', actorId: player.id, payload: { 事件: 结果.事件, 阶段: 结果.阶段, 收入: 结果.收入 } });
@@ -4140,7 +4173,7 @@ export class 世界房间 {
 
   private 扣玩法费(player: 玩家状态, 场地: 玩法场地): void {
     if (场地.价格 <= 0) return;
-    player.cash -= 场地.价格;
+    this.分层扣款(player, 场地.价格);
     this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: -场地.价格, reason: 'play:start' } });
   }
 
@@ -4157,7 +4190,7 @@ export class 世界房间 {
     if (定义.id === '竞速') return this.开始竞速(player, 场地, 路线 ?? '', 现在);
     if (Math.hypot(player.position.x - 场地.x, player.position.z - 场地.z) > 8) return false;
     if (定义.id === '台球') {
-      if (场地.价格 > 0 && player.cash < 场地.价格) return false;
+      if (!this.可支付(player, 场地.价格)) return false;
       this.扣玩法费(player, 场地);
       const 模式: 台球模式 = 场地.id.startsWith('台球-对赌') ? '对赌' : '练习';
       const 对手 = [...this.玩家.values()].find(项 => 项.id !== player.id && Math.hypot(项.position.x - 场地.x, 项.position.z - 场地.z) <= 8)?.id ?? '电脑';
@@ -4168,7 +4201,7 @@ export class 世界房间 {
       return true;
     }
     if (定义.规则 === '高尔夫') {
-      if (场地.价格 > 0 && player.cash < 场地.价格) return false;
+      if (!this.可支付(player, 场地.价格)) return false;
       this.扣玩法费(player, 场地);
       const 玩法id = 定义.id as 高尔夫玩法;
       const 已有 = [...this.高尔夫会话.entries()].find(([其他id, 项]) => {
@@ -4218,7 +4251,7 @@ export class 世界房间 {
     const 结果 = this.玩法.开始(player.id, 定义.id, 场地.id, player.position, 现在);
     if (!结果.ok) return false;
     if (结果.场地.价格 > 0) {
-      if (player.cash < 结果.场地.价格) {
+      if (!this.可支付(player, 结果.场地.价格)) {
         this.玩法.放弃(player.id, 现在);
         return false;
       }
@@ -4532,10 +4565,7 @@ export class 世界房间 {
     if (this.竞速会话.has(player.id)) return this.结算竞速(player, false);
     const 结果 = this.玩法.结算(player.id, this.时钟());
     if (!结果.ok) return false;
-    if (结果.现金 > 0) {
-      const 现金 = 经济领域.奖励(player.cash, 结果.现金);
-      if (现金 !== null) player.cash = 现金;
-    }
+    if (结果.现金 > 0) this.分层入账(player, 结果.现金, 'play:reward');
     player.专注值 = Math.min(专注值上限, player.专注值 + 结果.专注);
     this.记场次(player, 结果.玩法id, 结果.得分);
     const 挑战 = this.结算挑战与金牌(player, { 玩法id: 结果.玩法id as 挑战玩法id, 胜利: 结果.胜利, 得分: 结果.得分, 钓鱼图鉴: [...player.钓鱼图鉴] }, 结果.得分);
@@ -4565,10 +4595,7 @@ export class 世界房间 {
     const 得分 = 局面.我方进球;
     const 现金 = 局面.模式 === '对赌' && 胜利 ? 定义.现金上限 : 0;
     const 专注 = Math.min(定义.专注上限, 得分);
-    if (现金 > 0) {
-      const 值 = 经济领域.奖励(player.cash, 现金);
-      if (值 !== null) player.cash = 值;
-    }
+    if (现金 > 0) this.分层入账(player, 现金, 'play:reward');
     player.专注值 = Math.min(专注值上限, player.专注值 + 专注);
     this.记场次(player, '台球', 得分);
     if (局面.模式 === '对赌') {
@@ -4616,10 +4643,7 @@ export class 世界房间 {
       const 专注 = 玩法id === '迷你高尔夫' ? Math.min(6, Math.max(0, -杆差)) : Math.min(9, 局面.洞序 + 1);
       const 价格 = 玩法定义表[玩法id].场地.find(项2 => 项2.id === 场地id)?.价格 ?? 0;
       const 现金 = 胜利 ? 价格 : 0;
-      if (现金 > 0) {
-        const 值 = 经济领域.奖励(目标玩家.cash, 现金);
-        if (值 !== null) 目标玩家.cash = 值;
-      }
+      if (现金 > 0) this.分层入账(目标玩家, 现金, 'play:reward');
       目标玩家.专注值 = Math.min(专注值上限, 目标玩家.专注值 + 专注);
       this.记场次(目标玩家, 玩法id, 玩法id === '迷你高尔夫' ? Math.max(0, -杆差) : 杆数);
       const 当日 = this.当日记录(玩家id);
@@ -4811,8 +4835,7 @@ export class 世界房间 {
     if (收集结果 !== '已收集') return false;
     const 结算 = this.收藏.结算(player.id, 条目id);
     if (!结算.ok) return false;
-    const 现金 = 经济领域.奖励(player.cash, 结算.cash);
-    if (现金 !== null) player.cash = 现金;
+    this.分层入账(player, 结算.cash, 'collection:reward');
     player.专注值 = Math.min(专注值上限, player.专注值 + 结算.focus);
     if (!player.收藏条目.includes(条目id)) player.收藏条目.push(条目id);
     this.events.push({ type: 'collection:found', actorId: player.id, payload: { 条目id, focus: 结算.focus, cash: 结算.cash, count: player.收藏条目.length } });
@@ -5291,10 +5314,7 @@ export class 世界房间 {
       const 是重玩 = 重玩?.任务id === 任务id;
       if (是重玩) this.重玩表.delete(player.id);
       const 现金 = 是重玩 ? 计算重玩奖励(定义!.奖励.现金) : 结果.奖励?.现金 ?? 0;
-      if (现金 > 0) {
-        const 新现金 = 经济领域.奖励(player.cash, 现金);
-        if (新现金 !== null) player.cash = 新现金;
-      }
+      if (现金 > 0) this.分层入账(player, 现金, 'mission:reward');
       this.任务临时.delete(player.id);
       this.清理任务实体(player.id, 任务id);
       this.待发任务物品.delete(player.id);
@@ -5583,10 +5603,16 @@ export class 世界房间 {
     const 储蓄类 = /储蓄|savings/i.test(收款方);
     const 银行类 = 储蓄类 || /银行|BuckMe|支票账户|bank/i.test(收款方);
     if (银行类 && !储蓄类) {
-      const 存入 = 金额 ?? player.cash;
-      if (存入 <= 0 || player.cash < 存入) return false;
-      player.cash -= 存入;
-      player.bank += 存入;
+      const 规范 = 规范账户(player.cash, player.bank);
+      player.cash = 规范.现金;
+      player.bank = 规范.银行;
+      const 目标 = 金额 ?? player.cash;
+      const 存入 = Math.min(目标, player.cash);
+      if (目标 > 0 && 存入 <= 0) return false;
+      const 账户 = 存入 > 0 ? 账户存入({ 现金: player.cash, 银行: player.bank }, 存入) : { 现金: player.cash, 银行: player.bank };
+      if (!账户) return false;
+      player.cash = 账户.现金;
+      player.bank = 账户.银行;
       状态.支付.add(收款方);
       this.任务交互时间.set(player.id, this.时钟());
       this.events.push({ type: 'economy:bankChanged', actorId: player.id, payload: { cash: player.cash, bank: player.bank, delta: 存入, reason: `mission:${任务id}:deposit` } });
@@ -5610,8 +5636,7 @@ export class 世界房间 {
       this.日志('info', '原生任务储蓄转账', { 玩家: player.id, 任务: 任务id, 步骤: 步骤序号, 金额 });
       return true;
     }
-    if (player.cash < 金额) return false;
-    player.cash -= 金额;
+    if (!this.分层扣款(player, 金额)) return false;
     状态.支付累计 += 金额;
     状态.支付.add(收款方);
     this.任务交互时间.set(player.id, this.时钟());
@@ -5890,31 +5915,28 @@ export class 世界房间 {
       this.events.push({ type: 'mission:objective', actorId: player.id, payload: { missionId: definition.id, step: instance.step } });
       return true;
     }
-      const reward = 经济领域.奖励(player.cash, result.reward);
-      if (reward === null || !任务.标记领奖(player.id, definition.id)) {
+      if (!任务.标记领奖(player.id, definition.id)) {
         任务.回退完成(player.id);
         player.missionProgress[definition.id] = 1;
         player.任务步骤[definition.id] = instance.step;
         return false;
       }
-      player.cash = reward;
+      this.分层入账(player, result.reward, 'mission:reward');
       this.events.push({ type: 'mission:completed', actorId: player.id, payload: { missionId: definition.id, instanceId: result.instanceId, reward: result.reward } });
       for (const 参与者 of instance.participants) {
         if (参与者 === player.id) continue;
         const 队员 = this.玩家.get(参与者);
         if (!任务.标记领奖(参与者, definition.id)) continue;
-        const 队员现金 = 经济领域.奖励(队员?.cash ?? 0, result.reward);
-        if (队员现金 === null) continue;
         if (队员) {
-          队员.cash = 队员现金;
+          this.分层入账(队员, result.reward, 'mission:reward');
           队员.missionProgress[definition.id] = 2;
           队员.任务步骤[definition.id] = definition.steps.length;
         }
         if (!队员) {
           this.离线奖励.set(参与者, { missionId: definition.id, reward: result.reward, participants: [...instance.participants] });
           const 原档 = this.离线存档.get(参与者) ?? {};
-          const 现金 = 经济领域.奖励(Number(原档.cash ?? 0), result.reward);
-          if (现金 !== null) this.离线存档.set(参与者, { ...原档, cash: 现金, missionProgress: { ...原档.missionProgress, [definition.id]: 2 }, 任务步骤: { ...原档.任务步骤, [definition.id]: definition.steps.length } });
+          const 离线账户 = 账户入账({ 现金: Number(原档.cash ?? 0), 银行: Number(原档.bank ?? 0) }, result.reward);
+          this.离线存档.set(参与者, { ...原档, cash: 离线账户.现金, bank: 离线账户.银行, missionProgress: { ...原档.missionProgress, [definition.id]: 2 }, 任务步骤: { ...原档.任务步骤, [definition.id]: definition.steps.length } });
           const 落盘 = this.离线存档快照(参与者);
           if (落盘) this.离线存档保存?.(参与者, 落盘);
         }
@@ -6043,7 +6065,7 @@ export class 世界房间 {
     const 检查 = 经济领域.检查转换(this.筹码转换记录.get(player.id) ?? [], amount, this.时钟());
     if (!检查.ok) return false;
     if (amount > 0) this.筹码转换记录.set(player.id, 检查.记录);
-    player.cash -= amount;
+    if (!this.分层扣款(player, amount)) return false;
     this.筹码.set(player.id, (this.筹码.get(player.id) ?? 0) + amount);
     this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: -amount, reason: 'casino:buy' } });
     return true;
@@ -6051,13 +6073,13 @@ export class 世界房间 {
 
   private 兑换筹码(player: 玩家状态, amount: number): boolean {
     const chips = this.筹码.get(player.id) ?? 0;
-    if (!Number.isSafeInteger(amount) || amount < 0 || amount > chips || amount > 最大现金 - player.cash) return false;
+    if (!Number.isSafeInteger(amount) || amount < 0 || amount > chips || player.cash + player.bank + amount > 最大现金) return false;
     if (!this.在赌场附近(player)) return false;
     const 检查 = 经济领域.检查转换(this.筹码转换记录.get(player.id) ?? [], amount, this.时钟());
     if (!检查.ok) return false;
     if (amount > 0) this.筹码转换记录.set(player.id, 检查.记录);
     this.筹码.set(player.id, chips - amount);
-    player.cash += amount;
+    this.分层入账(player, amount, 'casino:cashout');
     this.events.push({ type: 'economy:cashChanged', actorId: player.id, payload: { cash: player.cash, delta: amount, reason: 'casino:cashout' } });
     return true;
   }

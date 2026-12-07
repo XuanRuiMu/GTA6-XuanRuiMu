@@ -289,7 +289,7 @@ test('认证卡片_登录注册与找回各用各自源文件的阴影', () => {
 });
 
 test('改键捕获_面板按键守卫让路且捕获指针调用有保护', () => {
-  const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
+  const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8').replace(/\r\n/g, '\n');
   const 输入界面源码 = readFileSync(`${项目根}client/ui/输入设置界面.ts`, 'utf8');
   const 鼠标源码 = readFileSync(`${项目根}client/input/设备/鼠标.js`, 'utf8');
   const 触屏源码 = readFileSync(`${项目根}client/world/js/触屏控制.js`, 'utf8');

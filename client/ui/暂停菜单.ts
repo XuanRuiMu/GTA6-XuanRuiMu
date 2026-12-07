@@ -4,6 +4,7 @@ import { 挂载退出确认 } from './退出游戏.js';
 import { 存档界面 } from './存档界面.js';
 import { 安装自动存档, 安装存档缓存, 建本地存储, 建世界适配器, type 自动存档句柄 } from '../gameplay/存档.js';
 import { 渲染任务列表, 渲染任务详情, 渲染任务简报, type 任务日志动作 } from './任务日志界面.js';
+import type { 资产窗口 } from '../gameplay/资产桥.js';
 import type { 完成度明细, 任务快照项 } from '../gameplay/世界客户端.js';
 import { 非零犯罪记录 } from '../../shared/domain/犯罪记录.js';
 import { 体型标题键, type 主角编号, type 主角页快照 } from '../../shared/domain/玩家状态.js';
@@ -77,11 +78,9 @@ type 世界接口 = {
   组队状态?: 'none' | 'invited' | 'formed';
 };
 
-type 窗口扩展 = {
+type 窗口扩展 = 资产窗口 & {
   __leonidaWorld?: 世界接口;
   __leonidaLatestPlayers?: unknown[];
-  __leonidaSelfCash?: number;
-  __leonidaSelfAssets?: { cash?: number; bank?: number };
   __经济入口?: { 打开线上商店?: () => void };
   __leonidaWaypoint?: { x: number; z: number; name?: string } | null;
 };

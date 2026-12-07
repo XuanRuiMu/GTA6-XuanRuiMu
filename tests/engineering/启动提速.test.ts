@@ -88,7 +88,7 @@ test('预编译调度_只编译首屏并保留其余为待办', async () => {
   const 相机 = 造相机();
   const 调用: string[][] = [];
   const 渲染器 = {
-    compileAsync: async () => {
+    render: () => {
       const 网格表: string[] = [];
       场景.traverse((子) => { if (子.visible && (子 as THREE.Mesh).isMesh) 网格表.push(子.name); });
       调用.push(网格表);
@@ -112,7 +112,7 @@ test('预编译调度_后台仅编译预取半径内且限流', async () => {
   const 场景 = 造场景([120, 300, 900]);
   const 相机 = 造相机();
   let 次数 = 0;
-  const 渲染器 = { compileAsync: async () => { 次数++; } };
+  const 渲染器 = { render: () => { 次数++; } };
   const 调度 = 创建预编译调度({ 渲染器: 渲染器 as never, 场景, 相机, 档位: 'medium', 存储: 造存储() as never, 签名: '测试' });
   const 原时刻 = performance.now;
   let 虚拟 = 0;
@@ -143,6 +143,45 @@ test('预编译调度_后台仅编译预取半径内且限流', async () => {
   } finally {
     (performance as unknown as { now: () => number }).now = 原时刻;
   }
+});
+
+test('预编译调度_预热渲染在准备与恢复之间同步完成不跨await', async () => {
+  const 场景 = 造场景([30, 60]);
+  const 相机 = 造相机();
+  const 事件: string[] = [];
+  const 渲染器 = {
+    compileAsync: async () => { 事件.push('异步编译'); },
+    render: () => { 事件.push('渲染'); }
+  };
+  const 调度 = 创建预编译调度({
+    渲染器: 渲染器 as never,
+    场景,
+    相机,
+    档位: 'medium',
+    存储: 造存储() as never,
+    签名: '测试',
+    动态根表: [场景.getObjectByName('块0') as THREE.Object3D],
+    准备: () => { 事件.push('准备'); },
+    恢复: () => { 事件.push('恢复'); }
+  });
+  调度.收集();
+  await 调度.编译首屏();
+  assert.deepEqual(事件, ['准备', '渲染', '恢复']);
+  assert.equal(事件.includes('异步编译'), false);
+  事件.length = 0;
+  const 原时刻 = performance.now;
+  let 虚拟 = 100000;
+  (performance as unknown as { now: () => number }).now = () => 虚拟;
+  try {
+    虚拟 += 预编译预算.启动宽限毫秒 + 1;
+    for (let 次 = 0; 次 < 6 && 事件.length === 0; 次++) {
+      调度.每帧(5, 20);
+      虚拟 += 预编译预算.后台间隔毫秒 + 1;
+    }
+  } finally {
+    (performance as unknown as { now: () => number }).now = 原时刻;
+  }
+  assert.deepEqual(事件, ['准备', '渲染', '恢复']);
 });
 
 test('街面布放_worker消息往返与主线程结果一致', () => {

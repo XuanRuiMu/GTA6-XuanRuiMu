@@ -387,8 +387,9 @@ test('服务端_任务完成按权威步骤发奖_重复完成不重复奖励', 
   instance.room.玩家.get(用户甲)!.position = { x: -1853, y: 0, z: -2991 };
   client.ws.send(JSON.stringify({ type: 'mission:complete' }));
   await new Promise(ok => setTimeout(ok, 1300));
-  const save = await instance.桥.读取存档(用户甲) as { cash: number; missionProgress: Record<string, number> };
-  assert.equal(save.cash, 1250);
+  const save = await instance.桥.读取存档(用户甲) as { cash: number; bank: number; missionProgress: Record<string, number> };
+  assert.equal(save.cash + save.bank, 1250);
+  assert.ok(save.cash <= 999);
   assert.equal(save.missionProgress['welcome-vice-city'], 2);
   client.ws.close();
   await 关闭服务器(instance);

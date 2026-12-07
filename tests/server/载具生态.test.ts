@@ -175,13 +175,14 @@ test('改装_扣款装上并随快照下发_拆除退款', () => {
   玩家.cash = 3000;
   const 车 = 内部载具(房间, 'car-1');
   就位(房间, 'p1', 车.position);
+  const 改装前总额 = 玩家.cash + 玩家.bank;
   assert.equal(房间.动作('p1', 'mod:install', 'car-1', '轮胎'), true);
-  assert.equal(玩家.cash, 3000 - 400);
+  assert.equal(玩家.cash + 玩家.bank, 改装前总额 - 400);
   assert.equal(房间.载具改装('car-1').轮胎, 1);
   const 快照 = 房间.快照('p1').room as { 载具改装?: Record<string, { 改装摘要: string }> };
   assert.ok(快照.载具改装?.['car-1']?.改装摘要.includes('轮胎1'));
   assert.equal(房间.动作('p1', 'mod:remove', 'car-1', '轮胎'), true);
-  assert.equal(玩家.cash, 3000 - 400 + 200);
+  assert.equal(玩家.cash + 玩家.bank, 改装前总额 - 400 + 200);
   assert.equal(房间.载具改装('car-1').轮胎, undefined);
 });
 

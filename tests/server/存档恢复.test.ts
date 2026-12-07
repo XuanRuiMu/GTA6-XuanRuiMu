@@ -66,8 +66,8 @@ test('读档_完整恢复把位置现金武器收藏载具和任务一起落地'
   const 自身 = 房间.快照(玩家编号).self!;
   assert.deepEqual(自身.position, { x: 120.5, y: 1.2, z: -340.25 });
   assert.equal(自身.heading, 1.57);
-  assert.equal(自身.cash, 48250);
-  assert.equal(自身.bank, 12000);
+  assert.equal(自身.cash, 999);
+  assert.equal(自身.bank, 12000 + 48250 - 999);
   assert.equal(自身.vehicleId, 'car-1');
   assert.deepEqual([...自身.收藏!].sort(), ['收藏卡-01', '杂志-01'].sort());
   assert.equal(结果.回执.任务.进行中, 首个任务.id);
@@ -229,7 +229,7 @@ test('读档_成功时向该玩家推送带回执的存档事件', () => {
   const 事件 = 房间.取出事件(玩家编号).filter(项 => 项.type === 'save:loaded');
   assert.equal(事件.length, 1);
   assert.deepEqual(事件[0].payload?.恢复, ['位置', '朝向', '现金', '银行存款', '武器', '收藏', '任务进度', '载具']);
-  assert.equal(事件[0].payload?.现金, 48250);
+  assert.equal(事件[0].payload?.现金, 999);
   assert.deepEqual(房间.取出事件('别人'), []);
 });
 

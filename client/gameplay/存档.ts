@@ -4,6 +4,7 @@ import {
 } from '../../shared/domain/存档.js';
 import { 成就领域, 序列化成就, 反序列化成就, type 成就状态 } from '../../shared/domain/成就领域.js';
 import { 完成度领域, type 完成度输入, type 完成度快照 } from '../../shared/domain/完成度领域.js';
+import { 读口袋现金 } from './资产桥.js';
 
 export type 存储接口 = {
   读取(键: string): string | null;
@@ -408,7 +409,7 @@ export function 建世界适配器(): 存档世界 {
       if (typeof 传送 !== 'function') return false;
       try { return 传送.call(管理, 位置.x, 位置.z, 朝向) !== null; } catch { return false; }
     },
-    取现金: () => Math.max(0, Math.floor(Number((globalThis as unknown as { __leonidaSelfCash?: number }).__leonidaSelfCash) || 0)),
+    取现金: 读口袋现金,
     设现金: () => false,
     取银行: () => Math.max(0, Math.floor(Number(自身().bank) || 0)),
     取武器: () => {

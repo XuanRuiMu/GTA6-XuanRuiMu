@@ -18,10 +18,11 @@ function 远离所有商店(位置: { x: number; z: number }): void {
 }
 
 test('线上商店_远离店铺也能买入并扣钱', () => {
-  const { 房间, 玩家 } = 新房间(1200);
+  const { 房间, 玩家 } = 新房间(900);
   远离所有商店(玩家.position);
   assert.equal(房间.动作('a', 'store:buy', 'pistol'), true);
-  assert.equal(玩家.cash, 700);
+  assert.equal(玩家.cash, 400);
+  assert.ok(玩家.cash <= 999);
   assert.equal(玩家.weapons.pistol?.magazine, 12);
   const 现金事件 = 房间.快照('a');
   assert.ok(现金事件.self);
@@ -46,15 +47,15 @@ test('线上商店_弹药需先持有对应武器', () => {
 });
 
 test('线上商店_卖出回收半价且移除武器', () => {
-  const { 房间, 玩家 } = 新房间(1000);
+  const { 房间, 玩家 } = 新房间(900);
   远离所有商店(玩家.position);
   assert.equal(房间.动作('a', 'store:buy', 'pistol'), true);
-  assert.equal(玩家.cash, 500);
+  assert.equal(玩家.cash, 400);
   assert.equal(房间.动作('a', 'store:sell', 'pistol'), true);
-  assert.equal(玩家.cash, 750);
+  assert.equal(玩家.cash, 650);
   assert.equal(玩家.weapons.pistol, undefined);
   assert.equal(房间.动作('a', 'store:sell', 'pistol'), false);
-  assert.equal(玩家.cash, 750);
+  assert.equal(玩家.cash, 650);
 });
 
 test('线上商店_买食物补卡路里与生命', () => {
