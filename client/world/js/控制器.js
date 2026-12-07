@@ -72,6 +72,7 @@ function 取玩家车灯档位() {
 import { 布莱恩特公园草坪 } from './地标.js';
 import { 多边形接触 } from './建筑碰撞.js';
 import { 读取人物资源, 准备人物模型 } from './人物资源.js';
+import { 主角模型是否可用 } from '../../../shared/domain/人物呈现.js';
 import { 拆分片段表, 分层播放器 } from './动作分层.js';
 import { 取战斗姿态 } from './战斗姿态.js';
 import { 动作名转状态 } from '../../../shared/domain/动画过渡.js';
@@ -744,7 +745,13 @@ class 第三人称控制器管理 {
           if (!材质.metalnessMap) 材质.metalness = 0;
         }
       });
-      if (!状态.贴图数) console.warn('[人物] 主角模型没有贴图', 状态.网格数);
+      if (!主角模型是否可用(状态)) {
+        console.warn('[人物] 主角模型缺少网格或贴图，改用程序化人物', { 网格数: 状态.网格数, 贴图数: 状态.贴图数 });
+        实体.真实人物 = null;
+        人物容器.visible = false;
+        globalThis.dispatchEvent(new CustomEvent('leonida:local-character-ready', { detail: { character: 人物类型 } }));
+        return null;
+      }
       globalThis.dispatchEvent(new CustomEvent('leonida:local-character-ready', { detail: { character: 人物类型 } }));
       return 状态;
     }).catch(error => {
