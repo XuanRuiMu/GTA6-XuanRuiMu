@@ -43,6 +43,8 @@ import { 多边形包含点, 多边形与盒相交 } from './建筑碰撞.js';
 import { 铺装广场矩形, 公园树位, 人行道街块 } from './城市网格.js';
 import { 立面贴图族 } from '../../../shared/domain/立面规格.js';
 import { 桑葚32随机 } from './随机.js';
+import { 应用可步入门洞 } from '../../../shared/domain/可步入楼栋.js';
+import { 室内场所表 } from '../../../shared/domain/室内场所.js';
 
 
 
@@ -240,6 +242,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
     && !landmarkColliders.some((c) => b.minX < c.maxX && b.maxX > c.minX && b.minZ < c.maxZ && b.maxZ > c.minZ
       && b.polygons.some((p) => 多边形与盒相交(p, (c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2,
         (c.maxX - c.minX) / 2, (c.maxZ - c.minZ) / 2))));
+  应用可步入门洞(surveyedBuildings, 室内场所表);
   const landmarkReserves = [...LANDMARK_RESERVE, ...landmarkColliders.map((c) =>
     ({ x0: c.minX, x1: c.maxX, z0: c.minZ, z1: c.maxZ, height: c.maxY ?? Infinity }))];
   const hitR = (a, x0, x1, z0, z1) => a.x0 < x1 && a.x1 > x0 && a.z0 < z1 && a.z1 > z0;
@@ -344,7 +347,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
     for (const polygon of b.polygons) {
       const xs = polygon.outer.map((p) => p.x), zs = polygon.outer.map((p) => p.z);
       const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
-      colliders.push({ minX, maxX, minZ, maxZ, minY: 0, maxY: top, polygon, 细节: detail, 立面: mat });
+      colliders.push({ minX, maxX, minZ, maxZ, minY: 0, maxY: top, polygon, 细节: detail, 立面: mat, ...(b.可步入 ? { 可步入: b.可步入 } : {}) });
       detail.footprints.push({ h: top, pts: polygon.outer, holes: polygon.holes });
     }
     const neighbours = nearbyReserves(b, 6);

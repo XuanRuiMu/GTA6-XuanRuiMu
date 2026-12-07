@@ -34,7 +34,15 @@ import {
 import { 多边形包含点 } from './建筑碰撞.js';
 import { 道路表 } from './城市配置.js';
 import { 构件收集器, 创建招牌, 创建文字贴图 } from './室内陈设.js';
-import { 创建室内 } from './室内场景.js';
+import { 创建室内, 一体地面高度 } from './室内场景.js';
+import {
+  可步入场所序列,
+  一体加载半径,
+  一体卸载半径,
+  在一体内,
+  解算一体移动,
+  室内视线偏移
+} from '../../../shared/domain/可步入楼栋.js';
 
 const 阻碍界面 = ['phone-system', 'fullmap-modal', 'pause-panel', 'settings-panel', 'tutorial-panel', 'social-panel'];
 const 提示来源 = '室内';
@@ -45,6 +53,8 @@ const 相机高度 = 1.62;
 const 候选半径 = 9;
 const 门面扫描半径 = 16;
 const 交互点判定距离 = 2.2;
+
+const 一体编号集 = new Set(可步入场所序列);
 
 const 布局名称键 = {
   便利店: '商店.便利店',
@@ -94,6 +104,11 @@ export class 室内入口 {
     this.临时向量 = new THREE.Vector3();
     this.室内相机位 = new THREE.Vector3();
     this.室内目标位 = new THREE.Vector3();
+    this.一体建筑 = new Map();
+    this.一体空间 = new Map();
+    for (const 体 of this.控制器?.colliders ?? []) {
+      if (typeof 体?.可步入 === 'string') this.一体建筑.set(体.可步入, 体);
+    }
     this.门组 = this.创建门面(场景);
     this.灯池 = this.建立灯池(场景);
     this.建筑表 = this.建立建筑表();
@@ -127,11 +142,13 @@ export class 室内入口 {
       this.加盒(收集器, '金属', 0.16, 房间门高 + 0.2, 0.34, 局部转世界(-房间门宽 / 2 - 0.08, 0.1), 房间门高 / 2 + 0.1, 角);
       this.加盒(收集器, '金属', 0.16, 房间门高 + 0.2, 0.34, 局部转世界(房间门宽 / 2 + 0.08, 0.1), 房间门高 / 2 + 0.1, 角);
       this.加盒(收集器, '金属', 房间门宽 + 0.32, 0.24, 0.34, 局部转世界(0, 0.1), 房间门高 + 0.22, 角);
-      this.加盒(收集器, '深木', 房间门宽, 房间门高, 0.12, 局部转世界(0, 0.04), 房间门高 / 2, 角);
-      this.加盒(收集器, '玻璃', 房间门宽 - 0.34, 房间门高 - 0.8, 0.06, 局部转世界(0, 0.1), 房间门高 * 0.6, 角);
-      this.加盒(收集器, '暖光', 房间门宽 - 0.5, 房间门高 - 1.1, 0.04, 局部转世界(0, 0.02), 房间门高 * 0.58, 角);
-      this.加盒(收集器, '金属', 0.09, 0.36, 0.18, 局部转世界(房间门宽 / 2 - 0.22, 0.14), 1.06, 角);
-      this.加盒(收集器, '深木', 房间门宽 + 0.8, 0.16, 1.1, 局部转世界(0, 0.55), 0.08, 角);
+      if (!一体编号集.has(编号)) {
+        this.加盒(收集器, '深木', 房间门宽, 房间门高, 0.12, 局部转世界(0, 0.04), 房间门高 / 2, 角);
+        this.加盒(收集器, '玻璃', 房间门宽 - 0.34, 房间门高 - 0.8, 0.06, 局部转世界(0, 0.1), 房间门高 * 0.6, 角);
+        this.加盒(收集器, '暖光', 房间门宽 - 0.5, 房间门高 - 1.1, 0.04, 局部转世界(0, 0.02), 房间门高 * 0.58, 角);
+        this.加盒(收集器, '金属', 0.09, 0.36, 0.18, 局部转世界(房间门宽 / 2 - 0.22, 0.14), 1.06, 角);
+        this.加盒(收集器, '深木', 房间门宽 + 0.8, 0.16, 1.1, 局部转世界(0, 0.55), 0.08, 角);
+      }
       this.加盒(收集器, '暖光', 0.24, 0.1, 0.42, 局部转世界(-房间门宽 / 2 - 0.08, 0.1), 房间门高 + 0.4, 角);
       this.加盒(收集器, '暖光', 0.24, 0.1, 0.42, 局部转世界(房间门宽 / 2 + 0.08, 0.1), 房间门高 + 0.4, 角);
       const 招牌 = 创建招牌(取文本(场所.名称键), { 宽: 2.6, 高: 0.68, 底色: '#161a20', 字色: '#ffe6a8' });
@@ -399,7 +416,7 @@ export class 室内入口 {
     let 最近 = null;
     let 最近距 = Infinity;
     const 手工 = 最近入口(位置, 门口判定距离);
-    if (手工) {
+    if (手工 && !一体编号集.has(手工.id)) {
       最近距 = Math.hypot(位置.x - 手工.门.x, 位置.z - 手工.门.z);
       最近 = { 规格: this.规格来自场所(手工), 名称键: 手工.名称键, 门: 手工.门, 类型: '手工' };
     }
@@ -564,6 +581,7 @@ export class 室内入口 {
     this.最近目标 = null;
     this.最近门 = null;
     this.相机.initialized = false;
+    this.相机.resetOrbit?.();
     this.设置提示(null);
     this.世界客户端()?.提示?.(取文本('室内.进入提示').replace('{名称}', 取文本(规格.名称键)));
     日志实例().信息('室内', '进入室内', { 场所: 规格.id, 网格: 室内.网格数 });
@@ -604,6 +622,12 @@ export class 室内入口 {
   每帧(dt) {
     if (this.已销毁) return;
     const 位置 = this.取位置();
+    if (this.当前室内?.一体) {
+      this.维持一体(dt, 位置);
+      return;
+    }
+    if (!this.当前室内 && 位置) this.巡检一体(位置, dt);
+    if (this.当前室内?.一体) return;
     if (this.当前室内) {
       if (!位置) return;
       const 规格 = this.当前室内.规格;
@@ -647,6 +671,124 @@ export class 室内入口 {
     }
   }
 
+  巡检一体(位置, dt) {
+    this.一体累计 = (this.一体累计 ?? 0) + dt;
+    if (this.一体累计 < 0.1) {
+      this.推进门扇(dt, 位置);
+      return;
+    }
+    this.一体累计 = 0;
+    let 最近 = null;
+    let 最近距 = Infinity;
+    for (const 编号 of 可步入场所序列) {
+      if (!this.一体建筑.has(编号)) continue;
+      const 场所 = 室内场所表[编号];
+      if (!场所) continue;
+      const 距 = Math.hypot(位置.x - 场所.门.x, 位置.z - 场所.门.z);
+      if (距 < 最近距) {
+        最近距 = 距;
+        最近 = 场所;
+      }
+      if (距 < 一体加载半径) this.加载一体空间(场所);
+      else if (距 > 一体卸载半径) this.卸载一体空间(编号);
+    }
+    this.推进门扇(dt, 位置);
+    if (!最近 || 最近距 > 一体加载半径) return;
+    if (this.控制器?.activeMode !== 'person') return;
+    if (!在一体内(最近, 位置.x, 位置.z)) return;
+    if (!界面可交互()) return;
+    this.进入一体(最近);
+  }
+
+  推进门扇(dt, 位置) {
+    for (const 项 of this.一体空间.values()) 项.室内.更新?.(dt, 位置);
+  }
+
+  加载一体空间(场所) {
+    if (this.一体空间.has(场所.id) || this.已销毁) return null;
+    try {
+      const 规格 = this.规格来自场所(场所);
+      const 室内 = 创建室内(this.场景, 规格, { 一体: true, 地面Y: 一体地面高度 });
+      this.一体空间.set(场所.id, { 规格, 室内, 场所 });
+      return 室内;
+    } catch (错误) {
+      日志实例().错误('室内', '一体空间创建失败', { 场所: 场所.id, 原因: 错误 instanceof Error ? 错误.message : String(错误) });
+      return null;
+    }
+  }
+
+  卸载一体空间(编号) {
+    const 项 = this.一体空间.get(编号);
+    if (!项) return;
+    if (this.当前室内?.一体 && this.当前室内.规格.id === 编号) return;
+    项.室内.销毁();
+    this.一体空间.delete(编号);
+  }
+
+  进入一体(场所) {
+    if (this.当前室内 || this.已销毁) return false;
+    this.加载一体空间(场所);
+    const 项 = this.一体空间.get(场所.id);
+    if (!项) return false;
+    const 规格 = 项.规格;
+    this.当前室内 = { 规格, 室内: 项.室内, 一体: true };
+    this.控制器.设置室内碰撞?.({
+      地面Y: 一体地面高度,
+      限制: (x, z, 半径) => 解算一体移动(规格, x, z, 半径, 规格.障碍)
+    });
+    this.点亮灯(规格, 项.室内);
+    this.应用混响(规格);
+    this.世界客户端()?.设置室内?.(场所);
+    this.相机就位 = false;
+    this.最近目标 = null;
+    this.最近门 = null;
+    this.设置提示(null);
+    日志实例().信息('室内', '步入一体室内', { 场所: 场所.id });
+    return true;
+  }
+
+  维持一体(dt, 位置) {
+    const 当前 = this.当前室内;
+    if (!当前 || !位置) return;
+    const 场所 = 室内场所表[当前.规格.id] ?? null;
+    当前.室内.更新?.(dt, 位置);
+    if (!场所 || !在一体内(场所, 位置.x, 位置.z)) {
+      this.离开一体();
+      return;
+    }
+    this.刷新计时 += dt;
+    if (this.刷新计时 < 刷新间隔) return;
+    this.刷新计时 = 0;
+    if (!界面可交互()) {
+      this.设置提示(null);
+      return;
+    }
+    const 点 = this.最近交互点(当前.规格, 位置);
+    if (点) {
+      this.设置提示({ 文本: `${取文本('室内.交互')}${取文本(点.标签键)}`, 按键: 世界交互按键.交互, 优先级: 提示优先级 });
+      this.提示动作 = () => this.交谈(点);
+      this.最近目标 = 点;
+    } else {
+      this.设置提示(null);
+      this.最近目标 = null;
+    }
+  }
+
+  离开一体() {
+    const 当前 = this.当前室内;
+    if (!当前?.一体) return false;
+    this.当前室内 = null;
+    this.熄灭灯();
+    this.恢复混响();
+    this.控制器.清除室内碰撞?.();
+    this.世界客户端()?.设置室内?.(null);
+    this.设置提示(null);
+    this.最近目标 = null;
+    this.相机.initialized = false;
+    日志实例().信息('室内', '走出一体室内', { 场所: 当前.规格.id });
+    return true;
+  }
+
   修正室内相机(dt) {
     const 当前 = this.当前室内;
     if (!当前) return;
@@ -654,15 +796,18 @@ export class 室内入口 {
     if (!实体) return;
     const 规格 = 当前.规格;
     const 位 = 实体.position;
-    const 角度 = 实体.heading + (this.相机.orbitYawOffset || 0);
-    const 偏移 = this.相机.zoomMultiplier || 1;
-    const 期望距离 = 相机距离 * Math.max(0.7, Math.min(1.6, 偏移));
-    const 距离 = 室内后撤距离(规格, 位.x, 位.z, 角度, 期望距离);
-    const 局部 = 世界位置转局部(规格, 位.x - Math.sin(角度) * 距离, 位.z - Math.cos(角度) * 距离);
+    const 视角 = this.相机.消耗室内视角(dt);
+    const 偏航 = 视角.偏航;
+    const 俯仰 = 视角.俯仰;
+    const 期望距离 = 相机距离 * Math.max(0.7, Math.min(1.6, 视角.距离倍率));
+    const 距离 = 室内后撤距离(规格, 位.x, 位.z, 偏航, 期望距离);
+    const 横向 = Math.cos(俯仰) * 距离;
+    const 局部 = 世界位置转局部(规格, 位.x - Math.sin(偏航) * 横向, 位.z - Math.cos(偏航) * 横向);
     const 半宽 = 房间内净半宽(规格.房间) - 0.28;
     const 半深 = 房间内净半深(规格.房间) - 0.28;
     const 世界 = 局部位置转世界(规格, Math.max(-半宽, Math.min(半宽, 局部.x)), Math.max(-半深, Math.min(半深, 局部.z)));
-    const 高度 = Math.max(当前.室内.地面Y + 0.8, Math.min(当前.室内.地面Y + 规格.房间.层高 - 0.3, 位.y + 相机高度));
+    const 地面 = 当前.室内.地面Y;
+    const 高度 = Math.max(地面 + 0.45, Math.min(地面 + 规格.房间.层高 - 0.22, 位.y + 相机高度 - Math.sin(俯仰) * 距离 * 0.35));
     this.室内目标位.set(世界.x, 高度, 世界.z);
     if (!this.相机就位) {
       this.室内相机位.copy(this.室内目标位);
@@ -673,7 +818,8 @@ export class 室内入口 {
     }
     const 相机 = this.相机.camera;
     相机.position.copy(this.室内相机位);
-    this.临时向量.set(位.x + Math.sin(角度) * 2.6, 位.y + 1.32, 位.z + Math.cos(角度) * 2.6);
+    const 视线 = 室内视线偏移(偏航, 俯仰);
+    this.临时向量.set(位.x + 视线.x, 位.y + 1.32 + 视线.y, 位.z + 视线.z);
     相机.lookAt(this.临时向量);
     this.相机.currentPos.copy(this.室内相机位);
     this.相机.currentLookAt.copy(this.临时向量);
@@ -695,6 +841,8 @@ export class 室内入口 {
       this.当前室内.室内.销毁();
       this.当前室内 = null;
     }
+    for (const 项 of this.一体空间.values()) 项.室内.销毁();
+    this.一体空间.clear();
     this.熄灭灯();
     this.相机.update = this.原相机更新;
     this.设置提示(null);

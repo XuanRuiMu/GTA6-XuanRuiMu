@@ -178,6 +178,23 @@ class 摄像机系统 {
     }
   }
 
+  消耗室内视角(dt) {
+    const 安全dt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    const 实体 = this.controllerManager?.getActiveEntity?.();
+    const 朝向 = Number.isFinite(实体?.heading) ? 实体.heading : 0;
+    this._偏航参照 = 朝向;
+    if (!Number.isFinite(this.相机偏航)) this.相机偏航 = 朝向;
+    this.同步指针状态();
+    const 键位转向 = this.取键位转向();
+    const 步长 = 视角键位偏航速率 * 安全dt;
+    if (键位转向.左) 意图.键位视角累加(步长, 0);
+    if (键位转向.右) 意图.键位视角累加(-步长, 0, true);
+    this.消耗视角增量();
+    this.zoomMultiplier = 推进镜头倍率(this.zoomMultiplier, this.目标镜距倍率, 安全dt);
+    if (this.userOrbitTimer > 0 && !this.isDragging) this.userOrbitTimer = Math.max(0, this.userOrbitTimer - 安全dt);
+    return { 偏航: this.取视角偏航(), 俯仰: this.orbitPitchOffset, 距离倍率: this.zoomMultiplier };
+  }
+
   切换肩位() {
     this.肩位 = 切换肩位(this.肩位);
     return this.肩位;
