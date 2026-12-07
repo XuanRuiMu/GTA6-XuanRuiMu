@@ -24,7 +24,7 @@ const 取款记录: number[] = [];
 const 点位 = 取款机点位[0];
 
 function 到达(x = 点位.x, z = 点位.z): void {
-  界面.派发({ type: 'leonida:assets', detail: { cash: 5000, bank: 300000 } });
+  界面.派发({ type: 'leonida:assets', detail: { cash: 900, bank: 300000 } });
   界面.派发({ type: 'leonida:location', detail: { x, z } });
 }
 
@@ -108,7 +108,7 @@ test('取款机界面_提示文案与面板金额来自服务端资产', () => {
   assert.equal(最近提示()?.按键, 'KeyE');
   界面.派发({ type: 'leonida:world-action', detail: { 来源: '取款机' } });
   assert.equal(面板可见(), true);
-  assert.ok(面板().textContent.includes('$5,000'));
+  assert.ok(面板().textContent.includes('$900'));
   assert.ok(面板().textContent.includes('$300,000'));
   assert.equal(状态文本(), 中文表['取款机.就绪']);
   assert.ok(面板().textContent.includes(中文表['取款机.说明']));
@@ -117,13 +117,13 @@ test('取款机界面_提示文案与面板金额来自服务端资产', () => {
 test('取款机界面_取款成功后按服务端资产变化确认并计入窗口', () => {
   打开取款机();
   取款记录.length = 0;
-  取款(100);
-  assert.deepEqual(取款记录, [100]);
+  取款(99);
+  assert.deepEqual(取款记录, [99]);
   assert.equal(状态文本(), 中文表['取款机.提交中']);
-  界面.派发({ type: 'leonida:assets', detail: { cash: 5100, bank: 299900 } });
-  assert.equal(状态文本(), 中文表['取款机.成功'].replace('{金额}', '$100'));
-  assert.ok(面板().textContent.includes('$5,100'));
-  assert.ok(面板().textContent.includes('$299,900'));
+  界面.派发({ type: 'leonida:assets', detail: { cash: 999, bank: 299901 } });
+  assert.equal(状态文本(), 中文表['取款机.成功'].replace('{金额}', '$99'));
+  assert.ok(面板().textContent.includes('$999'));
+  assert.ok(面板().textContent.includes('$299,901'));
 });
 
 test('取款机界面_单笔超限余额不足与金额无效都不发送请求', () => {
@@ -141,16 +141,18 @@ test('取款机界面_单笔超限余额不足与金额无效都不发送请求'
   assert.deepEqual(取款记录, []);
 });
 
-test('取款机界面_每分钟窗口上限拦截第三次取款', () => {
+test('取款机界面_随身现金上限999拦截超取', () => {
   打开取款机();
   取款记录.length = 0;
-  取款(100000);
-  界面.派发({ type: 'leonida:assets', detail: { cash: 105000, bank: 200000 } });
-  取款(100000);
-  界面.派发({ type: 'leonida:assets', detail: { cash: 205000, bank: 100000 } });
-  取款(100000);
-  assert.equal(状态文本(), 中文表['取款机.窗口超限']);
-  assert.deepEqual(取款记录, [100000, 100000]);
+  界面.派发({ type: 'leonida:assets', detail: { cash: 0, bank: 300000 } });
+  取款(1000);
+  assert.equal(状态文本(), 中文表['取款机.口袋不足'].replace('{金额}', '$999'));
+  取款(999);
+  assert.deepEqual(取款记录, [999]);
+  界面.派发({ type: 'leonida:assets', detail: { cash: 999, bank: 299001 } });
+  取款(1);
+  assert.equal(状态文本(), 中文表['取款机.口袋已满'].replace('{金额}', '$999'));
+  assert.deepEqual(取款记录, [999]);
 });
 
 test('取款机界面_离开范围自动关闭并提示已离开', () => {
@@ -186,11 +188,11 @@ test('取款机界面_离线关闭面板并提示离线', () => {
 test('取款机界面_服务端拒绝显示原因而不是伪造成功', () => {
   打开取款机();
   取款记录.length = 0;
-  取款(100);
-  assert.deepEqual(取款记录, [100]);
+  取款(99);
+  assert.deepEqual(取款记录, [99]);
   界面.派发({ type: 'leonida:action-rejected', detail: { action: 'bank:withdraw', code: 'ACTION_REJECTED' } });
   assert.equal(状态文本(), 中文表['取款机.服务端拒绝']);
-  assert.ok(!面板().textContent.includes(中文表['取款机.成功'].replace('{金额}', '$100')));
+  assert.ok(!面板().textContent.includes(中文表['取款机.成功'].replace('{金额}', '$99')));
 });
 
 test('短视频界面_进度条暂停与跳帧可用且标注本地派生', () => {

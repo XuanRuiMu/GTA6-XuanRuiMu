@@ -20,7 +20,7 @@ import { 建节点, 建按钮 as 界面按钮, 建条形, 建搜索框, 设置�
 import * as 意图 from '../input/意图.js';
 import { 镜头预设 } from '../world/js/摄像机.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
-import { 存取参数 } from '../../shared/domain/经济领域.js';
+import { 存取参数, 口袋取款上限, 口袋现金上限 } from '../../shared/domain/经济领域.js';
 import { 转账参数 } from '../../shared/domain/转账领域.js';
 import { 资源地址 } from '../../shared/domain/资源地址.js';
 import { 地图兴趣点列表 } from '../world/js/地图兴趣点.js';
@@ -54,7 +54,7 @@ const 取款机提示优先级 = 34;
 type 相册记录 = { id: string; image: string; createdAt: number; title: string; 地点键?: string; x?: number; z?: number };
 type 铃声存储适配 = { 读取(键: string): string | null; 保存(键: string, 值: string): void };
 type 取款机项 = (typeof 取款机点位)[number];
-type 取款机状态 = '就绪' | '提交中' | '成功' | '失败' | 取款问题 | '服务端拒绝' | '离开' | '离线';
+type 取款机状态 = '就绪' | '提交中' | '成功' | '失败' | 取款问题 | '口袋已满' | '口袋不足' | '服务端拒绝' | '离开' | '离线';
 type 队伍成员显示 = { id: string; 队长: boolean };
 type 队伍显示 = { 队伍id: string; 队长id: string; 成员: 队伍成员显示[]; 成员数: number; 上限: number };
 type 队伍邀请显示 = { 编号: string; 队伍id: string; 邀请人id: string; 剩余毫秒: number };
@@ -1947,6 +1947,8 @@ export class 手机系统 {
       const 上限 = document.createElement('p');
       上限.className = 'phone-bank-limit';
       上限.textContent = 取文本('银行.单笔上限提示').split('{金额}').join(`$${存取参数.单笔上限.toLocaleString('en-US')}`);
+      const 口袋提示 = 建节点('p', 'phone-hint', 取文本('银行.口袋上限').replace('{金额}', `$${口袋现金上限.toLocaleString('en-US')}`));
+      口袋提示.dataset.bankPocket = '1';
       const 操作区 = 建节点('div', 'phone-bank-actions');
       for (const [动作, 标题键] of [['deposit', '银行.存款'], ['withdraw', '银行.取款']] as const) {
         const 组 = document.createElement('section');
@@ -1960,7 +1962,7 @@ export class 手机系统 {
           按钮.dataset.bankAction = 动作;
           按钮.dataset.bankTier = String(档位);
           按钮.addEventListener('click', () => {
-            const 可用 = 动作 === 'deposit' ? this.银行.可见金额() : this.银行.可见存款();
+            const 可用 = 动作 === 'deposit' ? this.银行.可见金额() : this.取款可用();
             const 金额 = 计算银行档位金额(档位, 可用 ?? 0, 存取参数.单笔上限);
             if (!银行档位可用(金额, 可用 ?? 0)) return;
             this.执行银行操作(动作, 金额);
@@ -1992,7 +1994,7 @@ export class 手机系统 {
         this.渲染();
       }, 'phone-bank-refresh');
       刷新.dataset.bankRefresh = '1';
-      面板.append(标题, 资产, 状态行, 上限, 操作区, 目标标签, 目标输入, 目标说明, 保存目标, 刷新);
+      面板.append(标题, 资产, 状态行, 上限, 口袋提示, 操作区, 目标标签, 目标输入, 目标说明, 保存目标, 刷新);
       body.appendChild(面板);
       this.同步银行按钮(面板);
       const 流水区 = 建节点('section', 'phone-ledger');
@@ -2035,12 +2037,15 @@ export class 手机系统 {
       if (!this.在线玩家.length) 转账区.appendChild(建节点('p', 'phone-empty-hint', 取文本('手机.银行.无在线玩家')));
       body.appendChild(转账区);
   }
+  private 取款可用(): number {
+    return 口袋取款上限({ 现金: this.银行.可见金额() ?? 0, 银行: this.银行.可见存款() ?? 0 });
+  }
   private 同步银行按钮(面板: HTMLElement): void {
     const 状态 = this.银行.状态();
     for (const 按钮 of 面板.querySelectorAll<HTMLButtonElement>('[data-bank-action]')) {
       const 动作 = 按钮.dataset.bankAction === 'withdraw' ? 'withdraw' : 'deposit';
       const 档位 = (按钮.dataset.bankTier === '全部' ? '全部' : Number(按钮.dataset.bankTier)) as 银行金额档位;
-      const 可用 = 动作 === 'deposit' ? this.银行.可见金额() : this.银行.可见存款();
+      const 可用 = 动作 === 'deposit' ? this.银行.可见金额() : this.取款可用();
       const 金额 = 计算银行档位金额(档位, 可用 ?? 0, 存取参数.单笔上限);
       按钮.textContent = `${动作 === 'deposit' ? 取文本('银行.存款按钮') : 取文本('银行.取款按钮')} $${金额.toLocaleString('en-US')}`;
       按钮.disabled = 状态 !== 'ready' || !银行档位可用(金额, 可用 ?? 0);
@@ -2450,8 +2455,7 @@ export class 手机系统 {
       按钮.type = 'button';
       按钮.textContent = 值 === '全部' ? 取文本('取款机.全部') : `$${值.toLocaleString('en-US')}`;
       按钮.addEventListener('click', () => {
-        const 存款数 = this.银行.可见存款() ?? 0;
-        const 金额 = 值 === '全部' ? Math.min(存款数, 存取参数.单笔上限) : 值;
+        const 金额 = 值 === '全部' ? Math.min(this.取款可用(), 存取参数.单笔上限) : 值;
         this.取款金额 = String(金额);
         输入.value = String(金额);
       });
@@ -2495,7 +2499,7 @@ export class 手机系统 {
   private 取款机文案(): string {
     if (this.取款机状态 === '提交中') return 取文本('取款机.提交中');
     if (this.取款机状态 === '成功' || this.取款机状态 === '失败' || this.取款机状态 === '服务端拒绝') return this.取款机结果;
-    if (this.取款机状态 === '金额无效' || this.取款机状态 === '单笔超限' || this.取款机状态 === '余额不足' || this.取款机状态 === '窗口超限') return this.取款机结果;
+    if (this.取款机状态 === '金额无效' || this.取款机状态 === '单笔超限' || this.取款机状态 === '余额不足' || this.取款机状态 === '窗口超限' || this.取款机状态 === '口袋已满' || this.取款机状态 === '口袋不足') return this.取款机结果;
     if (this.取款机状态 === '离开') return 取文本('取款机.离开');
     if (this.取款机状态 === '离线') return 取文本('取款机.离线');
     return 取文本('取款机.就绪');
@@ -2521,6 +2525,13 @@ export class 手机系统 {
     if (!检查.ok) {
       this.取款机状态 = 检查.问题;
       this.取款机结果 = this.取款机问题文案(检查.问题);
+      this.更新取款机面板();
+      return;
+    }
+    const 可用 = this.取款可用();
+    if (检查.金额 > 可用) {
+      this.取款机状态 = 可用 === 0 ? '口袋已满' : '口袋不足';
+      this.取款机结果 = 可用 === 0 ? 取文本('取款机.口袋已满').replace('{金额}', `$${口袋现金上限.toLocaleString('en-US')}`) : 取文本('取款机.口袋不足').replace('{金额}', `$${可用.toLocaleString('en-US')}`);
       this.更新取款机面板();
       return;
     }

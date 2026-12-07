@@ -9,6 +9,9 @@ import { 按键显示名 } from '../input/绑定.js';
 import * as 意图 from '../input/意图.js';
 import { 读取字幕设置, 字幕字号表, 字幕背景表, 字幕可见 } from './设置数据.js';
 import type { 任务界面项 } from './任务界面.js';
+import { 识别跟踪器, 识别标题键, 识别类别表 as 识别类别顺序, 规范化识别, type 识别类别 } from '../../shared/domain/通缉领域.js';
+import { 识别图标列表 } from './通缉识别图标.js';
+import { 衣柜界面, 换装事件, 读取当前服装 } from './衣柜界面.js';
 
 export type 游戏模式 = 'explore' | 'driving' | 'wanted' | 'flying' | 'diving' | 'basketball';
 type 武器槽 = { magazine?: unknown; reserve?: unknown };
@@ -39,8 +42,12 @@ type 界面状态 = {
   氧气?: unknown;
   水下发现?: unknown;
   cash?: unknown;
+  bank?: unknown;
+  通缉识别?: unknown;
   抢劫?: { 阶段?: unknown } | null;
 };
+
+type 资产明细 = { cash?: unknown; bank?: unknown };
 const 载具提示来源 = '载具';
 const 玩家提示来源 = '玩家';
 const 载具提示优先级 = 33;
@@ -338,8 +345,56 @@ export function 发现清单条目列表(位置: { x: number; z: number }, 已�
 
 const 清单折叠存储键 = 'leonida.divingDiscoveriesCollapsed';
 
+
+function 建立识别容器(): HTMLElement | null {
+  const 星 = document.getElementById('wanted-stars');
+  if (!星?.parentElement) return null;
+  const 既有 = document.getElementById('wanted-heat');
+  if (既有) return 既有;
+  const 容器 = document.createElement('div');
+  容器.id = 'wanted-heat';
+  容器.className = 'wanted-heat hidden';
+  容器.setAttribute('aria-live', 'polite');
+  星.after(容器);
+  return 容器;
+}
+
+function 建立资产行(): HTMLElement | null {
+  const 金钱 = document.getElementById('hud-money');
+  if (!金钱?.parentElement) return null;
+  const 既有 = document.getElementById('hud-assets');
+  if (既有) return 既有;
+  const 容器 = document.createElement('div');
+  容器.id = 'hud-assets';
+  容器.className = 'hud-assets';
+  for (const [种类, 文案键] of [['bank', 'HUD.资产.银行'], ['cash', 'HUD.资产.现金']] as const) {
+    const 行 = document.createElement('div');
+    行.className = `hud-asset hud-asset-${种类}`;
+    行.dataset.asset = 种类;
+    行.setAttribute('aria-label', 取文本(文案键));
+    const 图标 = document.createElement('span');
+    图标.className = 'hud-asset-icon';
+    图标.setAttribute('aria-hidden', 'true');
+    图标.textContent = 种类 === 'bank' ? 'b' : '';
+    const 值 = document.createElement('span');
+    值.className = 'hud-asset-value';
+    值.textContent = '$0';
+    行.append(图标, 值);
+    容器.appendChild(行);
+  }
+    金钱.after(容器);
+  return 容器;
+}
+
+function 资产文本(值: unknown): string {
+  const 数 = Number(值);
+  return `$${(Number.isFinite(数) ? Math.max(0, Math.round(数)) : 0).toLocaleString('en-US')}`;
+}
+
 export class 游戏HUD {
   private readonly 星星容器 = document.getElementById('wanted-stars');
+  private readonly 识别容器 = 建立识别容器();
+  private readonly 资产行 = 建立资产行();
   private readonly 快捷容器 = document.getElementById('wanted-quick');
   private readonly 小地图 = document.getElementById('minimap-card');
   private readonly 交互 = document.getElementById('interaction-hints');
@@ -536,6 +591,14 @@ export class 游戏HUD {
   private readonly 导航路径 = this.导航箭头?.querySelector('path');
   private readonly 罗盘字母项: HTMLElement[] = [];
   private 字幕计时 = 0;
+  private readonly 识别 = new 识别跟踪器();
+  private readonly 衣柜 = new 衣柜界面();
+  private 上次武器 = '';
+  private 上次载具Id = '';
+  private 上次服装 = 读取当前服装();
+  private 上次帧毫秒 = 0;
+  private 上次识别签名 = '';
+  private 上次资产签名 = '';
   private 航点: 航点 | null = null;
   private readonly 目标HUD = new 任务目标HUD();
   private 字幕设置 = 读取字幕设置();
@@ -547,10 +610,37 @@ export class 游戏HUD {
       this.显示通知(取文本('战斗.被捕'), '平字');
       return;
     }
+    if (类型 === 'wanted:cleared') { this.识别.重置(); return; }
+    if (类型 === 'rob:progress' && 详情?.payload?.事件 === '监控完成') { this.识别.消除('摧毁监控'); this.渲染识别(this.上次状态); return; }
+    if (类型 === 'mod:installed' && 详情?.payload?.类别 === '涂装') { this.识别.消除('喷漆'); this.渲染识别(this.上次状态); return; }
+    if (类型 === 'wanted:changed') {
+      const 犯罪 = typeof 详情?.payload?.crime === 'string' ? 详情.payload.crime : '';
+      if (犯罪 && 犯罪 !== 'evade') {
+        this.识别.记犯罪(犯罪 as Parameters<识别跟踪器['记犯罪']>[0], true);
+        if (String(this.上次状态.最近玩家 ?? '').trim()) this.识别.记同伙();
+      }
+      return;
+    }
     if (类型 === 'wanted:inevitable') {
       const 星 = Math.max(1, Math.min(6, Math.floor(Number(详情?.payload?.level) || 0)));
       this.显示通知(取文本('手机.短信.通缉').replace('{等级}', String(星)), '平字');
     }
+  };
+  private readonly 资产监听 = (event: Event) => {
+    const 明细 = (event as CustomEvent<资产明细>).detail ?? {};
+    const 签名 = `${资产文本(明细.bank)}|${资产文本(明细.cash)}`;
+    if (签名 === this.上次资产签名) return;
+    this.上次资产签名 = 签名;
+    const 银行 = this.资产行?.querySelector<HTMLElement>('[data-asset="bank"] .hud-asset-value');
+    const 现金 = this.资产行?.querySelector<HTMLElement>('[data-asset="cash"] .hud-asset-value');
+    if (银行) 银行.textContent = 资产文本(明细.bank);
+    if (现金) 现金.textContent = 资产文本(明细.cash);
+  };
+  private readonly 换装监听 = (event: Event) => {
+    const 详情 = (event as CustomEvent<{ 变化?: unknown }>).detail;
+    if (详情?.变化 === false) return;
+    this.识别.消除('换装');
+    this.渲染识别(this.上次状态);
   };
   private readonly 航点监听 = (event: Event) => {
     const detail = (event as CustomEvent<航点 | null>).detail;
@@ -577,6 +667,9 @@ export class 游戏HUD {
     this.同步清单标题();
     window.addEventListener('leonida:world-hint', this.世界提示监听);
     window.addEventListener('leonida:world-event', this.通缉事件);
+    window.addEventListener('leonida:assets', this.资产监听);
+    window.addEventListener(换装事件, this.换装监听);
+    this.衣柜.挂载();
     window.addEventListener('keydown', this.世界交互键, true);
     window.addEventListener('leonida:world-action', this.载具动作监听);
     window.addEventListener('leonida:gamepad-interact', this.手柄交互);
@@ -807,6 +900,7 @@ export class 游戏HUD {
     }
     this.星星容器?.classList.toggle('hidden', 通缉 === 0);
     this.快捷容器?.classList.toggle('hidden', 通缉 === 0);
+    this.同步识别(状态, 通缉);
     const 罗盘可见 = 罗盘应显示(状态模式, 通缉);
     this.罗盘?.classList.toggle('hidden', !罗盘可见);
     if (罗盘可见) this.渲染罗盘(Number(状态.headingDeg) || 0, 状态);
@@ -857,6 +951,53 @@ export class 游戏HUD {
     if (this.篮球时间节点) this.篮球时间节点.textContent = 篮球时间(状态.篮球剩余毫秒);
     this.渲染导航(Number(状态.headingDeg) || 0, { x: Number(状态.positionX) || 0, z: Number(状态.positionZ) || 0 }, 状态模式);
     this.刷新HUD活跃(状态, 状态模式);
+  }
+
+
+  private 同步识别(状态: 界面状态, 通缉: number): void {
+    const 现在 = performance.now();
+    const 步长 = this.上次帧毫秒 > 0 ? Math.min(0.25, Math.max(0, (现在 - this.上次帧毫秒) / 1000)) : 0;
+    this.上次帧毫秒 = 现在;
+    if (通缉 === 0) {
+      this.识别.重置();
+      this.上次识别签名 = '';
+      this.渲染识别(状态);
+      return;
+    }
+    if (状态.通缉识别 !== undefined && this.上次通缉 !== 通缉) {
+      const 服务端 = 规范化识别(状态.通缉识别);
+      for (const 类别 of 识别类别顺序) this.识别.描述[类别] = Math.max(this.识别.描述[类别], 服务端[类别]);
+    }
+    const 有人相伴 = String(状态.最近玩家 ?? '').trim().length > 0;
+    this.识别.推进(步长, 有人相伴 ? 0 : Infinity);
+    const 服装 = 读取当前服装();
+    if (服装 !== this.上次服装) { this.识别.消除('换装'); this.上次服装 = 服装; }
+    const 武器 = String(状态.weapon ?? '');
+    if (this.上次武器 && 武器 && 武器 !== this.上次武器) this.识别.消除('换枪');
+    if (武器) this.上次武器 = 武器;
+    const 载具 = String(状态.vehicleId ?? '');
+    if (this.上次载具Id && 载具 && 载具 !== this.上次载具Id) this.识别.消除('换车');
+    if (载具) this.上次载具Id = 载具;
+    this.渲染识别(状态);
+  }
+
+  private 渲染识别(状态: 界面状态): void {
+    const 容器 = this.识别容器;
+    if (!容器) return;
+    const 通缉 = Math.max(0, Math.min(6, Math.floor(Number(状态.wantedLevel) || 0)));
+    const 类别们 = 通缉 > 0 ? this.识别.列表() : [];
+    const 签名 = 类别们.join('|');
+    if (签名 === this.上次识别签名) return;
+    this.上次识别签名 = 签名;
+    if (!类别们.length) {
+      容器.replaceChildren();
+      容器.classList.add('hidden');
+      return;
+    }
+    const 标题表: Partial<Record<识别类别, string>> = {};
+    for (const 类别 of 类别们) 标题表[类别] = 取文本(识别标题键[类别]);
+    容器.replaceChildren(...识别图标列表(类别们, 标题表));
+    容器.classList.remove('hidden');
   }
 
   private 刷新HUD活跃(状态: 界面状态, 状态模式: 游戏模式): void {

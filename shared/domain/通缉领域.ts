@@ -22,6 +22,96 @@ const 犯罪表: Record<犯罪类型, { stars: number; repeat: number; witness: 
   vault_robbery: { stars: 4, repeat: 1, witness: true, cooldown: 0 }
 };
 
+export type 识别类别 = '外貌' | '车辆' | '武器' | '同伙' | '监控' | '云监控';
+export const 识别类别表: readonly 识别类别[] = Object.freeze(['外貌', '车辆', '武器', '同伙', '监控', '云监控']);
+export const 可消除识别: readonly 识别类别[] = Object.freeze(['外貌', '车辆', '武器', '同伙', '监控']);
+export type 识别描述 = Record<识别类别, number>;
+
+export const 识别参数 = Object.freeze({
+  强度上限: 100,
+  显示阈值: 1,
+  犯罪写入: 45,
+  武器枪声: 30,
+  同伙写入: 40,
+  监控写入: 60,
+  云监控写入: 100,
+  每秒衰减: 0.5,
+  同伙分开半径米: 25,
+  同伙离开秒: 3
+});
+
+export function 空识别(): 识别描述 {
+  return { 外貌: 0, 车辆: 0, 武器: 0, 同伙: 0, 监控: 0, 云监控: 0 };
+}
+
+export function 规范化识别(值: unknown): 识别描述 {
+  const 源 = 值 && typeof 值 === 'object' ? 值 as Record<string, unknown> : {};
+  const 结果 = 空识别();
+  for (const 类别 of 识别类别表) {
+    const 原文 = 源[类别];
+    const 数 = typeof 原文 === 'number' && Number.isFinite(原文) ? 原文 : 0;
+    结果[类别] = Math.max(0, Math.min(识别参数.强度上限, Math.round(数)));
+  }
+  return 结果;
+}
+
+export const 犯罪识别表: Readonly<Record<犯罪类型, Partial<Record<识别类别, number>>>> = Object.freeze({
+  shot_fired: { 武器: 识别参数.武器枪声, 外貌: 识别参数.犯罪写入 },
+  kill_ped: { 外貌: 识别参数.犯罪写入, 武器: 识别参数.武器枪声 },
+  kill_cop: { 外貌: 识别参数.犯罪写入, 武器: 识别参数.武器枪声, 监控: 识别参数.监控写入 },
+  carjack: { 车辆: 识别参数.犯罪写入, 外貌: 识别参数.犯罪写入 },
+  steal_police_vehicle: { 车辆: 识别参数.犯罪写入, 外貌: 识别参数.犯罪写入, 监控: 识别参数.监控写入 },
+  rob_ped: { 外貌: 识别参数.犯罪写入 },
+  rob_store: { 外貌: 识别参数.犯罪写入, 监控: 识别参数.监控写入, 云监控: 识别参数.云监控写入 },
+  hit_cop_vehicle: { 车辆: 识别参数.犯罪写入 },
+  hit_cop: { 外貌: 识别参数.犯罪写入 },
+  explosion: { 外貌: 识别参数.犯罪写入, 武器: 识别参数.武器枪声, 监控: 识别参数.监控写入 },
+  attack_helicopter: { 武器: 识别参数.武器枪声 },
+  kill_swat: { 外貌: 识别参数.犯罪写入, 武器: 识别参数.武器枪声 },
+  jewelry_robbery: { 外貌: 识别参数.犯罪写入, 车辆: 识别参数.犯罪写入, 监控: 识别参数.监控写入, 云监控: 识别参数.云监控写入 },
+  bank_robbery: { 外貌: 识别参数.犯罪写入, 车辆: 识别参数.犯罪写入, 武器: 识别参数.武器枪声, 监控: 识别参数.监控写入, 云监控: 识别参数.云监控写入 },
+  vault_robbery: { 外貌: 识别参数.犯罪写入, 车辆: 识别参数.犯罪写入, 武器: 识别参数.武器枪声, 监控: 识别参数.监控写入, 云监控: 识别参数.云监控写入 }
+});
+
+export const 识别标题键: Readonly<Record<识别类别, string>> = Object.freeze({
+  外貌: 'HUD.识别.外貌',
+  车辆: 'HUD.识别.车辆',
+  武器: 'HUD.识别.武器',
+  同伙: 'HUD.识别.同伙',
+  监控: 'HUD.识别.监控',
+  云监控: 'HUD.识别.云监控'
+});
+
+export function 识别可见(描述: 识别描述): 识别类别[] {
+  return 识别类别表.filter(类别 => 描述[类别] >= 识别参数.显示阈值);
+}
+
+export function 写入识别(描述: 识别描述, 类别: 识别类别, 强度: number): void {
+  if (!识别类别表.includes(类别)) return;
+  const 数 = Number.isFinite(强度) ? 强度 : 0;
+  描述[类别] = Math.max(0, Math.min(识别参数.强度上限, 描述[类别] + 数));
+}
+
+export function 衰减识别(描述: 识别描述, dt: number): void {
+  const 步 = Number.isFinite(dt) && dt > 0 ? dt : 0;
+  if (步 <= 0) return;
+  for (const 类别 of 可消除识别) 描述[类别] = Math.max(0, 描述[类别] - 步 * 识别参数.每秒衰减);
+}
+
+export function 记录犯罪识别(描述: 识别描述, type: 犯罪类型, 有目击: boolean): 识别类别[] {
+  const 项 = 犯罪识别表[type];
+  if (!项) return [];
+  const 写入: 识别类别[] = [];
+  for (const 类别 of 识别类别表) {
+    const 强度 = 项[类别];
+    if (强度 === undefined) continue;
+    if (!有目击 && 类别 !== '监控' && 类别 !== '云监控' && 类别 === '外貌') continue;
+    写入识别(描述, 类别, 强度);
+    写入.push(类别);
+  }
+  return 写入;
+}
+
 export type 警察单位种类 = '步行' | '巡逻车' | '直升机' | '路障' | '钉刺' | '警犬' | '警船' | 'SWAT' | 'NOOSE' | '狙击手' | '坦克' | '军队';
 export const 警察单位种类表: readonly 警察单位种类[] = Object.freeze(['步行', '巡逻车', '直升机', '路障', '钉刺', '警犬', '警船', 'SWAT', 'NOOSE', '狙击手', '坦克', '军队']);
 
@@ -275,6 +365,56 @@ export function 观察判定(视野: { 视距米: number; 听力米: number; 蹲
 
 export type 清场原因 = 'police' | '死亡' | 'respawn' | '逮捕' | 'evaded';
 
+export type 识别消除动作 = '换装' | '换车' | '喷漆' | '换枪' | '同伙分开' | '摧毁监控';
+
+export const 识别消除去向: Readonly<Record<识别消除动作, 识别类别>> = Object.freeze({
+  换装: '外貌',
+  换车: '车辆',
+  喷漆: '车辆',
+  换枪: '武器',
+  同伙分开: '同伙',
+  摧毁监控: '监控'
+});
+
+export class 识别跟踪器 {
+  描述: 识别描述 = 空识别();
+   private 同伙分开秒 = 0;
+  记犯罪(type: 犯罪类型, 有目击 = true): 识别类别[] {
+    return 记录犯罪识别(this.描述, type, 有目击);
+  }
+  记同伙(强度 = 识别参数.同伙写入): void {
+    写入识别(this.描述, '同伙', 强度);
+    this.同伙分开秒 = 0;
+  }
+  记监控(云 = false): void {
+    写入识别(this.描述, 云 ? '云监控' : '监控', 云 ? 识别参数.云监控写入 : 识别参数.监控写入);
+  }
+  推进(dt: number, 同伙距离米?: number): void {
+    衰减识别(this.描述, dt);
+    if (this.描述.同伙 <= 0) { this.同伙分开秒 = 0; return; }
+    const 距离 = typeof 同伙距离米 === 'number' && Number.isFinite(同伙距离米) ? 同伙距离米 : null;
+    if (距离 === null) return;
+    if (距离 > 识别参数.同伙分开半径米) {
+      this.同伙分开秒 += Number.isFinite(dt) && dt > 0 ? dt : 0;
+      if (this.同伙分开秒 >= 识别参数.同伙离开秒) { this.描述.同伙 = 0; this.同伙分开秒 = 0; }
+    } else this.同伙分开秒 = 0;
+  }
+  消除(动作: 识别消除动作): 识别类别 | null {
+    const 类别 = 识别消除去向[动作];
+    if (!类别 || this.描述[类别] <= 0) return null;
+    this.描述[类别] = 0;
+    if (类别 === '同伙') this.同伙分开秒 = 0;
+    return 类别;
+  }
+  列表(): 识别类别[] {
+    return 识别可见(this.描述);
+  }
+  重置(): void {
+    this.描述 = 空识别();
+    this.同伙分开秒 = 0;
+  }
+}
+
 export const 允许清场原因: readonly 清场原因[] = Object.freeze(['police', '死亡']);
 
 export class 通缉领域 {
@@ -284,6 +424,7 @@ export class 通缉领域 {
   private searchTime = 0;
   private 退出冷却到 = -Infinity;
   state: 通缉状态 = 'none';
+  识别 = new 识别跟踪器();
   searchCenter: 向量 | null = null;
   searchRadius = 0;
   constructor(private readonly player: 玩家状态) {}
@@ -294,6 +435,7 @@ export class 通缉领域 {
     this.lastCrimeAt.set(type, this.time);
     const previous = this.player.wantedLevel;
     this.player.crimeRecord[type] = (this.player.crimeRecord[type] ?? 0) + 1;
+    this.识别.记犯罪(type, witnessed);
     this.player.wantedLevel = Math.min(6, previous + (previous ? def.repeat : def.stars));
     this.player.wantedHeat = Math.min(100, this.player.wantedHeat + 热区参数_待校准.每星升温 * (this.player.wantedLevel - previous));
     this.state = previous === 0 || this.player.wantedLevel <= 1 ? 'responding' : 'active';
@@ -307,13 +449,14 @@ export class 通缉领域 {
     日志实例().信息('通缉', '通缉星级变化', { 玩家: this.player.id, 犯罪: type, 原星级: previous, 现星级: this.player.wantedLevel, 热度: this.player.wantedHeat, 目击: witnessed });
     return true;
   }
-  推进(dt: number, playerPos: 向量, seen: boolean, events: 领域事件[]): void {
+  推进(dt: number, playerPos: 向量, seen: boolean, events: 领域事件[], 同伙距离米?: number): void {
     if (!Number.isFinite(dt) || dt < 0) return;
     this.time += dt;
     if (this.player.wantedLevel === 0) {
       if (this.退出冷却中()) this.searchRadius = Math.max(0, this.searchRadius - this.searchRadius * 热区参数_待校准.冷却收缩每秒比 * dt);
       return;
     }
+    this.识别.推进(dt, 同伙距离米);
     if (seen) {
       this.state = 'active';
       this.lastSeenAt = this.time;
@@ -353,6 +496,7 @@ export class 通缉领域 {
     const 原热区 = 通缉梯队(this.player.wantedLevel).热区半径米;
     this.player.wantedLevel = 0;
     this.state = 'none';
+    this.识别.重置();
     this.searchTime = 0;
     this.lastSeenAt = -Infinity;
     this.退出冷却到 = this.time + 退出秒;
