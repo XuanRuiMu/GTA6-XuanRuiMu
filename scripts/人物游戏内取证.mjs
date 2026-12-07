@@ -22,7 +22,7 @@ const 角色 = process.env.GTA6_CHARACTER || 'lucia';
 const 结果 = { 角色, 身份: {}, 请求: [], 错误: [], 机位: {} };
 const 模式 = process.env.GTA6_CAPTURE_MODE || 'all';
 const 实机尺寸 = { 宽: 1440, 高: 900 };
-const 轮廓尺寸 = { 宽: 1000, 高: 1400 };
+const 轮廓尺寸 = { 宽: 1440, 高: 900 };
 
 function 记(...内容) { console.log('[人物取证]', ...内容); }
 
@@ -134,12 +134,7 @@ try {
       状态.容器.updateMatrixWorld(true);
       状态.容器.traverse(节点 => {
         if (节点.isBone) { 收(节点.getWorldPosition(点)); return; }
-        if (节点.isSkinnedMesh) {
-          const 数 = 节点.geometry?.attributes?.position?.count ?? 0;
-          const 步 = Math.max(1, Math.floor(数 / 3000));
-          for (let i = 0; i < 数; i += 步) { 节点.getVertexPosition(i, 点).applyMatrix4(节点.matrixWorld); 收(点); }
-          return;
-        }
+        if (节点.isSkinnedMesh) return;
         if (节点.isMesh && 节点.geometry) {
           if (!节点.geometry.boundingBox) 节点.geometry.computeBoundingBox();
           const 盒 = 节点.geometry.boundingBox;
@@ -302,7 +297,7 @@ try {
   结果.机位.包围 = await 页.evaluate(() => window.__取证.量包围());
   const 绑定数 = await 页.evaluate(() => window.__取证.绑定姿势());
   记('绑定姿势骨架数', 绑定数);
-  await 页.evaluate(() => { window.__取证.绑定姿势(); window.__取证.隐藏世界(false); });
+  await 页.evaluate(() => { window.__取证.绑定姿势(); window.__取证.隐藏世界(true); });
   for (const 方位 of [0, 90, 180, 270]) {
     结果.机位[`方位${方位}`] = await 拍(`游戏内-${角色}-方位${方位}-平涂`, { 方位, 占高比: 0.8, 视场角: 30, 目标高度比: 0.5, ...轮廓尺寸 });
   }
