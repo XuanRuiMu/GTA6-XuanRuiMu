@@ -509,6 +509,11 @@ class 第三人称控制器管理 {
     if (ent.mesh) ent.mesh.position.y = y;
   }
 
+  设置受撞中(值) {
+    const ent = this.entities?.person;
+    if (ent) ent.受撞中 = 值 === true;
+  }
+
   同步服务器位置(position, heading = 0) {
     if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
     const ent = this.getActiveEntity();
@@ -1370,7 +1375,9 @@ class 第三人称控制器管理 {
         if (p.真实人物) {
           p.真实人物.容器.visible = this.activeMode === 'person';
           const 服务端动作 = globalThis.__leonidaLatestPlayers?.find(player => player.id === globalThis.__leonidaSelfId)?.action;
-          const 分层动作 = typeof 服务端动作 === 'string' && 服务端动作 ? 服务端动作 : p.jumping || p.verticalVel > 0.1 ? 'jump' : Math.abs(p.speed) > 6 ? 'sprint' : Math.abs(p.speed) > 1.5 ? 'run' : Math.abs(p.speed) > 0.05 ? 'walk' : 'idle';
+          const 受撞状态 = globalThis.__leonidaWorld?.快照?.self?.撞击?.状态 ?? '';
+          const 受撞动作 = 受撞状态 === '硬直' ? '受击重' : 受撞状态 === '倒地' ? '倒地' : 受撞状态 === '恢复' ? '倒地' : 受撞状态 === '死亡' ? '倒地' : '';
+          const 分层动作 = 受撞动作 || (typeof 服务端动作 === 'string' && 服务端动作 ? 服务端动作 : p.jumping || p.verticalVel > 0.1 ? 'jump' : Math.abs(p.speed) > 6 ? 'sprint' : Math.abs(p.speed) > 1.5 ? 'run' : Math.abs(p.speed) > 0.05 ? 'walk' : 'idle');
           p.真实人物.播放(分层动作);
           const 战斗状态 = globalThis.__game?.战斗输入?.取状态?.() ?? null;
           const 分层上下文 = {

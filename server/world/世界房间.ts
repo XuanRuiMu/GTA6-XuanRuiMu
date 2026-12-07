@@ -69,7 +69,7 @@ import {
   type 竞速局面, type 竞速开始状态, type 赛道定义
 } from '../../shared/domain/竞速领域.js';
 import { 东西道路X, 东西道路Z } from '../../shared/domain/罪恶都市世界.js';
-import { 校验登车, type 登车拒绝码, type 登车结论 } from '../../shared/domain/登车载具.js';
+import { 校验登车, 抢车半径米, type 登车拒绝码, type 登车结论 } from '../../shared/domain/登车载具.js';
 import {
   结算挑战, 结算金牌, 挑战完成数, 金牌完成数, 挑战总数, 金牌总数,
   type 挑战判定输入, type 挑战玩法id
@@ -262,6 +262,8 @@ export class 世界房间 {
   static readonly 街面击杀冷却毫秒 = 街面击杀上报冷却毫秒;
   static readonly 街面道路半宽 = 14;
   static readonly 座位恢复最大偏移 = 30;
+  static readonly 抢车冷却毫秒 = 3000;
+  static readonly 抢车拖拽相对速度 = 4.2;
   static 规范化设置(原始: unknown): 玩家设置存档 | undefined { return 规范化玩家设置(原始); }
 
   readonly 玩家 = new Map<string, 玩家状态>();
@@ -274,6 +276,7 @@ export class 世界房间 {
   private readonly 已爆载具 = new Set<string>();
   private readonly 街面爆炸时刻 = new Map<string, number>();
   private readonly 街面撞击时刻 = new Map<string, number>();
+  private readonly 抢车时刻 = new Map<string, number>();
   private readonly 街面击杀时刻 = new Map<string, number>();
   private readonly 街面位移速度 = new Map<string, number>();
   private readonly 撞人冷却 = new Map<string, number>();
@@ -841,6 +844,7 @@ export class 世界房间 {
     }
     if (action === 'world:teleport' && typeof arg === 'string') return this.地图传送(player, arg);
     if (action === 'enter' && typeof arg === 'string') return this.上车(player, arg, 下注 === 1 ? 'passenger' : 'driver');
+    if (action === 'carjack' && typeof arg === 'string') return this.拉司机下车(player, arg);
     if (action === 'move' && typeof arg === 'string') {
       const direction = { forward: { x: 0, z: 1 }, back: { x: 0, z: -1 }, left: { x: -1, z: 0 }, right: { x: 1, z: 0 } }[arg];
       if (!direction) return false;
@@ -3579,6 +3583,66 @@ export class 世界房间 {
       座位,
       玩法锁定: (this.竞速会话.has(player.id) || this.台球会话.has(player.id) || this.高尔夫会话.has(player.id)) && vehicleId !== 'race-1'
     });
+  }
+
+  抢车拒绝(id: string, vehicleId: string): string | null {
+    const player = this.玩家.get(id);
+    if (!player) return null;
+    if (!player.alive || player.vehicleId || player.本地模式 !== 'person') return 'CARJACK_REJECTED';
+    const 载具 = this.车辆.get(vehicleId);
+    if (!载具) return 'VEHICLE_NOT_FOUND';
+    if (距离(player.position, 载具.position) > 抢车半径米) return 'TOO_FAR';
+    const 司机 = this.取司机(vehicleId);
+    if (!司机) return 'NO_DRIVER';
+    const 现在 = this.时钟();
+    if (现在 - (this.抢车时刻.get(vehicleId) ?? -Infinity) < 世界房间.抢车冷却毫秒) return 'CARJACK_COOLDOWN';
+    if (this.在受击硬直(司机.id)) return 'DRIVER_BUSY';
+    return null;
+  }
+
+  private 取司机(vehicleId: string): 玩家状态 | null {
+    for (const 其他 of this.玩家.values()) {
+      if (其他.vehicleId === vehicleId && 其他.vehicleSeat === 'driver') return 其他;
+    }
+    return null;
+  }
+
+  拉司机下车(player: 玩家状态, vehicleId: string): boolean {
+    if (this.抢车拒绝(player.id, vehicleId) !== null) return false;
+    const 载具 = this.车辆.get(vehicleId);
+    const 司机 = 载具 ? this.取司机(vehicleId) : null;
+    if (!载具 || !司机) return false;
+    const 现在 = this.时钟();
+    const 横向 = 载具.heading + Math.PI / 2;
+    const 落点 = this.边界({ x: 载具.position.x + Math.sin(横向) * 1.6, y: 0, z: 载具.position.z + Math.cos(横向) * 1.6 });
+    司机.vehicleId = null;
+    司机.vehicleSeat = 'driver';
+    司机.本地模式 = 'person';
+    司机.position = { ...落点 };
+    司机.移动剩余 = 0;
+    司机.移动速度 = 0;
+    司机.移动方向 = { x: 0, y: 0, z: 0 };
+    const 侧向X = 落点.x - 载具.position.x;
+    const 侧向Z = 落点.z - 载具.position.z;
+    const 长度 = Math.hypot(侧向X, 侧向Z) || 1;
+    司机.撞击 = 撞人后状态(初始化撞击状态(司机.health), 计算撞人反应({
+      时间: 0,
+      深度: 0.4,
+      法线X: 侧向X / 长度,
+      法线Z: 侧向Z / 长度,
+      接触X: 落点.x,
+      接触Z: 落点.z,
+      相对速度: 世界房间.抢车拖拽相对速度,
+      车速: 世界房间.抢车拖拽相对速度,
+      方向X: 侧向X / 长度,
+      方向Z: 侧向Z / 长度
+    }), 现在);
+    司机.heading = Math.atan2(侧向X, 侧向Z);
+    this.抢车时刻.set(vehicleId, 现在);
+    this.events.push({ type: 'vehicle:carjacked', actorId: player.id, targetId: 司机.id, payload: { vehicleId, x: Number(落点.x.toFixed(2)), z: Number(落点.z.toFixed(2)) } });
+    this.通缉.get(player.id)?.犯罪('carjack', 载具.position, true, this.events);
+    this.日志('info', '抢车', { 玩家: player.id, 司机: 司机.id, 载具: vehicleId });
+    return this.上车(player, vehicleId, 'driver');
   }
 
   private 上车(player: 玩家状态, vehicleId: string, 座位: 'driver' | 'passenger' = 'driver'): boolean {

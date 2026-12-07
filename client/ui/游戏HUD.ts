@@ -31,6 +31,7 @@ type 界面状态 = {
   最近玩家?: unknown;
   vehicleId?: unknown;
   可登车?: unknown;
+  可抢车?: unknown;
   速度?: unknown;
   篮球得分?: unknown;
   篮球剩余毫秒?: unknown;
@@ -275,10 +276,10 @@ export function 游戏状态模式(self: { wantedLevel?: unknown; vehicleId?: un
   return 'explore';
 }
 
-export function 本地交互提示(状态: { 最近玩家?: unknown; vehicleId?: unknown; 可登车?: unknown; 速度?: unknown }, 状态模式: 游戏模式 = 'explore'): { 载具: 世界提示发布 | null; 玩家: 世界提示发布 | null } {
+export function 本地交互提示(状态: { 最近玩家?: unknown; vehicleId?: unknown; 可登车?: unknown; 可抢车?: unknown; 速度?: unknown }, 状态模式: 游戏模式 = 'explore'): { 载具: 世界提示发布 | null; 玩家: 世界提示发布 | null } {
   const 速度 = Number(状态.速度);
   const 静止 = !Number.isFinite(速度) || Math.abs(速度) <= 离开载具提示最大速度;
-  const 载具文本 = 状态.vehicleId ? (静止 ? '交互.离开载具' : '') : 状态.可登车 ? '交互.进入载具' : '';
+  const 载具文本 = 状态.vehicleId ? (静止 ? '交互.离开载具' : '') : 状态.可抢车 === true ? '交互.抢车' : 状态.可登车 ? '交互.进入载具' : '';
   return {
     载具: !载具文本 || 状态模式 === 'basketball' ? null : { 文本: 取文本(载具文本), 按键: 世界交互按键.交互, 优先级: 载具提示优先级 },
     玩家: 状态.最近玩家 ? { 文本: 取文本('交互.靠近玩家'), 按键: '', 优先级: 玩家提示优先级 } : null

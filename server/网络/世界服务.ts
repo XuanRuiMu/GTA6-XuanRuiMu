@@ -50,6 +50,12 @@ const 载具动作键: Readonly<Record<string, string>> = Object.freeze({
   STORAGE_OVER_WEIGHT: '载具.拒绝.超出载重',
   STORAGE_NOT_ENOUGH: '载具.拒绝.数量不足',
   STORAGE_BACKPACK_FULL: '载具.拒绝.背包已满',
+  VEHICLE_NOT_FOUND: '载具.拒绝.载具不在附近',
+  TOO_FAR: '载具.拒绝.载具不在附近',
+  NO_DRIVER: '载具.拒绝.车里没人',
+  CARJACK_REJECTED: '载具.拒绝.无法抢车',
+  CARJACK_COOLDOWN: '载具.拒绝.抢车冷却',
+  DRIVER_BUSY: '载具.拒绝.司机晃不过神',
   GARAGE_NO_VEHICLE: '车库.拒绝.无此载具',
   GARAGE_NOT_OWNER: '车库.拒绝.非本人载具',
   GARAGE_FULL: '车库.拒绝.车位已满',
@@ -421,15 +427,16 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
             if (近战动作 && 近战原因 === null) return false;
             const 物品原因 = 动作.startsWith('item:') ? room.物品拒绝(state.id!) : null;
             const 登车 = 动作 === 'enter' ? room.登车拒绝(state.id!, String(参数[0] ?? ''), 参数[1] === 1 ? 'passenger' : 'driver') : null;
+            const 抢车码 = 动作 === 'carjack' ? room.抢车拒绝(state.id!, String(参数[0] ?? '')) : null;
             const 载具拒绝 = room.动作拒绝信息(state.id!);
             const 载具码 = 载具拒绝 && 载具拒绝.动作 === 动作 ? 载具拒绝.码 : null;
             const 转账码 = 动作 === 'bank:transfer' ? room.转账拒绝(state.id!) : null;
             const 重开码 = 动作 === 'mission:restart' ? room.重开拒绝(state.id!) : null;
             const 队伍码 = 队伍动作表.has(动作) ? room.队伍拒绝(state.id!) : null;
-            const 码 = 转账码 ?? 重开码 ?? 队伍码 ?? 登车?.码 ?? 载具码 ?? (近战原因 !== null ? 'MELEE_REJECTED' : 射击原因 === null ? 'ACTION_REJECTED' : 'SHOT_REJECTED');
+            const 码 = 转账码 ?? 重开码 ?? 队伍码 ?? 登车?.码 ?? 抢车码 ?? 载具码 ?? (近战原因 !== null ? 'MELEE_REJECTED' : 射击原因 === null ? 'ACTION_REJECTED' : 'SHOT_REJECTED');
             const 原因 = 近战原因 ?? 射击原因 ?? 物品原因 ?? 载具码;
             玩法日志('warn', '动作拒绝', { 用户: state.id, 动作, 码, ...(射击原因 === null ? {} : { 射击原因 }), ...(近战原因 === null ? {} : { 近战原因 }), ...(物品原因 === null ? {} : { 物品原因 }), ...(typeof 登车?.距离米 === 'number' ? { 平面距离: Number(登车.距离米.toFixed(2)) } : {}) });
-            const 键 = 转账码 ? 转账拒绝文案键[转账码] : 重开码 ? 重开拒绝文本键[重开码] ?? '操作失败' : 队伍码 ? 队伍拒绝文案键[队伍码] : 登车 ? 登车拒绝文本键(登车.码) : 载具码 !== null ? 载具动作键[载具码] ?? '操作失败' : 近战原因 !== null ? `战斗.近战.${近战原因}` : 物品原因 !== null ? `物品.原因.${物品原因}` : 射击原因 === null ? '操作失败' : `战斗.${射击原因}`;
+            const 键 = 转账码 ? 转账拒绝文案键[转账码] : 重开码 ? 重开拒绝文本键[重开码] ?? '操作失败' : 队伍码 ? 队伍拒绝文案键[队伍码] : 登车 ? 登车拒绝文本键(登车.码) : 抢车码 !== null ? 载具动作键[抢车码] ?? '操作失败' : 载具码 !== null ? 载具动作键[载具码] ?? '操作失败' : 近战原因 !== null ? `战斗.近战.${近战原因}` : 物品原因 !== null ? `物品.原因.${物品原因}` : 射击原因 === null ? '操作失败' : `战斗.${射击原因}`;
             send(socket, { type: 'action:rejected', code: 码, messageKey: 键, action: 动作, ...(原因 === null || 原因 === undefined ? {} : { 原因 }) });
           }
           return 成功;
@@ -457,6 +464,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         }
         if (message.type === 'player:respawn') return void 执行动作('respawn');
         if (message.type === 'vehicle:enter') return void 执行动作('enter', message.vehicleId, message.seat === 'passenger' ? 1 : 0);
+        if (message.type === 'vehicle:carjack') return void 执行动作('carjack', message.vehicleId);
         if (message.type === 'vehicle:exit') return void 执行动作('exit');
         if (message.type === 'vehicle:parachute') return void 执行动作('vehicle:parachute');
         if (message.type === 'dive:enter') return void 执行动作('dive:enter');

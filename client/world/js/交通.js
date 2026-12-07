@@ -25,6 +25,7 @@ import {
 } from '../../../shared/domain/交通规则.js';
 import { 城市统一量, 创建接触阴影材质, 创建车灯光斑材质 } from './TSL材质.js';
 import { 射线命中车体, 街面命中参数, 归一化方向 } from '../../../shared/domain/街面命中领域.js';
+import { 路面行人警戒, 街面行人警戒参数 } from '../../../shared/domain/街面行人警戒.js';
 import {
   前照灯配置,
   布置车辆前照灯,
@@ -88,6 +89,7 @@ const 街面撞人上报冷却 = 1.6;
 const 鸣笛间隔 = 2.4;
 const 事故持续秒 = 12;
 const 街面撞人上报键 = 'traffic:struck';
+const 无线警戒 = Object.freeze({ 级别: '无', 制动距离米: Infinity, 鸣笛: false });
 
 const CAR_KINDS = {
   taxi: { half: 2.25, halfWidth: 0.86, axle: 1.38, halfL: 2.18, mass: 1600, engine: 'sedan' },
@@ -1114,6 +1116,16 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
         v.leaderSpeed = v.pSpeed;
       }
     }
+    const 警戒 = 路面警示(v);
+    if (警戒.级别 === '刹停') {
+      worst = Math.min(worst, brake(v, 警戒.制动距离米, 0));
+      if (警戒.制动距离米 < v.gap) {
+        v.gap = 警戒.制动距离米;
+        v.leaderSpeed = 0;
+      }
+    } else if (警戒.级别 === '放缓' && v.speed > 街面行人警戒参数.放缓目标速度) {
+      worst = Math.min(worst, Math.min(0, (街面行人警戒参数.放缓目标速度 - v.speed) * 0.9));
+    }
     const fg = fallenGap(v);
     if (fg < LOOKAHEAD) {
       worst = Math.min(worst, brake(v, Math.max(0, fg), 0));
@@ -1130,15 +1142,22 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     else if (v.panic && v.panicAcc > 0 && v.acc > -v.driver.b && v.speed < 1.5 * v.v0) v.acc = Math.max(v.acc, v.panicAcc);
   }
 
+  function 路面警示(v) {
+    if (!player.active) return 无线警戒;
+    return 路面行人警戒(v.pAhead, v.pRight, v.halfWidth, v.half, player.halfL);
+  }
+
   function react(v, dt) {
     if (!player.active || v.impactTime > 0 || clock < v.shaken) {
       calm(v);
       return;
     }
     const d = assess(v);
-    if (d.time < AVOID_NOTICE) v.lastDanger = clock;
+    const 警戒 = 路面警示(v);
+    const 危险 = d.time < AVOID_NOTICE || 警戒.级别 !== '无';
+    if (危险) v.lastDanger = clock;
     if (!v.panic) {
-      if (d.time >= AVOID_NOTICE) {
+      if (!危险) {
         v.alarm = 0;
         return;
       }
@@ -1150,8 +1169,8 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       calm(v);
       return;
     }
-    if (v.warning && v.pAhead > 0 && v.pAhead < 16 && clock >= (v.nextHonk ?? 0)) 街面鸣笛(v);
-    if (d.time < AVOID_NOTICE) dodge(v, d);
+    if (v.warning && 警戒.鸣笛 && clock >= (v.nextHonk ?? 0)) 街面鸣笛(v);
+    if (d.time < AVOID_NOTICE && v.speed > 0.8) dodge(v, d);
   }
 
   function calm(v) {
@@ -1604,6 +1623,11 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     readTrafficBody(v, b);
     const speed = touch(a, b);
     if (speed < 0) return;
+    if (pe.type === 'person' && pe.受撞中 === true) {
+      shove(v, hit.bx - v.x, hit.bz - v.z);
+      impact(v, -hit.nx, -hit.nz, hit.impulse / b.mass);
+      return;
+    }
     const pShare = b.mass / (a.mass + b.mass);
     pe.position.x = hit.ax + hit.nx * hit.depth * pShare;
     pe.position.z = hit.az + hit.nz * hit.depth * pShare;

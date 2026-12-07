@@ -35,7 +35,7 @@ import { 取载具规格, 取车种 } from '../../shared/domain/车库领域.js'
 import { 提升抓地型号 } from '../../shared/domain/载具改装.js';
 import { 车型抓地型号 } from '../../shared/domain/手感参数.js';
 import { 接口地址, 世界套接字地址 } from '../network/接口地址.js';
-import { 登车重试次数, 登车重试间隔毫秒, 选最近登车候选 } from '../../shared/domain/登车载具.js';
+import { 登车重试次数, 登车重试间隔毫秒, 选最近登车候选, 到候选距离, 是否可抢车, type 登车候选, type 登车交互结论 } from '../../shared/domain/登车载具.js';
 import { 船只手感_待校准, 推进船只速度 } from '../../shared/domain/船只手感.js';
 import { 世界位置转局部, 房间中心, 房间旋转, 室内场所表, type 室内输入, type 室内场所定义 } from '../../shared/domain/室内场所.js';
 import { 世界交互按键 } from '../world/js/按键配置.js';
@@ -222,7 +222,7 @@ import * as 意图 from '../input/意图.js';
 
 type 游戏接口 = {
   cameraSystem?: { 取水平朝向?(实体朝向?: number): number };
-  controllerManager?: { keys: Record<string, boolean>; activeMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving'; getActiveEntity(): { heading: number; speed?: number; position?: { x: number; y: number; z: number } }; setMode?(mode: string): void; teleportActiveTo?(x: number, z: number, heading?: number, y?: number): void; 设置服务器载具?(vehicleId: string | null, seat?: string, mode?: string, 型号?: string | null): void; 设置服务器游泳?(游泳: boolean): void; 设置服务器跳伞?(跳伞: boolean): void; 设置服务器潜水?(潜水: boolean): void; 同步服务器高度?(y: number): void; 同步服务器位置?(position: { x: number; y: number; z: number }, heading?: number): void; 服务器载具移动输入?(): { 横: number; 纵: number; 速度: number } | null };
+  controllerManager?: { keys: Record<string, boolean>; activeMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving'; getActiveEntity(): { heading: number; speed?: number; position?: { x: number; y: number; z: number } }; 设置受撞中?(值: boolean): void; setMode?(mode: string): void; teleportActiveTo?(x: number, z: number, heading?: number, y?: number): void; 设置服务器载具?(vehicleId: string | null, seat?: string, mode?: string, 型号?: string | null): void; 设置服务器游泳?(游泳: boolean): void; 设置服务器跳伞?(跳伞: boolean): void; 设置服务器潜水?(潜水: boolean): void; 同步服务器高度?(y: number): void; 同步服务器位置?(position: { x: number; y: number; z: number }, heading?: number): void; 服务器载具移动输入?(): { 横: number; 纵: number; 速度: number } | null };
 };
 const 数字 = (value: unknown, fallback = 0) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 const 文本 = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback;
@@ -481,6 +481,7 @@ export class 世界客户端 {
   private 重连计时: number | null = null;
   private 已暂停 = false;
   private 已就座 = false;
+  private 受撞中 = false;
   private 已进室内 = false;
   private 室内规格: 室内场所定义 | null = null;
   private 待上报离室 = false;
@@ -700,27 +701,34 @@ export class 世界客户端 {
     this.登车重试余量 = 登车重试次数;
     this.尝试登车();
   };
-  private 登车候选(): Array<{ id: string; x: number; z: number }> {
+  private 登车候选(): 登车候选[] {
     return (this.快照?.entities || []).flatMap((entity: 网络实体) => {
       if (entity.kind !== 'vehicle' || !entity.position || typeof entity.id !== 'string') return [];
       const 坐标 = entity.position as { x?: unknown; z?: unknown };
       return [{ id: entity.id, x: 数字(坐标.x), z: 数字(坐标.z) }];
     });
   }
+  private 载具交互候选(): 登车交互结论 | null {
+    const 位置 = this.快照?.self?.position as { x?: unknown; z?: unknown } | undefined;
+    const 候选 = 位置 ? 选最近登车候选({ x: 数字(位置.x), z: 数字(位置.z) }, this.登车候选()) : null;
+    if (!候选 || !位置) return null;
+    const 司机 = (this.快照?.players || []).find(player => player && player.vehicleId === 候选.id && player.vehicleSeat === 'driver');
+    const 有司机 = Boolean(司机 && 司机.id !== this.快照?.self?.id);
+    const 距离米 = 到候选距离({ x: 数字(位置.x), z: 数字(位置.z) }, 候选);
+    return { id: 候选.id, 距离米, 有司机, 抢车: 是否可抢车(距离米, 有司机) };
+  }
   private 尝试登车(): void {
     if (this.已注销 || this.快照?.self?.vehicleId) { this.登车重试余量 = 0; return; }
-    const position = this.快照?.self?.position as { x: number; z: number } | undefined;
-    if (!position) { this.登车重试余量 = 0; return; }
-    const 最近 = 选最近登车候选(position, this.登车候选());
-    if (!最近) {
+    const 候选 = this.载具交互候选();
+    if (!候选) {
       if (this.登车重试余量 <= 0) return;
       this.登车重试余量 -= 1;
       window.setTimeout(() => this.尝试登车(), 登车重试间隔毫秒);
       return;
     }
     this.登车重试余量 = 0;
-    const 已有司机 = (this.快照?.players || []).some(player => player.vehicleId === 最近.id && player.vehicleSeat === 'driver');
-    this.发送('vehicle:enter', { vehicleId: 最近.id, seat: 已有司机 ? 'passenger' : 'driver' });
+    if (候选.抢车) { this.发送('vehicle:carjack', { vehicleId: 候选.id }); return; }
+    this.发送('vehicle:enter', { vehicleId: 候选.id, seat: 候选.有司机 ? 'passenger' : 'driver' });
   };
   private readonly 处理跳伞 = () => {
     if (this.快照?.self?.本地模式 === 'helicopter') this.发送('vehicle:parachute');
@@ -1417,6 +1425,7 @@ export class 世界客户端 {
       }
     }
     if (室内 || this.已就座) { 移动X = 0; 移动Y = 0; 速度 = 0; }
+    if (this.受撞中 && !this.快照?.self?.vehicleId) { 移动X = 0; 移动Y = 0; 速度 = 0; }
     const 室内载荷 = 室内 ? this.室内输入载荷(实体朝向) : undefined;
     const 现在 = performance.now();
     for (const [动作, 到期] of this.瞬时动作) if (到期 <= 现在) this.瞬时动作.delete(动作);
@@ -1519,6 +1528,9 @@ export class 世界客户端 {
     const position = self.position as { x?: number; y?: number; z?: number } | undefined;
     this.最近玩家 = 最近玩家(snapshot.players, 文本(self.id), position);
     const 活动模式 = 游戏状态模式(self, this.本地模式);
+    const 受撞状态 = 文本((self as Record<string, unknown>).撞击 && ((self as Record<string, unknown>).撞击 as { 状态?: unknown }).状态);
+    const 本帧受撞中 = 受撞状态 === '硬直' || 受撞状态 === '倒地' || 受撞状态 === '恢复';
+    this.受撞中 = 本帧受撞中;
     if (!this.已进室内 && position && Number.isFinite(position.x) && Number.isFinite(position.z)) 管理?.同步服务器位置?.({ x: Number(position.x), y: 数字(position.y), z: Number(position.z) }, 数字(self.heading));
     const selfX = 数字(position?.x);
     const selfZ = 数字(position?.z);
@@ -1530,10 +1542,13 @@ export class 世界客户端 {
     window.dispatchEvent(new CustomEvent('leonida:assets', { detail: 资产 }));
     const count = 元素('hud-players'); if (count) count.textContent = 取文本('游戏.玩家数').replace('{n}', String(snapshot.players.length));
     for (const event of snapshot.events || []) this.处理世界事件(event);
-    const 可登车 = !self.vehicleId && Boolean(选最近登车候选({ x: selfX, z: selfZ }, this.登车候选()));
+    const 载具候选 = this.载具交互候选();
+    const 可登车 = !self.vehicleId && Boolean(载具候选);
+    const 可抢车 = 可登车 && 载具候选?.有司机 === true;
+    (管理 as unknown as { 设置受撞中?(值: boolean): void } | undefined)?.设置受撞中?.(本帧受撞中);
     const 载具实体 = 管理?.getActiveEntity?.();
     const 速度 = Number(载具实体?.speed);
-    this.HUD.更新({ ...self, altitude: 米转英尺(this.最近位置.y), headingDeg: this.朝向度, positionX: selfX, positionZ: selfZ, 最近玩家: this.最近玩家 || '', 可登车, 速度: Number.isFinite(速度) ? Math.abs(速度) : null }, 活动模式);
+    this.HUD.更新({ ...self, altitude: 米转英尺(this.最近位置.y), headingDeg: this.朝向度, positionX: selfX, positionZ: selfZ, 最近玩家: this.最近玩家 || '', 可登车, 可抢车, 速度: Number.isFinite(速度) ? Math.abs(速度) : null }, 活动模式);
     this.刷新任务提示();
     this.确保车斗();
     this.刷新双持();
@@ -1578,6 +1593,12 @@ export class 世界客户端 {
       const 任务id = 文本(event.payload?.missionId);
       const 名称 = this.任务快照列表.find(任务 => 任务.id === 任务id)?.名称 ?? '';
       this.HUD.显示任务完成(名称, 数字(event.payload?.reward ?? event.payload?.现金));
+    }
+    if (event.type === 'vehicle:carjacked') {
+      const 自己id = 文本((this.快照?.self as Record<string, unknown> | undefined)?.id);
+      if (文本(event.targetId) === 自己id) this.闪烁提示(取文本('提示.被拽下车'));
+      else if (文本(event.actorId) === 自己id) this.闪烁提示(取文本('提示.抢车成功'));
+      return;
     }
     if (event.type === 'vehicle:hit') {
       const 速 = 数字(event.payload?.速度);
