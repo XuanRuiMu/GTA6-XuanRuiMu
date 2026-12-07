@@ -15,6 +15,7 @@ import { 读取震动设置, 保存震动设置, type 震动设置 } from './手
 import { 挂载意见反馈, 解析相册, 相册存储键, type 意见反馈控制器 } from './意见反馈.js';
 import { 外观模式列表, 读取外观模式, 保存外观模式, 订阅外观变更, type 外观模式 } from './主题.js';
 import { 返回上一层, 回到主页, 撤销上一步, 可撤销, 订阅撤销状态, 记录撤销 } from './设置入口.js';
+import { 挂载退出确认 } from './退出游戏.js';
 import { 英雄动效表, 读取英雄动效, 保存英雄动效 } from './首页英雄.js';
 import { 辅助项清单, 辅助设置键, 辅助默认, 辅助强度范围, 规范化辅助设置, 规范化辅助档, type 辅助项, type 辅助档, type 辅助设置 } from '../../shared/domain/驾驶辅助.js';
 
@@ -213,6 +214,7 @@ export class 设置与引导 {
   private 取消外观订阅: (() => void) | null = null;
   private readonly 外观控件: HTMLSelectElement[] = [];
   private 放行退出 = false;
+  private 取消退出绑定: (() => void) | null = null;
   private readonly 破坏操作节流 = 创建点击节流(300);
   private readonly 开关监听 = (event: Event) => {
     const key = (event as CustomEvent<string>).detail;
@@ -296,6 +298,8 @@ export class 设置与引导 {
     this.取消外观订阅 = null;
     this.取消撤销订阅?.();
     this.取消撤销订阅 = null;
+    this.取消退出绑定?.();
+    this.取消退出绑定 = null;
     this.撤销按钮 = null;
     this.面板观察器?.disconnect();
     this.面板观察器 = null;
@@ -438,7 +442,7 @@ export class 设置与引导 {
     const close = 按钮('settings-close', '×');
     this.绑定文案(close, '设置.关闭', 'aria-label');
     close.addEventListener('click', () => this.关闭设置());
-    header.append(actions, title, close);
+    header.append(title, actions, close);
     const tabs = document.createElement('div');
     tabs.className = 'settings-tabs';
     tabs.setAttribute('role', 'tablist');
@@ -467,7 +471,24 @@ export class 设置与引导 {
     this.页面填充(pages, '账号', this.创建账号内容());
     this.页面填充(pages, '反馈', [this.创建反馈内容()]);
     this.页面填充(pages, '关于', [...this.创建关于内容(), ...创建主屏安装内容()]);
-    root.append(header, tabs, pages);
+    const footer = document.createElement('div');
+    footer.className = 'settings-footer';
+    const quit = document.createElement('button');
+    quit.id = 'settings-quit';
+    quit.type = 'button';
+    quit.className = 'settings-quit';
+    const 图标 = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    图标.setAttribute('class', 'icon');
+    图标.setAttribute('aria-hidden', 'true');
+    const 引用 = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    引用.setAttribute('href', '#i-exit');
+    图标.append(引用);
+    const 文案 = document.createElement('span');
+    文案.dataset.退出文案 = '';
+    quit.append(图标, 文案);
+    this.取消退出绑定 = 挂载退出确认(quit);
+    footer.append(quit);
+    root.append(header, tabs, pages, footer);
     document.body.appendChild(root);
     this.面板 = root;
     this.选择标签(this.当前标签, false);

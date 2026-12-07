@@ -1,5 +1,6 @@
 import { 取文本, 当前语言, 订阅语言变更 } from '../locales/index.js';
 import { 创建点击节流 } from './设置与引导.js';
+import { 挂载退出确认 } from './退出游戏.js';
 import { 存档界面 } from './存档界面.js';
 import { 安装自动存档, 安装存档缓存, 建本地存储, 建世界适配器, type 自动存档句柄 } from '../gameplay/存档.js';
 import { 渲染任务列表, 渲染任务详情, 渲染任务简报, type 任务日志动作 } from './任务日志界面.js';
@@ -160,7 +161,8 @@ export class 暂停菜单 {
   private 自身快照: Record<string, unknown> | null = null;
   private 选中任务id = '';
   private 存档页: 存档界面 | null = null;
-  private 离开待确认 = false;
+  private 取消退出绑定: (() => void) | null = null;
+
   private 自动存档: 自动存档句柄 | null = null;
   private 取消语言订阅: (() => void) | null = null;
   private readonly 重启节流 = 创建点击节流(300);
@@ -257,6 +259,7 @@ export class 暂停菜单 {
 
   启动(): void {
     this.面板 = document.getElementById('pause-panel');
+    this.挂载退出确认();
     this.确保存档页();
     for (const 定义 of 暂停标签定义) {
       const 按钮 = document.getElementById(定义.按钮id) as HTMLButtonElement | null;
@@ -291,7 +294,6 @@ export class 暂停菜单 {
     window.addEventListener('leonida:world-snapshot', this.世界快照 as EventListener);
     this.取消语言订阅 = 订阅语言变更(() => {
       this.存档页?.刷新();
-      this.刷新离开按钮();
     });
     try {
       安装存档缓存();
@@ -314,6 +316,8 @@ export class 暂停菜单 {
     window.removeEventListener('leonida:world-snapshot', this.世界快照 as EventListener);
     this.取消语言订阅?.();
     this.取消语言订阅 = null;
+    this.取消退出绑定?.();
+    this.取消退出绑定 = null;
     this.自动存档?.停止();
     this.自动存档 = null;
   }
@@ -351,7 +355,6 @@ export class 暂停菜单 {
       this.渲染头部();
       if (this.存档页) this.存档页.刷新();
       else this.挂载存档界面();
-      this.刷新离开按钮();
     } else {
       this.渲染联机();
       void this.刷新好友();
@@ -453,7 +456,12 @@ export class 暂停菜单 {
     if (!this.面板) return;
     this.注入存档样式();
     this.挂载存档界面();
-    this.确保离开按钮(this.面板);
+  }
+
+  private 挂载退出确认(): void {
+    const 按钮 = document.getElementById('pause-exit') as HTMLButtonElement | null;
+    if (!按钮 || this.取消退出绑定) return;
+    this.取消退出绑定 = 挂载退出确认(按钮);
   }
 
   private 挂载存档界面(): void {
@@ -461,38 +469,6 @@ export class 暂停菜单 {
     if (!容器 || this.存档页) return;
     this.存档页 = new 存档界面();
     this.存档页.挂载(容器);
-  }
-
-  private 确保离开按钮(面板: HTMLElement): void {
-    const 页 = 面板.querySelector<HTMLElement>('#pause-page-游戏');
-    if (!页 || 页.querySelector('#pause-exit')) return;
-    const 按钮 = document.createElement('button');
-    按钮.id = 'pause-exit';
-    按钮.type = 'button';
-    按钮.addEventListener('click', () => {
-      if (!this.离开待确认) {
-        this.离开待确认 = true;
-        this.刷新离开按钮();
-        return;
-      }
-      this.离开待确认 = false;
-      this.刷新离开按钮();
-      const 登出 = document.getElementById('pause-logout');
-      登出?.click();
-    });
-    const 登出 = 页.querySelector('#pause-logout');
-    if (登出) 登出.insertAdjacentElement('beforebegin', 按钮);
-    else 页.appendChild(按钮);
-    this.刷新离开按钮();
-  }
-
-  刷新离开按钮(): void {
-    const 按钮 = document.getElementById('pause-exit');
-    if (!按钮) return;
-    const 键 = this.离开待确认 ? '暂停.离开确认' : '暂停.离开';
-    按钮.dataset.i18n = 键;
-    按钮.textContent = 取文本(键);
-    按钮.classList.toggle('pause-danger', this.离开待确认);
   }
 
   private 注入主角样式(): void {
@@ -528,7 +504,6 @@ export class 暂停菜单 {
       .save-btn-save { background: #a81f63; border-color: #c81e55; }
       .save-btn-danger { background: rgba(255, 90, 120, .18); border-color: rgba(255, 120, 140, .5); }
       .save-feedback { margin: 0; min-height: 22px; color: #b8ffd9; font-size: 13px; }
-      .pause-danger { background: rgba(200, 30, 85, .28); border-color: rgba(255, 120, 140, .6); }
     `;
     document.head?.appendChild?.(样式);
   }
