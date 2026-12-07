@@ -240,6 +240,12 @@ export function 初始化界面(): void {
     document.getElementById('pause-panel')?.classList.add('hidden');
     卡片?.打开(模式);
   });
+  元素('pause-friends')?.addEventListener('click', () => {
+    元素('pause-panel')?.classList.add('hidden');
+    元素('social-panel')?.classList.remove('hidden');
+    window.dispatchEvent(new Event('leonida:map-open'));
+    void 世界?.加载好友();
+  });
   if (!令牌()) 显示入口();
   else void 恢复会话();
 }

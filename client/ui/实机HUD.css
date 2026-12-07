@@ -909,6 +909,7 @@ body.hud-minimized .objective-hud { display: none !important; }
 #pause-panel .pause-menu-item:hover:not(:disabled) { background: var(--外观-面-197); color: var(--外观-字-04); }
 #pause-panel .pause-menu-item:focus-visible { outline: 2px solid var(--外观-线-55); outline-offset: 1px; }
 #pause-panel .pause-menu-item:disabled { opacity: .38; cursor: not-allowed; }
+#pause-panel .pause-menu-item.pause-menu-extra { margin-left: auto; border-left: 1px solid var(--外观-面-188); border-radius: 0; padding-left: 16px; color: var(--外观-字-104); }
 
 #pause-panel .pause-menu-item.pause-menu-quit {
   display: inline-flex;
@@ -1098,6 +1099,7 @@ body.hud-minimized .objective-hud { display: none !important; }
 #pause-panel .pause-primary { background: var(--外观-面-90); border-color: var(--外观-线-19); }
 #pause-panel .pause-primary:hover { background: var(--外观-面-100); }
 
+#pause-panel .pause-list { display: grid; gap: 10px; }
 
 #pause-panel .pause-card {
   display: grid;
@@ -1161,6 +1163,38 @@ body.hud-minimized .objective-hud { display: none !important; }
 #pause-panel .pause-stat strong { font: 800 21px/1 'Barlow Condensed', Impact, sans-serif; color: var(--外观-字-04); }
 #pause-panel .pause-stat-track { height: 5px; border-radius: 3px; background: var(--外观-面-199); overflow: hidden; }
 #pause-panel .pause-stat-track i { display: block; height: 100%; background: linear-gradient(90deg, var(--外观-面-115), var(--外观-字-69)); }
+
+#pause-panel .pause-online-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--外观-面-184);
+  font-size: 13px;
+  color: var(--外观-字-34);
+}
+
+#pause-panel .pause-online-row strong { color: var(--外观-字-04); font-size: 14px; }
+
+#pause-panel .pause-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+#pause-panel .pause-friend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--外观-面-199);
+  background: var(--外观-面-198);
+  color: var(--外观-字-04);
+  font-size: 13px;
+  text-align: left;
+}
+
+#pause-panel .pause-friend small { color: var(--外观-字-70); font-size: 11px; letter-spacing: .08em; }
 
 #pause-panel :focus-visible { outline: 3px solid var(--外观-字-86); outline-offset: 2px; }
 
