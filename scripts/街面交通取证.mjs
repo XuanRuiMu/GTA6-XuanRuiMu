@@ -344,8 +344,14 @@ async function 连接陪玩(票) {
 
 async function 主流程() {
   await mkdir(输出目录, { recursive: true });
+  for (let 试 = 0; ; 试++) {
+    try { 检查验收前提(); break; } catch (错) {
+      if (试 >= 8) throw 错;
+      记('内存不足，等待三分钟后重试', { 试 });
+      await 等(180000);
+    }
+  }
   if (!拿锁()) throw new Error('浏览器锁等待超过 30 分钟');
-  检查验收前提();
   await 启动服务();
   const 桥 = 本地账号桥();
   const 甲票源 = '55555555-5555-4555-8555-555555555555';

@@ -76,6 +76,10 @@ test('上车候选_距离与司机决定上车还是抢车', () => {
   assert.ok(客户端文件.includes("seat: 候选.有司机 ? 'passenger' : 'driver'"));
   assert.ok(客户端文件.includes("const 可抢车 = 可登车 && 载具候选?.有司机 === true;"));
   assert.ok(HUD文件.includes("状态.可抢车 === true ? '交互.抢车'"));
+  const 载具优先级 = Number((HUD文件.match(/const 载具提示优先级 = (\d+);/) ?? [])[1]);
+  const 摊位优先级 = Number((读('../../client/world/js/街道家具.js').match(/const 提示优先级 = (\d+);/) ?? [])[1]);
+  const 座位优先级 = Number((读('../../client/world/js/街道家具.js').match(/const 座位提示优先级 = (\d+);/) ?? [])[1]);
+  assert.ok(载具优先级 > 摊位优先级 && 载具优先级 > 座位优先级, '车就在手边时上下车/抢车必须压过摊位与长椅提示，否则 E 被吞');
   assert.ok(客户端文件.includes("this.闪烁提示(取文本('提示.抢车成功'))"), '抢车成功要有玩家可见反馈');
   assert.ok(客户端文件.includes("this.闪烁提示(取文本('提示.被拽下车'))"), '被拽下车要有玩家可见反馈');
   assert.ok(!HUD文件.includes('把司机拽下来'), '玩家可见文案不得写进代码');
