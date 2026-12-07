@@ -60,7 +60,6 @@ export function 创建预编译调度({
   let 冷却到 = 0;
   let 上次编译 = 0;
   let 帧号 = 0;
-  let 在编译 = false;
   const 统计 = { 总数: 0, 首屏: 0, 首屏毫秒: 0, 后台完成: 0, 后台毫秒: 0, 缓存命中: false, 预取半径内: 0 };
   let 启动时刻 = 0;
 
@@ -130,7 +129,8 @@ export function 创建预编译调度({
     return 统计.总数;
   }
 
-  async function 编译一批(任务集, 进度 = null) {
+  function 编译一批(任务集, 进度 = null) {
+    if (!任务集.length) return;
     const 选中 = new Set(任务集.map((任务) => 任务.对象));
     for (const 任务 of 任务集) 任务.原剔除 ??= 任务.对象.frustumCulled;
     const 隐藏 = [];
@@ -142,9 +142,10 @@ export function 创建预编译调度({
     for (const 对象 of 选中) 对象.frustumCulled = false;
     准备?.();
     try {
-      await 渲染器.compileAsync(场景, 相机, 场景, 进度);
+      渲染器.render(场景, 相机);
+      进度?.(任务集.length, 任务集.length);
     } catch (错) {
-      记录?.warn?.('[预编译] 管线编译失败', 错 && 错.message);
+      记录?.warn?.('[预编译] 预热渲染失败', 错 && 错.message);
     } finally {
       恢复?.();
       for (const 对象 of 隐藏) 对象.visible = true;
@@ -156,13 +157,7 @@ export function 创建预编译调度({
     const 首屏 = 排序编译任务(任务表.filter((项) => 项.优先级 === 0));
     统计.首屏 = 首屏.length;
     const 开始 = performance.now();
-    let 上次报 = -1;
-    await 编译一批(首屏, (事件) => {
-      if (!进度) return;
-      if (事件.loaded === 上次报) return;
-      上次报 = 事件.loaded;
-      进度(Math.min(事件.loaded, 首屏.length), 首屏.length);
-    });
+    await 编译一批(首屏, (已载, 总数) => 进度?.(Math.min(已载, 总数), 总数));
     统计.首屏毫秒 = Math.round(performance.now() - 开始);
     剩余 = 排序编译任务(任务表.filter((项) => 项.优先级 > 0));
     写入预编译清单(存储, 键, 签名, 首屏.map((项) => 项.键 ?? ''), 任务表.length, 预算);
@@ -181,7 +176,7 @@ export function 创建预编译调度({
   }
 
   function 每帧(帧时间毫秒, 目标帧时间毫秒) {
-    if (!剩余.length || 在编译) return;
+    if (!剩余.length) return;
     const 现在 = performance.now();
     if (现在 < 冷却到) return;
     if (现在 - 启动时刻 < 预算.启动宽限毫秒) return;
@@ -195,16 +190,13 @@ export function 创建预编译调度({
     const 序号 = 剩余.findIndex((项) => 项.距离米 <= 预算.预取半径米);
     if (序号 < 0) return;
     const [项] = 剩余.splice(序号, 1);
-    在编译 = true;
     上次编译 = 现在;
     const 开始 = performance.now();
-    编译一批([项]).finally(() => {
-      const 耗时 = Math.round(performance.now() - 开始);
-      统计.后台完成++;
-      统计.后台毫秒 += 耗时;
-      记录?.debug?.(`[预编译] 后台第 ${统计.后台完成} 批 ${耗时}ms，剩 ${剩余.length} 批`);
-      在编译 = false;
-    });
+    编译一批([项]);
+    const 耗时 = Math.round(performance.now() - 开始);
+    统计.后台完成++;
+    统计.后台毫秒 += 耗时;
+    记录?.debug?.(`[预编译] 后台第 ${统计.后台完成} 批 ${耗时}ms，剩 ${剩余.length} 批`);
   }
 
   return {
@@ -212,7 +204,6 @@ export function 创建预编译调度({
     编译首屏,
     每帧,
     统计,
-    正在编译: () => 在编译,
     剩余: () => 剩余,
     任务表: () => 任务表
   };
