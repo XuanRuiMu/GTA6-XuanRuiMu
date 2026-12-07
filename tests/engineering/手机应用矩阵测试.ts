@@ -42,9 +42,20 @@ function 回到首页(): void {
 }
 
 function 首页按钮(编号: string): 假元素 {
-  const 命中 = 界面.元素('phone-content').querySelectorAll('button').find(按钮 => 按钮.dataset.phoneApp === 编号);
-  assert.ok(命中, `首页缺少应用 ${编号}`);
-  return 命中;
+  for (let 次 = 0; 次 < 6; 次++) {
+    const 上一页 = 界面.元素('phone-content').querySelectorAll('button').find(按钮 => 按钮.dataset.phonePager === 'prev' && !按钮.disabled);
+    if (!上一页) break;
+    上一页.click();
+  }
+  for (let 页 = 0; 页 < 6; 页++) {
+    const 命中 = 界面.元素('phone-content').querySelectorAll('button').find(按钮 => 按钮.dataset.phoneApp === 编号);
+    if (命中) return 命中;
+    const 下一页 = 界面.元素('phone-content').querySelectorAll('button').find(按钮 => 按钮.dataset.phonePager === 'next' && !按钮.disabled);
+    if (!下一页) break;
+    下一页.click();
+  }
+  assert.ok(false, `首页缺少应用 ${编号}`);
+  throw new Error(`首页缺少应用 ${编号}`);
 }
 
 function 打开(编号: string): void {
@@ -223,6 +234,255 @@ test('矩阵_手柄_方向键移动焦点确认键打开应用返回键回到首
   界面.手柄按键([]);
   界面.帧();
   assert.equal(标题(), 中文表['手机.手机品牌']);
+});
+
+function 元素数(节点: 假元素): number {
+  return 节点.children.reduce((合计, 子) => 合计 + (String(子.textContent || '').trim() ? 1 : 0) + 元素数(子), 0);
+}
+
+function 按钮(选择器: string): 假元素 | undefined {
+  return 内容().querySelectorAll(选择器)[0];
+}
+
+function 任务快照(id: string, status: string, 前置满足 = true) {
+  return { id, titleKey: '任务.自由探索', descriptionKey: '任务.欢迎来到罪恶都市.描述', reward: 1500, status, steps: ['到达海滨', '与联系人见面'], step: 0, 类型: '主线', 章节: 1, 前置: [], 前置满足 };
+}
+
+test('矩阵_元素_十四个应用各自渲染至少三个可见元素', () => {
+  上线();
+  for (const 应用 of 应用清单) {
+    打开(应用.编号);
+    assert.ok(元素数(内容()) >= 3, `${应用.编号} 可见元素不足`);
+  }
+});
+
+test('矩阵_搜索_任意应用标题都能命中并打开', () => {
+  界面.世界客户端({ 任务列表: () => [], 发送动作: () => {}, 银行存款: () => true, 银行取款: () => true, 完成度: () => null });
+  上线();
+  for (const 应用 of 应用清单) {
+    回到首页();
+    const 输入 = 内容().querySelector('input[type="search"]');
+    assert.ok(输入);
+    输入.value = 中文表[应用.标题键];
+    输入.派发({ type: 'input' });
+    const 命中 = 内容().querySelectorAll('button').find(候选 => 候选.dataset.phoneApp === 应用.编号);
+    assert.ok(命中, `搜索未命中：${应用.编号}`);
+    命中.click();
+    assert.equal(标题(), 中文表[应用.标题键]);
+  }
+});
+
+test('矩阵_通知中心_聚合任务并提供直达与全部已读', () => {
+  界面.世界客户端({ 任务列表: () => [任务快照('mission-notify', 'available')], 发送动作: () => {}, 银行存款: () => true, 银行取款: () => true, 完成度: () => null });
+  上线();
+  回到首页();
+  const 通知开关 = 按钮('[data-phone-notify]');
+  assert.ok(通知开关);
+  assert.ok(Number(通知开关.dataset.phoneNotify) >= 1, '通知角标应至少包含一个可接任务');
+  通知开关.click();
+  assert.ok(内容().querySelectorAll('.phone-notification').length >= 1);
+  const 任务通知 = 内容().querySelectorAll('.phone-notification').find(项 => 项.dataset.notifyApp === 'missions');
+  assert.ok(任务通知);
+  任务通知.click();
+  assert.equal(标题(), 中文表['手机.任务']);
+  回到首页();
+  按钮('[data-phone-notify]')?.click();
+  按钮('.phone-notify-read')?.click();
+  assert.equal(内容().querySelectorAll('.phone-notification-unread').length, 0);
+});
+
+test('矩阵_短信_打开线程回复推进并清除未读角标', () => {
+  打开('messages');
+  const 行 = 内容().querySelectorAll('.phone-msg-row');
+  assert.ok(行.length >= 12, '应有十二条以上线程');
+  const 编号 = 行[0].dataset.phoneThread;
+  assert.ok(编号);
+  assert.ok(行[0].querySelector('.phone-msg-unread'), '首条线程应带未读角标');
+  行[0].click();
+  assert.ok(内容().querySelector('.phone-chat'));
+  const 回复 = 内容().querySelectorAll('.phone-reply');
+  assert.ok(回复.length >= 1, '线程应给出回复选项');
+  const 泡泡前 = 内容().querySelectorAll('.phone-bubble').length;
+  回复[0].click();
+  assert.equal(内容().querySelectorAll('.phone-bubble').length, 泡泡前 + 2);
+  按键('Escape');
+  const 回列表 = 内容().querySelectorAll('.phone-msg-row').find(项 => 项.dataset.phoneThread === 编号);
+  assert.ok(回列表);
+  assert.equal(回列表.querySelector('.phone-msg-unread'), null);
+});
+
+test('矩阵_邮件_打开附信归档后从收件箱消失并可从归档找回', () => {
+  打开('mail');
+  const 行 = 内容().querySelectorAll('.phone-mail-row');
+  assert.ok(行.length >= 10);
+  const 编号 = 行[0].dataset.phoneMail;
+  assert.ok(编号);
+  行[0].click();
+  assert.ok(内容().querySelector('.phone-mail-detail'));
+  const 归档 = 按钮('[data-mail-action="archive"]');
+  assert.ok(归档);
+  归档.click();
+  按键('Escape');
+  assert.ok(!内容().querySelectorAll('.phone-mail-row').some(项 => 项.dataset.phoneMail === 编号), '归档后不应留在收件箱');
+  按钮('[data-mail-view="归档"]')?.click();
+  const 归档行 = 内容().querySelectorAll('.phone-mail-row').find(项 => 项.dataset.phoneMail === 编号);
+  assert.ok(归档行, '归档后应出现在归档列表');
+  归档行.click();
+  按钮('[data-mail-action="delete"]')?.click();
+  assert.ok(!内容().querySelectorAll('.phone-mail-row').some(项 => 项.dataset.phoneMail === 编号), '删除后不应出现在列表');
+});
+
+test('矩阵_银行_存取后流水记录真实资产变化', () => {
+  界面.世界客户端({ 任务列表: () => [], 发送动作: () => {}, 银行存款: () => true, 银行取款: () => true, 完成度: () => null });
+  上线();
+  界面.设置资产({ cash: 5000, bank: 2000 });
+  界面.派发({ type: 'leonida:assets', detail: { cash: 5000, bank: 2000 } });
+  打开('bank');
+  assert.ok(内容().textContent.includes('$5,000'));
+  const 存款 = 内容().querySelectorAll('button').find(项 => 项.dataset.bankAction === 'deposit' && 项.dataset.bankTier === '100');
+  assert.ok(存款);
+  存款.click();
+  界面.派发({ type: 'leonida:assets', detail: { cash: 4900, bank: 2100 } });
+  打开('bank');
+  const 流水 = 内容().querySelectorAll('.phone-ledger-row');
+  assert.ok(流水.length >= 1, '应有流水记录');
+  assert.equal(流水[0].dataset.ledgerKind, '存入');
+  assert.ok(流水[0].textContent.includes('100'));
+  assert.ok(内容().querySelectorAll('.phone-transfer-row').every(项 => 项.disabled), '转账未开通时必须禁用');
+});
+
+test('矩阵_地图_放置与删除自定义标记', () => {
+  打开('map');
+  assert.ok(内容().querySelector('canvas'));
+  const 放置 = 按钮('[data-phone-map-action="add"]');
+  assert.ok(放置);
+  放置.click();
+  assert.equal(内容().querySelectorAll('.phone-map-custom-row').length, 1);
+  按钮('[data-custom-marker-delete]')?.click();
+  assert.equal(内容().querySelectorAll('.phone-map-custom-row').length, 0);
+});
+
+test('矩阵_出行_选择目的地显示估价并下单写入历史', () => {
+  打开('travel');
+  assert.equal(内容().dataset.phoneTravelCount, '5');
+  const 目的地 = 内容().querySelectorAll('button').find(项 => 项.dataset.rideDest === 'haibin');
+  assert.ok(目的地);
+  目的地.click();
+  const 摘要 = 内容().querySelector('.phone-ride-summary');
+  assert.ok(摘要);
+  assert.ok(摘要.textContent.includes('$'));
+  const 下单 = 按钮('[data-ride-order]');
+  assert.ok(下单);
+  下单.click();
+  assert.ok(内容().querySelector('.phone-ride-history'));
+  assert.ok(内容().querySelectorAll('.phone-ride-record').length >= 1);
+});
+
+test('矩阵_任务_分类筛选切换后列表随之变化', () => {
+  界面.世界客户端({ 任务列表: () => [任务快照('m-active', 'active'), 任务快照('m-open', 'available'), 任务快照('m-done', 'completed')], 发送动作: () => {}, 银行存款: () => true, 银行取款: () => true, 完成度: () => null });
+  上线();
+  打开('missions');
+  assert.equal(内容().querySelectorAll('.mission-entry').length, 3);
+  按钮('[data-mission-filter="已完成"]')?.click();
+  assert.equal(内容().querySelectorAll('.mission-entry').length, 1);
+  按钮('[data-mission-filter="可接"]')?.click();
+  assert.equal(内容().querySelectorAll('.mission-entry').length, 1);
+  按钮('[data-mission-filter="进行中"]')?.click();
+  assert.equal(内容().querySelectorAll('.mission-entry').length, 1);
+  按钮('[data-mission-filter="全部"]')?.click();
+  assert.equal(内容().querySelectorAll('.mission-entry').length, 3);
+});
+
+test('矩阵_音乐_五台电台可收藏并持久化', () => {
+  打开('music');
+  const 台 = 内容().querySelectorAll('.phone-radio-row');
+  assert.equal(台.length, 5);
+  const 收藏 = 按钮('[data-radio-fav="2"]');
+  assert.ok(收藏);
+  assert.equal(收藏.getAttribute('aria-pressed'), 'false');
+  收藏.click();
+  assert.equal(按钮('[data-radio-fav="2"]')?.getAttribute('aria-pressed'), 'true');
+  按钮('[data-radio-station="1"]')?.click();
+  打开('music');
+  assert.equal(按钮('[data-radio-fav="2"]')?.getAttribute('aria-pressed'), 'true');
+});
+
+test('矩阵_镜头_滤镜网格与定时切换并持久化', () => {
+  打开('camera');
+  const 预览 = 内容().querySelector('.phone-lens-preview');
+  assert.ok(预览);
+  assert.equal(预览.dataset.lensFilter, '原色');
+  按钮('[data-lens-filter="霓虹"]')?.click();
+  assert.equal(内容().querySelector('.phone-lens-preview')?.dataset.lensFilter, '霓虹');
+  assert.ok(String(内容().querySelector('.phone-lens-preview')?.style.filter).includes('hue-rotate'));
+  按钮('[data-lens-grid]')?.click();
+  assert.equal(内容().querySelector('.phone-lens-preview')?.classList.contains('phone-lens-grid'), true);
+  按钮('[data-lens-timer="10"]')?.click();
+  打开('photos');
+  打开('camera');
+  assert.equal(内容().querySelector('.phone-lens-preview')?.dataset.lensFilter, '霓虹');
+  assert.equal(按钮('[data-lens-timer="10"]')?.getAttribute('aria-selected'), 'true');
+});
+
+test('矩阵_主屏_分页与重排顺序持久化', () => {
+  回到首页();
+  const 第一页 = 内容().querySelectorAll('button').filter(项 => 项.dataset.phoneApp);
+  assert.equal(第一页.length, 8);
+  按钮('[data-phone-pager="next"]')?.click();
+  const 第二页 = 内容().querySelectorAll('button').filter(项 => 项.dataset.phoneApp);
+  assert.equal(第二页.length, 6);
+  按钮('[data-phone-pager="prev"]')?.click();
+  按钮('[data-phone-reorder]')?.click();
+  assert.equal(内容().querySelectorAll('.phone-reorder-row').length, 14);
+  内容().querySelectorAll('button').find(项 => 项.dataset.phoneMoveApp === 'photos' && 项.dataset.phoneMove === '1')?.click();
+  const 首位 = 内容().querySelectorAll('button').filter(项 => 项.dataset.phoneApp)[0];
+  assert.equal(首位.dataset.phoneApp, 'friends');
+  打开('bank');
+  按键('Escape');
+  const 回首页首位 = 内容().querySelectorAll('button').filter(项 => 项.dataset.phoneApp)[0];
+  assert.equal(回首页首位.dataset.phoneApp, 'friends');
+  按钮('[data-phone-reorder]')?.click();
+  内容().querySelectorAll('button').find(项 => 项.dataset.phoneMoveApp === 'photos' && 项.dataset.phoneMove === '-1')?.click();
+});
+
+test('矩阵_短视频_点赞计数与分享提示', () => {
+  打开('shorts');
+  const 点赞 = 按钮('.phone-shorts-like');
+  assert.ok(点赞);
+  assert.equal(点赞.getAttribute('aria-pressed'), 'false');
+  const 前 = Number(String(内容().querySelector('.phone-shorts-like-count')?.textContent).replace(/\D/g, ''));
+  点赞.click();
+  assert.equal(按钮('.phone-shorts-like')?.getAttribute('aria-pressed'), 'true');
+  const 后 = Number(String(内容().querySelector('.phone-shorts-like-count')?.textContent).replace(/\D/g, ''));
+  assert.equal(后, 前 + 1);
+  按钮('.phone-shorts-share')?.click();
+  assert.ok(内容().querySelector('.phone-share-status'));
+});
+
+test('矩阵_好友_屏蔽后再取消屏蔽恢复操作', () => {
+  const 列表 = 界面.元素('friend-list');
+  列表.replaceChildren();
+  const 行 = 界面.文档.createElement('div') as unknown as 假元素;
+  行.className = 'friend-row';
+  行.textContent = '好友 甲';
+  列表.appendChild(行);
+  上线();
+  打开('friends');
+  const 屏蔽 = 按钮('[data-friend-block]');
+  assert.ok(屏蔽);
+  屏蔽.click();
+  assert.equal(按钮('[data-friend-block]')?.getAttribute('aria-pressed'), 'true');
+  assert.equal(按钮('[data-friend-block]')?.textContent, 中文表['手机.好友.取消屏蔽']);
+  按钮('[data-friend-block]')?.click();
+  assert.equal(按钮('[data-friend-block]')?.getAttribute('aria-pressed'), 'false');
+});
+
+test('矩阵_相册_无渲染画布时拍照入口禁用且空态提示', () => {
+  打开('photos');
+  const 拍照 = 按钮('[data-phone-capture]');
+  assert.ok(拍照);
+  assert.equal(拍照.disabled, true);
+  assert.ok(内容().textContent.includes(中文表['手机.暂无照片']));
 });
 
 after(() => { 手机.销毁(); 界面.恢复(); });

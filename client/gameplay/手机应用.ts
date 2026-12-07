@@ -1,4 +1,5 @@
 import { 商店表 } from '../../shared/domain/商店实体.js';
+import { 铃声表, 取铃声, 手机存储 } from './手机数据.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
 
@@ -6,7 +7,7 @@ export type 手机应用编号 = 'home' | 'photos' | 'friends' | 'missions' | 't
 export type 手机应用 = { 编号: Exclude<手机应用编号, 'home'>; 标题键: string; 摘要键: string; 色相: number };
 export type 手机页面 = { 应用: 手机应用编号; 参数?: string };
 
-export const 带参数应用: ReadonlySet<string> = new Set(['news', 'messages', 'mail']);
+export const 带参数应用: ReadonlySet<string> = new Set(['photos', 'news', 'messages', 'mail']);
 
 const 应用定义: readonly 手机应用[] = Object.freeze(([
   { 编号: 'photos', 标题键: '手机.木兰纪元', 摘要键: '手机.应用.相册', 色相: 158 },
@@ -96,23 +97,28 @@ export class 手机手柄 {
   重置(): void { this.上帧 = [false, false, false, false, false, false]; this.待处理.length = 0; }
 }
 
-export const 铃声列表 = ['dawn', 'pulse', 'static'] as const;
+export const 铃声列表: readonly string[] = Object.freeze(铃声表.map(项 => 项.编号));
 export const 默认铃声 = 铃声列表[0];
-export const 铃声存储键 = 'leonida.phone.ringtone';
+export const 铃声存储键 = 手机存储.铃声;
+export const 短信铃声存储键 = 手机存储.短信铃声;
 
 export class 铃声设置 {
   private 铃声: string = 默认铃声;
   private readonly 存储: 铃声存储;
-  constructor(存储: 铃声存储) {
+  private readonly 键: string;
+  constructor(存储: 铃声存储, 键: string = 铃声存储键) {
     this.存储 = 存储;
-    const 已保存 = 存储.读取(铃声存储键);
+    this.键 = 键;
+    const 已保存 = 存储.读取(键);
     if (铃声列表.some(编号 => 编号 === 已保存)) this.铃声 = 已保存 || 默认铃声;
   }
   当前(): string { return this.铃声; }
+  名称(): string { return this.当前定义().名称键; }
+  当前定义() { return 取铃声(this.铃声); }
   设置(编号: string): boolean {
     if (!铃声列表.some(候选 => 候选 === 编号)) return false;
     this.铃声 = 编号;
-    this.存储.保存(铃声存储键, 编号);
+    this.存储.保存(this.键, 编号);
     return true;
   }
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 广告文案 } from './广告文案.js';
 import { 创建消防梯 } from './消防梯.js';
-import { 添加建筑细节 } from './建筑细节.js';
+import { 添加建筑细节, 屋顶物件贴图族 } from './建筑细节.js';
 import {
   Fn,
   vec2,
@@ -31,6 +31,7 @@ import {
   创建战前建筑材质,
   创建幕墙材质,
   创建广告牌材质,
+  创建贴图材质,
   滤波器脉冲,
   城市统一量
 } from './TSL材质.js';
@@ -40,6 +41,7 @@ import { 创建建筑占地 } from './建筑占地.js';
 import { 规划屋顶广告块数, 广告离顶高, 水塔底部高度, 屋顶物件落地 } from '../../../shared/domain/屋顶物件.js';
 import { 多边形包含点, 多边形与盒相交 } from './建筑碰撞.js';
 import { 铺装广场矩形, 公园树位, 人行道街块 } from './城市网格.js';
+import { 立面贴图族 } from '../../../shared/domain/立面规格.js';
 import { 桑葚32随机 } from './随机.js';
 
 
@@ -150,6 +152,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
 
   const facades = [
     [创建战前建筑材质, {
+      贴图族: 立面贴图族.住宅砖楼,
       stoneColor: 0xc2b7a1,
       trimColor: 0x9e937f,
       windowGlassColor: 0x1a2836,
@@ -160,6 +163,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
       seed: 12.4
     }],
     [创建战前建筑材质, {
+      贴图族: 立面贴图族.战前砖石,
       stoneColor: 0xa45a45,
       trimColor: 0xcab9a0,
       windowGlassColor: 0x16222e,
@@ -476,14 +480,14 @@ function 构建城市街块(scene, landmarkColliders = []) {
   const MAX_AWNINGS = 1800;
   const MAX_SHEDS = 300;
 
-  const corniceMat = new THREE.MeshStandardNodeMaterial({ color: 0xc8bca6, roughness: 0.78, metalness: 0.08 });
+  const corniceMat = 创建贴图材质(屋顶物件贴图族.檐口, { 底色: 0xc8bca6, 粗糙度: 0.78, 金属度: 0.08, 名称: '檐口-洞石' });
   const corniceInst = new THREE.InstancedMesh(unitBox, corniceMat, MAX_CORNICES);
   corniceInst.castShadow = true;
   corniceInst.receiveShadow = true;
   corniceInst.frustumCulled = false;
   group.add(corniceInst);
 
-  const woodMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.78 });
+  const woodMat = 创建贴图材质(屋顶物件贴图族.水塔桶身, { 粗糙度: 0.78, 名称: '水塔桶身-木材' });
   woodMat.colorNode = Fn(() => {
     const u = uv();
     const staveCoord = u.x.mul(28.0);
@@ -493,8 +497,8 @@ function 构建城市街块(scene, landmarkColliders = []) {
     const isHoop = 滤波器脉冲(fract(bandCoord), 0.42, 0.58, fwidth(bandCoord));
     return mix(staveTone, color(0x1f2328), isHoop);
   })();
-  const roofCapMat = new THREE.MeshStandardNodeMaterial({ color: 0x3b4045, roughness: 0.65, metalness: 0.3 });
-  const legMat = new THREE.MeshStandardNodeMaterial({ color: 0x262b30, roughness: 0.45, metalness: 0.68 });
+  const roofCapMat = 创建贴图材质(屋顶物件贴图族.水塔顶盖, { 底色: 0x3b4045, 粗糙度: 0.65, 金属度: 0.3, 名称: '水塔顶盖-金属' });
+  const legMat = 创建贴图材质(屋顶物件贴图族.水塔支架, { 底色: 0x262b30, 粗糙度: 0.45, 金属度: 0.68, 名称: '水塔支架-金属' });
   const barrelGeo = new THREE.CylinderGeometry(1.65, 1.75, 3.6, 12);
   const coneGeo = new THREE.ConeGeometry(1.9, 1.5, 12);
 
@@ -616,7 +620,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
     return sInst;
   });
 
-  const shedMat = new THREE.MeshStandardNodeMaterial({ color: 0x214f37, roughness: 0.6, metalness: 0.25 });
+  const shedMat = 创建贴图材质(屋顶物件贴图族.棚架, { 底色: 0x214f37, 粗糙度: 0.6, 金属度: 0.25, 名称: '棚架-涂装钢' });
   const shedInst = new THREE.InstancedMesh(unitBox, shedMat, MAX_SHEDS);
   shedInst.castShadow = shedInst.receiveShadow = true;
   shedInst.frustumCulled = false;

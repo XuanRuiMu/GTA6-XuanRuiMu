@@ -45,7 +45,7 @@ const {
 } = await import('../../shared/domain/存档.js');
 const {
   存档键, 临时键, 写档, 读档, 删档, 列出槽位, 建内存存储, 采集状态, 恢复状态, 安装自动存档,
-  校验可恢复, 解析恢复事件, 回收拒原因键, 请求服务端恢复, 记录原生任务存档, 取缓存原生任务存档
+  校验可恢复, 解析恢复事件, 回收拒原因键, 请求服务端恢复, 请求服务端保存, 记录原生任务存档, 取缓存原生任务存档
 } = await import('../../client/gameplay/存档.js');
 const { 暂停标签定义, 下一个暂停标签, 主菜单项定义 } = await import('../../client/ui/暂停菜单.js');
 const { 槽位显示, 存档界面 } = await import('../../client/ui/存档界面.js');
@@ -494,7 +494,7 @@ test('槽位显示_空位与损坏与正常三种呈现', () => {
   assert.ok(坏.摘要文本.includes('存档已损坏'));
   assert.ok(坏.摘要文本.includes('存档校验不通过'));
 
-  const 好 = 槽位显示({ 槽位: '3', 存档: { 版本: 存档版本, 保存时间: 0, 校验: 'x', 内容: 样例内容() }, 空位: false, 损坏原因: null });
+  const 好 = 槽位显示({ 槽位: '3', 存档: { 版本: 存档版本, 保存时间: 0, 校验: 'x', 权威: '本地', 内容: 样例内容() }, 空位: false, 损坏原因: null });
   assert.equal(好.空, false);
   assert.ok(好.摘要文本.includes('LUCIA'));
   assert.ok(好.摘要文本.includes('3:12'));
@@ -538,15 +538,13 @@ test('服务端恢复_合法存档发出 save:load 并带回执', () => {
   (globalThis as unknown as { __leonidaWorld?: unknown }).__leonidaWorld = {
     发送(动作: string, 参数?: Record<string, unknown>) { 发出.push({ 动作, 参数 }); }
   };
-  const 文件 = { 版本: 存档版本, 保存时间: 1, 校验: 'abcd1234', 内容: 样例内容() };
-  assert.equal(请求服务端恢复(文件), true);
+  assert.equal(请求服务端恢复('1'), true);
   assert.equal(发出.length, 1);
   assert.equal(发出[0].动作, 'save:load');
-  assert.equal((发出[0].参数 as { 版本: number }).版本, 存档版本);
-  assert.equal((发出[0].参数 as { 校验: string }).校验, 'abcd1234');
+  assert.deepEqual(发出[0].参数, { 槽位: '1' });
 
-  const 通知 = 解析恢复事件({ detail: { type: 'save:loaded', payload: { 恢复: ['位置', '现金', '武器', '收藏', '任务进度'], 降级: [], 现金: 48250 } } });
-  assert.deepEqual(通知, { 种类: '成功', 回执: { 恢复: ['位置', '现金', '武器', '收藏', '任务进度'], 降级: [], 现金: 48250 } });
+  const 通知 = 解析恢复事件({ detail: { type: 'save:loaded', payload: { 恢复: ['位置', '现金', '武器', '收藏', '任务进度'], 降级: [], 越权: ['现金'], 现金: 48250 } } });
+  assert.deepEqual(通知, { 种类: '成功', 回执: { 恢复: ['位置', '现金', '武器', '收藏', '任务进度'], 降级: [], 拒绝: ['现金'], 现金: 48250 } });
   delete (globalThis as unknown as { __leonidaWorld?: unknown }).__leonidaWorld;
 });
 
@@ -577,10 +575,10 @@ test('服务端恢复_发送前先在本地挡住明显越界的存档', () => {
 
 test('存档界面_三种回执都能翻成人话', () => {
   const 界面 = new 存档界面({ 存储: 建内存存储(), 世界: 造假世界(), 现在: () => 1 });
-  const 成功 = 界面.回执文案({ 种类: '成功', 回执: { 恢复: ['位置', '现金'], 降级: [], 现金: 10 } }, '1');
+  const 成功 = 界面.回执文案({ 种类: '成功', 回执: { 恢复: ['位置', '现金'], 降级: [], 拒绝: [], 现金: 10 } }, '1');
   assert.ok(成功.includes('已恢复'));
   assert.ok(成功.includes('位置'));
-  const 降级 = 界面.回执文案({ 种类: '成功', 回执: { 恢复: ['位置'], 降级: ['载具不存在，退回步行'], 现金: 10 } }, '1');
+  const 降级 = 界面.回执文案({ 种类: '成功', 回执: { 恢复: ['位置'], 降级: ['载具不存在，退回步行'], 拒绝: [], 现金: 10 } }, '1');
   assert.ok(降级.includes('降级'));
   assert.ok(降级.includes('载具不存在'));
   const 拒绝 = 界面.回执文案({ 种类: '拒绝', 代码: '现金越界' }, '1');
@@ -604,11 +602,13 @@ test('原生任务存档_按快照缓存_缺失时保留上一份', () => {
   void 快照;
 });
 
-test('存档内容_带上缓存的原生任务存档并随 save:load 发出', () => {
+test('存档内容_本地存档带本地权威标记_联机保存只送非经济字段', () => {
   记录原生任务存档({ 原生任务存档: { 版本: 1, 活动任务: 'welcome-vice-city', 任务: {}, 已错过: [] } });
   const 世界 = 造假世界();
   世界.状态.x = 3;
   世界.状态.z = 4;
+  世界.状态.现金 = 999;
+  世界.状态.任务 = [{ id: 'm1', 状态: '进行中', 步骤: 1 }];
   const 内容 = 采集状态(世界);
   assert.ok(内容);
   if (!内容) return;
@@ -618,11 +618,18 @@ test('存档内容_带上缓存的原生任务存档并随 save:load 发出', ()
   const 读 = 读档(存储, '1');
   assert.equal(读.成功, true);
   if (!读.成功) return;
-  const 发出: Array<Record<string, unknown>> = [];
-  (globalThis as unknown as { __leonidaWorld?: unknown }).__leonidaWorld = { 发送(_动作: string, 参数?: Record<string, unknown>) { 发出.push(参数 ?? {}); } };
-  请求服务端恢复(读.存档);
-  const 载荷内容 = (发出[0] as { 内容: { 原生任务存档: { 活动任务: string } } }).内容;
-  assert.equal(载荷内容.原生任务存档.活动任务, 'welcome-vice-city');
+  assert.equal(读.存档.权威, '本地');
+  const 发出: Array<{ 动作: string; 参数: Record<string, unknown> }> = [];
+  (globalThis as unknown as { __leonidaWorld?: unknown }).__leonidaWorld = { 发送(动作: string, 参数?: Record<string, unknown>) { 发出.push({ 动作, 参数: 参数 ?? {} }); } };
+  assert.equal(请求服务端保存('1', 世界), true);
+  assert.equal(发出[0].动作, 'save:save');
+  assert.equal(发出[0].参数.槽位, '1');
+  assert.equal(发出[0].参数.现金, undefined);
+  assert.equal(发出[0].参数.银行, undefined);
+  assert.equal(发出[0].参数.武器, undefined);
+  assert.equal(发出[0].参数.物品栏, undefined);
+  assert.equal(发出[0].参数.收藏, undefined);
+  assert.deepEqual(发出[0].参数.任务进度, [{ id: 'm1', 状态: '进行中', 步骤: 1 }]);
   delete (globalThis as unknown as { __leonidaWorld?: unknown }).__leonidaWorld;
 });
 

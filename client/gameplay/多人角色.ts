@@ -63,6 +63,7 @@ private readonly 挥手 = (event: Event) => {
       role.group.visible = role.已加载;
       const dx = role.target.x - role.group.position.x, dz = role.target.z - role.group.position.z;
       role.速度 = Math.min(8, Math.hypot(dx, dz) / Math.max(dt, 1 / 60));
+      role.资源.设置距离(role.target.distanceTo(this.相机位置));
       role.资源.更新(dt, role.速度, typeof player.action === 'string' ? 清洗动作(player.action) : '');
     }
     for (const [id, role] of this.角色映射) if (!有效.has(id)) { role.group.visible = false; this.角色映射.delete(id); this.使用中.delete(this.角色池.indexOf(role)); }

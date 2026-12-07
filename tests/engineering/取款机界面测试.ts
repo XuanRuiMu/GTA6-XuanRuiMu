@@ -195,6 +195,10 @@ test('取款机界面_服务端拒绝显示原因而不是伪造成功', () => {
 
 test('短视频界面_进度条暂停与跳帧可用且标注本地派生', () => {
   界面.派发({ type: 'leonida:phone' });
+  const 网格 = 界面.元素('phone-content').querySelector('.phone-grid') as 假元素;
+  assert.ok(Number(网格.dataset.phonePages) > 1, '主屏应用超过一页，需翻页才能看到短视频');
+  const 翻页 = 界面.元素('phone-content').querySelector('[data-phone-pager="next"]') as 假元素;
+  翻页.click();
   const 首页 = 界面.元素('phone-content').querySelectorAll('button').find(按钮 => 按钮.dataset.phoneApp === 'shorts');
   assert.ok(首页);
   首页.click();

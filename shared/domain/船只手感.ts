@@ -45,3 +45,20 @@ export function 推算滑行距离(初速 = 船只手感_待校准.最高速度)
   }
   return 距;
 }
+
+import { 取车辆参数, 估算极速, 步进车辆状态, 默认调校倍率, type 车辆状态, type 步进结果 } from './车辆驱动模型.js';
+import { 辅助默认, type 辅助设置 } from './驾驶辅助.js';
+
+export const 船只驱动车种 = '快艇' as const;
+
+export const 船只驱动参数 = 取车辆参数(船只驱动车种);
+
+export type 船只驱动输入 = Readonly<{ 油门: number; 转向: number }>;
+
+export function 船只模型极速(): number {
+  return 估算极速(船只驱动参数);
+}
+
+export function 船只驱动步进(状态: 车辆状态, 输入: 船只驱动输入, 间隔秒: number, 辅助: 辅助设置 = 辅助默认): 步进结果 {
+  return 步进车辆状态(状态, { 油门: 输入.油门, 刹车: 0, 转向: 输入.转向 }, 船只驱动参数, 辅助, 间隔秒, 默认调校倍率);
+}

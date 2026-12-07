@@ -616,6 +616,13 @@ function 信号灯相位(time, isAvenue) {
   return t < avenueRed ? 'red' : t < streetAmber ? 'green' : 'amber';
 }
 
+function 黄灯剩余秒(轴序号, 时间秒) {
+  const { cycle, avenueAmber, avenueRed, streetAmber } = 信号灯时序;
+  const t = ((时间秒 % cycle) + cycle) % cycle;
+  if (轴序号 === 0) return t >= avenueAmber && t < avenueRed ? avenueRed - t : 0;
+  return t >= streetAmber && t < cycle ? cycle - t : 0;
+}
+
 function 行人过街信号(time, isAvenue) {
   const { cycle, avenueRed, walk } = 信号灯时序;
   const t = (((time - (isAvenue ? 0 : avenueRed)) % cycle) + cycle) % cycle;
@@ -670,5 +677,6 @@ export {
   旧帧坐标换算,
   是否在输入框打字,
   信号灯相位,
+  黄灯剩余秒,
   行人过街信号
 };

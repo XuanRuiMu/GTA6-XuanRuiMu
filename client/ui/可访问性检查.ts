@@ -53,3 +53,34 @@ export function 缺失引用(引用键: Iterable<string>, 已有键: Iterable<st
   const 已有 = new Set(已有键);
   return [...new Set(引用键)].filter(键 => 键.length > 0 && !已有.has(键)).sort();
 }
+
+import { 色盲调色, 色盲模式列表 as 色盲模式清单, type 色盲模式 as 色盲模式类型, type 色彩 } from '../../shared/domain/可访问性偏好.js';
+
+export const 色盲模式列表 = 色盲模式清单;
+
+export type 色盲模式 = 色盲模式类型;
+
+export const 色盲基础色板: Readonly<Record<string, string>> = Object.freeze({
+  危险: '#e5484d',
+  警告: '#f5a623',
+  安全: '#30a46c',
+  信息: '#3b82f6',
+  目标: '#8b5cf6'
+});
+
+function 转十六进制(色: 色彩): string {
+  const 段 = (值: number): string => Math.max(0, Math.min(255, Math.round(值))).toString(16).padStart(2, '0');
+  return `#${段(色.红)}${段(色.绿)}${段(色.蓝)}`;
+}
+
+export function 调色十六进制(模式: 色盲模式, 文: unknown): string {
+  const 原 = 解析十六进制(文);
+  if (!原) return typeof 文 === 'string' ? 文 : '';
+  return 转十六进制(色盲调色(模式, 原));
+}
+
+export function 生成色盲变量(模式: 色盲模式): Record<string, string> {
+  const 结果: Record<string, string> = {};
+  for (const [名, 值] of Object.entries(色盲基础色板)) 结果[`--可访问-${名}`] = 调色十六进制(模式, 值);
+  return 结果;
+}

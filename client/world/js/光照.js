@@ -20,11 +20,28 @@ import {
   select,
   renderGroup
 } from 'three/tsl';
-import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
 import { 城市统一量 } from './TSL材质.js';
+import { 天空系统 } from './天空系统.js';
+import { 云层系统 } from './云层.js';
+import { 天气系统 } from './天气.js';
+import {
+  取预设时段参数,
+  取预设时段,
+  太阳方向,
+  月亮方向,
+  雾密度,
+  天气参数表,
+  天气雾色调,
+  天气雾色混合,
+  天气太阳压暗系数,
+  天气环境压暗系数,
+  闪光太阳增益,
+  闪光环境增益
+} from '../../../shared/domain/天气.js';
+import { 取画质预设 } from '../../../shared/domain/画质档.js';
 
 let 阴影刷新间隔 = 1;
 let 阴影帧序 = 0;
@@ -45,146 +62,47 @@ export function 取阴影刷新间隔() {
   return 阴影刷新间隔;
 }
 
-
-const GRID_BEARING = 29.02;
-function skyDirection(elevation, bearing) {
-  const el = elevation * Math.PI / 180;
-  const az = (bearing - GRID_BEARING) * Math.PI / 180;
-  return new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az));
-}
-
-const RAYLEIGH = 3;
 const MIE_DIRECTIONAL_G = 0.7;
-
-const SKY_SUN_MIN_Y = Math.sin(-1.5 * Math.PI / 180);
-
 const SHADOW_MIN_SUN_Y = Math.sin(5 * Math.PI / 180);
 const SHADOW_RANGE = 550;
 
-const TIME_PRESETS = {
-  golden: {
-    id: 'golden',
-    sunDir: skyDirection(6, 299), 
-    lightColor: 0xffd2a6, 
-    lightIntensity: 6.4,
-    hemiSky: 0x9abbe6,
-    hemiGround: 0xc88a62, 
-    hemiIntensity: 1.20,
-    skyTop: 0x2c568c,
-    skyHorizon: 0xebd1b5,
-    fogColor: 0xdcc5ae,
-    fogDensity: 0.00017,
-    interiorGlow: 0.48,
-    windowLight: 0.30,
-    roadWetness: 0.28,
-    envIntensity: 0.70,
-    canyonBounce: 0.52,
-    mieCoefficient: 0.03, 
-    cloudCoverage: 0.36,
-    cloudDensity: 0.38,
-    skyExposure: 0.25,
-    nightFactor: 0.0,
-    glowZenith: 0x46588c, 
-    glowHorizon: 0x7c7489
-  },
-  midday: {
-    id: 'midday',
-    sunDir: skyDirection(58, 118),
-    lightColor: 0xfff5e8,
-    lightIntensity: 9.0,
-    hemiSky: 0xaad2ff,
-    hemiGround: 0xb89678, 
-    hemiIntensity: 1.05,
-    skyTop: 0x225ea8,
-    skyHorizon: 0xc8dff5,
-    fogColor: 0xc6dcf2,
-    fogDensity: 0.00009,
-    interiorGlow: 0.24,
-    windowLight: 0.0,
-    roadWetness: 0.08,
-    envIntensity: 0.72,
-    canyonBounce: 0.58,
-    mieCoefficient: 0.02, 
-    cloudCoverage: 0.32,
-    cloudDensity: 0.35,
-    skyExposure: 0.07,
-    nightFactor: 0.0,
-    glowZenith: 0x000000,
-    glowHorizon: 0x000000
-  },
-  twilight: {
-    id: 'twilight',
-    sunDir: skyDirection(-5, 305), 
-    moonDir: skyDirection(8, 125), 
-    lightColor: 0x8cb0e8,
-    lightIntensity: 0.0, 
-    hemiSky: 0x4c6ca8,
-    hemiGround: 0x6e5048,
-    hemiIntensity: 1.10,
-    skyTop: 0x102248,
-    skyHorizon: 0xb86b6c,
-    fogColor: 0x353c58,
-    fogDensity: 0.00032,
-    interiorGlow: 1.25,
-    windowLight: 0.72,
-    roadWetness: 0.55,
-    envIntensity: 0.5,
-    canyonBounce: 0.32,
-    mieCoefficient: 0.02, 
-    cloudCoverage: 0.40,
-    cloudDensity: 0.42,
-    skyExposure: 6.0,
-    nightFactor: 0.0,
-    glowZenith: 0x22386e, 
-    glowHorizon: 0x2e3a5e
-  },
-  midnight: {
-    id: 'midnight',
-    sunDir: skyDirection(-20, 335), 
-    moonDir: skyDirection(22, 165), 
-    lightColor: 0x8cb0e8,
-    lightIntensity: 0.5, 
-    hemiSky: 0x6e7286, 
-    hemiGround: 0x55505c,
-    hemiIntensity: 1.45,
-    skyTop: 0x10131a,
-    skyHorizon: 0x3a3029,
-    fogColor: 0x1a1816,
-    fogDensity: 0.0002, 
-    interiorGlow: 1.62,
-    windowLight: 1.0,
-    roadWetness: 0.62,
-    envIntensity: 0.72,
-    canyonBounce: 0.18,
-    mieCoefficient: 0.025,
-    cloudCoverage: 0.22,
-    cloudDensity: 0.25,
-    skyExposure: 0.022,
-    nightFactor: 1.0, 
-    glowZenith: 0x15171d,
-    glowHorizon: 0x524840
-  }
-};
-
-const COLOR_KEYS = ['lightColor', 'hemiSky', 'hemiGround', 'skyTop', 'skyHorizon', 'fogColor', 'glowZenith', 'glowHorizon'];
+const COLOR_KEYS = ['lightColor', 'hemiSky', 'hemiGround', 'skyTop', 'skyHorizon', 'fogColor'];
 const AMOUNT_KEYS = ['hemiIntensity', 'fogDensity', 'interiorGlow', 'windowLight', 'roadWetness', 'envIntensity', 'canyonBounce',
   'mieCoefficient', 'cloudCoverage', 'cloudDensity', 'nightFactor'];
 
-function lightingState() {
+function 照明状态() {
   const s = { lightDir: new THREE.Vector3(), sunDir: new THREE.Vector3(), moon: false, lightIntensity: 0, skyExposure: 1 };
   for (const k of COLOR_KEYS) s[k] = new THREE.Color();
   for (const k of AMOUNT_KEYS) s[k] = 0;
   return s;
 }
 
-function presetState(p, s) {
-  s.lightDir.copy(p.moonDir || p.sunDir);
-  s.sunDir.copy(p.sunDir);
-  s.moon = !!p.moonDir;
-  s.lightIntensity = p.lightIntensity;
-  s.skyExposure = p.skyExposure;
-  for (const k of COLOR_KEYS) s[k].setHex(p[k]);
-  for (const k of AMOUNT_KEYS) s[k] = p[k];
+function 时段照明状态(参数, s) {
+  const 太阳 = 太阳方向(参数);
+  const 月亮 = 月亮方向(参数);
+  s.sunDir.set(太阳.x, 太阳.y, 太阳.z);
+  s.moon = 参数.月光强度 > 0;
+  if (s.moon) s.lightDir.set(月亮.x, 月亮.y, 月亮.z);
+  else s.lightDir.copy(s.sunDir);
+  s.lightIntensity = s.moon ? 参数.月光强度 : 参数.太阳强度;
+  s.skyExposure = 参数.天空曝光;
+  s.lightColor.setHex(参数.光色);
+  s.hemiSky.setHex(参数.天光色);
+  s.hemiGround.setHex(参数.地面色);
+  s.skyTop.setHex(参数.天顶色);
+  s.skyHorizon.setHex(参数.地平色);
+  s.fogColor.setHex(参数.雾色);
+  s.hemiIntensity = 参数.环境光强度;
+  s.fogDensity = 雾密度(天气参数表.晴.能见度米);
+  s.interiorGlow = 参数.室内光;
+  s.windowLight = 参数.窗光;
+  s.roadWetness = 参数.路面湿;
+  s.envIntensity = 参数.环境强度;
+  s.canyonBounce = 参数.峡谷反弹;
+  s.mieCoefficient = 参数.米氏系数;
+  s.cloudCoverage = 参数.云量;
+  s.cloudDensity = 参数.云密度;
+  s.nightFactor = 参数.夜间系数;
   return s;
 }
 
@@ -213,55 +131,40 @@ function blendStates(a, b, t, out) {
   return out;
 }
 
+function 按夜间缩放(值, 夜间系数, 基准) {
+  if (基准 <= 0) return 0;
+  return Math.max(0, Math.min(1, 值 * (夜间系数 / 基准)));
+}
+
 class 光照系统 {
   constructor(scene, renderer = null) {
     this.scene = scene;
     this.activePresetId = 'golden';
-    this.state = lightingState();
-    this.from = lightingState();
-    this.to = lightingState();
+    this.state = 照明状态();
+    this.from = 照明状态();
+    this.to = 照明状态();
     this.transition = null;
+    this.天气参数 = null;
+    this.闪光增益 = 0;
+    this.环境重烘请求 = false;
+    this.画质预设 = 取画质预设('medium');
 
     SunLight.registerNode(SunLightNode);
 
     this.scene.fog = new THREE.FogExp2(0xdcc5ae, 0.00024);
     this.scene.background = null;
 
-    this.sky = new SkyMesh();
-    this.sky.scale.setScalar(200000);
-    this.sky.rayleigh.value = RAYLEIGH;
-    this.sky.mieCoefficient.value = TIME_PRESETS.golden.mieCoefficient;
-    this.sky.mieDirectionalG.value = MIE_DIRECTIONAL_G;
-    this.sky.cloudScale.value = 0.00018;
-    this.sky.cloudSpeed.value = 0.000015;
-    this.sky.cloudCoverage.value = 0.36;
-    this.sky.cloudDensity.value = 0.38;
-    this.sky.cloudElevation.value = 0.52;
+    this.sky = new 天空系统();
+    this.scene.add(this.sky.网格);
 
-    this.uSkyExposure = uniform(0.148);
-    this.uNightFactor = uniform(0.0);
-    this.uHazeSunDir = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
-    this.uHazeSunColor = uniform(new THREE.Color(0x000000)).setGroup(renderGroup);
-    this.uGlowZenith = uniform(new THREE.Color(0x000000));
-    this.uGlowHorizon = uniform(new THREE.Color(0x000000));
-    const rawSkyNode = this.sky.material.colorNode;
-    this.sky.material.colorNode = Fn(() => {
-      const raw = rawSkyNode;
-      const dayCol = raw.rgb.mul(this.uSkyExposure);
-      const down = float(1.0).sub(max(normalize(positionWorld.sub(cameraPosition)).y, 0.0));
-      const glow = mix(this.uGlowZenith, this.uGlowHorizon, down.mul(down).mul(down).mul(down));
-      const finalSky = dayCol.mul(float(1.0).sub(this.uNightFactor)).add(glow);
-      return vec4(finalSky, float(1.0));
-    })();
-
-    this.scene.add(this.sky);
+    this.云层 = new 云层系统(this.scene, this.画质预设);
 
     this.pmremGenerator = renderer ? new THREE.PMREMGenerator(renderer) : null;
     this.envScene = new THREE.Scene();
     this.envRenderTarget = null;
 
-    this.sunLight = new SunLight(TIME_PRESETS.golden.lightColor, TIME_PRESETS.golden.lightIntensity);
-    this.sunLight.position.copy(TIME_PRESETS.golden.sunDir);
+    this.sunLight = new SunLight(0xfff5e8, 9);
+    this.sunLight.position.copy(this.sky.u太阳方向.value);
     this.sunLight.castShadow = true;
     const tile = 2048;
     this.阴影范围米 = SHADOW_RANGE;
@@ -296,11 +199,22 @@ class 光照系统 {
     this.hemiLight.position.set(0, 300, 0);
     this.scene.add(this.hemiLight);
 
+    this.雾色混合 = new THREE.Color(天气雾色调);
+    this.uHazeSunDir = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
+    this.uHazeSunColor = uniform(new THREE.Color(0x000000)).setGroup(renderGroup);
+    this.uFogDensity = uniform(雾密度(天气参数表.晴.能见度米)).setGroup(renderGroup);
+    this.uFogHeight = uniform(900.0).setGroup(renderGroup);
+
     this.applyPreset('golden');
 
-    this.uFogDensity = uniform(TIME_PRESETS.golden.fogDensity).setGroup(renderGroup);
-    this.uFogHeight = uniform(900.0).setGroup(renderGroup);
     if (this.envRenderTarget) this.scene.fogNode = this.createAerialFogNode();
+
+    this.天气 = new 天气系统({
+      场景: this.scene,
+      光照: this,
+      云层: this.云层,
+      预设: this.画质预设
+    });
   }
 
   createAerialFogNode() {
@@ -327,36 +241,36 @@ class 光照系统 {
 
   bakeEnvironmentMap() {
     if (!this.pmremGenerator) return;
-    this.sky.showSunDisc.value = 0;
-    this.envScene.add(this.sky);
+    this.sky.设置太阳显示(0);
+    this.envScene.add(this.sky.网格);
     this.envRenderTarget = this.pmremGenerator.fromScene(this.envScene, 0, 0.1, 100, {
       renderTarget: this.envRenderTarget
     });
     this.scene.environment = this.envRenderTarget.texture;
-    this.sky.showSunDisc.value = 1;
-    this.scene.add(this.sky);
+    this.sky.设置太阳显示(1);
+    this.scene.add(this.sky.网格);
   }
 
   applyPreset(presetId, force = false) {
-    const p = TIME_PRESETS[presetId] || TIME_PRESETS.golden;
-    if (!force && this.activePresetId === p.id && !this.transition && this.envRenderTarget !== null) {
+    if (!(presetId in { golden: 1, midday: 1, twilight: 1, midnight: 1 })) presetId = 'golden';
+    if (!force && this.activePresetId === presetId && !this.transition && this.envRenderTarget !== null) {
       return;
     }
-    this.activePresetId = p.id;
+    this.activePresetId = presetId;
     this.transition = null;
-    this.applyState(presetState(p, this.state));
+    this.applyState(时段照明状态(取预设时段参数(presetId), this.state));
   }
 
   transitionTo(presetId, seconds = 2) {
-    const p = TIME_PRESETS[presetId] || TIME_PRESETS.golden;
-    if (this.activePresetId === p.id) return;
+    if (!(presetId in { golden: 1, midday: 1, twilight: 1, midnight: 1 })) presetId = 'golden';
+    if (this.activePresetId === presetId) return;
     if (!(seconds > 0) || !this.envRenderTarget) {
-      this.applyPreset(p.id);
+      this.applyPreset(presetId);
       return;
     }
-    this.activePresetId = p.id;
-    blendStates(this.state, this.state, 0, this.from); 
-    presetState(p, this.to);
+    this.activePresetId = presetId;
+    blendStates(this.state, this.state, 0, this.from);
+    时段照明状态(取预设时段参数(presetId), this.to);
     this.transition = { start: performance.now(), seconds, baked: -Infinity };
   }
 
@@ -376,19 +290,6 @@ class 光照系统 {
     this.scene.fog.density = s.fogDensity * this.雾密度倍率;
     if (this.uFogDensity) this.uFogDensity.value = s.fogDensity * this.雾密度倍率;
 
-    this.sky.mieCoefficient.value = s.mieCoefficient;
-    this.sky.cloudCoverage.value = s.cloudCoverage;
-    this.sky.cloudDensity.value = s.cloudDensity;
-    const skySun = this.sky.sunPosition.value.copy(s.sunDir);
-    if (skySun.y < SKY_SUN_MIN_Y) {
-      const k = Math.sqrt(1 - SKY_SUN_MIN_Y * SKY_SUN_MIN_Y) / Math.hypot(skySun.x, skySun.z);
-      skySun.set(skySun.x * k, SKY_SUN_MIN_Y, skySun.z * k);
-    }
-    this.uSkyExposure.value = s.skyExposure;
-    this.uNightFactor.value = s.nightFactor;
-    this.uGlowZenith.value.copy(s.glowZenith);
-    this.uGlowHorizon.value.copy(s.glowHorizon);
-
     城市统一量.uSunColor.value.copy(s.lightColor).multiplyScalar(Math.min(1, s.lightIntensity));
     城市统一量.uSkyTopColor.value.copy(s.skyTop);
     城市统一量.uSkyHorizonColor.value.copy(s.skyHorizon);
@@ -399,7 +300,61 @@ class 光照系统 {
     城市统一量.uCanyonBounce.value = s.canyonBounce;
 
     this.scene.environmentIntensity = s.envIntensity;
+
+    const 参数 = 取预设时段参数(this.activePresetId);
+    const 基准夜 = Math.max(0.001, 参数.夜间系数);
+    this.sky.应用时段(参数, s.lightColor, {
+      太阳: s.sunDir,
+      月亮: 月亮方向(参数),
+      太阳强度: s.moon ? 0 : s.lightIntensity,
+      天空曝光: s.skyExposure,
+      夜间系数: s.nightFactor,
+      星空亮度: 按夜间缩放(参数.星空亮度, s.nightFactor, 基准夜),
+      银河亮度: 按夜间缩放(参数.银河亮度, s.nightFactor, 基准夜),
+      光污染: 按夜间缩放(参数.光污染, s.nightFactor, 基准夜)
+    });
+    this.sky.应用天气(this.天气参数 ?? 天气参数表.晴);
+    if (this.云层?.应用时段) this.云层.应用时段(参数, { x: s.sunDir.x, y: s.sunDir.y, z: s.sunDir.z });
+    if (this.天气参数) this.应用天气参数(this.天气参数, 取预设时段(this.activePresetId), false);
+
     if (bake) this.bakeEnvironmentMap();
+    this.环境重烘请求 = false;
+  }
+
+  应用天气参数(参数, 时段名, 包含天空 = true) {
+    this.天气参数 = 参数;
+    if (!this.state) return;
+    const 压暗 = Math.max(0, Math.min(1, 参数.光照压暗));
+    this.sunLight.intensity = this.state.lightIntensity * (1 - 压暗 * 天气太阳压暗系数) + this.闪光增益 * 闪光太阳增益;
+    this.hemiLight.intensity = this.state.hemiIntensity * (1 - 压暗 * 天气环境压暗系数) + this.闪光增益 * 闪光环境增益;
+    城市统一量.uSunColor.value.copy(this.state.lightColor).multiplyScalar(Math.max(0, Math.min(1, this.sunLight.intensity)));
+    城市统一量.uRoadWetness.value = Math.max(this.state.roadWetness, 参数.地面积水);
+    城市统一量.uWindowLight.value = Math.min(1, this.state.windowLight + 压暗 * 0.35);
+    城市统一量.uInteriorGlow.value = this.state.interiorGlow + 压暗 * 0.4;
+    const 雾 = 雾密度(参数.能见度米) * this.雾密度倍率;
+    this.scene.fog.density = 雾;
+    if (this.uFogDensity) this.uFogDensity.value = 雾;
+    this.scene.fog.color.copy(this.state.fogColor).lerp(this.雾色混合, 参数.天空浑浊度 * 天气雾色混合);
+    if (包含天空) {
+      this.sky.应用天气(参数);
+      this.sky.设置闪光(this.闪光增益);
+    }
+  }
+
+  设置闪光增益(值) {
+    this.闪光增益 = Math.max(0, Math.min(4, Number(值) || 0));
+  }
+
+  请求环境重烘() {
+    this.环境重烘请求 = true;
+  }
+
+  设置画质(预设或档位) {
+    const 预设 = typeof 预设或档位 === 'string' ? 取画质预设(预设或档位) : 预设或档位;
+    if (!预设) return;
+    this.画质预设 = 预设;
+    if (this.云层?.设置画质) this.云层.设置画质(预设);
+    if (this.天气?.设置画质) this.天气.设置画质(预设);
   }
 
   update(focusPos) {
@@ -410,8 +365,12 @@ class 光照系统 {
       this.applyState(blendStates(this.from, this.to, t * t * (3 - 2 * t), this.state), bake);
       if (bake) this.transition.baked = now;
       if (t >= 1) this.transition = null;
+    } else if (this.环境重烘请求) {
+      this.bakeEnvironmentMap();
+      this.环境重烘请求 = false;
     }
 
+    if (focusPos) this.sky.更新位置(focusPos);
     const altitude = focusPos && Number.isFinite(focusPos.y) ? Math.max(0, focusPos.y) : 0;
     const 基准 = this.阴影范围米;
     this.sunLight.shadow.camera.far = Math.max(基准 * 0.4, Math.min(基准 * 1.1, 200 + altitude * 1.5));
@@ -429,6 +388,7 @@ class 光照系统 {
     阴影.camera.near = 0.5;
     阴影.camera.far = Math.max(范围 * 0.4, 200);
     阴影.camera.updateProjectionMatrix();
+    this.设置画质(边长 >= 2048 ? 'high' : 边长 >= 1536 ? 'medium' : 'low');
   }
 
   设置阴影刷新档(间隔) {

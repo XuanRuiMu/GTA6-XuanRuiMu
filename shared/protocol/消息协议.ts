@@ -3,11 +3,30 @@ import { 解析水域目的地 } from '../domain/潜水领域.js';
 import { 反馈列表上限, 是反馈编号, type 反馈视图 } from '../domain/反馈领域.js';
 import { 规范室内输入, type 室内输入 } from '../domain/室内场所.js';
 import { 是近战招式 } from '../domain/武器定义.js';
+import { 是闪避方向 } from '../domain/近战领域.js';
 import type { 介入方式 } from '../domain/随机事件.js';
+import { 是槽位 as 是存档槽位, 自动存档槽位 } from '../domain/存档.js';
+
+export type 敌人战术快照字段 = Readonly<{
+  战术状态?: string;
+  压制值: number;
+  投降: boolean;
+}>;
+
+export function 读取敌人战术快照(源: unknown): 敌人战术快照字段 {
+  const 表 = 源 && typeof 源 === 'object' ? 源 as Record<string, unknown> : {};
+  const 状态 = typeof 表.战术状态 === 'string' ? 表.战术状态 : undefined;
+  const 压 = Number(表.压制值);
+  return {
+    ...(状态 ? { 战术状态: 状态 } : {}),
+    压制值: Number.isFinite(压) ? Math.max(0, Math.min(100, 压)) : 0,
+    投降: 表.投降 === true
+  };
+}
 
 export const 模拟步长 = 1 / 20;
-export const 协议版本 = 16;
-export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14, 15, 16]);
+export const 协议版本 = 17;
+export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14, 15, 16, 17]);
 export const 视角偏航满量 = Math.PI;
 export const 视角俯仰满量 = Math.PI / 2;
 export function 编码视角(偏航: number, 俯仰: number): { lookX: number; lookY: number } {
@@ -36,7 +55,13 @@ export type 客户端消息 =
   | { type: 'weapon:fire'; held: boolean }
   | { type: 'weapon:cycle'; direction: 1 | -1 }
   | { type: 'combat:shoot'; held?: boolean }
-  | { type: 'combat:melee'; 招式: '轻击' | '重击' }
+  | { type: 'combat:melee'; 招式: '轻击' | '重击'; 目标?: string }
+  | { type: 'combat:guard'; 按住: boolean }
+  | { type: 'combat:dodge'; 方向: '前' | '后' | '左' | '右' }
+  | { type: 'combat:grab'; 目标?: string }
+  | { type: 'combat:release' }
+  | { type: 'combat:execute'; 目标?: string }
+  | { type: 'combat:escape' }
   | { type: 'traffic:explosion'; x: number; z: number }
   | { type: 'traffic:struck'; x: number; z: number; speed: number }
   | { type: 'traffic:street-kill'; x: number; z: number }
@@ -78,16 +103,34 @@ export type 客户端消息 =
   | { type: 'item:split'; 物品id: string; 槽位: number; 数量: number }
   | { type: 'item:merge'; 物品id: string; 槽位: number }
   | { type: 'item:pickup'; 掉落id: string }
+  | { type: 'storage:open'; vehicleId: string }
+  | { type: 'storage:close' }
+  | { type: 'storage:put'; 物品id: string; 数量: number }
+  | { type: 'storage:take'; 物品id: string; 数量: number }
+  | { type: 'garage:store'; vehicleId: string }
+  | { type: 'garage:take'; vehicleId: string }
+  | { type: 'garage:summon'; vehicleId: string }
+  | { type: 'garage:sell'; vehicleId: string }
+  | { type: 'garage:insure'; vehicleId: string }
+  | { type: 'garage:recover'; vehicleId: string }
+  | { type: 'mod:install'; vehicleId: string; 类别: string }
+  | { type: 'mod:remove'; vehicleId: string; 类别: string }
   | { type: 'bank:deposit'; amount: number }
   | { type: 'bank:withdraw'; amount: number }
+  | { type: 'bank:transfer'; targetId: string; amount: number; requestId: string }
   | { type: 'casino:buy'; amount: number }
   | { type: 'casino:cashout'; amount: number }
   | { type: 'casino:play'; gameId: 'blackjack' | 'roulette' | 'slots' | 'wheel'; bet?: number; roundId?: string }
   | { type: 'animal:interact'; animalId: string; interaction: 'pet' | 'feed' | 'praise' }
   | { type: 'room:invite'; targetId: string }
   | { type: 'room:accept'; inviteId: string }
+  | { type: 'room:decline'; inviteId: string }
+  | { type: 'room:leave' }
+  | { type: 'room:kick'; targetId: string }
+  | { type: 'room:transfer'; targetId: string }
   | { type: 'player:interact'; targetId: string; action: 'wave' | 'team:invite' | 'team:accept' }
-  | { type: 'save:load'; 版本: number; 校验: string; 内容: unknown }
+  | { type: 'save:load'; 槽位: string; 位置?: unknown; 朝向?: number; 当前武器?: string; 任务进度?: unknown; 原生任务存档?: unknown; 版本?: number; 校验?: string; 内容?: unknown }
+  | { type: 'save:save'; 槽位: string; 位置?: unknown; 朝向?: number; 当前武器?: string; 任务进度?: unknown; 游玩秒数?: number; 地名?: string }
   | { type: 'basketball:start' }
   | { type: 'basketball:shoot'; release: number }
   | { type: '反馈:提交'; 类别: string; 正文: string; 联系?: string; 画面?: string; 客户端时间: number }
@@ -150,7 +193,19 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
     if (data.held !== undefined && typeof data.held !== 'boolean') return null;
     return { type: 'combat:shoot', ...(data.held === undefined ? {} : { held: data.held as boolean }) };
   }
-  if (data.type === 'combat:melee') return 是近战招式(data.招式) ? { type: 'combat:melee', 招式: data.招式 } : null;
+  if (data.type === 'combat:melee') {
+    if (!是近战招式(data.招式)) return null;
+    if (data.目标 !== undefined && !是字符串(data.目标, 64)) return null;
+    return { type: 'combat:melee', 招式: data.招式, ...(data.目标 === undefined ? {} : { 目标: data.目标 }) };
+  }
+  if (data.type === 'combat:guard') return typeof data.按住 === 'boolean' ? { type: 'combat:guard', 按住: data.按住 } : null;
+  if (data.type === 'combat:dodge') return 是闪避方向(data.方向) ? { type: 'combat:dodge', 方向: data.方向 } : null;
+  if (data.type === 'combat:grab' || data.type === 'combat:execute') {
+    if (data.目标 !== undefined && !是字符串(data.目标, 64)) return null;
+    return data.目标 === undefined ? { type: data.type } : { type: data.type, 目标: data.目标 };
+  }
+  if (data.type === 'combat:release') return Object.keys(data).every(key => key === 'type') ? { type: 'combat:release' } : null;
+  if (data.type === 'combat:escape') return Object.keys(data).every(key => key === 'type') ? { type: 'combat:escape' } : null;
   if (data.type === 'traffic:explosion') {
     if (!Number.isFinite(data.x) || !Number.isFinite(data.z)) return null;
     if (Math.abs(Number(data.x)) > 8000 || Math.abs(Number(data.z)) > 8000) return null;
@@ -239,17 +294,54 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'item:split') return 是字符串(data.物品id, 48) && 是槽位(data.槽位) && 是件数(data.数量) ? { type: 'item:split', 物品id: data.物品id, 槽位: data.槽位, 数量: data.数量 } : null;
   if (data.type === 'item:merge') return 是字符串(data.物品id, 48) && 是槽位(data.槽位) ? { type: 'item:merge', 物品id: data.物品id, 槽位: data.槽位 } : null;
   if (data.type === 'item:pickup') return 是字符串(data.掉落id, 48) ? { type: 'item:pickup', 掉落id: data.掉落id } : null;
+  if (data.type === 'storage:open') return 是字符串(data.vehicleId, 64) ? { type: 'storage:open', vehicleId: data.vehicleId } : null;
+  if (data.type === 'storage:close') return Object.keys(data).every(key => key === 'type') ? { type: 'storage:close' } : null;
+  if (data.type === 'storage:put') return 是字符串(data.物品id, 48) && Number.isSafeInteger(data.数量) && (data.数量 as number) > 0 ? { type: 'storage:put', 物品id: data.物品id, 数量: data.数量 as number } : null;
+  if (data.type === 'storage:take') return 是字符串(data.物品id, 48) && Number.isSafeInteger(data.数量) && (data.数量 as number) > 0 ? { type: 'storage:take', 物品id: data.物品id, 数量: data.数量 as number } : null;
+  if (data.type === 'garage:store') return 是字符串(data.vehicleId, 64) ? { type: 'garage:store', vehicleId: data.vehicleId } : null;
+  if (data.type === 'garage:take') return 是字符串(data.vehicleId, 64) ? { type: 'garage:take', vehicleId: data.vehicleId } : null;
+  if (data.type === 'garage:summon') return 是字符串(data.vehicleId, 64) ? { type: 'garage:summon', vehicleId: data.vehicleId } : null;
+  if (data.type === 'garage:sell') return 是字符串(data.vehicleId, 64) ? { type: 'garage:sell', vehicleId: data.vehicleId } : null;
+  if (data.type === 'garage:insure') return 是字符串(data.vehicleId, 64) ? { type: 'garage:insure', vehicleId: data.vehicleId } : null;
+  if (data.type === 'garage:recover') return 是字符串(data.vehicleId, 64) ? { type: 'garage:recover', vehicleId: data.vehicleId } : null;
+  if (data.type === 'mod:install') return 是字符串(data.vehicleId, 64) && 是字符串(data.类别, 16) ? { type: 'mod:install', vehicleId: data.vehicleId, 类别: data.类别 } : null;
+  if (data.type === 'mod:remove') return 是字符串(data.vehicleId, 64) && 是字符串(data.类别, 16) ? { type: 'mod:remove', vehicleId: data.vehicleId, 类别: data.类别 } : null;
   if (data.type === 'animal:interact') {
     if (!是字符串(data.animalId, 64) || (data.interaction !== 'pet' && data.interaction !== 'feed' && data.interaction !== 'praise')) return null;
     return { type: 'animal:interact', animalId: data.animalId, interaction: data.interaction };
   }
+  if (data.type === 'bank:transfer') {
+    if (!是字符串(data.targetId, 128) || !是字符串(data.requestId, 64)) return null;
+    if (!是数量(data.amount) || data.amount <= 0) return null;
+    return { type: 'bank:transfer', targetId: data.targetId, amount: data.amount, requestId: data.requestId };
+  }
   if (data.type === 'room:invite' || data.type === 'room:accept') return 是字符串(data.targetId ?? data.inviteId, 128) ? data.type === 'room:invite' ? { type: 'room:invite', targetId: data.targetId as string } : { type: 'room:accept', inviteId: data.inviteId as string } : null;
+  if (data.type === 'room:decline') return 是字符串(data.inviteId, 128) ? { type: 'room:decline', inviteId: data.inviteId } : null;
+  if (data.type === 'room:leave') return Object.keys(data).every(key => key === 'type') ? { type: 'room:leave' } : null;
+  if (data.type === 'room:kick') return 是字符串(data.targetId, 128) ? { type: 'room:kick', targetId: data.targetId } : null;
+  if (data.type === 'room:transfer') return 是字符串(data.targetId, 128) ? { type: 'room:transfer', targetId: data.targetId } : null;
   if (data.type === 'player:interact') return 是字符串(data.targetId, 64) && ['wave', 'team:invite', 'team:accept'].includes(String(data.action)) ? { type: 'player:interact', targetId: data.targetId as string, action: data.action as 'wave' | 'team:invite' | 'team:accept' } : null;
-  if (data.type === 'save:load') {
-    if (typeof data.版本 !== 'number' || !Number.isFinite(data.版本)) return null;
-    if (typeof data.校验 !== 'string' || data.校验.length > 16) return null;
-    if (!data.内容 || typeof data.内容 !== 'object' || Array.isArray(data.内容)) return null;
-    return { type: 'save:load', 版本: data.版本, 校验: data.校验, 内容: data.内容 };
+  if (data.type === 'save:load' || data.type === 'save:save') {
+    const 槽位 = typeof data.槽位 === 'string' && 是存档槽位(data.槽位) ? data.槽位 : data.type === 'save:load' && data.内容 && typeof data.内容 === 'object' && !Array.isArray(data.内容) ? 自动存档槽位 : null;
+    if (!槽位) return null;
+    const 载荷 = {
+      ...(data.位置 === undefined ? {} : { 位置: data.位置 }),
+      ...(typeof data.朝向 === 'number' && Number.isFinite(data.朝向) ? { 朝向: data.朝向 } : {}),
+      ...(typeof data.当前武器 === 'string' && data.当前武器.length <= 32 ? { 当前武器: data.当前武器 } : {}),
+      ...(data.任务进度 === undefined ? {} : { 任务进度: data.任务进度 }),
+      ...(data.type === 'save:load' && data.原生任务存档 !== undefined ? { 原生任务存档: data.原生任务存档 } : {}),
+      ...(data.type === 'save:save' && typeof data.游玩秒数 === 'number' && Number.isFinite(data.游玩秒数) ? { 游玩秒数: data.游玩秒数 } : {}),
+      ...(data.type === 'save:save' && typeof data.地名 === 'string' ? { 地名: data.地名.slice(0, 64) } : {})
+    };
+    if (data.type === 'save:save') return { type: 'save:save', 槽位, ...载荷 };
+    return {
+      type: 'save:load',
+      槽位,
+      ...载荷,
+      ...(typeof data.版本 === 'number' && Number.isFinite(data.版本) ? { 版本: data.版本 } : {}),
+      ...(typeof data.校验 === 'string' && data.校验.length <= 64 ? { 校验: data.校验 } : {}),
+      ...(data.内容 === undefined ? {} : { 内容: data.内容 })
+    };
   }
   if (data.type === 'basketball:start') return { type: 'basketball:start' };
   if (data.type === 'basketball:shoot') return typeof data.release === 'number' && Number.isFinite(data.release) && data.release >= 0 && data.release <= 1 ? { type: 'basketball:shoot', release: data.release } : null;

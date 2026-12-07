@@ -128,6 +128,16 @@ export class 任务领域 {
     日志实例().信息('任务', '奖励发放', { 玩家: ownerId, 任务: taskId });
     return true;
   }
+  复玩(ownerId: string, taskId: string): boolean {
+    const instance = [...this.实例.values()].reverse().find(item => item.status === 'completed' && item.participants.has(ownerId) && item.id.startsWith(`${taskId}:`));
+    if (!instance || instance.participants.size > 1) return false;
+    instance.status = 'aborted';
+    instance.step = 0;
+    instance.startedAt = this.时钟();
+    if (this.玩家任务.get(ownerId) === instance.id) this.玩家任务.delete(ownerId);
+    日志实例().信息('任务', '任务复玩', { 玩家: ownerId, 任务: taskId, 实例: instance.id });
+    return true;
+  }
   回退完成(ownerId: string): void {
     const instance = this.当前(ownerId);
     if (!instance || instance.status !== 'completed') return;

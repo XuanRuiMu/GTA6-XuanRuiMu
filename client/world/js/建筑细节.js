@@ -118,4 +118,14 @@ function 添加建筑细节(b, detail, { masonry, rand, neighbours }) {
   return streetReserves;
 }
 
+export const 屋顶物件贴图族 = Object.freeze({
+  檐口: '洞石',
+  檐口混凝土: '混凝土',
+  水塔桶身: '木材',
+  水塔顶盖: '深色金属',
+  水塔支架: '深色金属',
+  屋顶机组: '深色金属',
+  棚架: '深色金属'
+});
+
 export { 添加建筑细节 };

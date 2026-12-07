@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { 商店目录 } from '../../../shared/domain/经济领域.js';
 import { 商店表 } from '../../../shared/domain/商店实体.js';
+import { 取载具规格 } from '../../../shared/domain/车库领域.js';
 import { 取文本 } from '../../locales/index.js';
 import { 注册每帧回调 } from './帧回调.js';
 import * as 意图 from '../../input/意图.js';
@@ -195,8 +196,14 @@ export function 安装载具储物(配置) {
   const 场景 = 配置?.场景;
   const 取玩家位置 = 配置?.取玩家位置;
   if (!场景 || typeof 取玩家位置 !== 'function') {
-    return { 组: new THREE.Group(), 储物: new 车斗储物(初始货物), 打开: false, 提示文本: () => '', 开关() {}, 销毁() {} };
+    return { 组: new THREE.Group(), 储物: new 车斗储物(初始货物), 打开: false, 提示文本: () => '', 开关() {}, 刷新() {}, 当前载具编号: () => null, 销毁() {} };
   }
+  const 取最近载具 = typeof 配置?.取最近载具 === 'function' ? 配置.取最近载具 : null;
+  const 开合变化 = typeof 配置?.开合变化 === 'function' ? 配置.开合变化 : null;
+  const 取背包 = typeof 配置?.取背包 === 'function' ? 配置.取背包 : null;
+  const 放入回调 = typeof 配置?.放入 === 'function' ? 配置.放入 : null;
+  const 取出回调 = typeof 配置?.取出 === 'function' ? 配置.取出 : null;
+  let 当前载具 = null;
   const { 组, 铰链, 货物, 储物 } = 建皮卡();
   组.position.set(皮卡停放点.x, 0, 皮卡停放点.z);
   组.rotation.y = 皮卡停放点.朝向;
@@ -232,13 +239,68 @@ export function 安装载具储物(配置) {
   const 说明 = 建节点('div', 'truck-bed-note');
   说明.dataset.truckNote = '1';
   Object.assign(说明.style, { marginTop: '3px', fontSize: '10px', color: '#7f8fa3' });
-  面板.append(标题, 列表, 容量, 说明);
+  const 服务区 = 建节点('div', 'truck-bed-actions');
+  服务区.dataset.truckActions = '1';
+  Object.assign(服务区.style, { marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', pointerEvents: 'auto' });
+  面板.append(标题, 列表, 容量, 服务区, 说明);
 
   if (typeof document !== 'undefined' && document.body) document.body.append(提示, 面板);
 
+  const 建行 = (文字, 按钮们) => {
+    const 行 = document.createElement('div');
+    行.dataset.truckRow = '1';
+    Object.assign(行.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' });
+    const 名 = document.createElement('span');
+    名.textContent = 文字;
+    行.appendChild(名);
+    for (const 定义 of 按钮们) {
+      const 按钮 = document.createElement('button');
+      按钮.type = 'button';
+      按钮.textContent = 定义.文字;
+      Object.assign(按钮.style, { border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.08)', color: '#eaf2ff', borderRadius: '6px', padding: '1px 7px', fontSize: '11px', cursor: 'pointer' });
+      按钮.addEventListener('click', 定义.点击);
+      行.appendChild(按钮);
+    }
+    return 行;
+  };
+
   const 刷新面板 = () => {
-    标题.textContent = 取文本('车斗.标题');
+    const 载具 = 当前载具;
+    const 快照 = 载具 && 载具.储物 ? 载具.储物 : null;
+    标题.textContent = 快照 ? 取文本(取载具规格(载具.variant).名称键) : 取文本('车斗.标题');
     列表.replaceChildren();
+    服务区.replaceChildren();
+    if (快照) {
+      const 槽们 = Array.isArray(快照.槽) ? 快照.槽 : [];
+      if (槽们.length === 0) {
+        const 空 = document.createElement('div');
+        空.dataset.truckRow = '1';
+        空.textContent = 取文本('车斗.空');
+        列表.appendChild(空);
+      }
+      for (const 项 of 槽们) {
+        if (!Array.isArray(项) || typeof 项[0] !== 'string') continue;
+        const 数量 = Math.floor(Number(项[1]));
+        if (!Number.isFinite(数量) || 数量 <= 0) continue;
+        列表.appendChild(建行(取文本('车斗.行').replace('{名}', 物品名称(项[0])).replace('{数}', String(数量)), [
+          { 文字: 取文本('车斗.取出一件'), 点击: () => 取出回调?.(载具.id, 项[0], 1) },
+          { 文字: 取文本('车斗.全部取出'), 点击: () => 取出回调?.(载具.id, 项[0], 数量) }
+        ]));
+      }
+      容量.textContent = 取文本('车斗.容量').replace('{已用}', String(快照.总件数 ?? 0)).replace('{上限}', String(快照.件数上限 ?? 0)).replace('{格}', String(快照.已用格 ?? 0)).replace('{格上限}', String(快照.格子上限 ?? 0));
+      说明.textContent = 取文本('车斗.交互提示');
+      const 背包 = 取背包 ? 取背包() : [];
+      for (const 项 of 背包) {
+        if (!项 || typeof 项.物品id !== 'string') continue;
+        const 数量 = Math.floor(Number(项.数量));
+        if (!Number.isFinite(数量) || 数量 <= 0) continue;
+        服务区.appendChild(建行(取文本('车斗.背包行').replace('{名}', 物品名称(项.物品id)).replace('{数}', String(数量)), [
+          { 文字: 取文本('车斗.存入一件'), 点击: () => 放入回调?.(载具.id, 项.物品id, 1) },
+          { 文字: 取文本('车斗.全部存入'), 点击: () => 放入回调?.(载具.id, 项.物品id, 数量) }
+        ]));
+      }
+      return;
+    }
     for (const 行 of 储物.行文本()) {
       const 项 = document.createElement('div');
       项.dataset.truckRow = '1';
@@ -255,6 +317,7 @@ export function 安装载具储物(配置) {
     货物.visible = 开;
     面板.style.display = 开 ? 'block' : 'none';
     if (开) 刷新面板();
+    开合变化?.(开, 开 ? 当前载具?.id ?? null : null);
   };
 
   const 处理按键 = (事件) => {
@@ -267,8 +330,16 @@ export function 安装载具储物(配置) {
   const 每帧 = (dt) => {
     const 位置 = 取玩家位置();
     if (!位置) return;
-    const 距离 = Math.hypot(位置.x - 组.position.x, 位置.z - 组.position.z);
-    const 文本 = 车斗提示文本(距离, 已打开);
+    当前载具 = 取最近载具 ? 取最近载具() : null;
+    const 锚点 = 当前载具 && 当前载具.position ? 当前载具.position : 组.position;
+    const 距离 = Math.hypot(位置.x - 锚点.x, 位置.z - 锚点.z);
+    const 快照 = 当前载具 && 当前载具.储物 ? 当前载具.储物 : null;
+    const 规格 = 当前载具 && 当前载具.储物规格 ? 当前载具.储物规格 : null;
+    let 文本 = 车斗提示文本(距离, 已打开);
+    if (规格 && 距离 <= 储物参数.互动半径) {
+      const 已用 = 快照 ? Number(快照.总件数) || 0 : 0;
+      文本 = 取文本(已打开 ? '载具储物.关闭提示' : '载具储物.打开提示').replace('{车型}', 取文本(取载具规格(当前载具.variant).名称键)).replace('{件数}', String(已用)).replace('{上限}', String(规格.件数上限 ?? 0));
+    }
     if (文本 !== 可见提示) {
       可见提示 = 文本;
       提示.textContent = 文本;
@@ -292,6 +363,8 @@ export function 安装载具储物(配置) {
     储物,
     组,
     提示文本() { return 可见提示; },
+    刷新() { if (已打开) 刷新面板(); },
+    当前载具编号() { return 当前载具?.id ?? null; },
     销毁() {
       if (typeof window !== 'undefined') window.removeEventListener('keydown', 处理按键);
       注销帧?.();

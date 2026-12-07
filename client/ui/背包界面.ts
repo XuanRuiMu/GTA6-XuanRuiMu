@@ -3,13 +3,20 @@ import { 取物品定义 } from '../../shared/domain/物品定义.js';
 import { 物品栏参数 } from '../../shared/domain/物品栏.js';
 
 export type 背包槽条目 = { 物品id: string; 数量: number };
-export type 背包面板数据 = { 槽: readonly 背包槽条目[]; 格子上限: number; 单格上限: number; 总件数: number };
+export type 背包储物条目 = { 物品id: string; 数量: number };
+export type 背包储物数据 = { 载具id: string; 标题: string; 槽: readonly 背包储物条目[]; 容量文本: string };
+export type 背包储物动作 = {
+  放入(载具id: string, 物品id: string, 数量: number): void;
+  取出(载具id: string, 物品id: string, 数量: number): void;
+};
+export type 背包面板数据 = { 槽: readonly 背包槽条目[]; 格子上限: number; 单格上限: number; 总件数: number; 储物?: 背包储物数据 };
 export type 背包面板动作 = {
   使用(槽位: number): void;
   丢弃(槽位: number, 数量: number): void;
   拆分(槽位: number, 数量: number): void;
   合并(源槽位: number, 目标槽位: number): void;
   关闭(): void;
+  储物?: 背包储物动作;
 };
 
 export type 背包格显示 = { 名称: string; 类别: string; 数量: number; 图标: string };
@@ -39,6 +46,7 @@ export class 背包界面 {
   private 根: HTMLElement | null = null;
   private 栅格: HTMLElement | null = null;
   private 容量: HTMLElement | null = null;
+  private 储物栏: HTMLElement | null = null;
   private 数据: 背包面板数据 = { 槽: [], 格子上限: 物品栏参数.格子上限, 单格上限: 物品栏参数.单格件数上限, 总件数: 0 };
   private 动作: 背包面板动作 | null = null;
   private 选中 = -1;
@@ -100,14 +108,19 @@ export class 背包界面 {
     const 提示 = document.createElement('p');
     提示.className = 'inventory-hint';
     提示.textContent = 取文本('物品.操作提示');
+    const 储物栏 = document.createElement('section');
+    储物栏.className = 'inventory-storage hidden';
+    储物栏.dataset.storage = '1';
+    Object.assign(储物栏.style, { marginTop: '10px', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.14)' });
     头部.append(标题, 容量);
-    卡.append(头部, 栅格, 提示);
+    卡.append(头部, 栅格, 提示, 储物栏);
     根.appendChild(卡);
     根.addEventListener('pointerdown', (事件) => { if (事件.target === 根) this.关闭(); });
     document.body.appendChild(根);
     this.根 = 根;
     this.栅格 = 栅格;
     this.容量 = 容量;
+    this.储物栏 = 储物栏;
     this.已挂 = true;
   }
 
@@ -123,6 +136,62 @@ export class 背包界面 {
         .replace('{格上限}', String(格数))
         .replace('{件}', String(this.数据.总件数))
         .replace('{上限}', String(物品栏参数.件数上限));
+    }
+    this.渲染储物();
+  }
+
+  private 建储物按钮(文字: string, 点击: () => void): HTMLButtonElement {
+    const 按钮 = document.createElement('button');
+    按钮.type = 'button';
+    按钮.className = 'inventory-storage-action';
+    按钮.textContent = 文字;
+    Object.assign(按钮.style, { border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.08)', color: '#eaf2ff', borderRadius: '6px', padding: '1px 8px', fontSize: '11px', cursor: 'pointer' });
+    按钮.addEventListener('click', 点击);
+    return 按钮;
+  }
+
+  private 渲染储物(): void {
+    const 栏 = this.储物栏;
+    if (!栏) return;
+    const 数据 = this.数据.储物;
+    const 动作 = this.动作?.储物;
+    if (!数据 || !动作) { 栏.classList.add('hidden'); 栏.replaceChildren(); return; }
+    栏.classList.remove('hidden');
+    栏.replaceChildren();
+    const 标题 = document.createElement('h3');
+    标题.className = 'inventory-storage-title';
+    标题.textContent = 数据.标题;
+    Object.assign(标题.style, { margin: '0 0 6px', fontSize: '14px', fontWeight: '800', letterSpacing: '0.06em' });
+    const 容量 = document.createElement('span');
+    容量.className = 'inventory-storage-capacity';
+    容量.textContent = 数据.容量文本;
+    Object.assign(容量.style, { display: 'block', marginBottom: '6px', fontSize: '11px', color: '#9fb2c6' });
+    栏.append(标题, 容量);
+    for (const 项 of 数据.槽) {
+      if (!项 || typeof 项.物品id !== 'string' || !(项.数量 > 0)) continue;
+      const 行 = document.createElement('div');
+      行.className = 'inventory-storage-row';
+      行.dataset.storageItem = 项.物品id;
+      Object.assign(行.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', fontSize: '12px', padding: '2px 0' });
+      const 名 = document.createElement('span');
+      const 显示 = 背包格视图(项);
+      名.textContent = `${显示?.名称 ?? 项.物品id} ×${项.数量}`;
+      行.appendChild(名);
+      const 件数 = Math.floor(项.数量);
+      行.append(this.建储物按钮(取文本('物品.取出一件'), () => 动作.取出(数据.载具id, 项.物品id, 1)), this.建储物按钮(取文本('物品.全部取出'), () => 动作.取出(数据.载具id, 项.物品id, 件数)));
+      栏.appendChild(行);
+    }
+    const 选中 = this.选中 >= 0 ? this.数据.槽[this.选中] : undefined;
+    if (选中) {
+      const 行 = document.createElement('div');
+      行.className = 'inventory-storage-row';
+      行.dataset.storageSelected = 选中.物品id;
+      Object.assign(行.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', fontSize: '12px', padding: '4px 0 0', borderTop: '1px solid rgba(255,255,255,0.1)' });
+      const 名 = document.createElement('span');
+      名.textContent = 取文本('物品.存入选中').replace('{名}', 背包格视图(选中)?.名称 ?? 选中.物品id);
+      行.appendChild(名);
+      行.append(this.建储物按钮(取文本('物品.存入一件'), () => 动作.放入(数据.载具id, 选中.物品id, 1)), this.建储物按钮(取文本('物品.全部存入'), () => 动作.放入(数据.载具id, 选中.物品id, 选中.数量)));
+      栏.appendChild(行);
     }
   }
 

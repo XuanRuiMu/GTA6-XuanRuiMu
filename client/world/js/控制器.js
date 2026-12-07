@@ -15,9 +15,13 @@ import {
   磨石岛轮廓
 } from './城市配置.js';
 import { 在陆地内, 岸线夹持 } from '../../../shared/domain/陆地.js';
-import { 城市统一量, 创建车漆材质, 创建接触阴影材质 } from './TSL材质.js';
+import { 创建车漆材质, 创建接触阴影材质 } from './TSL材质.js';
 import { 台地高度 } from '../../../shared/domain/地面过渡.js';
-import { 船只手感_待校准, 推进船只速度 } from '../../../shared/domain/船只手感.js';
+import { 船只驱动步进, 船只驱动参数 } from '../../../shared/domain/船只手感.js';
+import { 初始车辆状态, 步进车辆状态, 同步车辆状态, 取车辆参数按车型, 估算极速, 模拟加速到速度, 驱动常量 as 车辆驱动常量 } from '../../../shared/domain/车辆驱动模型.js';
+import { 规范化辅助设置 } from '../../../shared/domain/驾驶辅助.js';
+import { 取改装倍率 } from './车辆手感.js';
+import { 取载具改装 } from './载具.js';
 import { 取抓地参数, 转向几何, 过弯需求, 车型抓地型号 } from '../../../shared/domain/手感参数.js';
 import {
   车身规格表,
@@ -35,11 +39,42 @@ import {
   创建直升机放样材质
 } from './直升机.js';
 import { 行人群, 行人骨架 } from './行人.js';
-import { 前照灯配置, 创建车辆前照灯, 布置车辆前照灯, 前照灯光束缩放 } from './车灯.js';
+import { 前照灯配置, 创建车辆前照灯, 布置车辆前照灯, 计算车辆灯光, 取车辆光晕, 按天气自动开灯 } from './车灯.js';
+import { 取减速度 } from './车辆姿态.js';
+
+const 玩家车灯参数 = Object.freeze({
+  转向灯阈值: 0.18,
+  转向符号: -1,
+  倒车速度阈值: -0.2,
+  远光倍率: 1.55,
+  默认画质档: 'medium',
+  前灯片倍率: 3.2,
+  刹车片倍率: 2.2,
+  转向片倍率: 1.8,
+  倒车片倍率: 1.7,
+  灯片尺寸: Object.freeze([0.2, 0.09, 0.04]),
+  环境时段: 'golden',
+  环境雨量: 0
+});
+
+function 取玩家车灯环境() {
+  const 状态 = globalThis.__game?.环境状态;
+  return {
+    时段: typeof 状态?.时段 === 'string' ? 状态.时段 : 玩家车灯参数.环境时段,
+    雨量: Number.isFinite(状态?.雨量) ? 状态.雨量 : 玩家车灯参数.环境雨量
+  };
+}
+
+function 取玩家车灯档位() {
+  const 档 = globalThis.__game?.quality?.档位;
+  return 档 === 'low' || 档 === 'high' || 档 === 'medium' ? 档 : 玩家车灯参数.默认画质档;
+}
 import { 布莱恩特公园草坪 } from './地标.js';
 import { 多边形接触 } from './建筑碰撞.js';
 import { 读取人物资源, 准备人物模型 } from './人物资源.js';
 import { 拆分片段表, 分层播放器 } from './动作分层.js';
+import { 取战斗姿态 } from './战斗姿态.js';
+import { 动作名转状态 } from '../../../shared/domain/动画过渡.js';
 import { 角度差, 转身滞后, 坡地倾角, 落地冲击强度, 缓冲衰减, 落地缓冲下降 } from '../../../shared/domain/动画分层.js';
 import { 取动画步长 } from './程序化动作.js';
 import { 追加程序化动作 } from './程序化动作.js';
@@ -53,12 +88,32 @@ const 外围陆地 = [罗斯福岛轮廓, 总督岛轮廓, 兰德尔岛轮廓, �
 const SPAWN_Z = 取街道纵坐标(37);
 const groundCollider = { type: 'ground' };
 
-const CAR_DRIVE = {
-  speed: 36, reverseSpeed: 10.5, acceleration: 4.5,
-  powerSpeed: 14.5, 
-  rolling: 0.18, drag: 0.0012, coast: 0.6, brake: 9,
-  wheelbase: 转向几何.轴距, cornering: 转向几何.过弯系数
-};
+const 玩家车辆型号 = 车型抓地型号('taxi');
+const 玩家车辆参数 = 取车辆参数按车型(玩家车辆型号);
+const 车辆驱动参数表 = Object.freeze({
+  侧向上限系数: 1.2,
+  侧倾系数: 0.012,
+  侧倾上限: 0.09,
+  俯仰系数: 0.026,
+  俯仰上限: 0.22,
+  横滚上限: 0.26,
+  地面碰撞半径: 1.35,
+  轮周米: 0.35,
+  车轮最大步: 0.48,
+  名次速度上限: 52,
+  服务器步长秒: 0.05,
+  倒车啮合余量: 0.01,
+  船只吃水高度: -2.2,
+  船只浮沉振幅: 0.06,
+  船只浮沉频率: 0.002
+});
+const 玩家车辆加速度参考 = Math.max(车辆驱动参数表.俯仰上限, 10 / Math.max(0.1, 模拟加速到速度(玩家车辆参数, 10).秒));
+const CAR_DRIVE = Object.freeze({
+  speed: 估算极速(玩家车辆参数),
+  acceleration: 玩家车辆加速度参考,
+  wheelbase: 转向几何.轴距,
+  cornering: 转向几何.过弯系数
+});
 const BICYCLE_DRIVE = {
   speed: 19, reverseSpeed: 4.5, acceleration: 6.5,
   powerSpeed: 10.5, 
@@ -77,6 +132,55 @@ function driveSpeed(speed, throttle, dt, drive) {
   let acceleration = drive.acceleration;
   if (drive.powerSpeed) acceleration *= drive.powerSpeed / Math.max(drive.powerSpeed, magnitude);
   return Math.sign(throttle) * Math.min(Math.max(limit, coasting), coasting + Math.abs(throttle) * acceleration * dt);
+}
+
+export function 取驾驶辅助设置() {
+  const 游戏 = globalThis.__game;
+  return 规范化辅助设置(游戏 && 游戏.设置 ? 游戏.设置.驾驶辅助 : null);
+}
+
+export function 取实体改装倍率(实体) {
+  return 取改装倍率(取载具改装(实体));
+}
+
+export function 组装车辆输入(按键, 车速) {
+  const 键 = 按键 || {};
+  const 前进 = 键.forward ? 1 : 0;
+  const 后退 = 键.backward ? 1 : 0;
+  const 转向 = (键.left ? 1 : 0) - (键.right ? 1 : 0);
+  const 速 = Number.isFinite(车速) ? 车速 : 0;
+  let 油门 = 0;
+  let 刹车 = 0;
+  if (前进 > 0 && 后退 > 0) {
+    刹车 = 1;
+  } else if (前进 > 0) {
+    if (速 < -车辆驱动常量.倒挡切换速度) 刹车 = 1;
+    else 油门 = 1;
+  } else if (后退 > 0) {
+    if (速 > 车辆驱动常量.倒挡切换速度) 刹车 = 1;
+    else 油门 = 1;
+  }
+  return { 油门, 刹车, 转向, 手刹: 键.up === true, 倒车: 后退 > 0 && 前进 === 0 && 速 <= 车辆驱动常量.倒挡切换速度 };
+}
+
+export function 步进玩家车辆(前状态, 输入, 车型, 间隔秒, 辅助, 倍率) {
+  const 源 = 输入 || {};
+  let 状态 = 前状态;
+  if (源.倒车 === true) {
+    const 啮合速度 = 车辆驱动常量.倒挡切换速度 + 车辆驱动参数表.倒车啮合余量;
+    状态 = 前状态.纵向速度 > -啮合速度 || 前状态.挡位 !== -1
+      ? Object.freeze({ ...前状态, 挡位: -1, 纵向速度: Math.min(前状态.纵向速度, -啮合速度) })
+      : 前状态;
+  }
+  const 步 = Math.max(0, Math.min(车辆驱动常量.最大步长秒, Number(间隔秒) || 0));
+  return 步进车辆状态(
+    状态,
+    { 油门: 源.油门 || 0, 刹车: 源.刹车 || 0, 转向: 源.转向 || 0, 手刹: 源.手刹 === true },
+    取车辆参数按车型(车型),
+    辅助,
+    步,
+    倍率
+  );
 }
 
 const personGround = (controllers, x, z) => controllers.getGroundHeight(x, z, 'person');
@@ -729,6 +833,33 @@ class 第三人称控制器管理 {
       headLights.push(spot);
     }
 
+    const 灯片材质 = {
+      前灯: new THREE.MeshStandardNodeMaterial({ color: 0x14141a, emissive: 0xfff2d0, emissiveIntensity: 0, roughness: 0.3 }),
+      尾灯: new THREE.MeshStandardNodeMaterial({ color: 0x1a0505, emissive: 0xff1a08, emissiveIntensity: 0.2, roughness: 0.3 }),
+      转向: new THREE.MeshStandardNodeMaterial({ color: 0x1a1000, emissive: 0xffa010, emissiveIntensity: 0.12, roughness: 0.3 }),
+      倒车: new THREE.MeshStandardNodeMaterial({ color: 0x101014, emissive: 0xf4f4ff, emissiveIntensity: 0.08, roughness: 0.3 })
+    };
+    const 造灯片 = (名字, 材质, x, y, z) => {
+      const 片 = new THREE.Mesh(new THREE.BoxGeometry(...玩家车灯参数.灯片尺寸), 材质);
+      片.name = `PlayerCarLamp:${名字}`;
+      片.position.set(x, y, z);
+      chassisPivot.add(片);
+      return 片;
+    };
+    const 灯x = spec.headlight[0];
+    const 灯y = spec.lamps?.[1] ?? spec.headlight[1];
+    const 灯组 = {
+      尾左: 造灯片('尾左', 灯片材质.尾灯, -灯x, 灯y, spec.zRear - 0.02),
+      尾右: 造灯片('尾右', 灯片材质.尾灯, 灯x, 灯y, spec.zRear - 0.02),
+      转左: 造灯片('转左', 灯片材质.转向, -灯x * 0.82, 灯y, spec.zRear - 0.01),
+      转右: 造灯片('转右', 灯片材质.转向, 灯x * 0.82, 灯y, spec.zRear - 0.01),
+      倒左: 造灯片('倒左', 灯片材质.倒车, -灯x * 0.5, 灯y - 0.12, spec.zRear - 0.02),
+      倒右: 造灯片('倒右', 灯片材质.倒车, 灯x * 0.5, 灯y - 0.12, spec.zRear - 0.02),
+      前左: 造灯片('前左', 灯片材质.前灯, -灯x, spec.headlight[1], spec.zFront + 0.02),
+      前右: 造灯片('前右', 灯片材质.前灯, 灯x, spec.headlight[1], spec.zFront + 0.02),
+      材质: 灯片材质
+    };
+
     this.scene.add(root);
     const 请求 = ++车辆请求;
 
@@ -739,6 +870,7 @@ class 第三人称控制器管理 {
       chassisPivot,
       carState,
       headLights,
+      灯组,
       wheels,
       真实车辆,
       position: new THREE.Vector3(3.6, 0.0, SPAWN_Z + 12),
@@ -1028,14 +1160,19 @@ class 第三人称控制器管理 {
     const boat = this.entities.boat;
     const 油门 = Number(this.keys.forward) - Number(this.keys.backward);
     const 转向 = Number(this.keys.left) - Number(this.keys.right);
-    const 方向 = 油门 < 0 ? -1 : 1;
-    const 上限 = 油门 < 0 ? 船只手感_待校准.最高速度 * 船只手感_待校准.倒车速度比 : 船只手感_待校准.最高速度;
-    const 速 = Math.min(上限, 推进船只速度(Math.abs(boat.speed), 油门 !== 0, dt));
-    boat.speed = 速 * 方向;
-    boat.heading += 转向 * Math.min(1, Math.abs(boat.speed) / 4) * 1.1 * dt;
-    boat.position.x += Math.sin(boat.heading) * boat.speed * dt;
-    boat.position.z += Math.cos(boat.heading) * boat.speed * dt;
-    boat.position.y = -2.2 + Math.sin(performance.now() * 0.002) * 0.06;
+    const 状态表 = this._船只驱动状态 || (this._船只驱动状态 = new WeakMap());
+    let 状态 = 状态表.get(boat) || 初始车辆状态(船只驱动参数, boat.heading);
+    状态 = 同步车辆状态(状态, boat.position, boat.heading, boat.speed);
+    if (油门 < 0 && 状态.挡位 !== -1) 状态 = Object.freeze({ ...状态, 挡位: -1 });
+    if (油门 >= 0 && 状态.挡位 === -1) 状态 = Object.freeze({ ...状态, 挡位: 1 });
+    const 结果 = 船只驱动步进(状态, { 油门: Math.abs(油门), 转向 }, Math.min(车辆驱动常量.最大步长秒, dt), 取驾驶辅助设置());
+    状态 = 结果.状态;
+    状态表.set(boat, 状态);
+    boat.speed = 状态.纵向速度;
+    boat.heading = 状态.朝向;
+    boat.position.x = 状态.x;
+    boat.position.z = 状态.z;
+    boat.position.y = 车辆驱动参数表.船只吃水高度 + Math.sin(performance.now() * 车辆驱动参数表.船只浮沉频率) * 车辆驱动参数表.船只浮沉振幅;
   }
 
    isPointOnSidewalk(x, z) {
@@ -1233,8 +1370,15 @@ class 第三人称控制器管理 {
         if (p.真实人物) {
           p.真实人物.容器.visible = this.activeMode === 'person';
           const 服务端动作 = globalThis.__leonidaLatestPlayers?.find(player => player.id === globalThis.__leonidaSelfId)?.action;
-          p.真实人物.播放(typeof 服务端动作 === 'string' && 服务端动作 ? 服务端动作 : p.jumping || p.verticalVel > 0.1 ? 'jump' : Math.abs(p.speed) > 6 ? 'sprint' : Math.abs(p.speed) > 1.5 ? 'run' : Math.abs(p.speed) > 0.05 ? 'walk' : 'idle');
-          p.真实人物.分层.更新(dt, p.真实人物.分层.时钟 + dt);
+          const 分层动作 = typeof 服务端动作 === 'string' && 服务端动作 ? 服务端动作 : p.jumping || p.verticalVel > 0.1 ? 'jump' : Math.abs(p.speed) > 6 ? 'sprint' : Math.abs(p.speed) > 1.5 ? 'run' : Math.abs(p.speed) > 0.05 ? 'walk' : 'idle';
+          p.真实人物.播放(分层动作);
+          const 战斗状态 = globalThis.__game?.战斗输入?.取状态?.() ?? null;
+          const 分层上下文 = {
+            速度: Math.abs(p.speed),
+            运动状态: 动作名转状态(分层动作),
+            战斗姿态: 取战斗姿态({ 快照: globalThis.__leonidaWorld?.快照, 开枪中: 战斗状态?.射击 === true })
+          };
+          p.真实人物.分层.更新(dt, p.真实人物.分层.时钟 + dt, 分层上下文);
           p.真实人物.分层.mixer.update(动画步长);
           this.应用人物姿态(p, dt);
           if (p.真实人物.挥手截止 > performance.now()) {
@@ -1384,18 +1528,43 @@ class 第三人称控制器管理 {
       e.mesh.rotation.y = e.heading;
     }
 
-    const glow = 城市统一量 && 城市统一量.uInteriorGlow ? 城市统一量.uInteriorGlow.value : 0.48;
-    const beamScale = 前照灯光束缩放(glow);
     const car = this.entities.car;
-    if (car.headLights) {
-      for (const spot of car.headLights) {
-        spot.intensity = 前照灯配置.intensity * beamScale;
-      }
+    const 灯环境 = 取玩家车灯环境();
+    const 转向读数 = Number(car.steerAngle) || 0;
+    const 灯光 = 计算车辆灯光({
+      夜间或雨天: 按天气自动开灯(灯环境.时段, 灯环境.雨量),
+      远光请求: false,
+      转向: 转向读数 > 玩家车灯参数.转向灯阈值 ? 玩家车灯参数.转向符号 : 转向读数 < -玩家车灯参数.转向灯阈值 ? -玩家车灯参数.转向符号 : 0,
+      减速度: 取减速度(car._前速度 ?? car.speed, car.speed, dt),
+      倒车: car.speed < 玩家车灯参数.倒车速度阈值,
+      双闪: false,
+      警灯: false,
+      时刻秒: elapsed,
+      总开关: true
+    });
+    car._前速度 = car.speed;
+    car.灯状态 = 灯光;
+    const 光晕 = 取车辆光晕(取玩家车灯档位());
+    const 光束倍率 = 灯光.远光 ? 玩家车灯参数.远光倍率 : 灯光.近光 ? 1 : 0;
+    for (const spot of car.headLights ?? []) spot.intensity = 前照灯配置.intensity * 光晕 * 玩家车灯参数.前灯片倍率 * 光束倍率;
+    const 灯组 = car.灯组;
+    if (灯组) {
+      灯组.材质.前灯.emissiveIntensity = 光晕 * 玩家车灯参数.前灯片倍率 * 光束倍率;
+      灯组.材质.尾灯.emissiveIntensity = 灯光.刹车灯 ? 光晕 * 玩家车灯参数.刹车片倍率 : 0.2;
+      灯组.材质.转向.emissiveIntensity = 灯光.左转灯 || 灯光.右转灯 ? 光晕 * 玩家车灯参数.转向片倍率 : 0.12;
+      灯组.材质.倒车.emissiveIntensity = 灯光.倒车灯 ? 光晕 * 玩家车灯参数.倒车片倍率 : 0.08;
+      灯组.转左.visible = 灯光.左转灯;
+      灯组.转右.visible = 灯光.右转灯;
+      灯组.倒左.visible = 灯光.倒车灯;
+      灯组.倒右.visible = 灯光.倒车灯;
+      灯组.尾左.visible = true;
+      灯组.尾右.visible = true;
     }
     const bike = this.entities.cyclist;
     if (bike.headLight) {
       const bikeActive = this.activeMode === 'cyclist';
-      bike.headLight.intensity = bikeActive ? 115 * beamScale : 0;
+      const 车灯亮 = 按天气自动开灯(灯环境.时段, 灯环境.雨量) || 灯光.近光 || 灯光.远光;
+      bike.headLight.intensity = bikeActive && 车灯亮 ? 115 * 光晕 * 玩家车灯参数.前灯片倍率 : 0;
     }
 
     this.poseCharacters(dt, focusPos);
@@ -1519,58 +1688,34 @@ class 第三人称控制器管理 {
     const 起Z = c.position.z;
     let 虚拟X = 起X;
     let 虚拟Z = 起Z;
-
-    let throttle = 0;
-    if (this.keys.forward) throttle = this.keys.forward;
-    else if (this.keys.backward) throttle = -this.keys.backward;
-
-    const braking = c.speed * throttle < 0;
-
-    let steerInput = 0;
-    if (this.keys.left) steerInput = this.keys.left;
-    if (this.keys.right) steerInput = -this.keys.right;
-
+    const 辅助 = 取驾驶辅助设置();
+    const 倍率 = 取实体改装倍率(c);
+    const 状态表 = this._车辆驱动状态 || (this._车辆驱动状态 = new WeakMap());
+    let 状态 = 状态表.get(c) || 初始车辆状态(取车辆参数按车型(c.车辆型号), c.heading);
+    状态 = 同步车辆状态(状态, c.position, c.heading, c.speed, c.vx * Math.cos(c.heading) - c.vz * Math.sin(c.heading));
     const prevX = c.position.x;
     const prevZ = c.position.z;
     c.prevX = prevX;
     c.prevZ = prevZ;
     const steps = Math.ceil(dt * 120);
     const step = dt / steps;
-    const steerResponse = 1 - Math.exp(-10 * step);
-    const yawResponse = 1 - Math.exp(-5 * step);
-    const tireResponse = 1 - Math.exp(-4 * step);
+    let 制动中 = false;
     for (let i = 0; i < steps; i++) {
-      const sin = Math.sin(c.heading), cos = Math.cos(c.heading);
-      const vx = sin * c.speed + c.vx, vz = cos * c.speed + c.vz;
-      const forward = vx * sin + vz * cos;
-      const sideways = vx * cos - vz * sin;
-      const speed = driveSpeed(forward, throttle, step, CAR_DRIVE);
-      const acceleration = (speed - forward) / step;
-      const tireAcceleration = acceleration + CAR_DRIVE.drag * forward * Math.abs(forward);
-      const grip = Math.sqrt(Math.max(0, 抓地上限 ** 2 - tireAcceleration ** 2));
-      const handbrake = forward * throttle < 0 ? Math.abs(throttle) * Math.min(1, Math.abs(forward) / 5) : 0;
-      const lateralGrip = grip * (1 - 0.7 * handbrake);
-      const steeringGrip = grip + (抓地上限 - grip) * handbrake;
-
-      const turn = CAR_DRIVE.wheelbase * CAR_DRIVE.cornering;
-      const maxSteer = Math.atan(turn / Math.max(speed * speed, turn / Math.tan(转向几何.最大舵角)));
-      c.steerAngle += (steerInput * maxSteer - c.steerAngle) * steerResponse;
-      const yawLimit = steeringGrip / Math.max(2, Math.abs(speed));
-      const targetYaw = Math.max(-yawLimit, Math.min(yawLimit, speed * Math.tan(c.steerAngle) / CAR_DRIVE.wheelbase));
-      const yawStep = steeringGrip * 0.65 * step;
-      c.angularVel += Math.max(-yawStep, Math.min(yawStep, (targetYaw - c.angularVel) * yawResponse));
-      c.heading += c.angularVel * step;
-
-      const nextSin = Math.sin(c.heading), nextCos = Math.cos(c.heading);
-      const worldX = sin * speed + cos * sideways;
-      const worldZ = cos * speed - sin * sideways;
-      c.speed = worldX * nextSin + worldZ * nextCos;
-      const slip = worldX * nextCos - worldZ * nextSin;
-      const correction = Math.max(-lateralGrip * step, Math.min(lateralGrip * step, -slip * tireResponse));
-      c.vx = nextCos * (slip + correction);
-      c.vz = -nextSin * (slip + correction);
-      const 步X = (nextSin * c.speed + c.vx) * step;
-      const 步Z = (nextCos * c.speed + c.vz) * step;
+      const 输入 = 组装车辆输入(this.keys, 状态.纵向速度);
+      if (输入.刹车 > 0) 制动中 = true;
+      const 步前X = 仅预测 ? 虚拟X : c.position.x;
+      const 步前Z = 仅预测 ? 虚拟Z : c.position.z;
+      const 结果 = 步进玩家车辆(状态, 输入, c.车辆型号, step, 辅助, 倍率);
+      状态 = 结果.状态;
+      c.speed = 状态.纵向速度;
+      c.heading = 状态.朝向;
+      c.steerAngle = 状态.前轮角;
+      const 侧向上限 = 抓地上限 * 车辆驱动参数表.侧向上限系数;
+      const 侧向 = Math.max(-侧向上限, Math.min(侧向上限, 状态.侧向速度));
+      c.vx = Math.cos(c.heading) * 侧向;
+      c.vz = -Math.sin(c.heading) * 侧向;
+      const 步X = 状态.x - 步前X;
+      const 步Z = 状态.z - 步前Z;
       if (仅预测) {
         虚拟X += 步X;
         虚拟Z += 步Z;
@@ -1578,24 +1723,27 @@ class 第三人称控制器管理 {
         预测.x = 虚拟X;
         预测.z = 虚拟Z;
         预测.y = c.position.y;
-        this.resolveHorizontalCollision(预测, 1.35, c);
+        this.resolveHorizontalCollision(预测, 车辆驱动参数表.地面碰撞半径, c);
         虚拟X = 预测.x;
         虚拟Z = 预测.z;
       } else {
         c.position.x += 步X;
         c.position.z += 步Z;
-        this.resolveHorizontalCollision(c.position, 1.35, c);
+        this.resolveHorizontalCollision(c.position, 车辆驱动参数表.地面碰撞半径, c);
       }
-
-      const targetPitch = -Math.max(-1, Math.min(1, acceleration / CAR_DRIVE.acceleration)) * 0.026;
-      const targetRoll = Math.max(-0.09, Math.min(0.09, correction / step * 0.012));
+      const 校正X = 仅预测 ? 虚拟X : c.position.x;
+      const 校正Z = 仅预测 ? 虚拟Z : c.position.z;
+      if (校正X !== 状态.x || 校正Z !== 状态.z) 状态 = Object.freeze({ ...状态, x: 校正X, z: 校正Z });
+      const targetPitch = -Math.max(-1, Math.min(1, 状态.纵向加速度 / CAR_DRIVE.acceleration)) * 车辆驱动参数表.俯仰系数;
+      const targetRoll = Math.max(-车辆驱动参数表.侧倾上限, Math.min(车辆驱动参数表.侧倾上限, 结果.遥测.侧向加速度 * 车辆驱动参数表.侧倾系数));
       c.pitchVel += ((targetPitch - c.chassisPivot.rotation.x) * 68 - c.pitchVel * 11.2) * step;
       c.rollVel += ((targetRoll - c.chassisPivot.rotation.z) * 68 - c.rollVel * 11.2) * step;
-      c.chassisPivot.rotation.x = Math.max(-0.22, Math.min(0.22, c.chassisPivot.rotation.x + c.pitchVel * step));
-      c.chassisPivot.rotation.z = Math.max(-0.26, Math.min(0.26, c.chassisPivot.rotation.z + c.rollVel * step));
+      c.chassisPivot.rotation.x = Math.max(-车辆驱动参数表.俯仰上限, Math.min(车辆驱动参数表.俯仰上限, c.chassisPivot.rotation.x + c.pitchVel * step));
+      c.chassisPivot.rotation.z = Math.max(-车辆驱动参数表.横滚上限, Math.min(车辆驱动参数表.横滚上限, c.chassisPivot.rotation.z + c.rollVel * step));
       c.heaveVel += (-c.heaveY * 85 - c.heaveVel * 12) * step;
       c.heaveY = Math.max(-0.08, Math.min(0.14, c.heaveY + c.heaveVel * step));
     }
+    状态表.set(c, 状态);
     c.position.y = this.getGroundHeight(c.position.x, c.position.z, 'car');
     c.chassisPivot.position.y = c.heaveY;
     if (仅预测) {
@@ -1604,15 +1752,15 @@ class 第三人称控制器管理 {
     }
 
     if (c.carState) {
-      c.carState.value.x = braking ? 1 : 0;
+      c.carState.value.x = 制动中 ? 1 : 0;
       c.carState.value.w = c.speed < -0.2 ? 1 : 0;
     }
 
     const 末X = 仅预测 ? 虚拟X : c.position.x;
     const 末Z = 仅预测 ? 虚拟Z : c.position.z;
     const forwardDist = (末X - prevX) * Math.sin(c.heading) + (末Z - prevZ) * Math.cos(c.heading);
-    const rawWheelStep = forwardDist / 0.35;
-    const wheelStep = Math.sign(rawWheelStep) * Math.min(Math.abs(rawWheelStep), 0.48);
+    const rawWheelStep = forwardDist / 车辆驱动参数表.轮周米;
+    const wheelStep = Math.sign(rawWheelStep) * Math.min(Math.abs(rawWheelStep), 车辆驱动参数表.车轮最大步);
     c.wheelSpin = (c.wheelSpin + wheelStep) % (Math.PI * 2);
     for (const w of c.wheels) {
       w.tire.rotation.x = c.wheelSpin + (w.isFront ? 0.0 : 0.55);

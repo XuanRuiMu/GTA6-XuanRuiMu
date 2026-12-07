@@ -1,9 +1,42 @@
 import * as THREE from 'three/webgpu';
-import { 读取人物资源, 准备人物模型 } from '../world/js/人物资源.js';
+import { 读取人物资源, 准备人物模型, 近景档 } from '../world/js/人物资源.js';
 import { 追加程序化动作, 程序化循环 } from '../world/js/程序化动作.js';
 import { 当前动作播放, 清洗动作 } from '../../shared/domain/角色动作.js';
+import {
+  状态表, 动作名转状态, 是动作状态, 是步态状态, 取过渡, 默认过渡, 速度取步态, 步态切换相位,
+  取受击反应, 取动画更新频率, 累加动画步长, 混合器池参数
+} from '../../shared/domain/动画过渡.js';
 
 const 回退顺序 = ['sprint', 'run', 'walk'];
+const 池化容量 = 混合器池参数.每字符容量;
+const 默认频率 = 取动画更新频率(0);
+const 无池 = null;
+
+const 模型池 = new Map();
+
+export function 取池化条目(字符) {
+  const 列表 = 模型池.get(字符);
+  if (!列表 || 列表.length === 0) return 无池;
+  return 列表.pop() ?? 无池;
+}
+
+export function 归还池化条目(字符, 条目) {
+  if (!条目) return false;
+  const 列表 = 模型池.get(字符) ?? [];
+  if (列表.length >= 池化容量) return false;
+  列表.push(条目);
+  模型池.set(字符, 列表);
+  return true;
+}
+
+export function 清空模型池() {
+  for (const 列表 of 模型池.values()) for (const 条目 of 列表) 条目.mixer?.stopAllAction();
+  模型池.clear();
+}
+
+export function 模型池规模(字符) {
+  return (模型池.get(字符) ?? []).length;
+}
 
 function 决定回退(期望, 动作表) {
   if (动作表.has(期望)) return 期望;
@@ -32,46 +65,101 @@ export class 角色资源实例 {
     this.waveForearm = null;
     this.追加的 = [];
     this.兜底动画 = '';
+    this.状态 = '待机';
+    this.条目 = 无池;
+    this.更新频率 = 默认频率;
+    this.待更新秒 = 0;
+    this.已更新过 = false;
+    this.档 = 近景档;
   }
 
-  async 设置(character) {
-    const type = character === 'jason' ? 'jason' : 'lucia';
-    if (this.character === type && this.mixer) return;
-    this.character = type;
+  装载条目(type, 条目) {
+    this.条目 = 条目;
+    this.档 = 条目.档 ?? this.档;
     this.root.clear();
-    this.root.visible = false;
-    this.actions.clear();
-    this.mixer = null;
-    const { gltf } = await 读取人物资源(type);
-    if (this.character !== type) return;
-    const model = 准备人物模型(gltf.scene);
-    this.root.add(model);
-    this.mixer = new THREE.AnimationMixer(model);
-    this.waveArm = model.getObjectByName('UpperArm_R');
-    this.waveForearm = model.getObjectByName('LowerArm_R');
-    for (const clip of gltf.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
-    this.追加的 = 追加程序化动作(this.actions, model, 片段 => this.mixer.clipAction(片段));
+    this.root.add(条目.模型);
+    this.mixer = 条目.mixer;
+    this.actions = 条目.动作表;
+    this.追加的 = 条目.追加的;
+    this.waveArm = 条目.waveArm;
+    this.waveForearm = 条目.waveForearm;
     this.root.visible = true;
     this.current = '';
     this.兜底动画 = '';
+    this.状态 = '待机';
+    this.待更新秒 = 0;
+    this.已更新过 = false;
     置零手臂(this);
     this.播放('idle');
   }
 
+  释放条目() {
+    if (!this.条目) return;
+    this.条目.mixer?.stopAllAction();
+    归还池化条目(this.character, this.条目);
+    this.root.clear();
+    this.条目 = 无池;
+    this.mixer = null;
+    this.actions = new Map();
+    this.追加的 = [];
+    this.waveArm = null;
+    this.waveForearm = null;
+    this.current = '';
+  }
+
+  async 设置(character, 档 = 近景档) {
+    const type = character === 'jason' ? 'jason' : 'lucia';
+    if (this.character === type && this.mixer) return;
+    this.释放条目();
+    this.character = type;
+    const 池化 = 取池化条目(type);
+    if (池化) {
+      this.装载条目(type, 池化);
+      return;
+    }
+    const { gltf, 档: 实档 } = await 读取人物资源(type, 档);
+    if (this.character !== type) return;
+    this.档 = 实档;
+    const 模型 = 准备人物模型(gltf.scene);
+    const mixer = new THREE.AnimationMixer(模型);
+    const 动作表 = new Map();
+    for (const clip of gltf.animations) 动作表.set(clip.name.toLowerCase(), mixer.clipAction(clip));
+    const 追加的 = 追加程序化动作(动作表, 模型, 片段 => mixer.clipAction(片段));
+    const 条目 = { 模型, mixer, 动作表, 追加的, 档: 实档, waveArm: 模型.getObjectByName('UpperArm_R'), waveForearm: 模型.getObjectByName('LowerArm_R') };
+    this.装载条目(type, 条目);
+  }
+
   播放(name) {
     if (!this.mixer) return;
-    const 期望 = 当前动作播放(清洗动作(name));
+    const 期望 = 是动作状态(name) ? 状态表[name].片段 : 当前动作播放(清洗动作(name));
     const 播放名 = 决定回退(期望, this.actions);
-    if (this.current === 播放名) return;
+    const 状态 = 动作名转状态(播放名);
+    if (this.current === 播放名) {
+      this.状态 = 状态;
+      return;
+    }
     const next = this.actions.get(播放名);
     if (!next) return;
     const previous = this.actions.get(this.current);
-    if (previous && previous !== next) previous.fadeOut(0.16);
-    next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(0.16).play();
-    if (程序化循环(播放名)) next.setLoop(THREE.LoopRepeat, Infinity);
-    else next.setLoop(THREE.LoopOnce, 1);
-    next.clampWhenFinished = true;
+    const 过渡 = 取过渡(this.状态, 状态) ?? 默认过渡;
+    const 时长 = 过渡.秒;
+    if (previous && previous !== next) {
+      if (是步态状态(this.状态) && 是步态状态(状态) && typeof next.getClip === 'function') {
+        const 旧片段 = typeof previous.getClip === 'function' ? previous.getClip() : null;
+        const 新片段 = next.getClip();
+        const 旧时长 = 旧片段 && 旧片段.duration > 0 ? 旧片段.duration : 0;
+        const 新时长 = 新片段 && 新片段.duration > 0 ? 新片段.duration : 0;
+        if (旧时长 > 0 && 新时长 > 0) next.time = 步态切换相位(this.状态, 状态, ((previous.time ?? 0) % 旧时长) / 旧时长) * 新时长;
+      }
+      previous.fadeOut(时长);
+    }
+    next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(时长).play();
+    const 定义 = 状态表[状态];
+    const 循环 = 定义 ? 定义.循环 : 程序化循环(播放名);
+    next.setLoop(循环 ? THREE.LoopRepeat : THREE.LoopOnce, 循环 ? Infinity : 1);
+    next.clampWhenFinished = !循环;
     this.current = 播放名;
+    this.状态 = 状态;
   }
 
   挥手() {
@@ -79,16 +167,39 @@ export class 角色资源实例 {
     this.waveUntil = performance.now() + 1050;
   }
 
-  更新(dt, speed = 0, action = '') {
+  受击(部位, 力度) {
+    const 反应 = 取受击反应(部位, 力度);
+    this.播放(状态表[反应.状态].片段);
+    return 反应;
+  }
+
+  设置距离(距离) {
+    this.更新频率 = 取动画更新频率(距离);
+  }
+
+  更新(dt, speed = 0, action = '', 距离 = 0) {
+    if (距离 > 0) this.设置距离(距离);
     const waving = this.waveUntil > performance.now();
     if (waving && this.waveArm) {
       const t = performance.now() * 0.012;
       this.waveArm.rotation.z = -1.22 + Math.sin(t) * 0.18;
       if (this.waveForearm) this.waveForearm.rotation.z = -0.42;
     } else if (this.兜底动画) 置零手臂(this);
-    const 期望 = action || (waving ? 'idle' : speed > 6 ? 'sprint' : speed > 1.5 ? 'run' : speed > 0.03 ? 'walk' : 'idle');
+    const 期望 = action || (waving ? 'idle' : 速度取步态(speed));
     this.兜底动画 = 期望;
     this.播放(期望);
-    this.mixer?.update(Math.max(0, Math.min(dt, 0.1)));
+    const 步 = Math.max(0, Math.min(dt, 0.1));
+    const 结果 = 累加动画步长(this.待更新秒, 步, this.更新频率);
+    if (!this.已更新过 && 结果.应用步长 <= 0) {
+      this.mixer?.update(步);
+      this.已更新过 = true;
+      this.待更新秒 = 0;
+      return;
+    }
+    this.待更新秒 = 结果.剩余;
+    if (结果.应用步长 > 0) {
+      this.mixer?.update(结果.应用步长);
+      this.已更新过 = true;
+    }
   }
 }

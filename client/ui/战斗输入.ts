@@ -1,5 +1,6 @@
 import { 武器表, 是武器编号, 射击间隔 } from '../../shared/domain/武器定义.js';
 import { 视角灵敏度 as 取视角灵敏度, type 手柄参数 } from './手柄参数.js';
+import type { 闪避方向 } from '../../shared/domain/近战领域.js';
 import * as 意图 from '../input/意图.js';
 import { 读取鼠标参数 } from '../input/输入参数.js';
 
@@ -8,6 +9,11 @@ export const 瞄准续命毫秒 = 100;
 export const 换弹最小间隔毫秒 = 300;
 export const 默认连发间隔毫秒 = 120;
 export const 近战长按阈值毫秒 = 220;
+export const 格挡指针键 = 2;
+export const 近战按键表 = Object.freeze({ 格挡: 'KeyQ', 擒拿: 'KeyF', 闪避: 'KeyB', 挣脱: 'KeyR' });
+export const 近战面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'entry-screen', 'auth-screen', 'death-screen'];
+export const 闪避默认方向: 闪避方向 = '后';
+export const 近战键重复间隔毫秒 = 90;
 
 export type 战斗输入状态 = { 射击: boolean; 瞄准: boolean; 扳机量: number };
 export type 战斗输入来源 = '键鼠' | '手柄';
@@ -20,6 +26,28 @@ export type 战斗派发事件 =
   | { 类型: '换弹'; 来源: 战斗输入来源 };
 
 export type 战斗输入派发 = (事件: 战斗派发事件) => void;
+
+export type 近战派发事件 =
+  | { 类型: '格挡'; 按住: boolean }
+  | { 类型: '闪避'; 方向: 闪避方向 }
+  | { 类型: '擒拿' }
+  | { 类型: '处决' }
+  | { 类型: '挣脱' }
+  | { 类型: '释放' };
+
+export type 近战输入派发 = (事件: 近战派发事件) => void;
+
+export function 闪避方向自按键(键表: Record<string, boolean | undefined>): 闪避方向 {
+  const 前 = Boolean(键表.KeyW || 键表.ArrowUp);
+  const 后 = Boolean(键表.KeyS || 键表.ArrowDown);
+  const 左 = Boolean(键表.KeyA || 键表.ArrowLeft);
+  const 右 = Boolean(键表.KeyD || 键表.ArrowRight);
+  if (前 && !后) return '前';
+  if (左 && !右) return '左';
+  if (右 && !左) return '右';
+  if (后 && !前) return '后';
+  return 闪避默认方向;
+}
 
 export type 战斗输入总线 = {
   取状态(): 战斗输入状态;
@@ -234,6 +262,117 @@ export function 安装键鼠战斗输入(选项: { 总线: 战斗输入总线; �
       文档?.removeEventListener?.('pointercancel', 松开 as EventListener, true);
       文档?.removeEventListener?.('contextmenu', 阻止菜单);
       窗口?.removeEventListener?.('blur', 失焦);
+    }
+  };
+}
+
+export function 近战界面可操作(文档: Document | undefined = typeof document === 'undefined' ? undefined : document): boolean {
+  const body = 文档?.body;
+  if (!body) return false;
+  if (body.classList.contains('game-paused')) return false;
+  for (const id of 近战面板编号) {
+    const 元素 = 文档?.getElementById?.(id);
+    if (元素 && !元素.hidden && !元素.classList.contains('hidden')) return false;
+  }
+  return true;
+}
+
+export function 安装近战键鼠输入(选项: {
+  派发: 近战输入派发;
+  文档?: Document;
+  窗口?: Window;
+  取武器?: () => unknown;
+  取被擒?: () => boolean;
+  取可处决?: () => boolean;
+  取按键?: () => Record<string, boolean | undefined>;
+  取界面可操作?: () => boolean;
+}): { 销毁(): void } {
+  const 文档 = 选项.文档 ?? (typeof document === 'undefined' ? undefined : document);
+  const 窗口 = 选项.窗口 ?? (typeof window === 'undefined' ? undefined : window);
+  const 取武器 = 选项.取武器 ?? (() => 'fists');
+  const 取被擒 = 选项.取被擒 ?? (() => false);
+  const 取可处决 = 选项.取可处决 ?? (() => false);
+  const 取按键 = 选项.取按键 ?? (() => (窗口 as unknown as { __game?: { controllerManager?: { keys?: Record<string, boolean> } } })?.__game?.controllerManager?.keys ?? {});
+  const 可操作 = 选项.取界面可操作 ?? (() => 近战界面可操作(文档));
+  let 格挡按住 = false;
+  let 上次挣脱 = Number.NEGATIVE_INFINITY;
+
+  const 空手 = (): boolean => 取武器() === 'fists';
+  const 在表单里 = (目标: EventTarget | null): boolean => {
+    const 元素 = 目标 as { tagName?: string; closest?: (选择器: string) => unknown } | null;
+    if (!元素) return false;
+    if (元素.tagName === 'INPUT' || 元素.tagName === 'TEXTAREA' || 元素.tagName === 'SELECT') return true;
+    return typeof 元素.closest === 'function' ? Boolean(元素.closest('[data-phone-app]')) : false;
+  };
+
+  const 按格挡 = (按住: boolean) => {
+    if (格挡按住 === 按住) return;
+    格挡按住 = 按住;
+    选项.派发({ 类型: '格挡', 按住 });
+  };
+
+  const 按下 = (事件: Event) => {
+    if (!可操作() || 在表单里(事件.target)) return;
+    if (取被擒()) {
+      const 现在 = Date.now();
+      if (现在 - 上次挣脱 < 近战键重复间隔毫秒) return;
+      上次挣脱 = 现在;
+      选项.派发({ 类型: '挣脱' });
+      return;
+    }
+    if (!空手()) return;
+    if (事件.type === 'pointerdown') {
+      if ((事件 as PointerEvent).button !== 格挡指针键) return;
+      事件.preventDefault?.();
+      按格挡(true);
+      return;
+    }
+    const 键 = (事件 as KeyboardEvent).code;
+    if ((事件 as KeyboardEvent).repeat) return;
+    if (键 === 近战按键表.格挡) {
+      事件.preventDefault?.();
+      按格挡(true);
+    } else if (键 === 近战按键表.闪避) {
+      事件.preventDefault?.();
+      选项.派发({ 类型: '闪避', 方向: 闪避方向自按键(取按键()) });
+    } else if (键 === 近战按键表.擒拿) {
+      事件.preventDefault?.();
+      选项.派发({ 类型: 取可处决() ? '处决' : '擒拿' });
+    } else if (键 === 近战按键表.挣脱) {
+      事件.preventDefault?.();
+      选项.派发({ 类型: '释放' });
+    }
+  };
+
+  const 松开 = (事件: Event) => {
+    if (事件.type === 'pointerup' || 事件.type === 'pointercancel') {
+      if ((事件 as PointerEvent).button !== 格挡指针键) return;
+      按格挡(false);
+      return;
+    }
+    if ((事件 as KeyboardEvent).code === 近战按键表.格挡) 按格挡(false);
+  };
+
+  const 失焦 = () => {
+    if (格挡按住) 按格挡(false);
+  };
+
+  文档?.addEventListener?.('pointerdown', 按下 as EventListener, true);
+  文档?.addEventListener?.('pointerup', 松开 as EventListener, true);
+  文档?.addEventListener?.('pointercancel', 松开 as EventListener, true);
+  窗口?.addEventListener?.('keydown', 按下 as EventListener);
+  窗口?.addEventListener?.('keyup', 松开 as EventListener);
+  窗口?.addEventListener?.('blur', 失焦);
+
+  return {
+    销毁() {
+      文档?.removeEventListener?.('pointerdown', 按下 as EventListener, true);
+      文档?.removeEventListener?.('pointerup', 松开 as EventListener, true);
+      文档?.removeEventListener?.('pointercancel', 松开 as EventListener, true);
+      窗口?.removeEventListener?.('keydown', 按下 as EventListener);
+      窗口?.removeEventListener?.('keyup', 松开 as EventListener);
+      窗口?.removeEventListener?.('blur', 失焦);
+      格挡按住 = false;
     }
   };
 }

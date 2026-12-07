@@ -5,7 +5,24 @@ import { 近景人物池 } from './真实行人.js';
 import { 车辆接触, 解算车辆接触, 扫掠车辆接触 } from './车辆物理.js';
 import { 施加损伤, 判定部位, 应爆炸, 空车况 } from './车辆损伤.js';
 import { 创建移动体, 车辆外形 } from './布娃娃.js';
-import { 信号灯相位, 行人过街信号 } from './城市配置.js';
+import { 信号灯相位, 行人过街信号, 黄灯剩余秒 } from './城市配置.js';
+import { 取文本 } from '../../locales/index.js';
+import {
+  跟车参数表,
+  跟车交互加速度,
+  自由加速度,
+  曲率限速,
+  速度环境系数,
+  事故围观速度系数,
+  黄灯决策,
+  该打转向灯,
+  决策间隔帧,
+  车道转向许可,
+  初始公交停靠,
+  推进公交停靠,
+  停靠参数表,
+  道路参数表
+} from '../../../shared/domain/交通规则.js';
 import { 城市统一量, 创建接触阴影材质, 创建车灯光斑材质 } from './TSL材质.js';
 import { 射线命中车体, 街面命中参数, 归一化方向 } from '../../../shared/domain/街面命中领域.js';
 import {
@@ -14,8 +31,14 @@ import {
   创建车灯光池,
   停放前照灯,
   前照灯光束缩放,
-  前照灯距离
+  前照灯距离,
+  计算车辆灯光,
+  取车辆光晕,
+  按天气自动开灯
 } from './车灯.js';
+import { 取载具LOD几何体 } from './载具资源.js';
+import { 取载具LOD档, 载具LOD距离阈值米, 车灯阈值 } from '../../../shared/domain/载具零件表.js';
+import { 画质档序 } from '../../../shared/domain/画质档.js';
 import { 最小标准随机 } from './随机.js';
 import { 街面涂装表, 出租涂装, 波罗出租涂装, 警车涂装, 车队构成 } from '../../../shared/domain/载具涂装.js';
 import {
@@ -43,8 +66,10 @@ import {
 const NUM_CARS = 200;
 const NUM_BUSES = 12;
 
-const CAR_DRIVER = { a: 2.0, b: 3.0, T: 1.2, s0: 2.0, aLat: 3.5, bMax: 8, grip: 8, lock: 0.6, steerRate: 0.3 };
-const BUS_DRIVER = { a: 1.1, b: 2.5, T: 1.5, s0: 2.5, aLat: 2.0, bMax: 6, grip: 5, lock: 0.9, steerRate: 0.3 };
+const 轿车参数 = 跟车参数表.轿车;
+const 公交参数 = 跟车参数表.公交车;
+const CAR_DRIVER = { a: 轿车参数.最大加速度, b: 轿车参数.舒适减速度, T: 轿车参数.期望时距, s0: 轿车参数.最小间距, aLat: 轿车参数.横向加速度上限, bMax: 轿车参数.最大制动, grip: 轿车参数.抓地, lock: 轿车参数.最大转向角, steerRate: 轿车参数.转向速率 };
+const BUS_DRIVER = { a: 公交参数.最大加速度, b: 公交参数.舒适减速度, T: 公交参数.期望时距, s0: 公交参数.最小间距, aLat: 公交参数.横向加速度上限, bMax: 公交参数.最大制动, grip: 公交参数.抓地, lock: 公交参数.最大转向角, steerRate: 公交参数.转向速率 };
 const LOOKAHEAD = 70; 
 const AVOID_NOTICE = 2.2;
 const AVOID_MARGIN = 0.5;
@@ -61,6 +86,7 @@ const SHOVE_REACH = 6;
 const 街面撞人最低速度 = 2.2;
 const 街面撞人上报冷却 = 1.6;
 const 鸣笛间隔 = 2.4;
+const 事故持续秒 = 12;
 const 街面撞人上报键 = 'traffic:struck';
 
 const CAR_KINDS = {
@@ -75,6 +101,21 @@ const CAR_KINDS = {
 const VEHICLE_RADIUS = 380;
 const NEAR_RADIUS = 350;
 const VEHICLE_SPAWN_DISTANCE = 250;
+const LOD远景采样偏移米 = 1;
+const 车灯光晕倍率上限 = 1.6;
+const 车灯刹车判定速度 = 0.3;
+const 夜间开灯系数阈值 = 0.5;
+
+const 公交线路表 = Object.freeze([
+  { 线路键: '交通.线路.ocean', 目的地键: '交通.目的地.oceanDrive', 徽章色: '#ff5aa5', 文字色: '#62e6e2' },
+  { 线路键: '交通.线路.downtown', 目的地键: '交通.目的地.downtown', 徽章色: '#0058b8', 文字色: '#ff9d1c' },
+  { 线路键: '交通.线路.keys', 目的地键: '交通.目的地.keys', 徽章色: '#009ad6', 文字色: '#46d8ff' },
+  { 线路键: '交通.线路.habana', 目的地键: '交通.目的地.habana', 徽章色: '#0058b8', 文字色: '#ff9d1c' },
+  { 线路键: '交通.线路.port', 目的地键: '交通.目的地.port', 徽章色: '#009ad6', 文字色: '#46d8ff' },
+  { 线路键: '交通.线路.beach', 目的地键: '交通.目的地.beach', 徽章色: '#0058b8', 文字色: '#ff9d1c' },
+  { 线路键: '交通.线路.grass', 目的地键: '交通.目的地.grass', 徽章色: '#009ad6', 文字色: '#46d8ff' },
+  { 线路键: '交通.线路.palms', 目的地键: '交通.目的地.palms', 徽章色: '#0058b8', 文字色: '#ff9d1c' }
+]);
 
 function createBusDestinationTexture() {
   const c = document.createElement('canvas');
@@ -83,31 +124,21 @@ function createBusDestinationTexture() {
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#090b10';
   ctx.fillRect(0, 0, 512, 512);
-  const routes = [
-    ['OCEAN', 'OCEAN DRIVE / VICE BEACH', '#ff5aa5', '#62e6e2'],
-    ['DOWNTOWN', 'DOWNTOWN / PALMS', '#0058b8', '#ff9d1c'],
-    ['KEYS', 'LEONIDA KEYS', '#009ad6', '#46d8ff'],
-    ['HABANA', 'LITTLE HABANA', '#0058b8', '#ff9d1c'],
-    ['PORT', 'PORT GELLHORN', '#009ad6', '#46d8ff'],
-    ['BEACH', 'VICE BEACH', '#0058b8', '#ff9d1c'],
-    ['GRASS', 'GRASSRIVERS', '#009ad6', '#46d8ff'],
-    ['PALMS', 'PALMS CASINO', '#0058b8', '#ff9d1c']
-  ];
-  routes.forEach(([route, dest, badgeBg, textCol], idx) => {
+  公交线路表.forEach(({ 线路键, 目的地键, 徽章色, 文字色 }, idx) => {
     const y0 = idx * 64;
     ctx.fillStyle = '#0b0e14';
     ctx.fillRect(6, y0 + 8, 500, 48);
-    ctx.fillStyle = badgeBg;
+    ctx.fillStyle = 徽章色;
     ctx.fillRect(12, y0 + 11, 126, 42);
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 32px Inter, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(route, 75, y0 + 33);
-    ctx.fillStyle = textCol;
+    ctx.fillText(取文本(线路键), 75, y0 + 33);
+    ctx.fillStyle = 文字色;
     ctx.font = '800 25px JetBrains Mono, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(dest, 152, y0 + 33);
+    ctx.fillText(取文本(目的地键), 152, y0 + 33);
   });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -216,6 +247,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       dl: 0, dlv: 0, blink: 0, blinkPhase: Math.random() * 0.8,
       evade: 0, evadeSide: 0, alarm: 0, panic: false, panicAcc: 0, lastDanger: -Infinity, warning: false, shaken: 0,
       reaction: 0.6 + Math.random() * 0.4,
+      停靠: null, 停靠目标: 0, 停靠到站: false, 决策帧: 0,
       x: 0, z: 0, prevX: 0, prevZ: 0, tx: 0, tz: 1, nose: 0, yaw: 0, yawRate: 0, steer: 0, delta: 0,
       pitch: 0, roll: 0, pitchVel: 0, rollVel: 0, vx: 0, vz: 0, yawOffset: 0, yawVel: 0, impactTime: 0,
       pAhead: Infinity, pRight: 0, pSpeed: 0, wheelSpin: Math.random() * Math.PI * 2
@@ -276,12 +308,13 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     };
     const halfWidth = Math.max(...spec.halfWidth.map((p) => p[1])) + spec.archFlare;
     bodies[kind] = {
-      near: lodMesh(构建汽车几何体(spec, false)),
-      far: lodMesh(构建汽车代理几何体(spec)),
+      近景: lodMesh(取载具LOD几何体(spec, 载具LOD距离阈值米.近景)),
+      中景: lodMesh(取载具LOD几何体(spec, 载具LOD距离阈值米.中景)),
+      远景: lodMesh(取载具LOD几何体(spec, 载具LOD距离阈值米.中景 + LOD远景采样偏移米)),
       shadow: [2 * halfWidth + 0.33, spec.zFront - spec.zRear + 0.55, (spec.zFront + spec.zRear) / 2]
     };
   }
-  const bodyMeshes = Object.values(bodies).flatMap((b) => [b.near, b.far]);
+  const bodyMeshes = Object.values(bodies).flatMap((b) => [b.近景, b.中景, b.远景]);
 
   const carWheelLeftInst = new THREE.InstancedMesh(carWheelLeftGeo, carWheelMat, NUM_CARS * 2);
   const carWheelRightInst = new THREE.InstancedMesh(carWheelRightGeo, carWheelMat, NUM_CARS * 2);
@@ -391,7 +424,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       const bus = kind === 'bus';
       const spec = bus ? 公交规格 : 车身规格表[kind];
       const tyre = bus ? 0.16 : 0.12;
-      shapes[kind] = 车辆外形(bus ? busBodyGeo : bodies[kind].near.geometry, {
+      shapes[kind] = 车辆外形(bus ? busBodyGeo : bodies[kind].近景.geometry, {
         wheels: [[spec.wheelX, spec.wheelZ, spec.wheelRadius, tyre], [spec.wheelX, -spec.wheelZ, spec.wheelRadius, tyre]]
       });
     }
@@ -708,11 +741,9 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     return null;
   }
 
-  const freeAcc = (v) => v.driver.a * (1 - (v.speed / v.v0) ** 4);
+  const freeAcc = (v) => 自由加速度(v.speed, v.v0 * 环境系数, v.driver.a);
   function brake(v, gap, speed, s0 = v.driver.s0, T = v.driver.T) {
-    const { a, b } = v.driver;
-    const desired = s0 + Math.max(0, v.speed * T + (v.speed * (v.speed - speed)) / (2 * Math.sqrt(a * b)));
-    return -a * (desired / Math.max(gap, 0.1)) ** 2;
+    return 跟车交互加速度(v.speed, speed, gap, v.driver.a, v.driver.b, T, s0);
   }
   const stopAt = (v, d, s0 = 1) => brake(v, d, 0, s0, 0);
 
@@ -730,14 +761,20 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
 
   const canStopBefore = (v, d) => freeAcc(v) + stopAt(v, d) > -v.driver.b;
 
+  function 黄灯剩余(e) {
+    return 黄灯剩余秒(e.axisIndex, clock);
+  }
+
   function signalAhead(v, f, d) {
     if (v.isPolice || !f.to.signal || d > LOOKAHEAD) return 0;
     const phase = phaseOf(f);
-    if (phase === 'green' || (phase === 'amber' && !canStopBefore(v, d))) return 0;
+    if (phase === 'green') return 0;
+    if (phase === 'amber' && 黄灯决策(v.speed, d, 黄灯剩余(f), v.driver.bMax) !== '急停') return 0;
     return stopAt(v, d);
   }
 
   const weights = [];
+  const 转向名 = (turn) => (turn === 'L' ? '左转' : turn === 'R' ? '右转' : '直行');
   function chooseMove(v, fromLane) {
     const e = v.edge;
     let total = 0;
@@ -745,6 +782,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       const m = e.moves[k];
       let w = m.turn === 'S' ? (v.bus ? 8 : 3) : 1;
       if (v.bus && m.turn !== 'S' && m.to.lanes.length < 2) w *= 0.05;
+      if (!车道转向许可(e.lanes.length, m.to.lanes.length, 转向名(m.turn))) w *= 0.02;
       if (fromLane) {
         if (m.out[v.lane] < 0) w = 0;
       } else if (Math.abs(nearestLane(m, v.lane) - v.lane) * 22 > e.len - v.s) {
@@ -1010,13 +1048,26 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     return freeAcc(v) + worst;
   }
 
-  const bendSpeed = (v, c) => Math.sqrt(v.driver.aLat / Math.max(c.curv, 1e-3));
+  const bendSpeed = (v, c) => 曲率限速(c.curv, v.driver.aLat);
 
   function accelerate(v) {
     const e = v.edge;
     let worst = 0;
     let cap = Infinity;
     v.gap = Infinity;
+    if (v.bus && v.停靠) {
+      if (v.停靠.阶段 === '接近') {
+        if (!v.conn) {
+          const 距站 = v.停靠目标 - v.s - v.half;
+          if (距站 < LOOKAHEAD) {
+            worst = Math.min(worst, stopAt(v, Math.max(0, 距站)));
+            if (v.speed < 0.4 && 距站 <= 1.5) v.停靠到站 = true;
+          }
+        }
+      } else if (v.停靠.阶段 !== '起步') {
+        worst = Math.min(worst, -v.driver.b);
+      }
+    }
     if (!v.conn) {
       worst = follow(v, e.occ[v.lane], v.s);
       const side = straddle(v);
@@ -1071,7 +1122,9 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
         v.leaderSpeed = 0;
       }
     }
-    const acc = Math.min(freeAcc(v) + worst, (cap - v.speed) * 2);
+    let 限速 = v.v0 * 环境系数;
+    if (事故点 && 事故剩余秒 > 0) 限速 *= 事故围观速度系数(Math.hypot(v.x - 事故点.x, v.z - 事故点.z));
+    const acc = Math.min(freeAcc(v) + worst, (cap - v.speed) * 2, Math.max(-v.driver.bMax, (限速 - v.speed) * 2));
     v.acc = clamp(acc, -9, v.driver.a);
     if (v.panic && v.panicAcc < 0) v.acc = Math.min(v.acc, v.panicAcc);
     else if (v.panic && v.panicAcc > 0 && v.acc > -v.driver.b && v.speed < 1.5 * v.v0) v.acc = Math.max(v.acc, v.panicAcc);
@@ -1249,13 +1302,18 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     v.move = chooseMove(v, false);
   }
 
-  function drive(v, dt) {
+  function drive(v, dt, 决策 = true) {
     v.laneTimer -= dt;
-    if (v.laneTimer <= 0) {
+    if (决策 && v.laneTimer <= 0) {
       v.laneTimer = 0.4 + Math.random() * 0.3;
       changeLanes(v);
     }
-    accelerate(v);
+    if (决策) accelerate(v);
+    if (v.bus && v.停靠) {
+      v.停靠 = 推进公交停靠(v.停靠, dt, { 到站: v.停靠到站, 候车人数: (v.variant ?? 0) % 5 });
+      if (v.停靠.阶段 !== '停靠') v.停靠到站 = false;
+      if (v.停靠.阶段 === '接近' && v.停靠目标 < v.s + v.half + 1) v.停靠目标 = v.s + 停靠参数表.站距米;
+    }
     v.impactTime = Math.max(0, v.impactTime - dt);
     if (v.impactTime > 0) v.acc = Math.min(0, v.acc);
     if (clock < v.shaken) v.acc = Math.min(v.acc, -0.75 * v.driver.bMax);
@@ -1384,7 +1442,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     const turn = v.move.turn;
     if (v.evade) v.blink = 0; 
     else if (Math.abs(v.dl) > 0.3 && Math.abs(v.dlv) > 0.05) v.blink = v.dl > 0 ? -1 : 1;
-    else if (turn !== 'S' && (v.conn || v.edge.len - v.s < 35)) v.blink = turn === 'R' ? 1 : -1;
+    else if (turn !== 'S' && (v.conn || 该打转向灯(v.edge.len - v.s, v.speed, 0))) v.blink = turn === 'R' ? 1 : -1;
     else v.blink = 0;
 
     v.pitchVel += ((-0.008 * v.acc - v.pitch) * 68.0 - v.pitchVel * 10.8) * dt;
@@ -1633,6 +1691,13 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     v.commit = null;
     v.yielding = false;
     v.wait = 0;
+    const 等级限速 = e.axis === 'ave' ? 道路参数表.主干道.限速米每秒 : 道路参数表.次干道.限速米每秒;
+    if (v.v0 > 等级限速) v.v0 = 等级限速;
+    if (v.bus) {
+      v.停靠 = 初始公交停靠((v.variant ?? 0) % 9);
+      v.停靠目标 = Math.min(e.len - v.half - 5, Math.max(v.s + 停靠参数表.站距米 * 0.5, e.len * 0.5));
+      v.停靠到站 = false;
+    }
     v.speed = v.v0 * 0.5;
     v.acc = 0;
     v.impactTime = 0;
@@ -1672,7 +1737,6 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     return false;
   }
 
-  const CAR_PROXY_DISTANCE = 90;
   const carAttributes = createCarAttributes();
   let dirtyWheelStyles = false;
   const litVehicles = [];
@@ -1709,11 +1773,17 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
 
   const lamps = [0, 0, 0];
   function lampState(v) {
-    const hazard = clock < v.shaken; 
-    const blinkOn = (v.blink !== 0 || hazard) && (clock + v.blinkPhase) % 0.8 <= 0.4;
-    lamps[0] = v.acc < -0.8 || v.speed < 0.3 ? 1 : 0;
-    lamps[1] = blinkOn && (v.blink < 0 || hazard) ? 1 : 0;
-    lamps[2] = blinkOn && (v.blink > 0 || hazard) ? 1 : 0;
+    const hazard = clock < v.shaken;
+    const 状态 = 计算车辆灯光({
+      夜间或雨天: 环境.开灯,
+      时刻秒: clock,
+      转向: v.blink,
+      双闪: hazard,
+      减速度: v.speed < 车灯刹车判定速度 ? 车灯阈值.刹车触发减速度 : -v.acc
+    });
+    lamps[0] = 状态.刹车灯 ? 1 : 0;
+    lamps[1] = 状态.左转灯 ? 1 : 0;
+    lamps[2] = 状态.右转灯 ? 1 : 0;
     return lamps;
   }
 
@@ -1738,8 +1808,9 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     spinWheels(c, sinY, cosY, spec.wheelRadius);
     if (hasView && !visible(c.x, c.z, 18)) return;
 
-    const near = Math.hypot(c.x - focusX, c.z - focusZ) < CAR_PROXY_DISTANCE;
-    const bodyInst = near ? bodies[c.bodyType].near : bodies[c.bodyType].far;
+    const 距焦 = Math.hypot(c.x - focusX, c.z - focusZ);
+    const near = 距焦 < 载具LOD距离阈值米.近景;
+    const bodyInst = bodies[c.bodyType][取载具LOD档(距焦)];
     const slot = bodyInst.count++;
 
     dummy.position.set(c.x, 0.0, c.z);
@@ -1814,7 +1885,11 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     }
 
     const glow = 城市统一量 && 城市统一量.uInteriorGlow ? 城市统一量.uInteriorGlow.value : 0.48;
-    const beamScale = 前照灯光束缩放(glow);
+    const 灯态 = 计算车辆灯光({ 夜间或雨天: 环境.开灯, 时刻秒: clock });
+    const 光晕倍率 = 1 + 取车辆光晕(环境.档位) * 车灯光晕倍率上限;
+    const beamScale = 灯态.近光
+      ? Math.min(1, Math.max(灯态.发光强度, 前照灯光束缩放(glow))) * 光晕倍率
+      : 前照灯光束缩放(glow);
     const tailScale = clamp(0.18 + glow * 0.66, 0.24, 1.22);
 
     const maxDualVehicles = HEADLIGHT_POOL_SIZE >> 1;
@@ -1911,9 +1986,18 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   let lastFocusZ = Infinity;
   let vehicleCursor = 0;
   let trafficDensity = 1;
+  let 环境系数 = 1;
+  const 环境 = { 雨量: 0, 夜间系数: 0, 时段: '白天', 区域: '住宅区', 档位: 'medium', 开灯: false };
+  let 行人环境签名 = '';
+  let 事故点 = null;
+  let 事故剩余秒 = 0;
 
   function update(dt, elapsed, focusPos = null, playerEntity = null, activeMode = 'car', camera = null) {
     clock = elapsed;
+    if (事故剩余秒 > 0) {
+      事故剩余秒 -= dt;
+      if (事故剩余秒 <= 0) 事故点 = null;
+    }
     avePhase = 信号灯相位(elapsed, true);
     stPhase = 信号灯相位(elapsed, false);
     aveWalk = 行人过街信号(elapsed, true);
@@ -1972,7 +2056,9 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       v.prevZ = v.z;
       relateToPlayer(v);
       react(v, dt);
-      drive(v, dt);
+      const 间隔 = 决策间隔帧(Math.hypot(v.x - focusX, v.z - focusZ));
+      v.决策帧 = (v.决策帧 + 1) % 间隔;
+      drive(v, dt, jump || v.决策帧 === 0);
       locate(v);
       knock(v, dt);
       pose(v, dt);
@@ -2031,6 +2117,11 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     updateTrafficLights();
 
     gatherMovers(dt, playerEntity, activeMode);
+    const 行人签名 = `${环境.区域}|${环境.时段}|${环境.雨量.toFixed(3)}`;
+    if (行人签名 !== 行人环境签名) {
+      行人环境签名 = 行人签名;
+      pedestrianSystem.设置行人环境({ 区域: 环境.区域, 时段: 环境.时段, 雨量: 环境.雨量 });
+    }
     pedestrianSystem.update(dt, elapsed, focusX, focusZ, jump, hasView, activeMode);
     for (const mesh of pedestrianSystem.meshes) mesh.visible = false;
     realPedestrians.更新(pedestrianSystem.peds, camera, dt);
@@ -2048,6 +2139,23 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     group,
     update,
     setCollisionListener,
+    setEnvironment(雨量, 夜间系数, 环境输入 = {}) {
+      const 雨 = Number(雨量) || 0;
+      const 夜 = Number(夜间系数) || 0;
+      环境系数 = 速度环境系数(雨, 夜);
+      环境.雨量 = Math.max(0, Math.min(1, 雨));
+      环境.夜间系数 = Math.max(0, Math.min(1, 夜));
+      if (typeof 环境输入.时段 === 'string' && 环境输入.时段) 环境.时段 = 环境输入.时段;
+      if (typeof 环境输入.区域 === 'string' && 环境输入.区域) 环境.区域 = 环境输入.区域;
+      if (画质档序.includes(环境输入.档位)) 环境.档位 = 环境输入.档位;
+      环境.开灯 = 按天气自动开灯(环境.时段, 环境.雨量) || 环境.夜间系数 >= 夜间开灯系数阈值;
+    },
+    报告事故(x, z) {
+      const 横 = Number(x), 纵 = Number(z);
+      if (!Number.isFinite(横) || !Number.isFinite(纵)) return;
+      事故点 = { x: 横, z: 纵 };
+      事故剩余秒 = 事故持续秒;
+    },
     setDensity(value, 行人密度) {
       trafficDensity = Math.max(0.05, Math.min(1, Number(value) || 1));
       const 指定 = Number(行人密度);

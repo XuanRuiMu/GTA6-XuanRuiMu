@@ -113,3 +113,28 @@ export function 生成邮件(收藏总数: number, 收藏类型数: number, 竞�
 export function 未读邮件数(邮件: readonly 邮件条目[]): number {
   return 邮件.reduce((合计, 条目) => 合计 + (条目.已读 ? 0 : 1), 0);
 }
+
+export type 邮件状态 = { 已读: string[]; 归档: string[]; 已删: string[] };
+
+export function 规整邮件状态(原始: unknown): 邮件状态 {
+  const 取列 = (值: unknown): string[] => Array.isArray(值) ? 值.filter((项): 项 is string => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64) : [];
+  const 记录 = 原始 && typeof 原始 === 'object' ? 原始 as Record<string, unknown> : {};
+  return { 已读: 取列(记录.已读), 归档: 取列(记录.归档), 已删: 取列(记录.已删) };
+}
+
+export function 切换集合(列表: readonly string[], 编号: string): string[] {
+  return 列表.includes(编号) ? 列表.filter(项 => 项 !== 编号) : [...列表, 编号];
+}
+
+export function 未读信件数(信件编号列表: readonly string[], 状态: 邮件状态): number {
+  return 信件编号列表.reduce((合计, 编号) => 合计 + (状态.已读.includes(编号) || 状态.已删.includes(编号) ? 0 : 1), 0);
+}
+
+export function 可见信件(信件编号列表: readonly string[], 状态: 邮件状态, 仅归档: boolean): string[] {
+  return 信件编号列表.filter(编号 => !状态.已删.includes(编号) && 状态.归档.includes(编号) === 仅归档);
+}
+
+export function 规整信件状态(原始: unknown): string[] {
+  if (!Array.isArray(原始)) return [];
+  return [...new Set(原始.filter((项): 项 is string => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64))];
+}

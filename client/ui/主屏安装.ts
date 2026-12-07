@@ -115,11 +115,25 @@ export async function 触发安装(): Promise<void> {
   } catch {}
 }
 
+function 世界已进入(): boolean {
+  const 加载层 = document.getElementById('loading-overlay');
+  const 入口层 = document.getElementById('entry-screen');
+  const 认证层 = document.getElementById('auth-screen');
+  if (!加载层 || !加载层.classList.contains('hidden')) return false;
+  if (入口层 && !入口层.classList.contains('hidden')) return false;
+  if (认证层 && !认证层.classList.contains('hidden')) return false;
+  return true;
+}
+
 export function 安装主屏提示(): void {
   if (!是否移动端()) return;
   if (是否已安装到主屏()) return;
   if (已提示过()) return;
   if (document.getElementById('主屏安装提示')) return;
+  if (!世界已进入()) {
+    window.addEventListener('leonida:world-ready', () => window.setTimeout(安装主屏提示, 0), { once: true });
+    return;
+  }
   标记已提示();
 
   const 条幅 = document.createElement('aside');

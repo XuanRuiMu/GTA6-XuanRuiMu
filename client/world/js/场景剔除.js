@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { 投影剔除半径, 切片区间, 剔除判定 } from '../../../shared/domain/距离剔除.js';
+import { 投影剔除半径, 切片区间, 剔除判定, 预算剔除距离 } from '../../../shared/domain/距离剔除.js';
+import { 取帧预算, 屏幕占比下限表, 划分剔除, 剔除分级倍率 } from '../../../shared/domain/性能预算.js';
+import { 取画质预设, 画质档序 } from '../../../shared/domain/画质档.js';
 
 const 阴影代理层 = 3;
 const SHADOW_CASTER_SCALE = 1.25;
@@ -10,8 +12,9 @@ const SHADOW_SWEEP_SLICES = 6;
 const CULL_PER_METRE = 1100;
 const CULL_MIN = 300; 
 const CULL_MAX = 2000; 
-const PROXY_CELL = 500; 
-const STATIC_CELL = 1000;
+const PROXY_CELL = 400;
+const 分块三角形下限 = 250000;
+const 单网格最大分块数 = 36;
 
 const _m = new THREE.Matrix4();
 const _wm = new THREE.Matrix4();
@@ -81,12 +84,27 @@ function copyObjectState(dst, src) {
   if (Object.prototype.hasOwnProperty.call(src, 'onAfterRender')) dst.onAfterRender = src.onAfterRender;
 }
 
+function 取实例跨度(mesh) {
+  const n = mesh.count;
+  const src = mesh.instanceMatrix.array;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const x = src[i * 16 + 12], z = src[i * 16 + 14];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  return Math.max(maxX - minX, maxZ - minZ, 0);
+}
+
 function chunkInstancedMesh(mesh, cell) {
   const n = mesh.count;
   const src = mesh.instanceMatrix.array;
+  const 格边长 = Math.max(cell, 取实例跨度(mesh) / Math.max(1, Math.sqrt(单网格最大分块数)));
   const cells = new Map();
   for (let i = 0; i < n; i++) {
-    const key = Math.floor(src[i * 16 + 12] / cell) + ',' + Math.floor(src[i * 16 + 14] / cell);
+    const key = Math.floor(src[i * 16 + 12] / 格边长) + ',' + Math.floor(src[i * 16 + 14] / 格边长);
     let ids = cells.get(key);
     if (!ids) cells.set(key, (ids = []));
     ids.push(i);
@@ -153,9 +171,9 @@ function 布置场景剔除(scene, roots, shadow = null) {
   const culled = [];
 
   const chunkable = [];
-  const largeMeshes = [];
   const pushCulled = (mesh, sphere, cullDist) => {
     const maxDist = cullDist + sphere.radius;
+    const 三角 = triangleCount(mesh.geometry) * (mesh.isInstancedMesh ? Math.max(1, mesh.count) : 1);
     culled.push({
       mesh,
       x: sphere.center.x,
@@ -164,6 +182,9 @@ function 布置场景剔除(scene, roots, shadow = null) {
       r: sphere.radius,
       d: cullDist,
       基础距离: cullDist,
+      三角形: Math.max(1, Math.round(三角)),
+      屏幕占比: sphere.radius / Math.max(cullDist, 1),
+      当前距平方: 0,
       maxDistSq: maxDist * maxDist
     });
   };
@@ -178,8 +199,9 @@ function 布置场景剔除(scene, roots, shadow = null) {
         }
         return;
       }
-      if (o.count < 32 || o.count !== o.instanceMatrix.count) return;
-      if (!o.geometry || o.count * triangleCount(o.geometry) < 8000) return;
+      if (o.userData.免切块) return;
+      if (o.count < 64 || o.count !== o.instanceMatrix.count) return;
+      if (!o.geometry || o.count * triangleCount(o.geometry) < 分块三角形下限) return;
       if (!o.boundingSphere || o.boundingSphere.radius < 0) o.computeBoundingSphere();
       if (!o.boundingSphere || !(o.boundingSphere.radius >= 800)) return;
       chunkable.push(o);
@@ -188,10 +210,7 @@ function 布置场景剔除(scene, roots, shadow = null) {
   for (const mesh of chunkable) {
     const glow = mesh.material.isMeshBasicNodeMaterial || mesh.material.type === 'MeshBasicNodeMaterial' ? 3 : 1;
     const cullDist = mesh.userData.cullDistance ?? Math.max(CULL_MIN, instanceSize(mesh) * CULL_PER_METRE * glow);
-    if (cullDist > CULL_MAX) {
-      largeMeshes.push(mesh);
-      continue;
-    }
+    if (cullDist > CULL_MAX) continue;
     const cell = Math.min(600, Math.max(250, cullDist * 0.5));
     for (const chunk of replaceWithChunks(mesh, cell)) {
       const sphere = chunk.boundingSphere.clone().applyMatrix4(chunk.matrixWorld);
@@ -334,10 +353,6 @@ function 布置场景剔除(scene, roots, shadow = null) {
     for (const cam of cams) cam.layers.enable(阴影代理层);
   }
 
-  for (const mesh of largeMeshes) {
-    if (!mesh.castShadow) replaceWithChunks(mesh, STATIC_CELL);
-  }
-
   const 投影半径 = 投影剔除半径(shadow && shadow.camera ? shadow.camera.far : 220, SHADOW_CASTER_SCALE);
   const 投影列表 = [];
   scene.traverse((o) => {
@@ -354,18 +369,105 @@ function 布置场景剔除(scene, roots, shadow = null) {
   state.切片起点 = 0;
   state.帧计数 = 0;
   state.culled = culled;
+  重算剔除预算();
 }
 
-const state = { culled: [], 投影列表: [], 投影半径: 275, 投影远平面米: 220, 视距米: Infinity, 切片起点: 0, 帧计数: 0 };
+const 默认档位 = 'medium';
+
+const state = {
+  culled: [],
+  投影列表: [],
+  投影半径: 275,
+  投影远平面米: 220,
+  视距米: Infinity,
+  切片起点: 0,
+  帧计数: 0,
+  档位: 默认档位,
+  剔除距离: 预算剔除距离(默认档位, 取画质预设(默认档位).视距米),
+  屏幕下限平方: 屏幕占比下限表[默认档位] * 屏幕占比下限表[默认档位],
+  三角形预算: 取帧预算(默认档位).可见三角形上限,
+  预算顺序: [],
+  统计: {
+    档位: 默认档位,
+    候选: 0,
+    可见: 0,
+    按距离: 0,
+    按屏幕占比: 0,
+    按预算: 0,
+    可见三角形: 0,
+    三角形预算: 取帧预算(默认档位).可见三角形上限
+  }
+};
+
+function 重算剔除预算() {
+  const 档位 = state.档位;
+  const 视距 = Number.isFinite(state.视距米) ? state.视距米 : 取画质预设(档位).视距米;
+  state.剔除距离 = 预算剔除距离(档位, 视距);
+  state.屏幕下限平方 = 屏幕占比下限表[档位] * 屏幕占比下限表[档位];
+  state.三角形预算 = 取帧预算(档位).可见三角形上限;
+  const 候选 = state.culled.map((c) => ({ 距离: c.基础距离, 屏幕占比: c.屏幕占比, 三角形: c.三角形 }));
+  state.预算顺序 = 划分剔除(候选, 档位, 视距).保留;
+  state.统计.档位 = 档位;
+  state.统计.三角形预算 = state.三角形预算;
+}
+
+function 设置剔除预算(档 = {}) {
+  const 目标 = typeof 档 === 'object' && 档 !== null ? 档.档位 : 档;
+  state.档位 = 取帧预算(目标).档位;
+  const 视距 = Number(typeof 档 === 'object' && 档 !== null ? 档.视距米 : NaN);
+  if (Number.isFinite(视距) && 视距 > 0) state.视距米 = 视距;
+  重算剔除预算();
+  return state.统计;
+}
+
+function 剔除统计() {
+  return { ...state.统计, 剔除距离: { ...state.剔除距离 }, 分级倍率: { ...剔除分级倍率 } };
+}
 
 function 更新场景剔除(cameraPosition) {
   const { x, y, z } = cameraPosition;
+  const 近景平方 = state.剔除距离.近景米 * state.剔除距离.近景米;
+  let 可见 = 0;
+  let 距离淘汰 = 0;
+  let 屏幕淘汰 = 0;
+  let 可见三角形 = 0;
   for (const c of state.culled) {
     const dx = c.x - x;
     const dy = c.y - y;
     const dz = c.z - z;
-    c.mesh.visible = dx * dx + dy * dy + dz * dz < c.maxDistSq;
+    const 距平方 = dx * dx + dy * dy + dz * dz;
+    c.当前距平方 = 距平方;
+    if (距平方 >= c.maxDistSq) {
+      c.mesh.visible = false;
+      距离淘汰 += 1;
+      continue;
+    }
+    if (距平方 > 近景平方 && c.r * c.r < state.屏幕下限平方 * 距平方) {
+      c.mesh.visible = false;
+      屏幕淘汰 += 1;
+      continue;
+    }
+    c.mesh.visible = true;
+    可见 += 1;
+    可见三角形 += c.三角形;
   }
+  let 预算裁 = 0;
+  let 累计 = 可见三角形;
+  for (let i = state.预算顺序.length - 1; i >= 0 && 累计 > state.三角形预算; i--) {
+    const c = state.culled[state.预算顺序[i]];
+    if (!c || !c.mesh.visible) continue;
+    c.mesh.visible = false;
+    预算裁 += 1;
+    累计 -= c.三角形;
+  }
+  可见三角形 = 累计;
+  const 统计 = state.统计;
+  统计.候选 = state.culled.length;
+  统计.按距离 = 距离淘汰;
+  统计.按屏幕占比 = 屏幕淘汰;
+  统计.按预算 = 预算裁;
+  统计.可见 = 可见 - 预算裁;
+  统计.可见三角形 = 可见三角形;
 
   const 列表 = state.投影列表;
   if (!列表.length) return;
@@ -397,13 +499,28 @@ function 更新场景剔除(cameraPosition) {
   }
 }
 
+function 按视距推断档位(视距) {
+  let 最佳 = state.档位;
+  let 最近 = Infinity;
+  for (const 档位 of 画质档序) {
+    const 差 = Math.abs(取画质预设(档位).视距米 - 视距);
+    if (差 < 最近) {
+      最近 = 差;
+      最佳 = 档位;
+    }
+  }
+  return 最佳;
+}
+
 function 设置剔除档(档 = {}) {
   const 视距 = Number(档.视距米);
   state.视距米 = Number.isFinite(视距) && 视距 > 0 ? 视距 : Infinity;
+  state.档位 = 档.档位 ? 取帧预算(档.档位).档位 : Number.isFinite(视距) && 视距 > 0 ? 按视距推断档位(视距) : state.档位;
   for (const c of state.culled) {
     const 距离 = Math.min(c.基础距离, state.视距米) + c.r;
     c.maxDistSq = 距离 * 距离;
   }
+  重算剔除预算();
   if (!state.投影列表.length) return;
   const 远平面 = Number(档.投影远平面米);
   if (Number.isFinite(远平面) && 远平面 > 0) state.投影远平面米 = 远平面;
@@ -415,4 +532,4 @@ function 设置剔除档(档 = {}) {
   }
 }
 
-export { 布置场景剔除, 更新场景剔除, 设置剔除档, 阴影代理层 };
+export { 布置场景剔除, 更新场景剔除, 设置剔除档, 设置剔除预算, 剔除统计, 阴影代理层 };

@@ -140,8 +140,26 @@ class 手柄控制 {
     this.参数 = 读取手柄参数();
     if (!(现在 - this.上次映射读秒 < 1000)) {
       this.上次映射读秒 = 现在;
-      this.映射 = 读取手柄映射();
+      this.刷新映射();
     }
+  }
+
+  刷新映射() {
+    this.映射 = 读取手柄映射();
+    return { ...this.映射 };
+  }
+
+  取映射() {
+    return { ...this.映射 };
+  }
+
+  取绑定(动作) {
+    const 键 = this.映射?.[动作];
+    return Number.isInteger(键) ? 键 : null;
+  }
+
+  取连接状态() {
+    return { connected: this.connected, padIndex: this.padIndex, padId: this.padId };
   }
 
   update(dt) {

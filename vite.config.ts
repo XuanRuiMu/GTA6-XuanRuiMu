@@ -64,7 +64,8 @@ const 基 = {
         codeSplitting: {
           groups: [
             { name: 'three-webgpu', test: /node_modules[\\/]three[\\/](webgpu|tsl|addons)[\\/]/, priority: 20 },
-            { name: 'three-core', test: /node_modules[\\/]three[\\/]build[\\/]three\.webgpu\.js$/, priority: 20 }
+            { name: 'three-core', test: /node_modules[\\/]three[\\/]build[\\/]three\.webgpu\.js$/, priority: 20 },
+            { name: '物理引擎', test: /node_modules[\\/]@dimforge[\\/]/, priority: 18 }
           ]
         }
       }

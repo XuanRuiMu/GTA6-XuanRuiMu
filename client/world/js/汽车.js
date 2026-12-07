@@ -45,7 +45,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
-import { 部件, 镜像截面, 圆角矩形形状, 圆角盒 } from './载具.js';
+import { 部件, 镜像截面, 圆角矩形形状, 圆角盒, 构建零件几何体 } from './载具.js';
 import { 涂装码 } from '../../../shared/domain/载具涂装.js';
 
 
@@ -947,6 +947,9 @@ function 构建车门侧补片(spec, side, z0, z1, y0, y1, offset = 0.003, nz = 
 }
 
 const WHEEL_SEGMENTS = 18;
+const 中景轮段数 = 10;
+const 中景轮半径比例 = 0.98;
+const 中景轮胎宽比例 = 0.66;
 
 function buildWheelParts(spec, side, translateToAxle = false, z = 0) {
   const r = spec.wheelRadius;
@@ -1110,6 +1113,7 @@ function buildBedCover(spec) {
 
 function 构建汽车几何体(spec, includeWheels = true) {
   const parts = [buildCarBody(spec, 1), buildCarCabin(spec, 1), ...buildMirrors(spec)];
+  部分(spec, '近景', parts);
   for (const side of [-1, 1]) {
     for (const z of [-spec.wheelZ, spec.wheelZ]) {
       if (includeWheels) parts.push(...buildWheelParts(spec, side, true, z));
@@ -1118,6 +1122,27 @@ function 构建汽车几何体(spec, includeWheels = true) {
   }
   if (spec.rails) parts.push(...buildRoofRails(spec));
   if (spec.bedCover) parts.push(...buildBedCover(spec));
+  if (spec.sign) parts.push(...buildTaxiSign(spec));
+  return mergeGeometries(parts);
+}
+
+function 部分(spec, 档, parts) {
+  parts.push(...构建零件几何体(spec.name, 档, 汽车部件表.TRIM));
+}
+
+function 构建汽车中景几何体(spec) {
+  const parts = [buildCarBody(spec, 0), buildCarCabin(spec, 0)];
+  部分(spec, '中景', parts);
+  const r = spec.wheelRadius;
+  for (const side of [-1, 1]) {
+    for (const z of [-spec.wheelZ, spec.wheelZ]) {
+      const wheel = new THREE.CylinderGeometry(r * 中景轮半径比例, r * 中景轮半径比例, r * 中景轮胎宽比例, 中景轮段数)
+        .rotateZ(Math.PI * 0.5)
+        .translate(side * spec.wheelX, r, z);
+      parts.push(部件(wheel, 汽车部件表.TYRE));
+    }
+  }
+  if (spec.rails) parts.push(...buildRoofRails(spec));
   if (spec.sign) parts.push(...buildTaxiSign(spec));
   return mergeGeometries(parts);
 }
@@ -2379,6 +2404,7 @@ export {
   构建车门侧补片,
   构建可转向轮几何体,
   构建汽车几何体,
+  构建汽车中景几何体,
   构建汽车代理几何体,
   创建汽车放样材质,
   创建汽车轮材质,

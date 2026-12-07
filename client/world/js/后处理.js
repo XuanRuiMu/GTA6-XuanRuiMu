@@ -19,14 +19,14 @@ import {
   sin
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { 取预设时段参数 } from '../../../shared/domain/天气.js';
+import { 裁剪后处理, 后处理降载顺序, 后处理预算表, 后处理通道毫秒 } from '../../../shared/domain/性能预算.js';
+import { 登记后处理 } from './天气.js';
 
-
-const LOOKS = {
-  golden:   { exposure: 0.62, contrast: 1.18, saturation: 1.24, balance: [1.045, 1.00, 0.955], bloom: 0.20, threshold: 1.55 },
-  midday:   { exposure: 0.36, contrast: 1.16, saturation: 1.20, balance: [1.015, 1.00, 0.985], bloom: 0.18, threshold: 1.35 },
-  twilight: { exposure: 0.85, contrast: 1.14, saturation: 1.14, balance: [1.025, 0.995, 1.015], bloom: 0.28, threshold: 1.05 },
-  midnight: { exposure: 0.70, contrast: 1.12, saturation: 1.12, balance: [0.985, 1.00, 1.035], bloom: 0.26, threshold: 1.30 }
-};
+function 取外观(预设) {
+  const 外观 = 取预设时段参数(预设).后处理;
+  return { exposure: 外观.曝光, contrast: 外观.对比度, saturation: 外观.饱和度, balance: [...外观.色偏], bloom: 外观.泛光, threshold: 外观.阈值 };
+}
 
 function 创建后处理(renderer, sceneColor, reflections, occlusion) {
   renderer.toneMapping = THREE.AgXToneMapping;
@@ -36,7 +36,9 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
   const contrast = uniform(1.0);
   const saturation = uniform(1.0);
   const balance = uniform(new THREE.Vector3(1, 1, 1));
-  const exposed = max(sceneColor.rgb.mul(occlusion).add(reflections.rgb), vec3(0)).mul(exposure).mul(balance);
+  const 天气曝光 = uniform(1.0);
+  const 天气饱和 = uniform(1.0);
+  const exposed = max(sceneColor.rgb.mul(occlusion).add(reflections.rgb), vec3(0)).mul(exposure).mul(balance).mul(天气曝光);
 
   const 颗粒强度 = uniform(0.0);
   const 颗粒时间 = uniform(0.0);
@@ -58,7 +60,7 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
     const gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
     const chroma = max(max(color.r, color.g), color.b).sub(min(min(color.r, color.g), color.b));
     const vibrance = float(0.10).mul(float(1).sub(chroma.div(max(max(max(color.r, color.g), color.b), 0.0001))));
-    color.assign(max(mix(vec3(gray), color, saturation.add(vibrance)), vec3(0)));
+    color.assign(max(mix(vec3(gray), color, saturation.add(vibrance).mul(天气饱和)), vec3(0)));
 
     const aspect = screenSize.x.div(screenSize.y);
     const radius = length(screenUV.sub(0.5).mul(vec2(aspect, 1))).div(length(vec2(aspect, 1).mul(0.5)));
@@ -68,7 +70,7 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
     return vec4(color.mul(vignette), 1.0);
   })();
 
-  const shown = { ...LOOKS.golden, balance: [...LOOKS.golden.balance] };
+  const shown = { ...取外观('golden') };
   let from = null, to = null, start = 0, duration = 0;
   let 去色 = 0;
 
@@ -82,7 +84,7 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
   }
 
   function applyPreset(id) {
-    Object.assign(shown, LOOKS[id] || LOOKS.golden);
+    Object.assign(shown, 取外观(id));
     shown.balance = [...shown.balance];
     to = null;
     show(shown);
@@ -90,7 +92,7 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
 
   function transitionTo(id, seconds = 2) {
     from = { ...shown, balance: [...shown.balance] };
-    to = LOOKS[id] || LOOKS.golden;
+    to = 取外观(id);
     start = performance.now();
     duration = seconds * 1000;
   }
@@ -107,6 +109,17 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
   }
 
   applyPreset('golden');
+  let 颗粒基准 = 0;
+  let 当前裁剪 = 裁剪后处理('medium', 0);
+  function 应用后处理预算(档位, 级别 = 0) {
+    当前裁剪 = 裁剪后处理(档位, 级别);
+    bloomPass.strength.value = 当前裁剪.标志.泛光 ? shown.bloom : 0;
+    颗粒强度.value = 当前裁剪.标志.颗粒 ? 颗粒基准 : 0;
+    return 当前裁剪;
+  }
+  function 取后处理预算() {
+    return 当前裁剪;
+  }
   function setBloomEnabled(enabled) {
     bloomPass.strength.value = enabled ? shown.bloom : 0;
   }
@@ -119,7 +132,9 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
   function 设置后处理档(档) {
     if (!档 || typeof 档 !== 'object') return;
     setBloomStrength(Number(档.泛光) || 0);
-    颗粒强度.value = Math.max(0, Math.min(0.2, Number(档.颗粒) || 0));
+    if (!当前裁剪.标志.泛光) bloomPass.strength.value = 0;
+    颗粒基准 = Math.max(0, Math.min(0.2, Number(档.颗粒) || 0));
+    颗粒强度.value = 当前裁剪.标志.颗粒 ? 颗粒基准 : 0;
     泛光分辨率(档.泛光分辨率);
   }
   function 泛光分辨率(值) {
@@ -127,13 +142,17 @@ function 创建后处理(renderer, sceneColor, reflections, occlusion) {
     if (typeof bloomPass.setResolutionScale === 'function') bloomPass.setResolutionScale(目标);
   }
   function 取颗粒强度() { return 颗粒强度.value; }
+  function 设置天气调整({ 曝光倍率 = 1, 饱和度倍率 = 1 } = {}) {
+    天气曝光.value = Math.max(0.15, Math.min(1.6, Number(曝光倍率) || 1));
+    天气饱和.value = Math.max(0.35, Math.min(1.4, Number(饱和度倍率) || 1));
+  }
   function 设置去色(value) {
     const 值 = Number.isFinite(value) ? Math.max(0, Math.min(0.8, value)) : 0;
     if (Math.abs(值 - 去色) < 0.001) return;
     去色 = 值;
     show(shown);
   }
-  return { outputNode, applyPreset, transitionTo, update, setBloomEnabled, setBloomStrength, 设置后处理档, 取颗粒强度, 设置去色 };
+  return 登记后处理({ outputNode, applyPreset, transitionTo, update, setBloomEnabled, setBloomStrength, 设置后处理档, 应用后处理预算, 取后处理预算, 取颗粒强度, 设置去色, 设置天气调整 });
 }
 
-export { 创建后处理 };
+export { 创建后处理, 后处理降载顺序, 后处理预算表, 后处理通道毫秒 };

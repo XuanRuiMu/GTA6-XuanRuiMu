@@ -1,8 +1,17 @@
 import * as THREE from 'three/webgpu';
 import { 空格子列表, 膨胀颜色, 透明像素平均色, 格子覆盖率, 树冠基色合规 } from '../../../shared/domain/树冠图谱.js';
-import { 创建树木材质 } from './TSL材质.js';
+import {
+  植被品种表,
+  植被品种序,
+  取个体形态,
+  位置种子,
+  取LOD预算,
+  取叶片色
+} from '../../../shared/domain/植被图谱.js';
+import { 创建树木材质, 设置树木风摆 } from './TSL材质.js';
+import { 天气参数表 } from '../../../shared/domain/天气.js';
 import { 多边形与盒相交 } from './建筑碰撞.js';
-import { 桑葚32随机, 位置哈希 } from './随机.js';
+import { 桑葚32随机 } from './随机.js';
 
 
 const V3 = THREE.Vector3;
@@ -356,35 +365,98 @@ function coverageMips(level0, size, tiles, cutoff = 128) {
   return levels;
 }
 
-const SPECIES = [
-  { 
-    name: 'plane', tile: 0,
-    trunk: { r: 0.3, top: 8.6, lean: 0.04, segs: 8 },
-    limbs: { n: 6, y: [3.4, 7.4], tilt: [1.0, 0.36], len: [4.6, 2.8], r: 0.62, up: 0.07, out: 0, droop: 0, jitter: 0.07, segs: 6 },
-    branches: { n: 4, t: [0.3, 0.98], angle: [0.55, 0.95], len: [0.62, 0.42], up: 0.06, out: 0.02, droop: 0, jitter: 0.1, segs: 4 },
-    twigs: { n: 3, t: [0.3, 1.0], angle: [0.6, 1.05], len: [1.15, 0.75], up: 0.02, out: 0, droop: 0.04, jitter: 0.12, segs: 2 },
-    cards: { perTwig: 2, scale: [0.85, 1.1], droop: 0.05 },
-    tints: [0x4b6a29, 0x5a7a2f, 0x3f5e25]
-  },
-  { 
-    name: 'locust', tile: 1,
-    trunk: { r: 0.19, top: 5.4, lean: 0.07, segs: 7 },
-    limbs: { n: 5, y: [2.6, 5.0], tilt: [1.12, 0.55], len: [4.2, 2.8], r: 0.68, up: 0.04, out: 0, droop: 0, jitter: 0.16, segs: 6 },
-    branches: { n: 4, t: [0.3, 0.98], angle: [0.6, 1.05], len: [0.6, 0.42], up: 0.03, out: 0.03, droop: 0.02, jitter: 0.16, segs: 4 },
-    twigs: { n: 3, t: [0.3, 1.0], angle: [0.55, 1.0], len: [1.0, 0.65], up: 0, out: 0, droop: 0.06, jitter: 0.14, segs: 2 },
-    cards: { perTwig: 2, scale: [0.85, 1.1], droop: 0.1 },
-    tints: [0x7b8c33, 0x8d9b3d, 0x6c7f2d]
-  },
-  { 
-    name: 'elm', tile: 2,
-    trunk: { r: 0.28, top: 4.3, lean: 0.03, segs: 6 },
-    limbs: { n: 5, y: [3.3, 4.1], tilt: [0.36, 0.22], len: [7.4, 7.0], r: 0.6, up: 0, out: 0.075, droop: 0, jitter: 0.06, segs: 7 },
-    branches: { n: 5, t: [0.35, 1.0], angle: [0.5, 0.85], len: [0.44, 0.3], up: 0, out: 0.05, droop: 0.07, jitter: 0.1, segs: 4 },
-    twigs: { n: 3, t: [0.3, 1.0], angle: [0.5, 0.95], len: [1.3, 0.85], up: 0, out: 0, droop: 0.16, jitter: 0.12, segs: 2 },
-    cards: { perTwig: 2, scale: [0.85, 1.1], droop: 0.4 },
-    tints: [0x44622a, 0x53702e, 0x3a5724]
-  }
+const 街道树种表 = Object.freeze(['榕树', '木兰', '松', '木棉', '垂柳', '椰枣棕榈', '王棕', '灌木丛']);
+
+const 默认树木风速 = 天气参数表.晴.风速;
+let 树木风速源 = null;
+
+function 设置树木风速源(源) {
+  树木风速源 = typeof 源 === 'function' ? 源 : null;
+}
+
+function 取树木风速() {
+  const 值 = Number(树木风速源?.());
+  return Number.isFinite(值) && 值 >= 0 ? 值 : 默认树木风速;
+}
+
+const 品种源 = [
+  { name: 'datepalm', 品种: '椰枣棕榈', tints: [0x8a9a4a, 0x7f9040, 0x6d7d38] },
+  { name: 'royalpalm', 品种: '王棕', tints: [0x7f9048, 0x74863f, 0x637437] },
+  { name: 'banyan', 品种: '榕树', tints: [0x3f5f28, 0x4a6b2c, 0x345022] },
+  { name: 'magnolia', 品种: '木兰', tints: [0x557a34, 0x62853c, 0x476a2c] },
+  { name: 'kapok', 品种: '木棉', tints: [0x646f2f, 0x717b36, 0x555f28] },
+  { name: 'pine', 品种: '松', tints: [0x2f4d2b, 0x395a33, 0x264123] },
+  { name: 'willow', 品种: '垂柳', tints: [0x6b8a35, 0x76943c, 0x5c7c2e] },
+  { name: 'shrub', 品种: '灌木丛', tints: [0x41652c, 0x4d7032, 0x375825] },
+  { name: 'vine', 品种: '藤蔓', tints: [0x3c6a2c, 0x477535, 0x315a25] },
+  { name: 'flowerbed', 品种: '花坛', tints: [0x7a7f36, 0x8a8d3f, 0x6a6f2f] }
 ];
+
+function 派生品种(源) {
+  const 名 = 源.品种;
+  const 品种 = 植被品种表[名];
+  const [矮, 高] = 品种.高度米;
+  const 干高 = 高 * 品种.树干.主干高度比;
+  const 冠比 = 品种.枝叶.树冠半径比;
+  const 分叉 = 品种.树干.分叉层;
+  const 密度 = 品种.枝叶.密度;
+  const 叶簇 = 品种.枝叶.叶簇尺寸米;
+  const 低角 = Math.max(0.18, 品种.树干.分叉角[0]);
+  const 高角 = Math.max(低角, 品种.树干.分叉角[1]);
+  return {
+    name: 源.name,
+    品种: 名,
+    矮,
+    高,
+    tile: 品种.图集格,
+    index: 植被品种序.indexOf(名),
+    trunk: { r: 品种.树干.半径米, top: 干高, lean: 品种.树干.弯曲率, segs: 8 },
+    limbs: {
+      n: Math.max(2, Math.round(2 + 分叉 * 1.2 + 密度 * 2)),
+      y: [干高 * 0.34, 干高 * 0.96],
+      tilt: [高角, 低角],
+      len: [高 * 0.46 * 冠比, 高 * 0.3 * 冠比],
+      r: 0.62,
+      up: 0.07,
+      out: 0,
+      droop: 品种.树干.弯曲率 * 0.4,
+      jitter: 0.07,
+      segs: 6
+    },
+    branches: {
+      n: 3 + Math.round(密度 * 2),
+      t: [0.3, 0.98],
+      angle: [0.55, 0.95],
+      len: [0.62, 0.42],
+      up: 0.06,
+      out: 0.02,
+      droop: 0,
+      jitter: 0.1,
+      segs: 4
+    },
+    twigs: {
+      n: 2 + Math.round(密度 * 2),
+      t: [0.3, 1],
+      angle: [0.6, 1.05],
+      len: [叶簇 * 0.36, 叶簇 * 0.24],
+      up: 0.02,
+      out: 0,
+      droop: 品种.枝叶.下垂,
+      jitter: 0.12,
+      segs: 2
+    },
+    cards: { perTwig: 密度 >= 0.8 ? 2 : 1, scale: [0.85, 1.1], droop: 品种.枝叶.下垂 },
+    tints: [品种.季相[0], 品种.季相[1], 品种.季相[2]]
+  };
+}
+
+const 品种色一致 = 品种源.every((项) => {
+  const 季 = 植被品种表[项.品种].季相;
+  return 季[0] === 项.tints[0] && 季[1] === 项.tints[1] && 季[2] === 项.tints[2];
+});
+if (!品种色一致) console.error('[植被] 品种色缓存与植被图谱不一致，请以植被图谱为准');
+
+const SPECIES = 品种源.map(派生品种);
 
 
 function deflect(dir, angle, azimuth) {
@@ -744,12 +816,11 @@ function 创建树木几何体(speciesIndex, variant, tileMeters) {
   return geos;
 }
 
-const TREE_CELL_SIZE = 200;
-const LOD_NEAR = 105; 
-const LOD_MID = 420; 
+const TREE_CELL_SIZE = 600;
 const LOD_HYSTERESIS = 6;
-const MAX_DIST = [3000, 1600, 950];
-const LOW_CUTOFF = 1150;
+const 远景层次比 = Object.freeze([1, 0.55, 0.32]);
+const 低空裁剪比 = 0.62;
+const 默认画质档 = 'high';
 
 function createTreeClearance(colliders) {
   const cellSize = 64;
@@ -816,6 +887,7 @@ function 创建树阵(_scene, sites, colliders = []) {
   const tier = new Uint8Array(capacity);
   const lod = new Uint8Array(capacity).fill(255);
 
+  const 品种序表 = new Map(植被品种序.map((名, 序) => [名, 序]));
   const types = [];
   const makeType = (geo, name) => {
     const height = Math.max(Math.abs(geo.boundingBox.min.y), Math.abs(geo.boundingBox.max.y));
@@ -833,18 +905,33 @@ function 创建树阵(_scene, sites, colliders = []) {
   const meshes = [];
   const counts = [];
 
+  let LOD_NEAR = 0;
+  let LOD_MID = 0;
+  let MAX_DIST = [0, 0, 0];
+  let LOW_CUTOFF = 0;
+  let NEAR_SQ = 0, NEAR_LO_SQ = 0, NEAR_HI_SQ = 0;
+  let MID_SQ = 0, MID_LO_SQ = 0, MID_HI_SQ = 0;
+  let MAX_SQ_ALOFT = [0, 0, 0], MAX_LO_SQ_ALOFT = [0, 0, 0], MAX_HI_SQ_ALOFT = [0, 0, 0];
+  let MAX_SQ_LOW = [0, 0, 0], MAX_LO_SQ_LOW = [0, 0, 0], MAX_HI_SQ_LOW = [0, 0, 0];
+  let 当前画质档 = 默认画质档;
+
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
   sites.forEach((t) => {
-    const sp = Math.min(SPECIES.length - 1, Math.max(0, t.species || 0));
-    const r1 = 位置哈希(t.x, 1.3, t.z);
-    const r2 = 位置哈希(t.z, 7.1, t.x);
-    const r3 = 位置哈希(t.x + t.z, 3.3, 0.7);
-    const variant = 位置哈希(t.x, 5.9, t.z) < 0.5 ? 0 : 1;
-    const s = t.scale * (0.9 + r1 * 0.2);
+    const 品名 = typeof t.species === 'string'
+      ? t.species
+      : 街道树种表[Math.max(0, Math.min(街道树种表.length - 1, t.species || 0))];
+    const sp = 品种序表.get(品名) ?? 0;
+    const 品种 = SPECIES[sp];
+    const 种子 = 位置种子(t.x, t.z);
+    const 形态 = 取个体形态(品名, 种子, t.x, t.z);
+    const 高度比 = 形态.高度米 / 品种.高;
+    const variant = 形态.弯曲 < 0.5 ? 0 : 1;
+    const s = t.scale * 高度比;
+    const 冠幅 = s * 形态.树冠半径比;
     dummy.position.set(t.x, t.y || 0, t.z);
-    dummy.rotation.set(0, t.yaw ?? r2 * Math.PI * 2, 0);
-    dummy.scale.set(s * (0.9 + r3 * 0.2) * (t.sx || 1), s * (0.88 + r1 * 0.24), s * (0.9 + r2 * 0.2) * (t.sz || 1));
+    dummy.rotation.set(形态.倾角弧度, t.yaw ?? 形态.树冠朝向, 形态.倾角弧度 * 0.6);
+    dummy.scale.set(冠幅 * (t.sx || 1), s, 冠幅 * (t.sz || 1));
     dummy.updateMatrix();
     const tree = treeBounds[sp][variant];
     worldBounds.copy(tree.bounds).applyMatrix4(dummy.matrix).expandByScalar(tree.margin);
@@ -852,14 +939,14 @@ function 创建树阵(_scene, sites, colliders = []) {
     const i = N++;
     plantedSites.add(t);
     dummy.matrix.toArray(mats, i * 16);
-    const 品种 = SPECIES[sp];
-    const 基色索引 = Math.min(2, Math.max(0, Math.floor(r3 * 2.999)));
-    tint.setHex(品种.tints[基色索引]).multiplyScalar(0.82 + r1 * 0.36);
+    const 基色索引 = 形态.稀疏度 < 0.34 ? 2 : 形态.稀疏度 < 0.67 ? 0 : 1;
+    const 叶色 = 取叶片色(品名, 基色索引, 0.82 + 形态.稀疏度 * 0.3);
+    tint.setRGB(叶色[0], 叶色[1], 叶色[2]);
     if (!树冠基色合规([tint.r, tint.g, tint.b])) {
       console.error('[树冠] 实例色未落绿区，回退品种基色', 品种.name, 基色索引, tint.r, tint.g, tint.b);
       tint.setHex(品种.tints[0]).multiplyScalar(0.9);
     }
-    data.set([tint.r, tint.g, tint.b, sp + r2 * 0.999], i * 4);
+    data.set([tint.r, tint.g, tint.b, sp + 形态.风摆相位], i * 4);
     px[i] = t.x;
     py[i] = (t.y || 0) + 6 * s;
     pz[i] = t.z;
@@ -951,6 +1038,7 @@ function 创建树阵(_scene, sites, colliders = []) {
     mesh.visible = false;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    mesh.userData.免切块 = true;
     m.cell.group.add(mesh);
     m.type.meshes.push(mesh);
     counts.push(0);
@@ -1016,19 +1104,48 @@ function 创建树阵(_scene, sites, colliders = []) {
     dirtyCells.clear();
   }
 
-  const NEAR_SQ = LOD_NEAR * LOD_NEAR;
-  const NEAR_LO_SQ = (LOD_NEAR - LOD_HYSTERESIS) * (LOD_NEAR - LOD_HYSTERESIS);
-  const NEAR_HI_SQ = (LOD_NEAR + LOD_HYSTERESIS) * (LOD_NEAR + LOD_HYSTERESIS);
-  const MID_SQ = LOD_MID * LOD_MID;
-  const MID_LO_SQ = (LOD_MID - LOD_HYSTERESIS) * (LOD_MID - LOD_HYSTERESIS);
-  const MID_HI_SQ = (LOD_MID + LOD_HYSTERESIS) * (LOD_MID + LOD_HYSTERESIS);
-  const MAX_DIST_LOW = MAX_DIST.map((d) => Math.min(d, LOW_CUTOFF));
-  const MAX_SQ_ALOFT = MAX_DIST.map((d) => d * d);
-  const MAX_LO_SQ_ALOFT = MAX_DIST.map((d) => (d - LOD_HYSTERESIS) * (d - LOD_HYSTERESIS));
-  const MAX_HI_SQ_ALOFT = MAX_DIST.map((d) => (d + LOD_HYSTERESIS) * (d + LOD_HYSTERESIS));
-  const MAX_SQ_LOW = MAX_DIST_LOW.map((d) => d * d);
-  const MAX_LO_SQ_LOW = MAX_DIST_LOW.map((d) => (d - LOD_HYSTERESIS) * (d - LOD_HYSTERESIS));
-  const MAX_HI_SQ_LOW = MAX_DIST_LOW.map((d) => (d + LOD_HYSTERESIS) * (d + LOD_HYSTERESIS));
+  function 应用距离(近米, 中米, 远米) {
+    LOD_NEAR = 近米;
+    LOD_MID = 中米;
+    MAX_DIST = 远景层次比.map((比) => 远米 * 比);
+    LOW_CUTOFF = 远米 * 低空裁剪比;
+    NEAR_SQ = LOD_NEAR * LOD_NEAR;
+    NEAR_LO_SQ = (LOD_NEAR - LOD_HYSTERESIS) * (LOD_NEAR - LOD_HYSTERESIS);
+    NEAR_HI_SQ = (LOD_NEAR + LOD_HYSTERESIS) * (LOD_NEAR + LOD_HYSTERESIS);
+    MID_SQ = LOD_MID * LOD_MID;
+    MID_LO_SQ = (LOD_MID - LOD_HYSTERESIS) * (LOD_MID - LOD_HYSTERESIS);
+    MID_HI_SQ = (LOD_MID + LOD_HYSTERESIS) * (LOD_MID + LOD_HYSTERESIS);
+    const 低 = MAX_DIST.map((d) => Math.min(d, LOW_CUTOFF));
+    MAX_SQ_ALOFT = MAX_DIST.map((d) => d * d);
+    MAX_LO_SQ_ALOFT = MAX_DIST.map((d) => (d - LOD_HYSTERESIS) * (d - LOD_HYSTERESIS));
+    MAX_HI_SQ_ALOFT = MAX_DIST.map((d) => (d + LOD_HYSTERESIS) * (d + LOD_HYSTERESIS));
+    MAX_SQ_LOW = 低.map((d) => d * d);
+    MAX_LO_SQ_LOW = 低.map((d) => (d - LOD_HYSTERESIS) * (d - LOD_HYSTERESIS));
+    MAX_HI_SQ_LOW = 低.map((d) => (d + LOD_HYSTERESIS) * (d + LOD_HYSTERESIS));
+  }
+
+  function 应用画质(档) {
+    const 预算 = 取LOD预算(档);
+    当前画质档 = 档;
+    应用距离(预算.近景米, 预算.中景米, 预算.远景米);
+    for (const cell of cellList) {
+      let 远顶 = 0;
+      let 远底 = Infinity;
+      for (let k = 0; k < cell.trees.length; k++) {
+        const td = MAX_DIST[tier[cell.trees[k]]];
+        if (td > 远顶) 远顶 = td;
+        if (td < 远底) 远底 = td;
+      }
+      cell.maxCutoffAloft = 远顶;
+      cell.maxCutoffLow = Math.min(远顶, LOW_CUTOFF);
+      cell.minCutoffAloft = 远底;
+      cell.minCutoffLow = Math.min(远底, LOW_CUTOFF);
+    }
+    for (let i = 0; i < N; i++) lod[i] = 255;
+    last.set(Infinity, Infinity, Infinity);
+  }
+
+  const 初始档 = globalThis.__game?.quality?.档位 ?? 默认画质档;
 
   function setCellUniformLod(cell, target) {
     if (cell.uniformLod === target) return false;
@@ -1049,6 +1166,7 @@ function 创建树阵(_scene, sites, colliders = []) {
   const last = new V3(Infinity, Infinity, Infinity);
   const cam = new V3();
   function update(position) {
+    设置树木风摆(取树木风速());
     cam.copy(position);
     if (cam.distanceToSquared(last) < 16) return false;
     last.copy(cam);
@@ -1127,6 +1245,7 @@ function 创建树阵(_scene, sites, colliders = []) {
     return changed;
   }
 
+  应用画质(初始档);
   update(new V3(0, 10, 140));
 
   for (const type of types) {
@@ -1144,7 +1263,7 @@ function 创建树阵(_scene, sites, colliders = []) {
     triangles: geos.map((v) => v.map((l) => l.map((g) => g && g.userData.triangles))),
     cards: geos.map((v) => v.map((l) => l.map((g) => g && g.userData.cards)))
   };
-  return { group, material, atlas, update, meshes: instanced, stats, sites: plantedSites };
+  return { group, material, atlas, update, meshes: instanced, stats, sites: plantedSites, 设置风速源: 设置树木风速源, 风速: 取树木风速, 设置画质: (档) => { if (档 === 当前画质档) return; 应用画质(档); }, 画质: () => 当前画质档 };
 }
 
-export { 创建树阵, 创建叶簇图集, 创建树木几何体, SPECIES as 树木品种表 };
+export { 创建树阵, 创建叶簇图集, 创建树木几何体, 设置树木风速源, SPECIES as 树木品种表 };

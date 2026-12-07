@@ -1,0 +1,149 @@
+:root {
+  --过场-黑场: #000;
+  --过场-白闪: #fff;
+  --过场-提示底: var(--glass-strong);
+  --过场-提示字: var(--外观-字-16);
+  --过场-标题字: var(--外观-字-01);
+  --过场-金色: var(--warn);
+}
+
+.过场遮罩 {
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--过场-黑场);
+  transition: opacity 90ms linear;
+}
+
+.过场遮罩.白闪 {
+  background: var(--过场-白闪);
+}
+
+body.过场进行中 #objective-hud,
+body.过场进行中 #minimap-card,
+body.过场进行中 #hud-top-stack,
+body.过场进行中 #hud-notice,
+body.过场进行中 .player-status,
+body.过场进行中 .wanted-hud,
+body.过场进行中 .compass-strip,
+body.过场进行中 .interaction-hints,
+body.过场进行中 .hud-bottom-left,
+body.过场进行中 .hud-bottom-center,
+body.过场进行中 #subtitle-line,
+body.过场进行中 #任务演出层 {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+.过场跳过提示 {
+  position: fixed;
+  right: clamp(16px, 3vw, 40px);
+  bottom: clamp(16px, 3vh, 36px);
+  z-index: 89;
+  padding: 6px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-ctl);
+  background: var(--过场-提示底);
+  color: var(--过场-提示字);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.过场跳过提示.可见 {
+  opacity: 0.82;
+}
+
+.任务黑场 {
+  position: fixed;
+  inset: 0;
+  z-index: 92;
+  display: grid;
+  place-items: center;
+  background: var(--过场-黑场);
+  opacity: 1;
+  transition: opacity 900ms ease;
+  pointer-events: none;
+}
+
+.任务黑场.淡出 {
+  opacity: 0;
+}
+
+.任务标题卡 {
+  position: fixed;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  z-index: 93;
+  display: grid;
+  gap: 6px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 320ms ease, transform 320ms ease;
+}
+
+.任务标题卡.可见 {
+  opacity: 1;
+  transform: translate(-50%, -54%);
+}
+
+.任务标题卡 .任务标题卡-章节 {
+  color: var(--过场-金色);
+  font-family: var(--font-sign);
+  font-size: 13px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+}
+
+.任务标题卡 .任务标题卡-名称 {
+  color: var(--过场-标题字);
+  font-family: var(--font-sign);
+  font-size: clamp(26px, 4.2vw, 48px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-shadow: 0 4px 22px var(--外观-影-05);
+}
+
+.任务演出层 {
+  position: fixed;
+  left: 50%;
+  top: 18%;
+  transform: translateX(-50%);
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  font-family: var(--font-sans);
+  transition: opacity 240ms ease;
+}
+
+.任务演出横幅 {
+  padding: 10px 26px;
+  border-left: 3px solid var(--warn);
+  border-radius: 3px;
+  color: var(--外观-字-16);
+  background: var(--glass-strong);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.任务演出飘字 {
+  color: var(--warn);
+  font-size: 17px;
+  text-shadow: 0 1px 4px var(--glass-strong);
+  opacity: 0;
+  transition: opacity 220ms ease;
+}

@@ -81,6 +81,7 @@ export type 原生任务步骤 = { 原型: 原型标识; 参数: 原型参数; �
 export type 任务奖励 = { 有奖励: boolean; 现金: number | null; 其他: readonly string[]; 待补充: boolean };
 export type 任务失败条件 = { 条目: readonly string[]; 注明: string };
 export type 数据可信度 = '有来源' | '待补充';
+export type 任务对白 = { 简报: string; 提示: string; 成功: string; 失败: string };
 export type 原生任务定义 = {
   id: string;
   英文原名: string;
@@ -95,6 +96,7 @@ export type 原生任务定义 = {
   奖励: 任务奖励;
   来源: string;
   数据可信度: 数据可信度;
+  对白?: 任务对白;
 };
 export type 原型规格 = { 原型: 原型标识; 参数: string; 必需参数: readonly string[]; 判定: string; 成功条件: string; 失败条件: string };
 export type 原型覆盖 = { 原型: 原型标识; 任务数: number; 步数: number };
@@ -128,7 +130,11 @@ export const 原型规格表: readonly 原型规格[] = [
   { 原型: '抢劫', 参数: '目标、阶段（收银/监控/保险箱/赃物）、限时秒（可选）', 必需参数: ['目标'], 判定: '服务端抢劫会话状态机，复用抢劫领域的阶段规则', 成功条件: '阶段目标完成并带赃物撤离', 失败条件: '限时归零、被逮捕或玩家死亡' },
 ];
 
-export const 原生任务表: readonly 原生任务定义[] = [
+export function 任务对白键(id: string): 任务对白 {
+  return Object.freeze({ 简报: `任务.${id}.简报`, 提示: `任务.${id}.提示`, 成功: `任务.${id}.成功`, 失败: `任务.${id}.失败` });
+}
+
+const 原生任务原始表: readonly Omit<原生任务定义, '对白'>[] = [
   {
     id: 'prologue',
     英文原名: 'Prologue',
@@ -2266,6 +2272,10 @@ export const 原生任务表: readonly 原生任务定义[] = [
     数据可信度: '有来源',
   },
 ];
+
+export const 原生任务表: readonly 原生任务定义[] = Object.freeze(
+  原生任务原始表.map((任务) => Object.freeze({ ...任务, 对白: 任务对白键(任务.id) }))
+);
 
 export const 原生任务索引: Readonly<Record<string, 原生任务定义>> = Object.freeze(
   Object.fromEntries(原生任务表.map((任务) => [任务.id, 任务]))

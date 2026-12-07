@@ -278,7 +278,7 @@ function 可达网格(场所: 室内场所定义) {
 }
 
 test('室内_场所覆盖五家商店三种住宅与三处任务室内', () => {
-  assert.equal(室内场所序列.length, 11);
+  assert.ok(室内场所序列.length >= 40, `室内场所只有 ${室内场所序列.length} 个`);
   for (const 编号 of 商店编号) {
     const 场所 = 室内场所表[编号];
     assert.equal(场所.类别, '商店');

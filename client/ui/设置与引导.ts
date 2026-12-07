@@ -1,5 +1,5 @@
 import { 读取音频设置, 保存音频设置, 引导步骤列表, 读取字幕设置, 保存字幕设置, type 音频设置, type 字幕背景, type 字幕大小, type 字幕时机 } from './设置数据.js';
-import { 应用画质输入, 应用画质档位, 画质输入, 帧率选项, type 画质档位, type 画质开关 } from './画质设置.js';
+import { 应用画质输入, 应用画质档位, 应用画质细项, 画质输入, 分辨率缩放选项, 画质细项文案键, 帧率选项, type 画质档位, type 画质开关 } from './画质设置.js';
 import { 画质档序 } from '../../shared/domain/画质档.js';
 import { 当前语言, 设置语言, 取文本, 订阅语言变更 } from '../locales/index.js';
 import { 读取登录凭据 } from './账号数据.js';
@@ -16,6 +16,7 @@ import { 挂载意见反馈, 解析相册, 相册存储键, type 意见反馈控
 import { 外观模式列表, 读取外观模式, 保存外观模式, 订阅外观变更, type 外观模式 } from './主题.js';
 import { 返回上一层, 回到主页, 撤销上一步, 可撤销, 订阅撤销状态, 记录撤销 } from './设置入口.js';
 import { 英雄动效表, 读取英雄动效, 保存英雄动效 } from './首页英雄.js';
+import { 辅助项清单, 辅助设置键, 辅助默认, 辅助强度范围, 规范化辅助设置, 规范化辅助档, type 辅助项, type 辅助档, type 辅助设置 } from '../../shared/domain/驾驶辅助.js';
 
 export { 血腥度存储键, 断肢存储键, 血腥度上限 };
 
@@ -42,6 +43,39 @@ export function 派发血腥设置(): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent('leonida:gore', { detail: 读取血腥设置() }));
 }
+
+function 安装驾驶辅助(设置: 辅助设置): 辅助设置 {
+  const 游戏 = (globalThis as { __game?: { 设置?: Record<string, unknown> } }).__game;
+  if (游戏) 游戏.设置 = { ...(游戏.设置 ?? {}), 驾驶辅助: 设置 };
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('leonida:驾驶辅助', { detail: 设置 }));
+  return 设置;
+}
+
+export function 读取驾驶辅助(): 辅助设置 {
+  const 源: Record<string, Partial<辅助档>> = {};
+  for (const 项 of 辅助项清单) {
+    const 键 = 辅助设置键[项];
+    源[项] = {
+      开关: 读取开关(键.开关, 辅助默认[项].开关),
+      强度: Number(读取文本值(键.强度, String(辅助默认[项].强度)))
+    };
+  }
+  return 规范化辅助设置(源);
+}
+
+export function 保存驾驶辅助(项: 辅助项, 档: Partial<辅助档>): 辅助设置 {
+  const 值 = 规范化辅助档(档, 辅助默认[项]);
+  保存开关(辅助设置键[项].开关, 值.开关);
+  保存文本值(辅助设置键[项].强度, String(值.强度));
+  return 安装驾驶辅助(读取驾驶辅助());
+}
+
+export function 同步驾驶辅助到游戏(): 辅助设置 {
+  return 安装驾驶辅助(读取驾驶辅助());
+}
+
+export const 驾驶辅助强度步长 = 0.05;
+export const 驾驶辅助强度范围 = 辅助强度范围;
 
 function 读取开关(key: string, fallback = true): boolean {
   try { const value = localStorage.getItem(key); return value === null ? fallback : value === '1'; } catch { return fallback; }
@@ -428,7 +462,7 @@ export class 设置与引导 {
     this.页面填充(pages, '画面', this.创建画质内容());
     this.页面填充(pages, '音量', this.创建音量内容());
     this.页面填充(pages, '控制', this.创建控制内容());
-    this.页面填充(pages, '游戏', this.创建游戏内容());
+    this.页面填充(pages, '游戏', [...this.创建游戏内容(), ...this.创建驾驶辅助内容()]);
     this.页面填充(pages, '无障碍', [this.创建文字缩放行('a11y-ui-scale'), this.创建对比度开关('a11y-contrast'), this.创建读屏开关(), this.创建焦点示例()]);
     this.页面填充(pages, '账号', this.创建账号内容());
     this.页面填充(pages, '反馈', [this.创建反馈内容()]);
@@ -734,11 +768,25 @@ export class 设置与引导 {
     const 帧率行 = 标签(取文本('画质.帧率上限'), 帧率);
     this.绑定文案(帧率行, '画质.帧率上限');
     this.绑定文案(帧率, '画质.帧率上限', 'aria-label');
-    const 开关元素 = new Map<keyof 画质开关, HTMLInputElement>();
-    const 同步开关 = (值: 画质开关): void => {
-      for (const [键, 框] of 开关元素) 框.checked = 值[键];
+    const 开关元素 = new Map<string, HTMLInputElement>();
+    const 同步开关 = (值: 画质开关 & { 云?: boolean; 粒子?: boolean; 植被?: boolean }): void => {
+      for (const [键, 框] of 开关元素) 框.checked = (值 as Record<string, boolean | undefined>)[键] !== false;
     };
-    const 读开关 = (键: keyof 画质开关): boolean => 开关元素.get(键)?.checked === true;
+    const 读开关 = (键: string): boolean => 开关元素.get(键)?.checked === true;
+    const 自适应框 = this.开关('settings-adaptive', 取文本('画质.自适应画质'), 画质值.自适应, () => {
+      应用画质细项({ 自适应: 自适应框.querySelector('input')?.checked !== false });
+    });
+    const 缩放 = document.createElement('select');
+    缩放.id = 'settings-render-scale';
+    for (const 值 of 分辨率缩放选项) {
+      const option = 选项(String(值), `${Math.round(值 * 100)}%`);
+      if (Math.abs(值 - 画质值.缩放比例) < 1e-6) option.selected = true;
+      缩放.appendChild(option);
+    }
+    const 缩放行 = 标签(取文本('画质.分辨率缩放'), 缩放);
+    this.绑定文案(缩放行, '画质.分辨率缩放');
+    this.绑定文案(缩放, '画质.分辨率缩放', 'aria-label');
+    缩放.addEventListener('change', () => 应用画质细项({ 缩放比例: Number(缩放.value) }));
     const 提交画质 = (): void => {
       应用画质输入({
         档位: 档位.value,
@@ -747,13 +795,19 @@ export class 设置与引导 {
           阴影: 读开关('阴影'),
           反射: 读开关('反射'),
           环境光遮蔽: 读开关('环境光遮蔽'),
-          泛光: 读开关('泛光')
-        }
+          泛光: 读开关('泛光'),
+          云: 读开关('云'),
+          粒子: 读开关('粒子'),
+          植被: 读开关('植被')
+        },
+        自适应: 自适应框.querySelector('input')?.checked !== false,
+        缩放比例: Number(缩放.value)
       });
     };
-    const 内容: HTMLElement[] = [档位行, 一键, 帧率行];
-    for (const [id, 键名, 属性] of [['settings-shadows', '画质.阴影', '阴影'], ['settings-reflections', '画质.反射', '反射'], ['settings-ao', '画质.环境光遮蔽', '环境光遮蔽'], ['settings-bloom', '画质.光晕', '泛光']] as const) {
-      const box = this.开关(id, 取文本(键名), 画质值.开关[属性], () => 提交画质());
+    const 内容: HTMLElement[] = [档位行, 一键, 帧率行, 自适应框, 缩放行];
+    for (const [id, 键名, 属性] of [['settings-shadows', '画质.阴影', '阴影'], ['settings-reflections', '画质.反射', '反射'], ['settings-ao', '画质.环境光遮蔽', '环境光遮蔽'], ['settings-bloom', '画质.光晕', '泛光'], ['settings-clouds', 画质细项文案键.云, '云'], ['settings-particles', 画质细项文案键.粒子, '粒子'], ['settings-vegetation', 画质细项文案键.植被, '植被']] as const) {
+      const 默认值 = 属性 === '云' || 属性 === '粒子' || 属性 === '植被' ? 画质值.开关[属性] !== false : 画质值.开关[属性];
+      const box = this.开关(id, 取文本(键名), 默认值, () => 提交画质());
       this.绑定文案(box, 键名);
       const input = box.querySelector('input');
       if (input) 开关元素.set(属性, input);
@@ -1113,6 +1167,52 @@ export class 设置与引导 {
     else this.手柄状态节点.removeAttribute('title');
   }
 
+  private 创建驾驶辅助内容(): HTMLElement[] {
+    const 当前 = 读取驾驶辅助();
+    const 标题 = document.createElement('h3');
+    标题.className = 'settings-section-title';
+    this.绑定文案(标题, '设置.驾驶辅助.标题');
+    const 内容: HTMLElement[] = [标题];
+    for (const 项 of 辅助项清单) {
+      const 名称键 = `设置.驾驶辅助.${项}`;
+      const 开关键 = 辅助设置键[项].开关;
+      const 强度键 = 辅助设置键[项].强度;
+      const 开关 = this.开关(`settings-assist-${项}`, 取文本(名称键), 当前[项].开关, checked => {
+        保存驾驶辅助(项, { 开关: checked, 强度: 读取驾驶辅助()[项].强度 });
+      });
+      开关.classList.add('settings-row');
+      开关.dataset.设置键 = 开关键;
+      this.绑定文案(开关, 名称键);
+      内容.push(开关);
+
+      const 滑杆 = document.createElement('input');
+      滑杆.id = `settings-assist-${项}-强度`;
+      滑杆.type = 'range';
+      滑杆.min = String(驾驶辅助强度范围.最小);
+      滑杆.max = String(驾驶辅助强度范围.最大);
+      滑杆.step = String(驾驶辅助强度步长);
+      滑杆.value = String(当前[项].强度);
+      const 输出 = document.createElement('output');
+      输出.className = 'settings-value';
+      输出.htmlFor = 滑杆.id;
+      输出.textContent = `${Math.round(当前[项].强度 * 100)}%`;
+      滑杆.addEventListener('input', () => {
+         const 值 = 保存驾驶辅助(项, { 开关: 读取驾驶辅助()[项].开关, 强度: Number(滑杆.value) });
+        输出.textContent = `${Math.round(值[项].强度 * 100)}%`;
+      });
+      const 容器 = document.createElement('span');
+      容器.className = 'settings-slider';
+      容器.append(滑杆, 输出);
+      const 强度行 = 标签(取文本('设置.驾驶辅助.强度'), 容器);
+      强度行.classList.add('settings-row');
+      强度行.dataset.设置键 = 强度键;
+      this.绑定文案(强度行, '设置.驾驶辅助.强度');
+      this.绑定文案(滑杆, '设置.驾驶辅助.强度', 'aria-label');
+      内容.push(强度行);
+    }
+    return 内容;
+  }
+
   private 开关(id: string, text: string, checked: boolean, onChange: (checked: boolean) => void): HTMLLabelElement {
     const input = document.createElement('input');
     input.id = id;
@@ -1145,7 +1245,10 @@ export class 设置与引导 {
     else if (编号 === 'tutorial-panel') this.关闭引导();
     else if (编号 === 'phone-system') document.getElementById('phone-close')?.click();
     else if (编号 === 'fullmap-modal') document.getElementById('close-fullmap-btn')?.click();
-    else if (编号 === 'weapon-wheel') document.getElementById('weapon-wheel')?.classList.add('hidden');
+    else if (编号 === 'weapon-wheel') {
+      document.getElementById('weapon-wheel')?.classList.add('hidden');
+      window.dispatchEvent(new Event('leonida:weapon-wheel-closed'));
+    }
     else if (编号 === 'social-panel') {
       document.getElementById('social-panel')?.classList.add('hidden');
       window.dispatchEvent(new Event('leonida:map-close'));

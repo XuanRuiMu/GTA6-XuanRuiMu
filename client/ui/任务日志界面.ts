@@ -1,5 +1,5 @@
 import { 取文本 } from '../locales/index.js';
-import { 可接取任务, 章节名称, 状态名称, 状态样式, 任务奖励文本, 任务进度文本, type 任务界面项 } from './任务界面.js';
+import { 可接取任务, 章节名称, 状态名称, 状态样式, 任务奖励文本, 任务进度文本, 任务对白文本, type 任务界面项 } from './任务界面.js';
 
 export type 任务简报信息 = { 发布者: string; 接取地点: string };
 export type 任务日志动作 = { 选择: (任务id: string) => void; 查看简报: (任务id: string) => void; 开始: (任务id: string) => void };
@@ -172,6 +172,10 @@ export function 渲染任务详情(容器: HTMLElement, 任务: 任务界面项 
   for (const 行 of [建信息行('任务.日志.发布者', 信息.发布者), 建信息行('任务.日志.接取地点', 信息.接取地点), 建信息行('任务.日志.进度', 任务进度文本(任务))]) {
     if (行) 行区.appendChild(行);
   }
+  const 简报 = 任务对白文本(任务.id, '简报');
+  if (简报) 容器.appendChild(建元素('p', 'mission-log-brief', 简报));
+  const 结果 = 任务.状态 === '已完成' ? 任务对白文本(任务.id, '成功') : 任务.状态 === '失败' ? 任务对白文本(任务.id, '失败') : '';
+  if (结果) 容器.appendChild(建元素('p', 'mission-log-result', 结果));
   const 目标标题 = 建元素('h5', 'mission-log-section', 取文本('任务.日志.目标'));
   容器.append(头, 副, 行区, 目标标题, 建目标清单(任务), 建缩略图(任务), 建操作区(任务, 动作, true));
 }

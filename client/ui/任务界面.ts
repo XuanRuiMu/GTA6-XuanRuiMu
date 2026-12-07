@@ -1,4 +1,5 @@
 import { 取文本 } from '../locales/index.js';
+import { 原生任务索引 } from '../../shared/domain/任务数据.js';
 
 export type 任务界面项 = {
   id: string;
@@ -32,6 +33,14 @@ export type 任务界面项 = {
 export type 任务分组 = { 章节: number; 任务: 任务界面项[] };
 export type 任务界面动作 = { 接取: (任务id: string) => void; 放弃: () => void; 互动: () => void; 继续: () => void; 攻击: () => void; 抉择: (选项: string) => void };
 export type 任务目标项 = { 任务id?: string; 原型?: string; 参数?: Record<string, unknown>; 步骤描述?: string; x?: number; z?: number; 半径?: number };
+
+export type 任务对白字段 = '简报' | '提示' | '成功' | '失败';
+
+export function 任务对白文本(任务id: unknown, 字段: 任务对白字段): string {
+  const 定义 = typeof 任务id === 'string' ? 原生任务索引[任务id] : undefined;
+  const 键 = 定义?.对白?.[字段];
+  return 键 ? 取文本(键) : '';
+}
 
 export function 章节名称(章节: number): string {
   return 取文本('任务.章节').replace('{章节}', String(Math.max(0, Math.floor(章节))));
@@ -138,6 +147,8 @@ export function 渲染任务界面(容器: HTMLElement, 列表: readonly 任务�
       if (任务.剩余秒 !== null) 元信息.appendChild(元素('span', 'mission-timer', 任务剩余时间文本(任务)));
 
       卡片.append(头, 描述, 元信息);
+      const 简报 = 任务.原生 ? 任务对白文本(任务.id, '简报') : '';
+      if (简报) 卡片.appendChild(元素('p', 'mission-brief-line', 简报));
       const 目标文本 = 任务目标文本(任务);
       if (目标文本) 卡片.appendChild(元素('div', 'mission-objective', `${取文本('任务.当前目标')}：${目标文本}`));
       if (任务.状态 !== '已完成' && 任务.前置.length > 0) {
@@ -200,4 +211,11 @@ export function 渲染任务界面(容器: HTMLElement, 列表: readonly 任务�
       容器.appendChild(卡片);
     }
   }
+}
+
+export function 目标变化文案(前一: unknown, 后一: unknown): string {
+  const 前 = typeof 前一 === 'string' ? 前一.trim() : '';
+  const 后 = typeof 后一 === 'string' ? 后一.trim() : '';
+  if (!后 || 前 === 后) return '';
+  return 取文本('演出.新目标').replace('{目标}', 后);
 }

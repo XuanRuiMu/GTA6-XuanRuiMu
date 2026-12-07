@@ -1,13 +1,15 @@
 import { 取街块 } from './城市配置.js';
 import { 创建行人路线 } from './行人路线.js';
 import { 行人群, 行人骨架, 俯卧起身时序, 仰卧起身时序, 起身混合比例, 断肢池, 断肢码, 肢体挂点 } from './行人.js';
-import { 布娃娃, 布娃娃关节点 } from './布娃娃.js';
+import { 布娃娃, 布娃娃关节点, 受击冲量 } from './布娃娃.js';
+import { 取受击反应, 倒地时序 } from '../../../shared/domain/动画过渡.js';
 import { 载具撞人参数, 扫掠撞人, 计算撞人反应 } from '../../../shared/domain/载具撞人领域.js';
 import { 伪随机 } from './随机.js';
 import { 射线命中行人, 街面命中参数 } from '../../../shared/domain/街面命中领域.js';
 import { 线段穿体比例 } from './建筑碰撞.js';
 import { 判定命中部位, 可见断肢 } from '../../../shared/domain/战斗领域.js';
 import { 读取出血设置 } from './射击反馈.js';
+import { 按上下文选行为, 是否打伞, 行人环境默认 } from '../../../shared/domain/行人外观表.js';
 
 const NUM_PEDS = 480; 
 const PED_BASE = 340;
@@ -101,7 +103,16 @@ const 断肢命中有效期秒 = 0.25;
 const 断肢尸上限 = 6;
 const KNOCK_SPEED = 载具撞人参数.最低相对速度;
 const LIE_MIN = 1.2, LIE_MAX = 6, LIE_LIMIT = 14;
-const RAGDOLL_RANGE = 160; 
+const RAGDOLL_RANGE = 160;
+const 射击受击参数 = Object.freeze({ 近距米: 25, 中距米: 60 });
+const 受击部位映射 = Object.freeze({ 头: '头', 躯干: '胸', 腿: '腿', 手: '臂', 脚: '腿' });
+
+function 射击力度(距离米) {
+  const 距 = Number.isFinite(距离米) ? 距离米 : 0;
+  if (距 <= 射击受击参数.近距米) return '重';
+  if (距 <= 射击受击参数.中距米) return '中';
+  return '轻';
+}
 
 function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross, walkOn, visible, nearView, movers = [] }) {
   let clock = 0;
@@ -126,11 +137,15 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
   let 事件编号 = 0;
   let 上次枪响 = Number.NEGATIVE_INFINITY;
   const peds = [];
+  let 环境 = { ...行人环境默认 };
   for (let i = 0; i < NUM_PEDS; i++) {
     const female = 伪随机(i, 1) < 0.48;
     const hairRoll = 伪随机(i, 2);
+    const 行为 = 按上下文选行为(环境.区域, 环境.时段, 环境.雨量, i);
     peds.push({
       placed: false,
+      行为,
+      打伞: 是否打伞({ 雨量: 环境.雨量 }),
       crossesStreets: i % 6 === 0, 
       x: 0,
       z: 0,
@@ -1225,6 +1240,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     f.mode = 'tumble';
     f.time = 0;
     f.lie = 0;
+    f.时序 = null;
     p.v = 0;
     p.pause = 0;
     p.waiting = false;
@@ -1274,17 +1290,23 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     if (p.conversation) endConversation(p.conversation);
     const rig = p.rig;
     const ragdoll = p.ragdoll || (p.ragdoll = new 布娃娃());
+    const 最近 = p.最近命中;
+    const 部位 = 受击部位映射[最近?.部位] ?? '胸';
+    const 力度 = 射击力度(最近?.距离);
+    const 反应 = 取受击反应(部位, 力度);
+    const 冲量 = 受击冲量(推力X, 推力Z, 部位, 力度);
     if (!p.fall || p.fall.mode !== 'tumble') {
       rig.ragdollPoints(_points);
       const vx = p.fall ? 0 : rig.vx, vz = p.fall ? 0 : rig.vz;
       ragdoll.start(_points, rig.ragdollBind(_bind), rig.s, vx, 0, vz);
-      ragdoll.kick(推力X, 推力Z, Math.hypot(推力X, 推力Z));
+      ragdoll.kick(冲量.推力X, 冲量.推力Z, 冲量.速度);
     }
     ragdoll.wake();
     const f = p.fall || (p.fall = p.fallState || (p.fallState = { mode: '', time: 0, lie: 0, start: 0, x: 0, z: 0, yaw: 0, ground: 0, rise: null, pose: null }));
     f.mode = 'tumble';
     f.time = 0;
     f.lie = 0;
+    f.时序 = 反应.布娃娃 ? new 倒地时序(反应) : null;
     p.v = 0;
     p.pause = 0;
     p.waiting = false;
@@ -1316,8 +1338,13 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       p.z = ragdoll.pelvisZ;
       if (draw) rig.fromRagdoll(ragdoll.x);
       f.lie = ragdoll.asleep ? f.lie + dt : 0;
-      const wait = Math.min(LIE_MAX, LIE_MIN + ragdoll.impact * 0.22);
-      if (!p.断肢码 && (f.lie > wait || f.time > LIE_LIMIT) && !ragdoll.contact.includes(2) && !ragdoll.covered(movers)) startRise(p);
+      if (f.时序) {
+        const 结果 = f.时序.推进(dt, ragdoll.静止);
+        if (结果.阶段 === '起身' && !p.断肢码 && !ragdoll.contact.includes(2) && !ragdoll.covered(movers)) startRise(p);
+      } else {
+        const wait = Math.min(LIE_MAX, LIE_MIN + ragdoll.impact * 0.22);
+        if (!p.断肢码 && (f.lie > wait || f.time > LIE_LIMIT) && !ragdoll.contact.includes(2) && !ragdoll.covered(movers)) startRise(p);
+      }
     } else if (f.mode === 'rise') {
       const t = clock - f.start;
       const rise = f.rise;
@@ -1386,6 +1413,17 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     setWorld(w) { world = w; },
     setDensity(value) { densityScale = Math.max(0.1, Math.min(2, Number(value) || 1)); },
     setHitListener(listener) { onHit = listener; },
+    设置行人环境(输入) {
+      if (!输入) return { ...环境 };
+      if (输入.区域) 环境.区域 = 输入.区域;
+      if (输入.时段) 环境.时段 = 输入.时段;
+      if (Number.isFinite(输入.雨量)) 环境.雨量 = 输入.雨量;
+      for (const p of peds) {
+        p.行为 = 按上下文选行为(环境.区域, 环境.时段, 环境.雨量, p.index);
+        p.打伞 = 是否打伞({ 雨量: 环境.雨量 });
+      }
+      return { ...环境 };
+    },
     射击命中,
     射击倒下,
     视线遮挡距离

@@ -227,10 +227,12 @@ test('反馈_日志不含正文_只记编号类别与长度', async () => {
 });
 
 test('反馈_协议v15_版本号与兼容区间', () => {
-  assert.equal(协议版本, 16);
-  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.equal(协议版本, 17);
+  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15, 16, 17]);
   assert.equal(协议兼容(16), true);
-  assert.equal(协议兼容(17), false);
+  assert.equal(协议兼容(17), true);
+  assert.equal(协议兼容(8), false);
+  assert.equal(协议兼容(18), false);
   assert.deepEqual(解析客户端消息(JSON.stringify({ type: '反馈:提交', 类别: '建议', 正文: '你好', 客户端时间: 5 })), { type: '反馈:提交', 类别: '建议', 正文: '你好', 客户端时间: 5 });
   assert.equal(解析客户端消息(JSON.stringify({ type: '反馈:提交', 正文: '没有类别', 客户端时间: 5 })), null);
   assert.equal(解析客户端消息(JSON.stringify({ type: '反馈:提交', 类别: '建议', 正文: '没有客户端时间' })), null);
@@ -245,8 +247,8 @@ test('反馈_协议九与十五_都能建连并拿到服务端版本', async () 
   try {
     const 甲欢迎 = await 甲.next('welcome');
     const 乙欢迎 = await 乙.next('welcome');
-    assert.equal(甲欢迎.协议版本, 16);
-    assert.equal(乙欢迎.协议版本, 16);
+    assert.equal(甲欢迎.协议版本, 17);
+    assert.equal(乙欢迎.协议版本, 17);
     assert.match(甲欢迎.sessionToken, /^[0-9a-f]{64}$/);
     assert.match(乙欢迎.sessionToken, /^[0-9a-f]{64}$/);
   } finally {

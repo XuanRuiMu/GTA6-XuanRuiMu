@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { 资源地址 } from '../../../shared/domain/资源地址.js';
 import { 树冠色相抬升, 树冠色相跨度, 树冠参考亮度, 树冠亮度下限, 树冠亮度上限 } from '../../../shared/domain/树冠图谱.js';
+import { 参考风速米每秒, 风速上限米每秒, 海滨风摆加成 } from '../../../shared/domain/植被图谱.js';
 import { 广告文案, 橱窗招牌槽位 } from './广告文案.js';
 import {
   Fn,
@@ -60,7 +61,8 @@ import {
   sqrt,
   specularColor,
   specularColorBlended,
-  specularF90
+  specularF90,
+  screenUV
 } from 'three/tsl';
 import {
   中央公园范围,
@@ -73,6 +75,16 @@ import {
 import { 桑葚32随机 } from './随机.js';
 import { 立面参数表, 首层窗台高, 夜光白天系数, 夜光夜间系数, 夜光夜间底数, 远景窗块启用距离, 远景窗块满额距离 } from '../../../shared/domain/立面规格.js';
 import { 材质族表 } from '../../../shared/domain/材质族.js';
+import {
+  水面波表,
+  水面常量,
+  取波数,
+  取波角频率,
+  取波浪层数,
+  取水面画质
+} from '../../../shared/domain/水面.js';
+import { 贴图案据, 贴图集据, 族有贴图, 图集取样内缩, 贴花深度偏移表, 掠射路面细节 } from '../../../shared/domain/材质族.js';
+import { 取族贴图节点, 取图集节点 } from './材质库.js';
 
 
 const 城市统一量 = {
@@ -172,6 +184,95 @@ const bumpNormal = Fn(([height]) => {
   const grad = det.sign().mul(h.dFdx().mul(r1).add(h.dFdy().mul(r2)));
   return det.abs().mul(normalView).sub(grad).normalize();
 });
+
+const 十六进制亮度 = (串) => {
+  const 值 = 串.replace('#', '');
+  const r = parseInt(值.slice(0, 2), 16) / 255, g = parseInt(值.slice(2, 4), 16) / 255, b = parseInt(值.slice(4, 6), 16) / 255;
+  return Math.max(0.04, r * 0.2126 + g * 0.7152 + b * 0.0722);
+};
+
+const 族平铺米 = (族) => 贴图案据[族].平铺米;
+const 墙面贴图坐标 = (族) => vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(族平铺米(族));
+const 地面贴图坐标 = (族) => positionWorld.xz.div(族平铺米(族));
+const 盒贴图坐标 = (族) => mix(墙面贴图坐标(族), 地面贴图坐标(族), smoothstep(0.55, 0.85, abs(normalWorld.y)));
+
+const 反照率调制 = (族, 坐标) => {
+  if (!族有贴图(族, '反照率')) return vec3(1.0);
+  const 采样 = 取族贴图节点(族, '反照率', 坐标);
+  return 采样.rgb.mul(1.0 / 十六进制亮度(贴图案据[族].底色调)).clamp(0.45, 1.6);
+};
+
+const 贴图粗糙度 = (族, 坐标) => {
+  const 据 = 贴图案据[族];
+  if (!族有贴图(族, '粗糙度')) return float((据.粗糙度[0] + 据.粗糙度[1]) * 0.5);
+  return 取族贴图节点(族, '粗糙度', 坐标).r.mul(据.粗糙度[1] - 据.粗糙度[0]).add(据.粗糙度[0]);
+};
+
+const 贴图金属度 = (族, 坐标) => {
+  const 据 = 贴图案据[族];
+  if (!族有贴图(族, '金属AO')) return float(据.金属度);
+  return 取族贴图节点(族, '金属AO', 坐标).r.mul(float(1.0).sub(据.金属度)).add(据.金属度);
+};
+
+const 贴图遮蔽 = (族, 坐标) => {
+  if (!族有贴图(族, '金属AO')) return float(1.0);
+  return 取族贴图节点(族, '金属AO', 坐标).g;
+};
+
+const 贴图起伏 = (族, 坐标, 尺度) => {
+  if (!族有贴图(族, '高度')) return float(0.0);
+  return 取族贴图节点(族, '高度', 坐标).r.sub(0.5).mul(尺度);
+};
+
+export function 套贴图(mat, 族, 坐标, 选项 = {}) {
+  const { 粗糙混合 = 0.45, 起伏尺度 = 贴图案据[族].起伏尺度, 法线混合 = 1.0 } = 选项;
+  const 原色 = mat.colorNode;
+  const 调制 = 反照率调制(族, 坐标);
+  mat.colorNode = 原色 ? Fn(() => 原色.mul(调制))() : 调制.mul(color(贴图案据[族].底色调));
+  if (族有贴图(族, '粗糙度')) {
+    const 糙贴 = 贴图粗糙度(族, 坐标);
+    const 原糙 = mat.roughnessNode;
+    mat.roughnessNode = 原糙
+      ? Fn(() => 原糙.mul(1.0 - 粗糙混合).add(糙贴.mul(粗糙混合)))()
+      : 糙贴;
+  }
+  if (族有贴图(族, '高度')) {
+    const 贴法 = bumpNormal(贴图起伏(族, 坐标, 起伏尺度));
+    const 原法 = mat.normalNode;
+    mat.normalNode = 原法
+      ? Fn(() => 原法.add(贴法.sub(normalView).mul(法线混合)).normalize())()
+      : 贴法;
+  }
+  if (贴图案据[族].金属度 > 0.1) {
+    const 金属贴 = 贴图金属度(族, 坐标);
+    mat.metalnessNode = 金属贴;
+  }
+  const 遮蔽 = 贴图遮蔽(族, 坐标);
+  const 原遮蔽 = mat.aoNode;
+  mat.aoNode = 原遮蔽 ? Fn(() => 原遮蔽.mul(遮蔽))() : 遮蔽;
+  return mat;
+}
+
+const _贴图材质缓存 = new Map();
+
+export function 创建贴图材质(族, 选项 = {}) {
+  const { 底色 = null, 粗糙度 = null, 金属度 = null, 起伏尺度 = 贴图案据[族].起伏尺度, 名称 = null } = 选项;
+  const 键 = `${族}_${底色}_${粗糙度}_${金属度}_${起伏尺度}`;
+  const 已有 = _贴图材质缓存.get(键);
+  if (已有) return 已有;
+  const 据 = 贴图案据[族];
+  const 糙 = 粗糙度 ?? (据.粗糙度[0] + 据.粗糙度[1]) * 0.5;
+  const 金 = 金属度 ?? 据.金属度;
+  const mat = new THREE.MeshStandardNodeMaterial({ metalness: 金, roughness: 糙 });
+  mat.name = 名称 || `贴图-${族}`;
+  const 坐标 = 盒贴图坐标(族);
+  mat.colorNode = color(底色 ?? 据.底色调).mul(反照率调制(族, 坐标));
+  mat.roughnessNode = 贴图粗糙度(族, 坐标);
+  mat.normalNode = bumpNormal(贴图起伏(族, 坐标, 起伏尺度));
+  if (金 > 0.1) mat.metalnessNode = 贴图金属度(族, 坐标);
+  _贴图材质缓存.set(键, mat);
+  return mat;
+}
 
 const lineAA = Fn(([coord, halfWidth]) => {
   const c = float(coord).toVar();
@@ -668,7 +769,20 @@ function createStorefront(facade, seed, local) {
     });
     return ink;
   })().toVar();
-  const frame = mix(mix(paint, color(0x92958d), metal), color(0xe0d7bb), signInk);
+  const 招牌面板 = Fn(() => {
+    const 列数 = 贴图集据.招牌.列, 行数 = 贴图集据.招牌.行, 总格 = 列数 * 行数;
+    const 格号 = floor(choice.mul(总格)).min(总格 - 1);
+    const 列号 = mod(格号, 列数);
+    const 行号 = floor(格号.div(列数));
+    const 局部 = vec2(signUV.x.clamp(0.0, 1.0), signUV.y.clamp(0.0, 1.0));
+    const 面板UV = vec2(
+      列号.div(列数).add(局部.x.div(列数)),
+      float(1.0).sub(行号.add(1.0).sub(局部.y).div(行数))
+    );
+    return 取图集节点('招牌', 面板UV).rgb;
+  })();
+  const 招牌底漆 = mix(paint, 招牌面板, signMask.mul(0.62));
+  const frame = mix(mix(招牌底漆, color(0x92958d), metal), color(0xe0d7bb), signInk);
 
   const interior = Fn(() => {
     const result = vec4(0).toVar();
@@ -814,7 +928,8 @@ function 创建幕墙材质(opts = {}) {
     metalness: 0.72,
     roughness: 0.12
   });
-  mat.name = '立面-幕墙';
+  mat.name = '立面-幕墙';
+
   mat.userData.材质族 = { 族: '金属', 法线强度: 0.16, 粗糙度: 0.36, 金属度: 0.82 };
   mat.userData.立面风格 = '幕墙';
 
@@ -912,7 +1027,8 @@ function 创建幕墙材质(opts = {}) {
     const canyonGlow = cCanyonBounce.mul(canyonBand.mul(城市统一量.uCanyonBounce).mul(0.26));
 
     const roofNoise = noise2D(positionWorld.xz.mul(0.35));
-    const roofColor = mix(color(0x202429), color(0x3b4149), roofNoise);
+    const roofColor = mix(color(0x202429), color(0x3b4149), roofNoise)
+      .mul(反照率调制('屋顶沥青卷材', 地面贴图坐标('屋顶沥青卷材')));
 
     const facadeCol = mix(frameBase, glassColor, isGlassPane.mul(float(1.0).sub(isMechFloor))).add(canyonGlow);
     const 裙房带 = float(1.0).sub(smoothstep(3.7, 4.2, vCoord));
@@ -978,6 +1094,7 @@ function 创建幕墙材质(opts = {}) {
     return mix(mix(emission, storefront.emissive, storefront.mask), entrance.emissive, entrance.mask).add(墙夜光);
   })();
 
+  套贴图(mat, '玻璃', 墙面贴图坐标('玻璃'), {粗糙混合: 0.4, });
   _curtainWallCache.set(cacheKey, mat);
   return mat;
 }
@@ -998,10 +1115,11 @@ function 创建战前建筑材质(opts = {}) {
     seed = 42.0,
     boxLocal = false,
     footprintLocal = false,
-    cornerPier = 立面参数表.战前砖石.角柱
+    cornerPier = 立面参数表.战前砖石.角柱,
+    贴图族 = '红砖'
   } = opts;
 
-  const cacheKey = `${stoneColor}_${trimColor}_${windowWidth}_${floorHeight}_${litProbability}_${warmth}_${crownGlowHeight}_${seed}_${boxLocal}_${footprintLocal}_${cornerPier}`;
+  const cacheKey = `${stoneColor}_${trimColor}_${windowWidth}_${floorHeight}_${litProbability}_${warmth}_${crownGlowHeight}_${seed}_${boxLocal}_${footprintLocal}_${cornerPier}_${贴图族}`;
   if (_preWarCache.has(cacheKey)) {
     return _preWarCache.get(cacheKey);
   }
@@ -1010,7 +1128,8 @@ function 创建战前建筑材质(opts = {}) {
     metalness: 0.06,
     roughness: 0.76
   });
-  mat.name = '立面-战前砖石';
+  mat.name = '立面-战前砖石';
+
   mat.userData.材质族 = { 族: '砖石', 法线强度: 0.45, 粗糙度: 0.76, 金属度: 0.06 };
   mat.userData.立面风格 = '战前砖石';
 
@@ -1026,6 +1145,7 @@ function 创建战前建筑材质(opts = {}) {
   const uSeed = uniform(seed);
   const cSoot = color(0x4a4236);
   const cCanyonBounce = color(0xe89c68);
+  const 墙贴图坐标 = 墙面贴图坐标(贴图族);
 
   const halfWinX = (1.0 - windowRatioX) * 0.5;
   const halfWinY = (1.0 - windowRatioY) * 0.5;
@@ -1227,7 +1347,10 @@ function 创建战前建筑材质(opts = {}) {
     const withFrames = mix(wallOrRoof, frameCol, isWindowOpening.mul(sashMask));
     const withGlass = mix(withFrames, glassCol, isWindowGlass);
     const surface = mix(mix(withGlass, acColor, inACBox), storefront.color, storefront.mask);
-    return mix(surface, entrance.color, entrance.mask);
+    const 屋面 = color(贴图案据['屋顶沥青卷材'].底色调)
+      .mul(mix(float(0.86), float(1.12), noise2D(positionWorld.xz.mul(0.4))))
+      .mul(反照率调制('屋顶沥青卷材', 地面贴图坐标('屋顶沥青卷材')));
+    return mix(mix(surface.mul(反照率调制(贴图族, 墙贴图坐标)), 屋面, isRoof), entrance.color, entrance.mask);
   })();
 
   mat.roughnessNode = Fn(() => {
@@ -1241,7 +1364,8 @@ function 创建战前建筑材质(opts = {}) {
     const glassRough = float(0.14).add(pooledRough);
 
     const stoneGrain = noise2D(vec2(uCoord.mul(8.0), vCoord.mul(8.0))).mul(0.12);
-    const surface = mix(mix(float(0.78).add(stoneGrain), glassRough, isWindow), storefront.roughness, storefront.mask);
+    const 墙糙 = 贴图粗糙度(贴图族, 墙贴图坐标).add(stoneGrain.mul(0.35));
+    const surface = mix(mix(墙糙, glassRough, isWindow), storefront.roughness, storefront.mask);
     return mix(surface, entrance.roughness, entrance.mask);
   })();
 
@@ -1279,7 +1403,7 @@ function 创建战前建筑材质(opts = {}) {
     const wallHeight = brickDome.mul(float(1.0).sub(coping)).add(sillLedge).add(corniceLedge).add(coping.mul(0.024));
     const totalHeight = mix(wallHeight, acLouverHeight.mul(inACBox), isWindow);
 
-    const relief = mix(totalHeight, storefront.relief, storefront.mask);
+    const relief = mix(totalHeight.add(贴图起伏(贴图族, 墙贴图坐标, 贴图案据[贴图族].起伏尺度)), storefront.relief, storefront.mask);
     return bumpNormal(mix(relief, entrance.relief, entrance.mask).mul(detailFade));
   })();
 
@@ -1554,6 +1678,7 @@ function 创建混凝土材质(opts = {}) {
     const 缝 = gridLine(positionWorld.y, 板缝间距, 0.008).mul(-0.9);
     return bumpNormal(起伏.add(缝).mul(法线强度 * 0.01));
   })();
+  套贴图(mat, '混凝土', 盒贴图坐标('混凝土'), {粗糙混合: 0.5, });
   _混凝土缓存.set(键, mat);
   return mat;
 }
@@ -1587,6 +1712,7 @@ function 创建金属护栏材质(opts = {}) {
     const 凹 = tableNoise(vec2(positionWorld.x.add(positionWorld.z).mul(1.8), positionWorld.y.mul(2.4))).x.sub(0.5);
     return bumpNormal(凹.mul(法线强度 * 0.01));
   })();
+  套贴图(mat, '深色金属', 盒贴图坐标('深色金属'), {粗糙混合: 0.5, });
   _金属缓存.set(键, mat);
   return mat;
 }
@@ -1617,6 +1743,7 @@ function 创建木质家具材质(opts = {}) {
     const 凹 = sin(tableNoise(vec2(positionWorld.y.mul(纹理密度), positionWorld.x.add(positionWorld.z))).x.mul(40.0)).mul(0.5);
     return bumpNormal(凹.mul(法线强度 * 0.006));
   })();
+  套贴图(mat, '木材', 盒贴图坐标('木材'), {粗糙混合: 0.4, });
   _木材缓存.set(键, mat);
   return mat;
 }
@@ -1658,6 +1785,22 @@ class TreeNodeMaterial extends THREE.MeshStandardNodeMaterial {
 
 const TREE_WIND = vec2(0.86, 0.51);
 
+const 树木风摆振幅 = uniform(0);
+const 海滨棕榈品种上限 = 1.5;
+const 风速增益基准 = 1;
+
+function 取树木风摆振幅(风速米每秒, 海滨棕榈 = false) {
+  const 风速 = Number(风速米每秒);
+  if (!Number.isFinite(风速) || 风速 <= 0) return 0;
+  const 比 = Math.min(风速, 风速上限米每秒) / 参考风速米每秒;
+  return 比 * 风速增益基准 * (海滨棕榈 ? 海滨风摆加成 : 1);
+}
+
+function 设置树木风摆(风速米每秒) {
+  树木风摆振幅.value = 取树木风摆振幅(风速米每秒);
+  return 树木风摆振幅.value;
+}
+
 function 创建树木材质(leafAtlas) {
   const mat = new TreeNodeMaterial({
     side: THREE.DoubleSide,
@@ -1681,10 +1824,13 @@ function 创建树木材质(leafAtlas) {
     const strength = gust.mul(gust).mul(0.7).add(0.3);
     const h = g.y.div(11.0);
     const bend = h.mul(h);
-    const lean = sin(time.mul(0.85).add(phase)).mul(0.45).add(0.55).mul(strength).mul(0.2);
-    const rock = sin(time.mul(0.67).add(phase.mul(1.7))).mul(0.06).mul(strength);
+    const 品种号 = floor(aData.w);
+    const 海滨棕榈 = step(品种号, 海滨棕榈品种上限);
+    const 风摆增益 = 树木风摆振幅.mul(mix(1.0, 海滨风摆加成, 海滨棕榈));
+    const lean = sin(time.mul(0.85).add(phase)).mul(0.45).add(0.55).mul(strength).mul(0.2).mul(风摆增益);
+    const rock = sin(time.mul(0.67).add(phase.mul(1.7))).mul(0.06).mul(strength).mul(风摆增益);
     const sway = vec3(TREE_WIND.x.mul(lean).sub(TREE_WIND.y.mul(rock)), 0.0, TREE_WIND.y.mul(lean).add(TREE_WIND.x.mul(rock))).mul(bend);
-    const bob = sin(time.mul(2.1).add(g.x.mul(0.9)).add(g.z.mul(0.7)).add(phase)).mul(0.05).mul(aTree.z).mul(strength);
+    const bob = sin(time.mul(2.1).add(g.x.mul(0.9)).add(g.z.mul(0.7)).add(phase)).mul(0.05).mul(aTree.z).mul(strength).mul(风摆增益);
     const flutter = sin(time.mul(8.0).add(aTree.w.mul(37.0)).add(g.y.mul(2.0))).mul(0.03).mul(isLeaf).mul(aTree.z).mul(strength.add(0.25));
     return p.add(sway).add(vec3(0.0, bob, 0.0)).add(normalLocal.mul(flutter));
   })();
@@ -1798,6 +1944,7 @@ function 创建公园铺装材质() {
     return bumpNormal(grain.sub(pavingJoints(uv().x, wx, wz).mul(0.006)).mul(detail));
   })();
 
+  套贴图(mat, '花岗岩', 地面贴图坐标('花岗岩'), {粗糙混合: 0.4, });
   return mat;
 }
 
@@ -1842,6 +1989,7 @@ function 创建公园围墙材质() {
     return bumpNormal(relief.mul(detail));
   })();
 
+  套贴图(mat, '洞石', 盒贴图坐标('洞石'), {粗糙混合: 0.4, });
   return mat;
 }
 
@@ -1947,6 +2095,7 @@ function 创建大理石块材材质() {
     const grime = smoothstep(3.6, 0.2, wp.y).mul(0.24);
     return base.mul(float(1.0).sub(streaks).sub(grime)).mul(float(1.0).sub(joints.mul(0.4)));
   })();
+  套贴图(mat, '花岗岩', 墙面贴图坐标('花岗岩'), {粗糙混合: 0.35, });
   return mat;
 }
 
@@ -2250,7 +2399,13 @@ function 创建路面材质() {
     const sealedCracked = mix(repaired, cSealant, tarSnake).mul(float(1.0).sub(crack.mul(0.75)));
 
     const wetDarkening = mix(mix(float(1.0), float(0.72), damp), float(0.6), puddle).mul(mix(float(1.0), float(0.8), film));
-    return mix(sealedCracked, mix(cGrime, cIron, mhPolish), isManhole).mul(wetDarkening);
+    const 掠权重 = smoothstep(float(掠射路面细节.近景远米), float(掠射路面细节.近景近米), length(positionWorld.sub(cameraPosition)))
+      .mul(smoothstep(float(掠射路面细节.掠射止角), float(掠射路面细节.掠射起角), abs(viewDir.y)));
+    const 掠梯度x = vec2(positionWorld.xz.dFdx()).mul(vec2(2.2, 11.0));
+    const 掠梯度y = vec2(positionWorld.xz.dFdy()).mul(vec2(2.2, 11.0));
+    const 掠纹 = tableNoiseFiltered(vec2(wx.mul(2.2), wz.mul(11.0)).add(73.0), 掠梯度x, 掠梯度y).z.sub(0.5);
+    const 掠反照 = 掠纹.mul(0.16).mul(掠权重).add(1.0);
+    return mix(sealedCracked, mix(cGrime, cIron, mhPolish), isManhole).mul(wetDarkening).mul(掠反照);
   })();
 
   mat.roughnessNode = Fn(() => {
@@ -2272,8 +2427,17 @@ function 创建路面材质() {
     const road = mix(dry, mix(float(0.88), float(0.56), mhPolish), isManhole);
     const filmed = mix(road, float(0.68), film.mul(0.7));
     const wetRough = mix(filmed, float(0.4), damp.mul(0.85));
-    return mix(wetRough, float(0.1), puddle);
+    const 掠权重 = smoothstep(float(掠射路面细节.近景远米), float(掠射路面细节.近景近米), length(positionWorld.sub(cameraPosition)))
+      .mul(smoothstep(float(掠射路面细节.掠射止角), float(掠射路面细节.掠射起角), abs(viewDir.y)));
+    const 掠梯度x = vec2(positionWorld.xz.dFdx()).mul(vec2(1.7, 8.5));
+    const 掠梯度y = vec2(positionWorld.xz.dFdy()).mul(vec2(1.7, 8.5));
+    const 掠糙纹 = tableNoiseFiltered(vec2(positionWorld.x.mul(1.7), positionWorld.z.mul(8.5)).add(37.0), 掠梯度x, 掠梯度y).x.sub(0.5);
+    const 掠糙 = 掠糙纹.mul(掠射路面细节.第二粗糙振幅).mul(掠权重);
+    return clamp(mix(wetRough, float(0.1), puddle).add(掠糙), 0.0, 1.0);
   })();
+
+  mat.anisotropyNode = vec2(Math.cos(掠射路面细节.各向异性转角), Math.sin(掠射路面细节.各向异性转角))
+    .mul(float(掠射路面细节.各向异性强度).mul(smoothstep(float(掠射路面细节.近景远米), float(掠射路面细节.近景近米), length(positionWorld.sub(cameraPosition)))));
 
   const waterMetal = clamp(waterFresnel.mul(1.6), 0.0, 0.85).mul(max(puddle, max(damp.mul(0.35), film.mul(0.15))));
   mat.metalnessNode = mix(waterMetal, mhPolish, isManhole.mul(float(1.0).sub(puddle)));
@@ -2309,8 +2473,17 @@ function 创建路面材质() {
     const bowl = pothole.mul(0.03);
     const manholeRelief = manhole.z.sub(0.004).mul(coarseFade);
 
+    const 掠权重 = smoothstep(float(掠射路面细节.近景远米), float(掠射路面细节.近景近米), length(positionWorld.sub(cameraPosition)))
+      .mul(smoothstep(float(掠射路面细节.掠射止角), float(掠射路面细节.掠射起角), abs(viewDir.y)));
+    const 掠坐标 = vec2(wx.mul(2.2), wz.mul(11.0)).add(73.0);
+    const 掠梯度x = vec2(positionWorld.xz.dFdx()).mul(vec2(2.2, 11.0));
+    const 掠梯度y = vec2(positionWorld.xz.dFdy()).mul(vec2(2.2, 11.0));
+    const 掠纹 = tableNoiseFiltered(掠坐标, 掠梯度x, 掠梯度y).z.sub(0.5)
+      .add(tableNoiseFiltered(掠坐标.mul(3.1).add(19.0), 掠梯度x.mul(3.1), 掠梯度y.mul(3.1)).x.sub(0.5).mul(0.55));
+    const 掠起伏 = 掠纹.mul(掠射路面细节.第二法线强度).mul(掠权重);
+
     const height = swell.add(ripples).add(relief.mul(float(1.0).sub(film.mul(0.5)))).add(沥青粒高).add(chipRelief).add(snakeBead)
-      .sub(crackGroove).add(patchStep).add(sealBead).sub(bowl);
+      .sub(crackGroove).add(patchStep).add(sealBead).sub(bowl).add(掠起伏);
     return bumpNormal(mix(height, manholeRelief, isManhole).mul(float(1.0).sub(puddle)));
   })();
 
@@ -2333,6 +2506,7 @@ function 创建路面材质() {
     return reflectCol.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(城市统一量.uInteriorGlow).mul(0.07);
   })();
 
+  套贴图(mat, '沥青', 地面贴图坐标('沥青'), {粗糙混合: 0.45, });
   mat.name = '路面';
   return mat;
 }
@@ -2347,10 +2521,19 @@ function 创建路面标线材质() {
     depthWrite: false,
     metalness: 0.0
   });
-  mat.mrtNode = _transparentEffectMRT; 
+  mat.mrtNode = _transparentEffectMRT;
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = 贴花深度偏移表.索引偏置;
+  mat.polygonOffsetUnits = 贴花深度偏移表.索引偏置 * 2;
 
   const paint = attribute('paint', 'vec3');
-  const side = attribute('side', 'vec2');
+  const 附加 = attribute('附加', 'vec4');
+  const side = 附加.xy;
+  const 图集格 = attribute('图集', 'vec4');
+  const 贴花 = attribute('贴花', 'vec3');
+  const 贴花框 = attribute('贴花框', 'vec4');
+  const 贴花轴 = 附加.z;
+  const 贴花种 = 附加.w;
   const sideOffset = vec3(side.x, 0.0, side.y);
 
   const widen = Fn(() => {
@@ -2363,7 +2546,18 @@ function 创建路面标线材质() {
   })();
   mat.positionNode = positionGeometry.add(sideOffset.mul(widen.sub(1.0)));
 
-  const t = paint.x.div(paint.y);
+  const 沿 = fract(贴花.x.div(max(贴花.z, 0.001)));
+  const 横 = clamp(贴花.y, 0.0, 1.0);
+  const 轴 = step(0.5, 贴花轴);
+  const 局部u = mix(mix(贴花框.x, 贴花框.y, 沿), mix(贴花框.x, 贴花框.y, 横), 轴);
+  const 局部v = mix(mix(贴花框.z, 贴花框.w, 横), mix(贴花框.z, 贴花框.w, 沿), 轴);
+  const 图集UV = vec2(
+    图集格.x.add(局部u.mul(图集格.z).mul(1.0 - 2.0 * 图集取样内缩)).add(图集格.z.mul(图集取样内缩)),
+    图集格.y.add(局部v.mul(图集格.w).mul(1.0 - 2.0 * 图集取样内缩)).add(图集格.w.mul(图集取样内缩))
+  );
+  const 标线样 = 取图集节点('标线', 图集UV);
+
+  const t = 贴花.x.div(max(paint.y, 0.001));
   const footprint = max(fwidth(t), 0.0001);
   const duty = paint.z;
   const onSoFar = (x) => floor(x).mul(duty).add(clamp(fract(x).sub(float(1.0).sub(duty).mul(0.5)), 0.0, duty));
@@ -2373,14 +2567,16 @@ function 创建路面标线材质() {
   const camDist = length(positionWorld.sub(cameraPosition));
   const detail = smoothstep(70.0, 15.0, camDist);
   const distFade = smoothstep(1650.0, 1300.0, camDist);
+  const 种偏 = 贴花种.mul(0.37);
   const wear = Fn(() => {
     const w = float(0.5).toVar();
     If(detail.greaterThan(0.001), () => {
-      w.assign(mix(float(0.5), noise2D(xz.mul(0.8)).mul(0.6).add(noise2D(xz.mul(2.3)).mul(0.4)), detail));
+      w.assign(mix(float(0.5), noise2D(xz.mul(0.8).add(vec2(种偏))).mul(0.6).add(noise2D(xz.mul(2.3).add(vec2(种偏))).mul(0.4)), detail));
     });
     return w;
   })();
-  mat.opacityNode = dashes.mul(varying(float(1.0).div(widen))).mul(smoothstep(0.1, 0.6, wear).mul(0.4).add(0.55)).mul(distFade);
+  const 磨损率 = smoothstep(0.1, 0.6, wear).mul(0.4).add(0.55);
+  mat.opacityNode = 标线样.a.mul(dashes).mul(varying(float(1.0).div(widen))).mul(磨损率).mul(distFade);
 
   const puddle = Fn(() => {
     const p = float(0.0).toVar();
@@ -2390,8 +2586,9 @@ function 创建路面标线材质() {
     return p;
   })();
   const film = smoothstep(0.2, 0.8, 城市统一量.uRoadWetness);
-  mat.colorNode = vec3(mix(float(1.0), float(0.72), puddle).mul(mix(float(1.0), float(0.86), film)));
-  mat.roughnessNode = mix(mix(float(0.62), float(0.42), film), float(0.2), puddle);
+  const 漆色 = 标线样.rgb.mul(贴花种.mul(0.04).add(0.96));
+  mat.colorNode = 漆色.mul(vec3(mix(float(1.0), float(0.72), puddle).mul(mix(float(1.0), float(0.86), film))));
+  mat.roughnessNode = 标线样.a.mul(0.12).add(mix(mix(float(0.62), float(0.42), film), float(0.2), puddle));
   mat.aoNode = canyonSkyAONode();
 
   _roadPaintMaterial = mat;
@@ -2528,6 +2725,7 @@ function 创建人行道材质() {
     return bumpNormal(height);
   })();
 
+  套贴图(mat, '人行道板', 地面贴图坐标('人行道板'), {粗糙混合: 0.5, });
   mat.name = '人行道';
   return mat;
 }
@@ -3392,6 +3590,10 @@ const _transparentEffectMRT = mrt({
   metalRough: vec4(0.0, 0.0, 0.0, 0.0)
 });
 
+export function 取透明效果MRT() {
+  return _transparentEffectMRT;
+}
+
 function 创建蒸汽材质() {
   const smokeMap = getSmokeCloudTexture();
 
@@ -3539,6 +3741,250 @@ function 创建车灯光斑材质() {
   return mat;
 }
 
+function 水面岸线测距(点, 岸线) {
+  let 项 = [];
+  for (let 索引 = 1; 索引 < 岸线.length; 索引++) {
+    const [甲纵, 甲横] = 岸线[索引 - 1];
+    const [乙纵, 乙横] = 岸线[索引];
+    const t = clamp(点.sub(甲纵).div(乙纵 - 甲纵), 0.0, 1.0);
+    const 之前 = float(1.0).sub(step(乙纵, 点));
+    const 段内 = 索引 === 1 ? 之前 : 索引 === 岸线.length - 1 ? step(甲纵, 点) : step(甲纵, 点).mul(之前);
+    项.push(段内.mul(mix(float(甲横), float(乙横), t)));
+  }
+  while (项.length > 1) {
+    const 下一轮 = [];
+    for (let 索引 = 0; 索引 < 项.length; 索引 += 2) {
+      下一轮.push(索引 + 1 < 项.length ? 项[索引].add(项[索引 + 1]) : 项[索引]);
+    }
+    项 = 下一轮;
+  }
+  return 项[0];
+}
+
+function 创建动态水面材质(选项 = {}) {
+  const 预设 = 取水面画质(选项.画质档);
+  const 波长列表 = 水面波表.slice(0, 取波浪层数(选项.画质档));
+  const 岸线西 = 选项.岸线西 || [];
+  const 岸线东 = 选项.岸线东 || [];
+
+  const mat = new THREE.MeshStandardNodeMaterial({
+    metalness: 0.0,
+    roughness: 0.05,
+    side: THREE.DoubleSide,
+    fog: true
+  });
+  mat.name = '海面材质';
+
+  const u时间 = uniform(0);
+  const u潮位 = uniform(0);
+  const u雨量 = uniform(0);
+  const u水下深度 = uniform(0);
+
+  const 造相位 = (横, 纵, 波) => {
+    const 弧度 = (波.方向度 * Math.PI) / 180;
+    const 波数 = 取波数(波.波长米);
+    const 角频率 = 取波角频率(波.波长米);
+    return 横.mul(Math.cos(弧度) * 波数).add(纵.mul(Math.sin(弧度) * 波数)).sub(u时间.mul(角频率)).add(波.相位);
+  };
+
+  const 取水深 = (横, 纵) => {
+    const 西岸 = 水面岸线测距(纵, 岸线西);
+    const 东岸 = 水面岸线测距(纵, 岸线东);
+    const 距西 = 西岸.sub(横);
+    const 距东 = 横.sub(东岸);
+    const 离岸 = max(max(距西, 距东), 0.0);
+    return clamp(离岸.mul(水面常量.近岸坡度), 0.0, 水面常量.最大水深米);
+  };
+
+  const 取浅水系数 = (横, 纵) => smoothstep(0.0, 水面常量.浅水衰减深度米, 取水深(横, 纵));
+
+  const 波位移 = Fn(([横, 纵, 系数]) => {
+    const 合计 = vec3(0.0).toVar();
+    for (const 波 of 波长列表) {
+      const 弧度 = (波.方向度 * Math.PI) / 180;
+      const 相位 = 造相位(横, 纵, 波);
+      const 振幅 = float(波.振幅米).mul(系数);
+      const 横向 = float(波.陡度).mul(振幅).mul(Math.cos(弧度));
+      const 纵向 = float(波.陡度).mul(振幅).mul(Math.sin(弧度));
+      合计.x.addAssign(横向.mul(cos(相位)));
+      合计.z.addAssign(纵向.mul(cos(相位)));
+      合计.y.addAssign(振幅.mul(sin(相位)));
+    }
+    return 合计;
+  });
+
+  const 波高度 = Fn(([横, 纵, 系数]) => {
+    const 合计 = float(0.0).toVar();
+    for (const 波 of 波长列表) {
+      合计.addAssign(float(波.振幅米).mul(系数).mul(sin(造相位(横, 纵, 波))));
+    }
+    return 合计;
+  });
+
+  const 波法线 = Fn(([横, 纵, 系数]) => {
+    const 导XX = float(1.0).toVar();
+    const 导XZ = float(0.0).toVar();
+    const 导YX = float(0.0).toVar();
+    const 导YZ = float(0.0).toVar();
+    const 导ZZ = float(1.0).toVar();
+    for (const 波 of 波长列表) {
+      const 弧度 = (波.方向度 * Math.PI) / 180;
+      const 余向 = Math.cos(弧度);
+      const 正向 = Math.sin(弧度);
+      const 波数 = 取波数(波.波长米);
+      const 相位 = 造相位(横, 纵, 波);
+      const 振幅 = float(波.振幅米).mul(系数);
+      const 余相 = cos(相位);
+      const 正相 = sin(相位);
+      const 陡乘 = float(波.陡度).mul(振幅).mul(波数);
+      导XX.subAssign(陡乘.mul(余向 * 余向).mul(正相));
+      导XZ.subAssign(陡乘.mul(余向 * 正向).mul(正相));
+      导YX.addAssign(振幅.mul(波数).mul(余向).mul(余相));
+      导YZ.addAssign(振幅.mul(波数).mul(正向).mul(余相));
+      导ZZ.subAssign(陡乘.mul(正向 * 正向).mul(正相));
+    }
+    return normalize(vec3(
+      导YZ.mul(导XZ).sub(导ZZ.mul(导YX)),
+      导ZZ.mul(导XX).sub(导XZ.mul(导XZ)),
+      导XZ.mul(导YX).sub(导YZ.mul(导XX))
+    ));
+  });
+
+  const 顶点浅水 = 取浅水系数(positionLocal.x, positionLocal.z);
+  const 顶点位移 = 波位移(positionLocal.x, positionLocal.z, 顶点浅水);
+  mat.positionNode = positionLocal.add(顶点位移).add(vec3(0.0, u潮位, 0.0));
+
+  const 世界横 = positionWorld.x;
+  const 世界纵 = positionWorld.z;
+  const 片浅水 = 取浅水系数(世界横, 世界纵);
+  const 片水深 = 取水深(世界横, 世界纵);
+  const 片波高 = 波高度(世界横, 世界纵, 片浅水);
+  const 总振幅 = 波长列表.reduce((合计, 波) => 合计 + 波.振幅米, 0);
+
+  const 涟漪强度 = float(水面常量.涟漪雨量增益).mul(u雨量);
+  const 涟漪层数 = Math.max(1, 预设.预算.雨涟漪层);
+  const 涟漪斜率 = Fn(() => {
+    const 斜率 = vec2(0.0, 0.0).toVar();
+    for (let 层 = 0; 层 < 涟漪层数; 层++) {
+      const 尺度 = 0.55 + 层 * 0.37;
+      const 格点 = vec2(世界横, 世界纵).mul(尺度).add(层 * 7.3);
+      const 格 = floor(格点);
+      const 格内 = fract(格点).sub(0.5);
+      const 距 = max(length(格内), 0.035);
+      const 种子 = hash2D(格.add(层 * 11.7));
+      const 环 = sin(距.mul(46.0 + 层 * 12.0).sub(u时间.mul(5.4 + 层)).add(种子.mul(6.2831)))
+        .mul(exp2(距.mul(-5.0)));
+      斜率.addAssign(格内.div(距).mul(环).mul(涟漪强度).mul(0.16 / 涟漪层数));
+    }
+    return 斜率;
+  })();
+
+  const 基础法线 = 波法线(世界横, 世界纵, 片浅水);
+  const 水面法线 = normalize(vec3(
+    基础法线.x.add(涟漪斜率.x),
+    基础法线.y,
+    基础法线.z.add(涟漪斜率.y)
+  ));
+  mat.normalNode = cameraViewMatrix.transformDirection(水面法线);
+
+  const 视线 = normalize(cameraPosition.sub(positionWorld));
+  const 入射余弦 = clamp(dot(水面法线, 视线), 0.0, 1.0);
+  const 菲涅尔 = float(水面常量.菲涅尔反射率).add(float(1 - 水面常量.菲涅尔反射率).mul(pow(float(1.0).sub(入射余弦), 5.0)));
+  const 反射向 = reflect(视线.negate(), 水面法线);
+  const 太阳向 = normalize(城市统一量.uSkySunDir);
+  const 天空反射 = mix(城市统一量.uSkyHorizonColor, 城市统一量.uSkyTopColor, clamp(反射向.y.mul(1.7), 0.0, 1.0));
+  const 太阳高光 = pow(max(dot(反射向, 太阳向), 0.0), 260.0).mul(城市统一量.uSunColor).mul(9.0);
+  const 夜间 = smoothstep(0.5, 1.3, 城市统一量.uInteriorGlow);
+  const 霓虹反射 = 城市统一量.uSunColor.mul(夜间).mul(max(反射向.y, 0.0)).mul(0.35);
+
+  const 水下厚度 = smoothstep(0.02, 32.0, u水下深度);
+  let 体色 = mix(color(水面常量.浅水色), color(水面常量.深水色), clamp(片水深.div(水面常量.最大水深米), 0.0, 1.0));
+  体色 = mix(体色, color(0x052330), 水下厚度);
+
+  if (预设.折射 && 选项.场景颜色节点) {
+    const 折射偏移 = vec2(水面法线.x, 水面法线.z).mul(0.02);
+    const 折射采样 = 选项.场景颜色节点.sample(screenUV.add(折射偏移));
+    体色 = mix(体色, 折射采样.rgb.mul(0.6), 片浅水.mul(0.45));
+  }
+
+  const 碎浪阈值 = 水面常量.泡沫波高阈值米;
+  const 泡沫噪声 = noise2D(vec2(世界横, 世界纵).mul(0.17).add(vec2(u时间.mul(0.06), u时间.mul(-0.045))));
+  const 浪尖泡沫 = smoothstep(碎浪阈值, 碎浪阈值 * 1.75, 片波高)
+    .mul(smoothstep(水面常量.泡沫浅水深度米, 0.0, 片水深))
+    .mul(mix(float(0.55), float(1.0), 泡沫噪声));
+  const 近岸白沫 = smoothstep(22.0, 0.0, 片水深.div(max(水面常量.近岸坡度, 0.001)))
+    .mul(smoothstep(0.02, 0.32, 泡沫噪声))
+    .mul(0.8);
+  const 泡沫 = 预设.泡沫 ? clamp(max(浪尖泡沫, 近岸白沫), 0.0, 1.0) : float(0.0);
+
+  const 浪尖比例 = clamp(片波高.div(Math.max(0.001, 总振幅)), 0.0, 1.0);
+  const 太阳高度 = max(太阳向.y, 0.0);
+  const 透光 = 预设.次表面
+    ? 浪尖比例.mul(浪尖比例).mul(float(0.35).add(太阳高度.mul(0.65))).mul(0.55)
+    : float(0.0);
+
+  const 焦散 = 预设.水下焦散
+    ? sin(世界横.mul(0.9).add(u时间.mul(1.3))).mul(sin(世界纵.mul(0.83).sub(u时间.mul(1.1)))).mul(0.5).add(0.5)
+    : float(0.0);
+
+  const 水面粗糙度 = clamp(float(0.04).add(涟漪强度.mul(0.06)).add(泡沫.mul(0.4)), 0.02, 0.8);
+  const 水面金属度 = clamp(菲涅尔.mul(0.85), 0.0, 0.9);
+  const 屏幕空间遮罩 = 水面金属度
+    .mul(smoothstep(0.75, 0.55, 水面粗糙度))
+    .mul(smoothstep(360.0, 180.0, positionView.z.negate()));
+
+  const 反射项 = 天空反射.mul(菲涅尔).mul(0.55).add(太阳高光.mul(菲涅尔)).add(霓虹反射.mul(夜间));
+  let 发光 = 反射项.add(color(水面常量.浪尖散光色).mul(透光)).add(color(水面常量.泡沫色).mul(泡沫).mul(0.55));
+  if (预设.反射 === '屏幕空间' && 选项.反射节点) {
+    发光 = 发光.add(vec3(选项.反射节点.rgb).mul(菲涅尔).mul(0.5).mul(屏幕空间遮罩));
+  }
+  if (预设.水下焦散) {
+    发光 = 发光.add(color(水面常量.浪尖散光色).mul(焦散).mul(水下厚度).mul(0.12));
+  }
+  mat.emissiveNode = 发光;
+  mat.colorNode = 体色;
+  mat.roughnessNode = 水面粗糙度;
+  mat.metalnessNode = 水面金属度;
+
+  mat.userData.水面 = { u时间, u潮位, u雨量, u水下深度 };
+  mat.userData.档位 = 预设.档位;
+  return mat;
+}
+
+function 创建沙滩材质(选项 = {}) {
+  const 预设 = 取水面画质(选项.画质档);
+  const mat = new THREE.MeshStandardNodeMaterial({
+    metalness: 0.0,
+    roughness: 0.88,
+    color: 0xffffff,
+    side: THREE.DoubleSide
+  });
+  mat.name = '沙滩材质';
+  const u潮位 = uniform(0);
+  const u时间 = uniform(0);
+  const u浪强 = uniform(1);
+  const 离岸 = varying(attribute('a离岸', 'float'));
+  const 水线 = float((水面常量.沙滩岸顶高米 - 水面常量.海面基准高度) / 水面常量.沙滩坡度)
+    .sub(u潮位.div(水面常量.沙滩坡度));
+  const 湿带宽 = float(水面常量.湿沙带宽米).add(u潮位.add(水面常量.潮位振幅米).div(水面常量.沙滩坡度).mul(0.5));
+  const 湿界 = 水线.sub(湿带宽);
+  const 干色 = color(水面常量.干沙色);
+  const 湿色 = color(水面常量.湿沙色);
+  const 水下色 = color(水面常量.水下沙色);
+  const 干湿 = smoothstep(湿界, 水线, 离岸);
+  const 浸没 = smoothstep(水线, 水线.add(18.0), 离岸);
+  const 体色 = mix(mix(干色, 湿色, 干湿), 水下色, 浸没);
+  const 浪线扰动 = noise2D(vec2(positionWorld.z.mul(0.12), u时间.mul(0.18))).sub(0.5).mul(u浪强).mul(2.4);
+  const 浪线距离 = abs(离岸.sub(水线).add(浪线扰动));
+  const 浪线泡沫 = smoothstep(float(水面常量.浪线带基准宽米).add(0.7), 0.0, 浪线距离)
+    .mul(smoothstep(0.25, 0.75, noise2D(vec2(positionWorld.z.mul(0.4).add(u时间.mul(0.3)), u时间.mul(0.2)))));
+  mat.colorNode = 体色;
+  mat.emissiveNode = color(水面常量.泡沫色).mul(预设.泡沫 ? 浪线泡沫 : float(0.0)).mul(0.75);
+  mat.userData.沙滩 = { u潮位, u时间, u浪强 };
+  mat.userData.档位 = 预设.档位;
+  return mat;
+}
+
 export {
   城市统一量,
   墙面种类表,
@@ -3553,6 +3999,9 @@ export {
   创建金属护栏材质,
   创建木质家具材质,
   创建树木材质,
+  取树木风摆振幅,
+  设置树木风摆,
+  树木风摆振幅,
   创建公园铺装材质,
   创建公园围墙材质,
   创建铁栅栏材质,
@@ -3568,6 +4017,8 @@ export {
   创建路缘石材质,
   创建广告牌材质,
   创建水面材质,
+  创建动态水面材质,
+  创建沙滩材质,
   创建公园草坪材质,
   创建蒸汽材质,
   创建神光材质,

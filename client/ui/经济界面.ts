@@ -2,6 +2,8 @@ import { 取文本 } from '../locales/index.js';
 import { 商店目录, 收购目录, 经济领域 } from '../../shared/domain/经济领域.js';
 import { 是武器编号 } from '../../shared/domain/武器定义.js';
 import { 赌桌限额, 赌场锚点, type 赌场游戏 } from '../../shared/domain/赌场领域.js';
+import type { 车种 } from '../../shared/domain/车库领域.js';
+import { 部件目录, 部件类别顺序, 性能上限, 性能增量, 当前等级, 检查安装, 检查拆除, 兼容车种 } from '../../shared/domain/载具改装.js';
 
 export const 最大筹码 = 1000000;
 
@@ -307,5 +309,219 @@ export class 经济界面 {
     }
     const 说明 = 建元素('p', 'economy-note', 取文本('经济.赌场说明'));
     卡片.replaceChildren(头, 兑换, 赌桌, 说明, this.建消息节点());
+  }
+}
+
+
+export type 车库车位视图 = {
+  载具id: string;
+  车型名: string;
+  车种: 车种;
+  状态: '世界' | '停放' | '被盗' | '已售';
+  状态文本: string;
+  改装摘要: string;
+  已投保: boolean;
+};
+
+export type 车库界面数据 = { 现金: number; 上限: number; 车位: readonly 车库车位视图[] };
+export type 车库界面动作 = {
+  存车(载具id: string): void;
+  取车(载具id: string): void;
+  召唤(载具id: string): void;
+  卖车(载具id: string): void;
+  投保(载具id: string): void;
+  找回(载具id: string): void;
+  改装(载具id: string, 车型名: string, 车种: 车种): void;
+  关闭(): void;
+};
+
+export type 改装界面数据 = { 载具id: string; 车型名: string; 车种: 车种; 现金: number; 改装: Record<string, number> };
+export type 改装界面动作 = { 安装(载具id: string, 类别: string): void; 拆除(载具id: string, 类别: string): void; 关闭(): void };
+
+const 车库状态键: Readonly<Record<车库车位视图['状态'], string>> = Object.freeze({
+  世界: '车库.状态.世界',
+  停放: '车库.状态.停放',
+  被盗: '车库.状态.被盗',
+  已售: '车库.状态.已售'
+});
+
+export function 车库状态文本(状态: 车库车位视图['状态']): string {
+  return 取文本(车库状态键[状态] ?? '车库.状态.世界');
+}
+
+function 建浮层(标题键: string, 面板名: string): { 层: HTMLElement; 卡片: HTMLElement; 标题: HTMLElement } {
+  const 层 = document.createElement('section');
+  层.className = 'inventory-panel hidden';
+  层.dataset.面板 = 面板名;
+  const 卡片 = document.createElement('div');
+  卡片.className = 'inventory-card';
+  const 头 = document.createElement('header');
+  头.className = 'inventory-header';
+  const 标题 = document.createElement('h2');
+  标题.className = 'inventory-title';
+  标题.textContent = 取文本(标题键);
+  头.appendChild(标题);
+  卡片.appendChild(头);
+  层.appendChild(卡片);
+  层.addEventListener('pointerdown', (事件) => { if (事件.target === 层) 层.classList.add('hidden'); });
+  if (typeof document !== 'undefined' && document.body) document.body.appendChild(层);
+  return { 层, 卡片, 标题 };
+}
+
+export class 车库界面 {
+  private 件: ReturnType<typeof 建浮层> | null = null;
+
+  可见(): boolean {
+    return Boolean(this.件) && this.件!.层.classList.contains('hidden') === false;
+  }
+
+  打开(数据: 车库界面数据, 动作: 车库界面动作): void {
+    if (!this.件) this.件 = 建浮层('车库.标题', 'garage-panel');
+    this.渲染(数据, 动作);
+    this.件.层.classList.remove('hidden');
+  }
+
+  刷新(数据: 车库界面数据, 动作: 车库界面动作): void {
+    if (!this.可见()) return;
+    this.渲染(数据, 动作);
+  }
+
+  关闭(): void {
+    this.件?.层.classList.add('hidden');
+  }
+
+  private 渲染(数据: 车库界面数据, 动作: 车库界面动作): void {
+    if (!this.件) return;
+    const 卡片 = this.件.卡片;
+    const 头 = document.createElement('div');
+    头.className = 'inventory-capacity';
+    头.textContent = 取文本('车库.容量').replace('{现}', String(数据.车位.length)).replace('{上限}', String(数据.上限)).replace('{现金}', 买价文本(数据.现金));
+    const 列表 = document.createElement('div');
+    列表.className = 'garage-list';
+    Object.assign(列表.style, { display: 'flex', flexDirection: 'column', gap: '6px', margin: '8px 0' });
+    if (数据.车位.length === 0) {
+      const 空 = document.createElement('p');
+      空.className = 'economy-note';
+      空.textContent = 取文本('车库.空');
+      列表.appendChild(空);
+    }
+    for (const 车位 of 数据.车位) {
+      const 行 = document.createElement('div');
+      行.className = 'garage-row';
+      行.dataset.vehicle = 车位.载具id;
+      Object.assign(行.style, { border: '1px solid rgba(255,255,255,0.12)', borderRadius: '8px', padding: '6px 8px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' });
+      const 信息 = document.createElement('div');
+      Object.assign(信息.style, { flex: '1 1 150px', fontSize: '13px', lineHeight: '1.5' });
+      const 名 = document.createElement('div');
+      名.textContent = `${车位.车型名} · ${车位.状态文本}`;
+      信息.appendChild(名);
+      const 附 = document.createElement('div');
+      Object.assign(附.style, { fontSize: '11px', color: '#9fb2c6' });
+      附.textContent = `${车位.改装摘要 || 取文本('改装.无')}${车位.已投保 ? ` · ${取文本('车库.已投保')}` : ''}`;
+      信息.appendChild(附);
+      行.appendChild(信息);
+      const 加按钮 = (文字: string, 点击: () => void, 禁用 = false) => {
+        const 按钮 = 建按钮('economy-action', 文字, 点击);
+        按钮.disabled = 禁用;
+        行.appendChild(按钮);
+      };
+      if (车位.状态 === '停放') 加按钮(取文本('车库.取车'), () => 动作.取车(车位.载具id));
+      else if (车位.状态 === '被盗') 加按钮(取文本('车库.找回'), () => 动作.找回(车位.载具id));
+      else 加按钮(取文本('车库.存车'), () => 动作.存车(车位.载具id), 车位.状态 === '已售');
+      加按钮(取文本('车库.召唤'), () => 动作.召唤(车位.载具id), 车位.状态 === '已售');
+      加按钮(取文本('改装.标题'), () => 动作.改装(车位.载具id, 车位.车型名, 车位.车种), 车位.状态 === '已售');
+      加按钮(取文本('车库.投保'), () => 动作.投保(车位.载具id), 车位.已投保 || 车位.状态 === '已售');
+      加按钮(取文本('车库.卖车'), () => 动作.卖车(车位.载具id), 车位.状态 === '已售');
+      列表.appendChild(行);
+    }
+    const 尾 = document.createElement('div');
+    尾.className = 'economy-actions';
+    尾.appendChild(建按钮('economy-action', 取文本('经济.关闭'), () => 动作.关闭()));
+    卡片.replaceChildren(卡片.querySelector('header') ?? document.createElement('header'), 头, 列表, 尾);
+  }
+}
+
+export class 改装界面 {
+  private 件: ReturnType<typeof 建浮层> | null = null;
+
+  可见(): boolean {
+    return Boolean(this.件) && this.件!.层.classList.contains('hidden') === false;
+  }
+
+  打开(数据: 改装界面数据, 动作: 改装界面动作): void {
+    if (!this.件) this.件 = 建浮层('改装.标题', 'mod-panel');
+    this.渲染(数据, 动作);
+    this.件.层.classList.remove('hidden');
+  }
+
+  刷新(数据: 改装界面数据, 动作: 改装界面动作): void {
+    if (!this.可见()) return;
+    this.渲染(数据, 动作);
+  }
+
+  关闭(): void {
+    this.件?.层.classList.add('hidden');
+  }
+
+  private 渲染(数据: 改装界面数据, 动作: 改装界面动作): void {
+    if (!this.件) return;
+    const 卡片 = this.件.卡片;
+    const 头 = document.createElement('div');
+    头.className = 'inventory-capacity';
+    头.textContent = `${数据.车型名} · ${取文本('改装.现金')} ${买价文本(数据.现金)}`;
+    const 性能块 = document.createElement('div');
+    性能块.className = 'mod-performance';
+    const 增 = 性能增量(数据.改装);
+    for (const 键 of Object.keys(性能上限) as Array<keyof typeof 性能上限>) {
+      const 行 = document.createElement('div');
+      Object.assign(行.style, { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', margin: '2px 0' });
+      const 名 = document.createElement('span');
+      名.textContent = 取文本(`改装.性能.${键}`);
+      Object.assign(名.style, { width: '52px', color: '#9fb2c6' });
+      const 轨道 = document.createElement('span');
+      Object.assign(轨道.style, { flex: '1', height: '6px', background: 'rgba(255,255,255,0.12)', borderRadius: '3px', overflow: 'hidden' });
+      const 填充 = document.createElement('span');
+      const 比例 = Math.max(0, Math.min(1, 增[键] / 性能上限[键]));
+      Object.assign(填充.style, { display: 'block', width: `${Math.round(比例 * 100)}%`, height: '100%', background: 'linear-gradient(90deg, #3fa7ff, #7ef0c0)' });
+      轨道.appendChild(填充);
+      行.append(名, 轨道);
+      性能块.appendChild(行);
+    }
+    const 列表 = document.createElement('div');
+    列表.className = 'mod-list';
+    Object.assign(列表.style, { display: 'flex', flexDirection: 'column', gap: '4px', margin: '8px 0' });
+    for (const 类别 of 部件类别顺序) {
+      const 定义 = 部件目录[类别];
+      const 等级 = 当前等级(数据.改装, 类别);
+      const 兼容 = 兼容车种(类别, 数据.车种);
+      const 行 = document.createElement('div');
+      行.className = 'mod-row';
+      行.dataset.part = 类别;
+      Object.assign(行.style, { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', borderBottom: '1px solid rgba(255,255,255,0.08)', padding: '3px 0' });
+      const 名 = document.createElement('span');
+      名.textContent = `${取文本(定义.名称键)} ${等级}/${定义.最高等级}`;
+      Object.assign(名.style, { flex: '1' });
+      行.appendChild(名);
+      if (!兼容) {
+        const 提示 = document.createElement('span');
+        提示.textContent = 取文本('改装.不兼容');
+        Object.assign(提示.style, { color: '#ff9b9b', fontSize: '11px' });
+        行.appendChild(提示);
+      } else {
+        const 检查 = 检查安装(数据.改装, 类别, 数据.车种, 数据.现金);
+        const 买 = 建按钮('economy-action', 检查.ok ? `${取文本('改装.安装')} ${买价文本(检查.价格)}` : 取文本('改装.已满级'), () => 动作.安装(数据.载具id, 类别));
+        买.disabled = !检查.ok;
+        行.appendChild(买);
+        const 拆检查 = 检查拆除(数据.改装, 类别, 数据.车种);
+        const 拆 = 建按钮('economy-action', 拆检查.ok ? `${取文本('改装.拆除')} ${买价文本(拆检查.退款)}` : 取文本('改装.无可拆'), () => 动作.拆除(数据.载具id, 类别));
+        拆.disabled = !拆检查.ok;
+        行.appendChild(拆);
+      }
+      列表.appendChild(行);
+    }
+    const 尾 = document.createElement('div');
+    尾.className = 'economy-actions';
+    尾.appendChild(建按钮('economy-action', 取文本('经济.关闭'), () => 动作.关闭()));
+    卡片.replaceChildren(卡片.querySelector('header') ?? document.createElement('header'), 头, 性能块, 列表, 尾);
   }
 }

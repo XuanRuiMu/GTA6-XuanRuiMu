@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { 读取人群资源, 准备人物模型 } from './人物资源.js';
+import { 行人LOD距离阈值米 } from '../../../shared/domain/行人外观表.js';
 
 const 池容量 = 48;
-const 远距 = 120;
+const 远距 = 行人LOD距离阈值米.远景;
 const 影半径 = 0.42;
 
 let _影贴图 = null;
@@ -163,7 +164,8 @@ export class 近景人物池 {
       slot.root.position.set(ped.x, ped.node ? 0.012 : 0.22, ped.z);
       slot.root.rotation.y = ped.rig.yaw || 0;
       slot.root.visible = true;
-      slot.播放(speed > 1.5 ? 'run' : speed > 0.04 ? 'walk' : 'idle');
+      const 静态行为 = ped.行为 === '排队' || ped.行为 === '交谈';
+      slot.播放(静态行为 ? 'idle' : speed > 1.5 ? 'run' : speed > 0.04 ? 'walk' : 'idle');
       slot.mixer.update(Math.min(dt, 0.08));
       this._影位置.set(ped.x, (ped.node ? 0.012 : 0.22) + 0.02, ped.z);
       this._影矩阵.compose(this._影位置, this._影四元, this._影缩放);

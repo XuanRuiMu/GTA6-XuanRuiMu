@@ -1,16 +1,17 @@
 import { 取文本 } from '../locales/index.js';
-import { 规范附近警察, type 警察点位 } from './附近警察.js';
+import { 规范附近警察, 预测追捕点位, 本地追捕状态, 本地搜索半径, type 警察点位, type 追捕点位 } from './附近警察.js';
 import { 读取登录凭据 } from '../ui/账号数据.js';
 import { 坐标文本, 游戏HUD, 游戏状态模式 } from '../ui/游戏HUD.js';
 import { 米转英尺, 弧度转罗盘朝向 } from '../../shared/domain/导航参数.js';
 import { 夹视角俯仰 } from '../../shared/domain/视角参数.js';
 import { 任务定义表, type 任务类型 } from '../../shared/domain/任务领域.js';
 import { 安全平面位置 } from '../../shared/domain/位置护栏.js';
-import { 存取参数 } from '../../shared/domain/经济领域.js';
+import { 存取参数, 经济领域 } from '../../shared/domain/经济领域.js';
 import { 篮球系统 } from './篮球系统.js';
 import { 发现注册表, 潜水参数, 水域目的地注册表 } from '../../shared/domain/潜水领域.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
-import { 武器顺序, 武器表, 是武器编号 } from '../../shared/domain/武器定义.js';
+import { 武器顺序, 是武器编号 } from '../../shared/domain/武器定义.js';
+import { 同步载具改装 } from '../world/js/载具.js';
 import { 物品名称键 } from '../../shared/domain/物品定义.js';
 import { 物品栏参数 } from '../../shared/domain/物品栏.js';
 import { 商店表 } from '../../shared/domain/商店实体.js';
@@ -21,22 +22,36 @@ import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
 import type { 抢劫阶段 } from '../../shared/domain/抢劫领域.js';
 import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
 import { 渲染任务界面, 任务导航点, type 任务界面项 } from '../ui/任务界面.js';
-import { 协议版本, 编码视角 } from '../../shared/protocol/消息协议.js';
+import { 协议版本, 编码视角, 读取敌人战术快照 } from '../../shared/protocol/消息协议.js';
 import { 校验服务端消息 } from '../../shared/domain/快照校验.js';
 import { 日志实例 } from '../../shared/domain/日志.js';
-import { 双持HUD, 双持视图, 双持可用, 主动手反馈, type 双持手 } from '../ui/双持HUD.js';
+import { 双持HUD, 双持视图, 双持可用, 主动手反馈, 近战状态HUD, 近战状态视图, type 双持手 } from '../ui/双持HUD.js';
+import { 武器轮盘 } from '../ui/武器轮盘.js';
+import { 安装近战键鼠输入, type 近战派发事件 } from '../ui/战斗输入.js';
+import { 处决参数, 环境处决提示表, type 环境处决类型 } from '../../shared/domain/近战领域.js';
+import { 页签槽位 } from '../../shared/domain/轮盘几何.js';
 import { 安装载具储物 } from '../world/js/载具储物.js';
+import { 取载具规格, 取车种 } from '../../shared/domain/车库领域.js';
+import { 提升抓地型号 } from '../../shared/domain/载具改装.js';
+import { 车型抓地型号 } from '../../shared/domain/手感参数.js';
 import { 接口地址, 世界套接字地址 } from '../network/接口地址.js';
 import { 登车重试次数, 登车重试间隔毫秒, 选最近登车候选 } from '../../shared/domain/登车载具.js';
 import { 船只手感_待校准, 推进船只速度 } from '../../shared/domain/船只手感.js';
-import { 世界位置转局部, 房间中心, 房间旋转, type 室内输入, type 室内场所定义 } from '../../shared/domain/室内场所.js';
+import { 世界位置转局部, 房间中心, 房间旋转, 室内场所表, type 室内输入, type 室内场所定义 } from '../../shared/domain/室内场所.js';
 import { 世界交互按键 } from '../world/js/按键配置.js';
 import { 在任务交互提示范围内 } from '../../shared/domain/任务交互提示.js';
+import type { 成就奖励 } from '../../shared/domain/成就领域.js';
+import { 推进并通知 } from '../ui/成就面板.js';
+import { 成就实例, 登记探索 } from './存档.js';
 
 const 传送地点 = new Set([...目的地注册表, ...水域目的地注册表].map(目的地 => 目的地.id));
+const 世界房间储物半径 = 4.5;
 const 武器目录 = [...武器顺序];
+const 称号存储键 = 'leonida.achievement.titles';
+const 涂装存储键 = 'leonida.achievement.paints';
+const 载具收藏存储键 = 'leonida.achievement.vehicles';
 
-type 射击反馈接口 = { 命中标记?(档位: string, 部位?: string): void; 受击?(): void; 落点?(点: { x: number; y: number; z: number }, 命中: string, 部位?: string, 可断肢?: boolean): void };
+type 射击反馈接口 = { 命中标记?(档位: string, 部位?: string): void; 命中模型?(伤害: number, 部位?: string, 击杀?: boolean, 档位?: string): unknown; 压制反馈?(压制值: number): unknown; 受击?(): void; 落点?(点: { x: number; y: number; z: number }, 命中: string, 部位?: string, 可断肢?: boolean): void };
 
 type 玩家资料 = { id: string; name: string; signature?: string; character?: 'lucia' | 'jason'; online?: boolean };
 export type 任务快照项 = 任务界面项;
@@ -121,6 +136,15 @@ export type 完成度明细 = {
   金牌: number;
   总: number;
 };
+export type 追捕快照 = {
+  星级: number;
+  状态: string | null;
+  热区: { x: number; z: number } | null;
+  附近: 警察点位[];
+  预测: 追捕点位[];
+  数据来源: '服务器' | '本地预测';
+};
+
 type 世界快照 = {
   tick: number;
   serverTime: number;
@@ -130,13 +154,69 @@ type 世界快照 = {
   room?: Record<string, unknown>;
   missions?: unknown[];
   legacyMissions?: unknown[];
-  missionEntities?: Array<{ id: string; kind: string; 类型?: string; x?: number; y?: number; z?: number; 存活?: boolean }>;
+  missionEntities?: Array<{ id: string; kind: string; 类型?: string; x?: number; y?: number; z?: number; 存活?: boolean; 战术状态?: string; 压制值?: number; 投降?: boolean }>;
   objectives?: Array<{ x?: number; z?: number; radius?: number; 半径?: number; 任务id?: string; 原型?: string; 参数?: Record<string, unknown>; 步骤描述?: string; 步骤key?: string; 选项?: string[] } | null>;
   casino?: unknown;
   events?: Array<{ type: string; actorId?: string; payload?: Record<string, unknown> }>;
 };
 type 网络实体 = 世界快照['entities'][number];
 type 世界事件 = { type: string; actorId?: string; targetId?: string; payload?: Record<string, unknown> };
+
+export type 成就发放接口 = {
+  取现金(): number;
+  写现金(值: number): boolean;
+  发称号?(称号: string): boolean;
+  发涂装?(涂装: string): boolean;
+  发载具?(载具: string): boolean;
+};
+
+export type 成就发放结果 = { 发放: boolean; 现金: number; 称号: boolean; 涂装: boolean; 载具: boolean };
+
+function 追加入库(键: string, 值: string): boolean {
+  if (typeof 值 !== 'string' || 值.length === 0) return false;
+  try {
+    const 原始 = globalThis.localStorage?.getItem(键);
+    let 列表: string[] = [];
+    if (原始) { try { const 解析 = JSON.parse(原始); if (Array.isArray(解析)) 列表 = 解析.filter((项): 项 is string => typeof 项 === 'string'); } catch {} }
+    if (!列表.includes(值)) 列表.push(值);
+    globalThis.localStorage?.setItem(键, JSON.stringify(列表));
+    return true;
+  } catch { return false; }
+}
+
+export function 记录解锁称号(称号: string): boolean { return 追加入库(称号存储键, 称号); }
+export function 记录解锁涂装(涂装: string): boolean { return 追加入库(涂装存储键, 涂装); }
+export function 记录解锁载具(载具: string): boolean { return 追加入库(载具收藏存储键, 载具); }
+
+export function 发放成就奖励(奖励: 成就奖励, 接口: 成就发放接口): 成就发放结果 {
+  const 原现金 = Math.max(0, Math.floor(Number(接口.取现金()) || 0));
+  const 新现金 = 奖励.现金 > 0 ? 经济领域.奖励(原现金, 奖励.现金) : 原现金;
+  const 现金 = 新现金 ?? 原现金;
+  const 发放 = 新现金 !== null && (奖励.现金 <= 0 || 接口.写现金(现金));
+  const 称号 = 奖励.称号 ? 接口.发称号?.(奖励.称号) === true : false;
+  const 涂装 = 奖励.涂装 ? 接口.发涂装?.(奖励.涂装) === true : false;
+  const 载具 = 奖励.载具 ? 接口.发载具?.(奖励.载具) === true : false;
+  return { 发放, 现金, 称号, 涂装, 载具 };
+}
+
+type 资产窗口 = { __leonidaSelfCash?: number; __leonidaSelfAssets?: { cash?: number; bank?: number } };
+
+export function 建成就发放接口(): 成就发放接口 {
+  const 窗口 = globalThis as unknown as 资产窗口;
+  return {
+    取现金: () => Math.max(0, Math.floor(Number(窗口.__leonidaSelfCash) || 0)),
+    写现金: (值: number) => {
+      窗口.__leonidaSelfCash = 值;
+      const 银行 = Math.max(0, Math.floor(Number(窗口.__leonidaSelfAssets?.bank) || 0));
+      窗口.__leonidaSelfAssets = { cash: 值, bank: 银行 };
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('leonida:assets', { detail: { cash: 值, bank: 银行 } }));
+      return true;
+    },
+    发称号: 记录解锁称号,
+    发涂装: 记录解锁涂装,
+    发载具: 记录解锁载具
+  };
+}
 import { 相机相对方向 } from '../world/js/移动朝向.js';
 import * as 意图 from '../input/意图.js';
 
@@ -445,9 +525,12 @@ export class 世界客户端 {
   private 空弹提示时刻 = -Infinity;
   private readonly HUD = new 游戏HUD();
   private readonly 双持 = new 双持HUD();
+  private readonly 近战HUD = new 近战状态HUD();
+  private readonly 轮盘 = new 武器轮盘({ 选择: (武器: string) => { if (是武器编号(武器)) this.发送('weapon:equip', { weaponId: 武器 }); }, 取消: () => this.闪烁提示(取文本('战斗.轮盘.已取消')) });
+  private 近战输入: { 销毁(): void } | null = null;
   private 双持开启 = false;
   private 主动手: 双持手 = '右';
-  private 车斗: { 销毁(): void } | null = null;
+  private 车斗: { 销毁(): void; 刷新(): void } | null = null;
   private readonly 处理双持键 = (event: Event) => {
     if (event.type !== 'keydown' || (event as KeyboardEvent).repeat) return;
     if (this.已暂停 || this.已注销) return;
@@ -480,6 +563,7 @@ export class 世界客户端 {
     }));
     this.HUD.设置双持(this.双持开启);
   }
+  private readonly 就绪装车斗 = (): void => this.确保车斗();
   private 确保车斗(): void {
     if (this.车斗) return;
     const 场景 = window.__game?.scene;
@@ -493,6 +577,19 @@ export class 世界客户端 {
           return { x: 0, z: 0 };
         }
         return 位;
+      },
+      取最近载具: () => this.最近储物载具(),
+      取背包: () => this.背包快照().槽.map(槽 => ({ 物品id: 槽.物品id, 数量: 槽.数量 })),
+      放入: (_载具id: string, 物品id: string, 数量: number) => { this.发送请求('storage:put', { 物品id, 数量 }); },
+      取出: (_载具id: string, 物品id: string, 数量: number) => { this.发送请求('storage:take', { 物品id, 数量 }); },
+      开合变化: (开: boolean, 载具id: string | null) => {
+        if (!载具id) return;
+        if (开) {
+          if (this.发送请求('storage:open', { vehicleId: 载具id })) window.dispatchEvent(new CustomEvent('leonida:vehicle-storage', { detail: { 载具id } }));
+        } else {
+          this.发送请求('storage:close', {});
+          window.dispatchEvent(new CustomEvent('leonida:vehicle-storage', { detail: { 关闭: true } }));
+        }
       }
     });
   }
@@ -526,7 +623,68 @@ export class 世界客户端 {
     const 招式 = (event as CustomEvent<{ 招式?: unknown }>).detail?.招式 === '重击' ? '重击' : '轻击';
     this.发送('combat:melee', { 招式 });
   };
+  private readonly 处理近战意图 = (事件: 近战派发事件) => {
+    if (this.已暂停 || this.已注销 || !this.快照?.self) return;
+    if (事件.类型 === '格挡') this.发送('combat:guard', { 按住: 事件.按住 });
+    else if (事件.类型 === '闪避') this.发送('combat:dodge', { 方向: 事件.方向 });
+    else if (事件.类型 === '擒拿') this.发送('combat:grab', {});
+    else if (事件.类型 === '处决') {
+      const 目标 = this.附近可处决目标();
+      if (!目标) return;
+      const 环境 = this.场景处决提示();
+      this.发送('combat:execute', 环境 ? { 目标: 目标.id, 环境 } : { 目标: 目标.id });
+    } else if (事件.类型 === '挣脱') this.发送('combat:escape');
+    else if (事件.类型 === '释放') this.发送('combat:release');
+  };
+  private 近战快照(): Record<string, unknown> {
+    return (this.快照?.self?.近战 as Record<string, unknown> | undefined) ?? {};
+  }
+  private 被擒中(): boolean {
+    return this.近战快照().被擒 === true;
+  }
+  附近可处决目标(): { id: string; 距离: number } | null {
+    const 自己 = this.快照?.self as { id?: unknown; position?: { x?: unknown; z?: unknown } } | undefined;
+    const 位置 = 自己?.position;
+    if (!位置 || !Number.isFinite(Number(位置.x)) || !Number.isFinite(Number(位置.z))) return null;
+    let 最佳: { id: string; 距离: number } | null = null;
+    for (const 玩家 of this.快照?.players ?? []) {
+      if (!玩家 || 玩家.id === 自己?.id) continue;
+      const 状态 = ((玩家 as unknown as Record<string, unknown>).近战 ?? {}) as Record<string, unknown>;
+      if (状态.倒地 !== true && 状态.被擒 !== true) continue;
+      const 坐标 = 玩家.position as { x?: unknown; z?: unknown } | undefined;
+      const 距离 = Math.hypot(Number(坐标?.x) - Number(位置.x), Number(坐标?.z) - Number(位置.z));
+      if (!Number.isFinite(距离) || 距离 > 处决参数.距离米 + 0.45) continue;
+      if (!最佳 || 距离 < 最佳.距离) 最佳 = { id: String(玩家.id), 距离 };
+    }
+    return 最佳;
+  }
+  private 可处决中(): boolean {
+    return this.附近可处决目标() !== null;
+  }
+  private 场景处决提示(): 环境处决类型 | null {
+    const 自己 = this.快照?.self as { position?: { x?: number; z?: number }; 室内?: unknown } | undefined;
+    if (自己?.室内) return '撞墙';
+    const 位置 = 自己?.position;
+    if (!位置 || !Number.isFinite(Number(位置.x)) || !Number.isFinite(Number(位置.z))) return null;
+    for (const 实体 of this.快照?.entities ?? []) {
+      if (实体.kind !== 'vehicle') continue;
+      const 坐标 = 实体.position as { x?: unknown; z?: unknown } | undefined;
+      const 距离 = Math.hypot(Number(坐标?.x) - Number(位置.x), Number(坐标?.z) - Number(位置.z));
+      if (距离 <= 处决参数.环境距离米 + 0.45 && 环境处决提示表.拖出车窗.类型 === '车窗') return '拖出车窗';
+    }
+    return null;
+  }
   private readonly 处理轮盘 = () => this.切换轮盘();
+  private readonly 处理轮盘关闭 = () => { if (this.轮盘.可见()) this.轮盘.关闭(); };
+  private readonly 轮盘松开 = (事件: KeyboardEvent) => {
+    if (事件.code !== 'Tab' || !this.轮盘.可见()) return;
+    事件.preventDefault();
+    this.轮盘.确认();
+  };
+  private readonly 轮盘按键 = (事件: KeyboardEvent) => {
+    if (!this.轮盘.可见()) return;
+    if (this.轮盘.按键(事件)) 事件.stopImmediatePropagation();
+  };
   private readonly 处理装填 = () => this.发送('weapon:reload');
   private readonly 处理角色动作 = (event: Event) => {
     const 动作 = (event as CustomEvent<string>).detail;
@@ -665,7 +823,46 @@ export class 世界客户端 {
   }
 
   附近警察(): 警察点位[] {
-    return 规范附近警察(this.快照?.self?.附近警察);
+    const 服务器 = 规范附近警察(this.快照?.self?.附近警察);
+    if (服务器.length) return 服务器;
+    return this.追捕快照()?.预测 ?? [];
+  }
+
+  追捕快照(): 追捕快照 | null {
+    const 自己 = this.快照?.self as Record<string, unknown> | undefined;
+    if (!自己) return null;
+    const 星级 = this.取通缉星级(自己);
+    const 服务器附近 = 规范附近警察(自己.附近警察);
+    const 原始状态 = typeof 自己.通缉状态 === 'string' ? 自己.通缉状态.trim() : '';
+    const 服务器状态 = 原始状态 && 原始状态 !== 'none' ? 原始状态 : null;
+    const 原始热区 = 自己.通缉热区 as { x?: unknown; z?: unknown } | null | undefined;
+    const 热区x = Number(原始热区?.x);
+    const 热区z = Number(原始热区?.z);
+    const 热区 = Number.isFinite(热区x) && Number.isFinite(热区z) ? { x: 热区x, z: 热区z } : null;
+    if (服务器附近.length || 服务器状态) {
+      return { 星级, 状态: 服务器状态, 热区, 附近: 服务器附近, 预测: [], 数据来源: '服务器' };
+    }
+    if (星级 <= 0) return null;
+    const 位置 = 自己.position as { x?: unknown; z?: unknown } | undefined;
+    const x = Number(位置?.x);
+    const z = Number(位置?.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    const 朝向 = Number(自己.heading) || 0;
+    return {
+      星级,
+      状态: 本地追捕状态({ 视线: false, 距离米: Number.POSITIVE_INFINITY, 视距米: 0, 最后目击经过秒: 0, 星级 }),
+      热区: 热区 ?? { x, z },
+      附近: [],
+      预测: 预测追捕点位(星级, { x, z }, 朝向, 本地搜索半径(星级, 0)),
+      数据来源: '本地预测'
+    };
+  }
+
+  private 取通缉星级(自己: Record<string, unknown>): number {
+    const 通缉 = 自己.wantedLevel ?? 自己.通缉;
+    const 值 = typeof 通缉 === 'object' && 通缉 !== null ? (通缉 as { 等级?: unknown; 星级?: unknown }).等级 ?? (通缉 as { 星级?: unknown }).星级 : 通缉;
+    const 数 = Number(值 ?? 自己.通缉星级 ?? 0);
+    return Number.isFinite(数) ? Math.max(0, 数) : 0;
   }
   收藏列表(): string[] { return Array.isArray(this.快照?.self?.收藏) ? this.快照.self.收藏.map(String).filter(编号 => 编号.length > 0 && 编号.length <= 64) : []; }
   完成度(): 完成度明细 | null { return 规范化完成度(this.快照?.room?.完成度); }
@@ -677,6 +874,129 @@ export class 世界客户端 {
   }
   玩家武器(): string { return 文本(this.快照?.self?.weapon, 'fists'); }
   载具编号(): string { return 文本(this.快照?.self?.vehicleId); }
+
+  最近储物载具(): { id: string; variant: string; position: { x: number; y: number; z: number }; 储物?: Record<string, unknown>; 储物规格?: Record<string, unknown> } | null {
+    const 自己 = this.快照?.self as (Record<string, unknown> & { position?: unknown }) | undefined;
+    const 自身位置 = 自己 && typeof 自己.position === 'object' && 自己.position ? 自己.position as { x?: unknown; z?: unknown } : null;
+    const 位 = 安全平面位置(this.最近位置) ?? (自身位置 ? { x: Number(自身位置.x), z: Number(自身位置.z) } : null);
+    if (!位 || !Number.isFinite(位.x) || !Number.isFinite(位.z)) return null;
+    let 最近: { id: string; variant: string; position: { x: number; y: number; z: number }; 储物?: Record<string, unknown>; 储物规格?: Record<string, unknown>; 距离: number } | null = null;
+    for (const 原始 of (this.快照?.entities ?? []) as Array<Record<string, unknown>>) {
+      if (!原始 || 原始.kind !== 'vehicle' || typeof 原始.id !== 'string') continue;
+      if (!原始.储物规格) continue;
+      const 位置 = 原始.position as { x?: unknown; y?: unknown; z?: unknown } | undefined;
+      if (!位置 || !Number.isFinite(Number(位置.x)) || !Number.isFinite(Number(位置.z))) continue;
+      const 距离 = Math.hypot(Number(位置.x) - 位.x, Number(位置.z) - 位.z);
+      if (距离 > 世界房间储物半径) continue;
+      if (!最近 || 距离 < 最近.距离) 最近 = { id: 原始.id, variant: 文本(原始.variant), position: { x: Number(位置.x), y: 数字(位置.y), z: Number(位置.z) }, 储物: 原始.储物 as Record<string, unknown> | undefined, 储物规格: 原始.储物规格 as Record<string, unknown> | undefined, 距离 };
+    }
+    if (!最近) return null;
+    return { id: 最近.id, variant: 最近.variant, position: 最近.position, 储物: 最近.储物, 储物规格: 最近.储物规格 };
+  }
+
+  载具储物快照(): { 载具id: string; 标题: string; 容量文本: string; 槽: Array<{ 物品id: string; 数量: number }> } | null {
+    const 载具 = this.最近储物载具();
+    const 快照 = 载具?.储物;
+    if (!载具 || !快照) return null;
+    const 规格 = 取载具规格(载具.variant);
+    const 槽: Array<{ 物品id: string; 数量: number }> = [];
+    const 源 = Array.isArray(快照.槽) ? 快照.槽 : [];
+    for (const 项 of 源) {
+      if (!Array.isArray(项) || typeof 项[0] !== 'string') continue;
+      const 数量 = Math.floor(数字(项[1]));
+      if (!Number.isSafeInteger(数量) || 数量 <= 0) continue;
+      槽.push({ 物品id: 项[0], 数量 });
+    }
+    const 标题 = 取文本(规格.名称键);
+    const 容量文本 = 取文本('车斗.容量').replace('{已用}', String(数字(快照.总件数))).replace('{上限}', String(数字(快照.件数上限, 规格.件数上限))).replace('{格}', String(数字(快照.已用格))).replace('{格上限}', String(数字(快照.格子上限, 规格.格数上限)));
+    return { 载具id: 载具.id, 标题, 容量文本, 槽 };
+  }
+
+  打开载具储物(载具id: string): boolean {
+    return this.发送请求('storage:open', { vehicleId: 载具id });
+  }
+
+  关闭载具储物(): boolean {
+    return this.发送请求('storage:close', {});
+  }
+
+  存入载具(_载具id: string, 物品id: string, 数量: number): boolean {
+    if (typeof 物品id !== 'string' || 物品id.length === 0 || 物品id.length > 48) return false;
+    if (!Number.isSafeInteger(数量) || 数量 <= 0) return false;
+    return this.发送请求('storage:put', { 物品id, 数量 });
+  }
+
+  取出载具(_载具id: string, 物品id: string, 数量: number): boolean {
+    if (typeof 物品id !== 'string' || 物品id.length === 0 || 物品id.length > 48) return false;
+    if (!Number.isSafeInteger(数量) || 数量 <= 0) return false;
+    return this.发送请求('storage:take', { 物品id, 数量 });
+  }
+
+  车库快照(): { 现金: number; 上限: number; 车位: Array<{ 载具id: string; 车型名: string; 车种: '轿车' | '跑车' | '卡车' | '巴士' | '摩托' | '快艇' | '直升机'; 状态: '世界' | '停放' | '被盗' | '已售'; 状态文本: string; 改装摘要: string; 已投保: boolean }> } | null {
+    const 源 = (this.快照?.room as { 车库?: unknown } | undefined)?.车库;
+    if (!源 || typeof 源 !== 'object') return null;
+    const 记录 = 源 as { 上限?: unknown; 车位?: unknown };
+    const 车种表: Record<string, '轿车' | '跑车' | '卡车' | '巴士' | '摩托' | '快艇' | '直升机'> = { 轿车: '轿车', 跑车: '跑车', 卡车: '卡车', 巴士: '巴士', 摩托: '摩托', 快艇: '快艇', 直升机: '直升机' };
+    const 状态键表: Record<string, string> = { 世界: '车库.状态.世界', 停放: '车库.状态.停放', 被盗: '车库.状态.被盗', 已售: '车库.状态.已售' };
+    const 状态表: Record<string, '世界' | '停放' | '被盗' | '已售'> = { 世界: '世界', 停放: '停放', 被盗: '被盗', 已售: '已售' };
+    const 车位: Array<{ 载具id: string; 车型名: string; 车种: '轿车' | '跑车' | '卡车' | '巴士' | '摩托' | '快艇' | '直升机'; 状态: '世界' | '停放' | '被盗' | '已售'; 状态文本: string; 改装摘要: string; 已投保: boolean }> = [];
+    for (const 项 of Array.isArray(记录.车位) ? 记录.车位 : []) {
+      if (!项 || typeof 项 !== 'object') continue;
+      const 条目 = 项 as Record<string, unknown>;
+      const 载具id = 文本(条目.载具id);
+      if (!载具id) continue;
+      const 车型 = 文本(条目.车型);
+      const 状态 = 状态表[文本(条目.状态)] ?? '世界';
+      const 车种 = 车种表[文本(条目.车种)] ?? 取车种(车型);
+      车位.push({ 载具id, 车型名: 取文本(取载具规格(车型).名称键), 车种, 状态, 状态文本: 取文本(状态键表[状态] ?? '车库.状态.世界'), 改装摘要: 文本(条目.改装摘要), 已投保: 条目.已投保 === true });
+    }
+    return { 现金: this.现金(), 上限: Math.max(0, Math.floor(数字(记录.上限))), 车位 };
+  }
+
+  存车库(载具id: string): boolean { return this.发送请求('garage:store', { vehicleId: 载具id }); }
+  取车库(载具id: string): boolean { return this.发送请求('garage:take', { vehicleId: 载具id }); }
+  召唤载具(载具id: string): boolean { return this.发送请求('garage:summon', { vehicleId: 载具id }); }
+  卖车(载具id: string): boolean { return this.发送请求('garage:sell', { vehicleId: 载具id }); }
+  投保载具(载具id: string): boolean { return this.发送请求('garage:insure', { vehicleId: 载具id }); }
+  找回车(载具id: string): boolean { return this.发送请求('garage:recover', { vehicleId: 载具id }); }
+
+  改装状态(载具id: string): Record<string, number> {
+    const 源 = (this.快照?.room as { 载具改装?: unknown } | undefined)?.载具改装;
+    if (!源 || typeof 源 !== 'object') return {};
+    const 项 = (源 as Record<string, unknown>)[载具id];
+    if (!项 || typeof 项 !== 'object') return {};
+    const 改装 = (项 as { 改装?: unknown }).改装;
+    if (!改装 || typeof 改装 !== 'object') return {};
+    const 结果: Record<string, number> = {};
+    for (const [类别, 等级] of Object.entries(改装 as Record<string, unknown>)) {
+      const 值 = Math.floor(Number(等级));
+      if (Number.isFinite(值) && 值 > 0) 结果[类别] = 值;
+    }
+    return 结果;
+  }
+
+  安装改装(载具id: string, 类别: string): boolean {
+    if (typeof 类别 !== 'string' || 类别.length === 0 || 类别.length > 16) return false;
+    return this.发送请求('mod:install', { vehicleId: 载具id, 类别 });
+  }
+
+  拆除改装(载具id: string, 类别: string): boolean {
+    if (typeof 类别 !== 'string' || 类别.length === 0 || 类别.length > 16) return false;
+    return this.发送请求('mod:remove', { vehicleId: 载具id, 类别 });
+  }
+
+  private 应用改装手感(): void {
+    const 载具id = 文本(this.快照?.self?.vehicleId);
+    if (!载具id) return;
+    const 实体 = (window as unknown as { __game?: { controllerManager?: { getActiveEntity?: () => { 车辆型号?: string; vehicleVariant?: string; 改装?: Record<string, number>; 改装等级?: Record<string, number> } | null } } }).__game?.controllerManager?.getActiveEntity?.();
+    if (!实体) return;
+    const 改装 = this.改装状态(载具id);
+    同步载具改装(实体, 改装);
+    if (Object.keys(改装).length === 0) return;
+    const 基础 = 车型抓地型号(this.快照?.entities?.find(项 => 项.id === 载具id)?.variant);
+    const 目标 = 提升抓地型号(基础, 改装);
+    if (实体.车辆型号 !== 目标) 实体.车辆型号 = 目标;
+  }
   提示(文本内容: string): void { this.闪烁提示(文本内容); }
   开始抢劫(商店id: string): boolean {
     if (typeof 商店id !== 'string' || !Object.hasOwn(商店表, 商店id)) return false;
@@ -871,6 +1191,10 @@ export class 世界客户端 {
     window.addEventListener('leonida:fire', this.处理事件);
     window.addEventListener('leonida:punch', this.处理近战);
     window.addEventListener('leonida:weapon-wheel', this.处理轮盘);
+    window.addEventListener('leonida:weapon-wheel-closed', this.处理轮盘关闭);
+    window.addEventListener('keyup', this.轮盘松开);
+    window.addEventListener('keydown', this.轮盘按键, true);
+    this.近战输入 = 安装近战键鼠输入({ 派发: this.处理近战意图, 取武器: () => this.玩家武器(), 取被擒: () => this.被擒中(), 取可处决: () => this.可处决中() });
     window.addEventListener('leonida:reload', this.处理装填);
     window.addEventListener('leonida:character-action', this.处理角色动作);
     window.addEventListener('leonida:vehicle', this.处理上车);
@@ -887,7 +1211,7 @@ export class 世界客户端 {
     window.addEventListener('leonida:seat', this.处理就座);
     window.addEventListener('keydown', this.处理双持键);
     window.addEventListener('pointerdown', this.处理使用键);
-    window.addEventListener('leonida:ready', this.确保车斗);
+    window.addEventListener('leonida:ready', this.就绪装车斗);
     document.addEventListener('visibilitychange', this.处理可见性);
     意图.注册上下文(() => {
       const 模式 = this.快照?.self?.本地模式;
@@ -910,6 +1234,13 @@ export class 世界客户端 {
     window.removeEventListener('leonida:fire', this.处理事件);
     window.removeEventListener('leonida:punch', this.处理近战);
     window.removeEventListener('leonida:weapon-wheel', this.处理轮盘);
+    window.removeEventListener('leonida:weapon-wheel-closed', this.处理轮盘关闭);
+    window.removeEventListener('keyup', this.轮盘松开);
+    window.removeEventListener('keydown', this.轮盘按键, true);
+    this.近战输入?.销毁();
+    this.近战输入 = null;
+    this.轮盘.销毁();
+    this.近战HUD.销毁();
     window.removeEventListener('leonida:reload', this.处理装填);
     window.removeEventListener('leonida:character-action', this.处理角色动作);
     window.removeEventListener('leonida:vehicle', this.处理上车);
@@ -929,7 +1260,7 @@ export class 世界客户端 {
     window.removeEventListener('leonida:seat', this.处理就座);
     window.removeEventListener('keydown', this.处理双持键);
     window.removeEventListener('pointerdown', this.处理使用键);
-    window.removeEventListener('leonida:ready', this.确保车斗);
+    window.removeEventListener('leonida:ready', this.就绪装车斗);
     this.双持.销毁();
     this.车斗?.销毁();
     this.车斗 = null;
@@ -1015,24 +1346,23 @@ export class 世界客户端 {
   }
   private 设置状态(value: string): void { const target = 元素('hud-status'); if (target) target.textContent = value; }
   private 切换轮盘(): void {
-    const 面板 = 元素('weapon-wheel');
-    if (!面板) return;
-    if (!面板.classList.contains('hidden')) { 面板.classList.add('hidden'); return; }
-    const 列表 = 元素('weapon-wheel-grid');
-    if (!列表) return;
-    const 拥有武器 = this.快照?.self?.weapons as Record<string, unknown> | undefined;
-    列表.replaceChildren(...武器顺序.map((编号) => {
-      const 按钮 = document.createElement('button');
-      按钮.type = 'button';
-      按钮.textContent = 取文本(武器表[编号].nameKey);
-      按钮.disabled = !拥有武器?.[编号];
-      按钮.setAttribute('aria-selected', String(this.快照?.self?.weapon === 编号));
-      按钮.addEventListener('focus', () => 列表.querySelectorAll('button').forEach(项 => 项.setAttribute('aria-selected', String(项 === 按钮))));
-      按钮.addEventListener('click', () => { 面板.classList.add('hidden'); this.发送('weapon:equip', { weaponId: 编号 }); });
-      return 按钮;
-    }));
-    面板.classList.remove('hidden');
-    列表.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    if (this.轮盘.可见()) {
+      this.轮盘.确认();
+      return;
+    }
+    if (this.已暂停) return;
+    this.轮盘.打开(this.轮盘数据());
+  }
+  private 轮盘数据(): Parameters<typeof this.轮盘.打开>[0] {
+    const 自己 = this.快照?.self as Record<string, unknown> | undefined;
+    const 拥有 = 自己?.weapons as Record<string, unknown> | undefined;
+    const 拥有表: Record<string, unknown> = {};
+    for (const 编号 of 武器顺序) 拥有表[编号] = Boolean(拥有?.[编号]);
+    拥有表.fists = true;
+    const 当前 = this.玩家武器();
+    const 默认页签 = 当前 === 'grenade' ? '投掷物' : '武器';
+    const 选中槽 = 页签槽位(默认页签).find(项 => 项.武器 === 当前);
+    return { 页签: 默认页签, 拥有表, 武器数据: 拥有 as Record<string, { magazine?: unknown; reserve?: unknown }>, 当前武器: 当前, 选中索引: 选中槽?.索引 ?? -1 };
   }
   private 发送输入(): void {
     if (this.已暂停 || !this.快照?.self) return;
@@ -1140,10 +1470,12 @@ export class 世界客户端 {
     if (在室内 === this.已进室内 && !在室内) return;
     this.已进室内 = 在室内;
     this.待上报离室 = !在室内;
+    if (目标 && typeof 目标.id === 'string' && Object.hasOwn(室内场所表, 目标.id)) 登记探索('室内', 目标.id);
     window.dispatchEvent(new CustomEvent('leonida:indoor-changed', { detail: 在室内 }));
   }
   private 应用快照(snapshot: 世界快照): void {
     this.快照 = snapshot;
+    this.应用改装手感();
     const 进度列表 = (Array.isArray(snapshot.missions) ? snapshot.missions : []) as Array<[string, number, number, number | null]>;
     const 进度表 = new Map<string, [string, number, number, number | null]>(进度列表.filter(项 => Array.isArray(项) && typeof 项[0] === 'string').map(项 => [项[0], 项]));
     const 状态表 = new Map(this.任务目录.map(项 => [项.id, 进度表.get(项.id)?.[1] ?? 0]));
@@ -1155,10 +1487,13 @@ export class 世界客户端 {
       window.dispatchEvent(new CustomEvent('leonida:missions', { detail: this.任务列表() }));
     }
     (window as { __leonidaWeaponCatalog?: string[] }).__leonidaWeaponCatalog = 武器目录;
-    window.dispatchEvent(new CustomEvent('leonida:world-snapshot', { detail: { entities: snapshot.entities, missionEntities: snapshot.missionEntities, self: snapshot.self, room: snapshot.room } }));
+    const 任务实体 = (snapshot.missionEntities ?? []).map(项 => ({ ...项, ...读取敌人战术快照(项) }));
+    window.dispatchEvent(new CustomEvent('leonida:world-snapshot', { detail: { entities: snapshot.entities, missionEntities: 任务实体, self: snapshot.self, room: snapshot.room } }));
     window.__leonidaLatestPlayers = snapshot.players;
     window.__leonidaSelfId = 文本(snapshot.self?.id);
     const self = snapshot.self || {};
+    this.近战HUD.更新(近战状态视图(snapshot.self as Record<string, unknown> | undefined, this.附近可处决目标() !== null));
+    if (this.轮盘.可见()) this.轮盘.刷新({ ...this.轮盘数据(), 页签: this.轮盘.当前页签(), 选中索引: this.轮盘.当前选中() });
     const 当前任务 = this.任务快照列表.find(任务 => 任务.status === 'active');
     const 目标列表 = Array.isArray(snapshot.objectives) ? snapshot.objectives : [];
     const 目标 = (当前任务?.原生 ? 目标列表[0] : 目标列表[Math.max(0, Math.floor(当前任务?.step ?? 0))]) ?? null;
@@ -1226,6 +1561,13 @@ export class 世界客户端 {
   }
   private 处理世界事件(event: 世界事件): void {
     window.dispatchEvent(new CustomEvent('leonida:world-event', { detail: event }));
+    try { 推进并通知(成就实例, event); } catch {}
+    if (event.type === 'vehicle:entered') {
+      const 载具id = 文本(event.payload?.vehicleId);
+      const 实体 = (this.快照?.entities ?? []).find(项 => 项.id === 载具id) as { variant?: unknown } | undefined;
+      if (载具id) 登记探索('载具', 取车种(文本(实体?.variant)));
+    }
+    if (event.type.startsWith('storage:')) this.车斗?.刷新();
     if (event.type === 'room:error') { this.设置状态(取文本('认证失败')); return; }
     if (event.type === 'player:died') {
       this.显示死亡(event.payload?.reason === 'police' ? 取文本('战斗.被捕') : 取文本('战斗.玩家'));
@@ -1258,6 +1600,62 @@ export class 世界客户端 {
       if (音频 && typeof 音频.crash === 'function') { try { 音频.crash({ a: { id: 文本(event.payload?.vehicleId, 'vehicle'), type: 'vehicle' }, b: { id: 文本(event.payload?.被撞, 'person'), type: 'pedestrian' }, x: 数字(event.payload?.x), y: 数字(event.payload?.y, 0.9), z: 数字(event.payload?.z), speed: 速 }); } catch {} }
       return;
     }
+    if (event.type === 'combat:melee') {
+      const 点 = { x: 数字(event.payload?.x), y: 数字(event.payload?.y), z: 数字(event.payload?.z) };
+      const 结果 = 文本(event.payload?.结果, '命中');
+      const 招式 = 文本(event.payload?.招式, '轻击');
+      const 段 = 数字(event.payload?.段, 1);
+      const 自己id = 文本((this.快照?.self as Record<string, unknown> | undefined)?.id);
+      const 我方 = 文本(event.actorId) === 自己id;
+      window.dispatchEvent(new CustomEvent('leonida:melee-anim', { detail: { 招式, 段, 结果, 我方 } }));
+      if (event.payload?.反击 === true) window.dispatchEvent(new CustomEvent('leonida:melee-counter', { detail: { ...点, 招式 } }));
+      if (结果 === '格挡' || 结果 === '完美格挡') window.dispatchEvent(new CustomEvent('leonida:melee-blocked', { detail: { ...点, 招式, 完美: 结果 === '完美格挡' } }));
+      else if (结果 === '命中' || 结果 === '击倒') {
+        window.dispatchEvent(new CustomEvent('leonida:melee-hit', { detail: { ...点, 招式, 段, 击倒: 结果 === '击倒', 我方 } }));
+        if (我方) {
+          const 相机 = (window as unknown as { __game?: { cameraSystem?: { 震动分级?(种类: string, 强度?: number): void } } }).__game?.cameraSystem;
+          if (相机 && typeof 相机.震动分级 === 'function') { try { 相机.震动分级(结果 === '击倒' ? '重击' : '轻击', 结果 === '击倒' ? 0.7 : 0.35); } catch {} }
+        }
+      }
+      else if (结果 === '闪避') window.dispatchEvent(new CustomEvent('leonida:melee-dodge', { detail: { ...点, 招式, 我方 } }));
+      return;
+    }
+    if (event.type === 'combat:perfectBlock') {
+      window.dispatchEvent(new CustomEvent('leonida:melee-perfect', { detail: { x: 数字(event.payload?.x), y: 数字(event.payload?.y), z: 数字(event.payload?.z), 反击窗口毫秒: 数字(event.payload?.反击窗口毫秒) } }));
+      this.闪烁提示(取文本('战斗.完美格挡'));
+      return;
+    }
+    if (event.type === 'combat:blocked') {
+      window.dispatchEvent(new CustomEvent('leonida:melee-blocked', { detail: { x: 数字(event.payload?.x), y: 数字(event.payload?.y), z: 数字(event.payload?.z) } }));
+      return;
+    }
+    if (event.type === 'combat:dodge') {
+      window.dispatchEvent(new CustomEvent('leonida:melee-dodge', { detail: { x: 数字(event.payload?.x), y: 数字(event.payload?.y), z: 数字(event.payload?.z), 方向: 文本(event.payload?.方向, '后'), 无敌毫秒: 数字(event.payload?.无敌毫秒) } }));
+      return;
+    }
+    if (event.type === 'combat:guard') {
+      window.dispatchEvent(new CustomEvent('leonida:melee-guard', { detail: { 格挡: event.payload?.格挡 === true, 完美窗口毫秒: 数字(event.payload?.完美窗口毫秒) } }));
+      return;
+    }
+    if (event.type === 'combat:grab') {
+      window.dispatchEvent(new CustomEvent('leonida:melee-grab', { detail: { 锁喉: event.payload?.锁喉 === true, 噪音半径米: 数字(event.payload?.噪音半径米) } }));
+      return;
+    }
+    if (event.type === 'combat:release' || event.type === 'combat:escape') {
+      window.dispatchEvent(new CustomEvent(event.type === 'combat:escape' ? 'leonida:melee-escape' : 'leonida:melee-release', { detail: { 锁喉: event.payload?.锁喉 === true } }));
+      return;
+    }
+    if (event.type === 'combat:downed') {
+      window.dispatchEvent(new CustomEvent('leonida:melee-downed', { detail: { x: 数字(event.payload?.x), y: 数字(event.payload?.y), z: 数字(event.payload?.z) } }));
+      return;
+    }
+    if (event.type === 'combat:execute') {
+      window.dispatchEvent(new CustomEvent('leonida:melee-execute', { detail: { 环境: 文本(event.payload?.环境), x: 数字(event.payload?.x), y: 数字(event.payload?.y), z: 数字(event.payload?.z) } }));
+      const 相机 = (window as unknown as { __game?: { cameraSystem?: { 震动分级?(种类: string, 强度?: number): void } } }).__game?.cameraSystem;
+      if (相机 && typeof 相机.震动分级 === 'function') { try { 相机.震动分级('重击', 0.85); } catch {} }
+      this.闪烁提示(取文本('战斗.处决完成'));
+      return;
+    }
     if (event.type === 'combat:hit') {
       const 自己id = 文本((this.快照?.self as Record<string, unknown> | undefined)?.id);
       const 目标id = 文本(event.targetId);
@@ -1266,10 +1664,30 @@ export class 世界客户端 {
       const 部位 = 文本(event.payload?.部位, '躯干');
       const 档位 = 文本(event.payload?.档位, '白');
       const 反馈 = (window as unknown as { __game?: { 射击反馈?: 射击反馈接口 } }).__game?.射击反馈;
-      if (文本(event.actorId) === 自己id) 反馈?.命中标记?.(档位, 部位);
+      if (文本(event.actorId) === 自己id) {
+        const 伤害 = 数字(event.payload?.伤害);
+        if (typeof 反馈?.命中模型 === 'function') 反馈.命中模型(伤害, 部位, event.payload?.击杀 === true || 档位 === '黄', 档位);
+        else 反馈?.命中标记?.(档位, 部位);
+      }
       if (目标id === 自己id) this.播放受击音(点);
       if (类型 === '玩家' || 类型 === '警察' || 类型 === '敌人') 反馈?.落点?.(点, 类型, 部位, event.payload?.可断肢 === true);
       日志实例().追踪('战斗', '命中回执', { 攻击者: 文本(event.actorId), 目标: 目标id, 类型, 部位, 档位, 伤害: 数字(event.payload?.伤害), 血量: 数字(event.payload?.health) });
+      return;
+    }
+    if (event.type === 'combat:suppress') {
+      const 自己id = 文本((this.快照?.self as Record<string, unknown> | undefined)?.id);
+      const 压制值 = 数字(event.payload?.压制值);
+      const 反馈 = (window as unknown as { __game?: { 射击反馈?: 射击反馈接口 } }).__game?.射击反馈;
+      if (文本(event.actorId) === 自己id && typeof 反馈?.压制反馈 === 'function') 反馈.压制反馈(压制值);
+      if (文本(event.payload?.targetId) === 自己id) window.dispatchEvent(new CustomEvent('leonida:suppressed', { detail: { 压制值, 档位: 数字(event.payload?.档位) } }));
+      return;
+    }
+    if (event.type === 'combat:grenade') {
+      window.dispatchEvent(new CustomEvent('leonida:enemy-grenade', { detail: { x: 数字(event.payload?.x), y: 数字(event.payload?.y), z: 数字(event.payload?.z), 飞行秒: 数字(event.payload?.飞行秒), 引信秒: 数字(event.payload?.引信秒) } }));
+      return;
+    }
+    if (event.type === 'combat:surrender') {
+      window.dispatchEvent(new CustomEvent('leonida:enemy-surrender', { detail: { 敌人: 文本(event.actorId), x: 数字(event.payload?.x), y: 数字(event.payload?.y), z: 数字(event.payload?.z) } }));
       return;
     }
     if (event.type === 'combat:shot') {

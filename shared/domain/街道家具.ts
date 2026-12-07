@@ -1,23 +1,14 @@
 export type 人行道矩形 = { minX: number; maxX: number; minZ: number; maxZ: number };
 
-export type 街边物件类型 =
-  | '消防栓'
-  | '垃圾桶'
-  | '邮筒'
-  | '报刊箱'
-  | '长椅'
-  | '路牌'
-  | '交通锥'
-  | '路障'
-  | '交通标志牌'
-  | '停车计时器'
-  | '立牌'
-  | '花箱'
-  | '遮阳篷'
-  | '霓虹招牌'
-  | '井盖'
-  | '地贴'
-  | '围挡';
+import type { 街面道具名 } from './街面道具.js';
+import type { 材质族名 } from './材质族.js';
+import { 街面道具表 } from './街面道具.js';
+
+export type 街边物件类型 = 街面道具名;
+
+export type 街面区域 = '市区' | '海滨' | '公园' | '机场' | '码头' | '郊区';
+
+export const 街面区域序: readonly 街面区域[] = Object.freeze(['市区', '海滨', '公园', '机场', '码头', '郊区'] as const);
 
 export type 街边物件 = { 类型: 街边物件类型; x: number; z: number; 朝向: number; 种子: number; 挂高?: number };
 
@@ -80,25 +71,56 @@ const 权重表: readonly [街边物件类型, number][] = [
   ['井盖', 3],
   ['地贴', 1.4],
   ['路牌', 2.6],
-  ['邮筒', 1],
+  ['邮筒', 0.8],
+  ['邮箱', 0.7],
   ['报刊箱', 2.2],
   ['长椅', 2],
   ['停车计时器', 2],
   ['交通锥', 1],
   ['路障', 1.2],
+  ['施工路障', 0.8],
+  ['水马', 0.7],
+  ['临时围栏', 0.6],
   ['交通标志牌', 1.6],
   ['围挡', 1],
-  ['花箱', 1.6]
+  ['花箱', 1.6],
+  ['路灯', 1.8],
+  ['自动售货机', 0.7],
+  ['公用电话', 0.45],
+  ['自行车架', 0.7],
+  ['护栏', 1.2],
+  ['空调机', 0.5],
+  ['天线', 0.25],
+  ['屋顶水箱', 0.2],
+  ['晾衣绳', 0.3],
+  ['鸽笼', 0.2],
+  ['集装箱堆', 0.1],
+  ['吊机', 0.06],
+  ['救生员塔', 0.08],
+  ['遮阳伞', 0.5],
+  ['沙滩椅', 0.7],
+  ['冲浪板架', 0.4],
+  ['花摊', 0.35],
+  ['鱼市摊', 0.3],
+  ['热狗摊', 0.35],
+  ['冰淇淋车', 0.25],
+  ['报刊亭', 0.3],
+  ['广告牌', 0.2],
+  ['LED屏', 0.2]
 ];
 
-export function 选物件类型(掷点: number, 商业权重: number): 街边物件类型 {
-  const 权重: [街边物件类型, number][] = 权重表.map(([类型, 权]) => [类型, 权]);
+export function 选物件类型(掷点: number, 商业权重: number, 区域: 街面区域 | null = null): 街边物件类型 {
+  const 区权 = (类型: 街边物件类型, 权: number) => (区域 ? 权 * 道具区域权重(类型, 区域) : 权);
+  const 权重: [街边物件类型, number][] = 权重表.map(([类型, 权]) => [类型, 区权(类型, 权)]);
   const 商业 = Math.max(0, 商业权重);
-  权重.push(['立牌', 1.8 * 商业]);
-  权重.push(['遮阳篷', 3.4 * 商业]);
-  权重.push(['霓虹招牌', 4.2 * 商业]);
+  权重.push(['立牌', 区权('立牌', 1.8 * 商业)]);
+  权重.push(['遮阳篷', 区权('遮阳篷', 3.4 * 商业)]);
+  权重.push(['霓虹招牌', 区权('霓虹招牌', 4.2 * 商业)]);
+  权重.push(['广告牌', 区权('广告牌', 1.4 * 商业)]);
+  权重.push(['LED屏', 区权('LED屏', 1.6 * 商业)]);
   let 总和 = 0;
   for (const [, 权] of 权重) 总和 += 权;
+  if (!(总和 > 0)) return '垃圾桶';
   let 落点 = Math.max(0, Math.min(0.999999, 掷点)) * 总和;
   for (const [类型, 权] of 权重) {
     落点 -= 权;
@@ -138,7 +160,8 @@ export function 规划人行道物件(
   密度: number,
   种子: number,
   上限 = 街边单块上限,
-  建筑表: readonly 建筑矩形[] = []
+  建筑表: readonly 建筑矩形[] = [],
+  区域: 街面区域 | null = null
 ): 街边物件[] {
   const 宽 = 矩形.maxX - 矩形.minX;
   const 深 = 矩形.maxZ - 矩形.minZ;
@@ -161,7 +184,7 @@ export function 规划人行道物件(
       if (确定性哈希(种子值, 1) > 0.42 + 0.55 * 归一) continue;
       const 抖动 = (确定性哈希(种子值, 2) - 0.5) * 3.2;
       const 法向抖动 = (确定性哈希(种子值, 3) - 0.5) * 内缩 * 0.6;
-      const 类型 = 选物件类型(确定性哈希(种子值, 4), 密度 >= 0.9 ? 1 : 密度 >= 0.6 ? 0.4 : 0.12);
+      const 类型 = 选物件类型(确定性哈希(种子值, 4), 密度 >= 0.9 ? 1 : 密度 >= 0.6 ? 0.4 : 0.12, 区域);
       const 座 = 沿 + 抖动;
       const x = 横向 ? 座 : 边偏移[边] + 法向抖动;
       const z = 横向 ? 边偏移[边] + 法向抖动 : 座;
@@ -273,4 +296,220 @@ export function 最近摊点(位置: { x: number; z: number } | null, 摊点表:
     }
   }
   return 最优;
+}
+
+const 区域权重行: Readonly<Record<街面道具名, readonly [number, number, number, number, number, number]>> = Object.freeze({
+  垃圾桶: [1, 1, 1, 1, 1, 1],
+  消防栓: [1, 0.8, 0.4, 0.6, 0.9, 0.7],
+  邮筒: [0.8, 0.6, 0.2, 0.5, 0.5, 0.5],
+  邮箱: [0.6, 0.5, 0.2, 0.4, 0.4, 0.5],
+  报刊箱: [1, 0.7, 0.3, 0.6, 0.3, 0.5],
+  报刊亭: [0.9, 0.6, 0.2, 0.5, 0.2, 0.3],
+  长椅: [1, 1, 1, 0.8, 0.8, 0.7],
+  路牌: [1, 0.9, 0.8, 1, 0.9, 0.9],
+  交通锥: [0.9, 0.5, 0.2, 1, 0.6, 0.5],
+  路障: [0.8, 0.4, 0.2, 0.7, 0.7, 0.5],
+  施工路障: [0.8, 0.4, 0.2, 0.9, 0.7, 0.4],
+  水马: [0.7, 0.4, 0.1, 0.9, 0.6, 0.4],
+  临时围栏: [0.6, 0.3, 0.2, 0.8, 0.6, 0.3],
+  停车计时器: [1, 0.9, 0.1, 0.6, 0.4, 0.5],
+  立牌: [1, 0.9, 0.3, 0.5, 0.4, 0.3],
+  花箱: [0.8, 0.9, 1, 0.4, 0.5, 0.6],
+  花摊: [0.8, 0.7, 0.7, 0.2, 0.3, 0.4],
+  鱼市摊: [0.2, 0.6, 0, 0.1, 1, 0.2],
+  热狗摊: [0.9, 0.9, 0.8, 0.4, 0.5, 0.4],
+  冰淇淋车: [0.8, 1, 0.9, 0.3, 0.4, 0.4],
+  遮阳篷: [1, 0.8, 0.3, 0.4, 0.5, 0.3],
+  遮阳伞: [0.3, 1, 0.4, 0.1, 0.3, 0.2],
+  沙滩椅: [0, 1, 0, 0, 0.15, 0.05],
+  冲浪板架: [0, 1, 0, 0, 0.2, 0],
+  霓虹招牌: [1, 0.9, 0.2, 0.4, 0.4, 0.2],
+  广告牌: [0.9, 0.8, 0.4, 1, 0.7, 0.6],
+  LED屏: [1, 0.8, 0.2, 0.7, 0.5, 0.3],
+  井盖: [1, 1, 1, 1, 1, 1],
+  地贴: [1, 0.8, 0.7, 0.8, 0.6, 0.5],
+  围挡: [0.8, 0.5, 0.4, 0.7, 0.7, 0.5],
+  交通标志牌: [1, 0.9, 0.8, 1, 0.9, 0.9],
+  路灯: [1, 1, 1, 1, 1, 1],
+  自动售货机: [0.7, 0.7, 0.4, 0.6, 0.5, 0.4],
+  公用电话: [0.4, 0.4, 0.2, 0.3, 0.3, 0.3],
+  自行车架: [0.8, 1, 0.8, 0.4, 0.5, 0.5],
+  护栏: [1, 1, 0.6, 0.9, 0.9, 0.6],
+  集装箱堆: [0.1, 0.1, 0, 0.3, 1, 0.2],
+  吊机: [0.05, 0, 0, 0.2, 1, 0.05],
+  救生员塔: [0, 1, 0, 0, 0.3, 0],
+  屋顶水箱: [0.6, 0.3, 0.2, 0.3, 0.3, 0.6],
+  天线: [0.7, 0.4, 0.2, 0.5, 0.4, 0.7],
+  空调机: [0.8, 0.6, 0.3, 0.5, 0.6, 0.6],
+  晾衣绳: [0.3, 0.5, 0.2, 0.3, 0.4, 0.9],
+  鸽笼: [0.3, 0.4, 0.6, 0.2, 0.4, 0.5]
+});
+
+function 展开区域权重(行: readonly [number, number, number, number, number, number]): Readonly<Record<街面区域, number>> {
+  return Object.freeze({
+    市区: 行[0],
+    海滨: 行[1],
+    公园: 行[2],
+    机场: 行[3],
+    码头: 行[4],
+    郊区: 行[5]
+  });
+}
+
+export const 道具区域权重表: Readonly<Record<街面道具名, Readonly<Record<街面区域, number>>>> = Object.freeze(
+  Object.fromEntries(
+    (Object.keys(街面道具表) as 街面道具名[]).map((名) => [名, 展开区域权重(区域权重行[名] ?? [1, 1, 1, 1, 1, 1])])
+  ) as Record<街面道具名, Readonly<Record<街面区域, number>>>
+);
+
+export function 道具区域权重(类型: 街面道具名, 区域: 街面区域): number {
+  const 行 = 道具区域权重表[类型];
+  if (!行) return 0;
+  return Math.max(0, 行[区域] ?? 0);
+}
+
+export function 家具区域适用(类型: 街面道具名, 区域: 街面区域): boolean {
+  return 道具区域权重(类型, 区域) > 0;
+}
+
+const 公园街区 = new Set(['central_park', 'battery_park', 'bryantpark', 'madison_square', 'union_square', 'washington_square']);
+const 码头街区 = new Set(['hudson_yards', 'chelsea', 'west_chelsea', 'tribeca', 'financial']);
+const 机场街区 = new Set(['jfk', 'laguardia', 'airport', 'flushing']);
+
+export function 归类街区(街区: string, 海滨 = false, 码头 = false): 街面区域 {
+  if (typeof 街区 !== 'string' || 街区.length === 0) return '郊区';
+  if (码头 || 码头街区.has(街区)) return '码头';
+  if (海滨) return '海滨';
+  if (机场街区.has(街区)) return '机场';
+  if (公园街区.has(街区) || 街区.includes('park')) return '公园';
+  if (商业区.has(街区)) return '市区';
+  if (住宅区.has(街区)) return '市区';
+  return '郊区';
+}
+
+export const 全天营业: readonly [number, number] = Object.freeze([0, 24] as const);
+export const 白天营业: readonly [number, number] = Object.freeze([7, 21] as const);
+export const 夜摊营业: readonly [number, number] = Object.freeze([18, 2] as const);
+
+const 营业时段表: Readonly<Partial<Record<街面道具名, readonly [number, number]>>> = Object.freeze({
+  报刊亭: 白天营业,
+  花摊: 白天营业,
+  鱼市摊: Object.freeze([5, 15] as const),
+  热狗摊: 白天营业,
+  冰淇淋车: 白天营业,
+  遮阳伞: Object.freeze([8, 20] as const),
+  沙滩椅: Object.freeze([8, 20] as const),
+  冲浪板架: 白天营业,
+  立牌: 白天营业
+});
+
+export const 夜间点亮类: readonly 街面道具名[] = Object.freeze(['路灯', '霓虹招牌', 'LED屏', '自动售货机', '冰淇淋车', '广告牌']);
+
+export const 夜间收摊类: readonly 街面道具名[] = Object.freeze(['报刊亭', '花摊', '鱼市摊', '热狗摊', '冰淇淋车', '遮阳伞', '沙滩椅', '冲浪板架', '立牌']);
+
+export function 夜间收摊(类型: 街面道具名): boolean {
+  return 夜间收摊类.includes(类型);
+}
+
+export function 营业时段(类型: 街面道具名): readonly [number, number] {
+  return 营业时段表[类型] ?? 全天营业;
+}
+
+export function 营业中(类型: 街面道具名, 小时: number): boolean {
+  const [起, 止] = 营业时段(类型);
+  if (!Number.isFinite(小时)) return true;
+  if (起 === 止) return false;
+  if (起 < 止) return 小时 >= 起 && 小时 < 止;
+  return 小时 >= 起 || 小时 < 止;
+}
+
+export function 道具可见(类型: 街面道具名, 小时: number, 夜间: boolean): boolean {
+  if (!营业中(类型, 小时)) return false;
+  if (类型 === '霓虹招牌' || 类型 === 'LED屏') return 夜间 || 小时 >= 18 || 小时 < 6;
+  return true;
+}
+
+export function 夜间发光(类型: 街面道具名, 夜间: boolean): number {
+  if (!夜间) return 0;
+  return 夜间点亮类.includes(类型) ? 1 : 0;
+}
+
+export type 小动物种类 = '海鸥' | '鸽子' | '蜥蜴' | '流浪猫' | '流浪狗';
+
+export const 小动物种类序: readonly 小动物种类[] = Object.freeze(['海鸥', '鸽子', '蜥蜴', '流浪猫', '流浪狗'] as const);
+
+export type 小动物行为 = '觅食' | '聚集' | '受惊' | '栖息' | '游荡';
+
+export const 小动物行为序: readonly 小动物行为[] = Object.freeze(['觅食', '聚集', '受惊', '栖息', '游荡'] as const);
+
+export type 小动物触发 = '食物' | '同伴' | '惊扰' | '平静' | '天黑' | '天亮';
+
+export interface 小动物习性 {
+  区域权重: Readonly<Record<街面区域, number>>;
+  活跃时段: readonly [number, number];
+  群体规模: readonly [number, number];
+  惊扰半径米: number;
+  迁移: Readonly<Record<小动物行为, readonly 小动物行为[]>>;
+  材质族: 材质族名;
+  持久秒: number;
+}
+
+const 通用迁移: Readonly<Record<小动物行为, readonly 小动物行为[]>> = Object.freeze({
+  觅食: Object.freeze(['聚集', '受惊', '游荡', '栖息'] as const),
+  聚集: Object.freeze(['觅食', '受惊', '游荡'] as const),
+  受惊: Object.freeze(['栖息', '游荡', '觅食'] as const),
+  栖息: Object.freeze(['觅食', '游荡', '受惊'] as const),
+  游荡: Object.freeze(['觅食', '聚集', '栖息', '受惊'] as const)
+});
+
+function 小动物习性(行: readonly [number, number, number, number, number, number], 时段: readonly [number, number], 群体: readonly [number, number], 惊扰半径米: number, 材质族: 材质族名, 持久秒: number): 小动物习性 {
+  return Object.freeze({
+    区域权重: 展开区域权重(行),
+    活跃时段: Object.freeze([...时段] as [number, number]),
+    群体规模: Object.freeze([...群体] as [number, number]),
+    惊扰半径米,
+    迁移: 通用迁移,
+    材质族,
+    持久秒
+  });
+}
+
+export const 小动物表: Readonly<Record<小动物种类, 小动物习性>> = Object.freeze({
+  海鸥: 小动物习性([0.7, 1, 0.3, 0.6, 1, 0.3], Object.freeze([5, 20] as const), Object.freeze([3, 9] as const), 9, '塑料', 30),
+  鸽子: 小动物习性([1, 0.5, 1, 0.5, 0.6, 0.7], Object.freeze([5, 21] as const), Object.freeze([4, 14] as const), 6, '塑料', 26),
+  蜥蜴: 小动物习性([0.3, 0.6, 0.8, 0.2, 0.6, 0.7], Object.freeze([9, 18] as const), Object.freeze([1, 3] as const), 4, '木材', 18),
+  流浪猫: 小动物习性([0.8, 0.7, 0.7, 0.3, 0.7, 0.8], Object.freeze([0, 24] as const), Object.freeze([1, 2] as const), 7, '车漆', 40),
+  流浪狗: 小动物习性([0.6, 0.7, 0.5, 0.3, 0.6, 0.8], Object.freeze([6, 23] as const), Object.freeze([1, 3] as const), 11, '车漆', 45)
+});
+
+export function 小动物密度(种类: 小动物种类, 区域: 街面区域): number {
+  const 习性 = 小动物表[种类];
+  return 习性 ? Math.max(0, 习性.区域权重[区域] ?? 0) : 0;
+}
+
+export function 小动物该出现(种类: 小动物种类, 区域: 街面区域, 小时: number): boolean {
+  if (小动物密度(种类, 区域) <= 0) return false;
+  const [起, 止] = 小动物表[种类].活跃时段;
+  if (!Number.isFinite(小时)) return true;
+  if (起 < 止) return 小时 >= 起 && 小时 < 止;
+  return 小时 >= 起 || 小时 < 止;
+}
+
+export function 迁移行为(种类: 小动物种类, 当前: 小动物行为, 触发: 小动物触发): 小动物行为 {
+  const 习性 = 小动物表[种类];
+  if (!习性) return 当前;
+  if (触发 === '惊扰') return '受惊';
+  if (触发 === '天黑') return '栖息';
+  if (触发 === '天亮') return '觅食';
+  const 候选 = 习性.迁移[当前] ?? 小动物行为序;
+  if (触发 === '食物') return 候选.includes('觅食') ? '觅食' : '游荡';
+  if (触发 === '同伴') return 候选.includes('聚集') ? '聚集' : 当前;
+  if (触发 === '平静') return 当前 === '受惊' ? '游荡' : 当前;
+  return 当前;
+}
+
+export function 迁移合法(种类: 小动物种类, 从: 小动物行为, 到: 小动物行为): boolean {
+  const 习性 = 小动物表[种类];
+  if (!习性) return false;
+  return (习性.迁移[从] ?? []).includes(到);
 }

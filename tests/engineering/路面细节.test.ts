@@ -8,6 +8,7 @@ import {
   画面细节达标,
   画面细节下限
 } from '../../shared/domain/材质校验.js';
+import { 取时段参数, 太阳方向, 雾密度, 天气参数表 } from '../../shared/domain/天气.js';
 
 const 材质源 = readFileSync(new URL('../../client/world/js/TSL材质.js', import.meta.url), 'utf8');
 const 光照源 = readFileSync(new URL('../../client/world/js/光照.js', import.meta.url), 'utf8');
@@ -87,12 +88,18 @@ test('路面细节_人行道有板缝与污渍且改用程序化颗粒', () => {
   assert.match(人行道段, /const 铺装粒高 = 程序化贴图采样\(/);
 });
 
-test('路面细节_太阳方向不再顺街道同轴且高度角可落影', () => {
-  const 匹配 = 光照源.match(/sunDir: skyDirection\((\d+(?:\.\d+)?), (\d+(?:\.\d+)?)\)/g) || [];
-  const 与街道同轴 = 匹配.filter((行) => /\bskyDirection\(\s*\d+(?:\.\d+)?,\s*180\)/.test(行));
-  assert.equal(与街道同轴.length, 0);
-  const 值 = 光照源.match(/sunDir: skyDirection\(58, 118\)/);
-  assert.ok(值, 'midday 太阳方位角必须横切街道');
+test('路面细节_太阳方向由天气域时段参数给出且横切街道', () => {
+  const 白天 = 取时段参数('白天');
+  assert.equal(白天.太阳高度角, 58);
+  assert.equal(白天.太阳方位角, 118);
+  const 与街道夹角 = Math.abs(((白天.太阳方位角 - 180 + 540) % 360) - 180);
+  assert.ok(与街道夹角 > 15, `白天方位角 ${白天.太阳方位角} 与街道同轴，夹角 ${与街道夹角}`);
+  const 方向 = 太阳方向(白天);
+  const 长度 = Math.hypot(方向.x, 方向.y, 方向.z);
+  assert.ok(Math.abs(长度 - 1) < 1e-6, `方向未归一 ${长度}`);
+  assert.ok(方向.y > 0 && 方向.y < 1, `高度角投影 ${方向.y}`);
+  assert.match(光照源, /太阳方向\(参数\)/);
+  assert.doesNotMatch(光照源, /skyDirection\(/);
 });
 
 test('路面细节_阴影相机偏移按太阳高度换算且不除零', () => {
@@ -102,11 +109,14 @@ test('路面细节_阴影相机偏移按太阳高度换算且不除零', () => {
   assert.doesNotMatch(光照源, /elements\[9\]/);
 });
 
-test('路面细节_雾密度低于远景糊白阈值', () => {
-  const 中午段 = 光照源.slice(光照源.indexOf('midday: {'), 光照源.indexOf('twilight: {'));
-  const 密度 = Number(中午段.match(/fogDensity: ([0-9.eE+-]+)/)?.[1]);
-  assert.ok(Number.isFinite(密度), '未取到 midday 雾密度');
-  assert.ok(密度 <= 1e-4, `雾密度 ${密度}`);
+test('路面细节_雾密度由天气能见度推导且晴天低于远景糊白阈值', () => {
+  assert.match(光照源, /const 雾 = 雾密度\(参数\.能见度米\) \* this\.雾密度倍率/);
+  assert.doesNotMatch(光照源, /fogDensity: /);
+  const 晴 = 雾密度(天气参数表.晴.能见度米);
+  const 雷雨 = 雾密度(天气参数表.雷雨.能见度米);
+  assert.ok(晴 <= 2e-4, `晴天雾密度 ${晴}`);
+  assert.ok(雷雨 > 晴 * 5, `雷雨 ${雷雨} 与晴 ${晴} 的比值不足 5`);
+  assert.ok(雾密度(天气参数表.大雨.能见度米) > 雾密度(天气参数表.小雨.能见度米), '能见度越低雾越浓');
 });
 
 test('立面细节_楼层横带与窗洞阴影提对比', () => {

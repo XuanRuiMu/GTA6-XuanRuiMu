@@ -222,12 +222,17 @@ test('任务界面_全部原生任务翻译键中英齐全', () => {
 const 解析 = (值: unknown) => 解析客户端消息(JSON.stringify(值));
 
 test('协议v9_版本号与任务消息类型', () => {
-  assert.equal(协议版本, 16);
-  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.equal(协议版本, 17);
+  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15, 16, 17]);
   assert.equal(协议兼容(9), true);
   assert.equal(协议兼容(10), true);
+  assert.equal(协议兼容(16), true);
+  assert.equal(协议兼容(17), true);
   assert.equal(协议兼容(8), false);
   assert.equal(协议兼容('9'), false);
+  for (const 旧版本 of 兼容协议版本) {
+    assert.deepEqual(解析({ type: 'hello', token: 'x', 协议版本: 旧版本 }), { type: 'hello', token: 'x', 协议版本: 旧版本 }, `旧协议版本 ${旧版本} 必须仍被兼容解析`);
+  }
   assert.equal(解析({ type: 'hello', token: 'x' }), null);
   assert.deepEqual(解析({ type: 'hello', token: 'x', 协议版本: 9 }), { type: 'hello', token: 'x', 协议版本: 9 });
   assert.deepEqual(解析({ type: 'mission:accept', missionId: 'prologue' }), { type: 'mission:accept', missionId: 'prologue' });

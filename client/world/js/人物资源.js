@@ -1,27 +1,37 @@
 import * as THREE from 'three/webgpu';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as 骨骼克隆 } from 'three/addons/utils/SkeletonUtils.js';
 import { 容错加载, 命中故障, 占位人物 } from './资产容错.js';
-import { 资源地址 } from '../../../shared/domain/资源地址.js';
+import { 按档加载模型, 模型档位表, 模型文件地址, 模型加载器 } from './载具资源.js';
 
-const 加载器 = new GLTFLoader();
 const 缓存 = new Map();
 
+export const 近景档 = 模型档位表[0].键;
+
 export const 人物资源 = Object.freeze({
-  jason: Object.freeze({ 地址: 资源地址('models/Jason.glb'), 名称: 'Jason (GTA VI)', 作者: 'mukaloko73', 许可: 'CC BY-NC 4.0', 来源: 'https://sketchfab.com/3d-models/jason-gta-vi-43ae0a8fe4df424eaf9c920e67b74b00' }),
-  lucia: Object.freeze({ 地址: 资源地址('models/Lucia.glb'), 名称: 'GTA 6 Lucia', 作者: 'Uususykoolaid', 许可: 'CC BY 4.0', 来源: 'https://sketchfab.com/3d-models/gta-6-lucia-0779acd8ff374ed989be27fb2e3aaccc' })
+  jason: Object.freeze({ 键: 'Jason', 名称: 'Jason (GTA VI)', 作者: 'mukaloko73', 许可: 'CC BY-NC 4.0', 来源: 'https://sketchfab.com/3d-models/jason-gta-vi-43ae0a8fe4df424eaf9c920e67b74b00' }),
+  lucia: Object.freeze({ 键: 'Lucia', 名称: 'GTA 6 Lucia', 作者: 'Uususykoolaid', 许可: 'CC BY 4.0', 来源: 'https://sketchfab.com/3d-models/gta-6-lucia-0779acd8ff374ed989be27fb2e3aaccc' })
 });
 
 export const 人群资源 = Object.freeze({
-  jason: Object.freeze({ 地址: 资源地址('models/CasualMan.glb'), 名称: 'Casual Man', 作者: 'vinish.dev', 许可: 'CC BY 4.0', 来源: 'https://vinish.dev/free-3d-models/people' }),
-  lucia: Object.freeze({ 地址: 资源地址('models/CasualWoman.glb'), 名称: 'Casual Woman', 作者: 'vinish.dev', 许可: 'CC BY 4.0', 来源: 'https://vinish.dev/free-3d-models/people' })
+  jason: Object.freeze({ 键: 'CasualMan', 名称: 'Casual Man', 作者: 'vinish.dev', 许可: 'CC BY 4.0', 来源: 'https://vinish.dev/free-3d-models/people' }),
+  lucia: Object.freeze({ 键: 'CasualWoman', 名称: 'Casual Woman', 作者: 'vinish.dev', 许可: 'CC BY 4.0', 来源: 'https://vinish.dev/free-3d-models/people' })
 });
+
+export function 人物模型地址(角色, 档 = 近景档) {
+  const 资源 = (人物资源[角色] ?? 人群资源[角色]) ?? 人物资源.lucia;
+  return 模型文件地址(资源.键, 档);
+}
+
+export function 人群模型地址(角色, 档 = 近景档) {
+  const 资源 = 人群资源[角色] ?? 人群资源.lucia;
+  return 模型文件地址(资源.键, 档);
+}
 
 let 动作源 = null;
 
 async function 读动作源() {
   if (动作源) return 动作源;
-  const gltf = await 加载器.loadAsync(人群资源.lucia.地址);
+  const { gltf } = await 按档加载模型({ 键: 人群资源.lucia.键, 档: 近景档, 加载器: 模型加载器() });
   const 网格 = gltf.scene.getObjectByProperty('isSkinnedMesh', true);
   if (!网格?.skeleton) throw new Error('ANIM_SOURCE_INVALID');
   动作源 = { gltf, 高度: 量高度(gltf.scene) };
@@ -111,19 +121,24 @@ function 生成重定向片段(源网格, 源片段, 试衣网格, 名称, 帧�
   return new THREE.AnimationClip(名称, 时长, 轨道);
 }
 
-export async function 读取人物资源(角色) {
+export async function 读取人物资源(角色, 档 = 近景档) {
   const 资源 = 人物资源[角色 === 'jason' ? 'jason' : 'lucia'];
-  if (!缓存.has(资源.地址)) {
-    缓存.set(资源.地址, (async () => {
+  const 键 = `${资源.键}:${档}`;
+  if (!缓存.has(键)) {
+    缓存.set(键, (async () => {
       const 加载 = await 容错加载({
-        名称: 资源.地址,
+        名称: 键,
         模块: '资产',
         强制失败: 命中故障('模型'),
-        加载: () => 加载器.loadAsync(资源.地址),
-        造占位: () => ({ scene: 占位人物(角色), animations: [] })
+        加载: () => 按档加载模型({ 键: 资源.键, 档 }).then(结果 => {
+          结果.gltf.userData.档 = 结果.档;
+          结果.gltf.userData.回退 = 结果.回退;
+          return 结果.gltf;
+        }),
+        造占位: () => ({ scene: 占位人物(角色), animations: [], userData: {} })
       });
       const gltf = 加载.值;
-      if (加载.占位) return { gltf, 资源, 占位: true };
+      if (加载.占位) return { gltf, 资源, 档, 占位: true };
       let 片段 = [];
       try {
         const 源 = await 读动作源();
@@ -135,22 +150,32 @@ export async function 读取人物资源(角色) {
         试衣网格.skeleton.pose();
       } catch (错误) { console.warn('[人物] 动画重定向失败', 错误); }
       if (片段.length) gltf.animations = 片段;
-      return { gltf, 资源 };
+      return { gltf, 资源, 档, 回退: gltf.userData?.回退 === true };
     })());
   }
-  return 缓存.get(资源.地址);
+  return 缓存.get(键);
 }
 
-export async function 读取人群资源(角色) {
+export async function 读取人群资源(角色, 档 = 近景档) {
   const 资源 = 人群资源[角色 === 'jason' ? 'jason' : 'lucia'];
-  if (!缓存.has(资源.地址)) {
-    缓存.set(资源.地址, 容错加载({
-      名称: 资源.地址,
+  const 键 = `${资源.键}:${档}`;
+  if (!缓存.has(键)) {
+    缓存.set(键, 容错加载({
+      名称: 键,
       模块: '资产',
       强制失败: 命中故障('模型'),
-      加载: () => 加载器.loadAsync(资源.地址),
-      造占位: () => ({ scene: 占位人物(角色), animations: [] })
-    }).then(加载 => ({ gltf: 加载.值, 资源, 占位: 加载.占位 })));
+      加载: () => 按档加载模型({ 键: 资源.键, 档 }).then(结果 => {
+        结果.gltf.userData.档 = 结果.档;
+        结果.gltf.userData.回退 = 结果.回退;
+        return 结果.gltf;
+      }),
+      造占位: () => ({ scene: 占位人物(角色), animations: [], userData: {} })
+    }).then(加载 => ({ gltf: 加载.值, 资源, 档, 占位: 加载.占位, 回退: 加载.值?.userData?.回退 === true })));
   }
-  return 缓存.get(资源.地址);
+  return 缓存.get(键);
+}
+
+export function 清空人物缓存() {
+  缓存.clear();
+  动作源 = null;
 }

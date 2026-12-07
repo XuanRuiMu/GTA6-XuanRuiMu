@@ -1,40 +1,37 @@
-export const 手柄动作列表 = Object.freeze(['射击', '瞄准', '上车', '跳跃', '换弹', '切武器', '手机', '地图', '奔跑'] as const);
+import {
+  手柄动作列表 as 共享手柄动作列表,
+  手柄默认键码,
+  手柄按键名表,
+  type 手柄动作 as 共享手柄动作
+} from '../../shared/domain/输入方案.js';
 
-export type 手柄动作 = (typeof 手柄动作列表)[number];
+export const 手柄动作列表 = 共享手柄动作列表;
+
+export type 手柄动作 = 共享手柄动作;
 
 export type 手柄映射表 = Record<手柄动作, number>;
 
 export const 手柄映射存储键 = 'leonida.gamepad.binding';
 
-export const 默认手柄映射: 手柄映射表 = Object.freeze({
-  射击: 7,
-  瞄准: 6,
-  上车: 2,
-  跳跃: 0,
-  换弹: 3,
-  切武器: 5,
-  手机: 10,
-  地图: 8,
-  奔跑: 11
-});
+export const 默认手柄映射: 手柄映射表 = Object.freeze({ ...手柄默认键码 }) as 手柄映射表;
 
-export const 手柄按键名: Readonly<Record<number, string>> = Object.freeze({
-  0: 'A',
-  1: 'B',
-  2: 'X',
-  3: 'Y',
-  4: 'LB',
-  5: 'RB',
-  6: 'LT',
-  7: 'RT',
-  8: 'View',
-  9: 'Menu',
-  10: 'LS',
-  11: 'RS',
-  12: '↑',
-  13: '↓',
-  14: '←',
-  15: '→'
+export const 手柄按键名: Readonly<Record<number, string>> = 手柄按键名表;
+
+export const 手柄动作名称键: Readonly<Record<手柄动作, string>> = Object.freeze({
+  射击: '设置.手柄.射击',
+  瞄准: '设置.手柄.瞄准',
+  上车: '设置.手柄.上车',
+  跳跃: '设置.手柄.跳跃',
+  换弹: '设置.手柄.换弹',
+  切武器: '设置.手柄.切武器',
+  手机: '设置.手柄.手机',
+  地图: '设置.手柄.地图',
+  奔跑: '设置.手柄.奔跑',
+  格挡: '设置.手柄.格挡',
+  闪避: '设置.手柄.闪避',
+  擒拿: '设置.手柄.擒拿',
+  处决: '设置.手柄.处决',
+  挣脱: '设置.手柄.挣脱'
 });
 
 function 是合法按键(值: unknown): boolean {
@@ -43,7 +40,7 @@ function 是合法按键(值: unknown): boolean {
 
 export function 归一化手柄映射(原: unknown): 手柄映射表 {
   const 源 = (原 && typeof 原 === 'object' ? 原 : {}) as Partial<Record<string, unknown>>;
-  const 结果 = { ...默认手柄映射 };
+  const 结果: 手柄映射表 = { ...默认手柄映射 };
   for (const 动作 of 手柄动作列表) {
     const 候选 = 源[动作];
     if (!是合法按键(候选)) continue;
@@ -109,6 +106,11 @@ export function 按键名(按键: number): string {
 export function 动作按键(映射: 手柄映射表, 动作: 手柄动作): number | null {
   const 键 = 映射[动作];
   return Number.isInteger(键) ? 键 : null;
+}
+
+export function 动作显示按键(映射: 手柄映射表, 动作: 手柄动作): string {
+  const 键 = 动作按键(映射, 动作);
+  return 键 === null ? '' : 按键名(键);
 }
 
 export function 是否按下(按键状态: ReadonlyArray<boolean>, 映射: 手柄映射表, 动作: 手柄动作): boolean {

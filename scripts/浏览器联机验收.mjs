@@ -26,10 +26,29 @@ const results = [];
 const 清理记录 = [];
 let browser = null;
 
+async function 点手机按钮(page, 选择器, 文本) {
+  const 目标 = 文本 ? page.locator(选择器, { hasText: 文本 }).first() : page.locator(选择器).first();
+  await 目标.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await 目标.click();
+}
+
+async function 打开手机应用(page, 编号) {
+  const 上一页 = page.locator('[data-phone-pager="prev"]');
+  for (let 回退 = 0; 回退 < 4 && await 上一页.count() > 0 && !(await 上一页.first().isDisabled()); 回退 += 1) await 上一页.first().click();
+  for (let 翻页 = 0; 翻页 < 4; 翻页 += 1) {
+    const 按钮 = page.locator(`[data-phone-app="${编号}"]`);
+    if (await 按钮.count() > 0) { await 按钮.first().click(); return true; }
+    const 下一页 = page.locator('[data-phone-pager="next"]');
+    if (await 下一页.count() === 0 || await 下一页.first().isDisabled()) return false;
+    await 下一页.first().click();
+  }
+  return false;
+}
+
 async function 断言(条件, 错误码, page, 说明 = '') {
   if (条件) return;
   await 失败留帧(page, 错误码, 说明);
-  throw new Error(错误码);
+  throw new Error(说明 ? `${错误码}：${说明}` : 错误码);
 }
 
 async function 等世界服务在听(超时毫秒 = 30000) {
@@ -188,11 +207,33 @@ try {
   await first.page.waitForTimeout(500);
   await first.page.evaluate(() => window.__leonidaWorld?.发送动作('weapon:equip', { weaponId: 'pistol' }));
   await first.page.waitForFunction(() => window.__leonidaWorld?.快照?.self?.weapon === 'pistol', null, { timeout: 10000 });
-  await first.page.keyboard.press('Tab');
-  const 轮盘可用 = await first.page.locator('#weapon-wheel-grid button:not(:disabled)').count();
-  await 断言(轮盘可用 >= 2, 'WEAPON_WHEEL_OWNED_COUNT_INVALID', first.page, `轮盘可用项只有 ${轮盘可用} 个，应该至少 2 个`);
+  await first.page.keyboard.down('Tab');
+  let 轮盘打开 = true;
+  try {
+    await first.page.waitForFunction(() => {
+      const 根 = document.getElementById('weapon-wheel');
+      return !!根 && !根.classList.contains('hidden') && 根.querySelectorAll('.leonida-wheel-slot[data-weapon]').length > 0;
+    }, null, { timeout: 10000 });
+  } catch {
+    轮盘打开 = false;
+  }
+  const 轮盘诊断 = await first.page.evaluate(() => {
+    const 根 = document.getElementById('weapon-wheel');
+    return { 存在: !!根, 隐藏: 根 ? 根.classList.contains('hidden') : null, 槽数: 根 ? 根.querySelectorAll('.leonida-wheel-slot').length : 0, 带武器属性: 根 ? 根.querySelectorAll('.leonida-wheel-slot[data-weapon]').length : 0 };
+  });
+  await 断言(轮盘打开, 'WEAPON_WHEEL_DOM_MISSING', first.page, `轮盘未按新契约渲染：${JSON.stringify(轮盘诊断)}`);
+  const 轮盘 = await first.page.evaluate(() => {
+    const 根 = document.getElementById('weapon-wheel');
+    const 槽们 = [...根.querySelectorAll('.leonida-wheel-slot')].map(节点 => ({ 槽: Number(节点.dataset.slot), 武器: 节点.dataset.weapon || '', 拥有: 节点.dataset.owned === '1' }));
+    const 拥有表 = window.__leonidaWorld?.快照?.self?.weapons ?? {};
+    const 期望 = 槽们.filter(项 => 项.武器 && (项.武器 === 'fists' || Boolean(拥有表[项.武器]))).map(项 => 项.武器).sort();
+    const 实得 = 槽们.filter(项 => 项.拥有).map(项 => 项.武器).sort();
+    return { 页签: 根.querySelector('.leonida-wheel-center')?.dataset.tab ?? '', 槽数: 槽们.length, 期望, 实得 };
+  });
+  const 轮盘契约 = 轮盘.槽数 === 8 && 轮盘.页签 === '0' && JSON.stringify(轮盘.实得) === JSON.stringify(轮盘.期望) && 轮盘.实得.length >= 2 && 轮盘.实得.includes('pistol');
+  await 断言(轮盘契约, 'WEAPON_WHEEL_OWNED_COUNT_INVALID', first.page, `轮盘已拥有槽 ${JSON.stringify(轮盘.实得)} 与武器表 ${JSON.stringify(轮盘.期望)} 不一致（槽数 ${轮盘.槽数}，页签序 ${轮盘.页签}）`);
   await first.page.screenshot({ path: './临时文件/qa-app/weapon-wheel.png' });
-  await first.page.keyboard.press('Tab');
+  await first.page.keyboard.up('Tab');
   await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
   await first.page.evaluate(() => localStorage.setItem('leonida.language', 'en-US'));
@@ -204,32 +245,37 @@ try {
   }
   await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
+  const 主屏 = await first.page.evaluate(() => {
+    const 网格 = document.querySelector('.phone-grid');
+    return { 页数: Number(网格?.dataset.phonePages ?? 0), 应用数: Number(网格?.dataset.phoneCount ?? 0), 页: Number(网格?.dataset.phonePage ?? 0) };
+  });
+  await 断言(主屏.应用数 === 14 && 主屏.页数 === 2 && 主屏.页 === 0, 'PHONE_HOME_PAGING_INVALID', first.page, `手机主屏分页异常：${JSON.stringify(主屏)}`);
   await first.page.locator('#phone-content button', { hasText: 'MuLanJiYuan' }).click();
   await first.page.locator('#phone-content button', { hasText: 'TAKE PHOTO' }).click();
   const 照片数 = await first.page.locator('.phone-gallery img').count();
   await first.page.locator('#phone-content button', { hasText: 'BACK' }).click();
-  await first.page.locator('[data-phone-app="bank"]').click();
+  await 断言(await 打开手机应用(first.page, 'bank'), 'PHONE_APP_MISSING', first.page, '手机主屏翻页后仍找不到银行应用');
   const 银行状态 = await first.page.locator('.phone-bank').getAttribute('class');
   await 断言(银行状态?.includes('phone-state-ready'), 'PHONE_BANK_NOT_READY', first.page, `手机银行 class 是 ${银行状态}`);
   await first.page.locator('#phone-content button', { hasText: 'BACK' }).click();
-  await first.page.locator('[data-phone-app="music"]').click();
+  await 断言(await 打开手机应用(first.page, 'music'), 'PHONE_APP_MISSING', first.page, '手机主屏翻页后仍找不到音乐应用');
   const 音乐缺失 = await first.page.locator('[data-track]').evaluateAll(buttons => buttons.every(button => button.disabled && button.textContent?.includes('Track not acquired')));
   await 断言(音乐缺失, 'MUSIC_MISSING_STATE_INVALID', first.page, '未获得曲目的行没有显示 Track not acquired 禁用态');
   await first.page.locator('#phone-content button', { hasText: 'BACK' }).click();
-  await first.page.locator('[data-phone-app="photos"]').click();
+  await 断言(await 打开手机应用(first.page, 'photos'), 'PHONE_APP_MISSING', first.page, '手机主屏翻页后仍找不到相册应用');
   const 分享按钮数 = await first.page.locator('.phone-photo-share').count();
   await 断言(分享按钮数 === 1, 'PHOTO_SHARE_BUTTON_MISSING', first.page, `照片分享按钮数量是 ${分享按钮数}`);
   await first.page.locator('#phone-content button', { hasText: 'BACK' }).click();
-  await first.page.locator('[data-phone-app="ringtones"]').click();
-  await first.page.locator('#phone-content button', { hasText: 'Preview' }).click();
-  await first.page.locator('#phone-content button', { hasText: 'Simulate call' }).click();
-  await first.page.locator('#phone-content button', { hasText: 'Hang up' }).click();
+  await 断言(await 打开手机应用(first.page, 'ringtones'), 'PHONE_APP_MISSING', first.page, '手机主屏翻页后仍找不到铃声应用');
+  await 点手机按钮(first.page, '[data-ringtone-play="来电"]');
+  await 点手机按钮(first.page, '#phone-content button', 'Simulate call');
+  await 点手机按钮(first.page, '#phone-content button', 'Hang up');
   await 断言((await first.page.locator('#phone-content').innerText()).includes('Hang up'), 'RINGTONE_CALL_STATE_MISSING', first.page, '铃声页没有 Hang up 状态');
   await first.page.reload({ waitUntil: 'domcontentloaded' });
   await first.page.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden') && document.getElementById('entry-screen')?.classList.contains('hidden'), null, { timeout: 60000 });
   await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
-  await first.page.locator('[data-phone-app="shorts"]').click();
+  await 断言(await 打开手机应用(first.page, 'shorts'), 'PHONE_APP_MISSING', first.page, '手机主屏翻页后仍找不到短视频应用');
   await first.page.locator('#phone-content button', { hasText: 'Like' }).first().click();
   await 断言((await first.page.locator('#phone-content button', { hasText: 'Like' }).first().getAttribute('aria-pressed'))?.includes('true'), 'SHORTS_LIKE_FAILED', first.page, '短视频点赞后 aria-pressed 不是 true');
   await first.page.locator('#phone-content input[type="text"]').first().fill('测试评论');
@@ -239,9 +285,10 @@ try {
   await first.page.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden') && document.getElementById('entry-screen')?.classList.contains('hidden'), null, { timeout: 60000 });
   await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
-  await first.page.locator('[data-phone-app="news"]').click();
-  await first.page.locator('#phone-content button').first().click();
+  await 断言(await 打开手机应用(first.page, 'news'), 'PHONE_APP_MISSING', first.page, '手机主屏翻页后仍找不到新闻应用');
+  await 点手机按钮(first.page, '[data-news-id]');
   await 断言(await first.page.locator('.phone-article').isVisible(), 'NEWS_ARTICLE_MISSING', first.page, '点开新闻后正文不可见');
+  await 断言((await first.page.locator('.phone-article').innerText()).trim().length > 8, 'NEWS_ARTICLE_EMPTY', first.page, '新闻正文为空');
   await first.page.locator('#phone-close').click();
   await first.page.screenshot({ path: './临时文件/qa-app/multiplayer-lucia.png' });
   await second.page.screenshot({ path: './临时文件/qa-app/multiplayer-jason.png' });

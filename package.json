@@ -38,6 +38,9 @@
     "ws": "latest"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@types/express": "latest",
     "@types/jsonwebtoken": "latest",
     "@types/node": "latest",
@@ -45,10 +48,12 @@
     "@types/three": "0.187.0",
     "@types/ws": "latest",
     "@typescript/native": "npm:typescript@^7.0.2",
+    "draco3d": "^1.5.9",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "eslint": "latest",
     "playwright": "latest",
+    "sharp": "^0.35.6",
     "three": "0.187.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "latest",

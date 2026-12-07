@@ -1,3 +1,6 @@
+import { 反序列化成就, 序列化成就, type 成就存档 } from './成就领域.js';
+import { 完成度领域, type 完成度存档 } from './完成度领域.js';
+
 export const 存档版本 = 1;
 export const 存档槽位数量 = 3;
 export const 自动存档槽位 = 'auto';
@@ -24,9 +27,15 @@ export type 存档内容 = {
   游戏时间分钟: number;
   进度: number;
   地名: string;
+  成就?: 成就存档;
+  完成度?: 完成度存档;
+  室内探索?: string[];
+  载具收集?: string[];
+  地名探索?: string[];
 };
 
-export type 存档文件 = { 版本: number; 保存时间: number; 校验: string; 内容: 存档内容 };
+export type 存档权威 = '本地' | '服务端';
+export type 存档文件 = { 版本: number; 保存时间: number; 校验: string; 权威: 存档权威; 内容: 存档内容 };
 
 export type 存档错误 = '格式' | '缺版本' | '版本过新' | '版本过旧' | '校验不符' | '字段缺失';
 
@@ -72,6 +81,11 @@ export function 规范化内容(原始: unknown): 存档内容 | null {
     const 记录 = (值 ?? {}) as Record<string, unknown>;
     武器[文本(编号, 32)] = { magazine: 整数(记录.magazine), reserve: 整数(记录.reserve) };
   }
+  const 成就 = 源.成就 && typeof 源.成就 === 'object' ? 序列化成就(反序列化成就(源.成就).状态) : null;
+  const 完成度 = 源.完成度 && typeof 源.完成度 === 'object' ? 恢复完成度存档(源.完成度) : null;
+  const 室内探索 = 规范化编号表(源.室内探索);
+  const 载具收集 = 规范化编号表(源.载具收集);
+  const 地名探索 = 规范化编号表(源.地名探索);
   return {
     角色: 文本(源.角色, 24) || 'lucia',
     位置: { x, y: 有限(位置源.y, 0), z },
@@ -115,13 +129,40 @@ export function 规范化内容(原始: unknown): 存档内容 | null {
     游玩秒数: 整数(源.游玩秒数),
     游戏时间分钟: 整数(源.游戏时间分钟),
     进度: Math.max(0, Math.min(100, Math.round(有限(源.进度)))),
-    地名: 文本(源.地名, 64)
+    地名: 文本(源.地名, 64),
+    ...(成就 ? { 成就 } : {}),
+    ...(完成度 ? { 完成度 } : {}),
+    ...(室内探索.length > 0 ? { 室内探索 } : {}),
+    ...(载具收集.length > 0 ? { 载具收集 } : {}),
+    ...(地名探索.length > 0 ? { 地名探索 } : {})
   };
 }
 
-export function 序列化存档(内容: 存档内容, 保存时间 = Date.now()): string {
+const 探索编号上限 = 200;
+
+function 规范化编号表(原始: unknown): string[] {
+  if (!Array.isArray(原始)) return [];
+  const 结果: string[] = [];
+  for (const 值 of 原始) {
+    if (typeof 值 !== 'string') continue;
+    const 编号 = 值.slice(0, 64);
+    if (编号.length === 0 || 结果.includes(编号)) continue;
+    结果.push(编号);
+    if (结果.length >= 探索编号上限) break;
+  }
+  return 结果;
+}
+
+function 恢复完成度存档(原始: unknown): 完成度存档 | null {
+  const 领域 = new 完成度领域();
+  领域.恢复(原始);
+  const 存档 = 领域.存档();
+  return 存档.最近获得.length > 0 || 存档.里程碑已领.length > 0 ? 存档 : null;
+}
+
+export function 序列化存档(内容: 存档内容, 保存时间 = Date.now(), 权威: 存档权威 = '本地'): string {
   const 内容文本 = JSON.stringify(内容);
-  return JSON.stringify({ 版本: 存档版本, 保存时间: 整数(保存时间), 校验: 校验和(内容文本), 内容 });
+  return JSON.stringify({ 版本: 存档版本, 保存时间: 整数(保存时间), 校验: 校验和(内容文本), 权威: 权威 === '服务端' ? '服务端' : '本地', 内容 });
 }
 
 export function 解析存档(文本值: unknown): 解析结果 {
@@ -139,7 +180,7 @@ export function 解析存档(文本值: unknown): 解析结果 {
   if (!内容) return { 成功: false, 原因: '字段缺失' };
   const 校验 = 文本(记录.校验, 16);
   if (!校验 || 校验 !== 校验和(JSON.stringify(记录.内容))) return { 成功: false, 原因: '校验不符' };
-  return { 成功: true, 存档: { 版本, 保存时间: 整数(记录.保存时间), 校验, 内容 } };
+  return { 成功: true, 存档: { 版本, 保存时间: 整数(记录.保存时间), 校验, 权威: 记录.权威 === '服务端' ? '服务端' : '本地', 内容 } };
 }
 
 export function 错误文案键(原因: 存档错误): string {
@@ -217,7 +258,7 @@ export type 玩家设置存档 = {
   键位?: Record<string, string[]>;
   鼠标?: Record<string, string | number | boolean>;
   触屏?: Record<string, string | number | boolean>;
-  画质?: { 档位?: string; 帧率?: number; 开关?: Record<string, boolean> };
+  画质?: { 档位?: string; 帧率?: number; 开关?: Record<string, boolean>; 自适应?: boolean; 缩放比例?: number };
   声音?: boolean;
 };
 
@@ -227,8 +268,8 @@ const 设置字幕时机 = new Set(['关闭', '仅任务', '全部']);
 const 设置字幕大小 = new Set(['小', '中', '大']);
 const 设置字幕背景 = new Set(['无', '半透明', '实心']);
 const 设置画质档位 = new Set(['low', 'medium', 'high']);
-const 设置画质开关键 = ['阴影', '反射', '环境光遮蔽', '泛光'] as const;
-const 设置画质开关旧键: Record<string, string> = { shadows: '阴影', reflections: '反射', ao: '环境光遮蔽', bloom: '泛光' };
+const 设置画质开关键 = ['阴影', '反射', '环境光遮蔽', '泛光', '云', '粒子', '植被'] as const;
+const 设置画质开关旧键: Record<string, string> = { shadows: '阴影', reflections: '反射', ao: '环境光遮蔽', bloom: '泛光', clouds: '云', particles: '粒子', vegetation: '植被' };
 const 设置文本上限 = 32;
 const 设置条数上限 = 128;
 const 设置字节上限 = 8192;
@@ -293,6 +334,8 @@ export function 规范化玩家设置(原始: unknown): 玩家设置存档 | und
       }
       if (Object.keys(开关).length > 0) 画质.开关 = 开关;
     }
+    if (typeof 画质源.自适应 === 'boolean') 画质.自适应 = 画质源.自适应;
+    if (typeof 画质源.缩放比例 === 'number' && Number.isFinite(画质源.缩放比例)) 画质.缩放比例 = Math.max(0.5, Math.min(1, Math.round(画质源.缩放比例 * 100) / 100));
     if (Object.keys(画质).length > 0) 结果.画质 = 画质;
   }
   if (typeof 源.声音 === 'boolean') 结果.声音 = 源.声音;

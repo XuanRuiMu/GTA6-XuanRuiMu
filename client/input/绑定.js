@@ -1,7 +1,9 @@
 import { 动作表, 动作顺序, 取动作定义 } from './动作.js';
+import { 键鼠方案存储键, 输入方案版本 } from '../../shared/domain/输入方案.js';
 
-export const 绑定存储键 = 'leonida.input.binding';
-export const 绑定版本 = 1;
+export const 绑定存储键 = 键鼠方案存储键;
+export const 旧绑定存储键 = 'leonida.input.binding';
+export const 绑定版本 = 输入方案版本;
 
 const 鼠标键名 = {
   Mouse0: '左键',
@@ -111,7 +113,8 @@ export function 是否冲突(甲动作, 甲键, 乙动作, 乙键) {
 
 export function 归一化绑定(原始) {
   const 来源 = 原始 && typeof 原始 === 'object' && !Array.isArray(原始) ? 原始 : {};
-  const 表 = 来源.绑定 && typeof 来源.绑定 === 'object' && !Array.isArray(来源.绑定) ? 来源.绑定 : 来源;
+  const 容器 = 来源.方案 && typeof 来源.方案 === 'object' && !Array.isArray(来源.方案) ? 来源.方案 : 来源.绑定;
+  const 表 = 容器 && typeof 容器 === 'object' && !Array.isArray(容器) ? 容器 : 来源;
   const 结果 = {};
   const 占用 = new Map();
   for (const 动作 of 动作顺序) {
@@ -143,12 +146,20 @@ export function 恢复默认绑定() {
 
 let 当前绑定 = 读取绑定();
 
-function 读取存储文本() {
+function 读取存储文本(存储, 键) {
   try {
-    return globalThis.localStorage?.getItem(绑定存储键) ?? null;
+    if (存储 && typeof 存储.读取 === 'function') return 存储.读取(键) ?? null;
+    return globalThis.localStorage?.getItem(键) ?? null;
   } catch {
     return null;
   }
+}
+
+function 写入存储文本(存储, 键, 值) {
+  try {
+    if (存储 && typeof 存储.保存 === 'function') 存储.保存(键, 值);
+    else globalThis.localStorage?.setItem(键, 值);
+  } catch {}
 }
 
 function 解析存储(文本) {
@@ -160,26 +171,31 @@ function 解析存储(文本) {
   }
 }
 
+export function 迁移旧绑定(旧值) {
+  return { 版本: 输入方案版本, 方案: 归一化绑定(旧值) };
+}
+
 export function 读取绑定(存储) {
   try {
-    const 文本 = 存储 && typeof 存储.读取 === 'function' ? 存储.读取(绑定存储键) : 读取存储文本();
-    return 归一化绑定(解析存储(文本));
+    const 新文本 = 读取存储文本(存储, 绑定存储键);
+    if (新文本) return 归一化绑定(解析存储(新文本));
+    const 旧文本 = 读取存储文本(存储, 旧绑定存储键);
+    if (!旧文本) return 恢复默认绑定();
+    const 迁移 = 迁移旧绑定(解析存储(旧文本));
+    写入存储文本(存储, 绑定存储键, JSON.stringify(迁移));
+    return 迁移.方案;
   } catch {
     return 恢复默认绑定();
   }
 }
 
 export function 序列化绑定(绑定) {
-  return JSON.stringify({ 版本: 绑定版本, 绑定: 归一化绑定(绑定) });
+  return JSON.stringify(迁移旧绑定(绑定));
 }
 
 export function 保存绑定(绑定, 存储) {
   const 归一 = 归一化绑定(绑定);
-  try {
-    const 文本 = JSON.stringify({ 版本: 绑定版本, 绑定: 归一 });
-    if (存储 && typeof 存储.保存 === 'function') 存储.保存(绑定存储键, 文本);
-    else globalThis.localStorage?.setItem(绑定存储键, 文本);
-  } catch {}
+  写入存储文本(存储, 绑定存储键, JSON.stringify(迁移旧绑定(归一)));
   当前绑定 = 归一;
   return 归一;
 }

@@ -67,3 +67,45 @@ test('场景可见性_视距档缩半径后远网格退出投影', () => {
   for (let i = 0; i < 120; i++) 更新场景剔除({ x: 5000, y: 0, z: 5000 });
   assert.equal(普通.castShadow, false);
 });
+
+function 造实例批(几何: THREE.BufferGeometry, 数量: number, 跨度: number, 材质: THREE.Material = new THREE.MeshBasicNodeMaterial()): THREE.InstancedMesh {
+  const 批 = new THREE.InstancedMesh(几何, 材质, 数量);
+  const 矩阵 = new THREE.Matrix4();
+  const 列 = Math.ceil(Math.sqrt(数量));
+  for (let i = 0; i < 数量; i++) {
+    矩阵.makeTranslation((i % 列) * (跨度 / 列) - 跨度 / 2, 0, Math.floor(i / 列) * (跨度 / 列) - 跨度 / 2);
+    批.setMatrixAt(i, 矩阵);
+  }
+  批.count = 数量;
+  批.instanceMatrix.needsUpdate = true;
+  return 批;
+}
+
+test('场景可见性_低三角量整批道具不切块', () => {
+  const scene = new THREE.Scene();
+  const 根 = new THREE.Group();
+  scene.add(根);
+  const 批 = 造实例批(new THREE.BoxGeometry(1, 1, 1), 2000, 2000);
+  批.castShadow = false;
+  根.add(批);
+  布置场景剔除(scene, [根], null);
+  const 实例网格: THREE.InstancedMesh[] = [];
+  scene.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) 实例网格.push(o as THREE.InstancedMesh); });
+  assert.equal(实例网格.length, 1, '低三角量整批道具必须保持单次绘制');
+  assert.equal(实例网格[0], 批);
+});
+
+test('场景可见性_高三角量整批按跨度切块且块数有上限', () => {
+  const scene = new THREE.Scene();
+  const 根 = new THREE.Group();
+  scene.add(根);
+  const 批 = 造实例批(new THREE.BoxGeometry(1, 1, 1, 16, 16, 16), 400, 2000, new THREE.MeshStandardNodeMaterial());
+  批.castShadow = false;
+  根.add(批);
+  布置场景剔除(scene, [根], null);
+  const 实例网格: THREE.InstancedMesh[] = [];
+  scene.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) 实例网格.push(o as THREE.InstancedMesh); });
+  assert.ok(实例网格.length > 1, '高三角量整批必须切块');
+  assert.ok(实例网格.length <= 49, `切块数 ${实例网格.length} 超过上限`);
+  assert.ok(!实例网格.includes(批), '原整批应被替换');
+});

@@ -11,8 +11,12 @@ import { 解析客户端消息, 协议版本, 协议兼容, type 服务端消息
 import { 反馈不存在原因, 反馈列表上限, 反馈已处理原因, 反馈频繁原因, 生成反馈列表, 统计未读 } from '../../shared/domain/反馈领域.js';
 import { 世界房间 } from '../world/世界房间.js';
 import { 登车拒绝文本键 } from '../../shared/domain/登车载具.js';
+import { 转账拒绝文案键 } from '../../shared/domain/转账领域.js';
+import { 队伍拒绝文案键 } from '../../shared/domain/队伍领域.js';
 import { 本地账号桥, type 账号桥, type 会话用户 } from '../persistence/账号桥接.js';
 import { 共享账号桥 } from '../persistence/共享账号桥.js';
+import { 建存档库, type 存档库 } from '../persistence/存档库.js';
+import type { 玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 创建账号应用, type 账号接口依赖 } from './账号接口.js';
 
 const 语音合成超时毫秒 = 15000;
@@ -26,11 +30,52 @@ const 语音文本最大长度 = 200;
 const 语音音色最大长度 = 64;
 const 语音日志文本长度 = 50;
 const 默认音色 = 'zh-CN-XiaoxiaoNeural';
+const 近战动作表: ReadonlySet<string> = new Set(['combat:melee', 'combat:guard', 'combat:dodge', 'combat:grab', 'combat:release', 'combat:escape', 'combat:execute']);
+const 重开拒绝文本键: Readonly<Record<string, string>> = Object.freeze({
+  MISSION_RESTART_NOT_FOUND: '任务.重开.无此任务',
+  MISSION_RESTART_NOT_COMPLETED: '任务.重开.仅限已完成',
+  MISSION_RESTART_BUSY: '任务.重开.已有任务',
+  MISSION_RESTART_UNSUPPORTED: '任务.重开.不支持'
+});
+const 队伍动作表: ReadonlySet<string> = new Set(['invite', 'accept', 'room:decline', 'room:leave', 'room:kick', 'room:transfer', 'player:interact']);
+const 载具动作键: Readonly<Record<string, string>> = Object.freeze({
+  STORAGE_TOO_FAR: '载具.拒绝.载具不在附近',
+  STORAGE_OCCUPIED: '载具.拒绝.载具被占用',
+  STORAGE_NOT_OPEN: '载具.拒绝.储物未打开',
+  STORAGE_UNKNOWN_ITEM: '载具.拒绝.未知物品',
+  STORAGE_INVALID_COUNT: '载具.拒绝.件数非法',
+  STORAGE_NOT_OWNED: '载具.拒绝.未拥有',
+  STORAGE_FULL_GRID: '载具.拒绝.超出格数',
+  STORAGE_FULL_COUNT: '载具.拒绝.超出件数',
+  STORAGE_OVER_WEIGHT: '载具.拒绝.超出载重',
+  STORAGE_NOT_ENOUGH: '载具.拒绝.数量不足',
+  STORAGE_BACKPACK_FULL: '载具.拒绝.背包已满',
+  GARAGE_NO_VEHICLE: '车库.拒绝.无此载具',
+  GARAGE_NOT_OWNER: '车库.拒绝.非本人载具',
+  GARAGE_FULL: '车库.拒绝.车位已满',
+  GARAGE_ALREADY_STORED: '车库.拒绝.已在车库',
+  GARAGE_NOT_STORED: '车库.拒绝.不在车库',
+  GARAGE_STOLEN: '车库.拒绝.载具被盗',
+  GARAGE_TOO_FAR: '车库.拒绝.不在车库范围',
+  GARAGE_NOT_ENOUGH_CASH: '车库.拒绝.现金不足',
+  GARAGE_COOLDOWN: '车库.拒绝.召唤冷却',
+  GARAGE_NO_ROAD: '车库.拒绝.附近无道路',
+  GARAGE_IN_USE: '车库.拒绝.载具使用中',
+  MOD_UNKNOWN_PART: '改装.拒绝.未知部件',
+  MOD_INCOMPATIBLE: '改装.拒绝.不兼容',
+  MOD_MAX_LEVEL: '改装.拒绝.已满级',
+  MOD_NOT_ENOUGH_CASH: '改装.拒绝.现金不足',
+  MOD_NOTHING_TO_REMOVE: '改装.拒绝.无可拆',
+  MOD_NOT_OWNER: '改装.拒绝.非本人载具'
+});
+function 判近战动作(动作: string): boolean {
+  return 近战动作表.has(动作);
+}
 
 interface 连接状态 { id?: string; 已认证: boolean; 认证中: boolean; 会话令牌?: string }
 const 玩法日志 = (级别: 'info' | 'warn' | 'error', 事件: string, 细节: Record<string, unknown> = {}) => console[级别](`[世界] ${事件} ${JSON.stringify(细节)}`);
 
-export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 账号接口?: Partial<账号接口依赖>; 语音合成?: (文本: string, 音色: string) => Promise<Buffer>; 语音限流上限?: number; 反馈操作间隔毫秒?: number } = {}) {
+export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 存档库?: 存档库; 账号接口?: Partial<账号接口依赖>; 语音合成?: (文本: string, 音色: string) => Promise<Buffer>; 语音限流上限?: number; 反馈操作间隔毫秒?: number } = {}) {
   const app = express();
   const 账号模式 = process.env.GTA6_ACCOUNT_MODE ?? (process.env.GTA6_DATABASE_URL || process.env.DATABASE_URL ? 'shared' : 'local');
   if (!['shared', 'local'].includes(账号模式)) throw new Error('GTA6_ACCOUNT_MODE_INVALID');
@@ -228,8 +273,14 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/world', maxPayload: 64 * 1024 });
   const room = options.房间 ?? new 世界房间();
+  const 权威连接串 = 账号模式 === 'shared' ? process.env.GTA6_DATABASE_URL ?? process.env.DATABASE_URL : undefined;
+  const 存档库 = options.存档库 ?? 建存档库({ 连接串: 权威连接串, 日志: 玩法日志 });
+  if (options.存档库 === undefined && 权威连接串) {
+    存档库.准备().catch(() => 玩法日志('warn', '权威存档建表失败', { 表: 'GTA6权威存档' }));
+  }
   if (process.env.GTA6_MOVE_PROBE) app.get('/debug/move-probe', (_req, res) => res.status(200).json({ status: 'ok', 记录: room.取移动探针() }));
   room.离线存档保存 = (id, save) => { 入队(async () => { await 桥.保存存档(id, save); }, '存档失败', { 用户: id, 来源: '离线' }); };
+  room.资金变动提交 = ids => { for (const id of ids) 持久化(id); };
   const 保存反馈 = 桥.保存反馈 ? 桥.保存反馈.bind(桥) : null;
   const 读取反馈 = 桥.读取反馈 ? 桥.读取反馈.bind(桥) : null;
   const 撤回反馈 = 桥.撤回反馈 ? 桥.撤回反馈.bind(桥) : null;
@@ -284,7 +335,12 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   };
   const 持久化 = (id: string) => {
     const save = room.存档(id);
-    if (save) 入队(async () => { await 桥.保存存档(id, save); }, '存档失败', { 用户: id });
+    if (!save) return;
+    const 槽位 = room.取存档槽位(id);
+    入队(async () => {
+      await 桥.保存存档(id, save);
+      await 存档库.写入(id, 槽位, save as 玩家存档);
+    }, '存档失败', { 用户: id, 槽位 });
   };
   const 设置在线 = async (id: string, online: boolean) => {
     if (!桥.设置在线) return;
@@ -360,11 +416,21 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
           if (!成功) {
             const 射击原因 = 动作 === 'combat:shoot' ? room.射击拒绝(state.id!) : null;
             if (动作 === 'combat:shoot' && 射击原因 === null) return false;
+            const 近战动作 = 判近战动作(动作);
+            const 近战原因 = 近战动作 ? room.近战拒绝(state.id!) : null;
+            if (近战动作 && 近战原因 === null) return false;
             const 物品原因 = 动作.startsWith('item:') ? room.物品拒绝(state.id!) : null;
             const 登车 = 动作 === 'enter' ? room.登车拒绝(state.id!, String(参数[0] ?? ''), 参数[1] === 1 ? 'passenger' : 'driver') : null;
-            const 码 = 登车?.码 ?? (射击原因 === null ? 'ACTION_REJECTED' : 'SHOT_REJECTED');
-            玩法日志('warn', '动作拒绝', { 用户: state.id, 动作, 码, ...(射击原因 === null ? {} : { 射击原因 }), ...(物品原因 === null ? {} : { 物品原因 }), ...(typeof 登车?.距离米 === 'number' ? { 平面距离: Number(登车.距离米.toFixed(2)) } : {}) });
-            send(socket, { type: 'action:rejected', code: 码, messageKey: 登车 ? 登车拒绝文本键(登车.码) : 物品原因 !== null ? `物品.原因.${物品原因}` : 射击原因 === null ? '操作失败' : `战斗.${射击原因}`, action: 动作, ...(射击原因 === null ? {} : { 原因: 射击原因 }), ...(物品原因 === null ? {} : { 原因: 物品原因 }) });
+            const 载具拒绝 = room.动作拒绝信息(state.id!);
+            const 载具码 = 载具拒绝 && 载具拒绝.动作 === 动作 ? 载具拒绝.码 : null;
+            const 转账码 = 动作 === 'bank:transfer' ? room.转账拒绝(state.id!) : null;
+            const 重开码 = 动作 === 'mission:restart' ? room.重开拒绝(state.id!) : null;
+            const 队伍码 = 队伍动作表.has(动作) ? room.队伍拒绝(state.id!) : null;
+            const 码 = 转账码 ?? 重开码 ?? 队伍码 ?? 登车?.码 ?? 载具码 ?? (近战原因 !== null ? 'MELEE_REJECTED' : 射击原因 === null ? 'ACTION_REJECTED' : 'SHOT_REJECTED');
+            const 原因 = 近战原因 ?? 射击原因 ?? 物品原因 ?? 载具码;
+            玩法日志('warn', '动作拒绝', { 用户: state.id, 动作, 码, ...(射击原因 === null ? {} : { 射击原因 }), ...(近战原因 === null ? {} : { 近战原因 }), ...(物品原因 === null ? {} : { 物品原因 }), ...(typeof 登车?.距离米 === 'number' ? { 平面距离: Number(登车.距离米.toFixed(2)) } : {}) });
+            const 键 = 转账码 ? 转账拒绝文案键[转账码] : 重开码 ? 重开拒绝文本键[重开码] ?? '操作失败' : 队伍码 ? 队伍拒绝文案键[队伍码] : 登车 ? 登车拒绝文本键(登车.码) : 载具码 !== null ? 载具动作键[载具码] ?? '操作失败' : 近战原因 !== null ? `战斗.近战.${近战原因}` : 物品原因 !== null ? `物品.原因.${物品原因}` : 射击原因 === null ? '操作失败' : `战斗.${射击原因}`;
+            send(socket, { type: 'action:rejected', code: 码, messageKey: 键, action: 动作, ...(原因 === null || 原因 === undefined ? {} : { 原因 }) });
           }
           return 成功;
         };
@@ -373,7 +439,13 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'weapon:fire') return void 执行动作('fire', message.held);
         if (message.type === 'weapon:cycle') return void 执行动作('weapon:cycle', message.direction);
         if (message.type === 'combat:shoot') return void 执行动作('combat:shoot', message.held === true);
-        if (message.type === 'combat:melee') return void 执行动作('combat:melee', message.招式);
+        if (message.type === 'combat:melee') return void 执行动作('combat:melee', message.招式, message.目标);
+        if (message.type === 'combat:guard') return void 执行动作('combat:guard', message.按住);
+        if (message.type === 'combat:dodge') return void 执行动作('combat:dodge', message.方向);
+        if (message.type === 'combat:grab') return void 执行动作('combat:grab', message.目标);
+        if (message.type === 'combat:release') return void 执行动作('combat:release');
+        if (message.type === 'combat:escape') return void 执行动作('combat:escape');
+        if (message.type === 'combat:execute') return void 执行动作('combat:execute', message.目标);
         if (message.type === 'traffic:explosion') return void 执行动作('traffic:explosion', message.x, message.z);
         if (message.type === 'traffic:struck') {
           room.街面撞击(state.id!, message.x, message.z, message.speed);
@@ -410,8 +482,21 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'item:split') return void 执行动作('item:split', message.物品id, message.槽位, undefined, message.数量);
         if (message.type === 'item:merge') return void 执行动作('item:merge', message.物品id, message.槽位);
         if (message.type === 'item:pickup') return void 执行动作('item:pickup', message.掉落id);
+        if (message.type === 'storage:open') return void 执行动作('storage:open', message.vehicleId);
+        if (message.type === 'storage:close') return void 执行动作('storage:close');
+        if (message.type === 'storage:put') return void 执行动作('storage:put', message.物品id, message.数量);
+        if (message.type === 'storage:take') return void 执行动作('storage:take', message.物品id, message.数量);
+        if (message.type === 'garage:store') return void 执行动作('garage:store', message.vehicleId);
+        if (message.type === 'garage:take') return void 执行动作('garage:take', message.vehicleId);
+        if (message.type === 'garage:summon') return void 执行动作('garage:summon', message.vehicleId);
+        if (message.type === 'garage:sell') return void 执行动作('garage:sell', message.vehicleId);
+        if (message.type === 'garage:insure') return void 执行动作('garage:insure', message.vehicleId);
+        if (message.type === 'garage:recover') return void 执行动作('garage:recover', message.vehicleId);
+        if (message.type === 'mod:install') return void 执行动作('mod:install', message.vehicleId, message.类别);
+        if (message.type === 'mod:remove') return void 执行动作('mod:remove', message.vehicleId, message.类别);
         if (message.type === 'bank:deposit') return void 执行动作('bank:deposit', message.amount);
         if (message.type === 'bank:withdraw') return void 执行动作('bank:withdraw', message.amount);
+        if (message.type === 'bank:transfer') return void 执行动作('bank:transfer', message.targetId, message.amount, message.requestId);
         if (message.type === 'play:start') return void 执行动作('play:start', `${message.gameId}|${message.venueId}`);
         if (message.type === 'play:act') return void 执行动作('play:act', message.value);
         if (message.type === 'play:place') return void 执行动作('play:place', message.x, message.z);
@@ -422,19 +507,49 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'play:abort') return void 执行动作('play:abort');
         if (message.type === 'collect:take') return void 执行动作('collect:take', message.item);
         if (message.type === 'event:intervene') return void 执行动作('event:intervene', message.事件id, message.介入);
+        {
+          const 动作消息 = message as { type: string; id?: string };
+          if (动作消息.type === 'achievement:claim') return void 执行动作('achievement:claim', 动作消息.id);
+        }
         if (message.type === 'casino:buy') return void 执行动作('casino:buy', message.amount);
         if (message.type === 'casino:cashout') return void 执行动作('casino:cashout', message.amount);
         if (message.type === 'casino:play') return void 执行动作('casino:play', message.gameId, message.bet ?? 100, message.roundId);
         if (message.type === 'shop:buy') return void 执行动作('shop:buy', message.itemId);
         if (message.type === 'animal:interact') return void 执行动作('animal:interact', message.animalId, message.interaction === 'praise' ? 1 : message.interaction === 'feed' ? 2 : 0);
         if (message.type === 'save:load') {
-          const 结果 = room.恢复存档(state.id, message);
-          if (结果.ok) {
-            持久化(state.id);
-            return;
+          const id = state.id;
+          void (async () => {
+            let 权威: 玩家存档 | null = null;
+            try { 权威 = await 存档库.读取(id, message.槽位); } catch (错误) {
+              玩法日志('warn', '权威存档读取失败', { 用户: id, 槽位: message.槽位, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+            }
+            if (已关闭 || socket.readyState !== socket.OPEN) return;
+            const 结果 = room.恢复权威存档(id, message, 权威);
+            if (!结果.ok) {
+              玩法日志('warn', '存档恢复拒绝', { 用户: id, 原因: 结果.原因 });
+              return send(socket, { type: 'action:rejected', code: 'SAVE_REJECTED', messageKey: '操作失败', action: 'save:load', 原因: 结果.原因, 说明: 结果.说明 });
+            }
+            const 快照 = room.存档(id);
+            if (快照) {
+              try { await 存档库.写入(id, message.槽位, 快照 as 玩家存档); } catch (错误) {
+                玩法日志('warn', '权威存档写入失败', { 用户: id, 槽位: message.槽位, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+              }
+            }
+          })();
+          return;
+        }
+        if (message.type === 'save:save') {
+          const id = state.id;
+          const 结果 = room.保存玩家进度(id, message);
+          if (!结果.ok) {
+            玩法日志('warn', '存档保存拒绝', { 用户: id, 原因: 结果.原因 });
+            return send(socket, { type: 'action:rejected', code: 'SAVE_REJECTED', messageKey: '操作失败', action: 'save:save', 原因: 结果.原因, 说明: 结果.说明 });
           }
-          玩法日志('warn', '存档恢复拒绝', { 用户: state.id, 原因: 结果.原因 });
-          return send(socket, { type: 'action:rejected', code: 'SAVE_REJECTED', messageKey: '操作失败', action: 'save:load', 原因: 结果.原因, 说明: 结果.说明 });
+          const 快照 = room.存档(id);
+          if (快照) {
+            入队(async () => { await 存档库.写入(id, message.槽位, 快照 as 玩家存档); }, '存档失败', { 用户: id, 槽位: message.槽位 });
+          }
+          return;
         }
         if (message.type === '反馈:提交') {
           const 结果 = room.提交反馈(state.id, message);
@@ -521,6 +636,10 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
           return;
         }
         if (message.type === 'room:accept') return void 执行动作('accept', message.inviteId);
+        if (message.type === 'room:decline') return void 执行动作('room:decline', message.inviteId);
+        if (message.type === 'room:leave') return void 执行动作('room:leave');
+        if (message.type === 'room:kick') return void 执行动作('room:kick', message.targetId);
+        if (message.type === 'room:transfer') return void 执行动作('room:transfer', message.targetId);
       } catch (错误) {
         玩法日志('error', '消息处理失败', { 原因: 错误 instanceof Error ? 错误.message : '未知错误', 用户: state.id ?? null });
         send(socket, { type: 'error', code: 'SERVER_ERROR', messageKey: '网络错误' });
@@ -558,6 +677,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         await 持久化队列;
         await Promise.allSettled([...清理任务]);
         await Promise.all([...连接数.keys()].map(id => 设置在线(id, false)));
+      await 存档库.关闭();
       await 桥.关闭();
     })();
     return 关闭Promise;

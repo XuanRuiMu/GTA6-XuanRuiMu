@@ -1,6 +1,6 @@
 import * as 意图 from '../input/意图.js';
 import { 取文本 } from '../locales/index.js';
-import { 任务目标文本, type 任务界面项 } from './任务界面.js';
+import { 任务目标文本, 任务对白文本, 目标变化文案, type 任务界面项 } from './任务界面.js';
 
 export type 目标HUD内容 = { 任务名: string; 目标: string; 进度: string };
 
@@ -15,6 +15,11 @@ export function 目标HUD内容(任务: 任务界面项 | null | undefined): 目
   const 已完成 = Math.max(0, Math.min(总步骤, Math.floor(任务.已完成步骤)));
   const 进度 = 总步骤 > 1 ? 取文本('目标.进度').replace('{当前}', String(已完成)).replace('{总数}', String(总步骤)) : '';
   return { 任务名: 任务.名称, 目标, 进度 };
+}
+
+export function 目标提示台词(任务: 任务界面项 | null | undefined): string {
+  if (!任务 || !任务.原生) return '';
+  return 任务对白文本(任务.id, '提示');
 }
 
 export function 奖励飘字(金额: unknown): string {
@@ -106,4 +111,8 @@ export class 任务目标HUD {
     区域.getBoundingClientRect();
     区域.classList.add('objective-hud-flash');
   }
+}
+
+export function 目标变化提示(前一: unknown, 后一: unknown): string {
+  return 目标变化文案(前一, 后一);
 }

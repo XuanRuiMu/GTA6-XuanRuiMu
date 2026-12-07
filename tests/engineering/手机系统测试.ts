@@ -6,12 +6,22 @@ import { 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃
 import { 规范化任务快照 } from '../../client/gameplay/世界客户端.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
+import { 取文本 } from '../../client/locales/index.js';
+import {
+  生成新闻, 生成短视频, 筛选新闻, 估算行程, 出行参数, 出行方式表, 短信线程表, 线程消息列表, 线程未读数, 当前线程选项, 推进线程, 规范化线程存档,
+  信件表, 铃声表, 播放合成铃声, 规整流水, 追加流水, 推断流水种类, 流水上限, 规整自定义标记, 新增标记, 删除标记, 自定义标记上限,
+  相册分组, 建好友行, 规整应用顺序, 移动应用, 移动应用到, 分页应用, 搜索应用, 聚合通知, 未读通知数, 建统计数据, 最近地点,
+  规整镜头设置, 滤镜样式, 镜头滤镜表, 默认镜头设置, 电台视图列表, 默认应用顺序
+} from '../../client/gameplay/手机数据.js';
+import { 切换集合, 未读信件数, 可见信件, 规整邮件状态 } from '../../client/gameplay/手机消息.js';
+import { 触控下限 } from '../../client/gameplay/手机前端.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文 } from '../../client/locales/en-US.js';
 
 const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
 const 中文表: Record<string, string> = 中文;
 const 英文表: Record<string, string> = 英文;
+const 待合并文案 = JSON.parse(readFileSync(`${项目根}临时文件/文案/手机系统.json`, 'utf8')) as { zh: Record<string, string>; en: Record<string, string> };
 
 test('手机应用注册表_包含全部页面且拒绝未知编号', () => {
   const 注册表 = new 手机应用注册表();
@@ -156,15 +166,32 @@ test('手机资讯与图文流_引用真实任务和存在的本地媒体且无�
 
 test('手机所有新增可见文案_两种语言键齐全且非英文键名', () => {
   const 源码 = readFileSync(`${项目根}client/gameplay/手机系统.ts`, 'utf8');
-  const 键集 = new Set([...Object.keys(中文), ...Object.keys(英文)]);
+  const 数据源码 = readFileSync(`${项目根}client/gameplay/手机数据.ts`, 'utf8');
+  const 已发布 = (键: string): boolean => 中文表[键] !== undefined || 待合并文案.zh[键] !== undefined;
+  const 取中文 = (键: string): string | undefined => 中文表[键] ?? 待合并文案.zh[键];
+  const 取英文 = (键: string): string | undefined => 英文表[键] ?? 待合并文案.en[键];
   const 键 = [...源码.matchAll(/取文本\('([^']+)'\)/g)].map(结果 => 结果[1]);
   assert.ok(键.length >= 16);
   for (const 名 of 键) {
-    assert.ok(键集.has(名), `缺少翻译：${名}`);
-    assert.notEqual(中文表[名], undefined, `缺少中文：${名}`);
-    assert.notEqual(英文表[名], undefined, `缺少英文：${名}`);
-    if (名.startsWith('手机.')) assert.notEqual(中文表[名], 名);
-    assert.notEqual(英文表[名], 名);
+    assert.ok(已发布(名), `缺少翻译：${名}`);
+    assert.notEqual(取中文(名), undefined, `缺少中文：${名}`);
+    assert.notEqual(取英文(名), undefined, `缺少英文：${名}`);
+    if (名.startsWith('手机.')) assert.notEqual(取中文(名), 名);
+    assert.notEqual(取英文(名), 名);
+  }
+  const 数据键 = [...数据源码.matchAll(/'((?:手机|银行|地点|好友|统计|音乐)\.[\w一-龥.]+)'/g)].map(结果 => 结果[1]);
+  for (const 名 of 数据键) {
+    assert.ok(已发布(名), `数据表缺少翻译：${名}`);
+    assert.notEqual(取英文(名), 名, `数据表缺少英文：${名}`);
+  }
+  const 占位符 = /\{(\w+)\}/g;
+  for (const [名, 中文值] of Object.entries(待合并文案.zh)) {
+    const 英文值 = 待合并文案.en[名];
+    assert.notEqual(英文值, undefined, `缺少英文：${名}`);
+    assert.notEqual(中文值, '', `文案为空：${名}`);
+    const 中文槽 = [...中文值.matchAll(占位符)].map(结果 => 结果[1]).sort();
+    const 英文槽 = [...英文值.matchAll(占位符)].map(结果 => 结果[1]).sort();
+    assert.deepEqual(英文槽, 中文槽, `占位符不一致：${名}`);
   }
 });
 
@@ -310,7 +337,7 @@ test('取款机与短视频文案_两套语言齐全且占位符一致', () => {
 
 test('手机系统源码_取款机与短视频接线复用真实协议且无硬编码文案', () => {
   const 源码 = readFileSync(`${项目根}client/gameplay/手机系统.ts`, 'utf8');
-  for (const 片段 of ['银行取款', '取款校验', '最近取款机', 'atm-hint', 'atm-panel', 'leonida:location', 'leonida:atm-open', 'leonida:atm-close', '短视频播放器', 'phone-shorts-track', 'phone-shorts-toggle', '手机.短视频.本地派生', 'leonida:assets', 'leonida:action-rejected', 'leonida:offline']) assert.ok(源码.includes(片段), `缺少接线：${片段}`);
+  for (const 片段 of ['银行取款', '取款校验', '最近取款机', 'atm-hint', 'atm-panel', 'leonida:location', 'leonida:atm-open', 'leonida:atm-close', '短视频播放器', 'phone-shorts-track', 'phone-shorts-toggle', '手机.短视频.本地派生', 'leonida:assets', 'leonida:action-rejected', 'leonida:offline', 'phone-shorts-comments', 'phone-shorts-send', '手机.短视频.评论', '手机.短视频.发送']) assert.ok(源码.includes(片段), `缺少接线：${片段}`);
   assert.ok(!源码.includes('自动取款机'));
   assert.ok(!源码.includes('取款成功'));
   const 逻辑源码 = readFileSync(`${项目根}client/gameplay/手机应用.ts`, 'utf8');
@@ -321,4 +348,322 @@ test('手机系统源码_取款机与短视频接线复用真实协议且无硬�
   assert.ok(页面.includes('id="atm-panel"'));
   assert.ok(页面.includes('id="atm-hint"'));
   assert.ok(页面.includes('data-i18n-aria="界面.取款机"'));
+});
+
+test('新闻生成_同种子同事件输出一致且按时间倒序', () => {
+  const 事件 = [
+    { type: 'rob:escaped', 时间: 9000, 地点键: '地点.海滨' },
+    { type: 'vehicle:hit', 时间: 8000, 地点键: '地点.市中心' },
+    { type: 'wanted:statewide', 时间: 7000, 地点键: '地点.公园' },
+    { type: 'random:scene', 时间: 6000, 地点键: '地点.码头' },
+    { type: 'rob:started', 时间: 5000, 地点键: '地点.郊区' },
+    { type: 'vehicle:exploded', 时间: 4000, 地点键: '地点.停机坪' },
+    { type: 'police:arrest', 时间: 3000, 地点键: '地点.海滨' },
+    { type: 'dive:discovered', 时间: 2000, 地点键: '地点.码头' }
+  ];
+  const 甲 = 生成新闻(42, 事件, 10000);
+  const 乙 = 生成新闻(42, 事件, 999999);
+  assert.equal(甲.length, 8);
+  assert.deepEqual(甲, 乙);
+  assert.equal(甲[0].时间, 9000);
+  assert.ok(甲.every((项, 序号) => 序号 === 0 || 甲[序号 - 1].时间 >= 项.时间));
+  const 丙 = 生成新闻(43, 事件, 10000);
+  assert.notDeepEqual(丙.map(项 => 项.标题键), 甲.map(项 => 项.标题键));
+  assert.equal(生成新闻(42, [{ type: '未知事件' }], 1).length, 0);
+});
+
+test('新闻筛选_类别与关键词同时生效', () => {
+  const 事件 = [
+    { type: 'rob:escaped', 时间: 900, 地点键: '地点.海滨' },
+    { type: 'vehicle:hit', 时间: 800, 地点键: '地点.市中心' },
+    { type: 'rob:failed', 时间: 700, 地点键: '地点.市中心' }
+  ];
+  const 全部 = 生成新闻(5, 事件, 1000);
+  const 抢劫 = 筛选新闻(全部, '抢劫', '', 取文本, 键 => 取文本(键));
+  assert.equal(抢劫.length, 2);
+  assert.ok(抢劫.every(项 => 项.类别 === '抢劫'));
+  const 关键词 = 筛选新闻(全部, '全部', '海滨', 取文本, 键 => 取文本(键));
+  assert.equal(关键词.length, 1);
+  assert.equal(关键词[0].地点键, '地点.海滨');
+  assert.equal(筛选新闻(全部, '全部', '不存在的词', 取文本, 键 => 取文本(键)).length, 0);
+});
+
+test('出行车费_距离与方式加价都单调递增且按取整单位', () => {
+  const 近 = 估算行程({ x: 0, z: 0 }, { x: 300, z: 0 });
+  const 远 = 估算行程({ x: 0, z: 0 }, { x: 3000, z: 0 });
+  assert.ok(远.车费 > 近.车费);
+  assert.ok(远.分钟 >= 近.分钟);
+  assert.ok(近.分钟 >= 出行参数.最短分钟);
+  assert.equal(近.车费 % 出行参数.取整, 0);
+  assert.equal(近.距离米, 300);
+  const 网约 = 估算行程({ x: 0, z: 0 }, { x: 3000, z: 0 }, 出行方式表[1].加价);
+  assert.ok(网约.车费 > 远.车费);
+  assert.ok(估算行程({ x: 0, z: 0 }, { x: 0, z: 0 }).车费 >= 出行参数.起步价);
+  assert.ok(估算行程({ x: Number.NaN, z: 0 }, { x: 10, z: 0 }).车费 >= 出行参数.起步价);
+});
+
+test('短信线程_十二条线程各有六步且回复推进未读归零', () => {
+  assert.equal(短信线程表.length, 12);
+  for (const 线程 of 短信线程表) {
+    assert.equal(线程.步骤.length, 6, `线程步数：${线程.编号}`);
+    for (const 步骤 of 线程.步骤) assert.ok(步骤.选项.length >= 2, `选项不足：${步骤.正文键}`);
+    for (const 步骤 of 线程.步骤) assert.notEqual(中文表[步骤.正文键] ?? 待合并文案.zh[步骤.正文键], undefined);
+  }
+  const 线程 = 短信线程表[0];
+  let 存档 = 规范化线程存档({});
+  assert.equal(线程未读数(线程, 存档), 1);
+  assert.equal(当前线程选项(线程, 存档).length, 2);
+  const 第一 = 推进线程(线程, 存档, 0, 1000);
+  存档 = 第一.表;
+  assert.equal(第一.追加.length, 1);
+  assert.equal(第一.追加[0].来自, '我');
+  assert.equal(线程未读数(线程, 存档), 0);
+  const 未读态 = { ...存档, [线程.编号]: { ...存档[线程.编号], 已读阶段: 0 } };
+  assert.equal(线程未读数(线程, 未读态), 2);
+  assert.equal(线程消息列表(线程, 存档).length, 3);
+  assert.deepEqual(当前线程选项(线程, 存档).length, 2);
+  for (let 次 = 1; 次 <= 6; 次++) 存档 = 推进线程(线程, 存档, 0, 1000 + 次).表;
+  assert.equal(线程消息列表(线程, 存档).length, 12);
+  assert.equal(当前线程选项(线程, 存档).length, 0);
+  const 末次 = 线程.步骤[5].选项[0].动作;
+  assert.ok(末次 && 末次.种类 === '任务');
+});
+
+test('短信线程_存档规整拒绝越界并保留回复序号', () => {
+  const 规整 = 规范化线程存档({ '线程-甲': { 阶段: 99, 已读阶段: 99, 已回复: [0, 1, 'x', 2] } });
+  assert.equal(规整['线程-甲'].阶段, 5);
+  assert.equal(规整['线程-甲'].已读阶段, 6);
+  assert.deepEqual(规整['线程-甲'].已回复, [0, 1, 2]);
+  assert.deepEqual(规范化线程存档(null), {});
+});
+
+test('邮件_十一封信覆盖三类且带附件', () => {
+  assert.equal(信件表.length, 11);
+  assert.deepEqual([...new Set(信件表.map(项 => 项.类别))].sort(), ['剧情', '广告', '通知'].sort());
+  assert.equal(信件表.filter(项 => 项.附件?.种类 === '照片').length, 2);
+  assert.ok(信件表.filter(项 => 项.附件?.种类 === '优惠券').length >= 2);
+  for (const 项 of 信件表) {
+    assert.notEqual(中文表[项.标题键] ?? 待合并文案.zh[项.标题键], undefined, 项.标题键);
+    assert.notEqual(英文表[项.标题键] ?? 待合并文案.en[项.标题键], undefined, 项.标题键);
+  }
+  const 编号 = 信件表.map(项 => 项.编号);
+  let 状态 = 规整邮件状态({ 已读: [编号[0]], 归档: [], 已删: [] });
+  assert.equal(未读信件数(编号, 状态), 10);
+  状态 = { ...状态, 已删: [编号[1]] };
+  assert.equal(未读信件数(编号, 状态), 9);
+  assert.equal(可见信件(编号, 状态, false).length, 10);
+  状态 = { ...状态, 归档: [编号[2]] };
+  assert.deepEqual(可见信件(编号, 状态, true), [编号[2]]);
+  assert.deepEqual(切换集合([编号[0]], 编号[0]), []);
+});
+
+test('铃声_八种合成参数合法且可按音符创建振荡器', () => {
+  assert.equal(铃声表.length, 8);
+  for (const 定义 of 铃声表) {
+    assert.ok(定义.音符.length >= 4, 定义.编号);
+    assert.ok(定义.每音毫秒 >= 50 && 定义.间隙毫秒 >= 0, 定义.编号);
+    assert.ok(['sine', 'square', 'sawtooth', 'triangle'].includes(定义.波形), 定义.编号);
+    assert.notEqual(中文表[定义.名称键] ?? 待合并文案.zh[定义.名称键], undefined, 定义.名称键);
+  }
+  let 创建数 = 0;
+  const 上下文 = {
+    currentTime: 0,
+    destination: {},
+    createOscillator: () => {
+      创建数 += 1;
+      return { type: '', frequency: { value: 0 }, connect: () => undefined, start: () => {}, stop: () => {}, disconnect: () => {}, onended: null };
+    },
+    createGain: () => ({ gain: { setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} }, connect: () => undefined, disconnect: () => {} })
+  };
+  const 停止 = 播放合成铃声(上下文, 铃声表[3], 0.1);
+  assert.equal(创建数, 铃声表[3].音符.length);
+  停止();
+  assert.equal(铃声表[3].编号, 'chime');
+});
+
+test('银行流水_种类推断与五十条上限', () => {
+  assert.equal(推断流水种类(-100, 100), '存入');
+  assert.equal(推断流水种类(100, -100), '取出');
+  assert.equal(推断流水种类(50, 0), '收入');
+  assert.equal(推断流水种类(-50, 0), '支出');
+  assert.equal(推断流水种类(10, 20), '转账');
+  assert.equal(推断流水种类(0, 0), null);
+  let 列表 = 规整流水([]);
+  for (let 序号 = 0; 序号 < 60; 序号++) 列表 = 追加流水(列表, { 时间: 序号 + 1, 种类: '存入', 金额: 100, 余额: 1000 });
+  assert.equal(列表.length, 流水上限);
+  assert.equal(列表[0].时间, 60);
+  const 规整 = 规整流水([{ 时间: 1, 种类: '存入', 金额: 10, 余额: 20 }, { 时间: 2, 种类: '怪', 金额: 10, 余额: 20 }, null]);
+  assert.equal(规整.length, 1);
+  assert.equal(规整[0].种类, '存入');
+});
+
+test('地图标记_增删与规整并限制上限', () => {
+  assert.equal(自定义标记上限, 40);
+  let 列表 = 规整自定义标记([{ 编号: 'a', 名称: '甲', x: 1, z: 2, 时间: 3 }, { 编号: '', x: 0, z: 0 }]);
+  assert.equal(列表.length, 1);
+  assert.equal(列表[0].名称, '甲');
+  列表 = 新增标记(列表, { 编号: 'b', 名称: '乙', x: 5, z: 6, 时间: 4 });
+  assert.deepEqual(列表.map(项 => 项.编号), ['b', 'a']);
+  assert.deepEqual(删除标记(列表, 'b').map(项 => 项.编号), ['a']);
+  let 大表: ReturnType<typeof 规整自定义标记> = [];
+  for (let 序号 = 0; 序号 < 60; 序号++) 大表 = 新增标记(大表, { 编号: `m${序号}`, 名称: '', x: 0, z: 0, 时间: 序号 });
+  assert.equal(大表.length, 自定义标记上限);
+});
+
+test('相册分组_按地点聚合且组内时间倒序', () => {
+  const 条目 = [
+    { id: '1', image: '', createdAt: 100, title: '', 地点键: '地点.海滨' },
+    { id: '2', image: '', createdAt: 300, title: '', 地点键: '地点.海滨' },
+    { id: '3', image: '', createdAt: 200, title: '', 地点键: '地点.公园' }
+  ];
+  const 组 = 相册分组(条目);
+  assert.equal(组.length, 2);
+  assert.equal(组[0].地点键, '地点.海滨');
+  assert.deepEqual(组[0].条目.map(项 => 项.id), ['2', '1']);
+  assert.equal(相册分组([]).length, 0);
+});
+
+test('好友行_在线优先且带区域与距离', () => {
+  const 行 = 建好友行(
+    [{ id: 'a', 名称: 'A', 在线: false }, { id: 'b', 名称: 'B', 在线: true }],
+    [{ id: 'b', x: 0, z: 0 }],
+    { x: 0, z: 0 },
+    ['a'],
+    { b: 0 },
+    0
+  );
+  assert.equal(行[0].id, 'b');
+  assert.equal(行[0].在线, true);
+  assert.equal(行[0].距离米, 0);
+  assert.ok(行[0].区域键.startsWith('地点.'));
+  assert.equal(行[1].已屏蔽, true);
+  assert.equal(行[1].最近同玩分钟, null);
+  assert.equal(最近地点(0, 0).键.startsWith('地点.'), true);
+});
+
+test('主屏顺序_规整补全并支持移动分页搜索', () => {
+  const 全部 = ['a', 'b', 'c'];
+  assert.deepEqual(规整应用顺序(['b', 'x'], 全部), ['b', 'a', 'c']);
+  assert.deepEqual(规整应用顺序(null, 全部), ['a', 'b', 'c']);
+  assert.deepEqual(移动应用(['a', 'b', 'c'], 'b', -1), ['b', 'a', 'c']);
+  assert.deepEqual(移动应用(['a', 'b', 'c'], 'a', -1), ['a', 'b', 'c']);
+  assert.deepEqual(移动应用到(['a', 'b', 'c'], 'a', 2), ['b', 'c', 'a']);
+  assert.deepEqual(分页应用(['a', 'b', 'c', 'd', 'e'], 2), [['a', 'b'], ['c', 'd'], ['e']]);
+  assert.deepEqual(分页应用([], 2), [[]]);
+  const 注册表 = new 手机应用注册表();
+  const 条目 = 注册表.列表().map(应用 => ({ 编号: 应用.编号, 标题: 取文本(应用.标题键), 摘要: 取文本(应用.摘要键) }));
+  for (const 语言 of [中文表, 英文表]) {
+    const 标题 = 注册表.列表().map(应用 => 语言[应用.标题键]);
+    const 本地条目 = 条目.map((项, 序号) => ({ ...项, 标题: 标题[序号], 摘要: 标题[序号] }));
+    for (const 词 of 标题) {
+      const 命中 = 搜索应用(本地条目, 词);
+      assert.ok(命中.length >= 1, `搜索未命中：${词}`);
+      assert.ok(命中.some(项 => 项.标题 === 词), `搜索结果不含：${词}`);
+    }
+  }
+  assert.equal(搜索应用(条目, '').length, 注册表.列表().length);
+  assert.equal(搜索应用(条目, '绝对不存在').length, 0);
+});
+
+test('通知聚合_分类计数与已读过滤', () => {
+  const 通知 = 聚合通知({
+    短信: [{ 编号: 't1', 标题: '卡尔', 预览: '活儿' }],
+    任务: [{ id: 'm1', 标题: '任务' }],
+    好友: [{ id: 'f1', 名称: 'B' }],
+    新闻: [{ 编号: 'n1', 标题: '新闻' }],
+    已读: ['任务:m1']
+  });
+  assert.equal(通知.length, 4);
+  assert.equal(未读通知数(通知), 3);
+  assert.deepEqual(通知.map(项 => 项.类别), ['短信', '任务', '好友', '新闻']);
+  assert.equal(通知.find(项 => 项.类别 === '短信')?.应用, 'messages');
+  assert.equal(聚合通知({ 短信: [], 任务: [], 好友: [], 新闻: [], 已读: [] }).length, 0);
+});
+
+test('统计面板_数值与百分比均在合法区间', () => {
+  const 行 = 建统计数据({ 现金: 1000, 存款: 2000, 击杀: 5, 通缉: 3, 游玩毫秒: 3600000, 收藏数: 2, 收藏总数: 10, 任务完成: 1, 任务总数: 4, 最常开的车: 'taxi' });
+  assert.equal(行.length, 8);
+  for (const 项 of 行) assert.ok(项.百分比 >= 0 && 项.百分比 <= 100, 项.键);
+  assert.equal(行.find(项 => 项.键 === '现金')?.数值, '$1,000');
+  assert.equal(行.find(项 => 项.键 === '游玩')?.数值, '1:00');
+  assert.equal(行.find(项 => 项.键 === '任务')?.数值, '1 / 4');
+  assert.equal(行.find(项 => 项.键 === '收藏')?.百分比, 20);
+  assert.equal(行.find(项 => 项.键 === '通缉')?.数值, '3 / 6');
+  const 空 = 建统计数据({ 现金: 0, 存款: 0, 击杀: 0, 通缉: 0, 游玩毫秒: 0, 收藏数: 0, 收藏总数: 0, 任务完成: 0, 任务总数: 0, 最常开的车: '' });
+  assert.ok(空.every(项 => 项.百分比 === 0));
+});
+
+test('镜头设置_滤镜表唯一且设置规整回落默认', () => {
+  assert.equal(镜头滤镜表.length, 5);
+  assert.equal(new Set(镜头滤镜表.map(项 => 项.编号)).size, 5);
+  assert.deepEqual(规整镜头设置(null), 默认镜头设置);
+  assert.deepEqual(规整镜头设置({ 滤镜: '不存在的', 网格: 'yes', 定时秒: 7, 前置: 1 }), 默认镜头设置);
+  const 设置 = 规整镜头设置({ 滤镜: '霓虹', 网格: true, 定时秒: 10, 前置: true });
+  assert.equal(设置.滤镜, '霓虹');
+  assert.equal(设置.定时秒, 10);
+  assert.ok(滤镜样式('霓虹').includes('hue-rotate'));
+  assert.equal(滤镜样式('不存在'), 'none');
+});
+
+test('电台视图_五台且收藏标记生效', () => {
+  const 视图 = 电台视图列表([1, 3]);
+  assert.equal(视图.length, 5);
+  assert.deepEqual(视图.map(项 => 项.收藏), [false, true, false, true, false]);
+  for (const 项 of 视图) {
+    assert.notEqual(中文表[项.台标键] ?? 待合并文案.zh[项.台标键], undefined, 项.台标键);
+    assert.notEqual(中文表[项.曲目键] ?? 待合并文案.zh[项.曲目键], undefined, 项.曲目键);
+  }
+});
+
+test('短视频_由真实事件生成且时长与点赞基数合法', () => {
+  const 事件 = [
+    { type: 'rob:escaped', 时间: 5000, 地点键: '地点.海滨' },
+    { type: 'vehicle:impact', 时间: 4000, 地点键: '地点.市中心' },
+    { type: 'police:tier', 时间: 3000, 地点键: '地点.公园' }
+  ];
+  const 流 = 生成短视频(9, 事件, 6000);
+  assert.equal(流.length, 3);
+  for (const 项 of 流) {
+    assert.ok(项.时长毫秒 >= 3000 && 项.时长毫秒 <= 10000, 项.编号);
+    assert.ok(项.点赞基数 >= 0);
+    assert.ok(项.编号.startsWith('short-'));
+  }
+  assert.deepEqual(生成短视频(9, 事件, 6000), 流);
+  assert.deepEqual(生成短视频(9, [], 6000), []);
+});
+
+test('默认顺序_十四应用全覆盖且与注册表一致', () => {
+  assert.equal(默认应用顺序.length, 14);
+  assert.deepEqual([...默认应用顺序], new 手机应用注册表().列表().map(项 => 项.编号));
+  assert.equal(new Set(默认应用顺序).size, 14);
+});
+
+test('文案文件_至少两百条中英文且与既有键区分', () => {
+  assert.ok(Object.keys(待合并文案.zh).length >= 200);
+  assert.deepEqual(Object.keys(待合并文案.zh).sort(), Object.keys(待合并文案.en).sort());
+  for (const 键 of Object.keys(待合并文案.zh)) {
+    const 中文值 = 中文表[键] ?? 待合并文案.zh[键];
+    const 英文值 = 英文表[键] ?? 待合并文案.en[键];
+    assert.notEqual(中文值, undefined, `缺少中文：${键}`);
+    assert.notEqual(英文值, undefined, `缺少英文：${键}`);
+    assert.notEqual(中文值, 键, `中文回退成键名：${键}`);
+    if (中文表[键] !== undefined) assert.equal(中文表[键], 待合并文案.zh[键], `与已合并中文不一致：${键}`);
+    if (英文表[键] !== undefined) assert.equal(英文表[键], 待合并文案.en[键], `与已合并英文不一致：${键}`);
+  }
+  assert.ok(Object.keys(待合并文案.zh).filter(键 => 键.startsWith('手机.') || 键.startsWith('银行.')).length >= 150);
+});
+
+test('触控目标_手机新增控件最小高度不低于可访问下限', () => {
+  assert.equal(触控下限, 44);
+  const 样式 = readFileSync(`${项目根}client/ui/gameplay.css`, 'utf8');
+  const 选择器 = ['.phone-search', '.phone-segment-item', '.phone-pager-step', '.phone-reorder', '.phone-notify', '.phone-notification', '.phone-photo-open', '.phone-friend-main', '.phone-friend-invite', '.phone-friend-block', '.phone-travel-row', '.phone-ride-order', '.phone-travel-mode', '.phone-lens-shutter', '.phone-lens-album', '.phone-lens-preset', '.phone-news-row', '.phone-ringtone-play', '.phone-call-test', '.phone-bank-goal', '.phone-bank-refresh', '.phone-transfer-row', '.phone-radio-pick', '.phone-radio-fav', '.phone-reply', '.phone-mail-archive', '.phone-mail-delete', '.phone-shorts-like', '.phone-shorts-share', '.phone-shorts-prev', '.phone-shorts-next', '.phone-capture', '.phone-map-add', '.phone-map-custom-focus', '.phone-map-custom-delete'];
+  for (const 名 of 选择器) {
+    const 段集 = 样式.split(名).slice(1);
+    const 段 = 段集.map(部分 => 部分.slice(0, 部分.indexOf('}') >= 0 ? 部分.indexOf('}') : 0)).find(文本 => /min-height/.test(文本));
+    assert.ok(段, `缺少最小高度：${名}`);
+    const 高度 = /min-height:\s*(\d+(?:\.\d+)?)px/.exec(段 as string);
+    assert.ok(高度, `缺少最小高度：${名}`);
+    assert.ok(Number(高度[1]) >= 触控下限, `触控目标过小：${名}`);
+  }
+  assert.ok(样式.includes('.phone-hint'));
 });

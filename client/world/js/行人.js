@@ -36,6 +36,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 布娃娃关节点 } from './布娃娃.js';
 import { 伪随机 } from './随机.js';
+import { 行人LOD距离阈值米 } from '../../../shared/domain/行人外观表.js';
 
 
 const BONE = {
@@ -1459,7 +1460,7 @@ function 创建行人材质(pose, detail = 1) {
 
 
 class 行人群 {
-  constructor(maxCount, { farDistance = 34, castShadow = true } = {}) {
+  constructor(maxCount, { farDistance = 行人LOD距离阈值米.中景, castShadow = true } = {}) {
     this.farDistance = farDistance;
     this.updates = 0;
     const levels = Number.isFinite(farDistance) ? [1, 0] : [1];

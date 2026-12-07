@@ -204,3 +204,102 @@ export class 双持HUD {
     this.上次主动手 = null;
   }
 }
+
+export const 近战HUD容器id = 'melee-hud';
+
+export type 近战状态视图 = {
+  显示: boolean;
+  标签: string;
+  提示: string;
+  可处决: boolean;
+  体力比例: number;
+};
+
+export function 近战状态视图(自己: Record<string, unknown> | null | undefined, 附近可处决 = false): 近战状态视图 {
+  const 近战 = (自己?.近战 ?? {}) as Record<string, unknown>;
+  const 阶段 = typeof 近战.阶段 === 'string' ? 近战.阶段 : '待机';
+  const 体力 = Number(自己?.体力);
+  const 体力比例 = Number.isFinite(体力) ? Math.max(0, Math.min(1, 体力 / 100)) : 1;
+  const 被擒 = 近战.被擒 === true;
+  const 倒地 = 近战.倒地 === true;
+  const 可处决 = 附近可处决;
+  const 标签键: Record<string, string> = {
+    格挡: '战斗.近战.格挡中',
+    闪避: '战斗.近战.闪避中',
+    擒拿: '战斗.近战.擒拿中',
+    锁喉: '战斗.近战.锁喉中',
+    被擒: '战斗.近战.被擒',
+    倒地: '战斗.近战.倒地',
+    硬直: '战斗.近战.硬直',
+    处决: '战斗.近战.处决中',
+    挥招: '战斗.近战.出招',
+    待机: ''
+  };
+  const 反击 = 近战.可反击 === true;
+  const 标签 = 反击 ? 取文本('战斗.近战.反击窗口') : 取文本(标签键[阶段] ?? '');
+  const 提示键 = 可处决 ? '战斗.处决.提示' : 被擒 ? '战斗.近战.挣脱提示' : 倒地 ? '战斗.近战.倒地提示' : '';
+  const 提示 = 提示键 ? 取文本(提示键) : '';
+  return {
+    显示: Boolean(标签) || Boolean(提示),
+    标签,
+    提示,
+    可处决,
+    体力比例
+  };
+}
+
+export class 近战状态HUD {
+  private 容器: HTMLElement | null = null;
+  private 标签节点: HTMLElement | null = null;
+  private 提示节点: HTMLElement | null = null;
+  private 体力条: HTMLElement | null = null;
+
+  挂载(): HTMLElement | null {
+    if (typeof document === 'undefined' || !document.body) return null;
+    if (this.容器 && this.容器.isConnected) return this.容器;
+    const 容器 = document.createElement('div');
+    容器.id = 近战HUD容器id;
+    容器.dataset.visible = '0';
+    容器.style.cssText = `position:fixed;left:50%;bottom:184px;transform:translateX(-50%);z-index:57;display:none;flex-direction:column;align-items:center;gap:6px;padding:8px 14px;min-width:180px;background:var(--外观-面-65);border:1px solid var(--外观-线-99);border-radius:10px;color:var(--外观-字-01);font-family:'Barlow Condensed','Inter',system-ui,sans-serif;pointer-events:none;box-shadow:0 8px 22px var(--外观-影-30);`;
+    const 标签 = document.createElement('div');
+    标签.dataset.meleeLabel = '1';
+    标签.style.cssText = 'font-size:13px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;';
+    const 提示 = document.createElement('div');
+    提示.dataset.meleePrompt = '1';
+    提示.style.cssText = 'font-size:12px;letter-spacing:.06em;color:var(--外观-字-21);';
+    const 条 = document.createElement('div');
+    条.style.cssText = 'width:100%;height:4px;background:var(--外观-面-191);border-radius:2px;overflow:hidden;';
+    const 填充 = document.createElement('span');
+    填充.dataset.meleeStamina = '1';
+    填充.style.cssText = 'display:block;height:100%;width:100%;background:var(--外观-字-24);';
+    条.appendChild(填充);
+    容器.append(标签, 提示, 条);
+    document.body.appendChild(容器);
+    this.容器 = 容器;
+    this.标签节点 = 标签;
+    this.提示节点 = 提示;
+    this.体力条 = 填充;
+    return 容器;
+  }
+
+  更新(视图: 近战状态视图): void {
+    const 容器 = this.挂载();
+    if (!容器) return;
+    容器.dataset.visible = 视图.显示 ? '1' : '0';
+    容器.style.display = 视图.显示 ? 'flex' : 'none';
+    if (this.标签节点) this.标签节点.textContent = 视图.标签;
+    if (this.提示节点) {
+      this.提示节点.textContent = 视图.提示;
+      this.提示节点.style.display = 视图.提示 ? 'block' : 'none';
+    }
+    if (this.体力条) this.体力条.style.width = `${Math.round(视图.体力比例 * 100)}%`;
+  }
+
+  销毁(): void {
+    this.容器?.remove();
+    this.容器 = null;
+    this.标签节点 = null;
+    this.提示节点 = null;
+    this.体力条 = null;
+  }
+}

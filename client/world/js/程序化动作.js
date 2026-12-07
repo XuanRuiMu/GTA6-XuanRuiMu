@@ -43,6 +43,24 @@ export const 程序化动作定义 = Object.freeze({
     关键(0.4, ['Spine', 前后, -20], ['Chest', 前后, -10], ['Head', 前后, -22], ['UpperArm_L', 前后, 20], ['UpperArm_L', 侧向, -20], ['LowerArm_L', 前后, -30], ['UpperArm_R', 前后, 20], ['UpperArm_R', 侧向, 20], ['LowerArm_R', 前后, -30], ['UpperLeg_L', 前后, 10], ['UpperLeg_R', 前后, 10]),
     关键(1, ['Spine', 前后, -6], ['Chest', 前后, -2], ['Head', 前后, -8], ['UpperArm_L', 前后, 4], ['LowerArm_L', 前后, -8], ['UpperArm_R', 前后, 4], ['LowerArm_R', 前后, -8], ['UpperLeg_L', 前后, 2], ['UpperLeg_R', 前后, 2])
   ] },
+  meleeLeft: { 时长: 0.42, 循环: false, 关键帧: [
+    关键(0, ['Spine', 前后, 4], ['Chest', 扭转, -20], ['Head', 扭转, 12], ['UpperArm_L', 前后, 22], ['UpperArm_L', 侧向, -28], ['LowerArm_L', 前后, -100], ['UpperArm_R', 前后, -26], ['LowerArm_R', 前后, -52], ['UpperLeg_L', 前后, -6], ['LowerLeg_L', 前后, 12], ['UpperLeg_R', 前后, 6], ['LowerLeg_R', 前后, 10]),
+    关键(0.3, ['Spine', 前后, 8], ['Chest', 扭转, 26], ['Head', 扭转, -10], ['UpperArm_L', 前后, -88], ['UpperArm_L', 侧向, 10], ['LowerArm_L', 前后, -10], ['UpperArm_R', 前后, -34], ['LowerArm_R', 前后, -84], ['UpperLeg_L', 前后, -12], ['LowerLeg_L', 前后, 16], ['UpperLeg_R', 前后, 8], ['LowerLeg_R', 前后, 12]),
+    关键(0.62, ['Spine', 前后, 6], ['Chest', 扭转, 32], ['UpperArm_L', 前后, -58], ['UpperArm_L', 侧向, 4], ['LowerArm_L', 前后, -34], ['UpperArm_R', 前后, -30], ['LowerArm_R', 前后, -70], ['UpperLeg_L', 前后, -8], ['LowerLeg_L', 前后, 12], ['UpperLeg_R', 前后, 4], ['LowerLeg_R', 前后, 8]),
+    关键(1, ['Spine', 前后, 2], ['Chest', 扭转, 0], ['UpperArm_L', 前后, -10], ['LowerArm_L', 前后, -14], ['UpperArm_R', 前后, -8], ['LowerArm_R', 前后, -12], ['UpperLeg_L', 前后, -2], ['LowerLeg_L', 前后, 4], ['UpperLeg_R', 前后, 2], ['LowerLeg_R', 前后, 4])
+  ] },
+  meleeRight: { 时长: 0.42, 循环: false, 关键帧: [
+    关键(0, ['Spine', 前后, 4], ['Chest', 扭转, 20], ['Head', 扭转, -12], ['UpperArm_R', 前后, 22], ['UpperArm_R', 侧向, 28], ['LowerArm_R', 前后, -100], ['UpperArm_L', 前后, -26], ['LowerArm_L', 前后, -52], ['UpperLeg_R', 前后, -6], ['LowerLeg_R', 前后, 12], ['UpperLeg_L', 前后, 6], ['LowerLeg_L', 前后, 10]),
+    关键(0.3, ['Spine', 前后, 8], ['Chest', 扭转, -26], ['Head', 扭转, 10], ['UpperArm_R', 前后, -88], ['UpperArm_R', 侧向, -10], ['LowerArm_R', 前后, -10], ['UpperArm_L', 前后, -34], ['LowerArm_L', 前后, -84], ['UpperLeg_R', 前后, -12], ['LowerLeg_R', 前后, 16], ['UpperLeg_L', 前后, 8], ['LowerLeg_L', 前后, 12]),
+    关键(0.62, ['Spine', 前后, 6], ['Chest', 扭转, -32], ['UpperArm_R', 前后, -58], ['UpperArm_R', 侧向, -4], ['LowerArm_R', 前后, -34], ['UpperArm_L', 前后, -30], ['LowerArm_L', 前后, -70], ['UpperLeg_R', 前后, -8], ['LowerLeg_R', 前后, 12], ['UpperLeg_L', 前后, 4], ['LowerLeg_L', 前后, 8]),
+    关键(1, ['Spine', 前后, 2], ['Chest', 扭转, 0], ['UpperArm_R', 前后, -10], ['LowerArm_R', 前后, -14], ['UpperArm_L', 前后, -8], ['LowerArm_L', 前后, -12], ['UpperLeg_R', 前后, -2], ['LowerLeg_R', 前后, 4], ['UpperLeg_L', 前后, 2], ['LowerLeg_L', 前后, 4])
+  ] },
+  meleeKick: { 时长: 0.55, 循环: false, 关键帧: [
+    关键(0, ['Hips', 前后, 4], ['Spine', 前后, -6], ['Chest', 前后, -4], ['UpperArm_L', 前后, -26], ['UpperArm_R', 前后, -26], ['LowerArm_L', 前后, -48], ['LowerArm_R', 前后, -48], ['UpperLeg_R', 前后, -20], ['LowerLeg_R', 前后, 30], ['Foot_R', 前后, -8], ['UpperLeg_L', 前后, 4], ['LowerLeg_L', 前后, 8]),
+    关键(0.3, ['Hips', 前后, -8], ['Spine', 前后, -18], ['Chest', 前后, -8], ['Head', 前后, 6], ['UpperArm_L', 前后, 34], ['UpperArm_L', 侧向, -18], ['UpperArm_R', 前后, 34], ['UpperArm_R', 侧向, 18], ['LowerArm_L', 前后, -36], ['LowerArm_R', 前后, -36], ['UpperLeg_R', 前后, -82], ['LowerLeg_R', 前后, -16], ['Foot_R', 前后, -22], ['UpperLeg_L', 前后, 10], ['LowerLeg_L', 前后, 12]),
+    关键(0.62, ['Hips', 前后, 2], ['Spine', 前后, -10], ['UpperArm_L', 前后, 12], ['UpperArm_R', 前后, 12], ['LowerArm_L', 前后, -40], ['LowerArm_R', 前后, -40], ['UpperLeg_R', 前后, -30], ['LowerLeg_R', 前后, 42], ['Foot_R', 前后, -10], ['UpperLeg_L', 前后, 4], ['LowerLeg_L', 前后, 8]),
+    关键(1, ['Hips', 前后, 0], ['Spine', 前后, -2], ['UpperArm_L', 前后, 0], ['UpperArm_R', 前后, 0], ['LowerArm_L', 前后, -12], ['LowerArm_R', 前后, -12], ['UpperLeg_R', 前后, -4], ['LowerLeg_R', 前后, 6], ['UpperLeg_L', 前后, 0], ['LowerLeg_L', 前后, 2])
+  ] },
   death: { 时长: 1.1, 循环: false, 关键帧: [
     关键(0, ['Spine', 前后, -14], ['Head', 前后, -16], ['UpperArm_L', 前后, 18], ['UpperArm_L', 侧向, -18], ['UpperArm_R', 前后, 18], ['UpperArm_R', 侧向, 18], ['LowerArm_L', 前后, -20], ['LowerArm_R', 前后, -20], ['UpperLeg_L', 前后, 10], ['UpperLeg_R', 前后, 10], ['LowerLeg_L', 前后, 16], ['LowerLeg_R', 前后, 16]),
     关键(0.35, ['Hips', 前后, 24], ['Spine', 前后, -30], ['Chest', 前后, -12], ['Head', 前后, -24], ['UpperArm_L', 前后, 44], ['UpperArm_L', 侧向, -36], ['UpperArm_R', 前后, 44], ['UpperArm_R', 侧向, 36], ['LowerArm_L', 前后, -18], ['LowerArm_R', 前后, -18], ['UpperLeg_L', 前后, 34], ['LowerLeg_L', 前后, 72], ['UpperLeg_R', 前后, 26], ['LowerLeg_R', 前后, 64]),

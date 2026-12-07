@@ -333,10 +333,12 @@ test('传送_驾车中被拒_下车后落到地图点且一帧后不被拉回', 
 });
 
 test('协议_版本升到十且兼容上一版', () => {
-  assert.equal(协议版本, 16);
-  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15, 16]);
+  assert.equal(协议版本, 17);
+  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15, 16, 17]);
   assert.equal(协议兼容(9), true);
   assert.equal(协议兼容(10), true);
   assert.equal(协议兼容(11), true);
+  assert.equal(协议兼容(16), true);
+  assert.equal(协议兼容(17), true);
   assert.equal(协议兼容(8), false);
 });

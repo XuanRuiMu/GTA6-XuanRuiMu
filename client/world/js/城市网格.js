@@ -26,7 +26,6 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  岛屿边界,
   取岛屿边界纵坐标,
   曼哈顿岸线,
   滨水码头表,
@@ -56,6 +55,7 @@ import {
   创建隧道暗部材质
 } from './TSL材质.js';
 import { 创建路面标线分块器 } from './路面标线.js';
+import { 创建水面系统 } from './水面.js';
 import { 点是否在多边形内, 多边形面积, 多边形包围盒 } from './多边形.js';
 import { 伪随机, 最小标准随机 } from './随机.js';
 import { 罪恶都市标签 } from './罪恶都市地名.js';
@@ -1309,11 +1309,8 @@ function 构建城市网格(scene) {
   const addFootprint = (x, z, w, d) => footprints.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
 
   const waterMat = 创建水面材质();
-  const harborWaterGeo = new THREE.PlaneGeometry(60000, 60000, 1, 1);
-  harborWaterGeo.rotateX(-Math.PI / 2);
-  const harborWaterMesh = new THREE.Mesh(harborWaterGeo, waterMat);
-  harborWaterMesh.position.set(0, 岛屿边界.waterLevel, -50);
-  group.add(harborWaterMesh);
+  const 水面系统 = 创建水面系统({ 场景: scene });
+  scene.userData.水面系统 = 水面系统;
 
   const seawallMat = new THREE.MeshStandardNodeMaterial({
     color: 0x5c5a55,
@@ -2214,7 +2211,7 @@ function 构建城市网格(scene) {
 
   const sidewalks = roadSidewalks;
   const colliders = (罗斯福大道高架 && 罗斯福大道高架.colliders) || [];
-  return { group, sidewalks, footprints, highwayLanes, colliders, roadPaint };
+  return { group, sidewalks, footprints, highwayLanes, colliders, roadPaint, 水面系统 };
 }
 
 

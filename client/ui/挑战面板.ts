@@ -3,6 +3,7 @@ import {
   type 挑战定义, type 挑战状态, type 金牌规则
 } from '../../shared/domain/挑战领域.js';
 import type { 篮筐进度 } from '../../shared/domain/篮筐点位.js';
+import type { 完成度快照, 分项完成度 } from '../../shared/domain/完成度领域.js';
 import { 取文本 } from '../locales/index.js';
 import { 建元素, 夹取, 确保玩法样式 } from './玩法样式.js';
 
@@ -24,6 +25,13 @@ export type 金牌行 = { 玩法id: string; 已获得: boolean; 门槛: string; 
 export type 挑战汇总 = { 挑战完成: number; 挑战总数: number; 金牌完成: number; 金牌总数: number; 挑战比例: number; 金牌比例: number };
 
 export type 篮筐行 = { 文本: string; 已进: number; 总数: number; 达标数: number; 比例: number; 是否达标: boolean; 备注: string };
+
+export type 完成度行 = { 分项: string; 标题键: string; 已: number; 总: number; 比例: number };
+
+export function 构建完成度行(快照: 完成度快照 | null): 完成度行[] {
+  if (!快照) return [];
+  return 快照.分项.map((项: 分项完成度) => ({ 分项: 项.分项, 标题键: 项.标题键, 已: 项.已, 总: 项.总, 比例: 项.比例 }));
+}
 
 export function 奖励文本(奖励: { 现金: number; 专注: number }): string {
   const 部分: string[] = [];
@@ -114,6 +122,7 @@ export class 挑战面板 {
   private 根: HTMLElement | null = null;
   private 状态: 挑战状态 | null = null;
   private 篮筐: 篮筐进度 | null = null;
+  private 完成度: 完成度快照 | null = null;
 
   挂载(容器: HTMLElement): void {
     确保玩法样式();
@@ -125,9 +134,10 @@ export class 挑战面板 {
     this.渲染();
   }
 
-  设置(状态: 挑战状态 | null, 篮筐进度: 篮筐进度 | null): void {
+  设置(状态: 挑战状态 | null, 篮筐进度: 篮筐进度 | null, 完成度快照: 完成度快照 | null = null): void {
     this.状态 = 状态;
     this.篮筐 = 篮筐进度;
+    this.完成度 = 完成度快照;
     if (this.可见()) this.渲染();
   }
 
@@ -172,6 +182,7 @@ export class 挑战面板 {
     摘要.appendChild(总条);
     头.append(标题, 摘要);
     const 主体 = 建元素('div', 'challenge-panel__body');
+    if (this.完成度) 主体.appendChild(this.建完成度块(this.完成度));
     const 分组 = 建元素('div', 'challenge-group');
     分组.appendChild(建元素('div', 'challenge-group__label', 取文本('挑战.分组.挑战')));
     for (const 行 of 清单) 分组.appendChild(this.建挑战行(行));
@@ -193,6 +204,31 @@ export class 挑战面板 {
       主体.appendChild(篮筐块);
     }
     根.replaceChildren(头, 主体);
+  }
+
+  private 建完成度块(快照: 完成度快照): HTMLElement {
+    const 块 = 建元素('div', 'completion-list');
+    const 总行 = 建元素('div', 'completion-list__total');
+    总行.append(
+      建元素('span', '', 取文本('完成度.标题')),
+      建元素('strong', '', 取文本('完成度.总').replace('{百分比}', 快照.百分比.toFixed(1)))
+    );
+    块.appendChild(总行);
+    for (const 行 of 构建完成度行(快照)) {
+      const 节点 = 建元素('div', 'completion-row');
+      节点.dataset.completionKey = 行.标题键;
+      节点.append(
+        建元素('span', '', 取文本(行.标题键)),
+        建元素('span', '', 取文本('完成度.行').replace('{已}', String(行.已)).replace('{总}', String(行.总)))
+      );
+      const 条 = 建元素('div', 'completion-row__bar');
+      const 填 = 建元素('span', '');
+      填.style.width = `${Math.round(行.比例 * 100)}%`;
+      条.appendChild(填);
+      节点.appendChild(条);
+      块.appendChild(节点);
+    }
+    return 块;
   }
 
   private 建挑战行(行: 挑战行): HTMLElement {

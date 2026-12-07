@@ -83,9 +83,15 @@
   <link rel="modulepreload" href="./client/world/js/主入口.js" />
   
   <link rel="stylesheet" href="./client/ui/潜水HUD.css" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&amp;family=Overpass:wght@600;700&amp;display=swap" />
+  <link rel="stylesheet" href="./client/styles/字幕.css" />
+  <link rel="stylesheet" href="./client/styles/过场.css" />
+  <link rel="stylesheet" href="./client/styles/字体.css" />
+  <link rel="preload" href="./fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./fonts/overpass-variable.woff2" as="font" type="font/woff2" crossorigin />
+  <style>
+    :root { --字体-中文回退: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', system-ui, sans-serif; }
+    html, body { font-family: Overpass, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', system-ui, sans-serif; }
+  </style>
   
 </head>
 <body>

@@ -1,4 +1,34 @@
 import { 安装车辆手感 } from './车辆手感.js';
+import { 取车辆参数按车型, 初始车辆状态, 步进车辆状态, 估算极速, 同步车辆状态, 默认调校倍率 } from '../../../shared/domain/车辆驱动模型.js';
+import { 辅助默认 } from '../../../shared/domain/驾驶辅助.js';
+
+const 驱动状态表 = new WeakMap();
+
+export function 重置载具驱动(实体) {
+  if (实体) 驱动状态表.delete(实体);
+}
+
+export function 取载具极速(实体, 倍率) {
+  return 估算极速(取车辆参数按车型(实体 && 实体.车辆型号), 倍率 || 默认调校倍率);
+}
+
+export function 步进载具驱动(实体, 间隔秒, 输入) {
+  if (!实体 || !(间隔秒 > 0)) return null;
+  const 参数 = 取车辆参数按车型(实体.车辆型号);
+  let 状态 = 驱动状态表.get(实体) || 初始车辆状态(参数, Number(实体.heading) || 0);
+  if (实体.position) 状态 = 同步车辆状态(状态, 实体.position, Number(实体.heading) || 0, Number(实体.speed) || 0);
+  const 源 = 输入 || {};
+  const 结果 = 步进车辆状态(
+    状态,
+    { 油门: 源.油门, 刹车: 源.刹车, 转向: 源.转向, 手刹: 源.手刹 },
+    参数,
+    源.辅助 || 辅助默认,
+    Math.min(0.05, 间隔秒),
+    源.倍率 || 默认调校倍率
+  );
+  驱动状态表.set(实体, 结果.状态);
+  return 结果.遥测;
+}
 
 function 车辆接触(a, b, contact) {
   const dx = a.x - b.x, dz = a.z - b.z;

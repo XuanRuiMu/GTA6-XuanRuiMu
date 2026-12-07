@@ -1,5 +1,43 @@
 import * as THREE from 'three/webgpu';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { 取车型零件, 车型表 } from '../../../shared/domain/载具零件表.js';
+import { 规范化改装 } from '../../../shared/domain/载具改装.js';
+
+const 可几何化零件 = new Set(['天线', '排气管', '牌照', '雨刷', '制动卡钳']);
+
+export function 取载具改装(实体) {
+  if (!实体) return {};
+  return 规范化改装(实体.改装 ?? 实体.改装等级);
+}
+
+export function 同步载具改装(实体, 改装) {
+  const 值 = 规范化改装(改装);
+  if (!实体) return 值;
+  实体.改装 = 值;
+  实体.改装等级 = 值;
+  return 值;
+}
+
+function 解析车型(名称) {
+  return 车型表.includes(名称) ? 名称 : 'sedan';
+}
+
+export function 构建零件几何体(车型, 档, 部件编号) {
+  const 型 = 解析车型(车型);
+  const 结果 = [];
+  for (const 项 of 取车型零件(型)) {
+    if (!可几何化零件.has(项.零件)) continue;
+    if (!项.保留档位.includes(档)) continue;
+    const [宽, 高, 厚] = 项.尺寸;
+    const [x, y, z] = 项.偏移;
+    const 侧们 = 项.镜像 ? [x, -x] : [x];
+    for (const 侧 of 侧们) {
+      const 盒 = new THREE.BoxGeometry(宽, 高, 厚).translate(侧, y, z);
+      结果.push(部件(盒, 部件编号));
+    }
+  }
+  return 结果;
+}
 
 
 function 部件(geometry, id) {

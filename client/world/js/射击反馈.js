@@ -4,12 +4,14 @@ import { 取文本 } from '../../locales/index.js';
 import { 世界飘字 } from './世界飘字.js';
 import { 出血设置存储键, 血腥度存储键, 断肢设置存储键, 血腥度上限, 夹血腥度 } from '../../../shared/domain/血腥参数.js';
 import { 断肢等级下限 } from '../../../shared/domain/战斗领域.js';
+import { 命中标记样式 as 计算命中标记样式, 压制等级, 压制反馈强度 } from '../../../shared/domain/枪战模型.js';
 
 const 光斑尺寸 = 128;
 const 弹孔上限 = 64;
 const 弹孔寿命 = 30;
 const 命中标记淡出秒_待校准 = 0.35;
 const 命中标记基准边长 = 34;
+const 压制反馈参数 = Object.freeze({ 最低档: 2, 提示间隔秒: 1.2, 基础毫秒: 900, 增益毫秒: 600 });
 const 命中部位放大 = 1.2;
 const 血液粒子上限 = 42;
 const 血迹上限 = 36;
@@ -205,6 +207,8 @@ class 射击反馈 {
     this.弹孔序号 = 0;
     this.命中标记图 = null;
     this.命中标记起始 = -1;
+    this.命中标记保持秒 = 0;
+    this.压制提示时刻 = -Infinity;
     const 弹壳材质 = new THREE.MeshStandardMaterial({ color: 0xc9a227, metalness: 0.92, roughness: 0.34, emissive: 0x2a1a00 });
     const 弹壳几何 = new THREE.CylinderGeometry(0.011, 0.013, 0.052, 6);
     this.弹壳 = [];
@@ -318,8 +322,29 @@ class 射击反馈 {
     for (const 段 of this.命中标记图.children) 段.style.background = 色;
     this.命中标记图.style.transform = 部位 === '头' ? `scale(${命中部位放大})` : '';
     this.命中标记图.style.opacity = '1';
+    this.命中标记保持秒 = 0;
     this.命中标记起始 = this.时钟;
     if (档位 === '黄') 世界飘字(取文本('HUD.命中.倒地'), { 位置: '上方', 强调: true, 时长毫秒: 1400 });
+  }
+
+  命中模型(伤害, 部位 = '躯干', 击杀 = false, 档位 = '白') {
+    const 样式 = 计算命中标记样式(伤害, 部位, 击杀);
+    this.命中标记(档位, 部位);
+    if (!this.命中标记图) return 样式;
+    this.命中标记图.style.transform = `scale(${样式.缩放})`;
+    this.命中标记图.style.opacity = String(样式.不透明度);
+    this.命中标记保持秒 = 样式.亮起秒;
+    return 样式;
+  }
+
+  压制反馈(压制值) {
+    const 等级 = 压制等级(压制值);
+    if (等级 < 压制反馈参数.最低档) return 等级;
+    if (this.时钟 - this.压制提示时刻 < 压制反馈参数.提示间隔秒) return 等级;
+    this.压制提示时刻 = this.时钟;
+    const 强度 = 压制反馈强度(压制值);
+    世界飘字(取文本('战斗.压制.压制中'), { 位置: '上方', 强调: true, 时长毫秒: Math.round(压制反馈参数.基础毫秒 + 压制反馈参数.增益毫秒 * 强度) });
+    return 等级;
   }
 
   点火光(位置) {
@@ -594,11 +619,12 @@ class 射击反馈 {
     }
     if (this.命中标记图 && this.命中标记起始 >= 0) {
       const 过 = this.时钟 - this.命中标记起始;
-      if (过 >= 命中标记淡出秒_待校准) {
+      const 保持秒 = this.命中标记保持秒 > 0 ? this.命中标记保持秒 : 命中标记淡出秒_待校准;
+      if (过 >= 保持秒) {
         this.命中标记图.style.opacity = '0';
         this.命中标记起始 = -1;
       } else {
-        this.命中标记图.style.opacity = String(1 - 过 / 命中标记淡出秒_待校准);
+        this.命中标记图.style.opacity = String(1 - 过 / 保持秒);
       }
     }
     if (this.红边) {

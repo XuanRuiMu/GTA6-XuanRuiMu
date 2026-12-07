@@ -1,0 +1,62 @@
+.演出字幕层 {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(42px, 7vh, 96px);
+  transform: translateX(-50%);
+  z-index: 86;
+  width: min(880px, 82vw);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+  pointer-events: none;
+  color: var(--外观-字-16);
+  font-family: var(--font-sans);
+  transition: opacity 160ms ease;
+}
+
+.演出字幕层.隐藏 {
+  display: none;
+}
+
+.演出字幕行 {
+  display: inline-grid;
+  justify-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 8px 20px;
+  border-radius: var(--r-ctl);
+  line-height: 1.38;
+}
+
+.演出字幕说话人 {
+  color: var(--warn);
+  font-size: calc(var(--演出字幕字号, clamp(18px, 2.4vh, 28px)) * 0.62);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px var(--glass-strong);
+}
+
+.演出字幕文本 {
+  color: var(--外观-字-16);
+  font-size: var(--演出字幕字号, clamp(18px, 2.4vh, 28px));
+  font-weight: 600;
+  text-shadow:
+    0 1px 2px var(--glass-strong),
+    0 0 10px var(--glass-strong),
+    0 2px 18px var(--外观-影-05);
+}
+
+.演出字幕层[data-大小='大'] .演出字幕行 {
+  max-width: 100%;
+}
+
+.演出字幕层[data-背景='实心'] .演出字幕文本,
+.演出字幕层[data-背景='半透明'] .演出字幕文本 {
+  text-shadow: none;
+}
+
+body.游戏暂停中 .演出字幕层 {
+  opacity: 0;
+}

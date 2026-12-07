@@ -53,19 +53,34 @@ await mkdir(报告目录, { recursive: true });
 清理端口(网页端口);
 清理端口(服务端口);
 
-const 环境 = { ...process.env, PORT: String(服务端口), GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: 数据库, GTA6_JWT_SECRET: 密钥, FORCE_COLOR: '0' };
+const 环境 = { ...process.env, PORT: String(服务端口), GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: 数据库, GTA6_JWT_SECRET: 密钥, FORCE_COLOR: '0', GTA6_WORLD_PORT: String(服务端口) };
 子进程.push(spawn(process.execPath, ['--import', 'tsx', 'server/网络/世界服务.ts'], { stdio: 'ignore', env: 环境 }));
 子进程.push(spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--config', 'scripts/性能测量.vite配置.mjs'], { stdio: 'ignore', env: 环境 }));
 
-let 服务就绪 = false;
-for (let 次 = 0; 次 < 120; 次++) {
+const 世界就绪地址 = `http://127.0.0.1:${服务端口}/readyz`;
+let 网页就绪 = false;
+let 世界服务就绪 = false;
+for (let 次 = 0; 次 < 240; 次++) {
   await new Promise(延迟 => setTimeout(延迟, 500));
-  try {
-    const 响应 = await fetch(网页地址, { signal: AbortSignal.timeout(1500) });
-    if (响应.ok) { 服务就绪 = true; break; }
-  } catch {}
+  if (!网页就绪) {
+    try {
+      const 响应 = await fetch(网页地址, { signal: AbortSignal.timeout(1500) });
+      网页就绪 = 响应.ok;
+    } catch {}
+  }
+  if (!世界服务就绪) {
+    try {
+      const 响应 = await fetch(世界就绪地址, { signal: AbortSignal.timeout(1500) });
+      世界服务就绪 = 响应.ok;
+    } catch {}
+  }
+  if (网页就绪 && 世界服务就绪) break;
 }
-if (!服务就绪) { console.error('服务未就绪'); 结束子进程(); process.exit(1); }
+if (!网页就绪 || !世界服务就绪) {
+  console.error(`服务未就绪：网页 ${网页就绪 ? '通' : '不通'}，世界服务 ${世界服务就绪 ? '通' : '不通'}（${世界就绪地址}）`);
+  结束子进程();
+  process.exit(1);
+}
 
 const 组合表 = [
   { 编号: '桌面-高画质', 宽: 1440, 高: 900, 移动: false, 画质: 'high', 水下: false, 泄漏: true },
@@ -75,7 +90,7 @@ const 组合表 = [
   { 编号: '手机-低画质', 宽: 844, 高: 390, 移动: true, 画质: 'low', 水下: false, 泄漏: false },
   { 编号: '水下-桌面-低画质', 宽: 1440, 高: 900, 移动: false, 画质: 'low', 水下: true, 泄漏: false },
   { 编号: '水下-手机-低画质', 宽: 844, 高: 390, 移动: true, 画质: 'low', 水下: true, 泄漏: false }
-];
+].filter(项 => !process.env.GTA6_ONLY || 项.编号.includes(process.env.GTA6_ONLY));
 
 function 统计(帧) {
   if (!Array.isArray(帧) || 帧.length < 3) return null;
@@ -120,8 +135,11 @@ async function 读状态(page) {
       if (对象.material) 材质集.add(对象.material);
     });
     const 画布 = document.querySelector('#canvas-container canvas');
+    const 诊断 = globalThis.__GTA6性能诊断;
     return {
-      drawCalls: 渲染器?.info?.render?.calls ?? null,
+      drawCalls: Number.isFinite(诊断?.drawCall) ? 诊断.drawCall : null,
+      诊断可见三角形: Number.isFinite(诊断?.可见三角形) ? 诊断.可见三角形 : null,
+      renderer累计调用: 渲染器?.info?.render?.calls ?? null,
       triangles: 渲染器?.info?.render?.triangles ?? null,
       几何体数: 渲染器?.info?.memory?.geometries ?? null,
       纹理数: 渲染器?.info?.memory?.textures ?? null,
@@ -255,13 +273,26 @@ try {
       await page.goto(网页地址, { waitUntil: 'domcontentloaded', timeout: 90000 });
       条目.文档耗时毫秒 = Date.now() - 起点;
       try {
+        await page.waitForFunction(() => Boolean(window.__leonidaWorld?.快照?.self), null, { timeout: 180000 });
+        条目.世界快照毫秒 = Date.now() - 起点;
+      } catch { 条目.世界快照毫秒 = null; }
+      try {
         await page.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden'), null, { timeout: 180000 });
         条目.加载层隐藏毫秒 = Date.now() - 起点;
-      } catch { 条目.加载层隐藏毫秒 = null; 条目.错误.push('加载层未隐藏'); }
+      } catch { 条目.加载层隐藏毫秒 = null; }
       try {
         await page.waitForFunction(() => document.getElementById('entry-screen')?.classList.contains('hidden') && document.getElementById('auth-screen')?.classList.contains('hidden'), null, { timeout: 120000 });
         条目.可玩毫秒 = Date.now() - 起点;
-      } catch { 条目.可玩毫秒 = null; 条目.错误.push('入口层未隐藏'); }
+      } catch { 条目.可玩毫秒 = null; }
+      const 世界就绪 = await page.evaluate(() => Boolean(window.__leonidaWorld?.快照?.self) && document.getElementById('loading-overlay')?.classList.contains('hidden'));
+      if (!世界就绪 || 条目.可玩毫秒 === null) {
+        条目.错误.push(`世界未就绪：快照 ${条目.世界快照毫秒 ?? '超时'}，加载层 ${条目.加载层隐藏毫秒 ?? '超时'}，入口层 ${条目.可玩毫秒 ?? '超时'}；本组合不采样`);
+        条目.采样 = null;
+        条目.状态 = null;
+        结果.push(条目);
+        await 上下文.close();
+        continue;
+      }
       await page.waitForTimeout(2500);
       if (组合.水下) {
         const 成功 = await 进入水域(page, 条目);

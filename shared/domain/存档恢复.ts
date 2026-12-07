@@ -1,10 +1,12 @@
 import { 最大现金 } from './玩家状态.js';
-import { 校验和, 存档版本, type 存档任务项 } from './存档.js';
+import { 校验和, 存档版本, 自动存档槽位, 是槽位, type 存档任务项 } from './存档.js';
 import { 城市边界 } from './罪恶都市世界.js';
 import { 武器表, 是武器编号, type 武器编号 } from './武器定义.js';
 import { 物品栏参数, type 物品栏 as 物品栏容器 } from './物品栏.js';
 import { 取物品定义, 物品可入包 } from './物品定义.js';
 import { 收藏注册表 } from './收藏领域.js';
+import { 原生任务表 } from './任务数据.js';
+import { 自拟任务定义表 } from './任务领域.js';
 
 export type 恢复位置 = { x: number; y: number; z: number };
 export type 恢复武器 = { 武器id: 武器编号; magazine: number; reserve: number };
@@ -25,6 +27,7 @@ export type 存档恢复请求 = {
 
 export type 存档恢复原因 =
   | '格式'
+  | '缺少槽位'
   | '缺少版本'
   | '版本过新'
   | '版本过旧'
@@ -61,7 +64,40 @@ export type 恢复回执 = {
   载具: string | null;
   任务: { 进行中: string | null; 已完成: number };
   物品栏: number;
+  越权?: string[];
 };
+
+export type 存档加载请求 = {
+  槽位: string;
+  位置: 恢复位置 | null;
+  朝向: number | null;
+  当前武器: 武器编号 | null;
+  任务进度: 存档任务项[];
+  原生任务存档: Record<string, unknown> | null;
+  游玩秒数: number;
+  地名: string;
+  任务存档无效: boolean;
+  越权字段: string[];
+};
+
+export type 存档加载结果 =
+  | { 成功: true; 请求: 存档加载请求 }
+  | { 成功: false; 原因: 存档恢复原因 };
+
+export const 权威存档槽位默认 = 自动存档槽位;
+export const 位置权威偏差米 = 30;
+export const 恢复越权明细上限 = 32;
+export const 加载地名长度 = 64;
+export const 加载游玩秒数上限 = 1e12;
+
+export const 权威经济字段: readonly string[] = Object.freeze(['现金', '银行', '武器', '物品栏', '背包', '收藏', '载具']);
+
+export type 任务过滤结果 = { 通过: 存档任务项[]; 剔除: string[] };
+
+const 任务步数表 = new Map<string, number>();
+for (const 任务 of 原生任务表) 任务步数表.set(任务.id, 任务.步骤.length);
+for (const [任务id, 定义] of Object.entries(自拟任务定义表)) 任务步数表.set(任务id, 定义.steps.length);
+
 
 export const 恢复武器备弹上限 = 100000;
 export const 恢复收藏上限 = 500;
@@ -90,6 +126,7 @@ export function 归一朝向(值: number): number {
 }
 
 export function 恢复说明(原因: 存档恢复原因): string {
+  if (原因 === '缺少槽位') return '存档缺少有效的槽位编号';
   if (原因 === '缺少版本') return '存档缺少版本号';
   if (原因 === '版本过新') return '存档来自更新的版本，无法读取';
   if (原因 === '版本过旧') return '存档版本过旧，无法迁移';
@@ -261,4 +298,113 @@ export function 解析存档恢复(消息: unknown): 存档恢复结果 {
       物品栏: 恢复物品栏
     }
   };
+}
+
+function 取加载内容(消息: Record<string, unknown>): Record<string, unknown> {
+  const 内容 = 消息.内容;
+  return 是对象(内容) ? 内容 : 消息;
+}
+
+function 取加载槽位(消息: Record<string, unknown>, 内容: Record<string, unknown>): string | null {
+  if (typeof 消息.槽位 === 'string' && 是槽位(消息.槽位)) return 消息.槽位;
+  if (是对象(消息.内容)) return 权威存档槽位默认;
+  if (typeof 内容.槽位 === 'string' && 是槽位(内容.槽位)) return 内容.槽位;
+  return null;
+}
+
+function 取加载位置(源: unknown): 恢复位置 | null {
+  if (!是对象(源)) return null;
+  const x = 源.x;
+  const y = 源.y;
+  const z = 源.z;
+  if (!有限数(x) || !有限数(y) || !有限数(z)) return null;
+  return { x, y, z };
+}
+
+export function 越权字段明细(消息: unknown): string[] {
+  if (!是对象(消息)) return [];
+  const 内容 = 取加载内容(消息);
+  const 字段: string[] = [];
+  for (const 键 of 权威经济字段) if (内容[键] !== undefined && 内容[键] !== null) 字段.push(键);
+  return 字段.slice(0, 恢复越权明细上限);
+}
+
+export function 解析存档加载(消息: unknown): 存档加载结果 {
+  if (!是对象(消息)) return { 成功: false, 原因: '格式' };
+  const 内容 = 取加载内容(消息);
+  const 槽位 = 取加载槽位(消息, 内容);
+  if (!槽位) return { 成功: false, 原因: '缺少槽位' };
+
+  const 任务源 = 内容.任务进度;
+  const 任务进度: 存档任务项[] = [];
+  if (Array.isArray(任务源)) {
+    for (const 项 of 任务源.slice(0, 恢复任务进度上限)) {
+      if (!是对象(项)) continue;
+      const id = 项.id;
+      const 状态 = 项.状态;
+      if (typeof id !== 'string' || id.length === 0 || id.length > 48) continue;
+      if (typeof 状态 !== 'string' || 状态.length === 0 || 状态.length > 16) continue;
+      if (!整数在(项.步骤, 0, 恢复任务步骤上限)) continue;
+      if (任务进度.some(已有 => 已有.id === id)) continue;
+      任务进度.push({ id, 状态, 步骤: 项.步骤 as number });
+    }
+  }
+
+  const 任务存档 = 内容.原生任务存档;
+  let 原生任务存档: Record<string, unknown> | null = null;
+  if (是对象(任务存档) && 任务存档.版本 === 1 && 是对象(任务存档.任务) && Array.isArray(任务存档.已错过)) {
+    原生任务存档 = JSON.parse(JSON.stringify(任务存档)) as Record<string, unknown>;
+  }
+
+  const 朝向源 = 内容.朝向;
+  const 武器源 = 内容.当前武器;
+  const 秒数源 = 内容.游玩秒数;
+  const 地名源 = 内容.地名;
+
+  return {
+    成功: true,
+    请求: {
+      槽位,
+      位置: 取加载位置(内容.位置),
+      朝向: 有限数(朝向源) ? 归一朝向(朝向源) : null,
+      当前武器: 是武器编号(武器源) ? 武器源 : null,
+      任务进度,
+      原生任务存档,
+      游玩秒数: 整数在(秒数源, 0, 加载游玩秒数上限) ? 秒数源 as number : 0,
+      地名: typeof 地名源 === 'string' ? 地名源.slice(0, 加载地名长度) : '',
+      任务存档无效: 任务存档 !== undefined && 任务存档 !== null && 原生任务存档 === null,
+      越权字段: 越权字段明细(消息)
+    }
+  };
+}
+
+export function 过滤任务进度(项们: readonly 存档任务项[]): 任务过滤结果 {
+  const 通过: 存档任务项[] = [];
+  const 剔除: string[] = [];
+  for (const 项 of 项们) {
+    const 总步数 = 任务步数表.get(项.id);
+    if (总步数 === undefined) {
+      剔除.push(`任务进度: ${项.id} 不在任务表里，已剔除`);
+      continue;
+    }
+    const 步骤 = Math.floor(项.步骤);
+    if (!Number.isSafeInteger(步骤) || 步骤 < 0 || 步骤 > 总步数) {
+      剔除.push(`任务进度: ${项.id} 步骤 ${项.步骤} 超出 0-${总步数}，已剔除`);
+      continue;
+    }
+    if (通过.some(已有 => 已有.id === 项.id)) {
+      剔除.push(`任务进度: ${项.id} 重复提交，已剔除`);
+      continue;
+    }
+    通过.push({ id: 项.id, 状态: 项.状态.trim(), 步骤 });
+  }
+  return { 通过, 剔除 };
+}
+
+export function 位置在边界外(位置: 恢复位置): boolean {
+  return 位置.x < 城市边界.最小X || 位置.x > 城市边界.最大X || 位置.z < 城市边界.最小Z || 位置.z > 城市边界.最大Z || 位置.y < 城市边界.最低高度 || 位置.y > 城市边界.最高高度;
+}
+
+export function 水平距离(甲: 恢复位置, 乙: 恢复位置): number {
+  return Math.hypot(甲.x - 乙.x, 甲.z - 乙.z);
 }

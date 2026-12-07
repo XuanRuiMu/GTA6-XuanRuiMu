@@ -1,4 +1,18 @@
+import type { 贴图族名 } from './材质族.js';
+
 export type 立面风格名 = '幕墙' | '战前砖石' | '住宅砖楼';
+
+export const 立面贴图族: Readonly<Record<立面风格名, 贴图族名>> = Object.freeze({
+  幕墙: '玻璃',
+  战前砖石: '红砖',
+  住宅砖楼: '白色灰泥'
+});
+
+export const 立面材质族: Readonly<Record<立面风格名, '金属' | '砖石'>> = Object.freeze({
+  幕墙: '金属',
+  战前砖石: '砖石',
+  住宅砖楼: '砖石'
+});
 
 export interface 立面参数 {
   窗宽: number;

@@ -1,3 +1,5 @@
+import { 读取可访问性偏好, 震动强度范围 } from '../../shared/domain/可访问性偏好.js';
+
 export type 震动事件 = '手枪开火' | '步枪开火' | '霰弹枪开火' | '被击中' | '撞击轻' | '撞击重' | '越野' | '换弹完成';
 
 export const 震动强度表: Readonly<Record<震动事件, number>> = Object.freeze({
@@ -52,12 +54,13 @@ export function 保存震动设置(设置: unknown): void {
   } catch {}
 }
 
-export function 计算震动(事件: 震动事件, 设置: 震动设置, 强度系数 = 1): { 强度: number; 时长: number } | null {
+export function 计算震动(事件: 震动事件, 设置: 震动设置, 强度系数 = 1, 可访问性强度 = 1): { 强度: number; 时长: number } | null {
   if (!设置.启用) return null;
   const 基础 = 震动强度表[事件];
   if (!Number.isFinite(基础)) return null;
   const 系数 = Number.isFinite(强度系数) ? Math.max(0, Math.min(2, 强度系数)) : 1;
-  const 强度 = Math.max(0, Math.min(1, 基础 * 设置.强度倍率 * 系数));
+  const 无障 = Number.isFinite(可访问性强度) ? Math.max(震动强度范围.最小, Math.min(震动强度范围.最大, 可访问性强度)) : 1;
+  const 强度 = Math.max(0, Math.min(1, 基础 * 设置.强度倍率 * 系数 * 无障));
   if (强度 <= 0) return null;
   return { 强度, 时长: Math.max(20, Math.round(震动时长表[事件])) };
 }
@@ -76,8 +79,8 @@ export function 撞击震动(强度: unknown): 震动事件 {
 
 type 震动执行器 = { playEffect(类型: string, 参数: { startDelay: number; duration: number; weakMagnitude: number; strongMagnitude: number }): Promise<unknown> | unknown };
 
-export function 播放震动(执行器: 震动执行器 | null | undefined, 事件: 震动事件, 设置: 震动设置, 强度系数 = 1): boolean {
-  const 计算 = 计算震动(事件, 设置, 强度系数);
+export function 播放震动(执行器: 震动执行器 | null | undefined, 事件: 震动事件, 设置: 震动设置, 强度系数 = 1, 可访问性强度 = 1): boolean {
+  const 计算 = 计算震动(事件, 设置, 强度系数, 可访问性强度);
   if (!计算 || !执行器 || typeof 执行器.playEffect !== 'function') return false;
   try {
     const 结果 = 执行器.playEffect('dual-rumble', {
@@ -93,8 +96,8 @@ export function 播放震动(执行器: 震动执行器 | null | undefined, 事�
   }
 }
 
-export function 安装手柄震动(取执行器: () => 震动执行器 | null | undefined, 读设置: () => 震动设置 = 读取震动设置, 目标源?: { addEventListener?: (类型: string, 函数: (数据?: unknown) => void) => void; removeEventListener?: (类型: string, 函数: (数据?: unknown) => void) => void }): () => void {
-  const 触发 = (事件: 震动事件, 系数 = 1) => 播放震动(取执行器(), 事件, 读设置(), 系数);
+export function 安装手柄震动(取执行器: () => 震动执行器 | null | undefined, 读设置: () => 震动设置 = 读取震动设置, 目标源?: { addEventListener?: (类型: string, 函数: (数据?: unknown) => void) => void; removeEventListener?: (类型: string, 函数: (数据?: unknown) => void) => void }, 读可访问性强度: () => number = () => 读取可访问性偏好().震动强度): () => void {
+  const 触发 = (事件: 震动事件, 系数 = 1) => 播放震动(取执行器(), 事件, 读设置(), 系数, 读可访问性强度());
   const 开火 = (数据?: { detail?: { weapon?: unknown } }) => 触发(开火震动(数据?.detail?.weapon));
   const 被击中 = () => 触发('被击中');
   const 撞击 = (数据?: { detail?: { 强度?: unknown } }) => 触发(撞击震动(数据?.detail?.强度));

@@ -44,6 +44,7 @@ const 相机距离 = 3.0;
 const 相机高度 = 1.62;
 const 候选半径 = 9;
 const 门面扫描半径 = 16;
+const 交互点判定距离 = 2.2;
 
 const 布局名称键 = {
   便利店: '商店.便利店',
@@ -372,6 +373,9 @@ export class 室内入口 {
       布局: 场所.布局,
       陈设: 陈设列表(场所.布局),
       障碍: 阻挡矩形(场所.布局),
+      交互点: 场所.交互点,
+      台词: 场所.台词,
+      混响环境: 场所.混响环境,
       手工: true
     };
   }
@@ -498,6 +502,41 @@ export class 室内入口 {
     this.门面池 = null;
   }
 
+  应用混响(规格) {
+    const 音频 = globalThis.__game?.audioSystem;
+    if (!音频) return;
+    音频.设置室内?.(true);
+    音频.设置混响环境?.(规格.混响环境 ?? '室内');
+  }
+
+  恢复混响() {
+    const 音频 = globalThis.__game?.audioSystem;
+    if (!音频) return;
+    音频.设置混响环境?.('街面');
+    音频.设置室内?.(false);
+  }
+
+  最近交互点(规格, 位置) {
+    if (!规格.交互点 || !位置) return null;
+    const 局部 = 世界位置转局部(规格, 位置.x, 位置.z);
+    let 最近 = null;
+    let 最近距 = 交互点判定距离;
+    for (const 点 of 规格.交互点) {
+      const 距离 = Math.hypot(局部.x - 点.x, 局部.z - 点.z);
+      if (距离 < 最近距) {
+        最近 = 点;
+        最近距 = 距离;
+      }
+    }
+    return 最近;
+  }
+
+  交谈(点) {
+    if (!点) return;
+    this.最近台词 = 点.台词键;
+    this.世界客户端()?.提示?.(取文本(点.台词键));
+  }
+
   进入(目标) {
     if (this.当前室内 || this.已销毁) return false;
     if (this.控制器?.activeMode !== 'person') return false;
@@ -519,6 +558,7 @@ export class 室内入口 {
     });
     this.控制器.teleportActiveTo(室内.出生.x, 室内.出生.z, 室内.出生.朝向);
     this.点亮灯(规格, 室内);
+    this.应用混响(规格);
     this.世界客户端()?.设置室内?.(规格);
     this.相机就位 = false;
     this.最近目标 = null;
@@ -537,6 +577,7 @@ export class 室内入口 {
     this.当前室内 = null;
     日志实例().信息('室内', '离开室内', { 场所: 规格.id });
     this.熄灭灯();
+    this.恢复混响();
     this.控制器.清除室内碰撞?.();
     const 位置 = this.取位置();
     const 局部 = 位置 ? 世界位置转局部(规格, 位置.x, 位置.z) : null;
@@ -577,6 +618,16 @@ export class 室内入口 {
       if (在出口区域(规格, 位置.x, 位置.z) && 界面可交互()) {
         this.设置提示({ 文本: 取文本('室内.离开'), 按键: 世界交互按键.交互, 优先级: 提示优先级 });
         this.提示动作 = () => this.离开();
+      } else if (界面可交互()) {
+        const 点 = this.最近交互点(规格, 位置);
+        if (点) {
+          this.设置提示({ 文本: `${取文本('室内.交互')}${取文本(点.标签键)}`, 按键: 世界交互按键.交互, 优先级: 提示优先级 });
+          this.提示动作 = () => this.交谈(点);
+          this.最近目标 = 点;
+        } else {
+          this.设置提示(null);
+          this.最近目标 = null;
+        }
       } else {
         this.设置提示(null);
       }

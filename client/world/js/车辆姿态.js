@@ -82,6 +82,13 @@ export function 扶正插值(姿态, 进度) {
   return { 横滚: 姿态.横滚 * 剩余, 俯仰: 姿态.俯仰 * 剩余 };
 }
 
+export function 取减速度(前速度, 当前速度, 间隔秒) {
+  const 前 = Number.isFinite(前速度) ? 前速度 : 0;
+  const 今 = Number.isFinite(当前速度) ? 当前速度 : 0;
+  if (!Number.isFinite(间隔秒) || 间隔秒 <= 0) return 0;
+  return (前 - 今) / 间隔秒;
+}
+
 export function 姿态转速上限(速度) {
   const 绝对值 = Math.abs(Number.isFinite(速度) ? 速度 : 0);
   return 0.9 + Math.min(1.6, 绝对值 * 0.06);

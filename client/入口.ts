@@ -1,22 +1,18 @@
 import { 初始化界面 } from './ui/账号界面.js';
 import { 初始化画质 } from './ui/画质设置.js';
-import { 世界客户端 } from './gameplay/世界客户端.js';
-import { 手机系统 } from './gameplay/手机系统.js';
-import { 多人角色 } from './gameplay/多人角色.js';
-import { 设置与引导 } from './ui/设置与引导.js';
-import { 暂停菜单 } from './ui/暂停菜单.js';
-import { 任务失败界面 } from './ui/任务失败界面.js';
-import { 经济交互 } from './gameplay/经济交互.js';
+import type { 世界客户端 } from './gameplay/世界客户端.js';
+import type { 手机系统 } from './gameplay/手机系统.js';
+import type { 多人角色 } from './gameplay/多人角色.js';
+import type { 设置与引导 } from './ui/设置与引导.js';
+import type { 经济交互 } from './gameplay/经济交互.js';
 import './ui/背包界面.css';
 import { 填充界面, 取文本 } from './locales/index.js';
-import { 安装投掷弧线 } from './world/js/投掷弧线.js';
-import { 安装画面标记 } from './world/js/画面标记.js';
 import { 安装手柄震动 } from './ui/手柄震动.js';
 import { 安装输入设备切换 } from './ui/输入提示.js';
 import { 读取手柄映射 } from './ui/手柄映射.js';
 import { 安装竖屏闸门 } from './ui/竖屏闸门.js';
 import { 安装设置入口 } from './ui/设置入口.js';
-import { 初始化外观 } from './ui/主题.js';
+import { 初始化外观, 初始化可访问性 } from './ui/主题.js';
 import { 安装桌面版推荐 } from './ui/桌面版推荐.js';
 import { 注册离线缓存 } from './ui/离线缓存.js';
 import { 捕获安装提示, 安装主屏提示 } from './ui/主屏安装.js';
@@ -24,19 +20,117 @@ import './ui/桌面版推荐.css';
 import './ui/主屏安装.css';
 import * as 意图 from './input/意图.js';
 import { 安装键盘输入 } from './input/设备/键盘.js';
+import { 族有贴图, 取贴图相对路径, 图集名表, 取图集相对路径, type 贴图族名, type 贴图种类名 } from '../shared/domain/材质族.js';
+import { 资源地址 } from '../shared/domain/资源地址.js';
 
+const 加载编排 = Object.freeze({
+  空闲延迟毫秒: 1200,
+  街面贴图族: Object.freeze(['沥青', '人行道板'] as const),
+  街面贴图种类: Object.freeze(['反照率', '法线'] as const),
+  预热图集: true
+});
+
+let 世界: 世界客户端 | null = null;
+let 世界载入: Promise<世界客户端> | null = null;
+let 手机: 手机系统 | null = null;
+let 经济入口: 经济交互 | null = null;
+let 设置引导: 设置与引导 | null = null;
+let 界面载入: Promise<void> | null = null;
+let 世界已启动 = false;
+let 世界已停止 = false;
+let 远端角色: 多人角色 | null = null;
+let 暂停来源: 'menu' | 'phone' | 'map' | 'pause' | null = null;
+
+function 确保世界(): Promise<世界客户端> {
+  if (世界) return Promise.resolve(世界);
+  世界载入 ??= import('./gameplay/世界客户端.js').then((模块) => {
+    世界 = new 模块.世界客户端();
+    window.__leonidaWorld = 世界;
+    return 世界;
+  });
+  return 世界载入;
+}
+
+function 确保游戏界面(): Promise<void> {
+  if (界面载入) return 界面载入;
+  界面载入 = (async () => {
+    const [手机模块, 暂停模块, 失败模块, 经济模块, 设置模块] = await Promise.all([
+      import('./gameplay/手机系统.js'),
+      import('./ui/暂停菜单.js'),
+      import('./ui/任务失败界面.js'),
+      import('./gameplay/经济交互.js'),
+      import('./ui/设置与引导.js')
+    ]);
+    手机 = new 手机模块.手机系统();
+    const 暂停界面 = new 暂停模块.暂停菜单();
+    暂停界面.启动();
+    const 失败界面 = new 失败模块.任务失败界面();
+    失败界面.启动();
+    经济入口 = new 经济模块.经济交互();
+    经济入口.启动();
+    设置引导 = new 设置模块.设置与引导();
+    设置引导.启动();
+    window.__leonidaPhone = 手机;
+    (window as unknown as { __经济入口?: 经济交互 }).__经济入口 = 经济入口;
+    console.info('WORLD_START_阶段', '游戏界面模块已就绪');
+  })().catch((错误) => {
+    界面载入 = null;
+    手机 = null;
+    console.error('GAME_UI_MODULE_LOAD_FAILED', 错误);
+  });
+  return 界面载入;
+}
+
+function 空闲执行(回调: () => void): void {
+  const 空闲 = (window as unknown as { requestIdleCallback?: (任务: () => void, 选项?: { timeout: number }) => number }).requestIdleCallback;
+  if (typeof 空闲 === 'function') 空闲(回调, { timeout: 加载编排.空闲延迟毫秒 });
+  else setTimeout(回调, 加载编排.空闲延迟毫秒);
+}
+
+function 添加预取链接(地址: string, 类型: string): void {
+  if (document.querySelector(`link[data-预取="${地址}"]`)) return;
+  const 链接 = document.createElement('link');
+  链接.rel = 'prefetch';
+  链接.href = 地址;
+  链接.setAttribute('as', 类型);
+  链接.setAttribute('fetchpriority', 'low');
+  链接.setAttribute('data-预取', 地址);
+  document.head.append(链接);
+}
+
+function 预取街面资源(): void {
+  空闲执行(() => {
+    for (const 族 of 加载编排.街面贴图族) {
+      for (const 种类 of 加载编排.街面贴图种类) {
+        if (!族有贴图(族 as 贴图族名, 种类 as 贴图种类名)) continue;
+        添加预取链接(资源地址(取贴图相对路径(族 as 贴图族名, 种类 as 贴图种类名)), 'image');
+      }
+    }
+    if (!加载编排.预热图集) return;
+    for (const 图集 of 图集名表) 添加预取链接(资源地址(取图集相对路径(图集)), 'image');
+  });
+}
+
+async function 装载世界叠加层(): Promise<void> {
+  const [投掷模块, 标记模块] = await Promise.all([import('./world/js/投掷弧线.js'), import('./world/js/画面标记.js')]);
+  投掷模块.安装投掷弧线();
+  标记模块.安装画面标记();
+}
+
+async function 装载远端角色(scene: import('three/webgpu').Scene): Promise<void> {
+  if (远端角色) return;
+  const { 多人角色: 类 } = await import('./gameplay/多人角色.js');
+  if (远端角色) return;
+  远端角色 = new 类(scene);
+  window.__leonidaRemotePlayers = 远端角色;
+}
+
+初始化可访问性();
 初始化外观();
 捕获安装提示();
 安装桌面版推荐();
 安装主屏提示();
 注册离线缓存();
-const 世界 = new 世界客户端();
-const 手机 = new 手机系统();
-let 世界已启动 = false;
-let 世界已停止 = false;
-window.__leonidaWorld = 世界;
-window.__leonidaPhone = 手机;
-let 远端角色: 多人角色 | null = null;
 安装手柄震动(() => {
   const pads = navigator.getGamepads?.() ?? [];
   for (const pad of pads) if (pad?.connected && pad.vibrationActuator) return pad.vibrationActuator;
@@ -46,17 +140,26 @@ let 远端角色: 多人角色 | null = null;
 
 window.addEventListener('leonida:world-ready', () => {
   const scene = window.__game?.scene;
-  if (scene && !远端角色) { 远端角色 = new 多人角色(scene); window.__leonidaRemotePlayers = 远端角色; }
-  if (scene) { 安装投掷弧线(); 安装画面标记(); }
+  if (!scene) return;
+  void 装载远端角色(scene).catch((错误) => console.error('REMOTE_PLAYERS_LOAD_FAILED', 错误));
+  void 装载世界叠加层();
 });
 
 async function 启动世界(): Promise<void> {
   if (世界已启动 || !localStorage.getItem('leonida.token') && !sessionStorage.getItem('leonida.token')) return;
-  if (世界已停止) { 世界.启动(); return; }
-  世界已启动 = true;
   console.info('WORLD_START_阶段', '客户端启动');
+  let 客户端: 世界客户端;
   try {
-    世界.启动();
+    客户端 = await 确保世界();
+  } catch (错误) {
+    console.error('WORLD_CLIENT_LOAD_FAILED', 错误);
+    globalThis.dispatchEvent(new CustomEvent('leonida:world-failed', { detail: { code: 'WORLD_CLIENT_LOAD_FAILED' } }));
+    return;
+  }
+  if (世界已停止) { 客户端.启动(); return; }
+  世界已启动 = true;
+  try {
+    客户端.启动();
   } catch (错误) {
     世界已启动 = false;
     console.error('WORLD_CLIENT_START_FAILED', 错误);
@@ -77,23 +180,40 @@ async function 启动世界(): Promise<void> {
 
 安装竖屏闸门();
 安装设置入口();
-window.addEventListener('leonida:authenticated', () => { 世界已停止 = false; void 启动世界(); });
+window.addEventListener('leonida:authenticated', () => {
+  世界已停止 = false;
+  void 确保游戏界面();
+  void 启动世界();
+});
+let 手机待打开 = false;
+window.addEventListener('leonida:phone', () => {
+  if (手机) return;
+  手机待打开 = true;
+  void 确保游戏界面().then(() => {
+    if (!手机待打开 || !手机) return;
+    手机待打开 = false;
+    window.dispatchEvent(new Event('leonida:phone'));
+  });
+});
+let 设置待打开 = false;
+window.addEventListener('leonida:settings', () => {
+  if (设置引导) return;
+  设置待打开 = true;
+  void 确保游戏界面().then(() => {
+    if (!设置待打开 || !设置引导) return;
+    设置待打开 = false;
+    window.dispatchEvent(new Event('leonida:settings'));
+  });
+});
 初始化界面();
 初始化画质();
-const 暂停界面 = new 暂停菜单();
-暂停界面.启动();
-const 失败界面 = new 任务失败界面();
-失败界面.启动();
-const 经济入口 = new 经济交互();
-经济入口.启动();
-(window as unknown as { __经济入口?: 经济交互 }).__经济入口 = 经济入口;
-const 设置引导 = new 设置与引导();
-设置引导.启动();
-let 暂停来源: 'menu' | 'phone' | 'map' | 'pause' | null = null;
+预取街面资源();
+空闲执行(() => { void 确保游戏界面(); });
+
 function 设置暂停(来源: 'menu' | 'phone' | 'map' | 'pause', 暂停: boolean): void {
   if (暂停) 暂停来源 = 来源;
   else if (暂停来源 === 来源) 暂停来源 = null;
-  世界.设置暂停(暂停来源 !== null);
+  世界?.设置暂停(暂停来源 !== null);
 }
 window.addEventListener('leonida:menu-open', () => 设置暂停('menu', true));
 window.addEventListener('leonida:menu-close', () => 设置暂停('menu', false));
@@ -113,7 +233,7 @@ function 切换暂停(目标?: boolean): void {
   panel.classList.toggle('hidden', !暂停);
   document.body.classList.toggle('game-paused', 暂停);
   设置暂停('pause', 暂停);
-  手机.设置暂停(暂停);
+  手机?.设置暂停(暂停);
   window.dispatchEvent(new CustomEvent('leonida:pause-shown', { detail: 暂停 }));
   const status = document.getElementById('hud-status');
   if (status) status.textContent = 取文本(暂停 ? '暂停.已暂停' : '在线');
@@ -127,7 +247,7 @@ window.addEventListener('keydown', event => {
   if (意图.是(event, '武器轮盘')) { event.preventDefault(); window.dispatchEvent(new Event('leonida:weapon-wheel')); return; }
   if (意图.是(event, '装填')) { window.dispatchEvent(new Event('leonida:reload')); return; }
   if (意图.是(event, '开伞')) { window.dispatchEvent(new Event('leonida:parachute')); return; }
-  if (意图.是(event, '组队')) window.dispatchEvent(new CustomEvent('leonida:player-action', { detail: 世界.组队状态 === 'invited' ? 'team:accept' : 'team:invite' }));
+  if (意图.是(event, '组队')) window.dispatchEvent(new CustomEvent('leonida:player-action', { detail: 世界?.组队状态 === 'invited' ? 'team:accept' : 'team:invite' }));
 });
 const 启动 = () => {
   填充界面();

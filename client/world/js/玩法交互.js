@@ -13,6 +13,9 @@ import { 挑战注册表 } from '../../../shared/domain/挑战领域.js';
 import { 挑战面板 } from '../../ui/挑战面板.js';
 import { 台球状态条, 高尔夫状态条, 竞速状态条, 射击靶状态条, 无人机状态条, 钓鱼状态条, 挑战状态条, 篮筐状态条, 渲染状态条, 取状态条容器, 注入状态条样式 } from '../../ui/玩法状态条.js';
 import { 显示结果卡, 格式化毫秒 } from '../../ui/玩法样式.js';
+import { 成就面板, 成就角标 } from '../../ui/成就面板.js';
+import { 取成就状态, 取完成度快照, 请求服务端保存, 建世界适配器, 成就实例 } from '../../gameplay/存档.js';
+import { 建成就发放接口, 发放成就奖励 } from '../../gameplay/世界客户端.js';
 
 const 场地半径 = 8;
 const 蓄力周期 = 1400;
@@ -163,9 +166,12 @@ export class 玩法交互 {
     this.高尔夫 = new 高尔夫界面({ 击球: (角度, 力度, 杆) => this.取客户端()?.发送动作?.('play:shot', { angle: 角度, power: 力度, club: 杆 }) });
     this.竞速 = new 竞速界面();
     this.挑战 = new 挑战面板();
+    this.成就 = new 成就面板({ 领取处理: (id, 奖励) => this.领取成就(id, 奖励) });
+    this.成就角标 = new 成就角标();
     注入状态条样式();
     this.状态条容器 = 取状态条容器();
     this.挑战挂载();
+    this.成就挂载();
     this.界面类型 = null;
     this.触屏按钮 = document.getElementById('play-charge-touch');
     this.出招按钮 = document.getElementById('play-strike');
@@ -184,6 +190,7 @@ export class 玩法交互 {
     this.触屏蓄力结束 = event => this.触屏结束(event);
     this.结算点击 = () => this.结算();
     this.放弃点击 = () => this.放弃();
+    this.成就面板开关 = () => this.成就.切换();
     this.动画 = now => this.处理帧(now);
     this.帧循环 = () => this.步进();
     window.addEventListener('keydown', this.按键处理, true);
@@ -192,6 +199,7 @@ export class 玩法交互 {
     window.addEventListener('leonida:world-snapshot', this.快照处理);
     window.addEventListener('leonida:world-action', this.触屏处理);
     window.addEventListener('leonida:world-event', this.结果处理);
+    window.addEventListener('leonida:achievement-panel', this.成就面板开关);
     this.绑定蓄力按钮(this.触屏按钮);
     this.绑定蓄力按钮(this.出招按钮);
     this.结算按钮?.addEventListener('click', this.结算点击);
@@ -206,6 +214,24 @@ export class 玩法交互 {
     this.挑战.设置(null, null);
   }
 
+  成就挂载() {
+    if (!document.body) return;
+    this.成就.挂载(document.body);
+    this.成就.设置(取成就状态());
+    this.成就角标?.挂载(document.body);
+  }
+
+  领取成就(id, 奖励) {
+    if (!奖励 || typeof 奖励 !== 'object') return false;
+    try { 请求服务端保存('auto', 建世界适配器()); } catch {}
+    const 记录 = 成就实例.领取(id);
+    this.成就.设置(取成就状态());
+    if (!记录.ok || !记录.奖励) return false;
+    const 结果 = 发放成就奖励(记录.奖励, 建成就发放接口());
+    this.取客户端()?.发送动作?.('achievement:claim', { id });
+    return 结果.发放;
+  }
+
   销毁() {
     window.removeEventListener('keydown', this.按键处理, true);
     window.removeEventListener('keyup', this.按键松开处理, true);
@@ -213,6 +239,7 @@ export class 玩法交互 {
     window.removeEventListener('leonida:world-snapshot', this.快照处理);
     window.removeEventListener('leonida:world-action', this.触屏处理);
     window.removeEventListener('leonida:world-event', this.结果处理);
+    window.removeEventListener('leonida:achievement-panel', this.成就面板开关);
     this.结算按钮?.removeEventListener('click', this.结算点击);
     this.放弃按钮?.removeEventListener('click', this.放弃点击);
     window.clearInterval(this.定时器);
@@ -223,6 +250,8 @@ export class 玩法交互 {
     this.高尔夫.关闭();
     this.竞速.关闭();
     this.挑战.关闭();
+    this.成就.关闭();
+    this.成就角标?.销毁();
     this.设置提示(null);
     this.发布界面(null);
   }
@@ -386,11 +415,16 @@ export class 玩法交互 {
   }
 
   同步挑战() {
+    this.成就?.设置(取成就状态());
     const 客户端 = this.取客户端();
     const 原始 = 客户端?.挑战状态?.();
     if (!原始) return;
     const 状态 = { 挑战完成: Array.isArray(原始.挑战完成) ? 原始.挑战完成 : [], 金牌: Array.isArray(原始.金牌) ? 原始.金牌 : [], 奖励已发: [] };
-    this.挑战.设置(状态, 客户端?.篮筐进度?.() ?? null);
+    this.挑战.设置(状态, 客户端?.篮筐进度?.() ?? null, 取完成度快照({
+      任务列表: () => 客户端?.任务列表?.() ?? [],
+      挑战状态: () => 原始,
+      收藏列表: () => 客户端?.收藏列表?.() ?? []
+    }));
   }
 
   更新状态条(类型, 快照) {

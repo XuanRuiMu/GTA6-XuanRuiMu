@@ -1,6 +1,7 @@
 import { 取文本 } from '../locales/index.js';
 import { 商店表, 商店顺序, 店内距离, type 商店定义 } from '../../shared/domain/商店实体.js';
-import { 经济界面, 在赌场门口, 买价文本 } from '../ui/经济界面.js';
+import { 经济界面, 在赌场门口, 买价文本, 车库界面, 改装界面, type 车库界面数据, type 车库界面动作, type 改装界面数据, type 改装界面动作 } from '../ui/经济界面.js';
+import { 最近车库点位, 车库参数, type 车库点位, type 车种 } from '../../shared/domain/车库领域.js';
 import { 世界交互按键 } from '../world/js/按键配置.js';
 import { 赌场锚点 } from '../../shared/domain/赌场领域.js';
 import { 背包界面, type 背包面板动作, type 背包面板数据 } from '../ui/背包界面.js';
@@ -39,11 +40,26 @@ type 世界接口 = {
   拆分物品?: (物品id: string, 槽位: number, 数量: number) => boolean;
   合并物品?: (物品id: string, 槽位: number) => boolean;
   拾取物品?: (掉落id: string) => boolean;
+  车库快照?: () => 车库界面数据 | null;
+  存车库?: (载具id: string) => void;
+  取车库?: (载具id: string) => void;
+  召唤载具?: (载具id: string) => void;
+  卖车?: (载具id: string) => void;
+  投保载具?: (载具id: string) => void;
+  找回车?: (载具id: string) => void;
+  改装状态?: (载具id: string) => Record<string, number>;
+  安装改装?: (载具id: string, 类别: string) => void;
+  拆除改装?: (载具id: string, 类别: string) => void;
+  打开载具储物?: (载具id: string) => void;
+  关闭载具储物?: () => void;
+  载具储物快照?: () => { 载具id: string; 标题: string; 容量文本: string; 槽: Array<{ 物品id: string; 数量: number }> } | null;
+  存入载具?: (载具id: string, 物品id: string, 数量: number) => void;
+  取出载具?: (载具id: string, 物品id: string, 数量: number) => void;
 };
 
 type 窗口扩展 = { __leonidaWorld?: 世界接口; __game?: { controllerManager?: { getActiveEntity?: () => { position?: { x?: number; y?: number; z?: number } } | null; activeMode?: string } } };
 
-export type 经济入口 = { 类型: '商店'; 商店: 商店定义 } | { 类型: '赌场' } | { 类型: '动物'; 动物: 动物目标 } | null;
+export type 经济入口 = { 类型: '商店'; 商店: 商店定义 } | { 类型: '赌场' } | { 类型: '动物'; 动物: 动物目标 } | { 类型: '车库'; 车库: 车库点位 } | null;
 
 export function 最近可交易商店(位置: { x: number; z: number } | null): { 商店: 商店定义; 距离: number } | null {
   if (!位置) return null;
@@ -72,6 +88,7 @@ export function 入口提示文本(入口: 经济入口, 商店名 = ''): string
   if (!入口) return '';
   if (入口.类型 === '商店') return 取文本('经济.提示.商店').replace('{名称}', 商店名 || 入口.商店.id);
   if (入口.类型 === '赌场') return 取文本('经济.提示.赌场');
+  if (入口.类型 === '车库') return 取文本('车库.提示');
   return 取文本('经济.提示.动物').replace('{动作}', 取文本(入口.动物.可抚摸 ? '经济.抚摸' : '经济.表扬'));
 }
 
@@ -90,17 +107,24 @@ export function 动物互动动作(动物: 动物目标): 'pet' | 'praise' {
 }
 
 export function 拒绝原因键(动作: unknown): string {
-  if (动作 === 'shop:buy' || 动作 === 'store:buy') return '经济.原因.交易被拒';
-  if (动作 === 'shop:sell' || 动作 === 'store:sell') return '经济.原因.卖出被拒';
-  if (动作 === 'casino:buy' || 动作 === 'casino:cashout') return '经济.原因.兑换被拒';
-  if (动作 === 'casino:play') return '经济.原因.赌桌被拒';
-  if (动作 === 'animal:interact') return '经济.动物.失败';
+  const 码 = typeof 动作 === 'string' ? 动作 : '';
+  if (码 === 'shop:buy' || 码 === 'store:buy') return '经济.原因.交易被拒';
+  if (码 === 'shop:sell' || 码 === 'store:sell') return '经济.原因.卖出被拒';
+  if (码 === 'casino:buy' || 码 === 'casino:cashout') return '经济.原因.兑换被拒';
+  if (码 === 'casino:play') return '经济.原因.赌桌被拒';
+  if (码 === 'animal:interact') return '经济.动物.失败';
+  if (码.startsWith('garage:') || 码.startsWith('mod:')) return '车库.原因.操作被拒';
+  if (码.startsWith('storage:')) return '载具.拒绝.操作被拒';
   return '经济.原因.操作被拒';
 }
 
 export class 经济交互 {
   private readonly 界面 = new 经济界面();
   private readonly 背包 = new 背包界面();
+  private readonly 车库界面 = new 车库界面();
+  private readonly 改装界面 = new 改装界面();
+  private 改装载具: { 载具id: string; 车型名: string; 车种: 车种 } | null = null;
+  private 储物载具: string | null = null;
   private readonly 掉落物 = new 掉落物呈现({ 拾取: (掉落id) => { this.世界()?.拾取物品?.(掉落id); }, 取玩家位置: () => this.读取位置() });
   private 入口: 经济入口 = null;
   private 位置: { x: number; z: number } | null = null;
@@ -108,6 +132,18 @@ export class 经济交互 {
   private 上次刷新 = '';
   private 线上 = false;
   private readonly 按键 = (event: KeyboardEvent) => {
+    if (event.code === 'Escape' && this.改装界面.可见()) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.改装界面.关闭();
+      return;
+    }
+    if (event.code === 'Escape' && this.车库界面.可见()) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.车库界面.关闭();
+      return;
+    }
     if (event.code === 'Escape' && this.界面.可见()) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -124,14 +160,43 @@ export class 经济交互 {
   };
   private readonly 世界动作 = (event: Event) => {
     if ((event as CustomEvent<{ 来源?: unknown }>).detail?.来源 !== 经济提示来源) return;
-    if (this.界面.可见() || !this.可用入口()) return;
+    if (this.界面.可见() || this.车库界面.可见() || this.改装界面.可见() || !this.可用入口()) return;
     this.打开();
   };
+
+  private readonly 载具储物监听 = (event: Event) => {
+    const 详情 = (event as CustomEvent<{ 载具id?: unknown; 关闭?: unknown }>).detail;
+    if (详情?.关闭 === true) { this.关闭载具储物(); return; }
+    if (typeof 详情?.载具id === 'string' && 详情.载具id.length > 0) this.打开载具储物(详情.载具id);
+  };
+
+  打开载具储物(载具id: string): void {
+    if (this.背包.可见()) return;
+    this.储物载具 = 载具id;
+    this.世界()?.打开载具储物?.(载具id);
+    this.背包.打开(this.背包数据(), this.背包动作());
+    window.dispatchEvent(new Event('leonida:menu-open'));
+  }
+
+  关闭载具储物(): void {
+    if (!this.背包.可见() || !this.储物载具) return;
+    this.储物载具 = null;
+    this.世界()?.关闭载具储物?.();
+    this.背包.关闭();
+    window.dispatchEvent(new Event('leonida:menu-close'));
+  }
+
+  车库可见(): boolean {
+    return this.车库界面.可见();
+  }
   private readonly 拒绝监听 = (event: Event) => {
-    const 详情 = (event as CustomEvent<{ action?: unknown }>).detail;
+    const 详情 = (event as CustomEvent<{ action?: unknown; messageKey?: unknown }>).detail;
     const 动作 = typeof 详情?.action === 'string' ? 详情.action : '';
-    const 键 = 拒绝原因键(动作);
+    const 直出 = typeof 详情?.messageKey === 'string' && 详情.messageKey.length > 0 ? 详情.messageKey : '';
+    const 键 = 直出 || 拒绝原因键(动作);
     this.界面.提示(取文本(键));
+    if (this.车库界面.可见()) this.车库界面.刷新(this.车库数据(), this.车库动作());
+    if (this.改装界面.可见()) this.改装界面.刷新(this.改装数据(), this.改装动作());
   };
   private readonly 快照监听 = () => {
     if (this.界面.可见()) this.刷新面板();
@@ -160,6 +225,22 @@ export class 经济交互 {
       return;
     }
     if (类型 === 'animal:interaction:failed') this.界面.提示(取文本('经济.动物.失败'));
+    if (类型 === 'garage:stored' || 类型 === 'garage:taken' || 类型 === 'garage:summoned' || 类型 === 'garage:sold' || 类型 === 'garage:insured') {
+      if (this.车库界面.可见()) this.车库界面.刷新(this.车库数据(), this.车库动作());
+      return;
+    }
+    if (类型 === 'mod:installed' || 类型 === 'mod:removed') {
+      if (this.改装界面.可见()) this.改装界面.刷新(this.改装数据(), this.改装动作());
+      return;
+    }
+    if (类型 === 'storage:closed') {
+      if (this.储物载具) { this.储物载具 = null; this.背包.关闭(); }
+      return;
+    }
+    if (类型 === 'storage:stored' || 类型 === 'storage:taken' || 类型 === 'storage:rejected') {
+      if (this.背包.可见()) this.背包.刷新(this.背包数据());
+      return;
+    }
   };
 
   打开背包(): void {
@@ -178,6 +259,7 @@ export class 经济交互 {
     window.addEventListener('leonida:world-snapshot', this.快照监听);
     window.addEventListener('leonida:world-event', this.世界事件);
     window.addEventListener('leonida:action-rejected', this.拒绝监听);
+    window.addEventListener('leonida:vehicle-storage', this.载具储物监听);
     this.定时器 = window.setInterval(() => this.刷新入口(), 200);
     this.刷新入口();
   }
@@ -189,6 +271,7 @@ export class 经济交互 {
     window.removeEventListener('leonida:world-snapshot', this.快照监听);
     window.removeEventListener('leonida:world-event', this.世界事件);
     window.removeEventListener('leonida:action-rejected', this.拒绝监听);
+    window.removeEventListener('leonida:vehicle-storage', this.载具储物监听);
   }
 
   当前入口(): 经济入口 {
@@ -206,6 +289,8 @@ export class 经济交互 {
       this.界面.打开商店({ 店名: 取文本(入口.商店.titleKey), 现金: this.现金(), 已持有: this.已持有(), 背包物品: this.背包物品(), 货架: this.货架(入口.商店.id) }, this.商店动作());
     } else if (入口.类型 === '赌场') {
       this.界面.打开赌场({ 现金: this.现金(), 筹码: this.筹码() }, this.赌场动作());
+    } else if (入口.类型 === '车库') {
+      this.打开车库();
     } else {
       const 动作 = 动物互动动作(入口.动物);
       this.世界()?.动物互动?.(入口.动物.id, 动作);
@@ -237,11 +322,15 @@ export class 经济交互 {
     if (商店) 候选.push({ 距离: 商店.距离, 入口: { 类型: '商店', 商店: 商店.商店 } });
     if (位置 && 在赌场门口(位置)) 候选.push({ 距离: 赌场距离(位置), 入口: { 类型: '赌场' } });
     if (动物) 候选.push({ 距离: 动物距离(位置, 动物), 入口: { 类型: '动物', 动物 } });
+    const 车库 = 位置 ? 最近车库点位(位置.x, 位置.z, 车库参数.存取半径) : null;
+    if (车库) 候选.push({ 距离: Math.hypot(位置!.x - 车库.x, 位置!.z - 车库.z), 入口: { 类型: '车库', 车库 } });
     if (商店) 候选 = 候选.filter(项 => 项.入口?.类型 !== '赌场');
     候选.sort((左, 右) => 左.距离 - 右.距离);
     this.入口 = 候选[0]?.入口 ?? null;
     this.掉落物.更新(this.世界()?.掉落物列表?.() ?? []);
     if (this.背包.可见()) this.背包.刷新(this.背包数据());
+    if (this.车库界面.可见()) this.车库界面.刷新(this.车库数据(), this.车库动作());
+    if (this.改装界面.可见()) this.改装界面.刷新(this.改装数据(), this.改装动作());
     const 文本 = this.入口 && !this.界面.可见() ? 入口提示文本(this.入口, 商店 ? 取文本(商店.商店.titleKey) : '') : '';
     const 节点 = document.getElementById('economy-hint');
     if (节点 && !节点.classList.contains('hidden')) { 节点.textContent = ''; 节点.classList.add('hidden'); }
@@ -362,13 +451,64 @@ export class 经济交互 {
 
   private 背包数据(): 背包面板数据 {
     const 数据 = this.世界()?.背包快照?.();
-    if (数据 && Array.isArray(数据.槽)) return 数据;
-    return { 槽: [], 格子上限: 物品栏参数.格子上限, 单格上限: 物品栏参数.单格件数上限, 总件数: 0 };
+    const 基础 = 数据 && Array.isArray(数据.槽) ? 数据 : { 槽: [], 格子上限: 物品栏参数.格子上限, 单格上限: 物品栏参数.单格件数上限, 总件数: 0 };
+    const 储物 = this.储物载具 ? this.世界()?.载具储物快照?.() : null;
+    return 储物 ? { ...基础, 储物 } : 基础;
+  }
+
+  打开车库(): void {
+    const 数据 = this.车库数据();
+    this.车库界面.打开(数据, this.车库动作());
+    window.dispatchEvent(new Event('leonida:menu-open'));
+  }
+
+  打开改装(载具id: string, 车型名: string, 车种: 车种): void {
+    this.改装载具 = { 载具id, 车型名, 车种 };
+    this.改装界面.打开(this.改装数据(), this.改装动作());
+    window.dispatchEvent(new Event('leonida:menu-open'));
+  }
+
+  private 车库数据(): 车库界面数据 {
+    const 数据 = this.世界()?.车库快照?.();
+    return 数据 ?? { 现金: this.现金(), 上限: 0, 车位: [] };
+  }
+
+  private 改装数据(): 改装界面数据 {
+    const 载具 = this.改装载具;
+    if (!载具) return { 载具id: '', 车型名: '', 车种: '轿车', 现金: this.现金(), 改装: {} };
+    return { ...载具, 现金: this.现金(), 改装: this.世界()?.改装状态?.(载具.载具id) ?? {} };
+  }
+
+  private 车库动作(): 车库界面动作 {
+    const 世界 = () => this.世界();
+    return {
+      存车: (载具id) => 世界()?.存车库?.(载具id),
+      取车: (载具id) => 世界()?.取车库?.(载具id),
+      召唤: (载具id) => 世界()?.召唤载具?.(载具id),
+      卖车: (载具id) => 世界()?.卖车?.(载具id),
+      投保: (载具id) => 世界()?.投保载具?.(载具id),
+      找回: (载具id) => 世界()?.找回车?.(载具id),
+      改装: (载具id, 车型名, 车种) => this.打开改装(载具id, 车型名, 车种),
+      关闭: () => { this.车库界面.关闭(); window.dispatchEvent(new Event('leonida:menu-close')); }
+    };
+  }
+
+  private 改装动作(): 改装界面动作 {
+    const 世界 = () => this.世界();
+    return {
+      安装: (载具id, 类别) => 世界()?.安装改装?.(载具id, 类别),
+      拆除: (载具id, 类别) => 世界()?.拆除改装?.(载具id, 类别),
+      关闭: () => { this.改装界面.关闭(); window.dispatchEvent(new Event('leonida:menu-close')); }
+    };
   }
 
   private 背包动作(): 背包面板动作 {
     const 世界 = () => this.世界();
     const 项 = (槽位: number) => this.背包数据().槽[槽位];
+    const 储物动作 = {
+      放入: (载具id: string, 物品id: string, 数量: number) => 世界()?.存入载具?.(载具id, 物品id, 数量),
+      取出: (载具id: string, 物品id: string, 数量: number) => 世界()?.取出载具?.(载具id, 物品id, 数量)
+    };
     return {
       使用: (槽位: number) => {
         const 选中 = 项(槽位);
@@ -386,7 +526,8 @@ export class 经济交互 {
         const 选中 = 项(源槽位);
         if (选中) 世界()?.合并物品?.(选中.物品id, 源槽位);
       },
-      关闭: () => this.背包.关闭()
+      关闭: () => { if (this.储物载具) this.关闭载具储物(); else this.背包.关闭(); },
+      储物: 储物动作
     };
   }
 

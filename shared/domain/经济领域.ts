@@ -36,6 +36,16 @@ export const 存取参数 = Object.freeze({
   窗口金额上限: 250000
 });
 
+export const 任务重玩参数 = Object.freeze({
+  奖励系数: 0.25,
+  奖励下限: 0
+});
+
+export function 计算重玩奖励(首次现金: number | null | undefined): number {
+  if (typeof 首次现金 !== 'number' || !Number.isSafeInteger(首次现金) || 首次现金 <= 0) return 任务重玩参数.奖励下限;
+  return Math.max(任务重玩参数.奖励下限, Math.round(首次现金 * 任务重玩参数.奖励系数));
+}
+
 export type 转换记录 = { 时间: number; 金额: number };
 
 export type 转换检查 =

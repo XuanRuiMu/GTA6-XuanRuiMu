@@ -1,4 +1,6 @@
 
+import { 布娃娃静止参数, 取受击反应, 击退速度 } from '../../../shared/domain/动画过渡.js';
+
 const 布娃娃关节点 = {
   HIP_L: 0, HIP_R: 1, SPINE: 2, NECK: 3, HEAD: 4, SHOULDER_L: 5, SHOULDER_R: 6, ELBOW_L: 7, ELBOW_R: 8,
   WRIST_L: 9, WRIST_R: 10, KNEE_L: 11, KNEE_R: 12, ANKLE_L: 13, ANKLE_R: 14, TOE_L: 15, TOE_R: 16
@@ -34,9 +36,9 @@ const LIMIT_STIFFNESS = 0.5;
 const JOINT_DAMPING = 2.5; 
 const GROUND_DAMPING = 9; 
 const MAX_FLAIL = 14; 
-const SLEEP_SPEED = 0.12; 
-const SLEEP_TIME = 0.6;
-const SETTLE_DISTANCE = 0.05; 
+const SLEEP_SPEED = 布娃娃静止参数.线速度阈值; 
+const SLEEP_TIME = 布娃娃静止参数.静止保持秒;
+const SETTLE_DISTANCE = 布娃娃静止参数.位移阈值米; 
 const SETTLE_TIME = 0.8;
 const NEAR_MARGIN = 4;
 const TONE = 14; 
@@ -275,6 +277,14 @@ class 布娃娃 {
     const x = this.x, S = P.SPINE * 3, N = P.NECK * 3, L = P.SHOULDER_L * 3, R = P.SHOULDER_R * 3;
     frameYX(_f, x[N] - x[S], x[N + 1] - x[S + 1], x[N + 2] - x[S + 2], x[L] - x[R], x[L + 1] - x[R + 1], x[L + 2] - x[R + 2]);
     return _f[7] < 0;
+  }
+
+  get 静止() {
+    return this.asleep || this.still > SLEEP_TIME;
+  }
+
+  get 未静止秒() {
+    return this.asleep ? Infinity : this.still;
   }
 
   wake() {
@@ -851,6 +861,14 @@ function 车辆外形(geometry, { cell = 0.08, wheels = [] } = {}) {
     }
   };
   return shape;
+}
+
+export function 受击冲量(方向X, 方向Z, 部位, 力度) {
+  const 反应 = 取受击反应(部位, 力度);
+  const 长 = Math.hypot(方向X, 方向Z);
+  if (!(长 > 1e-6)) return { 推力X: 0, 推力Z: 0, 速度: 0, 布娃娃: 反应.布娃娃, 切布娃娃毫秒: 反应.切布娃娃毫秒 };
+  const 速度 = 击退速度(反应);
+  return { 推力X: (方向X / 长) * 速度, 推力Z: (方向Z / 长) * 速度, 速度, 布娃娃: 反应.布娃娃, 切布娃娃毫秒: 反应.切布娃娃毫秒 };
 }
 
 export { 布娃娃关节点, 布娃娃, 创建移动体, 车辆外形, 移动体局部坐标 };

@@ -1,5 +1,6 @@
 import { 动作键, 按键显示名, 取当前绑定 } from '../../input/绑定.js';
 import { 取动作定义 } from '../../input/动作.js';
+import { 手柄提示表, 触屏提示表 } from '../../../shared/domain/输入方案.js';
 
 function 按键(动作) {
   const 键 = 动作键(动作);
@@ -51,22 +52,9 @@ export function 生成近战提示() {
 
 export const 近战提示 = 生成近战提示();
 
-export const 手柄提示 = Object.freeze([
-  Object.freeze({ 动作键: '设置.移动', 键位: Object.freeze(['L']) }),
-  Object.freeze({ 动作键: '设置.视角', 键位: Object.freeze(['R']) }),
-  Object.freeze({ 动作键: '设置.跳跃', 键位: Object.freeze(['A']) }),
-  Object.freeze({ 动作键: '设置.交互', 键位: Object.freeze(['X']) }),
-  Object.freeze({ 动作键: '设置.暂停', 键位: Object.freeze(['START']) }),
-  Object.freeze({ 动作键: '设置.地图', 键位: Object.freeze(['BACK']) })
-]);
+export const 手柄提示 = Object.freeze(手柄提示表.map((项) => Object.freeze({ 动作键: 项.动作键, 键位: Object.freeze([...项.键位]) })));
 
-export const 触屏提示 = Object.freeze([
-  Object.freeze({ 动作键: '设置.移动', 键位: Object.freeze(['◎']) }),
-  Object.freeze({ 动作键: '设置.视角', 键位: Object.freeze(['↔']) }),
-  Object.freeze({ 动作键: '设置.跳跃', 键位: Object.freeze(['↑']) }),
-  Object.freeze({ 动作键: '设置.潜行', 键位: Object.freeze(['⇩']) }),
-  Object.freeze({ 动作键: '设置.快捷栏', 键位: Object.freeze(['1–9']) })
-]);
+export const 触屏提示 = Object.freeze(触屏提示表.map((项) => Object.freeze({ 动作键: 项.动作键, 键位: Object.freeze([...项.键位]) })));
 
 export function 当前键显示(动作) {
   const 绑定 = 取当前绑定();

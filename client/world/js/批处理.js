@@ -1,5 +1,27 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { 计算合批 } from '../../../shared/domain/性能预算.js';
+
+function 材质键(material) {
+  return String(material?.name || material?.uuid || '匿名材质');
+}
+
+function 图集键(material) {
+  const 贴图 = material?.map;
+  return 贴图 ? String(贴图.name || 贴图.uuid || '贴图') : '';
+}
+
+function 几何三角数(geometry) {
+  if (!geometry) return 0;
+  const 计数 = geometry.index ? geometry.index.count : geometry.attributes?.position?.count ?? 0;
+  return Math.max(0, Math.floor(计数 / 3));
+}
+
+let 最近合批 = { 原绘制: 0, 合批后绘制: 0, 合并组数: 0, 合批率: 0, 分组: [] };
+
+function 取合批统计() {
+  return 最近合批;
+}
 
 
 function 创建部件收集器({ keepUV = false } = {}) {
@@ -57,14 +79,23 @@ function 批处理静态组网格(rootGroup, excludeMaterials = null) {
     buckets.get(obj.material).push(obj);
   });
   const parts = 创建部件收集器({ keepUV: true });
+  const 组输入 = [];
   for (const [material, meshes] of buckets) {
+    组输入.push({
+      材质键: 材质键(material),
+      图集键: 图集键(material),
+      网格数: meshes.length,
+      三角形: meshes.reduce((和, mesh) => 和 + 几何三角数(mesh.geometry), 0)
+    });
     if (meshes.length < 2) continue;
     for (const mesh of meshes) {
       parts.add(material, mesh.geometry, new THREE.Matrix4().multiplyMatrices(invRoot, mesh.matrixWorld), mesh.castShadow, mesh.receiveShadow);
       if (mesh.parent) mesh.parent.remove(mesh);
     }
   }
+  最近合批 = 计算合批(组输入);
   parts.build(rootGroup);
+  return 最近合批;
 }
 
 function 由数组构建几何体(pos, nor, uv) {
@@ -75,4 +106,4 @@ function 由数组构建几何体(pos, nor, uv) {
   return g;
 }
 
-export { 创建部件收集器, 批处理静态组网格, 由数组构建几何体 };
+export { 创建部件收集器, 批处理静态组网格, 由数组构建几何体, 取合批统计 };

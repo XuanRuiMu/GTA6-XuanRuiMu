@@ -105,6 +105,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .phone-media-card img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 8px; }
 .phone-media-card input { min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
 #phone-content input[type="range"] { width: 100%; margin: 12px 0; }
+#phone-content input[type="text"], #phone-content input[type="number"] { min-height: 44px; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--外观-线-51); border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font: inherit; font-size: 13px; }
 #phone-track-status { min-height: 18px; margin-top: 10px; color: var(--外观-字-94); font-size: 12px; }
 .game-paused #canvas-container { filter: saturate(.65) brightness(.7); }
 @media (max-width: 760px), (max-height: 520px) {
@@ -229,6 +230,9 @@ body.touch-enabled #world-hint-key { display: none; }
 .phone-shorts-avatar { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, var(--外观-面-122), var(--外观-面-132)); }
 .phone-shorts-counts { display: flex; gap: 16px; font-size: 12.5px; opacity: .88; }
 .phone-shorts-nav { display: flex; align-items: center; justify-content: space-around; gap: 12px; padding-top: 6px; border-top: 1px solid var(--外观-面-203); }
+.phone-shorts-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.phone-shorts-actions input[type="text"] { flex: 1 1 140px; min-height: 44px; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--外观-线-51); border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font: inherit; font-size: 13px; }
+.phone-shorts-send { flex: none; min-height: 44px !important; }
 .phone-shorts-nav button { min-height: 44px !important; padding: 0 !important; border: 0; background: none !important; color: var(--外观-字-44); font-size: 22px; flex: 1 1 0; }
 .phone-shorts-nav .phone-shorts-nav-play { color: var(--外观-字-04); }
 .phone-shorts-nav .phone-shorts-nav-like { font-size: 20px; }
@@ -529,3 +533,136 @@ body.touch-enabled #world-hint-key { display: none; }
 .phone-bubble-time { font-size: 10.5px; color: var(--外观-字-51); }
 .phone-chat-title, .phone-mail-title { margin: 0; font-size: 16px; color: var(--外观-字-69); letter-spacing: .02em; }
 .phone-mail-body { margin: 0; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+
+.phone-search { width: 100%; min-height: 44px; box-sizing: border-box; padding: 10px 13px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 14px; }
+.phone-search::placeholder { color: var(--外观-字-51); }
+.phone-segment { display: flex; flex-wrap: wrap; gap: 6px; }
+.phone-segment-item { flex: 1 1 auto; min-height: 44px; min-width: 64px; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-69); font-size: 13px; text-align: center; }
+.phone-segment-item[aria-selected='true'] { background: var(--外观-面-203); color: var(--外观-字-01); font-weight: 800; }
+.phone-pager { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.phone-pager-step { min-width: 56px; min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 18px; }
+.phone-pager-step:disabled { opacity: .38; }
+.phone-pager-dots { font-size: 12px; color: var(--外观-字-69); letter-spacing: .08em; }
+.phone-reorder, .phone-notify { min-height: 48px; padding: 10px 13px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 14px; text-align: left; }
+.phone-reorder[aria-pressed='true'] { box-shadow: inset 0 0 0 1.5px var(--外观-线-05); }
+.phone-reorder-list { display: grid; gap: 6px; }
+.phone-reorder-row { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px; align-items: center; gap: 6px; font-size: 14px; color: var(--外观-字-69); }
+.phone-reorder-step { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 15px; }
+.phone-notifications { display: grid; gap: 8px; padding: 10px; border-radius: 16px; background: var(--外观-面-130); }
+.phone-notifications-title { margin: 0; font-size: 15px; color: var(--外观-字-04); }
+.phone-notify-read { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 13px; }
+.phone-notification { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); text-align: left; font-size: 13px; }
+.phone-notification-body { grid-column: 1 / 2; color: var(--外观-字-77); font-size: 12px; overflow-wrap: anywhere; }
+.phone-notification-unread { grid-column: 2 / 3; grid-row: 1 / 3; align-self: center; color: var(--外观-线-05); font-size: 18px; }
+.phone-photo-group { display: grid; gap: 8px; }
+.phone-photo-group-title { margin: 0; font-size: 13px; letter-spacing: .08em; color: var(--外观-字-77); }
+.phone-photo { position: relative; display: grid; gap: 5px; }
+.phone-photo-open { min-height: 44px; border: 0; border-radius: 10px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 12px; text-align: center; }
+.phone-photo-detail { display: grid; gap: 10px; }
+.phone-photo-detail img { width: 100%; border-radius: 14px; aspect-ratio: 16 / 10; object-fit: cover; }
+.phone-photo-title { margin: 0; font-size: 17px; color: var(--外观-字-01); }
+.phone-photo-meta { margin: 0; font-size: 12px; color: var(--外观-字-69); }
+.phone-photo-back { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 13px; }
+.phone-friend-summary { margin: 0; font-size: 12px; color: var(--外观-字-69); }
+.phone-friend-list { display: grid; gap: 8px; }
+.phone-friend { display: grid; gap: 6px; padding: 8px; border-radius: 14px; background: var(--外观-面-130); }
+.phone-friend.online { box-shadow: inset 0 0 0 1px var(--外观-线-05); }
+.phone-friend.blocked { opacity: .55; }
+.phone-friend-main { display: grid; gap: 2px; min-height: 48px; padding: 8px 10px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); text-align: left; font-size: 13px; }
+.phone-friend-state { font-size: 11px; color: var(--外观-字-69); letter-spacing: .08em; }
+.phone-friend-region, .phone-friend-coplay { font-size: 12px; color: var(--外观-字-77); }
+.phone-friend-actions { display: flex; gap: 6px; }
+.phone-friend-invite, .phone-friend-block { flex: 1 1 0; min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 13px; }
+.phone-friend-invite:disabled { opacity: .4; }
+.phone-travel-destinations { display: grid; gap: 6px; }
+.phone-travel-row { min-height: 48px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); text-align: left; font-size: 13px; }
+.phone-travel-row[aria-current='true'] { box-shadow: inset 0 0 0 1.5px var(--外观-线-05); }
+.phone-ride-summary { display: grid; gap: 6px; padding: 10px; border-radius: 14px; background: var(--外观-面-130); }
+.phone-ride-summary h4, .phone-ride-history h4 { margin: 0; font-size: 15px; color: var(--外观-字-01); }
+.phone-ride-summary p, .phone-ride-record { margin: 0; font-size: 12px; color: var(--外观-字-77); }
+.phone-ride-order { min-height: 48px; border: 0; border-radius: 12px; background: var(--外观-面-203); color: var(--外观-字-01); font-size: 14px; font-weight: 800; }
+.phone-travel-modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.phone-travel-mode { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 13px; }
+.phone-ride-history { display: grid; gap: 6px; padding: 10px; border-radius: 14px; background: var(--外观-面-130); }
+.phone-lens-preview { min-height: 168px; border-radius: 16px; background: linear-gradient(140deg, var(--外观-面-203), var(--外观-面-46)); background-image: linear-gradient(140deg, var(--外观-面-203), var(--外观-面-46)), var(--grain); }
+.phone-lens-preview.phone-lens-grid { background-image: linear-gradient(90deg, transparent 33%, var(--外观-面-10) 33%, var(--外观-面-10) 34%, transparent 34%, transparent 66%, var(--外观-面-10) 66%, var(--外观-面-10) 67%, transparent 67%), linear-gradient(0deg, transparent 33%, var(--外观-面-10) 33%, var(--外观-面-10) 34%, transparent 34%, transparent 66%, var(--外观-面-10) 66%, var(--外观-面-10) 67%, transparent 67%), linear-gradient(140deg, var(--外观-面-203), var(--外观-面-46)); }
+.phone-lens-preview.phone-lens-front { box-shadow: inset 0 0 0 2px var(--外观-线-05); }
+.phone-lens-shutter { min-height: 52px; border: 0; border-radius: 14px; background: var(--外观-面-203); color: var(--外观-字-01); font-size: 15px; font-weight: 800; }
+.phone-lens-album { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 13px; }
+.phone-lens-presets { display: grid; gap: 6px; }
+.phone-lens-presets h4 { margin: 0; font-size: 13px; color: var(--外观-字-77); }
+.phone-lens-preset { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); text-align: left; font-size: 13px; }
+.phone-news-row { display: grid; gap: 4px; min-height: 52px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); text-align: left; font-size: 13px; }
+.phone-news-category { font-size: 11px; letter-spacing: .12em; color: var(--外观-线-05); }
+.phone-news-meta { font-size: 11px; color: var(--外观-字-69); }
+.phone-news-editorial, .phone-news-live { display: grid; gap: 8px; }
+.phone-news-editorial h4, .phone-news-live h4 { margin: 0; font-size: 13px; color: var(--外观-字-77); }
+.phone-article img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 12px; }
+.phone-article h3 { margin: 8px 0 6px; font-size: 17px; color: var(--外观-字-01); }
+.phone-article p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--外观-字-77); }
+.phone-ringtone-group { display: grid; gap: 8px; }
+.phone-ringtone-group h4 { margin: 0; font-size: 13px; color: var(--外观-字-77); }
+.phone-ringtone-state { font-size: 11px; color: var(--外观-字-69); }
+.phone-ringtone-play { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 13px; }
+.phone-call-test { min-height: 48px; border: 0; border-radius: 12px; background: var(--外观-面-203); color: var(--外观-字-01); font-size: 14px; }
+.phone-bank-assets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 0; }
+.phone-bank-asset { display: grid; gap: 4px; padding: 10px; border-radius: 14px; background: var(--外观-面-130); }
+.phone-bank-asset dt { font-size: 11px; color: var(--外观-字-69); letter-spacing: .08em; }
+.phone-bank-asset dd { margin: 0; font-size: 18px; color: var(--外观-字-01); }
+.phone-bank-limit { margin: 0; font-size: 11px; color: var(--外观-字-69); }
+.phone-bank-tiers { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.phone-bank-group h4 { margin: 0 0 6px; font-size: 13px; color: var(--外观-字-77); }
+.phone-bank-goal, .phone-bank-refresh { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 13px; }
+.phone-ledger { display: grid; gap: 6px; }
+.phone-ledger h4 { margin: 0; font-size: 13px; color: var(--外观-字-77); }
+.phone-ledger-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--外观-面-130); font-size: 12px; color: var(--外观-字-77); }
+.phone-ledger-row[data-ledger-kind='存入'] strong, .phone-ledger-row[data-ledger-kind='收入'] strong { color: var(--外观-青); }
+.phone-ledger-row[data-ledger-kind='取出'] strong, .phone-ledger-row[data-ledger-kind='支出'] strong { color: var(--外观-粉); }
+.phone-transfer { display: grid; gap: 6px; }
+.phone-transfer h4 { margin: 0; font-size: 13px; color: var(--外观-字-77); }
+.phone-transfer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-130); color: var(--外观-字-69); font-size: 13px; text-align: left; }
+.phone-metrics, .phone-bests { display: grid; gap: 8px; }
+.phone-metrics h4, .phone-bests h4 { margin: 0; font-size: 13px; color: var(--外观-字-77); }
+.phone-metric { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; }
+.phone-metric-label { font-size: 12px; color: var(--外观-字-69); }
+.phone-metric-value { font-size: 13px; color: var(--外观-字-01); }
+.phone-bar-track { grid-column: 1 / -1; display: block; height: 6px; border-radius: 4px; overflow: hidden; background: var(--外观-面-180); }
+.phone-bar-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--外观-线-05), var(--外观-面-203)); }
+.phone-best-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--外观-字-77); }
+.phone-music { display: grid; gap: 10px; }
+.phone-music h3 { margin: 0; font-size: 17px; color: var(--外观-字-01); }
+.phone-radio-status { margin: 0; font-size: 12px; color: var(--外观-字-77); }
+.phone-radio-progress { display: block; height: 6px; border-radius: 4px; overflow: hidden; background: var(--外观-面-180); }
+.phone-radio-fill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--外观-线-05), var(--外观-面-203)); }
+.phone-radio-list { display: grid; gap: 6px; }
+.phone-radio-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px; gap: 6px; }
+.phone-radio-pick { min-height: 48px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); text-align: left; font-size: 13px; }
+.phone-radio-pick[aria-pressed='true'] { box-shadow: inset 0 0 0 1.5px var(--外观-线-05); }
+.phone-radio-fav, .phone-radio-off { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 15px; }
+.phone-replies { display: flex; flex-wrap: wrap; gap: 6px; }
+.phone-reply { flex: 1 1 40%; min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-203); color: var(--外观-字-01); font-size: 13px; }
+.phone-chat-category, .phone-chat-done { margin: 0; font-size: 12px; color: var(--外观-字-69); }
+.phone-bubble-me { background: var(--外观-面-203); margin-left: 22%; }
+.phone-bubble-photo { display: block; width: 100%; border-radius: 10px; aspect-ratio: 16 / 10; object-fit: cover; }
+.phone-mail-detail { display: grid; gap: 8px; }
+.phone-mail-from, .phone-mail-category, .phone-mail-attach { font-size: 11px; color: var(--外观-字-69); }
+.phone-mail-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.phone-mail-archive, .phone-mail-delete, .phone-mail-unread-action { flex: 1 1 30%; min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 13px; }
+.phone-mail-attachment { display: grid; gap: 6px; padding: 10px; border-radius: 14px; background: var(--外观-面-130); }
+.phone-mail-attachment h4 { margin: 0; font-size: 13px; color: var(--外观-字-77); }
+.phone-mail-attachment img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; }
+.phone-mail-attachment p, .phone-mail-attachment span { margin: 0; font-size: 12px; color: var(--外观-字-77); }
+.phone-media-status { font-size: 11px; letter-spacing: .12em; color: var(--外观-线-05); }
+.phone-shorts-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.phone-shorts-like, .phone-shorts-share, .phone-shorts-prev, .phone-shorts-next { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 13px; }
+.phone-shorts-like[aria-pressed='true'] { box-shadow: inset 0 0 0 1.5px var(--外观-线-05); color: var(--外观-线-05); }
+.phone-hint { margin: 0; font-size: 11.5px; color: var(--外观-字-69); }
+.phone-capture { min-height: 48px; border: 0; border-radius: 14px; background: var(--外观-面-203); color: var(--外观-字-01); font-size: 15px; font-weight: 800; }
+.phone-capture:disabled { opacity: .45; }
+.phone-map-marker-tools { display: grid; gap: 6px; }
+.phone-map-add { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); font-size: 13px; }
+.phone-map-custom { display: grid; gap: 6px; }
+.phone-map-custom-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: 6px; }
+.phone-map-custom-focus { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); text-align: left; font-size: 12px; }
+.phone-map-custom-delete { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-130); color: var(--外观-字-01); font-size: 12px; }
+.mission-difficulty { color: var(--外观-线-05); letter-spacing: .08em; }

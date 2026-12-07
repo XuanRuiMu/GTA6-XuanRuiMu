@@ -1,8 +1,17 @@
 import { 目的地注册表, 约束世界坐标 } from './罪恶都市世界.js';
 import type { 犯罪类型 } from './玩家状态.js';
 import { 物品名称键 } from './物品定义.js';
+import { 天气类型序, type 天气类型 } from './天气.js';
 
 export type 随机事件类别 = '街头抢劫' | '街头斗殴' | '运钞车被劫' | '翻车事故' | '警车追逐' | '故障车求救' | '抛锚面包车';
+
+export type 扩充随机事件类别 = '街头艺人' | '卖假货摊贩' | '追债' | '宠物走失' | '游轮靠岸' | '施工封路' | '消防演练' | '车友聚会';
+
+export type 全部随机事件类别 = 随机事件类别 | 扩充随机事件类别;
+
+export type 玩家选项 = '给钱' | '帮忙' | '无视' | '报警';
+
+export const 玩家选项序: readonly 玩家选项[] = Object.freeze(['给钱', '帮忙', '无视', '报警'] as const);
 
 export type 随机事件城区 = '市区' | '海滨' | '公园' | '机场' | '码头' | '郊区';
 
@@ -40,6 +49,12 @@ export interface 敌对编制 {
   生命: number;
 }
 
+export type 随机事件台词 = { 喊话: string; 挑衅: string };
+
+export function 随机事件台词键(id: string): 随机事件台词 {
+  return Object.freeze({ 喊话: `随机事件.${id}.喊话`, 挑衅: `随机事件.${id}.挑衅` });
+}
+
 export interface 随机事件定义 {
   id: string;
   类别: 随机事件类别;
@@ -56,13 +71,14 @@ export interface 随机事件定义 {
   赃物: 赃物定义 | null;
   奖励: Readonly<Record<主动介入方式, 现场奖励>>;
   制止专注: number;
+  台词: 随机事件台词;
 }
 
 const 赃物袋 = Object.freeze({ 物品id: '赃物袋', 名称键: 物品名称键('赃物袋') });
 const 现金袋 = Object.freeze({ 物品id: '现金袋', 名称键: 物品名称键('现金袋') });
 const 货袋 = Object.freeze({ 物品id: '散落货袋', 名称键: 物品名称键('散落货袋') });
 
-export const 随机事件定义表: readonly 随机事件定义[] = Object.freeze([
+const 随机事件原始表: readonly Omit<随机事件定义, '台词'>[] = Object.freeze([
   Object.freeze({
     id: 'street-robbery',
     类别: '街头抢劫' as const,
@@ -205,10 +221,401 @@ export const 随机事件定义表: readonly 随机事件定义[] = Object.freez
   })
 ]);
 
-export function 取随机事件定义(类别: unknown): 随机事件定义 | null {
-  if (typeof 类别 !== 'string') return null;
-  return 随机事件定义表.find(定义 => 定义.类别 === 类别) ?? null;
+export const 随机事件定义表: readonly 随机事件定义[] = Object.freeze(
+  随机事件原始表.map((项) => Object.freeze({ ...项, 台词: 随机事件台词键(项.id) }))
+);
+
+export interface 事件后果 {
+  选项: 玩家选项;
+  结果键: string;
+  专注: number;
+  通缉犯罪: 犯罪类型 | null;
+  物品: string | null;
+  结束事件: boolean;
+  好感: number;
+  触发敌对: boolean;
 }
+
+export interface 现场布置 {
+  角色: readonly string[];
+  道具: readonly string[];
+  载具: readonly string[];
+}
+
+export interface 脚本步骤 {
+  步: string;
+  台词键: string;
+  毫秒: number;
+}
+
+export interface 事件触发条件 {
+  天气: readonly 天气类型[];
+  最少玩家: number;
+}
+
+export interface 扩充随机事件定义 extends Omit<随机事件定义, '类别'> {
+  类别: 扩充随机事件类别;
+  触发: 事件触发条件;
+  现场: 现场布置;
+  脚本: readonly 脚本步骤[];
+  选项: Readonly<Record<玩家选项, 事件后果>>;
+  奖励区间: readonly [number, number];
+}
+
+export type 任意随机事件定义 = 随机事件定义 | 扩充随机事件定义;
+
+export const 全部天气: readonly 天气类型[] = Object.freeze([...天气类型序]);
+export const 晴朗天气: readonly 天气类型[] = Object.freeze(['晴', '少云', '多云'] as const);
+export const 干燥天气: readonly 天气类型[] = Object.freeze(['晴', '少云', '多云', '阴'] as const);
+export const 事件最少玩家 = 1;
+export const 后果专注上限 = 30;
+
+export function 事件结果键(id: string, 选项: 玩家选项): string {
+  return `随机事件.${id}.选项.${选项}`;
+}
+
+export function 事件步骤键(id: string, 步: string): string {
+  return `随机事件.${id}.步骤.${步}`;
+}
+
+interface 后果覆盖 {
+  专注?: number;
+  通缉犯罪?: 犯罪类型 | null;
+  物品?: string | null;
+  结束事件?: boolean;
+  好感?: number;
+  触发敌对?: boolean;
+}
+
+function 建选项表(id: string, 覆盖: Readonly<Partial<Record<玩家选项, 后果覆盖>>>): Readonly<Record<玩家选项, 事件后果>> {
+  const 组装 = (选项: 玩家选项): 事件后果 => {
+    const 项 = 覆盖[选项] ?? {};
+    return Object.freeze({
+      选项,
+      结果键: 事件结果键(id, 选项),
+      专注: Math.max(0, Math.min(后果专注上限, 项.专注 ?? 0)),
+      通缉犯罪: 项.通缉犯罪 ?? null,
+      物品: 项.物品 ?? null,
+      结束事件: 项.结束事件 ?? 选项 !== '无视',
+      好感: 项.好感 ?? 0,
+      触发敌对: 项.触发敌对 ?? false
+    });
+  };
+  return Object.freeze({ 给钱: 组装('给钱'), 帮忙: 组装('帮忙'), 无视: 组装('无视'), 报警: 组装('报警') });
+}
+
+function 建脚本(id: string, 步们: readonly (readonly [string, number])[]): readonly 脚本步骤[] {
+  return Object.freeze(步们.map(([步, 毫秒]) => Object.freeze({ 步, 台词键: 事件步骤键(id, 步), 毫秒 })));
+}
+
+function 建现场(角色: readonly string[], 道具: readonly string[], 载具: readonly string[]): 现场布置 {
+  return Object.freeze({ 角色: Object.freeze([...角色]), 道具: Object.freeze([...道具]), 载具: Object.freeze([...载具]) });
+}
+
+const 扩充随机事件原始表: readonly Omit<扩充随机事件定义, '台词'>[] = Object.freeze([
+  Object.freeze({
+    id: 'street-performer',
+    类别: '街头艺人' as const,
+    城区: Object.freeze(['市区', '海滨', '公园'] as const),
+    时段: Object.freeze([10, 23] as const),
+    权重: 14,
+    冷却毫秒: 8 * 60_000,
+    持续毫秒: 120_000,
+    观察半径米: 12,
+    介入半径米: 9,
+    落点距离米: 20,
+    介入: Object.freeze(['参与', '报警'] as const),
+    单位: Object.freeze({ 数量: 0, 生命: 0 }),
+    赃物: null,
+    奖励: Object.freeze({
+      参与: Object.freeze({ 专注: 3, 通缉犯罪: null }),
+      报警: Object.freeze({ 专注: 0, 通缉犯罪: null })
+    }),
+    制止专注: 0,
+    触发: Object.freeze({ 天气: 晴朗天气, 最少玩家: 事件最少玩家 }),
+    现场: 建现场(['街头艺人', '围观者甲', '围观者乙'], ['吉他', '琴盒', '音箱'], []),
+    脚本: 建脚本('street-performer', [['摆摊', 0], ['开唱', 6_000], ['要赏', 30_000], ['收摊', 100_000]]),
+    选项: 建选项表('street-performer', {
+      给钱: { 专注: 5, 好感: 2 },
+      帮忙: { 专注: 3, 好感: 1 },
+      无视: { 好感: -1 },
+      报警: { 专注: 0, 好感: -2 }
+    }),
+    奖励区间: Object.freeze([0, 5] as const)
+  }),
+  Object.freeze({
+    id: 'fake-vendor',
+    类别: '卖假货摊贩' as const,
+    城区: Object.freeze(['市区', '海滨', '码头'] as const),
+    时段: Object.freeze([9, 21] as const),
+    权重: 12,
+    冷却毫秒: 10 * 60_000,
+    持续毫秒: 110_000,
+    观察半径米: 10,
+    介入半径米: 8,
+    落点距离米: 22,
+    介入: Object.freeze(['参与', '报警'] as const),
+    单位: Object.freeze({ 数量: 1, 生命: 60 }),
+    赃物: null,
+    奖励: Object.freeze({
+      参与: Object.freeze({ 专注: 2, 通缉犯罪: 'rob_ped' as const }),
+      报警: Object.freeze({ 专注: 0, 通缉犯罪: null })
+    }),
+    制止专注: 4,
+    触发: Object.freeze({ 天气: 干燥天气, 最少玩家: 事件最少玩家 }),
+    现场: 建现场(['摊贩', '挑货路人'], ['折叠桌', '仿表盒', '遮阳布'], ['面包车']),
+    脚本: 建脚本('fake-vendor', [['开摊', 0], ['揽客', 8_000], ['被识破', 40_000], ['收摊跑路', 90_000]]),
+    选项: 建选项表('fake-vendor', {
+      给钱: { 专注: 1, 好感: -1 },
+      帮忙: { 专注: 2, 通缉犯罪: 'rob_ped' },
+      无视: { 好感: 0 },
+      报警: { 专注: 0, 好感: 1 }
+    }),
+    奖励区间: Object.freeze([0, 4] as const)
+  }),
+  Object.freeze({
+    id: 'debt-collection',
+    类别: '追债' as const,
+    城区: Object.freeze(['市区', '郊区', '海滨'] as const),
+    时段: Object.freeze([0, 24] as const),
+    权重: 11,
+    冷却毫秒: 12 * 60_000,
+    持续毫秒: 100_000,
+    观察半径米: 11,
+    介入半径米: 10,
+    落点距离米: 21,
+    介入: Object.freeze(['参与', '报警'] as const),
+    单位: Object.freeze({ 数量: 2, 生命: 90 }),
+    赃物: null,
+    奖励: Object.freeze({
+      参与: Object.freeze({ 专注: 4, 通缉犯罪: 'rob_ped' as const }),
+      报警: Object.freeze({ 专注: 0, 通缉犯罪: null })
+    }),
+    制止专注: 6,
+    触发: Object.freeze({ 天气: 全部天气, 最少玩家: 事件最少玩家 }),
+    现场: 建现场(['债主', '打手', '欠债人'], ['账本', '棒球棍'], []),
+    脚本: 建脚本('debt-collection', [['堵门', 0], ['催账', 7_000], ['动手', 35_000], ['撤离', 85_000]]),
+    选项: 建选项表('debt-collection', {
+      给钱: { 专注: 2, 好感: 1 },
+      帮忙: { 专注: 4, 通缉犯罪: 'rob_ped', 触发敌对: true },
+      无视: { 好感: -1 },
+      报警: { 专注: 0, 好感: 1 }
+    }),
+    奖励区间: Object.freeze([0, 6] as const)
+  }),
+  Object.freeze({
+    id: 'lost-pet',
+    类别: '宠物走失' as const,
+    城区: Object.freeze(['公园', '郊区', '海滨', '市区'] as const),
+    时段: Object.freeze([6, 21] as const),
+    权重: 13,
+    冷却毫秒: 9 * 60_000,
+    持续毫秒: 120_000,
+    观察半径米: 9,
+    介入半径米: 8,
+    落点距离米: 16,
+    介入: Object.freeze(['参与', '报警'] as const),
+    单位: Object.freeze({ 数量: 0, 生命: 0 }),
+    赃物: null,
+    奖励: Object.freeze({
+      参与: Object.freeze({ 专注: 6, 通缉犯罪: null }),
+      报警: Object.freeze({ 专注: 0, 通缉犯罪: null })
+    }),
+    制止专注: 0,
+    触发: Object.freeze({ 天气: 全部天气, 最少玩家: 事件最少玩家 }),
+    现场: 建现场(['宠物主人'], ['寻狗启事', '牵引绳'], []),
+    脚本: 建脚本('lost-pet', [['贴启事', 0], ['呼喊', 5_000], ['找到', 60_000], ['道谢', 110_000]]),
+    选项: 建选项表('lost-pet', {
+      给钱: { 专注: 0, 好感: 1 },
+      帮忙: { 专注: 6, 好感: 2 },
+      无视: { 好感: -1 },
+      报警: { 专注: 0, 好感: 0 }
+    }),
+    奖励区间: Object.freeze([0, 6] as const)
+  }),
+  Object.freeze({
+    id: 'cruise-arrival',
+    类别: '游轮靠岸' as const,
+    城区: Object.freeze(['码头', '海滨'] as const),
+    时段: Object.freeze([7, 20] as const),
+    权重: 9,
+    冷却毫秒: 30 * 60_000,
+    持续毫秒: 150_000,
+    观察半径米: 18,
+    介入半径米: 12,
+    落点距离米: 30,
+    介入: Object.freeze(['参与', '报警'] as const),
+    单位: Object.freeze({ 数量: 0, 生命: 0 }),
+    赃物: null,
+    奖励: Object.freeze({
+      参与: Object.freeze({ 专注: 4, 通缉犯罪: null }),
+      报警: Object.freeze({ 专注: 0, 通缉犯罪: null })
+    }),
+    制止专注: 0,
+    触发: Object.freeze({ 天气: 干燥天气, 最少玩家: 事件最少玩家 }),
+    现场: 建现场(['游客甲', '游客乙', '码头工人'], ['行李箱', '缆绳', '指示牌'], ['游轮', '摆渡车']),
+    脚本: 建脚本('cruise-arrival', [['靠泊', 0], ['下船', 20_000], ['搬行李', 50_000], ['离港', 130_000]]),
+    选项: 建选项表('cruise-arrival', {
+      给钱: { 专注: 0, 好感: 0 },
+      帮忙: { 专注: 4, 好感: 2 },
+      无视: { 好感: 0 },
+      报警: { 专注: 0, 好感: -1 }
+    }),
+    奖励区间: Object.freeze([0, 4] as const)
+  }),
+  Object.freeze({
+    id: 'road-work',
+    类别: '施工封路' as const,
+    城区: Object.freeze(['市区', '码头', '郊区'] as const),
+    时段: Object.freeze([7, 18] as const),
+    权重: 14,
+    冷却毫秒: 6 * 60_000,
+    持续毫秒: 140_000,
+    观察半径米: 14,
+    介入半径米: 10,
+    落点距离米: 24,
+    介入: Object.freeze(['参与', '报警'] as const),
+    单位: Object.freeze({ 数量: 0, 生命: 0 }),
+    赃物: null,
+    奖励: Object.freeze({
+      参与: Object.freeze({ 专注: 3, 通缉犯罪: null }),
+      报警: Object.freeze({ 专注: 0, 通缉犯罪: null })
+    }),
+    制止专注: 0,
+    触发: Object.freeze({ 天气: 干燥天气, 最少玩家: 事件最少玩家 }),
+    现场: 建现场(['施工员甲', '施工员乙'], ['交通锥', '水马', '施工牌'], ['工程车', '压路机']),
+    脚本: 建脚本('road-work', [['封路', 0], ['开挖', 15_000], ['铺料', 70_000], ['撤障', 125_000]]),
+    选项: 建选项表('road-work', {
+      给钱: { 专注: 0, 好感: 0 },
+      帮忙: { 专注: 3, 好感: 1 },
+      无视: { 好感: 0 },
+      报警: { 专注: 0, 好感: -1 }
+    }),
+    奖励区间: Object.freeze([0, 3] as const)
+  }),
+  Object.freeze({
+    id: 'fire-drill',
+    类别: '消防演练' as const,
+    城区: Object.freeze(['市区', '码头', '机场'] as const),
+    时段: Object.freeze([9, 17] as const),
+    权重: 10,
+    冷却毫秒: 20 * 60_000,
+    持续毫秒: 130_000,
+    观察半径米: 16,
+    介入半径米: 11,
+    落点距离米: 26,
+    介入: Object.freeze(['参与', '报警'] as const),
+    单位: Object.freeze({ 数量: 0, 生命: 0 }),
+    赃物: null,
+    奖励: Object.freeze({
+      参与: Object.freeze({ 专注: 5, 通缉犯罪: null }),
+      报警: Object.freeze({ 专注: 0, 通缉犯罪: null })
+    }),
+    制止专注: 0,
+    触发: Object.freeze({ 天气: 晴朗天气, 最少玩家: 事件最少玩家 }),
+    现场: 建现场(['消防员甲', '消防员乙', '教官'], ['消防水带', '演练烟饼', '警戒带'], ['消防车']),
+    脚本: 建脚本('fire-drill', [['集合', 0], ['放烟', 12_000], ['灭火', 45_000], ['讲评', 115_000]]),
+    选项: 建选项表('fire-drill', {
+      给钱: { 专注: 0, 好感: 0 },
+      帮忙: { 专注: 5, 好感: 2 },
+      无视: { 好感: 0 },
+      报警: { 专注: 0, 好感: -1 }
+    }),
+    奖励区间: Object.freeze([0, 5] as const)
+  }),
+  Object.freeze({
+    id: 'car-meet',
+    类别: '车友聚会' as const,
+    城区: Object.freeze(['市区', '郊区', '码头'] as const),
+    时段: Object.freeze([19, 24] as const),
+    权重: 13,
+    冷却毫秒: 14 * 60_000,
+    持续毫秒: 150_000,
+    观察半径米: 16,
+    介入半径米: 12,
+    落点距离米: 30,
+    介入: Object.freeze(['参与', '报警'] as const),
+    单位: Object.freeze({ 数量: 0, 生命: 0 }),
+    赃物: null,
+    奖励: Object.freeze({
+      参与: Object.freeze({ 专注: 3, 通缉犯罪: null }),
+      报警: Object.freeze({ 专注: 0, 通缉犯罪: null })
+    }),
+    制止专注: 0,
+    触发: Object.freeze({ 天气: 晴朗天气, 最少玩家: 事件最少玩家 }),
+    现场: 建现场(['车友甲', '车友乙', '围观者'], ['霓虹灯牌', '折叠椅', '音箱'], ['改装车甲', '改装车乙']),
+    脚本: 建脚本('car-meet', [['聚集', 0], ['亮灯', 10_000], ['比直线', 45_000], ['散场', 130_000]]),
+    选项: 建选项表('car-meet', {
+      给钱: { 专注: 0, 好感: 0 },
+      帮忙: { 专注: 3, 好感: 1 },
+      无视: { 好感: 0 },
+      报警: { 专注: 0, 好感: -2 }
+    }),
+    奖励区间: Object.freeze([0, 3] as const)
+  })
+]);
+
+export const 随机事件扩充表: readonly 扩充随机事件定义[] = Object.freeze(
+  扩充随机事件原始表.map((项) => Object.freeze({ ...项, 台词: 随机事件台词键(项.id) }))
+);
+
+export const 全部随机事件定义表: readonly 任意随机事件定义[] = Object.freeze([
+  ...随机事件定义表,
+  ...随机事件扩充表
+]);
+
+export function 是扩充事件(定义: 任意随机事件定义): 定义 is 扩充随机事件定义 {
+  return Object.hasOwn(定义, '选项');
+}
+
+export function 取事件选项(定义: 任意随机事件定义, 选项: 玩家选项): 事件后果 | null {
+  if (是扩充事件(定义)) return 定义.选项[选项] ?? null;
+  if (选项 === '帮忙') return 基础选项后果(定义, '帮忙', 定义.奖励.参与);
+  if (选项 === '报警') return 基础选项后果(定义, '报警', 定义.奖励.报警);
+  if (选项 === '给钱') {
+    return Object.freeze({ 选项, 结果键: 事件结果键(定义.id, 选项), 专注: 0, 通缉犯罪: null, 物品: null, 结束事件: true, 好感: 0, 触发敌对: false });
+  }
+  return Object.freeze({ 选项, 结果键: 事件结果键(定义.id, 选项), 专注: 0, 通缉犯罪: null, 物品: null, 结束事件: false, 好感: -1, 触发敌对: false });
+}
+
+function 基础选项后果(定义: 随机事件定义, 选项: 玩家选项, 奖励: 现场奖励): 事件后果 {
+  return Object.freeze({
+    选项,
+    结果键: 事件结果键(定义.id, 选项),
+    专注: Math.max(0, Math.min(后果专注上限, 奖励.专注)),
+    通缉犯罪: 奖励.通缉犯罪,
+    物品: null,
+    结束事件: true,
+    好感: 0,
+    触发敌对: false
+  });
+}
+
+export function 天气命中(定义: 任意随机事件定义, 天气: 天气类型 | null | undefined): boolean {
+  if (!是扩充事件(定义)) return true;
+  if (!天气) return true;
+  return 定义.触发.天气.includes(天气);
+}
+
+export function 事件可触发(
+  定义: 任意随机事件定义,
+  城区: 随机事件城区,
+  小时: number,
+  天气: 天气类型 | null,
+  现在: number,
+  上次: number | undefined
+): boolean {
+  if (!定义.城区.includes(城区)) return false;
+  if (!时段命中(定义, 小时)) return false;
+  if (!天气命中(定义, 天气)) return false;
+  return 现在 - (上次 ?? Number.NEGATIVE_INFINITY) >= 定义.冷却毫秒;
+}
+
+export function 取随机事件定义(类别: unknown): 任意随机事件定义 | null {
+  if (typeof 类别 !== 'string') return null;
+  return 全部随机事件定义表.find(定义 => 定义.类别 === 类别) ?? null;
+}
+
 
 export function 判定城区(x: number, z: number): 随机事件城区 {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return '郊区';
@@ -224,13 +631,13 @@ export function 判定城区(x: number, z: number): 随机事件城区 {
   return 城区;
 }
 
-export function 时段命中(定义: 随机事件定义, 小时: number): boolean {
+export function 时段命中(定义: 任意随机事件定义, 小时: number): boolean {
   if (!Number.isFinite(小时)) return false;
   const [开始, 结束] = 定义.时段;
   return 小时 >= 开始 && 小时 < 结束;
 }
 
-export function 是候选(定义: 随机事件定义, 城区: 随机事件城区, 小时: number, 现在: number, 上次: number | undefined): boolean {
+export function 是候选(定义: 任意随机事件定义, 城区: 随机事件城区, 小时: number, 现在: number, 上次: number | undefined): boolean {
   if (!定义.城区.includes(城区)) return false;
   if (!时段命中(定义, 小时)) return false;
   return 现在 - (上次 ?? Number.NEGATIVE_INFINITY) >= 定义.冷却毫秒;
@@ -246,7 +653,7 @@ export interface 敌对单位快照 {
 
 export interface 事件快照 {
   id: string;
-  类别: 随机事件类别;
+  类别: 全部随机事件类别;
   城区: 随机事件城区;
   x: number;
   z: number;
@@ -264,6 +671,7 @@ export interface 事件快照 {
 export interface 编排输入 {
   现在: number;
   小时: number;
+  天气?: 天气类型 | null;
   玩家们: ReadonlyArray<{ id: string; x: number; z: number }>;
 }
 
@@ -282,7 +690,7 @@ export type 击倒结果 = { 命中: boolean; 倒地: boolean; 全部倒地: boo
 
 interface 进行中事件 {
   快照: 事件快照;
-  定义: 随机事件定义;
+  定义: 任意随机事件定义;
 }
 
 function 抽样索引(抽样: () => number, 长度: number): number {
@@ -291,7 +699,7 @@ function 抽样索引(抽样: () => number, 长度: number): number {
   return Math.floor(值 * 长度);
 }
 
-function 按权重抽取(定义们: readonly 随机事件定义[], 抽样: () => number): 随机事件定义 | null {
+function 按权重抽取(定义们: readonly 任意随机事件定义[], 抽样: () => number): 任意随机事件定义 | null {
   const 总权重 = 定义们.reduce((和, 定义) => 和 + Math.max(0, 定义.权重), 0);
   if (!(总权重 > 0)) return 定义们[0] ?? null;
   let 掷 = Math.min(0.999999, Math.max(0, Number(抽样()) || 0)) * 总权重;
@@ -309,7 +717,7 @@ function 复制快照(事件: 事件快照): 事件快照 {
 export class 随机事件编排 {
   private readonly 抽样: () => number;
   private 上次生成 = Number.NEGATIVE_INFINITY;
-  private readonly 上次类别 = new Map<随机事件类别, number>();
+  private readonly 上次类别 = new Map<全部随机事件类别, number>();
   private readonly 进行中 = new Map<string, 进行中事件>();
   private 序号 = 0;
   private 单位序号 = 0;
@@ -329,8 +737,8 @@ export class 随机事件编排 {
     const 玩家 = 输入.玩家们[抽样索引(this.抽样, 输入.玩家们.length)];
     if (!玩家 || !Number.isFinite(玩家.x) || !Number.isFinite(玩家.z)) return { 新事件, 过期 };
     const 城区 = 判定城区(玩家.x, 玩家.z);
-    const 候选 = 随机事件定义表.filter(定义 =>
-      是候选(定义, 城区, 输入.小时, 输入.现在, this.上次类别.get(定义.类别))
+    const 候选 = 全部随机事件定义表.filter(定义 =>
+      事件可触发(定义, 城区, 输入.小时, 输入.天气 ?? null, 输入.现在, this.上次类别.get(定义.类别))
       && !this.有类别进行中(定义.类别)
     );
     if (候选.length === 0) return { 新事件, 过期 };
@@ -442,7 +850,7 @@ export class 随机事件编排 {
     this.单位序号 = 0;
   }
 
-  private 建单位(定义: 随机事件定义, x: number, z: number): 敌对单位快照[] {
+  private 建单位(定义: 任意随机事件定义, x: number, z: number): 敌对单位快照[] {
     const 列表: 敌对单位快照[] = [];
     for (let 序 = 0; 序 < 定义.单位.数量; 序 += 1) {
       this.单位序号 = Math.min(1e9, this.单位序号 + 1);
@@ -476,7 +884,7 @@ export class 随机事件编排 {
     return 数;
   }
 
-  private 有类别进行中(类别: 随机事件类别): boolean {
+  private 有类别进行中(类别: 全部随机事件类别): boolean {
     for (const 事件 of this.进行中.values()) if (事件.快照.阶段 === '进行中' && 事件.快照.类别 === 类别) return true;
     return false;
   }

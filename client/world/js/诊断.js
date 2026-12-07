@@ -68,7 +68,7 @@ export function 创建诊断({ 渲染器, 取材质守护, 记录 = console }) {
     if (!信息) return;
     const 渲染 = 信息.render;
     渲染统计 = {
-      drawCalls: Number(渲染?.drawCalls ?? 渲染?.calls) || 0,
+      drawCalls: Number(渲染?.calls ?? 渲染?.drawCalls) || 0,
       三角面: Number(渲染?.triangles) || 0,
       点: Number(渲染?.points) || 0,
       线: Number(渲染?.lines) || 0

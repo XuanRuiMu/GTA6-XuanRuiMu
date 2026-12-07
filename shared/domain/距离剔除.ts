@@ -1,3 +1,13 @@
+import { 剔除距离表, 屏幕占比下限表, 取帧预算, type 剔除距离 } from './性能预算.js';
+
+export function 预算剔除距离(档位: unknown, 视距米: number): 剔除距离 {
+  return 剔除距离表(档位, 视距米);
+}
+
+export function 预算屏幕占比下限(档位: unknown): number {
+  return 屏幕占比下限表[(取帧预算(档位).档位)];
+}
+
 export function 投影剔除半径(阴影远平面: number, 放大系数: number): number {
   const 基准 = Number.isFinite(阴影远平面) && 阴影远平面 > 0 ? 阴影远平面 : 220;
   const 倍数 = Number.isFinite(放大系数) && 放大系数 > 1 ? 放大系数 : 1;

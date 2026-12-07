@@ -1,5 +1,65 @@
-import { 取街块 } from './城市配置.js';
+import { 取街块, 取分区, 取岛屿边界纵坐标 } from './城市配置.js';
 import { 位置哈希 } from './随机.js';
+import { 品种区域权重 } from '../../../shared/domain/植被图谱.js';
+
+const 海滨离岸米 = 130;
+const 码头离岸米 = 320;
+
+const 商业分区 = new Set([
+  'midtown', 'billionaires_row', 'garment', 'murray_hill', 'flatiron', 'nomad',
+  'chelsea', 'west_chelsea', 'hudson_yards', 'turtle_bay', 'gramercy', 'stuy_town',
+  'soho', 'little_italy', 'civic_center', 'fidi', 'tribeca', 'chinatown',
+  'lower_east_side', 'hudson_square'
+]);
+
+const 郊区分区 = new Set(['harlem', 'east_harlem', 'morningside']);
+
+const 区域品种表 = Object.freeze({
+  海滨: Object.freeze(['椰枣棕榈', '王棕', '榕树']),
+  公园: Object.freeze(['榕树', '木兰', '木棉', '垂柳', '花坛']),
+  商业: Object.freeze(['木兰', '榕树', '木棉', '王棕']),
+  住宅: Object.freeze(['木兰', '榕树', '垂柳', '木棉', '松']),
+  郊区: Object.freeze(['松', '垂柳', '木棉', '榕树']),
+  码头: Object.freeze(['灌木丛', '藤蔓', '椰枣棕榈', '榕树', '垂柳'])
+});
+
+function 邻接公园(x, z) {
+  for (const [dx, dz] of [[10, 0], [-10, 0], [0, 10], [0, -10], [16, 0], [-16, 0], [0, 16], [0, -16]]) {
+    const 块 = 取街块(x + dx, z + dz);
+    if (块 && 块.park > 0.6) return true;
+  }
+  return false;
+}
+
+function 判定植被区域(x, z, 街块) {
+  const 岸 = 取岛屿边界纵坐标(z);
+  const 离岸 = Math.min(Math.abs(x - 岸.westX), Math.abs(x - 岸.eastX));
+  if (离岸 < 海滨离岸米) return '海滨';
+  const 分区 = 取分区(x, z);
+  if (分区 === 'central_park' || (街块 && 街块.park > 0.6) || 邻接公园(x, z)) return '公园';
+  if (离岸 < 码头离岸米 && !商业分区.has(分区) && !郊区分区.has(分区)) return '码头';
+  if (商业分区.has(分区)) return '商业';
+  if (郊区分区.has(分区)) return '郊区';
+  return '住宅';
+}
+
+function 取区域品种(区域, 掷点) {
+  const 名表 = 区域品种表[区域] ?? 区域品种表.住宅;
+  let 总 = 0;
+  const 权重们 = 名表.map(名 => {
+    const 权 = Math.max(0, Number(品种区域权重(名, 区域)) || 0);
+    总 += 权;
+    return 权;
+  });
+  if (总 <= 0) return 名表[0];
+  const 点 = Math.min(0.999999, Math.max(0, Number(掷点) || 0)) * 总;
+  let 余 = 点;
+  for (let i = 0; i < 名表.length; i += 1) {
+    余 -= 权重们[i];
+    if (余 <= 0) return 名表[i];
+  }
+  return 名表[名表.length - 1];
+}
 
 function 布放街道树木(points, existingSites, isClear) {
   const cells = new Map();
@@ -67,15 +127,19 @@ function 布放街道树木(points, existingSites, isClear) {
     }
     if (!fits) continue;
 
-    const r = 位置哈希(x, 6.1, z), species = 位置哈希(x, 4.4, z);
+    const r = 位置哈希(x, 6.1, z);
+    const 街区种子 = 位置哈希(edge.block.cx, 7.3, edge.block.cz);
+    const 区域 = 判定植被区域(x, z, edge.block);
+    const 品名 = 取区域品种(区域, 街区种子);
     const yaw = Math.atan2(edge.dx, edge.dz);
     const site = { x, y: 0.22, z, scale: narrow ? 0.54 + r * 0.1 : 0.6 + r * 0.2,
-      species: narrow ? 1 : species < 0.4 ? 0 : species < 0.75 ? 1 : 2,
-      yaw, sx: 0.82, tier: crossStreet ? 2 : 1, pitRot: yaw, grate: !crossStreet, pitS };
+      species: 品名,
+      yaw, sx: 0.82, tier: crossStreet ? 2 : 1, pitRot: yaw, grate: !crossStreet, pitS,
+      植被区域: 区域 };
     sites.push(site);
     insert(site);
   }
   return sites;
 }
 
-export { 布放街道树木 };
+export { 布放街道树木, 判定植被区域, 取区域品种, 区域品种表 };

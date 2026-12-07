@@ -1,4 +1,6 @@
 import type { 原型标识, 原型参数 } from './任务数据.js';
+import { 新建战术决策, 新建战术单位, 推进战术状态, type 战术决策, type 战术感知, type 战术状态, type 战术单位 } from './敌人战术.js';
+import type { 交战难度 } from './枪战模型.js';
 
 export type 实体类型编号 =
   | 'lianXiRen'
@@ -216,6 +218,33 @@ export const 实体类型表: readonly 实体类型定义[] = Object.freeze([
 
 const 类型索引 = new Map<实体类型编号, 实体类型定义>(实体类型表.map((定义) => [定义.编号, 定义]));
 
+const 敌人类别难度表: Readonly<Record<string, 交战难度>> = Object.freeze({
+  普通: '普通',
+  帮派: '普通',
+  守卫: '困难',
+  警卫: '困难',
+  精英: '精英',
+  近战: '简单'
+});
+
+export function 敌方战术难度(敌人类别: unknown): 交战难度 {
+  return typeof 敌人类别 === 'string' ? 敌人类别难度表[敌人类别] ?? '普通' : '普通';
+}
+
+export type 敌兵战术状态 = 战术单位;
+
+export function 新建敌兵战术(序号: number, 敌人类别: unknown = '普通'): 敌兵战术状态 {
+  return 新建战术单位(`敌兵:${Math.max(1, Math.floor(Number.isFinite(序号) ? 序号 : 1))}`, 敌方战术难度(敌人类别));
+}
+
+export function 推进敌兵战术(敌兵: 敌兵战术状态, 感知: Partial<战术感知>, 帧号: number, 决策: 战术决策 = 新建战术决策()): 敌兵战术状态 {
+  return 推进战术状态(敌兵, 感知, 帧号, 决策);
+}
+
+export function 敌兵当前状态(敌兵: 敌兵战术状态): 战术状态 {
+  return 敌兵.状态;
+}
+
 export function 按编号取实体类型(编号: unknown): 实体类型定义 | null {
   return typeof 编号 === 'string' ? 类型索引.get(编号 as 实体类型编号) ?? null : null;
 }
@@ -282,7 +311,18 @@ const 敌人模板: 实体模板 = {
   生命周期: '步骤开始',
   半径: 12,
   高度: 0,
-  行为参数: (参数, 序号) => ({ 敌人类别: 参数.敌人类别 ?? '普通', 波次: 数量(参数.波次, 1, 4, 1), 序号, 警戒半径米: 18, 可被攻击: true })
+  行为参数: (参数, 序号) => ({
+    敌人类别: 参数.敌人类别 ?? '普通',
+    波次: 数量(参数.波次, 1, 4, 1),
+    序号,
+    警戒半径米: 18,
+    可被攻击: true,
+    战术难度: 敌方战术难度(参数.敌人类别),
+    战术状态: '待机',
+    掩体搜索: true,
+    包夹: true,
+    撤退: true
+  })
 };
 
 const 守卫模板: 实体模板 = {
@@ -291,7 +331,7 @@ const 守卫模板: 实体模板 = {
   生命周期: '步骤开始',
   半径: 16,
   高度: 0,
-  行为参数: () => ({ 敌人类别: '守卫', 巡逻: true, 警戒半径米: 12, 可被攻击: true })
+  行为参数: () => ({ 敌人类别: '守卫', 巡逻: true, 警戒半径米: 12, 可被攻击: true, 战术难度: '困难', 战术状态: '警戒', 掩体搜索: true, 包夹: true, 撤退: true })
 };
 
 const 载具模板: 实体模板 = {

@@ -49,3 +49,5 @@ CREATE INDEX IF NOT EXISTS "GTA6玩家反馈_用户id_服务器时间" ON "GTA6�
 export function 读取数据库迁移(): string {
   return readFileSync(new URL('../../docs/数据库迁移.sql', import.meta.url), 'utf8');
 }
+
+export { 权威存档建表语句 } from './存档库.js';

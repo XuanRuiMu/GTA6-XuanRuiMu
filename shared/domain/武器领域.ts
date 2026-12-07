@@ -1,4 +1,5 @@
-import { 武器顺序, 武器表, 是武器编号, 射击间隔, 切换时长, type 武器编号 } from './武器定义.js';
+import { 武器顺序, 武器表, 是武器编号, 射击间隔, 切换时长, type 武器编号, type 武器定义 } from './武器定义.js';
+import { 命中概率, 判定命中, 散布角, 散布偏移, 瞄准系数表, type 瞄准方式, type 开火姿态 } from './枪战模型.js';
 import type { 玩家状态, 领域事件, 向量 } from './玩家状态.js';
 
 import { 日志实例 } from './日志.js';
@@ -107,11 +108,56 @@ export function 解算弹道(输入: 弹道输入): 弹道结果 {
   return { 命中, 落点: 命中.点, 距离: 命中.距离 };
 }
 
-export function 护甲吸收(伤害: number, 护甲: number): { 甲损: number; 血损: number } {
-  if (!Number.isFinite(伤害) || 伤害 <= 0 || !Number.isFinite(护甲) || 护甲 <= 0) return { 甲损: 0, 血损: Math.max(0, Number.isFinite(伤害) ? 伤害 : 0) };
-  const 吸收率 = Math.min(0.8, 0.2 + 0.6 * (Math.min(100, 护甲) / 100));
-  const 甲损 = Math.min(护甲, 伤害 * 吸收率);
-  return { 甲损, 血损: 伤害 - 甲损 };
+export { 护甲吸收 } from './枪战模型.js';
+
+export type 武器散布上下文 = {
+  移动速度米秒?: number;
+  姿态?: 开火姿态;
+  连发序号?: number;
+  被压制值?: number;
+  瞄准?: 瞄准方式;
+};
+
+function 基础散布(武器: 武器定义, 上下文: 武器散布上下文): number {
+  return 武器.spreadDeg * (瞄准系数表[上下文.瞄准 ?? '腰射'] ?? 1);
+}
+
+export function 武器命中概率(武器: 武器定义, 距离米: number, 上下文: 武器散布上下文 = {}): number {
+  return 命中概率({
+    距离米,
+    基础散布度: 基础散布(武器, 上下文),
+    姿态: 上下文.姿态,
+    移动速度米秒: 上下文.移动速度米秒,
+    连发序号: 上下文.连发序号,
+    被压制值: 上下文.被压制值
+  });
+}
+
+export function 武器判定命中(武器: 武器定义, 距离米: number, 上下文: 武器散布上下文, 随机值: number): boolean {
+  return 判定命中({
+    距离米,
+    基础散布度: 基础散布(武器, 上下文),
+    姿态: 上下文.姿态,
+    移动速度米秒: 上下文.移动速度米秒,
+    连发序号: 上下文.连发序号,
+    被压制值: 上下文.被压制值,
+    随机值
+  });
+}
+
+export function 散布弹道(武器: 武器定义, 输入: 弹道输入, 上下文: 武器散布上下文, 随机值: number): 弹道结果 {
+  const 角 = 散布角({
+    距离米: 输入.射程,
+    基础散布度: 基础散布(武器, 上下文),
+    姿态: 上下文.姿态,
+    移动速度米秒: 上下文.移动速度米秒,
+    连发序号: 上下文.连发序号,
+    被压制值: 上下文.被压制值
+  });
+  const 偏移 = 散布偏移(角, 随机值);
+  const 朝向 = (Number.isFinite(输入.朝向) ? 输入.朝向 : 0) + 偏移.偏航;
+  const 俯仰 = (Number.isFinite(输入.俯仰) ? 输入.俯仰 : 0) + 偏移.俯仰;
+  return 解算弹道({ ...输入, 朝向, 俯仰 });
 }
 
 export class 武器领域 {
