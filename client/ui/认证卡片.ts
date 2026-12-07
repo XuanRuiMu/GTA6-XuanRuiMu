@@ -131,6 +131,12 @@ export function 格式化日期(年: number, 月: number, 日: number): string {
   return `${String(年).padStart(4, '0')}-${String(月).padStart(2, '0')}-${String(日).padStart(2, '0')}`;
 }
 
+export function 抹去认证层(屏: HTMLElement | null): void {
+  if (!屏) return;
+  屏.classList.add('hidden');
+  for (const 动画 of 屏.getAnimations({ subtree: true })) 动画.cancel();
+}
+
 export type 生日日 = { 年: number; 月: number; 日: number };
 export type 生日三段 = { 年: number | null; 月: number | null; 日: number | null };
 export type 生日格 = 生日日 & { 本月: boolean };
@@ -519,8 +525,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   function 关闭浮层(): void {
     for (const 编号 of ['rz-country-pop', 'rz-country-veil', 'rz-calendar-pop', 'rz-calendar-veil']) 元素(编号)?.remove();
     for (const 编号 of ['rz-login-quhao', 'rz-feidalu-quhao', 'rz-reset-quhao', 'rz-reg-cal', 'rz-feidalu-cal']) 元素(编号)?.setAttribute('aria-expanded', 'false');
-    日历按键清理?.();
-    日历按键清理 = null;
+    日历钥匙 = null;
   }
 
   function 定位浮层(浮层: HTMLElement, 锚: HTMLElement): void {
@@ -547,7 +552,12 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     const 遮 = document.createElement('div');
     遮.id = 'rz-country-veil';
     遮.className = 'rz-遮';
-    遮.addEventListener('pointerdown', 关闭浮层);
+    遮.addEventListener('pointerdown', 事件 => {
+      if (事件.target !== 遮) return;
+      事件.preventDefault();
+      关闭浮层();
+      引用.区号?.focus();
+    });
     const 浮层 = document.createElement('div');
     浮层.id = 'rz-country-pop';
     浮层.className = 'rz-浮层 rz-列';
@@ -630,7 +640,8 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
 
   const 生日机表: Record<生日钥匙, 生日机> = { 注册: 新生日机(), 非大陆: 新生日机() };
   let 滚轮累计 = 0;
-  let 日历按键清理: (() => void) | null = null;
+  let 日历钥匙: 生日钥匙 | null = null;
+  const 日历拦截键 = new Set(['Escape', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', 'a', 'd', 'w', 's']);
 
   function 段元素(钥匙: 生日钥匙, 名: 生日段名): HTMLInputElement | null {
     return 元素<HTMLInputElement>(`${生日编号[钥匙].前缀}-${段后缀[名]}`);
@@ -849,7 +860,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       可[新序].focus();
       return;
     }
-    if (!(事件.target as HTMLElement).classList.contains('rz-历日')) return;
+    if (!(事件.target instanceof Node) || !窗.contains(事件.target)) return;
     const 键名 = 事件.key.length === 1 ? 事件.key.toLowerCase() : 事件.key;
     const 移格 = 事件.ctrlKey || 事件.metaKey || 事件.altKey ? undefined : ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, a: -1, d: 1, w: -7, s: 7 } as Record<string, number>)[键名];
     if (移格 !== undefined) {
@@ -867,6 +878,15 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       const 步 = 事件.key === 'PageUp' ? -1 : 1;
       焦点翻月(钥匙, 窗, 事件.shiftKey ? 步 * 12 : 步);
     }
+  }
+
+  function 日历拦截(事件: KeyboardEvent): void {
+    if (!日历钥匙) return;
+    if (!日历拦截键.has(事件.key)) return;
+    const 窗 = 元素('rz-calendar-pop');
+    if (!窗) return;
+    if (事件.key !== 'Escape' && !(事件.target instanceof Node && 窗.contains(事件.target))) return;
+    日历键(日历钥匙, 窗, 事件);
   }
 
   function 日历滚轮(钥匙: 生日钥匙, 窗: HTMLElement, 事件: WheelEvent): void {
@@ -1007,11 +1027,13 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     机.焦点 = 起;
     机.查看 = { 年: 起.年, 月: 起.月 };
     滚轮累计 = 0;
+    日历钥匙 = 钥匙;
     const 遮 = document.createElement('div');
     遮.id = 'rz-calendar-veil';
     遮.className = 'rz-历遮';
     遮.addEventListener('pointerdown', 事件 => {
       if (事件.target !== 遮) return;
+      事件.preventDefault();
       关闭浮层();
       钮.focus();
     });
@@ -1021,20 +1043,9 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     窗.setAttribute('role', 'dialog');
     窗.setAttribute('aria-modal', 'true');
     窗.setAttribute('aria-label', 取文本('认证.选择出生日期'));
-    窗.addEventListener('keydown', (事件) => 日历键(钥匙, 窗, 事件));
     窗.addEventListener('wheel', (事件) => 日历滚轮(钥匙, 窗, 事件), { passive: false });
     遮.append(窗);
     document.body.append(遮);
-    const 文档键 = (事件: KeyboardEvent): void => {
-      if (事件.defaultPrevented) return;
-      if (事件.key === 'Escape' && 元素('rz-calendar-pop')) {
-        事件.preventDefault();
-        关闭浮层();
-        钮.focus();
-      }
-    };
-    document.addEventListener('keydown', 文档键);
-    日历按键清理 = () => document.removeEventListener('keydown', 文档键);
     钮.setAttribute('aria-expanded', 'true');
     生日渲染(钥匙, 窗)?.focus();
   }
@@ -1464,12 +1475,12 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     }
     元素('rz-scroll')?.addEventListener('scroll', 更新滚动条, { passive: true });
     window.addEventListener('resize', () => { 关闭浮层(); 更新滚动条(); });
+    window.addEventListener('keydown', 日历拦截, true);
     document.addEventListener('keydown', event => {
       if (!状态.已开 || event.key !== 'Escape') return;
       if (元素('rz-terms')?.classList.contains('开')) { 关条款(); return; }
       if (元素('rz-captcha')?.classList.contains('开')) { 关人机(); return; }
       if (元素('rz-country-pop') ?? 元素('rz-calendar-pop')) { 关闭浮层(); return; }
-      选项.关闭();
     });
   }
 
