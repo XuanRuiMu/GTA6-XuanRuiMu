@@ -1309,7 +1309,7 @@ export class 世界客户端 {
   }
   发送(type: string, payload: Record<string, unknown> = {}): void { if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type, ...payload })); }
   async 加载好友(): Promise<void> {
-    try { this.好友 = 列表数据(await 请求(接口地址('好友/列表'))).map(规范化好友); } catch {}
+    try { this.好友 = 列表数据(await 请求(接口地址('好友/列表'))).map(规范化好友).map(友 => ({ ...友, name: 友.name || 取文本('好友.未知玩家') })); } catch {}
     this.渲染好友();
   }
   private 连接(): void {
@@ -1828,7 +1828,7 @@ export class 世界客户端 {
       row.type = 'button';
       row.className = 'friend-row';
       row.dataset.playerId = friend.id;
-      const name = document.createElement('span'); name.textContent = friend.name || 取文本('好友.未知玩家');
+      const name = document.createElement('span'); name.textContent = friend.name;
       const status = document.createElement('span'); status.textContent = friend.online ? 取文本('在线') : 取文本('离线');
       row.append(name, status);
       row.addEventListener('click', () => this.发送('room:invite', { targetId: friend.id }));

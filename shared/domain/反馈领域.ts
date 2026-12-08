@@ -206,7 +206,13 @@ export function 建反馈限流(时钟: () => number) {
     记账.set(用户id, 历史);
     return { ok: true };
   };
-  return { 占用 };
+  const 退还 = (用户id: string): void => {
+    const 历史 = 记账.get(用户id);
+    if (!历史 || 历史.length === 0) return;
+    历史.pop();
+    if (历史.length === 0) 记账.delete(用户id); else 记账.set(用户id, 历史);
+  };
+  return { 占用, 退还 };
 }
 
 export function 解析反馈列表结果(原始: unknown): { 记录: 反馈视图[]; 未读: number } | null {

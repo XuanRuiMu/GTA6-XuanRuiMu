@@ -306,3 +306,25 @@ test('反馈_落库抛错_拒绝回执且不谎报编号', async () => {
     assert.equal(服务器.桥.反馈.length, 0);
   } finally { await 关闭({ instance: 服务器.instance, ws }); }
 });
+
+test('反馈_落库失败退还配额_可以立刻重试', async () => {
+  const 记录们: 反馈记录[] = [];
+  let 允许写入 = false;
+  const 桥 = 假桥();
+  桥.保存反馈 = async (记录: 反馈记录) => {
+    if (!允许写入) throw new Error('SQLITE_BUSY');
+    记录们.push(记录);
+  };
+  const 服务器 = await 启动({ 现在: () => 1767225600000, 桥 });
+  const { ws, next } = await 建连接(服务器.port);
+  try {
+    await next('welcome');
+    提交(ws, { 类别: '缺陷', 正文: '第一次写失败' });
+    assert.equal((await next()).type, 'action:rejected');
+    允许写入 = true;
+    提交(ws, { 类别: '缺陷', 正文: '立刻重试应当成功' });
+    const 回执 = await next();
+    assert.equal(回执.type, '反馈:已收', JSON.stringify(回执));
+    assert.equal(记录们.length, 1);
+  } finally { await 关闭({ instance: 服务器.instance, ws }); }
+});

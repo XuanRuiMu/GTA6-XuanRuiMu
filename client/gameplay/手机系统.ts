@@ -1607,7 +1607,7 @@ export class 手机系统 {
       const 行节点 = 建节点('div', `phone-friend${项.在线 ? ' online' : ''}${项.已屏蔽 ? ' blocked' : ''}`);
       行节点.dataset.playerId = 项.id;
       const 主 = 界面按钮('', () => this.打开应用('messages'), 'phone-friend-main');
-      主.append(建节点('strong', '', 项.名称 || 取文本('好友.未知玩家')), 建节点('span', 'phone-friend-state', 取文本(项.在线 ? '在线' : '离线')));
+      主.append(建节点('strong', '', 项.名称), 建节点('span', 'phone-friend-state', 取文本(项.在线 ? '在线' : '离线')));
       主.appendChild(建节点('span', 'phone-friend-region', 项.在线 ? `${取文本或(项.区域键, 项.区域键)}${项.距离米 >= 0 ? ` · ${项.距离米} m` : ''}` : ''));
       if (项.最近同玩分钟 !== null) 主.appendChild(建节点('span', 'phone-friend-coplay', 取文本('手机.好友.最近同玩').split('{分钟}').join(String(项.最近同玩分钟))));
       行节点.appendChild(主);
@@ -2740,7 +2740,7 @@ export class 手机系统 {
       .then((数据: unknown) => {
         if (数据 === null) { this.好友上次失败 = true; return; }
         this.好友上次失败 = false;
-        this.好友 = 规范化好友列表(数据);
+        this.好友 = 规范化好友列表(数据).map(项 => ({ ...项, 名称: 项.名称 || 取文本('好友.未知玩家') }));
       })
       .catch(() => { this.好友上次失败 = true; })
       .finally(() => {
@@ -2754,7 +2754,7 @@ export class 手机系统 {
   }
 
   private 建好友行数据(): 好友行[] {
-    const 来源 = this.好友.length ? this.好友 : this.DOM好友();
+    const 来源 = this.好友.length === 0 && !读取登录凭据()?.token ? this.DOM好友() : this.好友;
     return 建好友行(来源, this.在线玩家, this.位置 ? this.位置 : null, this.屏蔽, this.同玩, Date.now());
   }
 

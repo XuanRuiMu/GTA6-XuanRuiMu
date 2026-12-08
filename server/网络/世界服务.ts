@@ -339,15 +339,21 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const 反馈异常 = (事件: string, 用户: string, 错误: unknown): void => {
     玩法日志('error', 事件, { 用户, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
   };
-  room.反馈落库 = async 记录 => {
-    if (!保存反馈) { 玩法日志('warn', '反馈落库不可用', { 编号: 记录.编号 }); return false; }
-    try {
-      await 保存反馈(记录);
-      return true;
-    } catch (错误) {
-      玩法日志('error', '反馈落库失败', { 编号: 记录.编号, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
-      return false;
-    }
+  const 反馈落库任务 = new Set<Promise<boolean>>();
+  room.反馈落库 = 记录 => {
+    const 任务 = (async () => {
+      if (!保存反馈) { 玩法日志('warn', '反馈落库不可用', { 编号: 记录.编号 }); return false; }
+      try {
+        await 保存反馈(记录);
+        return true;
+      } catch (错误) {
+        玩法日志('error', '反馈落库失败', { 编号: 记录.编号, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+        return false;
+      }
+    })();
+    反馈落库任务.add(任务);
+    void 任务.finally(() => 反馈落库任务.delete(任务));
+    return 任务;
   };
   let 已关闭 = false;
   let 关闭Promise: Promise<void> | null = null;
@@ -723,6 +729,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
       await Promise.all([new Promise<void>(resolve => wss.close(() => resolve())), new Promise<void>(resolve => server.close(() => resolve()))]);
         await 持久化队列;
         await Promise.allSettled([...清理任务]);
+        await Promise.allSettled([...反馈落库任务]);
         连接人数.clear();
         await Promise.all(在线账号().map(id => 写入在线状态(id, false)));
       await 存档库.关闭();

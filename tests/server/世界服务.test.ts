@@ -597,3 +597,26 @@ test('服务端_启动时清理崩溃残留的在线标记', async () => {
   if (前库 === undefined) delete process.env.GTA6_SQLITE_PATH; else process.env.GTA6_SQLITE_PATH = 前库;
   if (前模式 === undefined) delete process.env.GTA6_ACCOUNT_MODE; else process.env.GTA6_ACCOUNT_MODE = 前模式;
 });
+
+test('服务端_会话被顶替_新连接不会把在线写成离线', async () => {
+  const 序列: boolean[] = [];
+  const { instance, port } = await 启动(bridge => {
+    bridge.验证(bridge.sign(用户甲, '甲'));
+    bridge.设置在线 = async (_id, online) => { 序列.push(online); };
+  });
+  const value = token();
+  const 旧 = await 连接(port, value);
+  await 旧.next();
+  const 新 = await 连接(port, value);
+  await 新.next();
+  await new Promise(ok => setTimeout(ok, 150));
+  assert.deepEqual(序列, [true], '顶替旧连接时只能有一次上线写入');
+  assert.equal(instance.room.玩家.has(用户甲), true);
+  assert.equal((await instance.桥.查资料(用户甲, 用户甲))?.online, false);
+  const 响应 = await fetch(`http://127.0.0.1:${port}/api/账号/资料`, { headers: { authorization: `Bearer ${value}` } });
+  assert.equal(((await 响应.json()) as { shu_ju: { online: boolean } }).shu_ju.online, true);
+  新.ws.close();
+  await new Promise(ok => setTimeout(ok, 200));
+  assert.deepEqual(序列, [true, false]);
+  await 关闭服务器(instance);
+});

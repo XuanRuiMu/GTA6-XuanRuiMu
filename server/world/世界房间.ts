@@ -1378,6 +1378,7 @@ export class 世界房间 {
       let 已落库 = false;
       try { 已落库 = await this.反馈落库(记录); } catch { 已落库 = false; }
       if (!已落库) {
+        this.反馈限流.退还(id);
         this.日志('error', '反馈落库失败', { 玩家: id, 编号: 记录.编号 });
         return { ok: false, 原因: 反馈存储失败原因 };
       }
