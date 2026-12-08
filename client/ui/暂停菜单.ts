@@ -78,6 +78,7 @@ type 世界接口 = {
   停止?: () => void;
   启动?: () => void;
   组队状态?: 'none' | 'invited' | 'formed';
+  队伍状态快照?: () => 'none' | 'invited' | 'formed';
 };
 
 type 窗口扩展 = 资产窗口 & {
@@ -686,7 +687,8 @@ export class 暂停菜单 {
     if (玩家) 玩家.textContent = String(Array.isArray(在线) ? 在线.length : 0);
     const 队伍 = document.getElementById('pause-crew');
     if (队伍) {
-      const 状态 = 取世界()?.组队状态;
+      const 世界 = 取世界();
+      const 状态 = 世界?.队伍状态快照?.() ?? 世界?.组队状态;
       队伍.textContent = 取文本(状态 === 'invited' ? '暂停.队伍.邀请' : 状态 === 'formed' ? '暂停.队伍.已组队' : '暂停.队伍.无');
     }
     this.镜像好友();
