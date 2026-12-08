@@ -823,6 +823,12 @@ export class 世界客户端 {
   private 邀请者 = '';
   private 朝向度 = 0;
   组队状态: 'none' | 'invited' | 'formed' = 'none';
+  队伍状态快照(): 'none' | 'invited' | 'formed' {
+    const 房间 = this.快照?.room as { 队伍?: { 成员?: unknown[] }; 队伍邀请?: unknown[] } | undefined;
+    if (Array.isArray(房间?.队伍?.成员) && 房间.队伍.成员.length > 1) return 'formed';
+    if (Array.isArray(房间?.队伍邀请) && 房间.队伍邀请.length > 0) return 'invited';
+    return this.组队状态;
+  }
   private readonly 处理玩家动作 = (event: Event) => {
     const action = (event as CustomEvent<string>).detail;
     if (action === 'team:accept' && this.邀请者) this.发送('player:interact', { targetId: this.邀请者, action });

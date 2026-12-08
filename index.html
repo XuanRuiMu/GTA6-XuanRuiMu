@@ -698,6 +698,7 @@
       <button id="pause-menu-settings" class="pause-menu-item" type="button" data-主菜单项="设置" data-i18n="主菜单.设置">SETTINGS</button>
       <button id="pause-menu-retry" class="pause-menu-item" type="button" data-主菜单项="重试检查点" data-i18n="主菜单.重试检查点" disabled>RETRY CHECKPOINT</button>
       <button id="pause-menu-restart" class="pause-menu-item" type="button" data-主菜单项="重启任务" data-i18n="主菜单.重启任务" disabled>RESTART MISSION</button>
+      <button id="pause-menu-online" class="pause-menu-item pause-menu-extra" type="button" data-主菜单项="联机" data-i18n="暂停.联机">ONLINE</button>
       <button id="pause-exit" class="pause-menu-item pause-menu-quit" type="button" data-主菜单项="退出" data-i18n-aria="退出.退出游戏"><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg><span data-退出文案 data-i18n="退出.退出游戏">退出游戏</span></button>
     </nav>
     <p id="pause-main-note" class="pause-main-note" role="status"></p>
@@ -765,6 +766,17 @@
         <button id="pause-restart" type="button" data-i18n="暂停.重启世界">重启世界连接</button>
         <button id="pause-guide" type="button" data-i18n="暂停.重新引导">重新观看引导</button>
         <button id="pause-logout" type="button" data-i18n="退出">退出登录</button>
+      </section>
+      <section id="pause-page-联机" class="pause-page pause-utility" role="region" aria-label="Online" data-i18n-aria="暂停.联机" tabindex="0" hidden>
+        <h3 data-i18n="暂停.联机">联机</h3>
+        <div class="pause-online-row"><span data-i18n="暂停.在线玩家">在线玩家</span><strong id="pause-players">0</strong></div>
+        <div class="pause-online-row"><span data-i18n="暂停.队伍状态">队伍状态</span><strong id="pause-crew"></strong></div>
+        <div id="pause-friend-list" class="pause-list"></div>
+        <div class="pause-actions">
+          <button id="pause-refresh-friends" type="button" data-i18n="暂停.刷新好友">刷新好友</button>
+          <button id="pause-invite" type="button" data-i18n="暂停.邀请组队">邀请附近玩家</button>
+          <button id="pause-friends" type="button" data-i18n="暂停.打开好友面板">打开好友与任务面板</button>
+        </div>
       </section>
     </div>
   </aside>
