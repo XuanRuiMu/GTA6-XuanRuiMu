@@ -126,7 +126,7 @@ test('接线_近战各事件音效表面互不相同', () => {
 
 test('接线_混响环境覆盖室内窄巷隧道水下', () => {
   for (const 环境 of ['街面', '窄巷', '室内', '隧道', '水下']) assert.ok(混响环境表.includes(环境 as never), 环境);
-  assert.match(室内入口源, /设置混响环境\?\.\(规格\.混响环境 \?\? '室内'\)/);
+  assert.match(室内入口源, /设置混响环境\?\.\(规格\.混响环境 \?\? '室内', 体积\)/);
   assert.match(主入口源, /audioSystem\.设置室内\(室内系统\.在室内\(\)\)/);
   assert.match(主入口源, /audioSystem\.设置水下\(controllerManager\.serverDiving === true\)/);
 });
