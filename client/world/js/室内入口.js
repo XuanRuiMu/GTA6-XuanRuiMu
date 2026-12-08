@@ -20,8 +20,8 @@ import {
   房间旋转,
   解算房间移动,
   室内后撤距离,
-  陈设列表,
-  阻挡矩形,
+  场所陈设,
+  场所阻挡,
   门口判定距离
 } from '../../../shared/domain/室内场所.js';
 import {
@@ -54,7 +54,7 @@ const 相机高度 = 1.62;
 const 候选半径 = 9;
 const 门面扫描半径 = 16;
 const 交互点判定距离 = 2.2;
-const 室内补光倍率 = 3.2;
+const 灯池容量 = 4;
 const 室内环境强度 = 2.4;
 
 const 一体编号集 = new Set(可步入场所序列);
@@ -72,6 +72,15 @@ const 布局名称键 = {
   办公室: '室内.律所',
   酒店: '室内.酒店'
 };
+
+const 夜店类布局 = new Set(['夜店后台', '夜店舞池', '码头酒吧', '赌场大厅', '赌场VIP']);
+
+function 室内环境音类(规格) {
+  if (夜店类布局.has(规格.布局)) return '酒吧';
+  if (规格.布局 === '拳馆' || 规格.布局 === '健身房' || 规格.布局 === '靶道') return '拳馆';
+  if (规格.布局 === '温室') return '温室';
+  return '室内';
+}
 
 function 界面可交互() {
   if (!document.body || document.body.classList.contains('game-paused')) return false;
@@ -205,7 +214,7 @@ export class 室内入口 {
 
   建立灯池(场景) {
     const 池 = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 灯池容量; i++) {
       const 灯 = new THREE.PointLight(0xfff2d6, 0, 14, 2);
       灯.castShadow = false;
       灯.position.set(0, -1000, 0);
@@ -219,21 +228,39 @@ export class 室内入口 {
 
   点亮灯(规格, 室内) {
     const 光源 = 室内.光源 ?? [];
+    this.灯基强度 = [];
+    this.预算 = 室内.预算 ?? null;
+    this.呼吸秒 = 0;
     for (let i = 0; i < this.灯池.length; i++) {
       const 灯 = this.灯池[i];
       const 源 = 光源[i];
       if (!源) {
+        this.灯基强度.push(0);
         灯.intensity = 0;
         灯.position.set(0, -1000, 0);
-        灯.updateMatrix();
+       灯.updateMatrix();
         continue;
       }
       const 世界 = 局部位置转世界(规格, 源.x, 源.z);
       灯.position.set(世界.x, 室内.地面Y + 源.y, 世界.z);
       灯.color.setHex(源.色);
       灯.distance = 源.距离;
-      灯.intensity = 源.强度 * 室内补光倍率;
+      this.灯基强度.push(源.强度);
+      灯.intensity = 源.强度;
       灯.updateMatrix();
+    }
+  }
+
+  呼吸灯(dt) {
+    const 预算 = this.预算;
+    if (!预算 || !(预算.呼吸幅度 > 0) || !this.灯基强度) return;
+    this.呼吸秒 = (this.呼吸秒 ?? 0) + Math.max(0, Math.min(0.2, dt));
+    const 周期 = Math.max(1, 预算.呼吸周期秒);
+    const 系数 = 1 + 预算.呼吸幅度 * Math.sin((this.呼吸秒 / 周期) * Math.PI * 2);
+    for (let i = 0; i < this.灯池.length; i++) {
+      const 基 = this.灯基强度[i] ?? 0;
+      if (基 <= 0) continue;
+      this.灯池[i].intensity = 基 * 系数;
     }
   }
 
@@ -241,7 +268,8 @@ export class 室内入口 {
     const 场景 = this.场景;
     if (!场景) return;
     if (this.原环境强度 === undefined) this.原环境强度 = 场景.environmentIntensity ?? 1;
-    场景.environmentIntensity = Math.max(this.原环境强度, 室内环境强度);
+    const 目标 = this.预算?.环境强度 ?? 室内环境强度;
+    场景.environmentIntensity = Math.max(this.原环境强度, 目标);
   }
 
   恢复环境光() {
@@ -251,6 +279,8 @@ export class 室内入口 {
   }
 
   熄灭灯() {
+    this.灯基强度 = null;
+    this.预算 = null;
     for (const 灯 of this.灯池) {
       灯.intensity = 0;
       灯.position.set(0, -1000, 0);
@@ -406,8 +436,9 @@ export class 室内入口 {
       门: 场所.门,
       房间: 场所.房间,
       布局: 场所.布局,
-      陈设: 陈设列表(场所.布局),
-      障碍: 阻挡矩形(场所.布局),
+      用途: 场所.用途,
+      陈设: 场所陈设(场所),
+      障碍: 场所阻挡(场所),
       交互点: 场所.交互点,
       台词: 场所.台词,
       混响环境: 场所.混响环境,
@@ -423,6 +454,7 @@ export class 室内入口 {
       门: 规划.门,
       房间: 规划.房间,
       布局: 规划.布局,
+      用途: '商业',
       陈设,
       障碍: 生成店铺阻挡(陈设),
       手工: false
@@ -541,13 +573,16 @@ export class 室内入口 {
     const 音频 = globalThis.__game?.audioSystem;
     if (!音频) return;
     音频.设置室内?.(true);
-    音频.设置混响环境?.(规格.混响环境 ?? '室内');
+    const 体积 = 规格.房间.宽 * 规格.房间.深 * 规格.房间.层高;
+    音频.设置混响环境?.(规格.混响环境 ?? '室内', 体积);
+    音频.设置室内环境?.(室内环境音类(规格));
   }
 
   恢复混响() {
     const 音频 = globalThis.__game?.audioSystem;
     if (!音频) return;
     音频.设置混响环境?.('街面');
+    音频.设置室内环境?.(null);
     音频.设置室内?.(false);
   }
 
@@ -719,6 +754,7 @@ export class 室内入口 {
     if (!this.当前室内 && 位置) this.巡检一体(位置, dt);
     if (this.当前室内?.一体) return;
     if (this.当前室内) {
+      this.呼吸灯(dt);
       if (!位置) return;
       this.检查坐姿(位置);
       const 规格 = this.当前室内.规格;
@@ -847,6 +883,7 @@ export class 室内入口 {
     const 当前 = this.当前室内;
     if (!当前 || !位置) return;
     const 场所 = 室内场所表[当前.规格.id] ?? null;
+    this.呼吸灯(dt);
     当前.室内.更新?.(dt, 位置);
     if (!场所 || !在一体内(场所, 位置.x, 位置.z)) {
       this.离开一体();

@@ -1,5 +1,5 @@
 import type { 陈设块, 陈设种类, 室内场所定义 } from './室内场所.js';
-import { 陈设列表, 房间内净半宽, 房间内净半深, 人物半径 } from './室内场所.js';
+import { 场所陈设, 房间内净半宽, 房间内净半深, 人物半径 } from './室内场所.js';
 
 export type 室内交互种类 = '座位' | '衣柜' | '电视' | '收音机' | '厕所' | '柜台' | '货架' | '床' | '机器';
 
@@ -88,7 +88,7 @@ function 占位(阻: readonly 陈设块[], x: number, z: number, 半径: number)
 }
 
 export function 陈设交互点(场所: 室内场所定义): readonly 室内交互点[] {
-  const 陈设 = 陈设列表(场所.布局);
+  const 陈设 = 场所陈设(场所);
   const 阻 = 陈设.filter((项) => 项.阻挡 && 项.底 <= 0.35);
   const 半宽 = 房间内净半宽(场所.房间) - 人物半径 - 0.06;
   const 半深 = 房间内净半深(场所.房间) - 人物半径 - 0.06;
@@ -133,7 +133,7 @@ export function 室内出生点(场所: 室内场所定义): { x: number; z: num
 }
 
 export function 交互可达(场所: 室内场所定义, 起点: { x: number; z: number }, 目标: { x: number; z: number }, 步 = 0.25): boolean {
-  const 阻 = 陈设列表(场所.布局).filter((项) => 项.阻挡 && 项.底 <= 0.35);
+  const 阻 = 场所陈设(场所).filter((项) => 项.阻挡 && 项.底 <= 0.35);
   const 半宽 = 房间内净半宽(场所.房间);
   const 半深 = 房间内净半深(场所.房间);
   const 格宽 = Math.floor((半宽 * 2) / 步) + 1;

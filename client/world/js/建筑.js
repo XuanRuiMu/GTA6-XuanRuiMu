@@ -237,12 +237,12 @@ function 构建城市街块(scene, landmarkColliders = []) {
     if (!t) return null;
     return { height: Infinity, x: t.x, z: t.z, x0: t.x - t.w / 2 - 3, x1: t.x + t.w / 2 + 3, z0: t.z - t.d / 2 - 3, z1: t.z + t.d / 2 + 3, ...(o || {}) };
   }).filter(Boolean);
-  const surveyedBuildings = 实景建筑.filter((b) => !LANDMARK_RESERVE.some((h) =>
+  应用可步入门洞(实景建筑, 室内场所表);
+  const surveyedBuildings = 实景建筑.filter((b) => Boolean(b.可步入) || (!LANDMARK_RESERVE.some((h) =>
     b.polygons.some((p) => 多边形包含点({ outer: p.outer, holes: [] }, h.x, h.z)))
     && !landmarkColliders.some((c) => b.minX < c.maxX && b.maxX > c.minX && b.minZ < c.maxZ && b.maxZ > c.minZ
       && b.polygons.some((p) => 多边形与盒相交(p, (c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2,
-        (c.maxX - c.minX) / 2, (c.maxZ - c.minZ) / 2))));
-  应用可步入门洞(surveyedBuildings, 室内场所表);
+        (c.maxX - c.minX) / 2, (c.maxZ - c.minZ) / 2)))));
   const landmarkReserves = [...LANDMARK_RESERVE, ...landmarkColliders.map((c) =>
     ({ x0: c.minX, x1: c.maxX, z0: c.minZ, z1: c.maxZ, height: c.maxY ?? Infinity }))];
   const hitR = (a, x0, x1, z0, z1) => a.x0 < x1 && a.x1 > x0 && a.z0 < z1 && a.z1 > z0;

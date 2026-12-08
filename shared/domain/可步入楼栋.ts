@@ -28,7 +28,19 @@ export const 可步入场所序列: readonly string[] = Object.freeze([
   'wen-hua-mei-shu-guan',
   'yu-le-lu-yin-peng',
   'shang-ye-ma-tou-jiu-ba',
-  'gong-ye-wen-shi'
+  'gong-ye-wen-shi',
+  'shang-dian-DangPu',
+  'ren-wu-lvsuo',
+  'ren-wu-jiudian',
+  'shang-ye-shang-chang-zhong-ting',
+  'shang-ye-li-fa-dian',
+  'shang-ye-fu-zhuang-dian',
+  'yu-le-jian-shen-fang',
+  'jiao-tong-di-tie-zhan-tai',
+  'gong-ye-tuo-che-chang',
+  'shang-dian-jinku',
+  'shang-ye-can-ting',
+  'zhu-zhai-gongyu'
 ]);
 
 export const 一体加载半径 = 26;
@@ -121,11 +133,16 @@ export function 应用可步入门洞(建筑列表: readonly 楼栋记录[], 场
   for (const 编号 of 可步入场所序列) {
     const 场所 = 场所表[编号];
     if (!场所) continue;
+    const 候选: { 建筑: 楼栋记录; 含锚点: boolean }[] = [];
     for (const 建筑 of 建筑列表) {
       if (建筑.可步入 || 建筑.height <= 0) continue;
       if (场所.楼高 != null && Math.abs(建筑.height - 场所.楼高) > 0.6) continue;
       const 门 = 场所.门;
       if (门.x < 建筑.minX - 1 || 门.x > 建筑.maxX + 1 || 门.z < 建筑.minZ - 1 || 门.z > 建筑.maxZ + 1) continue;
+      候选.push({ 建筑, 含锚点: 建筑.polygons.some((多边形) => 多边形含点(多边形.outer, 场所.锚点.x, 场所.锚点.z)) });
+    }
+    候选.sort((a, b) => Number(b.含锚点) - Number(a.含锚点));
+    for (const { 建筑 } of 候选) {
       for (const 多边形 of 建筑.polygons) {
         const 新环 = 切门洞环(多边形.outer, 场所);
         if (!新环) continue;

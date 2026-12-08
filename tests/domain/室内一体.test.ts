@@ -14,7 +14,8 @@ import {
   一体加载半径,
   一体卸载半径
 } from '../../shared/domain/可步入楼栋.js';
-import { 室内场所表, 世界位置转局部, 房间内净半宽, 房间内净半深, 房间门宽, type 室内场所定义 } from '../../shared/domain/室内场所.js';
+import { 室内场所表, 世界位置转局部, 局部位置转世界, 房间内净半宽, 房间内净半深, 房间门宽, type 室内场所定义 } from '../../shared/domain/室内场所.js';
+import { 场所入口坐标 } from '../../shared/domain/场所入口.js';
 import type { 楼栋记录 } from '../../shared/domain/可步入楼栋.js';
 
 const 方形环 = Object.freeze([
@@ -80,6 +81,27 @@ test('可步入楼栋：真实城市数据里公寓两居切出门洞', () => {
       }
     }
     assert.fail(`${编号} 未能验证门洞`);
+  }
+});
+
+test('可步入楼栋：房间四角都落在楼体内，入口落点落在楼体外', () => {
+  const 楼栋 = 实景建筑.map((建筑) => ({ ...建筑, polygons: 建筑.polygons.map((多边形) => ({ outer: [...多边形.outer], holes: 多边形.holes })) })) as unknown as 楼栋记录[];
+  应用可步入门洞(楼栋, 室内场所表);
+  for (const 编号 of 可步入场所序列) {
+    const 场所 = 室内场所表[编号];
+    const 承载 = 楼栋.find((建筑) => 建筑.可步入 === 编号);
+    assert.ok(承载, `${编号} 必须匹配到楼体`);
+    const 环 = 承载.polygons[0].outer;
+    const 半宽 = 房间内净半宽(场所.房间) - 0.02;
+    const 半深 = 房间内净半深(场所.房间) - 0.02;
+    const 角点 = [[-半宽, -半深], [半宽, -半深], [半宽, 半深], [-半宽, 半深]];
+    for (const [lx, lz] of 角点) {
+      const 点 = 局部位置转世界(场所, lx, lz);
+      assert.equal(多边形含点(环, 点.x, 点.z), false, `${编号} 房间角点必须在门洞槽里，不能在楼体实体内`);
+      assert.equal(楼栋.some((建筑) => 建筑 !== 承载 && 建筑.polygons.some((多边形) => 多边形含点(多边形.outer, 点.x, 点.z))), false, `${编号} 房间角点不能落进别的楼`);
+    }
+    const 落点 = 场所入口坐标(场所);
+    assert.equal(楼栋.some((建筑) => 建筑.polygons.some((多边形) => 多边形含点(多边形.outer, 落点.x, 落点.z))), false, `${编号} 入口落点不能落在任何楼体里`);
   }
 });
 
