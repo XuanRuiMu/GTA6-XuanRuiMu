@@ -86,6 +86,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const 账号模式 = process.env.GTA6_ACCOUNT_MODE ?? (process.env.GTA6_DATABASE_URL || process.env.DATABASE_URL ? 'shared' : 'local');
   if (!['shared', 'local'].includes(账号模式)) throw new Error('GTA6_ACCOUNT_MODE_INVALID');
   const { 桥, 存档库 } = 装配持久化({ 桥: options.桥, 存档库: options.存档库, 账号模式: 账号模式 as 'shared' | 'local', 日志: 玩法日志 });
+  void Promise.resolve(桥.重置在线?.()).catch(() => 玩法日志('warn', '在线状态清理失败'));
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
   app.get('/readyz', (_req, res) => res.status(200).json({ status: 'ok', version: 协议版本, 存档: { 失败次数: 存档失败统计.总数, 按错误码: { ...存档失败统计.按错误码 }, 最后错误: 存档失败统计.最后 } }));
@@ -265,7 +266,38 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     持久化(用户.id);
     return res.status(200).json({ cheng_gong: true, shu_ju: 设置 });
   });
-  const 账号接口 = 创建账号应用({ 验证令牌: 桥.验证, 查资料: 桥.查资料, 查好友: 桥.查好友, 保存签名: 桥.保存签名, 读存档: 桥.读取存档, ...options.账号接口 });
+  const sockets = new Map<WebSocket, 连接状态>();
+  const 在线账号 = (): string[] => [...new Set([...sockets.values()].map(状态 => 状态.id).filter((id): id is string => typeof id === 'string'))];
+  const 已在线 = (id: string): boolean => [...sockets.values()].some(状态 => 状态.id === id);
+  const 在线写入链 = new Map<string, Promise<void>>();
+  const 写入在线状态 = (id: string, online: boolean): Promise<void> => {
+    if (!桥.设置在线) return Promise.resolve();
+    const 上一步 = 在线写入链.get(id) ?? Promise.resolve();
+    const 本步 = 上一步.then(async () => {
+      try {
+        await 桥.设置在线?.(id, online);
+      } catch (错误) {
+        玩法日志('warn', '在线状态写入失败', { 原因: 错误 instanceof Error ? 错误.message : '未知错误', 在线: online });
+      }
+    });
+    在线写入链.set(id, 本步);
+    void 本步.finally(() => { if (在线写入链.get(id) === 本步) 在线写入链.delete(id); });
+    return 本步;
+  };
+  const 连接人数 = new Map<string, number>();
+  const 标记在线 = (id: string): void => {
+    const 人数 = (连接人数.get(id) ?? 0) + 1;
+    连接人数.set(id, 人数);
+    if (人数 === 1) void 写入在线状态(id, true);
+  };
+  const 标记离线 = (id: string): Promise<void> => {
+    const 人数 = Math.max(0, (连接人数.get(id) ?? 1) - 1);
+    if (人数 > 0) { 连接人数.set(id, 人数); return Promise.resolve(); }
+    连接人数.delete(id);
+    if (已在线(id)) return Promise.resolve();
+    return 写入在线状态(id, false);
+  };
+  const 账号接口 = 创建账号应用({ 验证令牌: 桥.验证, 查资料: 桥.查资料, 查好友: 桥.查好友, 保存签名: 桥.保存签名, 读存档: 桥.读取存档, 在线查询: 已在线, ...options.账号接口 });
   app.use(账号接口.app);
   const 存档错误码 = (错误: unknown): string => {
     const 码 = (错误 as { code?: unknown } | null)?.code;
@@ -307,12 +339,16 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const 反馈异常 = (事件: string, 用户: string, 错误: unknown): void => {
     玩法日志('error', 事件, { 用户, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
   };
-  room.反馈落库 = 记录 => {
-    if (!保存反馈) { 玩法日志('warn', '反馈落库不可用', { 编号: 记录.编号 }); return; }
-    入队(async () => { await 保存反馈(记录); }, '反馈落库失败', { 编号: 记录.编号 }, false);
+  room.反馈落库 = async 记录 => {
+    if (!保存反馈) { 玩法日志('warn', '反馈落库不可用', { 编号: 记录.编号 }); return false; }
+    try {
+      await 保存反馈(记录);
+      return true;
+    } catch (错误) {
+      玩法日志('error', '反馈落库失败', { 编号: 记录.编号, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+      return false;
+    }
   };
-  const sockets = new Map<WebSocket, 连接状态>();
-  const 在线账号 = (): string[] => [...new Set([...sockets.values()].map(状态 => 状态.id).filter((id): id is string => typeof id === 'string'))];
   let 已关闭 = false;
   let 关闭Promise: Promise<void> | null = null;
   const 清理任务 = new Set<Promise<void>>();
@@ -360,14 +396,6 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     }
     return 取较新存档(桥存档, 权威存档);
   };
-  const 设置在线 = async (id: string, online: boolean) => {
-    if (!桥.设置在线) return;
-    try {
-      await 桥.设置在线(id, online);
-    } catch (错误) {
-      玩法日志('warn', '在线状态写入失败', { 原因: 错误 instanceof Error ? 错误.message : '未知错误', 在线: online });
-    }
-  };
   const interval = setInterval(() => { room.推进(); flush(); }, 50);
   const 存档定时器 = setInterval(() => { for (const state of sockets.values()) if (state.id) 持久化(state.id); }, 1000);
   存档定时器.unref();
@@ -402,18 +430,19 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
             const save = resumed || 已有连接 ? null : await 读取恢复存档(user.id);
             if (已关闭 || socket.readyState !== socket.OPEN) return;
             room.加入(user.id, user.name, save, sessionToken);
-            for (const [旧连接, 旧状态] of [...sockets.entries()]) {
-              if (旧连接 === socket || 旧状态.id !== user.id) continue;
-              旧状态.id = undefined;
-              旧状态.会话令牌 = undefined;
-              send(旧连接, { type: 'error', code: 'SESSION_REPLACED', messageKey: '认证失败' });
-              旧连接.close(1000, 'SESSION_REPLACED');
-            }
             state.id = user.id;
             state.会话令牌 = sessionToken;
             state.已认证 = true;
             state.认证中 = false;
-            void 设置在线(user.id, true);
+            标记在线(user.id);
+            for (const [旧连接, 旧状态] of [...sockets.entries()]) {
+              if (旧连接 === socket || 旧状态.id !== user.id) continue;
+              旧状态.id = undefined;
+              旧状态.会话令牌 = undefined;
+              void 标记离线(user.id);
+              send(旧连接, { type: 'error', code: 'SESSION_REPLACED', messageKey: '认证失败' });
+              旧连接.close(1000, 'SESSION_REPLACED');
+            }
             return send(socket, { type: 'welcome', playerId: user.id, sessionToken, expiresAt, tickRate: 20, 协议版本, missionCatalog: room.任务目录快照(), snapshot: room.快照(user.id) });
           } catch {
             state.认证中 = false;
@@ -572,7 +601,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
           return;
         }
         if (message.type === '反馈:提交') {
-          const 结果 = room.提交反馈(state.id, message);
+          const 结果 = await room.提交反馈(state.id, message);
           if (结果.ok) return send(socket, { type: '反馈:已收', 编号: 结果.回执.编号, 状态: 结果.回执.状态, 时间: 结果.回执.时间 });
           send(socket, { type: 'action:rejected', code: 结果.原因, messageKey: '操作失败', action: '反馈:提交', 原因: 结果.原因, ...(结果.剩余毫秒 === undefined ? {} : { 剩余毫秒: 结果.剩余毫秒 }) });
           return;
@@ -675,7 +704,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
       const 完成 = 持久化队列.then(async () => {
         if (仍在线()) return;
         room.离开(id);
-        await 设置在线(id, false);
+        await 标记离线(id);
       });
       清理任务.add(完成);
       void 完成.finally(() => 清理任务.delete(完成));
@@ -694,7 +723,8 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
       await Promise.all([new Promise<void>(resolve => wss.close(() => resolve())), new Promise<void>(resolve => server.close(() => resolve()))]);
         await 持久化队列;
         await Promise.allSettled([...清理任务]);
-        await Promise.all(在线账号().map(id => 设置在线(id, false)));
+        连接人数.clear();
+        await Promise.all(在线账号().map(id => 写入在线状态(id, false)));
       await 存档库.关闭();
       await 桥.关闭();
     })();

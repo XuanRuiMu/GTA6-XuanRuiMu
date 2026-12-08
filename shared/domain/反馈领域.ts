@@ -18,6 +18,7 @@ export const 反馈频繁原因 = '反馈过于频繁';
 export const 反馈未认证原因 = '未认证';
 export const 反馈不存在原因 = '反馈不存在';
 export const 反馈已处理原因 = '反馈已处理';
+export const 反馈存储失败原因 = '反馈存储失败';
 
 export const 正文非法字符 = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/;
 const 单行非法字符 = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/;
@@ -73,7 +74,7 @@ export type 撤回反馈结果 = { ok: true; 状态: '已撤回' } | { ok: false
 
 export type 反馈结果 =
   | { ok: true; 回执: 反馈回执 }
-  | { ok: false; 原因: typeof 反馈非法原因 | typeof 反馈频繁原因 | typeof 反馈未认证原因; 剩余毫秒?: number };
+  | { ok: false; 原因: typeof 反馈非法原因 | typeof 反馈频繁原因 | typeof 反馈未认证原因 | typeof 反馈存储失败原因; 剩余毫秒?: number };
 
 function 是类别(value: unknown): value is 反馈类别 {
   return typeof value === 'string' && (反馈类别表 as readonly string[]).includes(value);

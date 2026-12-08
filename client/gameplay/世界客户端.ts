@@ -472,7 +472,7 @@ function 规范化好友(item: unknown): 玩家资料 {
   const raw = item && typeof item === 'object' ? item as Record<string, unknown> : {};
   const 用户 = raw.yong_hu && typeof raw.yong_hu === 'object' ? raw.yong_hu as Record<string, unknown> : raw;
   const profile = raw.profile && typeof raw.profile === 'object' ? raw.profile as Record<string, unknown> : 用户;
-  return { id: 文本(用户.id || 用户.yong_hu_id || raw.friendId), name: 文本(profile.yong_hu_ming || profile.name || 用户.yong_hu_ming || 用户.name || 用户.id, 'PLAYER'), signature: 文本(profile.qian_ming || profile.signature), online: raw.online === true || 用户.online === true };
+  return { id: 文本(用户.id || 用户.yong_hu_id || raw.friendId), name: 文本(profile.yong_hu_ming || profile.name || 用户.yong_hu_ming || 用户.name), signature: 文本(profile.qian_ming || profile.signature), online: raw.online === true || 用户.online === true };
 }
 
 const 载具模式 = (模式: unknown): 'car' | 'boat' | 'helicopter' | 'cyclist' =>
@@ -1302,13 +1302,14 @@ export class 世界客户端 {
     this.车斗 = null;
     this.双持开启 = false;
     this.快照 = null;
+    this.好友 = [];
     this.任务快照列表 = [];
     this.任务签名 = '';
     this.已同步出生 = false;
   }
   发送(type: string, payload: Record<string, unknown> = {}): void { if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type, ...payload })); }
   async 加载好友(): Promise<void> {
-    try { this.好友 = 列表数据(await 请求(接口地址('好友/列表'))).map(规范化好友); } catch { this.好友 = []; }
+    try { this.好友 = 列表数据(await 请求(接口地址('好友/列表'))).map(规范化好友); } catch {}
     this.渲染好友();
   }
   private 连接(): void {
@@ -1826,7 +1827,8 @@ export class 世界客户端 {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = 'friend-row';
-      const name = document.createElement('span'); name.textContent = friend.name;
+      row.dataset.playerId = friend.id;
+      const name = document.createElement('span'); name.textContent = friend.name || 取文本('好友.未知玩家');
       const status = document.createElement('span'); status.textContent = friend.online ? 取文本('在线') : 取文本('离线');
       row.append(name, status);
       row.addEventListener('click', () => this.发送('room:invite', { targetId: friend.id }));

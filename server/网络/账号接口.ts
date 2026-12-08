@@ -18,6 +18,7 @@ export interface 账号接口依赖 {
   查好友(id: string): Promise<账号资料[]>;
   保存签名(id: string, signature: string): Promise<void>;
   读存档(id: string): Promise<unknown>;
+  在线查询?(id: string): boolean;
 }
 
 function 成功(res: Response, data: unknown): void {
@@ -44,20 +45,25 @@ function 令牌(req: Request): string {
   return typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7) : '';
 }
 
+function 标注在线(资料: 账号资料 | null, 依赖: 账号接口依赖): 账号资料 | null {
+  if (!资料 || !依赖.在线查询) return 资料;
+  return { ...资料, online: 依赖.在线查询(资料.id) };
+}
+
 async function 处理(req: Request, res: Response, 依赖: 账号接口依赖): Promise<void> {
   let pathname: string;
   try { pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch { return 失败(res, 400, 'REQUEST_PARAMETER_INVALID', '认证失败'); }
   const user = res.locals.用户 as { id: string; name: string };
   if (req.method === 'GET' && pathname === '/账号/资料') {
-    try { return 成功(res, await 依赖.查资料(user.id, user.id)); } catch { return 失败(res, 503, 'DEPENDENCY_UNAVAILABLE', '网络错误'); }
+    try { return 成功(res, 标注在线(await 依赖.查资料(user.id, user.id), 依赖)); } catch { return 失败(res, 503, 'DEPENDENCY_UNAVAILABLE', '网络错误'); }
   }
   if (req.method === 'GET' && pathname.startsWith('/资料/名片/')) {
     const id = pathname.slice('/资料/名片/'.length);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return 失败(res, 400, 'REQUEST_PARAMETER_INVALID', '认证失败');
-    try { const profile = await 依赖.查资料(id, user.id); if (!profile) return 失败(res, 404, 'RESOURCE_NOT_FOUND', '认证失败'); return 成功(res, profile); } catch { return 失败(res, 503, 'DEPENDENCY_UNAVAILABLE', '网络错误'); }
+    try { const profile = 标注在线(await 依赖.查资料(id, user.id), 依赖); if (!profile) return 失败(res, 404, 'RESOURCE_NOT_FOUND', '认证失败'); return 成功(res, profile); } catch { return 失败(res, 503, 'DEPENDENCY_UNAVAILABLE', '网络错误'); }
   }
   if (req.method === 'GET' && (pathname === '/好友/列表' || pathname === '/好友')) {
-    try { return 成功(res, { lie_biao: await 依赖.查好友(user.id) }); } catch { return 失败(res, 503, 'DEPENDENCY_UNAVAILABLE', '网络错误'); }
+    try { return 成功(res, { lie_biao: (await 依赖.查好友(user.id)).map(资料 => 标注在线(资料, 依赖)) }); } catch { return 失败(res, 503, 'DEPENDENCY_UNAVAILABLE', '网络错误'); }
   }
   if (req.method === 'PUT' && pathname === '/账号/签名') {
     const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {};

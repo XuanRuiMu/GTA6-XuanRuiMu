@@ -544,3 +544,56 @@ test('服务端_导入世界服务不改写进程环境变量', async () => {
   assert.equal(结果.status, 0, 结果.stderr);
   assert.equal(结果.stdout.trim(), '<unset>', '模块导入不得把仓库 .env 注入进程环境');
 });
+
+test('服务端_好友在线以连接为准_在线写入失败也显示在线', async () => {
+  const { instance, port } = await 启动(bridge => {
+    bridge.验证(bridge.sign(用户甲, '甲'));
+    bridge.验证(bridge.sign(用户乙, '乙'));
+    bridge.加好友(用户甲, 用户乙);
+    bridge.设置在线 = async () => { throw new Error('ONLINE_DB_DOWN'); };
+  });
+  const 甲令牌 = token();
+  const 乙令牌 = (() => { const previous = process.env.GTA6_JWT_SECRET; process.env.GTA6_JWT_SECRET = 'test-secret'; try { return 本地账号桥().sign(用户乙, '乙'); } finally { if (previous === undefined) delete process.env.GTA6_JWT_SECRET; else process.env.GTA6_JWT_SECRET = previous; } })();
+  const 乙 = await 连接(port, 乙令牌);
+  await 乙.next();
+  const 请求 = async () => {
+    const response = await fetch(`http://127.0.0.1:${port}/api/好友/列表`, { headers: { authorization: `Bearer ${甲令牌}` } });
+    return (await response.json() as { shu_ju: { lie_biao: Array<{ id: string; online: boolean }> } }).shu_ju.lie_biao;
+  };
+  assert.deepEqual((await 请求()).map(项 => [项.id, 项.online]), [[用户乙, true]]);
+  乙.ws.close();
+  await new Promise(ok => setTimeout(ok, 200));
+  assert.deepEqual((await 请求()).map(项 => [项.id, 项.online]), [[用户乙, false]]);
+  await 关闭服务器(instance);
+});
+
+test('服务端_好友关系有行但对方无资料行_仍在好友列表', async () => {
+  const 用户丙 = '33333333-3333-4333-8333-333333333333';
+  const { instance, port } = await 启动(bridge => {
+    bridge.验证(bridge.sign(用户甲, '甲'));
+    bridge.加好友(用户甲, 用户丙);
+  });
+  const response = await fetch(`http://127.0.0.1:${port}/api/好友/列表`, { headers: { authorization: `Bearer ${token()}` } });
+  assert.equal(response.status, 200);
+  const 体 = await response.json() as { shu_ju: { lie_biao: Array<{ id: string; isFriend: boolean }> } };
+  assert.deepEqual(体.shu_ju.lie_biao.map(项 => [项.id, 项.isFriend]), [[用户丙, true]]);
+  await 关闭服务器(instance);
+});
+
+test('服务端_启动时清理崩溃残留的在线标记', async () => {
+  const 前 = process.env.GTA6_JWT_SECRET;
+  const 前库 = process.env.GTA6_SQLITE_PATH;
+  const 前模式 = process.env.GTA6_ACCOUNT_MODE;
+  process.env.GTA6_JWT_SECRET = 'test-secret';
+  process.env.GTA6_SQLITE_PATH = ':memory:';
+  process.env.GTA6_ACCOUNT_MODE = 'local';
+  const bridge = 本地账号桥();
+  bridge.验证(bridge.sign(用户甲, '甲'));
+  await bridge.设置在线!(用户甲, true);
+  创建应用({ 桥: bridge });
+  assert.equal((await bridge.查资料(用户甲, 用户甲))?.online, false);
+  await bridge.关闭();
+  if (前 === undefined) delete process.env.GTA6_JWT_SECRET; else process.env.GTA6_JWT_SECRET = 前;
+  if (前库 === undefined) delete process.env.GTA6_SQLITE_PATH; else process.env.GTA6_SQLITE_PATH = 前库;
+  if (前模式 === undefined) delete process.env.GTA6_ACCOUNT_MODE; else process.env.GTA6_ACCOUNT_MODE = 前模式;
+});

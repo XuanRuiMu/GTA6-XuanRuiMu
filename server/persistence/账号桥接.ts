@@ -24,6 +24,7 @@ export interface 账号桥 {
   保存签名(id: string, signature: string): Promise<void>;
   是好友(a: string, b: string): Promise<boolean>;
   设置在线?(id: string, online: boolean): Promise<void>;
+  重置在线?(): void | Promise<void>;
   保存反馈?(记录: 反馈记录): Promise<void>;
   读取反馈?(id: string, 上限: number): Promise<反馈存档记录[]>;
   撤回反馈?(id: string, 编号: string, 时刻: number): Promise<撤回反馈结果>;
@@ -189,7 +190,7 @@ export function 本地账号桥(options: { 存档库?: 存档库 } = {}): 账号
     async 查好友(id) {
       const rows = database.prepare(`SELECT CASE WHEN 用户甲 = ? THEN 用户乙 ELSE 用户甲 END AS 好友ID
         FROM 好友关系 WHERE 用户甲 = ? OR 用户乙 = ? ORDER BY 好友ID LIMIT 200`).all(id, id, id) as Array<{ 好友ID: string }>;
-      return rows.map(row => 本地资料(database, row.好友ID, id)).filter((item): item is 账号资料 => item !== null);
+      return rows.map(row => 本地资料(database, row.好友ID, id) ?? { id: row.好友ID, name: '', yong_hu_ming: null, signature: null, isSelf: false, isFriend: true, online: false });
     },
     async 保存签名(id, signature) {
       database.prepare(`INSERT INTO 玩家资料(用户ID, 用户名, 签名) VALUES(?, ?, ?)
@@ -199,6 +200,9 @@ export function 本地账号桥(options: { 存档库?: 存档库 } = {}): 账号
     async 设置在线(id, online) {
       database.prepare(`INSERT INTO 玩家资料(用户ID, 用户名, 在线) VALUES(?, ?, ?)
         ON CONFLICT(用户ID) DO UPDATE SET 在线 = excluded.在线`).run(id, id, online ? 1 : 0);
+    },
+    重置在线() {
+      database.prepare('UPDATE 玩家资料 SET 在线 = 0').run();
     },
     加好友(a, b) {
       if (a === b) return;

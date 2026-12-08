@@ -271,3 +271,38 @@ test('反馈_未认证连接_拒绝且不写库', async () => {
     assert.equal(服务器.桥.反馈.length, 0);
   } finally { await 关闭({ instance: 服务器.instance, ws }); }
 });
+
+test('反馈_慢存储_回执发出时行已落库', async () => {
+  const 桥 = 假桥();
+  const 原保存 = 桥.保存反馈;
+  桥.保存反馈 = async (记录: 反馈记录) => { await new Promise(ok => setTimeout(ok, 200)); await 原保存(记录); };
+  const 服务器 = await 启动({ 现在: () => 1767225600000, 桥 });
+  const { ws, next } = await 建连接(服务器.port);
+  try {
+    await next('welcome');
+    const 起 = Date.now();
+    提交(ws, { 类别: '缺陷', 正文: '回执必须先落库' });
+    const 回执 = await next();
+    const 耗时 = Date.now() - 起;
+    assert.equal(回执.type, '反馈:已收');
+    assert.equal(服务器.桥.反馈.length, 1, '回执到达时库里必须已经有这一行');
+    assert.equal(服务器.桥.反馈[0]!.编号, 回执.编号);
+    assert.ok(耗时 >= 200, `回执应等落库完成，实际 ${耗时}ms`);
+  } finally { await 关闭({ instance: 服务器.instance, ws }); }
+});
+
+test('反馈_落库抛错_拒绝回执且不谎报编号', async () => {
+  const 桥 = 假桥();
+  桥.保存反馈 = async () => { throw new Error('SQLITE_BUSY'); };
+  const 服务器 = await 启动({ 现在: () => 1767225600000, 桥 });
+  const { ws, next } = await 建连接(服务器.port);
+  try {
+    await next('welcome');
+    提交(ws, { 类别: '缺陷', 正文: '写不进去就不能说已收' });
+    const 回复 = await next();
+    assert.equal(回复.type, 'action:rejected');
+    assert.equal(回复.code, '反馈存储失败');
+    assert.equal(回复.编号, undefined);
+    assert.equal(服务器.桥.反馈.length, 0);
+  } finally { await 关闭({ instance: 服务器.instance, ws }); }
+});
