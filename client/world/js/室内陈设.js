@@ -4,6 +4,8 @@ import { 房间内净半宽, 房间内净半深 } from '../../../shared/domain/�
 import { 布局外观表, 布局商品架, 色温转色 } from '../../../shared/domain/室内陈设表.js';
 import { 铺陈设件 } from './室内家具.js';
 
+export { 色温转色 };
+
 const 材质规格 = {
   瓷砖: { color: 0xc8c2b2, roughness: 0.42, metalness: 0.05, 贴图: '瓷砖' },
   墙: { color: 0xdcd6c8, roughness: 0.94, metalness: 0, 贴图: '灰泥' },

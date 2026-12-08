@@ -1,11 +1,7 @@
 import {
   布局陈设表,
   布局房间表,
-  布局分区表,
-  布局灯位表,
-  布局混响表,
-  布局交互锚点,
-  布局配方表
+  取缩放布局
 } from './室内陈设表.js';
 
 export type 室内类别 = '商店' | '住宅' | '公共' | '工业' | '娱乐';
@@ -136,6 +132,8 @@ export interface 室内场所定义 {
   允许武器: boolean;
   NPC: readonly NPC编制[];
   台词: 室内台词集;
+  陈设: readonly 陈设块[];
+  布局缩放: number;
 }
 
 export const 房间墙厚 = 0.24;
@@ -231,6 +229,7 @@ interface 场所输入 {
   楼序: number | null;
   楼高: number | null;
   来源: string;
+  布局缩放?: number;
   营业时段: readonly [number, number];
   允许武器: boolean;
   NPC: readonly NPC编制[];
@@ -314,22 +313,31 @@ function 调整锚点(场所: 室内场所定义, 网格: 可行走网格, 锚: 
 }
 
 function 建场所(输入: 场所输入): 室内场所定义 {
-  const 房间 = 布局房间表[输入.布局];
+  const 布局 = 取缩放布局(输入.布局, 输入.布局缩放 ?? 1);
+  const 房间 = 布局.房间;
   const 净宽 = 房间.宽 / 2 - 房间墙厚 / 2;
   const 净深 = 房间.深 / 2 - 房间墙厚 / 2;
   const 台词: 室内台词集 = Object.freeze({ 介绍: 输入.台词[0], 店员: 输入.台词[1], 闲逛: 输入.台词[2], 告示: 输入.台词[3] });
-  const 基础 = { ...输入, 房间, 分区: 布局分区表[输入.布局], 灯位: 布局灯位表[输入.布局], 混响环境: 布局混响表[输入.布局], 台词 } as unknown as 室内场所定义;
+  const 基础 = {
+    ...输入,
+    房间,
+    陈设: 布局.陈设,
+    分区: 布局.分区,
+    灯位: 布局.灯位,
+    混响环境: 布局.混响,
+    台词
+  } as unknown as 室内场所定义;
   const 出入口: 室内出口[] = [{ 种类: '正门', x: 0, z: -净深, 世界: 局部位置转世界(基础, 0, -净深) }];
-  const 后门锚 = 布局配方表[输入.布局].后门点;
+  const 后门锚 = 布局.锚点.find((锚) => 锚.种类 === '后门');
   if (后门锚) {
     const 后门 = Math.abs(后门锚.z) >= Math.abs(后门锚.x) ? { x: 后门锚.x, z: 净深 } : { x: 净宽, z: 后门锚.z };
     出入口.push({ 种类: '后门', x: 后门.x, z: 后门.z, 世界: 局部位置转世界(基础, 后门.x, 后门.z) });
   }
-  if (布局分区表[输入.布局].some((区) => 区.用途 === '楼梯')) {
+  if (布局.分区.some((区) => 区.用途 === '楼梯')) {
     出入口.push({ 种类: '消防梯', x: 净宽, z: 净深 - 1.6, 世界: 局部位置转世界(基础, 净宽, 净深 - 1.6) });
   }
   const 网格 = 建可行走网格(基础);
-  const 交互点 = 布局交互锚点(输入.布局).map((锚) => {
+  const 交互点 = 布局.锚点.map((锚) => {
     const 落点 = 调整锚点(基础, 网格, 锚);
     return Object.freeze({
       种类: 锚.种类,
@@ -356,14 +364,14 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
   }),
   'shang-dian-DangPu': 建场所({
     id: 'shang-dian-DangPu', 类别: '商店', 用途: '商业', 布局: '当铺', 名称键: '商店.当铺',
-    门: { x: -15.79, z: 487.3, 朝向: 1.5952 }, 锚点: { x: -6, z: 486 }, 楼序: 20774, 楼高: 43,
+    门: { x: -15.88, z: 490.8, 朝向: 1.5952 }, 锚点: { x: -6, z: 486 }, 楼序: 20774, 楼高: 43,
     来源: '商店表 DangPu 锚点 + building-geodata 楼序 20774 最近外墙',
     营业时段: [9, 19], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '保安', 数量: 1 }],
     台词: ['室内.shang-dian-DangPu.介绍', '室内.shang-dian-DangPu.店员', '室内.shang-dian-DangPu.闲逛', '室内.shang-dian-DangPu.告示']
   }),
   'shang-dian-zhubao': 建场所({
     id: 'shang-dian-zhubao', 类别: '商店', 用途: '商业', 布局: '珠宝店', 名称键: '商店.珠宝店',
-    门: { x: 167.52, z: 454.68, 朝向: -1.5452 }, 锚点: { x: 155.2, z: 455 }, 楼序: 27040, 楼高: 14,
+    门: { x: 167.7, z: 454.7, 朝向: -1.5452 }, 锚点: { x: 155.2, z: 455 }, 楼序: 27040, 楼高: 14,
     来源: '商店表 ZhuBaoDian 锚点 + building-geodata 楼序 27040 最近外墙',
     营业时段: [10, 19], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 2 }, { 行为: '保安', 数量: 1 }],
     台词: ['室内.shang-dian-zhubao.介绍', '室内.shang-dian-zhubao.店员', '室内.shang-dian-zhubao.闲逛', '室内.shang-dian-zhubao.告示']
@@ -377,14 +385,14 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
   }),
   'shang-dian-jinku': 建场所({
     id: 'shang-dian-jinku', 类别: '商店', 用途: '金融', 布局: '大金库', 名称键: '商店.大金库',
-    门: { x: -838.2, z: -5648.7, 朝向: -1.5831 }, 锚点: { x: -851, z: -5660 }, 楼序: 3389, 楼高: 20,
+    门: { x: -831.52, z: -5650.0, 朝向: 3.1416 }, 锚点: { x: -851, z: -5660 }, 楼序: 3389, 楼高: 20, 布局缩放: 0.95,
     来源: '商店表 DaJinKu 锚点 + building-geodata 楼序 3389 最近外墙',
     营业时段: [0, 24], 允许武器: true, NPC: [{ 行为: '保安', 数量: 3 }, { 行为: '巡逻', 数量: 1 }],
     台词: ['室内.shang-dian-jinku.介绍', '室内.shang-dian-jinku.店员', '室内.shang-dian-jinku.闲逛', '室内.shang-dian-jinku.告示']
   }),
   'zhu-zhai-gongyu': 建场所({
     id: 'zhu-zhai-gongyu', 类别: '住宅', 用途: '住宅', 布局: '公寓', 名称键: '室内.公寓',
-    门: { x: 15.78, z: 487.29, 朝向: -1.6041 }, 锚点: { x: 4, z: 480 }, 楼序: 27029, 楼高: 65,
+    门: { x: 21.8, z: 486.08, 朝向: 3.1283 }, 锚点: { x: 4, z: 480 }, 楼序: 27029, 楼高: 65,
     来源: '地点.市中心 锚点 + building-geodata 楼序 27029 最近外墙',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 1 }],
     台词: ['室内.zhu-zhai-gongyu.介绍', '室内.zhu-zhai-gongyu.店员', '室内.zhu-zhai-gongyu.闲逛', '室内.zhu-zhai-gongyu.告示']
@@ -412,14 +420,14 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
   }),
   'ren-wu-lvsuo': 建场所({
     id: 'ren-wu-lvsuo', 类别: '商店', 用途: '办公', 布局: '办公室', 名称键: '室内.律所',
-    门: { x: 289.68, z: 176.4, 朝向: 1.5708 }, 锚点: { x: 298, z: 176.4 }, 楼序: 26937, 楼高: 156,
+    门: { x: 284.9, z: 172.54, 朝向: -3.1324 }, 锚点: { x: 298, z: 176.4 }, 楼序: 26937, 楼高: 156, 布局缩放: 0.86,
     来源: '地点注册表 lvSuo01 锚点 + building-geodata 楼序 26937 最近外墙',
     营业时段: [8, 20], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 2 }],
     台词: ['室内.ren-wu-lvsuo.介绍', '室内.ren-wu-lvsuo.店员', '室内.ren-wu-lvsuo.闲逛', '室内.ren-wu-lvsuo.告示']
   }),
   'ren-wu-jiudian': 建场所({
     id: 'ren-wu-jiudian', 类别: '住宅', 用途: '住宿', 布局: '酒店', 名称键: '室内.酒店',
-    门: { x: -570.68, z: -551.7, 朝向: -1.5708 }, 锚点: { x: -574.8, z: -551.9 }, 楼序: 12836, 楼高: 69,
+    门: { x: -565.2, z: -553.0, 朝向: 3.1416 }, 锚点: { x: -574.8, z: -551.9 }, 楼序: 12836, 楼高: 69,
     来源: '地点注册表 jiuDian01 锚点 + building-geodata 楼序 12836 最近外墙',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '清洁', 数量: 1 }, { 行为: '闲逛', 数量: 1 }],
     台词: ['室内.ren-wu-jiudian.介绍', '室内.ren-wu-jiudian.店员', '室内.ren-wu-jiudian.闲逛', '室内.ren-wu-jiudian.告示']
@@ -454,7 +462,7 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
   }),
   'shang-ye-shang-chang-zhong-ting': 建场所({
     id: 'shang-ye-shang-chang-zhong-ting', 类别: '商店', 用途: '商业', 布局: '商场中庭', 名称键: '室内.shang-ye-shang-chang-zhong-ting',
-    门: { x: 143.85, z: 149.35, 朝向: 1.603 }, 锚点: { x: 155, z: 156 }, 楼序: 26915, 楼高: 90,
+    门: { x: 143.76, z: 146.5, 朝向: 1.603 }, 锚点: { x: 155, z: 156 }, 楼序: 26915, 楼高: 90, 布局缩放: 0.9,
     来源: '地点锚点 办公室(155,156) 最近可进入外墙 + building-geodata 楼序 26915',
     营业时段: [10, 22], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 6 }, { 行为: '保安', 数量: 2 }],
     台词: ['室内.shang-ye-shang-chang-zhong-ting.介绍', '室内.shang-ye-shang-chang-zhong-ting.店员', '室内.shang-ye-shang-chang-zhong-ting.闲逛', '室内.shang-ye-shang-chang-zhong-ting.告示']
@@ -496,14 +504,14 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
   }),
   'shang-ye-li-fa-dian': 建场所({
     id: 'shang-ye-li-fa-dian', 类别: '商店', 用途: '商业', 布局: '理发店', 名称键: '室内.shang-ye-li-fa-dian',
-    门: { x: -873.5, z: 1740.55, 朝向: 1.5708 }, 锚点: { x: -860, z: 1746 }, 楼序: 22467, 楼高: 15,
+    门: { x: -873.5, z: 1738.8, 朝向: 1.5708 }, 锚点: { x: -860, z: 1746 }, 楼序: 22467, 楼高: 15,
     来源: '地点锚点 理发店(-860,1746) 最近可进入外墙 + building-geodata 楼序 22467',
     营业时段: [9, 19], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 2 }],
     台词: ['室内.shang-ye-li-fa-dian.介绍', '室内.shang-ye-li-fa-dian.店员', '室内.shang-ye-li-fa-dian.闲逛', '室内.shang-ye-li-fa-dian.告示']
   }),
   'shang-ye-fu-zhuang-dian': 建场所({
     id: 'shang-ye-fu-zhuang-dian', 类别: '商店', 用途: '商业', 布局: '服装店', 名称键: '室内.shang-ye-fu-zhuang-dian',
-    门: { x: 607.5, z: 1813.45, 朝向: 1.5708 }, 锚点: { x: 622, z: 1821 }, 楼序: 29012, 楼高: 20,
+    门: { x: 607.5, z: 1812.25, 朝向: 1.5708 }, 锚点: { x: 622, z: 1821 }, 楼序: 29012, 楼高: 20, 布局缩放: 0.9,
     来源: '地点锚点 服装店(622,1821) 最近可进入外墙 + building-geodata 楼序 29012',
     营业时段: [10, 21], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 3 }],
     台词: ['室内.shang-ye-fu-zhuang-dian.介绍', '室内.shang-ye-fu-zhuang-dian.店员', '室内.shang-ye-fu-zhuang-dian.闲逛', '室内.shang-ye-fu-zhuang-dian.告示']
@@ -538,7 +546,7 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
   }),
   'shang-ye-can-ting': 建场所({
     id: 'shang-ye-can-ting', 类别: '商店', 用途: '商业', 布局: '餐厅', 名称键: '室内.shang-ye-can-ting',
-    门: { x: 484.05, z: -1379, 朝向: 0 }, 锚点: { x: 477, z: -1360 }, 楼序: 18484, 楼高: 55,
+    门: { x: 486.2, z: -1379, 朝向: 0 }, 锚点: { x: 477, z: -1360 }, 楼序: 18484, 楼高: 55,
     来源: '地点锚点 餐厅(477,-1360) 最近可进入外墙 + building-geodata 楼序 18484',
     营业时段: [11, 23], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 5 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.shang-ye-can-ting.介绍', '室内.shang-ye-can-ting.店员', '室内.shang-ye-can-ting.闲逛', '室内.shang-ye-can-ting.告示']
@@ -552,7 +560,7 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
   }),
   'yu-le-jian-shen-fang': 建场所({
     id: 'yu-le-jian-shen-fang', 类别: '娱乐', 用途: '娱乐', 布局: '健身房', 名称键: '室内.yu-le-jian-shen-fang',
-    门: { x: -569.65, z: 148.6, 朝向: -1.543 }, 锚点: { x: -585, z: 156 }, 楼序: 20427, 楼高: 79,
+    门: { x: -569.7, z: 146.7, 朝向: -1.543 }, 锚点: { x: -585, z: 156 }, 楼序: 20427, 楼高: 79,
     来源: '地点锚点 健身房(-585,156) 最近可进入外墙 + building-geodata 楼序 20427',
     营业时段: [6, 23], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 4 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.yu-le-jian-shen-fang.介绍', '室内.yu-le-jian-shen-fang.店员', '室内.yu-le-jian-shen-fang.闲逛', '室内.yu-le-jian-shen-fang.告示']
@@ -629,7 +637,7 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
   }),
   'jiao-tong-di-tie-zhan-tai': 建场所({
     id: 'jiao-tong-di-tie-zhan-tai', 类别: '公共', 用途: '交通', 布局: '地铁站台', 名称键: '室内.jiao-tong-di-tie-zhan-tai',
-    门: { x: -20.5, z: -894.1, 朝向: 1.5708 }, 锚点: { x: -13, z: -880 }, 楼序: 12891, 楼高: 45,
+    门: { x: -20.5, z: -896.3, 朝向: 1.5708 }, 锚点: { x: -13, z: -880 }, 楼序: 12891, 楼高: 45, 布局缩放: 0.9,
     来源: '地点锚点 住宅(-13,-880) 最近可进入外墙 + building-geodata 楼序 12891',
     营业时段: [5, 24], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 4 }, { 行为: '巡逻', 数量: 1 }],
     台词: ['室内.jiao-tong-di-tie-zhan-tai.介绍', '室内.jiao-tong-di-tie-zhan-tai.店员', '室内.jiao-tong-di-tie-zhan-tai.闲逛', '室内.jiao-tong-di-tie-zhan-tai.告示']
@@ -699,7 +707,7 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
   }),
   'gong-ye-tuo-che-chang': 建场所({
     id: 'gong-ye-tuo-che-chang', 类别: '工业', 用途: '工业', 布局: '拖车场', 名称键: '室内.gong-ye-tuo-che-chang',
-    门: { x: 296, z: 1181.95, 朝向: 1.5708 }, 锚点: { x: 311, z: 1189 }, 楼序: 28174, 楼高: 81,
+    门: { x: 296, z: 1180.3, 朝向: 1.5708 }, 锚点: { x: 311, z: 1189 }, 楼序: 28174, 楼高: 81,
     来源: '地点锚点 拖车(311,1189) 最近可进入外墙 + building-geodata 楼序 28174',
     营业时段: [7, 19], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.gong-ye-tuo-che-chang.介绍', '室内.gong-ye-tuo-che-chang.店员', '室内.gong-ye-tuo-che-chang.闲逛', '室内.gong-ye-tuo-che-chang.告示']
@@ -876,6 +884,14 @@ export function 最近入口(位置: { x: number; z: number } | null, 容差 = �
   return 最近;
 }
 
+export function 场所陈设(场所: 室内场所定义): readonly 陈设块[] {
+  return 场所.陈设 ?? 陈设列表(场所.布局);
+}
+
+export function 场所阻挡(场所: 室内场所定义): readonly 阻挡矩形[] {
+  return 陈设转阻挡(场所陈设(场所));
+}
+
 export function 阻挡矩形(布局: 场所布局): readonly 阻挡矩形[] {
   const 结果: 阻挡矩形[] = [];
   for (const 项 of 陈设列表(布局)) {
@@ -892,7 +908,7 @@ export function 解算房间移动(场所: 室内场所定义, x: number, z: num
   const 半深 = 房间内净半深(场所.房间) - 半径;
   let lx = Math.max(-半宽, Math.min(半宽, 局部.x));
   let lz = Math.max(-半深, Math.min(半深, 局部.z));
-  const 矩形表 = (障碍 ?? 阻挡矩形(场所.布局)).map((矩形) => ({
+  const 矩形表 = (障碍 ?? 场所阻挡(场所)).map((矩形) => ({
     x0: 矩形.x0 - 半径,
     x1: 矩形.x1 + 半径,
     z0: 矩形.z0 - 半径,
@@ -923,7 +939,7 @@ export function 房间内可站立(场所: 室内场所定义, x: number, z: num
   const 局部 = 世界位置转局部(场所, x, z);
   if (Math.abs(局部.x) > 房间内净半宽(场所.房间) - 半径) return false;
   if (Math.abs(局部.z) > 房间内净半深(场所.房间) - 半径) return false;
-  for (const 矩形 of 障碍 ?? 阻挡矩形(场所.布局)) {
+  for (const 矩形 of 障碍 ?? 场所阻挡(场所)) {
     if (局部.x > 矩形.x0 - 半径 && 局部.x < 矩形.x1 + 半径 && 局部.z > 矩形.z0 - 半径 && 局部.z < 矩形.z1 + 半径) return false;
   }
   return true;

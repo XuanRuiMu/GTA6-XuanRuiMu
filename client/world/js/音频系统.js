@@ -131,6 +131,12 @@ class 城市音频系统 {
     this.listener = { x: 0, y: 0, z: 0 };
     this.haveListener = false;
     this.accumulator = 0;
+    if (this.室内环境部) {
+      try { this.室内环境部.噪声.stop(); } catch {}
+      this.室内环境部 = null;
+    }
+    this.混响设定 = null;
+    this.室内环境 = null;
     this.lastHorn = -Infinity;
     this.collisionPairs = new WeakMap();
     this.collisionSequence = 0;
@@ -249,6 +255,7 @@ class 城市音频系统 {
     this.reflectionFilter.Q.value = 0.5;
     this.reflections.connect(this.reverb).connect(this.reflectionFilter).connect(this.分组('环境'));
     this.wind = 创建风声部(context, this.resources, this.分组('环境'));
+    this.室内环境 = null;
     this.刷新分组增益();
     context.onstatechange = () => this.onStateChange();
   }
@@ -318,6 +325,28 @@ class 城市音频系统 {
     });
   }
 
+  更新室内环境音(now) {
+    if (!this.context || !this.resources?.noise) return;
+    const 种类 = this.室内环境;
+    const 目标 = 种类 ? (种类 === '酒吧' ? 0.05 : 种类 === '夜店' ? 0.062 : 种类 === '拳馆' ? 0.045 : 种类 === '温室' ? 0.036 : 0.03) : 0;
+    if (!this.室内环境部) {
+      if (目标 <= 0) return;
+      const 噪声 = this.context.createBufferSource();
+      噪声.buffer = this.resources.noise;
+      噪声.loop = true;
+      const 滤波 = this.context.createBiquadFilter();
+      滤波.type = 种类 === '夜店' || 种类 === '酒吧' ? 'lowpass' : 'bandpass';
+      滤波.frequency.value = 种类 === '夜店' ? 240 : 种类 === '酒吧' ? 520 : 种类 === '温室' ? 1800 : 900;
+      滤波.Q.value = 0.7;
+      const 增益 = this.context.createGain();
+      增益.gain.value = 0;
+      噪声.connect(滤波).connect(增益).connect(this.分组('环境'));
+      噪声.start(now);
+      this.室内环境部 = { 噪声, 滤波, 增益 };
+    }
+    smooth(this.室内环境部.增益.gain, 目标, now, 0.6);
+  }
+
   取材质(源, now) {
     const 键 = 源.id;
     if (!键 || (typeof 键 !== 'object' && typeof 键 !== 'function')) return '水泥';
@@ -334,6 +363,18 @@ class 城市音频系统 {
     const 值 = !!在室内;
     if (值 !== this.室内 && this.ready) this.emit('door', { id: this.listener, x: this.listener.x, y: this.listener.y, z: this.listener.z, seed: ++this.collisionSequence }, { 开: 值, intensity: 0.9, priority: true });
     this.室内 = 值;
+  }
+
+  设置混响环境(环境, 体积立方米) {
+    const 体 = Number.isFinite(体积立方米) && 体积立方米 > 0 ? 体积立方米 : 0;
+    const 基准 = 环境 === '隧道' ? 0.34 : 环境 === '室内' ? 0.2 : 环境 === '窄巷' ? 0.12 : 环境 === '水下' ? 0.42 : 0;
+    const 体积增益 = 环境 === '街面' || 环境 === '窄巷' || 环境 === '水下' ? 0 : Math.min(0.14, Math.max(0, (体 - 120) / 2200));
+    this.混响设定 = { 增益: 基准 + 体积增益, 低通: 环境 === '水下' ? 780 : 环境 === '隧道' ? 2300 : Math.max(1800, 3400 - 体 * 0.16) };
+  }
+
+  设置室内环境(种类) {
+    if (种类 === this.室内环境) return;
+    this.室内环境 = 种类;
   }
 
   设置时段(时段) {
@@ -671,8 +712,12 @@ class 城市音频系统 {
     this.haveListener = true;
     this.acoustics.update(this.listener, now);
     const enclosure = this.acoustics.enclosure;
-    smooth(this.reflections.gain, 0.02 + enclosure * 0.22, now, 0.4);
-    smooth(this.reflectionFilter.frequency, 2400 + enclosure * 3400, now, 0.4);
+    const 混响 = this.混响设定;
+    const 混响增益 = Math.max(enclosure * 0.22, 混响 ? 混响.增益 : 0);
+    const 混响低通 = 混响 ? Math.min(2400 + enclosure * 3400, Math.max(760, 混响.低通)) : 2400 + enclosure * 3400;
+    smooth(this.reflections.gain, 0.02 + 混响增益, now, 0.4);
+    smooth(this.reflectionFilter.frequency, 混响低通, now, 0.4);
+    this.更新室内环境音(now);
     smooth(this.master.gain, 0.8, now, 0.12);
     const sources = this.sources.collect(this.listener, elapsed);
     this.玩家标识 = this.sources.controllers.getActiveEntity();
