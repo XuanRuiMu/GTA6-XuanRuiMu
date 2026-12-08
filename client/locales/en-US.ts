@@ -159,6 +159,7 @@ export const 文本 = {
   '任务.步骤.进入赌场': 'Enter the casino',
   '任务.步骤.完成一局': 'Finish a round',
   '好友.暂无': 'No friends yet.',
+  '好友.未知玩家': 'Unknown player',
   '提示.受伤': 'INJURED',
   '提示.被车撞': 'HIT BY A VEHICLE',
   '提示.任务完成': 'MISSION PASSED',

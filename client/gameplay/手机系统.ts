@@ -95,6 +95,8 @@ type 世界接口 = {
   完成度?: () => 完成度明细 | null;
 };
 const 短信存储键 = 'leonida.phone.sms';
+const 好友刷新间隔毫秒默认 = 10_000;
+const 好友空列表重试毫秒默认 = 3_000;
 function 取文本或(键: string, 备用 = ''): string {
   const 值 = 取文本(键);
   return 值 === 键 ? 备用 : 值;
@@ -381,7 +383,9 @@ export class 手机系统 {
     this.手柄帧 = requestAnimationFrame(this.手柄循环);
   };
 
-  constructor() {
+  constructor(选项: { 好友刷新间隔毫秒?: number; 好友空列表重试毫秒?: number } = {}) {
+    if (选项.好友刷新间隔毫秒 !== undefined && 选项.好友刷新间隔毫秒 > 0) this.好友刷新间隔毫秒 = 选项.好友刷新间隔毫秒;
+    if (选项.好友空列表重试毫秒 !== undefined && 选项.好友空列表重试毫秒 > 0) this.好友空列表重试毫秒 = 选项.好友空列表重试毫秒;
     const 存储: 铃声存储适配 = {
       读取: 键 => { try { return localStorage.getItem(键); } catch { return null; } },
       保存: (键, 值) => { try { localStorage.setItem(键, 值); } catch { console.warn('手机.铃声保存失败'); } },
@@ -2569,8 +2573,11 @@ export class 手机系统 {
   private 自定义标记: 自定义标记[] = [];
   private 地图筛选 = '全部';
   private 好友: 好友来源[] = [];
-  private 好友加载过 = false;
+  private 好友请求时刻 = 0;
   private 好友请求中 = false;
+  private 好友上次失败 = false;
+  private 好友刷新间隔毫秒 = 好友刷新间隔毫秒默认;
+  private 好友空列表重试毫秒 = 好友空列表重试毫秒默认;
   private 好友提示 = '';
   private 屏蔽: string[] = [];
   private 同玩: Record<string, number> = {};
@@ -2717,29 +2724,37 @@ export class 手机系统 {
   }
 
   private 请求好友(): void {
-    if (this.好友加载过 || this.好友请求中) return;
+    if (this.好友请求中) return;
     const 凭据 = 读取登录凭据();
-    if (!凭据?.token) { this.好友加载过 = true; this.好友 = this.DOM好友(); return; }
+    if (!凭据?.token) return;
+    const 间隔 = this.好友.length && !this.好友上次失败 ? this.好友刷新间隔毫秒 : this.好友空列表重试毫秒;
+    if (this.好友请求时刻 !== 0 && Date.now() - this.好友请求时刻 < 间隔) return;
+    this.好友请求时刻 = Date.now();
     this.好友请求中 = true;
-    void fetch(接口地址('好友/列表'), { headers: { authorization: `Bearer ${凭据.token}` } })
+    try {
+      void fetch(接口地址('好友/列表'), { headers: { authorization: `Bearer ${凭据.token}` } })
       .then(响应 => {
         if (响应认证失效(响应.status)) 报告会话失效();
         return 响应.ok ? 响应.json() : null;
       })
       .then((数据: unknown) => {
-        const 列表 = 规范化好友列表(数据);
-        this.好友 = 列表.length ? 列表 : this.DOM好友();
+        if (数据 === null) { this.好友上次失败 = true; return; }
+        this.好友上次失败 = false;
+        this.好友 = 规范化好友列表(数据).map(项 => ({ ...项, 名称: 项.名称 || 取文本('好友.未知玩家') }));
       })
-      .catch(() => { this.好友 = this.DOM好友(); })
+      .catch(() => { this.好友上次失败 = true; })
       .finally(() => {
         this.好友请求中 = false;
-        this.好友加载过 = true;
         if (this.可见() && this.页面栈.当前().应用 === 'friends') this.渲染();
       });
+    } catch {
+      this.好友请求中 = false;
+      this.好友上次失败 = true;
+    }
   }
 
   private 建好友行数据(): 好友行[] {
-    const 来源 = this.好友.length ? this.好友 : this.DOM好友();
+    const 来源 = this.好友.length === 0 && !读取登录凭据()?.token ? this.DOM好友() : this.好友;
     return 建好友行(来源, this.在线玩家, this.位置 ? this.位置 : null, this.屏蔽, this.同玩, Date.now());
   }
 

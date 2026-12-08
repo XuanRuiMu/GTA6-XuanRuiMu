@@ -670,7 +670,7 @@ export function 规范化好友列表(原始: unknown): 好友来源[] {
     if (!id) return [];
     return [{
       id,
-      名称: 文本(资料.yong_hu_ming) || 文本(资料.name) || 文本(用户.yong_hu_ming) || 文本(用户.name) || id,
+      名称: 文本(资料.yong_hu_ming) || 文本(资料.name) || 文本(用户.yong_hu_ming) || 文本(用户.name),
       在线: 记录.online === true || 用户.online === true
     }];
   });

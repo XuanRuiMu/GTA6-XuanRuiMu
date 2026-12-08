@@ -83,7 +83,7 @@ import { 建钓鱼会话, 钓鱼脉冲, 钓鱼推进, 钓鱼结算, 钓鱼快照
 import { 建街机会话, 街机推进, 街机结算, 街机快照, 街机时限毫秒, 街机总波数, type 街机会话 } from '../../shared/domain/电子游戏领域.js';
 import { 解析存档恢复, 解析存档加载, 过滤任务进度, 恢复说明, 位置在边界外, 水平距离, 位置权威偏差米, type 恢复回执 } from '../../shared/domain/存档恢复.js';
 import { 载具撞人参数, 初始化撞击状态, 扫掠撞人, 计算撞人反应, 撞人后状态, 推进撞击状态, 推进被撞位移, 可再次撞, 下次冷却 } from '../../shared/domain/载具撞人领域.js';
-import { 校验反馈, 生成反馈编号, 建反馈限流, 反馈状态, 反馈频繁原因, 反馈未认证原因, type 反馈记录, type 反馈结果 } from '../../shared/domain/反馈领域.js';
+import { 校验反馈, 生成反馈编号, 建反馈限流, 反馈状态, 反馈频繁原因, 反馈未认证原因, 反馈存储失败原因, type 反馈记录, type 反馈结果 } from '../../shared/domain/反馈领域.js';
 import { 室内场所表, 室内出门世界点, 室内输入参数 } from '../../shared/domain/室内场所.js';
 import { 输入已过期 } from '../../shared/domain/移动输入参数.js';
 import { 船只手感_待校准, 滑行船只速度 } from '../../shared/domain/船只手感.js';
@@ -402,7 +402,7 @@ export class 世界房间 {
   private readonly 离线奖励 = new Map<string, { missionId: string; reward: number; participants: string[] }>();
   离线存档保存: ((id: string, save: 玩家存档) => void) | null = null;
   资金变动提交: ((ids: readonly string[]) => void) | null = null;
-  反馈落库: ((记录: 反馈记录) => void) | null = null;
+  反馈落库: ((记录: 反馈记录) => Promise<boolean>) | null = null;
   private readonly 反馈限流: ReturnType<typeof 建反馈限流>;
   private 反馈序号 = 0;
   private readonly 日志: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void;
@@ -1359,7 +1359,7 @@ export class 世界房间 {
     return { ok: true, 槽位: 请求.槽位, 接受, 降级, 越权 };
   }
 
-  提交反馈(id: string, 原始: unknown): 反馈结果 {
+  async 提交反馈(id: string, 原始: unknown): Promise<反馈结果> {
     if (!this.玩家.has(id)) return { ok: false, 原因: 反馈未认证原因 };
     const 校验 = 校验反馈(原始);
     if (!校验.ok) {
@@ -1374,7 +1374,15 @@ export class 世界房间 {
     this.反馈序号 = Math.min(1e9, this.反馈序号 + 1);
     const 服务器时间 = this.时钟();
     const 记录: 反馈记录 = { 编号: 生成反馈编号(服务器时间, this.反馈序号), 用户id: id, ...校验.提交, 服务器时间, 状态: 反馈状态 };
-    this.反馈落库?.(记录);
+    if (this.反馈落库) {
+      let 已落库 = false;
+      try { 已落库 = await this.反馈落库(记录); } catch { 已落库 = false; }
+      if (!已落库) {
+        this.反馈限流.退还(id);
+        this.日志('error', '反馈落库失败', { 玩家: id, 编号: 记录.编号 });
+        return { ok: false, 原因: 反馈存储失败原因 };
+      }
+    }
     this.日志('info', '反馈已收', { 玩家: id, 编号: 记录.编号, 类别: 记录.类别, 长度: [...记录.正文].length, 联系: 记录.联系 !== null, 画面: 记录.画面 !== null });
     return { ok: true, 回执: { 编号: 记录.编号, 状态: 记录.状态, 时间: 服务器时间 } };
   }

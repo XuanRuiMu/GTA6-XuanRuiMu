@@ -218,6 +218,9 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
       return 结果.length;
     },
     async 设置在线(id, online) { await 确保用户编号(id); await query(`INSERT INTO "GTA6在线状态"(用户ID, 在线, 更新时间) VALUES($1, $2, NOW()) ON CONFLICT(用户ID) DO UPDATE SET 在线 = excluded.在线, 更新时间 = excluded.更新时间`, [id, online]); },
+    async 重置在线() {
+      try { await query('UPDATE "GTA6在线状态" SET 在线 = FALSE, 更新时间 = NOW() WHERE 在线'); } catch (错误) { 日志('warn', '在线状态清理失败', { 原因: 错误 instanceof Error ? 错误.message : '未知错误' }); }
+    },
     存档独立存储: true,
     关闭() { void 结束(); },
     async 结束() { await 结束(); },
