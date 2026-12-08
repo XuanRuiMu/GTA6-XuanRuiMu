@@ -4181,4 +4181,11 @@ export const 文本 = {
   '设置.无障碍.字幕背景.半透明': 'Translucent',
   '设置.无障碍.字幕背景.实心': 'Solid',
   '设置.无障碍.震动强度': 'Vibration strength',
+  '区域.罪恶都市': 'VICE CITY',
+  '区域.雷奥尼达群岛': 'LEONIDA KEYS',
+  '区域.草河': 'GRASSRIVERS',
+  '区域.盖尔霍恩港': 'PORT GELLHORN',
+  '区域.安布罗西亚': 'AMBROSIA',
+  '区域.卡拉加山': 'MOUNT KALAGA',
+  '区域.罪恶都市海滩': 'VICE CITY BEACH',
 } as const;

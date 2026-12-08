@@ -1,0 +1,55 @@
+import { 滨海运河生成器 } from './滨海运河生成器.js';
+import { 网格街区生成器 } from './网格街区生成器.js';
+import { 区域索引, 垂直切片 } from '../../../../shared/domain/区域表.js';
+
+export const 生成器表 = Object.freeze({
+  '滨海运河': 滨海运河生成器,
+  '网格': 网格街区生成器
+});
+
+const 开关键 = 'leonida.worldSlice';
+const 关闭值 = new Set(['关闭', 'off', '0', 'false', '旧']);
+const 网格值 = new Set(['网格', 'grid']);
+
+function 读参数() {
+  try {
+    const 参数 = new URLSearchParams(globalThis.location?.search || '');
+    const 值 = 参数.get('世界切片') ?? 参数.get('worldSlice');
+    if (值 !== null) return 值;
+  } catch {}
+  try {
+    return globalThis.localStorage?.getItem(开关键) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function 归一开关(值) {
+  if (值 !== null && 关闭值.has(String(值))) return { 开: false, 形态: '关闭' };
+  if (值 !== null && 网格值.has(String(值))) return { 开: true, 形态: '网格' };
+  return { 开: true, 形态: '滨海运河' };
+}
+
+export function 切片开关() {
+  const 外部 = globalThis.__GTA6_世界切片;
+  if (typeof 外部 === 'string') return 归一开关(外部);
+  return 归一开关(读参数());
+}
+
+export function 取生成器(区域id) {
+  const 区域 = 区域索引.get(区域id);
+  return 生成器表[区域?.生成器 ?? '网格'] ?? 网格街区生成器;
+}
+
+export function 生成区域切片(区域id, 选项 = {}) {
+  const 区域 = 区域索引.get(区域id);
+  if (!区域) throw new Error(`未知区域：${区域id}`);
+  const 生成器 = 取生成器(区域id);
+  return 生成器.生成({ 区域, bounds: 选项.bounds ?? 区域.bounds, 种子: 选项.种子 ?? 21 });
+}
+
+export function 生成垂直切片({ 形态 = '滨海运河', 种子 = 21, bounds = 垂直切片.bounds } = {}) {
+  const 区域 = 区域索引.get(垂直切片.区域id);
+  const 生成器 = 形态 === '网格' ? 网格街区生成器 : 滨海运河生成器;
+  return 生成器.生成({ 区域, bounds, 种子 });
+}

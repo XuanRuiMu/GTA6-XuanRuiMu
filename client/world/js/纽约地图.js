@@ -34,6 +34,7 @@ import { 约束世界坐标 } from '../../../shared/domain/罪恶都市世界.js
 import { 地图类别定义, 归一化筛选, 读取筛选, 保存筛选, 切换筛选, 设置全部筛选, 兴趣点可见 } from './地图筛选.js';
 import { 地图兴趣点列表, 类别兴趣点计数, 已收集收藏集合, 兴趣点已收集 } from './地图兴趣点.js';
 import { 警察标记形状 } from '../../gameplay/附近警察.js';
+import { 区域边界线表 } from './街区生成器/街区生成器.js';
 
 
 const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -609,6 +610,48 @@ function drawWaypoint(ctx, x, y, r) {
 }
 
 const overlaps = (boxes, b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+
+const 区域线表 = 区域边界线表();
+
+function 绘制区域(ctx, toX, toY, { 宽, 高, 旋转 = 0, 显示名 = true } = {}) {
+  const 内 = (x, y) => Math.abs(x) < 宽 * 0.62 && Math.abs(y) < 高 * 0.62;
+  ctx.save();
+  ctx.setLineDash([7, 6]);
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+  for (const 区域 of 区域线表) {
+    let 可见 = false;
+    ctx.beginPath();
+    for (const [甲, 乙] of 区域.线) {
+      const ax = toX(甲.x), ay = toY(甲.z), bx = toX(乙.x), by = toY(乙.z);
+      if (内(ax, ay) || 内(bx, by)) 可见 = true;
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+    }
+    if (可见) ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  if (显示名) {
+    for (const 区域 of 区域线表) {
+      const x = toX(区域.中心.x);
+      const y = toY(区域.中心.z);
+      if (!内(x, y)) continue;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-旋转);
+      ctx.font = `700 11px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(12, 22, 26, 0.55)';
+      ctx.strokeText(区域.名称.toUpperCase(), 0, 0);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
+      ctx.fillText(区域.名称.toUpperCase(), 0, 0);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
 
 class 纽约地图系统 {
   constructor({ controllerManager, cameraSystem, allBlocks = [], onTeleport, onToggle }) {
@@ -1251,6 +1294,8 @@ class 纽约地图系统 {
     const toX = (wx) => v.toX(wx);
     const toY = (wz) => v.toY(wz);
 
+    绘制区域(ctx, toX, toY, { 宽: w, 高: h, 旋转: rot });
+
     if (wp) {
       const wx = toX(wp.x);
       const wy = toY(wp.z);
@@ -1459,6 +1504,8 @@ class 纽约地图系统 {
     v.screen(ctx);
     const toX = (wx) => v.toX(wx);
     const toY = (wz) => v.toY(wz);
+
+    绘制区域(ctx, toX, toY, { 宽: w, 高: h });
 
     this.绘制兴趣点(ctx, v);
 

@@ -13,6 +13,7 @@ import { 识别跟踪器, 识别标题键, 识别类别表 as 识别类别顺序
 import { 识别图标列表 } from './通缉识别图标.js';
 import type { 资产明细 } from '../gameplay/资产桥.js';
 import { 衣柜界面, 换装事件, 读取当前服装 } from './衣柜界面.js';
+import { 取区域 } from '../../shared/domain/区域表.js';
 
 export type 游戏模式 = 'explore' | 'driving' | 'wanted' | 'flying' | 'diving' | 'basketball';
 type 武器槽 = { magazine?: unknown; reserve?: unknown };
@@ -443,6 +444,10 @@ export class 游戏HUD {
   private readonly 通知区域 = document.getElementById('hud-notice');
   private readonly 雷达模式区域 = document.getElementById('radar-mode');
   private readonly 雷达模式文字 = document.getElementById('radar-mode-text');
+  private readonly 区域标签 = document.getElementById('hud-region');
+  private readonly 区域名 = document.getElementById('hud-region-name');
+  private 当前区域: string | null = null;
+  private 区域提示到 = 0;
   private readonly 雷达模式图标 = document.querySelector<SVGUseElement>('#radar-mode use');
   private readonly 高度单位节点 = document.getElementById('flight-altitude-unit');
   private 雷达形状: 雷达形状 = 读取雷达形状();
@@ -893,6 +898,7 @@ export class 游戏HUD {
       if (this.雷达模式文字.textContent !== 文案) this.雷达模式文字.textContent = 文案;
     }
     this.雷达模式图标?.setAttribute('href', `#${雷达场景图标[场景]}`);
+    this.渲染区域(状态);
     if (通缉 > 0 && this.上次通缉 === 0) this.警察区域?.classList.remove('hidden');
     if (通缉 === 0 && this.上次通缉 > 0) this.显示通知(取文本('HUD.通缉清除'), '平字');
     this.上次通缉 = 通缉;
@@ -1005,6 +1011,26 @@ export class 游戏HUD {
     for (const 类别 of 类别们) 标题表[类别] = 取文本(识别标题键[类别]);
     容器.replaceChildren(...识别图标列表(类别们, 标题表));
     容器.classList.remove('hidden');
+  }
+
+  private 渲染区域(状态: 界面状态): void {
+    if (!this.区域标签 || !this.区域名) return;
+    const 区域 = 取区域(Number(状态.positionX) || 0, Number(状态.positionZ) || 0);
+    if (!区域) {
+      this.区域标签.classList.add('hidden');
+      this.当前区域 = null;
+      return;
+    }
+    const 文案 = 取文本(区域.地名键);
+    this.区域标签.classList.remove('hidden');
+    if (this.当前区域 !== 区域.id) {
+      this.当前区域 = 区域.id;
+      this.区域提示到 = performance.now() + 4000;
+      this.区域名.textContent = 文案;
+      this.区域标签.classList.add('跨区');
+    } else if (performance.now() > this.区域提示到) {
+      this.区域标签.classList.remove('跨区');
+    }
   }
 
   private 刷新HUD活跃(状态: 界面状态, 状态模式: 游戏模式): void {
