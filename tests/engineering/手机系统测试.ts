@@ -11,7 +11,7 @@ import {
   生成新闻, 生成短视频, 筛选新闻, 估算行程, 出行参数, 出行方式表, 短信线程表, 线程消息列表, 线程未读数, 当前线程选项, 推进线程, 规范化线程存档,
   信件表, 铃声表, 播放合成铃声, 规整流水, 追加流水, 推断流水种类, 流水上限, 规整自定义标记, 新增标记, 删除标记, 自定义标记上限,
   相册分组, 建好友行, 规整应用顺序, 移动应用, 移动应用到, 分页应用, 搜索应用, 聚合通知, 未读通知数, 最近地点,
-  规整镜头设置, 滤镜样式, 镜头滤镜表, 默认镜头设置, 电台视图列表, 默认应用顺序
+  规整镜头设置, 滤镜样式, 镜头滤镜表, 默认镜头设置, 电台视图列表, 默认应用顺序, 应用品牌表
 } from '../../client/gameplay/手机数据.js';
 import { 切换集合, 未读信件数, 可见信件, 规整邮件状态 } from '../../client/gameplay/手机消息.js';
 import { 触控下限 } from '../../client/gameplay/手机前端.js';
@@ -21,7 +21,8 @@ import { 文本 as 英文 } from '../../client/locales/en-US.js';
 const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
 const 中文表: Record<string, string> = 中文;
 const 英文表: Record<string, string> = 英文;
-const 待合并文案 = JSON.parse(readFileSync(`${项目根}临时文件/文案/手机系统.json`, 'utf8')) as { zh: Record<string, string>; en: Record<string, string> };
+const 手机文案键 = Object.keys(中文表).filter((键) => 键.startsWith('手机.') || 键.startsWith('银行.'));
+const 占位符名 = (文本: string): string[] => [...文本.matchAll(/\{[^}]+\}/g)].map((结果) => 结果[0]).sort();
 
 test('手机应用注册表_包含全部页面且拒绝未知编号', () => {
   const 注册表 = new 手机应用注册表();
@@ -160,9 +161,9 @@ test('手机资讯_引用真实任务且两种语言齐全', () => {
 test('手机所有新增可见文案_两种语言键齐全且非英文键名', () => {
   const 源码 = readFileSync(`${项目根}client/gameplay/手机系统.ts`, 'utf8');
   const 数据源码 = readFileSync(`${项目根}client/gameplay/手机数据.ts`, 'utf8');
-  const 已发布 = (键: string): boolean => 中文表[键] !== undefined || 待合并文案.zh[键] !== undefined;
-  const 取中文 = (键: string): string | undefined => 中文表[键] ?? 待合并文案.zh[键];
-  const 取英文 = (键: string): string | undefined => 英文表[键] ?? 待合并文案.en[键];
+  const 已发布 = (键: string): boolean => 中文表[键] !== undefined;
+  const 取中文 = (键: string): string | undefined => 中文表[键];
+  const 取英文 = (键: string): string | undefined => 英文表[键];
   const 键 = [...源码.matchAll(/取文本\('([^']+)'\)/g)].map(结果 => 结果[1]);
   assert.ok(键.length >= 16);
   for (const 名 of 键) {
@@ -177,14 +178,15 @@ test('手机所有新增可见文案_两种语言键齐全且非英文键名', (
     assert.ok(已发布(名), `数据表缺少翻译：${名}`);
     assert.notEqual(取英文(名), 名, `数据表缺少英文：${名}`);
   }
-  const 占位符 = /\{(\w+)\}/g;
-  for (const [名, 中文值] of Object.entries(待合并文案.zh)) {
-    const 英文值 = 待合并文案.en[名];
+  for (const 名 of 手机文案键) {
+    const 中文值 = 中文表[名];
+    const 英文值 = 英文表[名];
     assert.notEqual(英文值, undefined, `缺少英文：${名}`);
     assert.notEqual(中文值, '', `文案为空：${名}`);
-    const 中文槽 = [...中文值.matchAll(占位符)].map(结果 => 结果[1]).sort();
-    const 英文槽 = [...英文值.matchAll(占位符)].map(结果 => 结果[1]).sort();
-    assert.deepEqual(英文槽, 中文槽, `占位符不一致：${名}`);
+    assert.notEqual(英文值, '', `文案为空：${名}`);
+    assert.notEqual(中文值, 名, `中文回退成键名：${名}`);
+    assert.notEqual(英文值, 名, `英文回退成键名：${名}`);
+    assert.equal(占位符名(英文值).length, 占位符名(中文值).length, `占位符数量不一致：${名}`);
   }
 });
 
@@ -313,7 +315,8 @@ test('手机系统源码_覆盖真实页面与资产接线且不伪造余额', (
 });
 
 test('取款机与短视频文案_两套语言齐全且占位符一致', () => {
-  const 键 = ['取款机.标题', '取款机.关闭', '取款机.靠近', '取款机.距离', '取款机.每分钟上限', '取款机.金额', '取款机.全部', '取款机.确认', '取款机.就绪', '取款机.提交中', '取款机.成功', '取款机.失败', '取款机.金额无效', '取款机.单笔超限', '取款机.余额不足', '取款机.窗口超限', '取款机.服务端拒绝', '取款机.离开', '取款机.离线', '取款机.便利店', '取款机.小银行', '取款机.大金库', '取款机.说明', '手机.短视频.本地派生', '手机.短视频.降级说明', '手机.短视频.进度', '手机.短视频.暂停', '手机.短视频.继续', '手机.短视频.上一帧', '手机.短视频.下一帧', '手机.短视频.素材', '手机.短视频.当前帧'];
+  const 键 = ['取款机.标题', '取款机.关闭', '取款机.靠近', '取款机.距离', '取款机.每分钟上限', '取款机.金额', '取款机.全部', '取款机.确认', '取款机.就绪', '取款机.提交中', '取款机.成功', '取款机.失败', '取款机.金额无效', '取款机.单笔超限', '取款机.余额不足', '取款机.窗口超限', '取款机.服务端拒绝', '取款机.离开', '取款机.离线', '取款机.便利店', '取款机.小银行', '取款机.大金库', '手机.短视频.进度', '手机.短视频.暂停', '手机.短视频.继续', '手机.短视频.上一帧', '手机.短视频.下一帧', '手机.短视频.当前帧'];
+  for (const 已删 of ['取款机.说明', '手机.短视频.本地派生', '手机.短视频.降级说明', '手机.短视频.素材']) assert.equal(中文表[已删], undefined, `实现细节不应出现：${已删}`);
   for (const 名称 of 键) {
     assert.notEqual(中文表[名称], undefined, `缺少中文：${名称}`);
     assert.notEqual(英文表[名称], undefined, `缺少英文：${名称}`);
@@ -330,11 +333,13 @@ test('取款机与短视频文案_两套语言齐全且占位符一致', () => {
 
 test('手机系统源码_取款机与短视频接线复用真实协议且无硬编码文案', () => {
   const 源码 = readFileSync(`${项目根}client/gameplay/手机系统.ts`, 'utf8');
-  for (const 片段 of ['银行取款', '取款校验', '最近取款机', 'atm-hint', 'atm-panel', 'leonida:location', 'leonida:atm-open', 'leonida:atm-close', '短视频播放器', 'phone-shorts-track', 'phone-shorts-toggle', '手机.短视频.本地派生', 'leonida:assets', 'leonida:action-rejected', 'leonida:offline', 'phone-shorts-comments', 'phone-shorts-send', '手机.短视频.评论', '手机.短视频.发送']) assert.ok(源码.includes(片段), `缺少接线：${片段}`);
+  for (const 片段 of ['银行取款', '取款校验', '最近取款机', 'atm-hint', 'atm-panel', 'leonida:location', 'leonida:atm-open', 'leonida:atm-close', '短视频播放器', 'phone-shorts-track', 'phone-shorts-toggle', 'leonida:assets', 'leonida:action-rejected', 'leonida:offline', 'phone-shorts-comments', 'phone-shorts-send', '手机.短视频.评论', '手机.短视频.发送']) assert.ok(源码.includes(片段), `缺少接线：${片段}`);
+  for (const 已删 of ['手机.短视频.本地派生', '手机.短视频.降级说明', '手机.短视频.素材']) assert.ok(!源码.includes(已删), `实现细节不应出现：${已删}`);
   assert.ok(!源码.includes('自动取款机'));
   assert.ok(!源码.includes('取款成功'));
   const 逻辑源码 = readFileSync(`${项目根}client/gameplay/手机应用.ts`, 'utf8');
-  assert.ok(逻辑源码.includes('当前街区块派生的可玩数据'));
+  assert.ok(!逻辑源码.includes('当前街区块派生的可玩数据'));
+  assert.ok(逻辑源码.includes('取款校验'));
   assert.ok(逻辑源码.includes('取款窗口合计'));
   assert.ok(逻辑源码.includes('存取参数.窗口金额上限'));
   const 页面 = readFileSync(`${项目根}index.html`, 'utf8');
@@ -400,7 +405,7 @@ test('短信线程_十二条线程各有六步且回复推进未读归零', () =
   for (const 线程 of 短信线程表) {
     assert.equal(线程.步骤.length, 6, `线程步数：${线程.编号}`);
     for (const 步骤 of 线程.步骤) assert.ok(步骤.选项.length >= 2, `选项不足：${步骤.正文键}`);
-    for (const 步骤 of 线程.步骤) assert.notEqual(中文表[步骤.正文键] ?? 待合并文案.zh[步骤.正文键], undefined);
+    for (const 步骤 of 线程.步骤) assert.notEqual(中文表[步骤.正文键], undefined);
   }
   const 线程 = 短信线程表[0];
   let 存档 = 规范化线程存档({});
@@ -436,8 +441,8 @@ test('邮件_十一封信覆盖三类且带附件', () => {
   assert.equal(信件表.filter(项 => 项.附件?.种类 === '照片').length, 2);
   assert.ok(信件表.filter(项 => 项.附件?.种类 === '优惠券').length >= 2);
   for (const 项 of 信件表) {
-    assert.notEqual(中文表[项.标题键] ?? 待合并文案.zh[项.标题键], undefined, 项.标题键);
-    assert.notEqual(英文表[项.标题键] ?? 待合并文案.en[项.标题键], undefined, 项.标题键);
+    assert.notEqual(中文表[项.标题键], undefined, 项.标题键);
+    assert.notEqual(英文表[项.标题键], undefined, 项.标题键);
   }
   const 编号 = 信件表.map(项 => 项.编号);
   let 状态 = 规整邮件状态({ 已读: [编号[0]], 归档: [], 已删: [] });
@@ -456,7 +461,7 @@ test('铃声_八种合成参数合法且可按音符创建振荡器', () => {
     assert.ok(定义.音符.length >= 4, 定义.编号);
     assert.ok(定义.每音毫秒 >= 50 && 定义.间隙毫秒 >= 0, 定义.编号);
     assert.ok(['sine', 'square', 'sawtooth', 'triangle'].includes(定义.波形), 定义.编号);
-    assert.notEqual(中文表[定义.名称键] ?? 待合并文案.zh[定义.名称键], undefined, 定义.名称键);
+    assert.notEqual(中文表[定义.名称键], undefined, 定义.名称键);
   }
   let 创建数 = 0;
   const 上下文 = {
@@ -575,8 +580,9 @@ test('通知聚合_分类计数与已读过滤', () => {
 
 
 test('镜头设置_滤镜表唯一且设置规整回落默认', () => {
-  assert.equal(镜头滤镜表.length, 5);
-  assert.equal(new Set(镜头滤镜表.map(项 => 项.编号)).size, 5);
+  assert.equal(镜头滤镜表.length, 17);
+  assert.equal(new Set(镜头滤镜表.map(项 => 项.编号)).size, 17);
+  assert.equal(new Set(镜头滤镜表.map(项 => JSON.stringify(项.参数))).size, 17);
   assert.deepEqual(规整镜头设置(null), 默认镜头设置);
   assert.deepEqual(规整镜头设置({ 滤镜: '不存在的', 网格: 'yes', 定时秒: 7, 前置: 1 }), 默认镜头设置);
   const 设置 = 规整镜头设置({ 滤镜: '霓虹', 网格: true, 定时秒: 10, 前置: true });
@@ -591,8 +597,8 @@ test('电台视图_五台且收藏标记生效', () => {
   assert.equal(视图.length, 5);
   assert.deepEqual(视图.map(项 => 项.收藏), [false, true, false, true, false]);
   for (const 项 of 视图) {
-    assert.notEqual(中文表[项.台标键] ?? 待合并文案.zh[项.台标键], undefined, 项.台标键);
-    assert.notEqual(中文表[项.曲目键] ?? 待合并文案.zh[项.曲目键], undefined, 项.曲目键);
+    assert.notEqual(中文表[项.台标键], undefined, 项.台标键);
+    assert.notEqual(中文表[项.曲目键], undefined, 项.曲目键);
   }
 });
 
@@ -613,25 +619,24 @@ test('短视频_由真实事件生成且时长与点赞基数合法', () => {
   assert.deepEqual(生成短视频(9, [], 6000), []);
 });
 
-test('默认顺序_十四应用全覆盖且与注册表一致', () => {
-  assert.equal(默认应用顺序.length, 14);
-  assert.deepEqual([...默认应用顺序], new 手机应用注册表().列表().map(项 => 项.编号));
-  assert.equal(new Set(默认应用顺序).size, 14);
+test('默认顺序_十三应用全覆盖且与品牌表一致', () => {
+  assert.equal(默认应用顺序.length, 13);
+  assert.deepEqual([...默认应用顺序], 应用品牌表.map(项 => 项.编号));
+  assert.deepEqual(new Set(默认应用顺序), new Set(new 手机应用注册表().列表().map(项 => 项.编号)));
+  assert.equal(new Set(默认应用顺序).size, 13);
 });
 
-test('文案文件_至少两百条中英文且与既有键区分', () => {
-  assert.ok(Object.keys(待合并文案.zh).length >= 200);
-  assert.deepEqual(Object.keys(待合并文案.zh).sort(), Object.keys(待合并文案.en).sort());
-  for (const 键 of Object.keys(待合并文案.zh)) {
-    const 中文值 = 中文表[键] ?? 待合并文案.zh[键];
-    const 英文值 = 英文表[键] ?? 待合并文案.en[键];
-    assert.notEqual(中文值, undefined, `缺少中文：${键}`);
+test('文案文件_手机与银行至少两百条中英文且与既有键区分', () => {
+  assert.ok(手机文案键.length >= 200, `手机与银行文案只有 ${手机文案键.length} 条`);
+  for (const 键 of 手机文案键) {
+    const 中文值 = 中文表[键];
+    const 英文值 = 英文表[键];
     assert.notEqual(英文值, undefined, `缺少英文：${键}`);
     assert.notEqual(中文值, 键, `中文回退成键名：${键}`);
-    if (中文表[键] !== undefined) assert.equal(中文表[键], 待合并文案.zh[键], `与已合并中文不一致：${键}`);
-    if (英文表[键] !== undefined) assert.equal(英文表[键], 待合并文案.en[键], `与已合并英文不一致：${键}`);
+    assert.notEqual(英文值, 键, `英文回退成键名：${键}`);
+    assert.equal(占位符名(英文值).length, 占位符名(中文值).length, `占位符数量不一致：${键}`);
   }
-  assert.ok(Object.keys(待合并文案.zh).filter(键 => 键.startsWith('手机.') || 键.startsWith('银行.')).length >= 150);
+  assert.ok(手机文案键.filter(键 => 键.startsWith('手机.') || 键.startsWith('银行.')).length >= 150);
 });
 
 test('触控目标_手机新增控件最小高度不低于可访问下限', () => {

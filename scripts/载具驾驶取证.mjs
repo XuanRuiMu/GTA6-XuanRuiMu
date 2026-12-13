@@ -2,9 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createRequire as 建需 } from 'node:module';
-const 需 = 建需(import.meta.url);
-const { tsImport: 载ts } = await import(pathToFileURL(需.resolve('tsx/esm/api')).href);
+const { tsImport: 载ts } = await import(import.meta.resolve('tsx/esm/api'));
 const { 判传送错误码 } = await 载ts(pathToFileURL(resolve('shared/domain/取证判据.ts')).href, import.meta.url);
 
 export const 驾驶阈值 = Object.freeze({

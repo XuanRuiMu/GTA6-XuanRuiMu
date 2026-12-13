@@ -1,12 +1,14 @@
-import { 武器表, 是武器编号 } from '../../shared/domain/武器定义.js';
+import { 武器表, 武器顺序, 是武器编号 } from '../../shared/domain/武器定义.js';
 import { 取文本 } from '../locales/index.js';
 
-export const 双持可用武器: readonly string[] = ['pistol', 'smg'];
+export const 双持可用武器: readonly string[] = Object.freeze(武器顺序.filter(编号 => 武器表[编号].携行类别 === '手枪'));
 export const 双持HUD容器id = 'dual-wield-hud';
 
 export type 双持手 = '左' | '右';
 
 type 武器槽数据 = { magazine?: unknown; reserve?: unknown };
+
+export type 副手数据 = { 武器id?: unknown; magazine?: unknown; reserve?: unknown } | null;
 
 export type 双持块 = {
   手: 双持手;
@@ -39,23 +41,31 @@ export function 双持视图(状态: {
   weapons?: Record<string, 武器槽数据 | undefined>;
   双持?: boolean;
   主动手?: 双持手;
+  副手?: 副手数据;
 } = {}): 双持视图数据 {
   const 武器 = typeof 状态.weapon === 'string' ? 状态.weapon : 'fists';
   const 定义 = 是武器编号(武器) ? 武器表[武器] : null;
   const 槽 = 状态.weapons?.[武器];
   const 显示 = 状态.双持 === true && 双持可用(武器) && Boolean(槽);
   const 主动手: 双持手 = 状态.主动手 === '左' ? '左' : '右';
-  const 弹匣 = Math.max(0, Math.floor(数值(槽?.magazine)));
-  const 备弹 = Math.max(0, Math.floor(数值(槽?.reserve)));
-  const 块: 双持块[] = (['左', '右'] as const).map(手 => ({
-    手,
-    标签: 手 === '左' ? 取文本('双持.左手') : 取文本('双持.右手'),
-    弹匣,
-    备弹,
-    剪影: 武器,
-    活动: 手 === 主动手,
-    共用弹池: true
-  }));
+  const 主弹匣 = Math.max(0, Math.floor(数值(槽?.magazine)));
+  const 主备弹 = Math.max(0, Math.floor(数值(槽?.reserve)));
+  const 副手 = 状态.副手 && typeof 状态.副手 === 'object' ? 状态.副手 : null;
+  const 副手匹配 = 副手?.武器id === 武器;
+  const 副弹匣 = 副手匹配 ? Math.max(0, Math.floor(数值(副手?.magazine))) : 主弹匣;
+  const 副备弹 = 副手匹配 ? Math.max(0, Math.floor(数值(副手?.reserve))) : 主备弹;
+  const 块: 双持块[] = (['左', '右'] as const).map(手 => {
+    const 主手 = 手 === 主动手;
+    return {
+      手,
+      标签: 手 === '左' ? 取文本('双持.左手') : 取文本('双持.右手'),
+      弹匣: 主手 ? 主弹匣 : 副弹匣,
+      备弹: 主手 ? 主备弹 : 副备弹,
+      剪影: 武器,
+      活动: 主手,
+      共用弹池: !副手匹配
+    };
+  });
   return {
     显示,
     武器名称: 定义 ? 取文本(定义.nameKey) : '',
@@ -101,7 +111,9 @@ export class 双持HUD {
   private 手块 = new Map<双持手, HTMLElement>();
   private 弹药节点 = new Map<双持手, HTMLElement>();
   private 提示节点: HTMLElement | null = null;
+  private 共用节点: HTMLElement | null = null;
   private 上次主动手: 双持手 | null = null;
+  private 闪烁计时: number | null = null;
 
   挂载(): HTMLElement | null {
     if (typeof document === 'undefined' || !document.body) return null;
@@ -144,6 +156,7 @@ export class 双持HUD {
     共用.className = 'dual-shared';
     共用.dataset.dualShared = '1';
     共用.textContent = 取文本('双持.共用');
+    this.共用节点 = 共用;
     const 提示 = document.createElement('div');
     提示.className = 'dual-hint';
     提示.dataset.dualHint = '1';
@@ -162,6 +175,11 @@ export class 双持HUD {
     容器.dataset.visible = 视图.显示 ? '1' : '0';
     if (this.标题) this.标题.textContent = 视图.显示 ? 视图.武器名称 : '';
     if (this.提示节点) this.提示节点.textContent = 视图.提示;
+    const 独立弹药 = 视图.块.some(块 => !块.共用弹池);
+    if (this.共用节点) {
+      this.共用节点.style.display = 独立弹药 ? 'none' : 'block';
+      this.共用节点.textContent = 取文本('双持.共用');
+    }
     const 换手 = this.上次主动手 !== null && this.上次主动手 !== 视图.主动手;
     for (const 块数据 of 视图.块) {
       const 块 = this.手块.get(块数据.手);
@@ -188,19 +206,28 @@ export class 双持HUD {
     if (换手) {
       const 活动块 = this.手块.get(视图.主动手);
       if (活动块) {
-        window.setTimeout(() => { if (活动块.dataset.active === '1') 活动块.dataset.flash = '0'; }, 460);
+        if (this.闪烁计时 !== null) window.clearTimeout(this.闪烁计时);
+        this.闪烁计时 = window.setTimeout(() => {
+          this.闪烁计时 = null;
+          if (活动块.dataset.active === '1') 活动块.dataset.flash = '0';
+        }, 460);
       }
     }
     this.上次主动手 = 视图.主动手;
   }
 
   销毁(): void {
+    if (this.闪烁计时 !== null) {
+      window.clearTimeout(this.闪烁计时);
+      this.闪烁计时 = null;
+    }
     this.容器?.remove();
     this.容器 = null;
     this.手块.clear();
     this.弹药节点.clear();
     this.标题 = null;
     this.提示节点 = null;
+    this.共用节点 = null;
     this.上次主动手 = null;
   }
 }

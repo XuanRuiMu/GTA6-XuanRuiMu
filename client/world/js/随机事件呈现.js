@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { 取随机事件定义 } from '../../../shared/domain/随机事件.js';
+import { 事件可见半径米, 事件通报半径米 } from '../../../shared/domain/随机事件参数.js';
 import { 取随机事件场景表现 } from '../../../shared/domain/随机事件表现.js';
 import { 日志实例 } from '../../../shared/domain/日志.js';
 import { 材质族表 } from '../../../shared/domain/材质族.js';
@@ -11,7 +12,6 @@ import { 读取人群资源, 准备人物模型 } from './人物资源.js';
 
 const 介入文案键 = Object.freeze({ 制止: '随机事件.介入.制止', 参与: '随机事件.介入.参与', 报警: '随机事件.介入.报警' });
 const 介按键位动作 = Object.freeze({ 参与: '事件介入', 报警: '事件报警' });
-const 场景可见半径米 = 200;
 
 function 建材质(颜色, 参数 = {}) {
   return new THREE.MeshStandardMaterial({ color: 颜色, roughness: 0.52, metalness: 0.22, ...参数 });
@@ -1020,7 +1020,7 @@ export class 随机事件呈现 {
     for (const 项 of 项们) {
       const 已有 = this.场景表.get(项.id);
       if (已有) { 已有.快照 = 项; continue; }
-      if (this.玩家位置 && Math.hypot(Number(项.x) - this.玩家位置.x, Number(项.z) - this.玩家位置.z) > 场景可见半径米) continue;
+      if (this.玩家位置 && Math.hypot(Number(项.x) - this.玩家位置.x, Number(项.z) - this.玩家位置.z) > 事件可见半径米) continue;
       this.创建场景(项);
     }
     for (const id of [...this.场景表.keys()]) if (!存在.has(id)) this.移除场景(id);
@@ -1045,6 +1045,10 @@ export class 随机事件呈现 {
     const 记录 = { 组, 事件id: 项.id, 类别: 项.类别, 定义, 表现, 快照: 项, x: 项.x, z: 项.z, 时间: 0, 已观察: false, 已介入: 项.阶段 !== '进行中', 处置方式: null, 可用介入: [] };
     this.场景表.set(项.id, 记录);
     日志实例().信息('随机事件', '场景生成', { 事件: 项.id, 类别: 项.类别, x: Math.round(项.x), z: Math.round(项.z) });
+    const 玩家 = this.玩家位置;
+    if (玩家 && Math.hypot(项.x - 玩家.x, 项.z - 玩家.z) <= 事件通报半径米) {
+      世界飘字(取文本(表现.观察键), { 位置: '上方', 时长毫秒: 3600, 图标: 表现.图标, 副标题: 取文本(表现.名称键) });
+    }
     return 记录;
   }
 

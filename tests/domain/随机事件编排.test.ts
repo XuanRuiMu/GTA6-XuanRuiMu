@@ -5,14 +5,14 @@ import {
   随机事件定义表,
   取随机事件定义,
   判定城区,
+  判定落点,
+  判定可生成,
   是候选,
   时段命中,
-  事件上限,
-  生成间隔毫秒,
-  事件间距米,
   type 随机事件城区,
   type 主动介入方式
 } from '../../shared/domain/随机事件.js';
+import { 事件上限, 生成间隔毫秒, 事件间距米, 事件可见半径米, 默认随机事件参数 } from '../../shared/domain/随机事件参数.js';
 import { 取随机事件场景表现, 随机事件场景表现数 } from '../../shared/domain/随机事件表现.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 收购目录, 经济领域 } from '../../shared/domain/经济领域.js';
@@ -354,3 +354,72 @@ test('随机事件_服务端射线击倒敌对单位后才能取货换赃物', (
 function playerAmmo() {
   return { magazine: 12, reserve: 60 } as const;
 }
+
+const 探针事件 = (覆盖: Record<string, unknown> = {}) => ({
+  id: 'probe-event',
+  类别: '街头斗殴',
+  城区: ['市区'],
+  时段: [0, 24],
+  权重: 1,
+  持续毫秒: 60_000,
+  观察半径米: 8,
+  介入半径米: 8,
+  落点距离米: 20,
+  介入: ['报警'],
+  单位: { 数量: 0, 生命: 0 },
+  赃物: null,
+  奖励: { 参与: { 专注: 0, 通缉犯罪: null }, 报警: { 专注: 0, 通缉犯罪: null } },
+  制止专注: 0,
+  ...覆盖
+});
+
+test('随机事件_站立不动180秒内必有一次生成并带时间戳', () => {
+  const 编排 = new 随机事件编排(() => 0.99);
+  const 起点 = 1_700_000_000_000;
+  const 生成时刻: Array<{ 秒: number; 时刻: string; 类别: string }> = [];
+  for (let 秒 = 0; 秒 <= 180; 秒 += 1) {
+    const 现在 = 起点 + 秒 * 1000;
+    const 结果 = 编排.推进({ 现在, 小时: 12, 天气: '晴', 玩家们: [{ id: 'p1', x: 市中心.x, z: 市中心.z }] });
+    for (const 事件 of 结果.新事件) 生成时刻.push({ 秒, 时刻: new Date(现在).toISOString(), 类别: 事件.类别 });
+  }
+  assert.ok(生成时刻.length >= 1, '站立 180 秒必须至少生成一次事件');
+  assert.ok(生成时刻[0]!.秒 <= 105, `首次事件必须落在保底窗口内，实测 ${生成时刻[0]!.秒}s`);
+  assert.ok(生成时刻.every(项 => 项.时刻.endsWith('Z')));
+});
+
+test('随机事件_三元判定同时看可见性时间与类别冷却', () => {
+  const 定义 = 取随机事件定义('街头抢劫')!;
+  const 玩家们 = [{ x: 市中心.x, z: 市中心.z }];
+  const 落点 = { x: 市中心.x + 定义.落点距离米, z: 市中心.z };
+  const 基础 = { 定义, 城区: '市区' as const, 小时: 12, 现在: 1_000_000, 落点, 玩家们 };
+  assert.equal(判定可生成({ ...基础, 距上次事件毫秒: Number.POSITIVE_INFINITY, 距上次同类毫秒: Number.POSITIVE_INFINITY }).可, true);
+  const 未到时间 = 判定可生成({ ...基础, 距上次事件毫秒: 1000, 距上次同类毫秒: Number.POSITIVE_INFINITY });
+  assert.equal(未到时间.可, false);
+  assert.equal(未到时间.原因, '未到生成间隔');
+  const 冷却中 = 判定可生成({ ...基础, 距上次事件毫秒: Number.POSITIVE_INFINITY, 距上次同类毫秒: 1000 });
+  assert.equal(冷却中.可, false);
+  const 太远 = 判定可生成({ ...基础, 落点: { x: 市中心.x + 事件可见半径米 + 1, z: 市中心.z }, 距上次事件毫秒: Number.POSITIVE_INFINITY, 距上次同类毫秒: Number.POSITIVE_INFINITY });
+  assert.equal(太远.可, false);
+  assert.equal(太远.原因, '无可视落点');
+});
+
+test('随机事件_落点落在玩家碰撞体积内判失败并给判定距离', () => {
+  const 贴合 = 判定落点({ x: 0.1, z: 0 }, [{ x: 0, z: 0 }], 默认随机事件参数);
+  assert.equal(贴合.安全, false);
+  assert.ok(贴合.判定距离米 < 0, `判定距离应为负，实测 ${贴合.判定距离米}`);
+  assert.equal(贴合.最近距离米, 0.1);
+
+  const 编排 = new 随机事件编排(() => 0, { 事件表: [探针事件({ 落点距离米: 0.1 })] });
+  const 结果 = 编排.推进({ 现在: 2_000_000, 小时: 12, 天气: '晴', 玩家们: [{ id: 'p1', x: 0, z: 0 }] });
+  assert.equal(结果.新事件.length, 0);
+  assert.equal(结果.拒绝?.原因, '落点在玩家碰撞体积内');
+  assert.ok((结果.拒绝?.判定距离米 ?? 0) < 0, '拒绝必须带判定距离');
+  assert.equal(结果.拒绝?.距离米, 0.1);
+});
+
+test('随机事件_可见半径外不建事件', () => {
+  const 编排 = new 随机事件编排(() => 0);
+  const 结果 = 编排.推进({ 现在: 3_000_000, 小时: 12, 天气: '晴', 玩家们: [{ id: 'p1', x: 9000, z: 9000 }] });
+  assert.equal(结果.新事件.length, 0);
+  assert.equal(结果.拒绝?.原因, '无可视落点');
+});

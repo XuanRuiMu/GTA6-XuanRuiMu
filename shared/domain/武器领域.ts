@@ -1,11 +1,13 @@
-import { 武器顺序, 武器表, 是武器编号, 射击间隔, 切换时长, type 武器编号, type 武器定义 } from './武器定义.js';
+import { 武器顺序, 武器表, 是武器编号, 武器携行类别表, 射击间隔, 切换时长, type 武器编号, type 武器定义 } from './武器定义.js';
 import { 命中概率, 判定命中, 散布角, 散布偏移, 瞄准系数表, type 瞄准方式, type 开火姿态 } from './枪战模型.js';
+import { 是射击档位, 射击档位参数, 归类武器类别, 推断射击档位, 解算射击档位, 后坐冲量, 射击命中伤害, type 射击档位 } from './战斗领域.js';
+import { 街面命中参数 } from './街面命中领域.js';
 import type { 玩家状态, 领域事件, 向量 } from './玩家状态.js';
 
 import { 日志实例 } from './日志.js';
 import { 夹视角俯仰 } from './视角参数.js';
 
-export const 双持武器表: readonly string[] = Object.freeze(['pistol', 'smg']);
+export const 双持武器表: readonly string[] = Object.freeze(武器顺序.filter(编号 => 武器携行类别表[编号] === '手枪'));
 
 export type 射击拒绝原因 = '无武器' | '已死亡' | '换弹中' | '切换中' | '超出射速' | '弹匣为空' | '连发武器要求按下';
 
@@ -13,6 +15,7 @@ export const 枪口高度米: Readonly<Record<'站' | '蹲', number>> = Object.f
 export const 命中柱半径米 = 0.45;
 export const 命中身高米: Readonly<Record<'站' | '蹲', number>> = Object.freeze({ 站: 1.8, 蹲: 1.0 });
 export const 受击硬直毫秒 = 320;
+export const 节奏容差毫秒 = 1e-6;
 export const 旁听广播半径米 = 80;
 export const 受击击退表 = Object.freeze({ 基础米: 0.32, 每点伤害米: 0.0036, 上限米: 1.2 });
 
@@ -116,10 +119,88 @@ export type 武器散布上下文 = {
   连发序号?: number;
   被压制值?: number;
   瞄准?: 瞄准方式;
+  档位?: 射击档位;
 };
 
+export type 射击档位输入 = { 正在瞄准?: unknown; 正在按住?: unknown };
+
+export type 射击施加 = Readonly<{
+  档位: 射击档位;
+  每秒发数: number;
+  射击间隔秒: number;
+  扩散度: number;
+  后坐峰值: number;
+  后坐秒: number;
+  基础伤害: number;
+  单发伤害: number;
+  伤害倍率: number;
+  街面冲击: number;
+}>;
+
+export function 武器射击档位(武器: 武器定义, 输入: 射击档位输入 = {}): 射击档位 | null {
+  if (!归类武器类别(武器?.id)) return null;
+  if (输入?.正在瞄准 === true) return 推断射击档位({ 瞄准: true });
+  return 推断射击档位({ 按住: 输入?.正在按住 === true && 武器.automatic === true });
+}
+
+export function 武器射击间隔秒(武器: 武器定义, 档位?: 射击档位): number {
+  const 参 = 是射击档位(档位) ? 射击档位参数(武器?.id, 档位) : null;
+  return 参 && 参.射速倍率 > 0 ? 射击间隔(武器) / 参.射速倍率 : 射击间隔(武器);
+}
+
 function 基础散布(武器: 武器定义, 上下文: 武器散布上下文): number {
-  return 武器.spreadDeg * (瞄准系数表[上下文.瞄准 ?? '腰射'] ?? 1);
+  const 基础 = 武器.spreadDeg * (瞄准系数表[上下文.瞄准 ?? '腰射'] ?? 1);
+  if (!上下文.档位) return 基础;
+  const 解 = 解算射击档位({ 武器: 武器.id, 档位: 上下文.档位, 基础扩散度: 基础 });
+  return 解 ? 解.扩散度 : 基础;
+}
+
+export function 武器射击施加(武器: 武器定义, 输入: 武器散布上下文 & 射击档位输入 = {}): 射击施加 | null {
+  const 档位 = 输入?.档位 && 归类武器类别(武器?.id) ? 输入.档位 : 武器射击档位(武器, 输入);
+  if (!档位) return null;
+  const 间隔秒 = 射击间隔(武器);
+  const 基础伤害 = Math.max(0, 武器.damage * (武器.pellets > 0 ? 武器.pellets : 1));
+  const 解 = 解算射击档位({
+    武器: 武器.id,
+    档位,
+    基础射速发每秒: 间隔秒 > 0 ? 1 / 间隔秒 : 0,
+    基础扩散度: 基础散布(武器, { ...输入, 档位: undefined }),
+    基础伤害,
+    连发序号: 输入?.连发序号
+  });
+  if (!解) return null;
+  const 单发伤害 = 射击命中伤害({ 基础伤害, 部位: '躯干', 武器: 武器.id, 档位, 连发序号: 输入?.连发序号 });
+  const 后坐 = 后坐冲量(武器.id, 档位, Number.isFinite(输入?.连发序号) ? 输入.连发序号 : 0);
+  return {
+    档位,
+    每秒发数: 解.每秒发数,
+    射击间隔秒: 解.射击间隔秒,
+    扩散度: 解.扩散度,
+    后坐峰值: 后坐.峰值,
+    后坐秒: 后坐.秒,
+    基础伤害,
+    单发伤害,
+    伤害倍率: 解.伤害倍率,
+    街面冲击: 街面命中参数.枪击冲击 * (基础伤害 > 0 ? 单发伤害 / 基础伤害 : 1)
+  };
+}
+
+export function 武器散布方向(武器: 武器定义, 方向: 向量, 输入: 武器散布上下文 = {}, 随机值 = Math.random()): 向量 {
+  const 横 = Math.hypot(Number(方向?.x) || 0, Number(方向?.z) || 0);
+  if (!(横 > 1e-6)) return 方向;
+  const 角 = 散布角({
+    距离米: 武器.range,
+    基础散布度: 基础散布(武器, 输入),
+    姿态: 输入.姿态,
+    移动速度米秒: 输入.移动速度米秒,
+    连发序号: 输入.连发序号,
+    被压制值: 输入.被压制值
+  });
+  const 偏移 = 散布偏移(角, 随机值);
+  const 朝向 = Math.atan2(Number(方向.x) || 0, Number(方向.z) || 0) + 偏移.偏航;
+  const 俯仰 = 夹视角俯仰(Math.atan2(Number(方向.y) || 0, 横) + 偏移.俯仰);
+  const 水平 = Math.cos(俯仰);
+  return { x: Math.sin(朝向) * 水平, y: Math.sin(俯仰), z: Math.cos(朝向) * 水平 };
 }
 
 export function 武器命中概率(武器: 武器定义, 距离米: number, 上下文: 武器散布上下文 = {}): number {
@@ -181,20 +262,21 @@ export class 武器领域 {
     } else player.weapons[id]!.reserve += amount;
     return true;
   }
-  开火原因(player: 玩家状态, time: number, automaticHeld: boolean): 射击拒绝原因 | null {
+  开火原因(player: 玩家状态, time: number, automaticHeld: boolean, 档位?: 射击档位): 射击拒绝原因 | null {
     const def = 武器表[player.weapon];
     const slot = player.weapons[player.weapon];
     if (!slot) return '无武器';
     if (!player.alive) return '已死亡';
     if (time < player.切换完毕At) return '切换中';
     if (time < player.reloadUntil) return '换弹中';
-    if (time - player.lastFireAt < 射击间隔(def) * 1000) return '超出射速';
-    if (def.id !== 'fists' && slot.magazine <= 0) return '弹匣为空';
     if (!def.automatic && automaticHeld) return '连发武器要求按下';
+    const 间隔秒 = 武器射击间隔秒(def, 档位);
+    if (time - player.lastFireAt + 节奏容差毫秒 < 间隔秒 * 1000) return '超出射速';
+    if (def.id !== 'fists' && slot.magazine <= 0) return '弹匣为空';
     return null;
   }
-  开火(player: 玩家状态, time: number, automaticHeld: boolean, events: 领域事件[]): boolean {
-    const 原因 = this.开火原因(player, time, automaticHeld);
+  开火(player: 玩家状态, time: number, automaticHeld: boolean, events: 领域事件[], 档位?: 射击档位): boolean {
+    const 原因 = this.开火原因(player, time, automaticHeld, 档位);
     if (原因 !== null) {
       日志实例().追踪('战斗', '射击被拒', { 玩家: player.id, 武器: player.weapon, 原因 });
       return false;

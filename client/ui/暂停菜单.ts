@@ -9,22 +9,16 @@ import type { 完成度明细, 任务快照项 } from '../gameplay/世界客户�
 import { 非零犯罪记录 } from '../../shared/domain/犯罪记录.js';
 import { 体型标题键, type 主角编号, type 主角页快照 } from '../../shared/domain/玩家状态.js';
 import { 游戏时钟时分 } from '../../shared/domain/世界时钟.js';
+import { 地图兴趣点列表 } from '../world/js/地图兴趣点.js';
+import { 距离文本 } from './游戏HUD.js';
+import { 暂停页签定义, 下一个暂停页签, 主菜单页签归属, type 暂停页签编号 } from '../../shared/domain/暂停菜单结构.js';
 
-export const 暂停标签定义 = Object.freeze([
-  Object.freeze({ 编号: '主角', 按钮id: 'pause-profile', 页面id: 'pause-page-主角', 标题键: '暂停.主角' }),
-  Object.freeze({ 编号: '地图', 按钮id: 'pause-map', 页面id: 'pause-page-地图', 标题键: '暂停.地图' }),
-  Object.freeze({ 编号: '简报', 按钮id: 'pause-brief', 页面id: 'pause-page-简报', 标题键: '暂停.简报' }),
-  Object.freeze({ 编号: '进度', 按钮id: 'pause-progress', 页面id: 'pause-page-进度', 标题键: '暂停.进度' })
-] as const);
-
-export type 暂停标签编号 = (typeof 暂停标签定义)[number]['编号'];
-
-export type 工具页编号 = '游戏' | '联机';
+export type 工具页编号 = '游戏';
 
 export type 主菜单动作 = '页签' | '工具' | '商店' | '帮助' | '摄影棚' | '设置' | '重试检查点' | '重启任务' | '禁用';
 
 export const 主菜单项定义 = Object.freeze([
-  Object.freeze({ 编号: '地图', 按钮id: 'pause-menu-map', 标题键: '主菜单.地图', 动作: '页签' as 主菜单动作, 目标: '地图' as 暂停标签编号 }),
+  Object.freeze({ 编号: '地图', 按钮id: 'pause-menu-map', 标题键: '主菜单.地图', 动作: '页签' as 主菜单动作, 目标: '地图' }),
   Object.freeze({ 编号: '游戏', 按钮id: 'pause-menu-game', 标题键: '主菜单.游戏', 动作: '工具' as 主菜单动作, 目标: '游戏' as 工具页编号 }),
   Object.freeze({ 编号: '商店', 按钮id: 'pause-menu-store', 标题键: '主菜单.商店', 动作: '商店' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '帮助', 按钮id: 'pause-menu-help', 标题键: '主菜单.帮助', 动作: '帮助' as 主菜单动作, 目标: '' }),
@@ -32,10 +26,6 @@ export const 主菜单项定义 = Object.freeze([
   Object.freeze({ 编号: '设置', 按钮id: 'pause-menu-settings', 标题键: '主菜单.设置', 动作: '设置' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '重试检查点', 按钮id: 'pause-menu-retry', 标题键: '主菜单.重试检查点', 动作: '重试检查点' as 主菜单动作, 目标: '' }),
   Object.freeze({ 编号: '重启任务', 按钮id: 'pause-menu-restart', 标题键: '主菜单.重启任务', 动作: '重启任务' as 主菜单动作, 目标: '' })
-] as const);
-
-export const 扩展菜单项定义 = Object.freeze([
-  Object.freeze({ 编号: '联机', 按钮id: 'pause-menu-online', 标题键: '暂停.联机' })
 ] as const);
 
 export type 重开可用状态 = { 重试检查点: boolean; 重启任务: boolean };
@@ -48,14 +38,6 @@ export function 重开可用项(任务列表: ReadonlyArray<{ status?: unknown }
   };
 }
 
-
-export function 下一个暂停标签(编号: unknown, 偏移: unknown): 暂停标签编号 {
-  const 总数 = 暂停标签定义.length;
-  const 序号 = 暂停标签定义.findIndex(定义 => 定义.编号 === String(编号));
-  const 步 = Number.isFinite(Number(偏移)) ? Math.trunc(Number(偏移)) : 0;
-  const 起点 = 序号 >= 0 ? 序号 : 0;
-  return 暂停标签定义[((起点 + 步) % 总数 + 总数) % 总数].编号;
-}
 
 export function 暂停方向偏移(键码: unknown): number {
   if (键码 === 'ArrowRight' || 键码 === 'ArrowDown') return 1;
@@ -74,11 +56,8 @@ type 世界接口 = {
   完成度?: () => 完成度明细 | null;
   接受任务?: (任务id: string) => void;
   发送动作?: (动作: string, 参数?: Record<string, unknown>) => void;
-  加载好友?: () => Promise<void>;
   停止?: () => void;
   启动?: () => void;
-  组队状态?: 'none' | 'invited' | 'formed';
-  队伍状态快照?: () => 'none' | 'invited' | 'formed';
 };
 
 type 窗口扩展 = 资产窗口 & {
@@ -100,6 +79,8 @@ const 统计项: ReadonlyArray<{ 键: keyof 完成度明细; 标题键: string }
   { 键: '金牌', 标题键: '统计.金牌' },
   { 键: '总', 标题键: '统计.总' }
 ];
+
+type 地图兴趣点项 = { 类别: string; id: string; x: number; z: number; 名称键: string };
 
 function 建元素(标签: string, 类名 = '', 文字 = ''): HTMLElement {
   const 节点 = document.createElement(标签);
@@ -154,13 +135,17 @@ function 百分比数值(值: unknown): number {
 
 export class 暂停菜单 {
   private 面板: HTMLElement | null = null;
-  private readonly 按钮表 = new Map<暂停标签编号, HTMLButtonElement>();
-  private readonly 页面表 = new Map<暂停标签编号, HTMLElement>();
+  private readonly 按钮表 = new Map<暂停页签编号, HTMLButtonElement>();
+  private readonly 页面表 = new Map<暂停页签编号, HTMLElement>();
   private readonly 工具页表 = new Map<工具页编号, HTMLElement>();
   private readonly 主菜单按钮表 = new Map<string, HTMLButtonElement>();
-  private 当前标签: 暂停标签编号 = '主角';
+  private 当前标签: 暂停页签编号 = '地图';
   private 工具页: 工具页编号 | null = null;
   private 自身快照: Record<string, unknown> | null = null;
+  private 自身位置: { x: number; z: number } | null = null;
+  private 上次目的地签名 = '';
+  private 选定航点: { x: number; z: number; name: string } | null = null;
+  private readonly 兴趣点: 地图兴趣点项[] = 地图兴趣点列表() as 地图兴趣点项[];
   private 选中任务id = '';
   private 存档页: 存档界面 | null = null;
   private 取消退出绑定: (() => void) | null = null;
@@ -171,7 +156,7 @@ export class 暂停菜单 {
   private readonly 点击标签 = (event: Event) => {
     const 按钮 = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
     const 编号 = 按钮?.getAttribute('data-暂停标签');
-    if (编号) this.选择标签(编号 as 暂停标签编号, false);
+    if (编号) this.选择标签(编号 as 暂停页签编号, false);
   };
   private readonly 点击主菜单 = (event: Event) => {
     const 按钮 = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
@@ -182,7 +167,12 @@ export class 暂停菜单 {
     const 详情 = (event as CustomEvent<{ self?: Record<string, unknown> }>).detail;
     const self = 详情?.self;
     this.自身快照 = self && typeof self === 'object' ? self : null;
+    const 位置 = self && typeof self.position === 'object' && self.position ? self.position as { x?: unknown; z?: unknown } : null;
+    const 横 = Number(位置?.x);
+    const 纵 = Number(位置?.z);
+    this.自身位置 = Number.isFinite(横) && Number.isFinite(纵) ? { x: 横, z: 纵 } : null;
     if (this.当前标签 === '主角' && this.工具页 === null) this.渲染主角页();
+    if (this.当前标签 === '地图' && this.工具页 === null) this.渲染地图();
   };
   private readonly 按键 = (event: KeyboardEvent) => {
     const 面板 = this.面板;
@@ -204,7 +194,7 @@ export class 暂停菜单 {
     const 编号 = 标签.getAttribute('data-暂停标签');
     if (!编号) return;
     if (event.code === 'Home' || event.code === 'End') {
-      const 目标标签 = event.code === 'Home' ? 暂停标签定义[0].编号 : 暂停标签定义[暂停标签定义.length - 1].编号;
+      const 目标标签 = event.code === 'Home' ? 暂停页签定义[0].编号 : 暂停页签定义[暂停页签定义.length - 1].编号;
       event.preventDefault();
       event.stopImmediatePropagation();
       this.选择标签(目标标签, true);
@@ -214,7 +204,7 @@ export class 暂停菜单 {
     if (!偏移) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    this.选择标签(下一个暂停标签(编号, 偏移), true);
+    this.选择标签(下一个暂停页签(编号, 偏移), true);
   };
   private readonly 暂停显示监听 = (event: Event) => {
     if (!(event as CustomEvent<boolean>).detail) return;
@@ -250,7 +240,7 @@ export class 暂停菜单 {
       this.选择标签(this.当前标签, true);
       return;
     }
-    this.选择标签(下一个暂停标签(this.当前标签, 偏移), true);
+    this.选择标签(下一个暂停页签(this.当前标签, 偏移), true);
   };
   private readonly 手柄确认 = () => {
     if (this.面板?.classList.contains('hidden') !== false) return;
@@ -263,7 +253,7 @@ export class 暂停菜单 {
     this.面板 = document.getElementById('pause-panel');
     this.挂载退出确认();
     this.确保存档页();
-    for (const 定义 of 暂停标签定义) {
+    for (const 定义 of 暂停页签定义) {
       const 按钮 = document.getElementById(定义.按钮id) as HTMLButtonElement | null;
       const 页面 = document.getElementById(定义.页面id) as HTMLElement | null;
       if (按钮) {
@@ -272,20 +262,19 @@ export class 暂停菜单 {
       }
       if (页面) this.页面表.set(定义.编号, 页面);
     }
-    for (const 编号 of ['游戏', '联机'] as const) {
-      const 页面 = document.getElementById(`pause-page-${编号}`);
-      if (页面) this.工具页表.set(编号, 页面);
-    }
-    for (const 定义 of [...主菜单项定义, ...扩展菜单项定义]) {
+    const 游戏工具页 = document.getElementById('pause-page-游戏');
+    if (游戏工具页) this.工具页表.set('游戏', 游戏工具页);
+    for (const 定义 of 主菜单项定义) {
       const 按钮 = document.getElementById(定义.按钮id) as HTMLButtonElement | null;
       if (!按钮) continue;
       按钮.addEventListener('click', this.点击主菜单);
       this.主菜单按钮表.set(定义.编号, 按钮);
     }
     this.绑定按钮();
+    this.迁移页签();
     this.注入主角样式();
     this.渲染主菜单();
-    this.选择标签('主角', false);
+    this.选择标签(暂停页签定义[0].编号, false);
     this.渲染头部();
     window.addEventListener('keydown', this.按键, true);
     window.addEventListener('leonida:pause-shown', this.暂停显示监听 as EventListener);
@@ -306,7 +295,7 @@ export class 暂停菜单 {
   }
 
   停止(): void {
-    for (const 定义 of 暂停标签定义) this.按钮表.get(定义.编号)?.removeEventListener('click', this.点击标签);
+    for (const 定义 of 暂停页签定义) this.按钮表.get(定义.编号)?.removeEventListener('click', this.点击标签);
     this.按钮表.clear();
     this.页面表.clear();
     window.removeEventListener('keydown', this.按键, true);
@@ -324,11 +313,11 @@ export class 暂停菜单 {
     this.自动存档 = null;
   }
 
-  选择标签(编号: 暂停标签编号, 聚焦: boolean): void {
-    const 有效 = 暂停标签定义.some(定义 => 定义.编号 === 编号) ? 编号 : '主角';
+  选择标签(编号: 暂停页签编号, 聚焦: boolean): void {
+    const 有效 = 暂停页签定义.some(定义 => 定义.编号 === 编号) ? 编号 : 暂停页签定义[0].编号;
     this.当前标签 = 有效;
     this.工具页 = null;
-    for (const 定义 of 暂停标签定义) {
+    for (const 定义 of 暂停页签定义) {
       const 按钮 = this.按钮表.get(定义.编号);
       const 页面 = this.页面表.get(定义.编号);
       const 激活 = 定义.编号 === 有效;
@@ -347,7 +336,7 @@ export class 暂停菜单 {
     const 页面 = this.工具页表.get(编号);
     if (!页面) return;
     this.工具页 = 编号;
-    for (const 定义 of 暂停标签定义) {
+    for (const 定义 of 暂停页签定义) {
       this.按钮表.get(定义.编号)?.setAttribute('aria-selected', 'false');
       const 标签页 = this.页面表.get(定义.编号);
       if (标签页) 标签页.hidden = true;
@@ -357,9 +346,6 @@ export class 暂停菜单 {
       this.渲染头部();
       if (this.存档页) this.存档页.刷新();
       else this.挂载存档界面();
-    } else {
-      this.渲染联机();
-      void this.刷新好友();
     }
     if (聚焦) 页面.focus({ preventScroll: true });
   }
@@ -368,7 +354,7 @@ export class 暂停菜单 {
     return this.工具页 !== null ? this.工具页表.get(this.工具页) : this.页面表.get(this.当前标签);
   }
 
-  private 填充页面(编号: 暂停标签编号): void {
+  private 填充页面(编号: 暂停页签编号): void {
     if (编号 === '主角') { this.渲染主角页(); return; }
     if (编号 === '地图') { this.渲染地图(); return; }
     if (编号 === '简报') { this.刷新任务页(); return; }
@@ -376,12 +362,16 @@ export class 暂停菜单 {
   }
 
   执行主菜单项(编号: string): void {
-    if (编号 === '联机') { this.打开工具页('联机'); return; }
     const 定义 = 主菜单项定义.find(项 => 项.编号 === 编号);
     if (!定义) return;
     switch (定义.动作) {
       case '页签':
-        this.选择标签(定义.目标 as 暂停标签编号, true);
+        if (定义.目标 === '地图' && this.当前标签 === '地图') {
+          window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: false }));
+          window.dispatchEvent(new Event('leonida:map-request'));
+          return;
+        }
+        this.选择标签(定义.目标 as 暂停页签编号, true);
         return;
       case '工具':
         this.打开工具页(定义.目标 as 工具页编号);
@@ -408,6 +398,60 @@ export class 暂停菜单 {
       case '禁用':
         return;
     }
+  }
+
+  private 迁移页签(): void {
+    if (!document.getElementById('pause-main-menu')) return;
+    const 主角页 = this.页面表.get('主角');
+    const 地图页 = this.页面表.get('地图');
+    const 简报页 = this.页面表.get('简报');
+    const 进度页 = this.页面表.get('进度');
+    if (!主角页 || !地图页 || !简报页 || !进度页) return;
+    const 标签栏 = document.getElementById('pause-tabs');
+    for (const 定义 of 暂停页签定义) {
+      const 按钮 = this.按钮表.get(定义.编号);
+      if (!按钮) continue;
+      按钮.textContent = 取文本(定义.标题键);
+      按钮.setAttribute('data-i18n', 定义.标题键);
+      按钮.dataset.暂停标签 = 定义.编号;
+      if (标签栏) 标签栏.appendChild(按钮);
+    }
+    const 页动作 = (页: HTMLElement): HTMLElement => {
+      let 容器 = 页.querySelector<HTMLElement>(':scope > .pause-tab-actions');
+      if (!容器) {
+        容器 = 建元素('div', 'pause-tab-actions');
+        页.appendChild(容器);
+      }
+      return 容器;
+    };
+    for (const 定义 of 主菜单项定义) {
+      const 按钮 = this.主菜单按钮表.get(定义.编号);
+      if (!按钮) continue;
+      const 归属 = 主菜单页签归属[定义.编号] ?? '进度';
+      const 页 = 归属 === '地图' ? 地图页 : 归属 === '简报' ? 简报页 : 进度页;
+      if (定义.编号 === '地图') {
+        按钮.textContent = 取文本('暂停.打开大地图');
+        按钮.setAttribute('data-i18n', '暂停.打开大地图');
+      }
+      页动作(页).appendChild(按钮);
+    }
+    const 好友面板 = document.getElementById('pause-friends');
+    if (好友面板) {
+      好友面板.textContent = 取文本('暂停.打开好友面板');
+      好友面板.setAttribute('data-i18n', '暂停.打开好友面板');
+      页动作(进度页).appendChild(好友面板);
+    }
+    const 退出 = document.getElementById('pause-exit');
+    if (退出) 页动作(进度页).appendChild(退出);
+    document.getElementById('pause-menu-online')?.remove();
+    document.getElementById('pause-page-联机')?.remove();
+    document.getElementById('pause-open-map')?.classList.add('hidden');
+    document.getElementById('pause-main-menu')?.remove();
+    document.getElementById('pause-main-note')?.remove();
+    const 简报标题 = 简报页.querySelector('h3');
+    if (简报标题) { 简报标题.textContent = 取文本('暂停.简报'); 简报标题.setAttribute('data-i18n', '暂停.简报'); }
+    const 进度标题 = 进度页.querySelector('h3');
+    if (进度标题) { 进度标题.textContent = 取文本('暂停.进度'); 进度标题.setAttribute('data-i18n', '暂停.进度'); }
   }
 
   private 打开商店(): void {
@@ -525,14 +569,6 @@ export class 暂停菜单 {
       世界?.停止?.();
       世界?.启动?.();
     });
-    document.getElementById('pause-refresh-friends')?.addEventListener('click', () => { void this.刷新好友(); });
-    document.getElementById('pause-invite')?.addEventListener('click', () => this.邀请附近玩家());
-  }
-
-  private 邀请附近玩家(): void {
-    const 世界 = 取世界();
-    const 动作 = 世界?.组队状态 === 'invited' ? 'team:accept' : 'team:invite';
-    window.dispatchEvent(new CustomEvent('leonida:player-action', { detail: 动作 }));
   }
 
   渲染头部(): void {
@@ -562,7 +598,7 @@ export class 暂停菜单 {
     const 主角 = (自身?.主角 && typeof 自身.主角 === 'object' ? 自身.主角 : null) as 主角页快照 | null;
     const 当前: 主角编号 = 主角?.当前 ?? (自身?.character === 'jason' ? 'jason' : 'lucia');
     const 资产 = 取窗口().__leonidaSelfAssets;
-    for (const 卡 of document.querySelectorAll<HTMLElement>('#pause-page-主角 .pause-actor')) {
+    for (const 卡 of document.querySelectorAll<HTMLElement>('.pause-actor')) {
       const 编号: 主角编号 = 卡.dataset.主角 === 'jason' ? 'jason' : 'lucia';
       const 是当前 = 编号 === 当前;
       卡.classList.toggle('pause-actor-current', 是当前);
@@ -606,12 +642,62 @@ export class 暂停菜单 {
 
   渲染地图(): void {
     const 节点 = document.getElementById('pause-waypoint');
-    if (!节点) return;
-    const 航点 = 取窗口().__leonidaWaypoint ?? null;
-    const 有效 = Boolean(航点) && Number.isFinite(Number(航点?.x)) && Number.isFinite(Number(航点?.z));
-    if (!有效 || !航点) { 节点.textContent = 取文本('暂停.无导航'); return; }
-    const 名称 = typeof 航点.name === 'string' && 航点.name.trim() ? 航点.name.trim() : `${Number(航点.x).toFixed(0)}, ${Number(航点.z).toFixed(0)}`;
-    节点.textContent = 取文本('暂停.当前导航').replace('{目标}', 名称);
+    if (节点) {
+      const 航点 = 取窗口().__leonidaWaypoint ?? this.选定航点;
+      const 有效 = Boolean(航点) && Number.isFinite(Number(航点?.x)) && Number.isFinite(Number(航点?.z));
+      if (!有效 || !航点) { 节点.textContent = 取文本('暂停.无导航'); }
+      else {
+        const 名称 = typeof 航点.name === 'string' && 航点.name.trim() ? 航点.name.trim() : `${Number(航点.x).toFixed(0)}, ${Number(航点.z).toFixed(0)}`;
+        节点.textContent = 取文本('暂停.当前导航').replace('{目标}', 名称);
+      }
+    }
+    this.渲染目的地();
+  }
+
+  private 渲染目的地(): void {
+    const 页面 = this.页面表.get('地图');
+    if (!页面 || !this.自身位置) return;
+    let 容器 = 页面.querySelector<HTMLElement>('#pause-destinations');
+    if (!容器) {
+      容器 = 建元素('div', 'pause-destinations');
+      容器.id = 'pause-destinations';
+      页面.querySelector('#pause-open-map')?.before(容器);
+    }
+    const 位置 = this.自身位置;
+    const 已见 = new Set<string>();
+    const 最近 = this.兴趣点
+      .filter(点 => 点.名称键 && Number.isFinite(点.x) && Number.isFinite(点.z))
+      .map(点 => ({ 点, 距离: Math.hypot(点.x - 位置.x, 点.z - 位置.z) }))
+      .sort((甲, 乙) => 甲.距离 - 乙.距离)
+      .filter(({ 点 }) => {
+        if (已见.has(点.名称键)) return false;
+        已见.add(点.名称键);
+        return true;
+      })
+      .slice(0, 6);
+    const 签名 = 最近.map(项 => `${项.点.id}|${Math.round(项.距离 / 25)}`).join(';');
+    if (签名 === this.上次目的地签名) return;
+    this.上次目的地签名 = 签名;
+    if (!最近.length) { 容器.replaceChildren(); 容器.hidden = true; return; }
+    容器.hidden = false;
+    const 标题 = 建元素('h4', 'pause-destinations-title', 取文本('地图.地标'));
+    const 列表 = 建元素('div', 'pause-destination-list');
+    for (const { 点, 距离 } of 最近) {
+      const 名称 = 取文本(点.名称键);
+      const 按钮 = document.createElement('button');
+      按钮.type = 'button';
+      按钮.className = 'pause-destination';
+      按钮.append(建元素('span', 'pause-destination-name', 名称), 建元素('small', 'pause-destination-distance', 距离文本(距离)));
+      按钮.setAttribute('aria-label', `${名称} ${取文本('手机.地图.设为航点')}`);
+      按钮.addEventListener('click', () => {
+        this.选定航点 = { x: 点.x, z: 点.z, name: 名称 };
+        window.dispatchEvent(new CustomEvent('leonida:waypoint', { detail: this.选定航点 }));
+        this.上次目的地签名 = '';
+        this.渲染地图();
+      });
+      列表.appendChild(按钮);
+    }
+    容器.replaceChildren(标题, 列表, 建元素('p', 'pause-note', 取文本('地图.筛选说明')));
   }
 
   任务日志动作(): 任务日志动作 {
@@ -679,39 +765,5 @@ export class 暂停菜单 {
       卡.appendChild(轨道);
       return 卡;
     }));
-  }
-
-  渲染联机(): void {
-    const 在线 = 取窗口().__leonidaLatestPlayers;
-    const 玩家 = document.getElementById('pause-players');
-    if (玩家) 玩家.textContent = String(Array.isArray(在线) ? 在线.length : 0);
-    const 队伍 = document.getElementById('pause-crew');
-    if (队伍) {
-      const 世界 = 取世界();
-      const 状态 = 世界?.队伍状态快照?.() ?? 世界?.组队状态;
-      队伍.textContent = 取文本(状态 === 'invited' ? '暂停.队伍.邀请' : 状态 === 'formed' ? '暂停.队伍.已组队' : '暂停.队伍.无');
-    }
-    this.镜像好友();
-  }
-
-  镜像好友(): void {
-    const 容器 = document.getElementById('pause-friend-list');
-    if (!容器) return;
-    const 源 = document.getElementById('friend-list');
-    const 行 = 源 ? [...源.querySelectorAll<HTMLElement>('.friend-row')].map(按钮 => {
-      const 片段 = [...按钮.querySelectorAll('span')];
-      const 名称 = 片段[0]?.textContent || '';
-      const 状态 = 片段[1]?.textContent || '';
-      const 行节点 = 建元素('div', 'pause-friend');
-      行节点.append(建元素('span', '', 名称), 建元素('small', '', 状态));
-      return 行节点;
-    }) : [];
-    if (!行.length) { 容器.replaceChildren(建空状态('暂停.好友空')); return; }
-    容器.replaceChildren(...行);
-  }
-
-  async 刷新好友(): Promise<void> {
-    try { await 取世界()?.加载好友?.(); } catch {}
-    this.镜像好友();
   }
 }

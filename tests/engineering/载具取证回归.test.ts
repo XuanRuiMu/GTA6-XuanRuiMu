@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import os from 'node:os';
 import * as 判据 from '../../shared/domain/取证判据.js';
 
-const 证据目录 = resolve(process.env.GTA6_取证目录 || resolve(process.env.USERPROFILE || os.homedir(), '.capy/drive/captain-gta6/renders/CAPY-53'));
+const 证据目录 = resolve(process.env.GTA6_取证目录 || '临时文件/载具取证');
 const 结果文件 = resolve(process.env.GTA6_取证结果 || '临时文件/载具取证/结果.json');
 const 跳变判据 = 0.25;
 const 画面偏移判据 = 10;

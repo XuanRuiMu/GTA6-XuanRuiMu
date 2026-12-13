@@ -86,6 +86,21 @@ export function 识别可见(描述: 识别描述): 识别类别[] {
   return 识别类别表.filter(类别 => 描述[类别] >= 识别参数.显示阈值);
 }
 
+export type 通缉星态 = '亮' | '灰' | '空心' | '警告' | '全灭';
+export const 通缉星态顺序: readonly 通缉星态[] = Object.freeze(['亮', '灰', '空心', '警告', '全灭']);
+
+export function 判定通缉星态(状态: 通缉状态 | string | null | undefined, 星级: unknown, 描述?: 识别描述 | null): 通缉星态 {
+  const 级 = Math.max(0, Math.min(6, Math.floor(Number(星级) || 0)));
+  if (级 === 0) return '全灭';
+  const 原态 = String(状态 ?? '').trim().toLowerCase();
+  if (原态 === 'responding' && 级 === 1) return '警告';
+  if (原态 === 'searching') {
+    const 有描述 = Boolean(描述) && 识别类别表.some(类别 => Number(描述?.[类别]) >= 识别参数.显示阈值);
+    return 有描述 ? '灰' : '空心';
+  }
+  return '亮';
+}
+
 export function 写入识别(描述: 识别描述, 类别: 识别类别, 强度: number): void {
   if (!识别类别表.includes(类别)) return;
   const 数 = Number.isFinite(强度) ? 强度 : 0;
@@ -503,6 +518,9 @@ export class 通缉领域 {
     if (退出秒 > 0) this.searchRadius = Math.max(this.searchRadius, 原热区);
     events.push({ type: 'wanted:cleared', actorId: this.player.id, payload: { reason, 冷却秒: 退出秒 } });
     return true;
+  }
+  星态(): 通缉星态 {
+    return 判定通缉星态(this.state, this.player.wantedLevel, this.识别.描述);
   }
   热区(): 通缉热区 | null {
     if (!this.searchCenter) return null;

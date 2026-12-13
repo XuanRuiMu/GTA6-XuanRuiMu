@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { 模式表, 默认模式, 归一模式, 下一模式, 读取模式, 写入模式 } = require('./窗口模式.cjs');
+const { 建登录存储 } = require('./登录存储.cjs');
 
 const 线上源地址 = process.env.GTA6_DESKTOP_ORIGIN || 'https://gta6.xuanruimu.top';
 const 应用名 = '侠盗猎车手';
@@ -79,36 +80,11 @@ function 写入本地端口(端口) {
   } catch {}
 }
 
-function 读取登录信息() {
-  try {
-    const 内容 = JSON.parse(fs.readFileSync(登录信息路径(), 'utf8'));
-    return 内容 && typeof 内容 === 'object' && !Array.isArray(内容) ? 内容 : null;
-  } catch {
-    return null;
-  }
-}
-
-function 写入登录信息(信息) {
-  if (!信息 || typeof 信息 !== 'object' || Array.isArray(信息)) return false;
-  try {
-    fs.mkdirSync(path.dirname(登录信息路径()), { recursive: true });
-    const 临时 = `${登录信息路径()}.tmp`;
-    fs.writeFileSync(临时, JSON.stringify(信息), { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(临时, 登录信息路径());
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function 清除登录信息() {
-  try {
-    fs.rmSync(登录信息路径(), { force: true });
-    return true;
-  } catch {
-    return false;
-  }
-}
+let 登录存储 = null;
+const 取登录存储 = () => {
+  if (!登录存储) 登录存储 = 建登录存储({ 路径: 登录信息路径(), 告警: (码, 细节, 级别) => (级别 === 'error' ? console.error : console.warn)('GTA6_DESKTOP_LOGIN', 码, JSON.stringify(细节)) });
+  return 登录存储;
+};
 
 const 模式窗口参数 = (模式) => {
   if (模式 === '无边框') return { frame: false, fullscreen: false, resizable: true, maximizable: false, movable: true };
@@ -444,9 +420,16 @@ function 注册窗口通道() {
     主窗口?.close();
     return true;
   });
-  ipcMain.handle('gta6:登录:读取', () => 读取登录信息());
-  ipcMain.handle('gta6:登录:保存', (事件, 信息) => 写入登录信息(信息));
-  ipcMain.handle('gta6:登录:清除', () => 清除登录信息());
+  ipcMain.handle('gta6:登录:读取', () => {
+    try {
+      return 取登录存储().读取();
+    } catch (错误) {
+      console.error('GTA6_DESKTOP_LOGIN', '登录读取异常', JSON.stringify({ 码: (错误 && 错误.code) || '' }));
+      return null;
+    }
+  });
+  ipcMain.handle('gta6:登录:保存', (事件, 补丁) => 取登录存储().写入(补丁));
+  ipcMain.handle('gta6:登录:清除', () => 取登录存储().清除());
 }
 
 if (!app.requestSingleInstanceLock()) {

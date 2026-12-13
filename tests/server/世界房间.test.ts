@@ -310,7 +310,7 @@ test('战斗_开火由服务端增加通缉和犯罪档案', () => {
 
 test('战斗_命中由服务端距离和方向判定且死亡拒绝操作', () => {
   let 现在 = 1_700_000_000_000;
-  const room = new 世界房间('leonida-1', () => 现在);
+  const room = new 世界房间('leonida-1', () => 现在, () => 0);
   const 甲 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -362,7 +362,7 @@ test('警察_通缉后被逮捕只扣口袋现金不判死亡', () => {
 });
 
 test('战斗_无目标声明时按服务端朝向选择最近命中', () => {
-  const room = new 世界房间();
+  const room = new 世界房间('最近命中房', () => 1_700_000_000_000, () => 0);
   const 甲 = room.加入('a', '甲', { weapons: { pistol: { magazine: 12, reserve: 12 } }, currentWeapon: 'pistol' });
   const 乙 = room.加入('b', '乙', null);
   const 丙 = room.加入('c', '丙', null);
@@ -1355,7 +1355,7 @@ test('室内_服务端保存局部坐标且世界位置冻结', () => {
 });
 
 test('室内_局部位移按帧速率限幅不瞬移', () => {
-  const room = new 世界房间();
+  const room = new 世界房间('室内限幅', () => 1_700_000_000_000);
   const player = room.加入('a', '甲', null);
   const 场所 = 室内场所表['shang-dian-bianli'];
   player.position = { ...入门位置(场所) };

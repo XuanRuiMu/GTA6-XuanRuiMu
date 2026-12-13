@@ -1,8 +1,30 @@
-import type { 武器编号 } from './武器定义.js';
+import {
+  是武器编号,
+  type 武器编号,
+  type 武器携行类别,
+  type 携行配置
+} from './武器定义.js';
 
-export const 轮盘页签表 = Object.freeze(['武器', '投掷物'] as const);
+export const 轮盘页签表 = Object.freeze(['武器'] as const);
 export type 轮盘页签 = (typeof 轮盘页签表)[number];
-export type 轮盘槽位 = { 索引: number; 角度度: number; 武器: 武器编号 | null };
+
+export const 轮盘槽位类别表: readonly 武器携行类别[] = Object.freeze([
+  '空手',
+  '手枪',
+  '手枪',
+  '长枪',
+  '长枪',
+  '近战',
+  '爆炸物',
+  '装备'
+]);
+
+export type 轮盘槽位 = {
+  索引: number;
+  角度度: number;
+  类别: 武器携行类别;
+  武器: 武器编号 | null;
+};
 
 export const 轮盘参数 = Object.freeze({
   槽位数: 8,
@@ -11,24 +33,12 @@ export const 轮盘参数 = Object.freeze({
   死区比例: 0.18,
   触屏拖拽阈值: 0.22,
   取消拖拽比例: 1.08,
-  跨页签横向占比: 0.62,
-  跨页签最小比例: 0.55,
   弹簧毫秒: 180,
   时间减速比例: 0.25
 });
 
-export const 轮盘槽位表: Readonly<Record<轮盘页签, readonly (武器编号 | null)[]>> = Object.freeze({
-  武器: Object.freeze(['fists', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper', null, null] as const),
-  投掷物: Object.freeze(['grenade', null, null, null, null, null, null, null] as const)
-});
-
-export function 规范页签(值: unknown): 轮盘页签 {
-  return 值 === '投掷物' ? '投掷物' : '武器';
-}
-
-export function 页签偏移(页签: 轮盘页签, 步: 1 | -1): 轮盘页签 {
-  const 序 = 轮盘页签表.indexOf(页签);
-  return 轮盘页签表[(序 + 步 + 轮盘页签表.length) % 轮盘页签表.length];
+export function 规范页签(_值: unknown): 轮盘页签 {
+  return '武器';
 }
 
 export function 槽位角度(索引: number): number {
@@ -41,9 +51,32 @@ export function 角度弧度(索引: number): number {
   return 槽位角度(索引) * Math.PI / 180 - Math.PI / 2;
 }
 
-export function 页签槽位(页签: unknown): 轮盘槽位[] {
-  const 列表 = 轮盘槽位表[规范页签(页签)];
-  return 列表.map((武器, 索引) => ({ 索引, 角度度: 槽位角度(索引), 武器 }));
+export function 槽位类别(索引: unknown): 武器携行类别 | null {
+  const 数 = Math.floor(Number(索引));
+  if (!Number.isFinite(数) || 数 < 0) return null;
+  const 归一 = 数 % 轮盘参数.槽位数;
+  return 轮盘槽位类别表[归一] ?? null;
+}
+
+export function 类别槽位(类别: 武器携行类别): number[] {
+  const 结果: number[] = [];
+  轮盘槽位类别表.forEach((值, 索引) => { if (值 === 类别) 结果.push(索引); });
+  return 结果;
+}
+
+export function 固定槽位(携行?: 携行配置): 轮盘槽位[] {
+  const 已用 = new Map<武器携行类别, number>();
+  return 轮盘槽位类别表.map((类别, 索引) => {
+    const 序 = 已用.get(类别) ?? 0;
+    已用.set(类别, 序 + 1);
+    const 列表 = 携行?.[类别];
+    const 武器 = Array.isArray(列表) ? 列表[序] ?? null : null;
+    return { 索引, 角度度: 槽位角度(索引), 类别, 武器 };
+  });
+}
+
+export function 页签槽位(_页签: unknown, 携行?: 携行配置): 轮盘槽位[] {
+  return 固定槽位(携行);
 }
 
 export function 角度转槽位(角度度: unknown): number {
@@ -77,16 +110,6 @@ export function 方向转槽位(指针: 指针向量, 半径: number, 死区比�
   return 角度转槽位(指针角度度(指针));
 }
 
-export function 跨页签方向(指针: 指针向量, 半径: number): 1 | -1 | null {
-  const 比例 = 指针比例(指针, 半径);
-  if (比例 < 轮盘参数.跨页签最小比例) return null;
-  const 横 = Number(指针.横);
-  const 纵 = Number(指针.纵);
-  if (!Number.isFinite(横) || !Number.isFinite(纵)) return null;
-  if (Math.abs(横) < Math.abs(纵) * 轮盘参数.跨页签横向占比) return null;
-  return 横 > 0 ? 1 : -1;
-}
-
 export function 应取消选择(指针: 指针向量, 半径: number): boolean {
   return 指针比例(指针, 半径) > 轮盘参数.取消拖拽比例;
 }
@@ -95,35 +118,20 @@ export function 触屏越过阈值(指针: 指针向量, 半径: number): boolea
   return 指针比例(指针, 半径) >= 轮盘参数.触屏拖拽阈值;
 }
 
-export function 槽位可选(页签: unknown, 索引: unknown, 拥有表: Record<string, unknown>): boolean {
-  const 列表 = 轮盘槽位表[规范页签(页签)];
-  const 序 = Math.floor(Number(索引));
-  if (!Number.isFinite(序) || 序 < 0 || 序 >= 列表.length) return false;
-  const 武器 = 列表[序];
-  if (!武器) return false;
-  return 拥有表[武器] === true;
-}
-
-export function 应置灰(页签: unknown, 索引: unknown, 拥有表: Record<string, unknown>): boolean {
-  return !槽位可选(页签, 索引, 拥有表);
-}
-
 export type 弹药显示 = { 主: string; 副: string; 显示: boolean };
 
-export function 槽位弹药显示(页签: unknown, 索引: unknown, 武器表数据: Record<string, { magazine?: unknown; reserve?: unknown } | undefined>): 弹药显示 {
-  const 列表 = 轮盘槽位表[规范页签(页签)];
-  const 序 = Math.floor(Number(索引));
-  const 武器 = 序 >= 0 && 序 < 列表.length ? 列表[序] : null;
-  if (!武器 || 武器 === 'fists') return { 主: '', 副: '', 显示: false };
-  const 槽 = 武器表数据[武器];
-  const 弹匣 = Math.max(0, Math.floor(Number(槽?.magazine)));
-  const 备弹 = Math.max(0, Math.floor(Number(槽?.reserve)));
-  if (!Number.isFinite(弹匣) && !Number.isFinite(备弹)) return { 主: '', 副: '', 显示: false };
-  return { 主: String(Number.isFinite(弹匣) ? 弹匣 : 0), 副: `/ ${Number.isFinite(备弹) ? 备弹 : 0}`, 显示: true };
-}
-
-export function 页签索引(页签: unknown): number {
-  return 轮盘页签表.indexOf(规范页签(页签));
+export function 武器弹药显示(武器: unknown, 武器表数据: Record<string, { magazine?: unknown; reserve?: unknown } | undefined>): 弹药显示 {
+  if (!是武器编号(武器) || 武器 === 'fists') return { 主: '', 副: '', 显示: false };
+  const 源 = 武器表数据 && typeof 武器表数据 === 'object' ? 武器表数据 : {};
+  const 槽 = Object.hasOwn(源, 武器) ? 源[武器] : undefined;
+  const 弹匣 = typeof 槽?.magazine === 'number' && Number.isFinite(槽.magazine) ? 槽.magazine : Number.NaN;
+  const 备弹 = typeof 槽?.reserve === 'number' && Number.isFinite(槽.reserve) ? 槽.reserve : Number.NaN;
+  const 有弹匣 = Number.isFinite(弹匣);
+  const 有备弹 = Number.isFinite(备弹);
+  if (!有弹匣 && !有备弹) return { 主: '', 副: '', 显示: false };
+  const 弹匣数 = 有弹匣 ? Math.min(999999, Math.max(0, Math.floor(弹匣))) : 0;
+  const 备弹数 = 有备弹 ? Math.min(999999, Math.max(0, Math.floor(备弹))) : 0;
+  return { 主: String(弹匣数), 副: 有备弹 ? `/ ${备弹数}` : '', 显示: true };
 }
 
 export function 槽位方位坐标(索引: number, 半径: number): { 横: number; 纵: number } {

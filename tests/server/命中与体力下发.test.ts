@@ -22,7 +22,7 @@ function 命中回执(room: 世界房间, id: string) {
 }
 
 test('命中回执_躯干命中给白档与躯干部位', () => {
-  const room = new 世界房间('命中档位房', () => 现在起);
+  const room = new 世界房间('命中档位房', () => 现在起, () => 0);
   const 甲 = room.加入('a', '甲', 持枪());
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -38,7 +38,7 @@ test('命中回执_躯干命中给白档与躯干部位', () => {
 });
 
 test('命中回执_爆头一枪手枪致死并给红档', () => {
-  const room = new 世界房间('爆头房', () => 现在起);
+  const room = new 世界房间('爆头房', () => 现在起, () => 0);
   const 甲 = room.加入('a', '甲', 持枪());
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -55,7 +55,7 @@ test('命中回执_爆头一枪手枪致死并给红档', () => {
 });
 
 test('命中回执_近距离霰弹爆头才允许断肢', () => {
-  const room = new 世界房间('断肢房', () => 现在起);
+  const room = new 世界房间('断肢房', () => 现在起, () => 0);
   const 甲 = room.加入('a', '甲', 持枪('shotgun', 8));
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -66,7 +66,7 @@ test('命中回执_近距离霰弹爆头才允许断肢', () => {
   assert.equal(回执[0]?.payload?.部位, '头');
   assert.equal(回执[0]?.payload?.可断肢, true);
   assert.equal(乙.alive, false);
-  const 远房 = new 世界房间('远断肢房', () => 现在起);
+  const 远房 = new 世界房间('远断肢房', () => 现在起, () => 0);
   const 丙 = 远房.加入('a', '甲', 持枪('shotgun', 8));
   const 丁 = 远房.加入('b', '乙', null);
   丙.position = { x: 0, y: 0, z: 0 };
@@ -79,7 +79,7 @@ test('命中回执_近距离霰弹爆头才允许断肢', () => {
 });
 
 test('命中回执_四肢打残给黄档', () => {
-  const room = new 世界房间('致残房', () => 现在起);
+  const room = new 世界房间('致残房', () => 现在起, () => 0);
   const 甲 = room.加入('a', '甲', 持枪());
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -95,7 +95,7 @@ test('命中回执_四肢打残给黄档', () => {
 });
 
 test('体力_冲刺下降_停下回升_并写进快照', () => {
-  const room = new 世界房间('体力房', () => 现在起);
+  const room = new 世界房间('体力房', () => 现在起, () => 0);
   const 甲 = room.加入('a', '甲', null);
   甲.position = { x: 0, y: 0, z: 0 };
   assert.equal(room.快照('a').self?.体力, 体力上限);
@@ -115,7 +115,7 @@ test('体力_冲刺下降_停下回升_并写进快照', () => {
 });
 
 test('体力_行走不扣体力', () => {
-  const room = new 世界房间('走房', () => 现在起);
+  const room = new 世界房间('走房', () => 现在起, () => 0);
   const 甲 = room.加入('a', '甲', null);
   甲.position = { x: 0, y: 0, z: 0 };
   for (let 次 = 1; 次 <= 20; 次++) {
@@ -126,7 +126,7 @@ test('体力_行走不扣体力', () => {
 });
 
 test('通缉状态_犯罪后下发 responding 并在快照里可读', () => {
-  const room = new 世界房间('通缉状态房', () => 现在起);
+  const room = new 世界房间('通缉状态房', () => 现在起, () => 0);
   const 甲 = room.加入('a', '甲', null);
   甲.position = { x: 0, y: 0, z: 0 };
   assert.equal(room.快照('a').self?.通缉状态, 'none');
@@ -135,7 +135,7 @@ test('通缉状态_犯罪后下发 responding 并在快照里可读', () => {
 });
 
 test('近战_拳头走独立事件并结算伤害与档位', () => {
-  const room = new 世界房间('近战房', () => 现在起);
+  const room = new 世界房间('近战房', () => 现在起, () => 0);
   const 甲 = room.加入('a', '甲', null);
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -156,7 +156,7 @@ test('近战_拳头走独立事件并结算伤害与档位', () => {
 });
 
 test('近战_重击更疼且冷却更长_持枪不能近战', () => {
-  const room = new 世界房间('近战房二', () => 现在起);
+  const room = new 世界房间('近战房二', () => 现在起, () => 0);
   const 甲 = room.加入('a', '甲', null);
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -171,7 +171,7 @@ test('近战_重击更疼且冷却更长_持枪不能近战', () => {
 });
 
 test('近战_背后目标不在扇形内', () => {
-  const room = new 世界房间('近战房三', () => 现在起);
+  const room = new 世界房间('近战房三', () => 现在起, () => 0);
   const 甲 = room.加入('a', '甲', null);
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };

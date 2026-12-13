@@ -52,7 +52,7 @@ test('拒绝路径_空弹匣给出弹匣为空原因且不发枪口事件', () =
   const room = new 世界房间('空弹房', () => 现在);
   const 甲 = room.加入('a', '甲', 持枪('rifle', 1));
   甲.position = { x: 0, y: 0, z: 0 };
-  room.动作('a', 'combat:shoot');
+  room.动作('a', 'combat:shoot', true);
   assert.equal(甲.weapons.rifle?.magazine, 0, '第一发必须真的消耗掉唯一一发');
   现在 += 150;
   assert.equal(room.射击拒绝('a'), '弹匣为空');
@@ -67,20 +67,20 @@ test('拒绝路径_未知玩家不报原因且空手不发枪口事件', () => {
   assert.equal(room.射击拒绝('无此人'), null);
   const 甲 = room.加入('a', '甲', null);
   甲.position = { x: 0, y: 0, z: 0 };
-  room.动作('a', 'combat:shoot');
+  room.动作('a', 'combat:shoot', true);
   assert.equal(取出(room, 'a').filter(项 => 项.type === 'combat:shot').length, 0, '空手近战不得广播枪口事件');
 });
 
 test('载具爆炸_单区打穿后爆炸一次并结成爆炸通缉', () => {
   let 现在 = 现在起;
-  const room = new 世界房间('爆车房', () => 现在);
+  const room = new 世界房间('爆车房', () => 现在, () => 0);
   const 甲 = room.加入('a', '甲', 持枪('rifle', 30));
   放车(room, 'car-1', 0, 8);
   甲.position = { x: 0, y: 0, z: 0 };
   甲.heading = 0;
   for (let 次 = 0; 次 < 12; 次++) {
     现在 += 120;
-    room.动作('a', 'combat:shoot');
+    room.动作('a', 'combat:shoot', true);
   }
   const 全部 = 取出(room, 'a');
   const 爆炸 = 全部.filter(项 => 项.type === 'vehicle:exploded');
@@ -92,14 +92,14 @@ test('载具爆炸_单区打穿后爆炸一次并结成爆炸通缉', () => {
 
 test('载具爆炸_爆过的载具留下残骸且不再二次爆炸', () => {
   let 现在 = 现在起;
-  const room = new 世界房间('爆车房二', () => 现在);
+  const room = new 世界房间('爆车房二', () => 现在, () => 0);
   const 甲 = room.加入('a', '甲', 持枪('rifle', 30));
   放车(room, 'moto-1', 0, 8);
   甲.position = { x: 0, y: 0, z: 0 };
   甲.heading = 0;
   for (let 次 = 0; 次 < 20; 次++) {
     现在 += 120;
-    room.动作('a', 'combat:shoot');
+    room.动作('a', 'combat:shoot', true);
   }
   取出(room, 'a');
   assert.equal(room.载具损伤('moto-1')?.等级, '报废', '残骸保留在世界里');

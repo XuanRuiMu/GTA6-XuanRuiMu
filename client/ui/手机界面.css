@@ -1,0 +1,334 @@
+.phone-app-icon {
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: 0 0 8px;
+  color: var(--外观-字-04);
+}
+
+.phone-app[data-phoneShape='线框'] .phone-app-icon {
+  color: var(--外观-字-77);
+}
+
+.phone-app strong {
+  display: block;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.phone-app span {
+  display: block;
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--外观-字-69);
+}
+
+.phone-bell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--外观-字-93);
+}
+
+.phone-bell-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--外观-字-04);
+}
+
+.phone-bell-badge {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--外观-面-92);
+  color: var(--外观-字-04);
+  font: 800 9.5px/1.58 'Barlow Condensed', Impact, sans-serif;
+  text-align: center;
+}
+
+.phone-notify {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.phone-notify .phone-bell-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.phone-notification-icon {
+  display: inline-flex;
+  align-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  color: var(--外观-字-44);
+}
+
+.phone-notification-icon .phone-app-icon {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+.phone-lens-preview {
+  position: relative;
+  overflow: hidden;
+}
+
+.phone-lens-zoom,
+.phone-lens-filter,
+.phone-lens-pose {
+  position: absolute;
+  padding: 3px 8px;
+  border-radius: 9px;
+  background: var(--外观-面-124);
+  color: var(--外观-字-01);
+  font: 700 12px/1.5 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  letter-spacing: .02em;
+}
+
+.phone-lens-zoom {
+  top: 8px;
+  right: 10px;
+  background: var(--外观-面-92);
+  color: var(--外观-字-04);
+}
+
+.phone-lens-filter {
+  bottom: 8px;
+  left: 10px;
+}
+
+.phone-lens-pose {
+  bottom: 8px;
+  right: 10px;
+  background: var(--外观-面-92);
+}
+
+.phone-album-capacity {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+
+.phone-album-count {
+  font-size: 12px;
+  color: var(--外观-字-44);
+  letter-spacing: .05em;
+}
+
+.phone-album-slots {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.phone-album-slot {
+  height: 7px;
+  border-radius: 3px;
+  background: var(--外观-面-180);
+}
+
+.phone-album-slot[aria-current='true'] {
+  background: var(--外观-字-114);
+}
+
+.phone-bank-total {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--外观-面-184);
+  border-radius: 0;
+}
+
+.phone-bank-total dt {
+  font-size: 12px;
+  color: var(--外观-字-69);
+  letter-spacing: .08em;
+}
+
+.phone-bank-total dd {
+  margin: 0;
+  font-size: 20px;
+  color: var(--外观-字-01);
+}
+
+.phone-wallet-claim {
+  min-height: 44px;
+  border: 1px solid var(--外观-线-05);
+  border-radius: 12px;
+  background: var(--外观-面-203);
+  color: var(--外观-字-01);
+  font-weight: 800;
+  letter-spacing: .05em;
+}
+
+.phone-wallet-claim:disabled {
+  opacity: .45;
+}
+
+.phone-bank-asset.pending dd {
+  color: var(--外观-面-01);
+}
+
+.phone-selfie-poses {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.phone-waink-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 22px;
+  letter-spacing: -.03em;
+  color: var(--外观-字-01);
+}
+
+.phone-waink-tracks {
+  margin: 0 0 6px;
+  padding: 0 0 0 10px;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  grid-column: 1 / -1;
+  border-left: 2px solid var(--外观-面-130);
+}
+
+.phone-waink-track {
+  display: grid;
+  min-width: 0;
+  padding: 0 0 0 8px;
+}
+
+#phone-content .phone-waink-track-play {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--外观-字-69);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+#phone-content .phone-waink-track-play:hover {
+  background: var(--外观-面-180);
+  color: var(--外观-字-01);
+}
+
+.phone-waink-track[aria-current='true'] .phone-waink-track-play,
+#phone-content .phone-waink-track[aria-current='true'] .phone-waink-track-play {
+  background: var(--外观-面-180);
+  color: var(--外观-字-114);
+  font-weight: 800;
+}
+
+
+#phone-title {
+  letter-spacing: .02em;
+  line-height: 1.12;
+  font-variant-ligatures: none;
+  font-kerning: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  hyphens: none;
+}
+
+.phone-lens-watermark {
+  position: absolute;
+  right: 10px;
+  bottom: 34px;
+  opacity: .32;
+}
+
+.phone-lens-watermark .phone-app-icon {
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  color: var(--外观-字-04);
+}
+
+.phone-photo-placeholder {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  border-radius: 9px;
+  background-color: hsl(var(--phone-photo-hue, 200) 38% 22% / .92);
+  background-image: repeating-linear-gradient(135deg, hsl(var(--phone-photo-hue, 200) 44% 34% / .55) 0 8px, transparent 8px 18px);
+  box-shadow: inset 0 0 0 1px var(--外观-面-180);
+  color: var(--外观-字-04);
+}
+
+.phone-photo-media {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--外观-面-180);
+}
+
+.phone-photo-media .phone-photo-placeholder {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
+  border-radius: inherit;
+  box-shadow: none;
+}
+
+.phone-photo-media img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  aspect-ratio: auto;
+  opacity: 0;
+  transition: opacity .16s ease;
+}
+
+.phone-photo-media.phone-photo-loaded img {
+  opacity: 1;
+}
+
+.phone-bubble-photo {
+  width: 100%;
+  border-radius: 10px;
+}
+
+.phone-photo-detail .phone-photo-placeholder {
+  border-radius: 14px;
+}
+
+.phone-photo-detail .phone-photo-media {
+  border-radius: 14px;
+}
+
+.phone-photo-placeholder .phone-app-icon {
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  opacity: .62;
+}
+
+.phone-bank-assets .phone-bank-asset dt {
+  color: var(--外观-面-01);
+  opacity: .82;
+}
+
+.phone-bank-assets .phone-bank-asset dd {
+  color: var(--外观-面-01);
+}
+
+#phone-content button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}

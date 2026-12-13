@@ -4,6 +4,9 @@ import { 创建材质守护 } from './材质守护.js';
 import { 创建诊断, 诊断开启 } from './诊断.js';
 import { 安装绘制计数器 } from './绘制计数器.js';
 import { 街面命中参数, 街面击杀上报冷却毫秒 } from '../../../shared/domain/街面命中领域.js';
+import { 武器射击施加, 武器散布方向, 武器射击档位, 武器射击间隔秒, 节奏容差毫秒 } from '../../../shared/domain/武器领域.js';
+import { 武器表, 是武器编号 } from '../../../shared/domain/武器定义.js';
+import { 连发记录空, 推进连发记录 } from '../../../shared/domain/战斗领域.js';
 import { 推进游戏分钟, 游戏时钟时段, 时段对应预设, 取预设起始分钟 } from '../../../shared/domain/世界时钟.js';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, smoothstep, max } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
@@ -47,6 +50,7 @@ import { 启动设置同步 } from '../../ui/设置数据.js';
 import { 同步驾驶辅助到游戏 } from '../../ui/设置与引导.js';
 import { 篮球场地 } from '../../../shared/domain/篮球场地.js';
 import { 抢劫交互 } from './抢劫交互.js';
+import { 情景交互 } from './情景交互.js';
 import { 玩法交互 } from './玩法交互.js';
 import { 室内入口 } from './室内入口.js';
 import { 创建街道家具 } from './街道家具.js';
@@ -297,9 +301,10 @@ async function initApp() {
   });
   globalThis.__game.电台栏 = 电台栏;
   const 抢劫交互系统 = new 抢劫交互(controllerManager);
+  const 情景交互系统 = new 情景交互(controllerManager);
   const 玩法交互系统 = new 玩法交互(controllerManager);
   const 室内系统 = new 室内入口({ 场景: scene, 控制器: controllerManager, 相机: cameraSystem });
-  globalThis.__game.worldInteractions = { 抢劫: 抢劫交互系统, 玩法: 玩法交互系统 };
+  globalThis.__game.worldInteractions = { 抢劫: 抢劫交互系统, 玩法: 玩法交互系统, 情景: 情景交互系统 };
   globalThis.__game.室内 = 室内系统;
   globalThis.__game.区域切片 = 区域切片;
   globalThis.__game.区域 = { 开关: 切片设置, 切片段数: 区域切片?.统计 ?? null };
@@ -309,7 +314,7 @@ async function initApp() {
   globalThis.__game.材质守护 = 创建材质守护({ 场景: scene });
   const 诊断 = 诊断开启() ? 创建诊断({ 渲染器: renderer, 取材质守护: () => globalThis.__game?.材质守护 }) : null;
   if (诊断) globalThis.__game.诊断 = 诊断;
-  window.addEventListener('pagehide', () => { 电台栏.销毁(); 抢劫交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 街道家具系统.销毁(); 射击反馈系统.销毁(); 任务演出系统.销毁(); 战斗输入.销毁(); 街面涂鸦.销毁(); globalThis.__game.材质守护.停止(); 释放材质库(); }, { once: true });
+  window.addEventListener('pagehide', () => { 电台栏.销毁(); 抢劫交互系统.销毁(); 情景交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 街道家具系统.销毁(); 射击反馈系统.销毁(); 任务演出系统.销毁(); 战斗输入.销毁(); 街面涂鸦.销毁(); globalThis.__game.材质守护.停止(); 释放材质库(); }, { once: true });
   globalThis.dispatchEvent(new CustomEvent('leonida:ready'));
   window.addEventListener('pagehide', (event) => { if (!event.persisted) audioSystem.销毁(); });
   markInit('controllers');
@@ -955,38 +960,62 @@ async function initApp() {
     const 值 = typeof 通缉 === 'number' ? 通缉 : Number(通缉?.等级 ?? 通缉?.星级 ?? 自己?.通缉星级 ?? 自己?.wanted ?? 0);
     return Number.isFinite(值) ? 值 : 0;
   };
-  const 在射击靶玩法 = () => globalThis.__leonidaWorld?.快照?.self?.玩法?.类型 === '射击靶';
-  const 播放开火 = () => {
-    const 实体 = controllerManager.getActiveEntity();
-    if (实体?.type !== 'person') return;
-    audioSystem.枪声(实体);
-    射击反馈系统.开火(实体);
-    controllerManager.播放上半身('fire');
-  };
-  window.addEventListener('leonida:fire', () => {
-    if (在射击靶玩法()) 播放开火();
-  });
+  let 街道连发 = 连发记录空;
+  let 上次街面开火毫秒 = Number.NEGATIVE_INFINITY;
   const 街面射线 = new THREE.Vector3();
   let 街面击杀上报时刻 = Number.NEGATIVE_INFINITY;
-  window.addEventListener('leonida:fire', () => {
+  const 处理开火 = (事件) => {
+    const 实体 = controllerManager.getActiveEntity();
+    if (实体?.type !== 'person') return;
+    const 编号 = 取武器();
+    if (!是武器编号(编号)) return;
+    const 武器 = 武器表[编号];
+    const 瞄准 = 战斗输入.取状态().瞄准 === true;
+    const 档位 = 武器射击档位(武器, { 正在按住: 事件?.detail?.held === true, 正在瞄准: 瞄准 });
+    if (!档位) return;
+    const 现在 = performance.now();
+    const 间隔毫秒 = 武器射击间隔秒(武器, 档位) * 1000;
+    if (现在 - 上次街面开火毫秒 + 节奏容差毫秒 < 间隔毫秒) return;
+    上次街面开火毫秒 = 现在;
+    const 推进 = 推进连发记录(街道连发, { 武器: 编号, 现在毫秒: 现在, 间隔毫秒, 计入: 档位 === '连发' });
+    街道连发 = 推进.记录;
+    const 姿态 = globalThis.__leonidaWorld?.快照?.self?.姿态;
+    const 施加 = 武器射击施加(武器, {
+      档位,
+      瞄准: 瞄准 ? '瞄准' : '腰射',
+      姿态: 姿态?.蹲伏 === true ? '蹲' : '站',
+      连发序号: 推进.序号
+    });
+    if (!施加) return;
+    audioSystem.枪声(实体);
+    射击反馈系统.开火(实体, 施加);
+    controllerManager.播放上半身('fire');
     const 相机 = cameraSystem.camera;
-    const 方向 = 相机.getWorldDirection(街面射线);
+    const 视线 = 相机.getWorldDirection(街面射线);
+    const 方向 = 武器散布方向(武器, 视线, {
+      档位,
+      瞄准: 瞄准 ? '瞄准' : '腰射',
+      姿态: 姿态?.蹲伏 === true ? '蹲' : '站',
+      连发序号: 推进.序号
+    });
     const 命中 = trafficSystem.街面射击(
       { x: 相机.position.x, y: 相机.position.y, z: 相机.position.z },
-      { x: 方向.x, y: 方向.y, z: 方向.z },
-      街面命中参数.射程
+      方向,
+      街面命中参数.射程,
+      施加.街面冲击
     );
     if (!命中) return;
     射击反馈系统.落点({ x: 命中.x, y: 命中.y, z: 命中.z }, 命中.类型, 命中.部位);
+    if (命中.类型 === '行人') 射击反馈系统.命中模型(施加.单发伤害, 命中.部位);
     window.dispatchEvent(new CustomEvent('leonida:bullet-impact', {
       detail: { x: 命中.x, y: 命中.y, z: 命中.z, 表面: 取命中表面(命中.类型) }
     }));
     if (命中.类型 !== '行人') return;
-    const 现在 = performance.now();
     if (现在 - 街面击杀上报时刻 < 街面击杀上报冷却毫秒) return;
     街面击杀上报时刻 = 现在;
     globalThis.__leonidaWorld?.发送?.('traffic:street-kill', { x: Number(命中.x.toFixed(2)), z: Number(命中.z.toFixed(2)) });
-  });
+  };
+  window.addEventListener('leonida:fire', 处理开火);
   window.addEventListener('leonida:ped-sever', (事件) => {
     const 详情 = 事件?.detail;
     if (!详情) return;
@@ -1076,10 +1105,6 @@ async function initApp() {
     const 类型 = 事件?.detail?.type;
     if (类型 === 'player:damaged') 射击反馈系统.受击();
     else if (类型 === 'collection:found') audioSystem.拾取();
-    else if (类型 === 'combat:shot') {
-      const 详情 = 事件.detail;
-      if (详情?.actorId === 取自己编号() && 详情?.payload?.weaponId && 详情.payload.weaponId !== 'fists') 播放开火();
-    }
     else if (类型 === 'vehicle:damaged') 处理载具受损(事件.detail);
     else if (类型 === 'explosion') {
       const 点 = 事件.detail?.payload;

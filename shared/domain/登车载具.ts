@@ -4,7 +4,18 @@ export const 抢车半径米 = 1.9;
 export const 登车重试次数 = 6;
 export const 登车重试间隔毫秒 = 120;
 
-export type 登车候选 = { id: string; x: number; z: number };
+export type 登车来源 = '服务端' | '街面';
+
+export type 登车候选 = {
+  id: string;
+  x: number;
+  z: number;
+  来源?: 登车来源;
+  有司机?: boolean;
+  朝向?: number;
+  型号?: string;
+  槽?: number;
+};
 
 export function 到候选距离(位置: { x: number; z: number }, 候选: 登车候选): number {
   return Math.hypot(候选.x - 位置.x, 候选.z - 位置.z);
@@ -19,6 +30,12 @@ export type 登车交互结论 = {
   距离米: number;
   有司机: boolean;
   抢车: boolean;
+  来源: 登车来源;
+  x: number;
+  z: number;
+  朝向?: number;
+  型号?: string;
+  槽?: number;
 };
 
 export function 选最近登车候选(位置: { x: number; z: number }, 候选们: readonly 登车候选[]): 登车候选 | null {

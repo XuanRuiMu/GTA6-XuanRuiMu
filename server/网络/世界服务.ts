@@ -10,6 +10,8 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { 解析客户端消息, 协议版本, 协议兼容, type 服务端消息 } from '../../shared/protocol/消息协议.js';
 import { 反馈不存在原因, 反馈列表上限, 反馈已处理原因, 反馈频繁原因, 生成反馈列表, 统计未读 } from '../../shared/domain/反馈领域.js';
 import { 世界房间 } from '../world/世界房间.js';
+import { 区域天气引擎, 解析天气覆盖 } from '../../shared/domain/区域天气.js';
+import { 取预设起始分钟 } from '../../shared/domain/世界时钟.js';
 import { 登车拒绝文本键 } from '../../shared/domain/登车载具.js';
 import { 转账拒绝文案键 } from '../../shared/domain/转账领域.js';
 import { 队伍拒绝文案键 } from '../../shared/domain/队伍领域.js';
@@ -49,6 +51,7 @@ const 载具动作键: Readonly<Record<string, string>> = Object.freeze({
   STORAGE_FULL_COUNT: '载具.拒绝.超出件数',
   STORAGE_OVER_WEIGHT: '载具.拒绝.超出载重',
   STORAGE_NOT_ENOUGH: '载具.拒绝.数量不足',
+  STORAGE_CARRY_FULL: '载具.拒绝.携行已满',
   STORAGE_BACKPACK_FULL: '载具.拒绝.背包已满',
   VEHICLE_NOT_FOUND: '载具.拒绝.载具不在附近',
   TOO_FAR: '载具.拒绝.载具不在附近',
@@ -311,10 +314,31 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/world', maxPayload: 64 * 1024 });
   const room = options.房间 ?? new 世界房间();
+  const 区域天气 = new 区域天气引擎({ 种子: 91357, 季节日程: process.env.GTA6_季节日程, 游戏分钟: 取预设起始分钟('golden') });
+  区域天气.设置覆盖(解析天气覆盖(process.env.GTA6_天气覆盖));
+  let 区域天气上次 = Date.now();
+  const 挂区域天气 = (快照: ReturnType<typeof room.快照>): ReturnType<typeof room.快照> => {
+    const 现在 = Date.now();
+    区域天气.推进(Math.max(0, (现在 - 区域天气上次) / 1000));
+    区域天气上次 = 现在;
+    快照.room = { ...(快照.room ?? {}), 区域天气: 区域天气.快照() };
+    return 快照;
+  };
   if (options.存档库 === undefined) {
     存档库.准备().catch(() => 玩法日志('warn', '权威存档建表失败', { 表: 'GTA6权威存档' }));
   }
   if (process.env.GTA6_MOVE_PROBE) app.get('/debug/move-probe', (_req, res) => res.status(200).json({ status: 'ok', 记录: room.取移动探针() }));
+  if (process.env.GTA6_天气调度) app.post('/debug/weather', (req, res) => {
+    const 体 = (req.body ?? {}) as Record<string, unknown>;
+    const 区域 = typeof 体.区域 === 'string' ? 体.区域 : '';
+    const 天气 = typeof 体.天气 === 'string' ? 体.天气 : '';
+    if (区域 && 天气) {
+      if (!区域天气.设定区域天气(区域 as Parameters<typeof 区域天气.设定区域天气>[0], 天气 as Parameters<typeof 区域天气.设定区域天气>[1])) return res.status(400).json({ status: 'error', 原因: '未知区域或天气' });
+    }
+    if (体.飓风 === null) 区域天气.结束飓风();
+    else if (typeof 体.飓风 === 'string' && 体.飓风) 区域天气.启用飓风(体.飓风 as Parameters<typeof 区域天气.启用飓风>[0], Number.isFinite(体.强度) ? Number(体.强度) : 1);
+    return res.status(200).json({ status: 'ok', 快照: 区域天气.快照() });
+  });
   room.离线存档保存 = (id, save) => { 入队(async () => { await 桥.保存存档(id, save); }, '存档失败', { 用户: id, 来源: '离线' }); };
   room.资金变动提交 = ids => { for (const id of ids) 持久化(id); };
   const 保存反馈 = 桥.保存反馈 ? 桥.保存反馈.bind(桥) : null;
@@ -364,7 +388,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     for (const [socket, state] of sockets) {
       if (state.id) {
         const events = room.取出事件(state.id);
-        send(socket, { type: 'snapshot', ...room.快照(state.id), events });
+        send(socket, { type: 'snapshot', ...挂区域天气(room.快照(state.id)), events });
       }
     }
   };
@@ -449,7 +473,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
               send(旧连接, { type: 'error', code: 'SESSION_REPLACED', messageKey: '认证失败' });
               旧连接.close(1000, 'SESSION_REPLACED');
             }
-            return send(socket, { type: 'welcome', playerId: user.id, sessionToken, expiresAt, tickRate: 20, 协议版本, missionCatalog: room.任务目录快照(), snapshot: room.快照(user.id) });
+            return send(socket, { type: 'welcome', playerId: user.id, sessionToken, expiresAt, tickRate: 20, 协议版本, missionCatalog: room.任务目录快照(), snapshot: 挂区域天气(room.快照(user.id)) });
           } catch {
             state.认证中 = false;
             throw new Error('AUTH_JOIN_FAILED');
@@ -492,7 +516,11 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'weapon:reload') return void 执行动作('reload');
         if (message.type === 'weapon:fire') return void 执行动作('fire', message.held);
         if (message.type === 'weapon:cycle') return void 执行动作('weapon:cycle', message.direction);
-        if (message.type === 'combat:shoot') return void 执行动作('combat:shoot', message.held === true);
+        if (message.type === 'weapon:swap') return void 执行动作('weapon:swap', message.旧武器, message.新武器);
+        if (message.type === 'offhand:equip') return void 执行动作('offhand:equip', message.weaponId);
+        if (message.type === 'offhand:swap') return void 执行动作('offhand:swap');
+        if (message.type === 'offhand:drop') return void 执行动作('offhand:drop');
+        if (message.type === 'combat:shoot') return void 执行动作('combat:shoot', message.held === true, message.瞄准 === true);
         if (message.type === 'combat:melee') return void 执行动作('combat:melee', message.招式, message.目标);
         if (message.type === 'combat:guard') return void 执行动作('combat:guard', message.按住);
         if (message.type === 'combat:dodge') return void 执行动作('combat:dodge', message.方向);
@@ -507,6 +535,16 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         }
         if (message.type === 'traffic:street-kill') {
           room.街面击杀(state.id!, message.x, message.z);
+          return;
+        }
+        if (message.type === 'traffic:takeover') {
+          const 结果 = room.街面接管(state.id!, message);
+          if (!结果.ok) send(socket, { type: 'action:rejected', code: 结果.码, messageKey: 结果.键, action: 'traffic:takeover', ...(结果.距离米 === undefined ? {} : { 距离米: 结果.距离米 }) });
+          return;
+        }
+        if (message.type === 'traffic:qte') {
+          const 结果 = room.抢车QTE输入(state.id!, message.槽, message.键);
+          if (!结果.ok) send(socket, { type: 'action:rejected', code: 结果.码, messageKey: 结果.键, action: 'traffic:qte' });
           return;
         }
         if (message.type === 'player:respawn') return void 执行动作('respawn');

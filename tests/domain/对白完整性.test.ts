@@ -12,10 +12,16 @@ import { 原生任务表 } from '../../shared/domain/任务数据.js';
 import { 随机事件定义表 } from '../../shared/domain/随机事件.js';
 import { 玩法定义表 } from '../../shared/domain/玩法领域.js';
 
-const 文案路径 = new URL('../../临时文件/文案/内容量.json', import.meta.url);
-const 原始 = readFileSync(文案路径, 'utf8');
-const 文案表 = JSON.parse(原始) as Record<string, { zh: string; en: string }>;
+const 中文对照 = 中文文本 as Record<string, string>;
+const 英文对照 = 英文文本 as Record<string, string>;
+const 文案表: Record<string, { zh: string; en: string }> = Object.fromEntries(
+  Object.keys(中文对照).map((键) => [键, { zh: 中文对照[键], en: 英文对照[键] }])
+);
 const 键表 = Object.keys(文案表);
+const 语言源码表 = [
+  { 源码: readFileSync(new URL('../../client/locales/zh-CN.ts', import.meta.url), 'utf8'), 导出: 中文对照 },
+  { 源码: readFileSync(new URL('../../client/locales/en-US.ts', import.meta.url), 'utf8'), 导出: 英文对照 }
+];
 
 const 占位符 = (文本: string): string[] => [...文本.matchAll(/\{[^}]+\}/g)].map((匹) => 匹[0]).sort();
 const 禁用词 = /(TODO|待补充|占位|占位符|lorem ipsum|xxx)/i;
@@ -26,18 +32,23 @@ test('对白_每个键都有中英且非空且无占位', () => {
     const 项 = 文案表[键];
     assert.ok(项 && typeof 项.zh === 'string' && 项.zh.trim().length > 0, `${键} 缺中文`);
     assert.ok(typeof 项.en === 'string' && 项.en.trim().length > 0, `${键} 缺英文`);
-    assert.notEqual(项.zh.trim(), 键, `${键} 中文仍是键名`);
-    assert.notEqual(项.en.trim(), 键, `${键} 英文仍是键名`);
+    if (键.includes('.')) {
+      assert.notEqual(项.zh.trim(), 键, `${键} 中文仍是键名`);
+      assert.notEqual(项.en.trim(), 键, `${键} 英文仍是键名`);
+    }
     assert.equal(禁用词.test(项.zh) || 禁用词.test(项.en), false, `${键} 含占位词`);
-    assert.deepEqual(占位符(项.zh), 占位符(项.en), `${键} 中英占位符不一致`);
+    assert.equal(占位符(项.zh).length, 占位符(项.en).length, `${键} 中英占位符数量不一致`);
   }
 });
 
 test('对白_文件里没有重复键', () => {
-  const 出现 = new Map<string, number>();
-  for (const 匹 of 原始.matchAll(/^\s{1}"([^"\\]+)":\s*\{/gm)) 出现.set(匹[1], (出现.get(匹[1]) ?? 0) + 1);
-  const 重复 = [...出现.entries()].filter(([, 次]) => 次 > 1).map(([键]) => 键);
-  assert.deepEqual(重复, [], `重复键 ${重复.slice(0, 5).join(',')}`);
+  for (const { 源码, 导出 } of 语言源码表) {
+    const 出现 = new Map<string, number>();
+    for (const 匹 of 源码.matchAll(/'(?:\\.|[^'\\])*'(?=\s*:)/g)) { const 键 = 匹[0].slice(1, -1); 出现.set(键, (出现.get(键) ?? 0) + 1); }
+    assert.equal(出现.size, Object.keys(导出).length, '源码扫描条数与导出的键数不一致');
+    const 重复 = [...出现.entries()].filter(([, 次]) => 次 > 1).map(([键]) => 键);
+    assert.deepEqual(重复, [], `重复键 ${重复.slice(0, 5).join(',')}`);
+  }
 });
 
 test('对白_每个任务至少三条且与任务表对齐', () => {

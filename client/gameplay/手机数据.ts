@@ -1,5 +1,7 @@
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 电台表 } from '../audio/合成参数.js';
+import { 成就注册表, type 成就定义, type 成就状态 } from '../../shared/domain/成就领域.js';
+import { 分层账户上限 } from '../../shared/domain/经济领域.js';
 
 export const 手机存储 = Object.freeze({
   相册: 'leonida.mulanjiyuan',
@@ -24,6 +26,7 @@ export const 手机存储 = Object.freeze({
   同玩: 'leonida.phone.coPlay',
   屏蔽: 'leonida.phone.blocked',
   音乐收藏: 'leonida.phone.radioFav',
+  成就结算: 'leonida.phone.achievementClaims',
   音量: 'leonida.phone.volume'
 });
 
@@ -63,7 +66,19 @@ export function 最近地点(x: number, z: number): { 键: string; 距离: numbe
   return { 键: 最近.键, 距离: Math.round(最近.距离) };
 }
 
-export type 相册条目 = { id: string; image: string; createdAt: number; title: string; 地点键: string; x?: number; z?: number };
+export type 相册条目 = {
+  id: string;
+  image: string;
+  createdAt: number;
+  title: string;
+  地点键: string;
+  x?: number;
+  z?: number;
+  滤镜?: string;
+  变焦?: number;
+  姿势?: string;
+  前置?: boolean;
+};
 
 export function 相册分组(条目: readonly 相册条目[]): Array<{ 地点键: string; 条目: 相册条目[] }> {
   const 索引 = new Map<string, 相册条目[]>();
@@ -698,8 +713,6 @@ export function 建好友行(好友: readonly 好友来源[], 在线: readonly �
   }).sort((甲, 乙) => Number(乙.在线) - Number(甲.在线) || 甲.名称.localeCompare(乙.名称));
 }
 
-export const 默认应用顺序 = Object.freeze(['photos', 'friends', 'missions', 'travel', 'camera', 'news', 'ringtones', 'bank', 'shorts', 'music', 'map', 'messages', 'mail']);
-
 export function 规整应用顺序(顺序: unknown, 全部: readonly string[]): string[] {
   const 已存 = Array.isArray(顺序) ? 顺序.filter((项): 项 is string => typeof 项 === 'string' && 全部.includes(项)) : [];
   const 唯一 = [...new Set(已存)];
@@ -789,26 +802,320 @@ export function 电台视图列表(收藏: readonly number[]): 电台视图[] {
   return 电台表.map((定义, 编号) => ({ 编号, 台标键: 定义.台标键, 流派: 定义.流派, 曲目键: 定义.曲目键[0], 收藏: 收藏.includes(编号) }));
 }
 
-export const 镜头滤镜表: readonly { 编号: string; 名称键: string; 样式: string }[] = Object.freeze([
-  Object.freeze({ 编号: '原色', 名称键: '手机.镜头.原色', 样式: 'none' }),
-  Object.freeze({ 编号: '霓虹', 名称键: '手机.镜头.霓虹', 样式: 'saturate(1.6) hue-rotate(-18deg)' }),
-  Object.freeze({ 编号: '胶片', 名称键: '手机.镜头.胶片', 样式: 'sepia(0.35) contrast(1.1)' }),
-  Object.freeze({ 编号: '冷调', 名称键: '手机.镜头.冷调', 样式: 'hue-rotate(28deg) saturate(0.85)' }),
-  Object.freeze({ 编号: '夜视', 名称键: '手机.镜头.夜视', 样式: 'grayscale(1) brightness(1.25) contrast(1.3)' })
+export type 滤镜通道 = '无' | '红蓝' | '绿红';
+export type 滤镜色调 = '无' | '青橙' | '粉紫' | '金色' | '荧光绿';
+
+export type 滤镜参数 = Readonly<{
+  亮度: number;
+  对比度: number;
+  饱和度: number;
+  色相: number;
+  色温: number;
+  暗角: number;
+  颗粒: number;
+  通道: 滤镜通道;
+  反转: boolean;
+  色调: 滤镜色调;
+}>;
+
+export type 镜头滤镜 = Readonly<{ 编号: string; 名称键: string; 参数: 滤镜参数 }>;
+
+export const 镜头滤镜表: readonly 镜头滤镜[] = Object.freeze([
+  Object.freeze({ 编号: '原色', 名称键: '手机.镜头.原色', 参数: Object.freeze({ 亮度: 1, 对比度: 1, 饱和度: 1, 色相: 0, 色温: 0, 暗角: 0, 颗粒: 0, 通道: '无' as const, 反转: false, 色调: '无' as const }) }),
+  Object.freeze({ 编号: '霓虹', 名称键: '手机.镜头.霓虹', 参数: Object.freeze({ 亮度: 1.05, 对比度: 1.18, 饱和度: 1.55, 色相: -14, 色温: 0.05, 暗角: 0.18, 颗粒: 0.06, 通道: '无' as const, 反转: false, 色调: '粉紫' as const }) }),
+  Object.freeze({ 编号: '胶片', 名称键: '手机.镜头.胶片', 参数: Object.freeze({ 亮度: 0.97, 对比度: 1.12, 饱和度: 0.88, 色相: 4, 色温: 0.08, 暗角: 0.22, 颗粒: 0.15, 通道: '无' as const, 反转: false, 色调: '金色' as const }) }),
+  Object.freeze({ 编号: '冷调', 名称键: '手机.镜头.冷调', 参数: Object.freeze({ 亮度: 1.02, 对比度: 1.06, 饱和度: 0.8, 色相: 16, 色温: -0.18, 暗角: 0.02, 颗粒: 0, 通道: '无' as const, 反转: false, 色调: '青橙' as const }) }),
+  Object.freeze({ 编号: '夜视', 名称键: '手机.镜头.夜视', 参数: Object.freeze({ 亮度: 1.3, 对比度: 1.32, 饱和度: 0, 色相: 0, 色温: 0.1, 暗角: 0.1, 颗粒: 0.08, 通道: '无' as const, 反转: false, 色调: '荧光绿' as const }) }),
+  Object.freeze({ 编号: '褪色', 名称键: '手机.镜头.褪色', 参数: Object.freeze({ 亮度: 1.08, 对比度: 0.85, 饱和度: 0.45, 色相: 0, 色温: 0.12, 暗角: 0.32, 颗粒: 0.05, 通道: '无' as const, 反转: false, 色调: '无' as const }) }),
+  Object.freeze({ 编号: '黑金', 名称键: '手机.镜头.黑金', 参数: Object.freeze({ 亮度: 0.92, 对比度: 1.3, 饱和度: 0.7, 色相: -10, 色温: 0.22, 暗角: 0.28, 颗粒: 0.04, 通道: '无' as const, 反转: false, 色调: '金色' as const }) }),
+  Object.freeze({ 编号: '蓝调', 名称键: '手机.镜头.蓝调', 参数: Object.freeze({ 亮度: 0.95, 对比度: 1.12, 饱和度: 0.72, 色相: 10, 色温: -0.3, 暗角: 0.12, 颗粒: 0, 通道: '无' as const, 反转: false, 色调: '青橙' as const }) }),
+  Object.freeze({ 编号: '落日', 名称键: '手机.镜头.落日', 参数: Object.freeze({ 亮度: 1.06, 对比度: 1.1, 饱和度: 1.2, 色相: -8, 色温: 0.3, 暗角: 0.24, 颗粒: 0.03, 通道: '无' as const, 反转: false, 色调: '金色' as const }) }),
+  Object.freeze({ 编号: '电光', 名称键: '手机.镜头.电光', 参数: Object.freeze({ 亮度: 1.1, 对比度: 1.4, 饱和度: 1.7, 色相: -32, 色温: 0, 暗角: 0.3, 颗粒: 0.1, 通道: '无' as const, 反转: false, 色调: '粉紫' as const }) }),
+  Object.freeze({ 编号: '旧照', 名称键: '手机.镜头.旧照', 参数: Object.freeze({ 亮度: 1, 对比度: 1.08, 饱和度: 0.35, 色相: 6, 色温: 0.16, 暗角: 0.36, 颗粒: 0.2, 通道: '无' as const, 反转: false, 色调: '金色' as const }) }),
+  Object.freeze({ 编号: '黑白', 名称键: '手机.镜头.黑白', 参数: Object.freeze({ 亮度: 1.04, 对比度: 1.2, 饱和度: 0, 色相: 0, 色温: 0, 暗角: 0.18, 颗粒: 0.08, 通道: '无' as const, 反转: false, 色调: '无' as const }) }),
+  Object.freeze({ 编号: '反相', 名称键: '手机.镜头.反相', 参数: Object.freeze({ 亮度: 1, 对比度: 1.15, 饱和度: 1.1, 色相: 0, 色温: 0, 暗角: 0.12, 颗粒: 0.05, 通道: '无' as const, 反转: true, 色调: '无' as const }) }),
+  Object.freeze({ 编号: '红蓝', 名称键: '手机.镜头.红蓝', 参数: Object.freeze({ 亮度: 1.02, 对比度: 1.16, 饱和度: 1.05, 色相: 0, 色温: 0.1, 暗角: 0.16, 颗粒: 0.06, 通道: '红蓝' as const, 反转: false, 色调: '无' as const }) }),
+  Object.freeze({ 编号: '绿红', 名称键: '手机.镜头.绿红', 参数: Object.freeze({ 亮度: 1.03, 对比度: 1.1, 饱和度: 1, 色相: 0, 色温: -0.06, 暗角: 0.2, 颗粒: 0.05, 通道: '绿红' as const, 反转: false, 色调: '无' as const }) }),
+  Object.freeze({ 编号: '雾光', 名称键: '手机.镜头.雾光', 参数: Object.freeze({ 亮度: 1.18, 对比度: 0.78, 饱和度: 0.9, 色相: 0, 色温: 0.04, 暗角: 0.05, 颗粒: 0.22, 通道: '无' as const, 反转: false, 色调: '青橙' as const }) }),
+  Object.freeze({ 编号: '晶蓝', 名称键: '手机.镜头.晶蓝', 参数: Object.freeze({ 亮度: 0.98, 对比度: 1.24, 饱和度: 1.25, 色相: 22, 色温: -0.24, 暗角: 0.2, 颗粒: 0.03, 通道: '无' as const, 反转: false, 色调: '青橙' as const }) })
 ]);
 
-export type 镜头设置 = { 滤镜: string; 网格: boolean; 定时秒: number; 前置: boolean };
+export function 取滤镜(编号: string): 镜头滤镜 {
+  return 镜头滤镜表.find(项 => 项.编号 === 编号) ?? 镜头滤镜表[0];
+}
 
-export const 默认镜头设置: 镜头设置 = Object.freeze({ 滤镜: '原色', 网格: false, 定时秒: 0, 前置: false });
+export function 滤镜样式(编号: string): string {
+  const 参数 = 取滤镜(编号).参数;
+  if (编号 === '原色') return 'none';
+  const 部分: string[] = [];
+  if (参数.亮度 !== 1) 部分.push(`brightness(${参数.亮度})`);
+  if (参数.对比度 !== 1) 部分.push(`contrast(${参数.对比度})`);
+  if (参数.饱和度 === 0) 部分.push('grayscale(1)');
+  else if (参数.饱和度 !== 1) 部分.push(`saturate(${参数.饱和度})`);
+  if (参数.色相 !== 0) 部分.push(`hue-rotate(${参数.色相}deg)`);
+  if (参数.反转) 部分.push('invert(1)');
+  return 部分.length ? 部分.join(' ') : 'none';
+}
+
+function 夹颜色(值: number): number {
+  return Math.max(0, Math.min(255, Math.round(值)));
+}
+
+export function 滤镜像素(参数: 滤镜参数, 颜色: readonly [number, number, number], 位置: { x: number; y: number } = { x: 0, y: 0 }): [number, number, number] {
+  let 红 = 颜色[0] / 255;
+  let 绿 = 颜色[1] / 255;
+  let 蓝 = 颜色[2] / 255;
+  if (参数.通道 === '红蓝') [红, 蓝] = [蓝, 红];
+  if (参数.通道 === '绿红') [绿, 红] = [红, 绿];
+  if (参数.色温 !== 0) {
+    红 *= 1 + 参数.色温 * 0.18;
+    蓝 *= 1 - 参数.色温 * 0.18;
+  }
+  if (参数.色相 !== 0) {
+    const 弧度 = (参数.色相 * Math.PI) / 180;
+    const 余弦 = Math.cos(弧度);
+    const 正弦 = Math.sin(弧度);
+    const 红新 = 红 * (0.213 + 余弦 * 0.787 - 正弦 * 0.213) + 绿 * (0.715 - 余弦 * 0.715 - 正弦 * 0.715) + 蓝 * (0.072 - 余弦 * 0.072 + 正弦 * 0.928);
+    const 绿新 = 红 * (0.213 - 余弦 * 0.213 + 正弦 * 0.143) + 绿 * (0.715 + 余弦 * 0.285 + 正弦 * 0.14) + 蓝 * (0.072 - 余弦 * 0.072 - 正弦 * 0.283);
+    const 蓝新 = 红 * (0.213 - 余弦 * 0.213 - 正弦 * 0.787) + 绿 * (0.715 - 余弦 * 0.715 + 正弦 * 0.715) + 蓝 * (0.072 + 余弦 * 0.928 + 正弦 * 0.072);
+    红 = 红新;
+    绿 = 绿新;
+    蓝 = 蓝新;
+  }
+  if (参数.饱和度 !== 1) {
+    const 灰 = 红 * 0.213 + 绿 * 0.715 + 蓝 * 0.072;
+    红 = 灰 + (红 - 灰) * 参数.饱和度;
+    绿 = 灰 + (绿 - 灰) * 参数.饱和度;
+    蓝 = 灰 + (蓝 - 灰) * 参数.饱和度;
+  }
+  if (参数.对比度 !== 1) {
+    红 = (红 - 0.5) * 参数.对比度 + 0.5;
+    绿 = (绿 - 0.5) * 参数.对比度 + 0.5;
+    蓝 = (蓝 - 0.5) * 参数.对比度 + 0.5;
+  }
+  if (参数.亮度 !== 1) {
+    红 *= 参数.亮度;
+    绿 *= 参数.亮度;
+    蓝 *= 参数.亮度;
+  }
+  if (参数.色调 !== '无') {
+    const 亮度值 = Math.max(0, Math.min(1, 红 * 0.213 + 绿 * 0.715 + 蓝 * 0.072));
+    const 暗部 = Math.max(0, 1 - 亮度值 * 2);
+    const 亮部 = Math.max(0, 亮度值 * 2 - 1);
+    if (参数.色调 === '青橙') {
+      红 += (亮部 * 0.09 - 暗部 * 0.05) * 0.7;
+      绿 += (亮部 * 0.04 + 暗部 * 0.03) * 0.7;
+      蓝 += (暗部 * 0.08 - 亮部 * 0.06) * 0.7;
+    } else if (参数.色调 === '粉紫') {
+      红 += (亮部 * 0.08 + 暗部 * 0.02) * 0.7;
+      蓝 += (亮部 * 0.07 + 暗部 * 0.06) * 0.7;
+    } else if (参数.色调 === '金色') {
+      红 += (亮部 * 0.08 + 暗部 * 0.03) * 0.7;
+      绿 += 亮部 * 0.04 * 0.7;
+      蓝 -= (亮部 * 0.06 + 暗部 * 0.02) * 0.7;
+    } else if (参数.色调 === '荧光绿') {
+      绿 += (亮部 * 0.12 + 暗部 * 0.05) * 0.7;
+      蓝 -= 亮部 * 0.04 * 0.7;
+    }
+  }
+  if (参数.反转) {
+    红 = 1 - 红;
+    绿 = 1 - 绿;
+    蓝 = 1 - 蓝;
+  }
+  if (参数.暗角 !== 0) {
+    const 半径 = Math.min(1, Math.hypot(位置.x, 位置.y) / Math.SQRT2);
+    红 *= 1 - 参数.暗角 * 半径 * 半径;
+    绿 *= 1 - 参数.暗角 * 半径 * 半径;
+    蓝 *= 1 - 参数.暗角 * 半径 * 半径;
+  }
+  if (参数.颗粒 !== 0) {
+    const 噪声 = Math.abs(Math.sin((位置.x * 12.9898 + 位置.y * 78.233) * 43758.5453));
+    const 偏移 = (噪声 - 0.5) * 参数.颗粒 * 0.16;
+    红 += 偏移;
+    绿 += 偏移;
+    蓝 += 偏移;
+  }
+  return [夹颜色(红 * 255), 夹颜色(绿 * 255), 夹颜色(蓝 * 255)];
+}
+
+export const 相册容量 = 32;
+export const 相册单张上限 = 3_000_000;
+export const 相册总量上限 = 4_500_000;
+
+function 有效相册条目(项: unknown): 相册条目 | null {
+  if (!项 || typeof 项 !== 'object') return null;
+  const 记录 = 项 as Partial<相册条目>;
+  if (typeof 记录.id !== 'string' || 记录.id.length === 0 || 记录.id.length > 64) return null;
+  if (typeof 记录.createdAt !== 'number' || !Number.isSafeInteger(记录.createdAt) || 记录.createdAt <= 0) return null;
+  if (typeof 记录.title !== 'string' || 记录.title.length > 80 || /[\u0000-\u001f\u007f]/.test(记录.title)) return null;
+  if (typeof 记录.image !== 'string' || 记录.image.length > 相册单张上限 || !/^data:image\/(?:jpeg|png|webp);base64,/.test(记录.image)) return null;
+  const 滤镜 = typeof 记录.滤镜 === 'string' && 镜头滤镜表.some(候选 => 候选.编号 === 记录.滤镜) ? 记录.滤镜 : undefined;
+  const 变焦 = 镜头变焦档位.includes(Number(记录.变焦)) ? Number(记录.变焦) : undefined;
+  const 姿势 = typeof 记录.姿势 === 'string' && 自拍姿势表.some(候选 => 候选.编号 === 记录.姿势) ? 记录.姿势 : undefined;
+  const 地点键 = typeof 记录.地点键 === 'string' && 记录.地点键.length > 0 && 记录.地点键.length <= 96 ? 记录.地点键 : '地点.罪恶都市';
+  const x = Number(记录.x);
+  const z = Number(记录.z);
+  return {
+    id: 记录.id,
+    image: 记录.image,
+    createdAt: 记录.createdAt,
+    title: 记录.title,
+    地点键,
+    ...(Number.isFinite(x) ? { x } : {}),
+    ...(Number.isFinite(z) ? { z } : {}),
+    ...(滤镜 ? { 滤镜 } : {}),
+    ...(变焦 ? { 变焦 } : {}),
+    ...(姿势 ? { 姿势 } : {}),
+    ...(记录.前置 === true ? { 前置: true } : {})
+  };
+}
+
+export function 图片数据可用(图片: unknown): boolean {
+  if (typeof 图片 !== 'string') return false;
+  if (图片.startsWith('data:image/jpeg;base64,/9j/')) return true;
+  if (图片.startsWith('data:image/png;base64,iVBORw0KGgo')) return true;
+  if (图片.startsWith('data:image/webp;base64,UklGR')) return true;
+  return false;
+}
+
+export function 规整相册(原始: unknown): 相册条目[] {
+  if (!Array.isArray(原始)) return [];
+  const 全部 = 原始.flatMap(项 => {
+    const 记录 = 有效相册条目(项);
+    return 记录 ? [记录] : [];
+  }).sort((甲, 乙) => 乙.createdAt - 甲.createdAt);
+  if (全部.length > 相册容量) console.warn('手机相册超出容量', { 保留: 相册容量, 丢弃: 全部.length - 相册容量 });
+  const 结果: 相册条目[] = [];
+  let 占用 = 0;
+  for (const 记录 of 全部) {
+    if (结果.length >= 相册容量) break;
+    if (占用 + 记录.image.length > 相册总量上限) {
+      console.warn('手机相册超出存储上限', { 保留: 结果.length, 丢弃: 全部.length - 结果.length });
+      break;
+    }
+    结果.push(记录);
+    占用 += 记录.image.length;
+  }
+  return 结果;
+}
+
+export type 相册新增检查 = { ok: true } | { ok: false; 原因: '已满' | '单张过大' | '空间不足' };
+
+export function 相册占用(列表: readonly 相册条目[]): number {
+  return 列表.reduce((合计, 项) => 合计 + 项.image.length, 0);
+}
+
+export function 相册可新增(列表: readonly 相册条目[], 图片字符数: number): 相册新增检查 {
+  const 字符数 = Number.isSafeInteger(图片字符数) && 图片字符数 > 0 ? 图片字符数 : 0;
+  if (列表.length >= 相册容量) return { ok: false, 原因: '已满' };
+  if (字符数 > 相册单张上限) return { ok: false, 原因: '单张过大' };
+  if (相册占用(列表) + 字符数 > 相册总量上限) return { ok: false, 原因: '空间不足' };
+  return { ok: true };
+}
+
+export const 镜头变焦档位: readonly number[] = Object.freeze([1, 2, 5]);
+
+export type 自拍姿势编号 = '微笑' | '比心' | '远眺' | '耍酷';
+
+export type 自拍姿势 = Readonly<{ 编号: 自拍姿势编号; 名称键: string; 动作键: string }>;
+
+export const 自拍姿势表: readonly 自拍姿势[] = Object.freeze([
+  Object.freeze({ 编号: '微笑' as const, 名称键: '手机.镜头.姿势.微笑', 动作键: '自拍.微笑' }),
+  Object.freeze({ 编号: '比心' as const, 名称键: '手机.镜头.姿势.比心', 动作键: '自拍.比心' }),
+  Object.freeze({ 编号: '远眺' as const, 名称键: '手机.镜头.姿势.远眺', 动作键: '自拍.远眺' }),
+  Object.freeze({ 编号: '耍酷' as const, 名称键: '手机.镜头.姿势.耍酷', 动作键: '自拍.耍酷' })
+]);
+
+export type 镜头设置 = { 滤镜: string; 网格: boolean; 定时秒: number; 前置: boolean; 变焦: number; 姿势: 自拍姿势编号 };
+
+export const 默认镜头设置: 镜头设置 = Object.freeze({ 滤镜: '原色', 网格: false, 定时秒: 0, 前置: false, 变焦: 1, 姿势: '微笑' });
 
 export function 规整镜头设置(原始: unknown): 镜头设置 {
   if (!原始 || typeof 原始 !== 'object') return { ...默认镜头设置 };
   const 记录 = 原始 as Partial<镜头设置>;
   const 滤镜 = 镜头滤镜表.some(项 => 项.编号 === 记录.滤镜) ? 记录.滤镜 as string : 默认镜头设置.滤镜;
   const 定时 = [0, 3, 10].includes(Number(记录.定时秒)) ? Number(记录.定时秒) : 0;
-  return { 滤镜, 网格: 记录.网格 === true, 定时秒: 定时, 前置: 记录.前置 === true };
+  const 变焦 = 镜头变焦档位.includes(Number(记录.变焦)) ? Number(记录.变焦) : 默认镜头设置.变焦;
+  const 姿势 = 自拍姿势表.some(项 => 项.编号 === 记录.姿势) ? 记录.姿势 as 自拍姿势编号 : 默认镜头设置.姿势;
+  return { 滤镜, 网格: 记录.网格 === true, 定时秒: 定时, 前置: 记录.前置 === true, 变焦, 姿势 };
 }
 
-export function 滤镜样式(编号: string): string {
-  return 镜头滤镜表.find(项 => 项.编号 === 编号)?.样式 ?? 'none';
+export type 应用图标形态 = '剪影' | '线框';
+
+export type 应用图标 = Readonly<{
+  形态: 应用图标形态;
+  路径: readonly string[];
+  圆: readonly Readonly<{ x: number; y: number; r: number }>[];
+}>;
+
+export type 应用品牌 = Readonly<{
+  编号: string;
+  品牌键: string;
+  说明键: string;
+  图标: 应用图标;
+}>;
+
+function 建图标(形态: 应用图标形态, 路径: readonly string[], 圆: readonly { x: number; y: number; r: number }[] = []): 应用图标 {
+  return Object.freeze({ 形态, 路径: Object.freeze([...路径]), 圆: Object.freeze(圆.map(项 => Object.freeze(项))) });
+}
+
+export const 应用品牌表: readonly 应用品牌[] = Object.freeze([
+  Object.freeze({ 编号: 'messages', 品牌键: '手机.应用.品牌.WhatUp', 说明键: '手机.应用.说明.WhatUp', 图标: 建图标('剪影', ['M3 4h18v11h-11l-4 4v-4H3z']) }),
+  Object.freeze({ 编号: 'friends', 品牌键: '手机.应用.品牌.Contacts', 说明键: '手机.应用.说明.Contacts', 图标: 建图标('线框', ['M4 21v-2c0-3.3 3.6-6 8-6s8 2.7 8 6v2z'], [{ x: 12, y: 7.5, r: 4 }]) }),
+  Object.freeze({ 编号: 'camera', 品牌键: '手机.应用.品牌.Camera', 说明键: '手机.应用.说明.Camera', 图标: 建图标('线框', ['M3 7h18v13H3z', 'M6 3h5l3 4H6z'], [{ x: 12, y: 13.5, r: 4.4 }]) }),
+  Object.freeze({ 编号: 'photos', 品牌键: '手机.应用.品牌.Gallery', 说明键: '手机.应用.说明.Gallery', 图标: 建图标('线框', ['M3 4h18v16H3z', 'M6 16l4-6 3 3 5-7']) }),
+  Object.freeze({ 编号: 'shorts', 品牌键: '手机.应用.品牌.Snapmatic', 说明键: '手机.应用.说明.Snapmatic', 图标: 建图标('剪影', ['M9 5v14l10-7z']) }),
+  Object.freeze({ 编号: 'news', 品牌键: '手机.应用.品牌.News', 说明键: '手机.应用.说明.News', 图标: 建图标('线框', ['M4 6h16v13H4z', 'M7 9h10', 'M7 12h10', 'M7 15h7']) }),
+  Object.freeze({ 编号: 'ringtones', 品牌键: '手机.应用.品牌.Settings', 说明键: '手机.应用.说明.Settings', 图标: 建图标('线框', ['M5 7h14', 'M5 12h14', 'M5 17h14'], [{ x: 16, y: 7, r: 2 }, { x: 9, y: 12, r: 2 }, { x: 13, y: 17, r: 2 }]) }),
+  Object.freeze({ 编号: 'bank', 品牌键: '手机.应用.品牌.BuckMe', 说明键: '手机.应用.说明.BuckMe', 图标: 建图标('线框', ['M3 6h18v12H3z', 'M3 10h18'], [{ x: 7, y: 15, r: 1.7 }]) }),
+  Object.freeze({ 编号: 'music', 品牌键: '手机.应用.品牌.WAiNK', 说明键: '手机.应用.说明.WAiNK', 图标: 建图标('线框', ['M9 17V6l9-2v9'], [{ x: 6.5, y: 17, r: 2.5 }, { x: 15.5, y: 15, r: 2.5 }]) }),
+  Object.freeze({ 编号: 'travel', 品牌键: '手机.应用.品牌.ScooterBros', 说明键: '手机.应用.说明.ScooterBros', 图标: 建图标('线框', ['M6 16h5l3.5-6.5H19', 'M15 9.5v3'], [{ x: 6, y: 18, r: 2.2 }, { x: 19, y: 18, r: 2.2 }]) }),
+  Object.freeze({ 编号: 'missions', 品牌键: '手机.应用.品牌.Gigs', 说明键: '手机.应用.说明.Gigs', 图标: 建图标('线框', ['M4 9h16v11H4z', 'M9 9V5h6v4']) }),
+  Object.freeze({ 编号: 'map', 品牌键: '手机.应用.品牌.ViceAtlas', 说明键: '手机.应用.说明.ViceAtlas', 图标: 建图标('线框', ['M3 4h18v16H3z', 'M8 4v16', 'M15 4v16', 'M3 9h18', 'M3 15h18']) }),
+  Object.freeze({ 编号: 'mail', 品牌键: '手机.应用.品牌.Postmark', 说明键: '手机.应用.说明.Postmark', 图标: 建图标('线框', ['M3 6h18v13H3z', 'M3 6l9 7 9-7']) })
+]);
+
+export function 取应用品牌(编号: string): 应用品牌 | undefined {
+  return 应用品牌表.find(项 => 项.编号 === 编号);
+}
+
+export const 默认应用顺序 = Object.freeze(应用品牌表.map(项 => 项.编号));
+
+export type 钱包分层 = Readonly<{ 现金: number; 银行: number; 待领取: number; 总资产: number }>;
+
+export function 钱包分层(现金: unknown, 银行: unknown, 待领取: unknown): 钱包分层 {
+  const 归一 = (值: unknown): number => {
+    const 数 = Number(值);
+    if (!Number.isFinite(数) || 数 <= 0) return 0;
+    return Math.min(分层账户上限, Math.floor(数));
+  };
+  const 现金值 = 归一(现金);
+  const 银行值 = 归一(银行);
+  const 待领值 = 归一(待领取);
+  return { 现金: 现金值, 银行: 银行值, 待领取: 待领值, 总资产: 现金值 + 银行值 + 待领值 };
+}
+
+export function 待领成就现金(状态: Pick<成就状态, '已解锁' | '已领取'> | null, 注册表: readonly 成就定义[] = 成就注册表): Readonly<{ 现金: number; 编号: readonly string[] }> {
+  const 已解锁 = new Set(状态?.已解锁 ?? []);
+  const 已领取 = new Set(状态?.已领取 ?? []);
+  const 编号: string[] = [];
+  let 现金 = 0;
+  for (const 定义 of 注册表) {
+    if (!已解锁.has(定义.id) || 已领取.has(定义.id)) continue;
+    const 奖励 = Math.max(0, Math.floor(Number(定义.奖励.现金) || 0));
+    if (奖励 <= 0) continue;
+    编号.push(定义.id);
+    现金 += 奖励;
+  }
+  return Object.freeze({ 现金: Math.min(分层账户上限, 现金), 编号: Object.freeze([...编号]) });
+}
+
+export function 应用未读通知数(通知: readonly 通知条目[], 应用: string): number {
+  return 通知.reduce((合计, 项) => 合计 + (项.应用 === 应用 && !项.已读 ? 1 : 0), 0);
+}
+
+export function 相册容量文案键(已用: number): string {
+  const 数量 = Math.max(0, Math.min(相册容量, Math.floor(Number(已用) || 0)));
+  return 数量 >= 相册容量 ? '手机.相册.已满' : '手机.相册.容量';
 }

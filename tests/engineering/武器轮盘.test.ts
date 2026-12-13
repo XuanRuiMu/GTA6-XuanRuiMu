@@ -1,18 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { 构建轮盘视图, 页签文案 } from '../../client/ui/武器轮盘.js';
+import { 构建轮盘视图 } from '../../client/ui/武器轮盘.js';
 import { 近战状态视图 } from '../../client/ui/双持HUD.js';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 import { 安装近战键鼠输入, 闪避方向自按键, 近战按键表 } from '../../client/ui/战斗输入.js';
-import { 轮盘参数, 槽位角度 } from '../../shared/domain/轮盘几何.js';
+import { 轮盘参数, 槽位角度, 方向转槽位, 页签槽位, 规范页签 } from '../../shared/domain/轮盘几何.js';
 
 const 读 = (相对: string) => readFileSync(new URL(`../../${相对}`, import.meta.url), 'utf8');
 
-test('轮盘视图_武器页八格且未拥有置灰', () => {
+test('轮盘视图_固定八槽且未携行格置灰', () => {
   const 视图 = 构建轮盘视图({ 页签: '武器', 拥有表: { fists: true, pistol: true }, 武器数据: { pistol: { magazine: 12, reserve: 24 } }, 当前武器: 'pistol', 选中索引: 1 });
   assert.equal(视图.页签, '武器');
   assert.equal(视图.槽位.length, 轮盘参数.槽位数);
+  assert.deepEqual(视图.槽位.map(项 => 项.类别), ['空手', '手枪', '手枪', '长枪', '长枪', '近战', '爆炸物', '装备']);
   assert.equal(视图.槽位[0].武器, 'fists');
   assert.equal(视图.槽位[0].拥有, true);
   assert.equal(视图.槽位[1].拥有, true);
@@ -22,21 +23,28 @@ test('轮盘视图_武器页八格且未拥有置灰', () => {
   assert.equal(视图.槽位[1].弹匣, '12');
   assert.equal(视图.槽位[1].备弹, '/ 24');
   assert.equal(视图.中心弹匣, '12 / 24');
-  assert.ok(视图.提示.length > 0);
   assert.deepEqual(视图.槽位.map(项 => 项.索引), [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(视图.携行.手枪, ['pistol']);
+  assert.deepEqual(视图.长枪, []);
+  assert.deepEqual(视图.后备, []);
 });
 
-test('轮盘视图_投掷物页签放在第一格且中心跟随当前武器', () => {
-  const 视图 = 构建轮盘视图({ 页签: '投掷物', 拥有表: { fists: true, grenade: true }, 武器数据: { grenade: { magazine: 1, reserve: 2 } }, 当前武器: 'grenade', 选中索引: 0 });
-  assert.equal(视图.页签, '投掷物');
-  assert.equal(视图.页签序, 1);
-  assert.equal(视图.槽位[0].武器, 'grenade');
-  assert.equal(视图.槽位[0].拥有, true);
-  assert.equal(视图.槽位[0].选中, true);
+test('轮盘视图_投掷物不再有第二页签且雷落在固定爆炸物格', () => {
+  const 视图 = 构建轮盘视图({ 页签: '投掷物', 拥有表: { fists: true, grenade: true }, 武器数据: { grenade: { magazine: 1, reserve: 2 } }, 当前武器: 'grenade' });
+  assert.equal(视图.页签, '武器');
+  assert.equal(视图.页签序, 0);
+  assert.equal(视图.槽位.length, 轮盘参数.槽位数);
+  assert.equal(视图.槽位[6].类别, '爆炸物');
+  assert.equal(视图.槽位[6].武器, 'grenade');
+  assert.equal(视图.槽位[6].拥有, true);
+  assert.equal(视图.槽位[6].选中, true);
   assert.ok(视图.中心名称.length > 0);
   assert.equal(视图.中心弹匣, '1 / 2');
-  assert.equal(页签文案('武器'), 页签文案('武器'));
-  assert.notEqual(页签文案('武器'), 页签文案('投掷物'));
+  assert.deepEqual([...视图.页签列表], ['武器']);
+  assert.equal(规范页签('投掷物'), '武器');
+  assert.equal(页签槽位('投掷物').length, 8);
+  assert.ok(页签槽位('投掷物').every(项 => 项.武器 === null));
+  assert.equal(视图.槽位[6].后备, 0);
 });
 
 test('轮盘视图_八个方位角度与几何表同源', () => {
@@ -46,8 +54,23 @@ test('轮盘视图_八个方位角度与几何表同源', () => {
     assert.ok(Math.abs(槽.方位.横 - Math.cos(弧度)) < 1e-9);
     assert.ok(Math.abs(槽.方位.纵 - Math.sin(弧度)) < 1e-9);
   }
+  assert.equal(视图.槽位[5].武器, null);
+  assert.equal(视图.槽位[5].名称, '');
   assert.equal(视图.槽位[6].武器, null);
   assert.equal(视图.槽位[6].名称, '');
+  assert.equal(视图.槽位[7].武器, null);
+});
+
+test('轮盘输入_指针八向与键盘手柄分支齐全', () => {
+  assert.equal(方向转槽位({ 横: 0, 纵: -1 }, 1), 0);
+  assert.equal(方向转槽位({ 横: 1, 纵: 0 }, 1), 2);
+  assert.equal(方向转槽位({ 横: 0, 纵: 1 }, 1), 4);
+  assert.equal(方向转槽位({ 横: -1, 纵: 0 }, 1), 6);
+  assert.equal(方向转槽位({ 横: 0.1, 纵: 0 }, 1), null);
+  const 源码 = 读('client/ui/武器轮盘.ts');
+  for (const 片段 of ["键 === 'ArrowLeft'", "键 === 'ArrowRight'", "键 === 'ArrowUp'", "键 === 'ArrowDown'", "键 === 'Escape'", "键 === 'Enter'", "键 === 'KeyR'", '手柄键(手柄, 0', '手柄键(手柄, 1', '手柄键(手柄, 3', '手柄键(手柄, 4', '手柄键(手柄, 5', '手柄键(手柄, 12', '手柄键(手柄, 13']) {
+    assert.ok(源码.includes(片段), `缺少输入分支 ${片段}`);
+  }
 });
 
 test('协议_格挡闪避擒拿处决意图都可解析且旧报文兼容', () => {
@@ -97,11 +120,15 @@ test('轮盘源码_只吃主题令牌不塞魔法色且走真实径向布局', (
   const 源码 = 读('client/ui/武器轮盘.ts');
   assert.ok(源码.includes('radial-gradient'), '必须是环形径向布局');
   assert.ok(源码.includes('border-radius:50%'));
-  assert.ok(源码.includes("var(--外观-"));
+  assert.ok(源码.includes('border-radius:12px'), '格子必须是圆角矩形');
+  assert.ok(源码.includes('var(--外观-'));
   assert.equal(/#[0-9a-fA-F]{6}/.test(源码), false, '轮盘不得写死十六进制颜色');
   assert.ok(源码.includes('requestAnimationFrame'), '手柄必须逐帧轮询');
   assert.ok(源码.includes('leonida:time-scale'), '打开轮盘必须发出时间减速事件');
-  assert.ok(源码.includes("根.id = 轮盘容器id"), '必须复用既有 weapon-wheel 容器以维持面板放行语义');
+  assert.ok(源码.includes('根.id = 轮盘容器id'), '必须复用既有 weapon-wheel 容器以维持面板放行语义');
+  assert.ok(源码.includes("dataset.empty = 槽.拥有 ? '0' : '1'"), '空槽必须有明确空态');
+  assert.ok(源码.includes('aria-disabled'), '空槽必须不可选中');
+  assert.equal(/leonida-wheel-tabs|页签文案|切页签/.test(源码), false, '不得保留两页签残骸');
 });
 
 test('接线_世界客户端接轮盘与近战意图并派发打击钩子', () => {

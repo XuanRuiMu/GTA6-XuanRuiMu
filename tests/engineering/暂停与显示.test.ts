@@ -46,9 +46,10 @@ Object.defineProperty(globalThis, 'document', {
 });
 
 const {
-  暂停标签定义, 下一个暂停标签, 暂停方向偏移, 暂停状态键,
-  主菜单项定义, 扩展菜单项定义, 重开可用项
+  暂停方向偏移, 暂停状态键,
+  主菜单项定义, 重开可用项
 } = await import('../../client/ui/暂停菜单.js');
+const { 暂停页签定义, 下一个暂停页签 } = await import('../../shared/domain/暂停菜单结构.js');
 const {
   归一化距离单位, 归一化雷达形状, 读取距离单位, 读取雷达形状,
   保存距离单位, 保存雷达形状, 派发显示设置, 高度读数文本,
@@ -69,45 +70,40 @@ const 暂停源码 = readFileSync(`${项目根}client/ui/暂停菜单.ts`, 'utf8
 const 地图源码 = readFileSync(`${项目根}client/world/js/纽约地图.js`, 'utf8');
 const 手柄源码 = readFileSync(`${项目根}client/world/js/手柄控制.js`, 'utf8');
 const 样式 = readFileSync(`${项目根}client/ui/实机HUD.css`, 'utf8');
+const 文案已备 = (键: string): boolean =>
+  typeof 中文表[键] === 'string' && 中文表[键].trim().length > 0 && 中文表[键].trim() !== 键
+  && typeof 英文表[键] === 'string' && 英文表[键].trim().length > 0 && 英文表[键].trim() !== 键;
 
-test('暂停标签_四页签官方顺序页面与翻译齐全', () => {
-  assert.deepEqual(暂停标签定义.map(定义 => 定义.编号), ['主角', '地图', '简报', '进度']);
-  assert.deepEqual(暂停标签定义.map(定义 => 定义.按钮id), ['pause-profile', 'pause-map', 'pause-brief', 'pause-progress']);
-  assert.deepEqual(暂停标签定义.map(定义 => 定义.页面id), ['pause-page-主角', 'pause-page-地图', 'pause-page-简报', 'pause-page-进度']);
-  for (const 定义 of 暂停标签定义) {
+test('暂停页签_主角地图简报进度四页签与页面容器', () => {
+  assert.deepEqual(暂停页签定义.map(定义 => 定义.编号), ['主角', '地图', '简报', '进度']);
+  assert.deepEqual(暂停页签定义.map(定义 => 定义.按钮id), ['pause-profile', 'pause-map', 'pause-brief', 'pause-progress']);
+  assert.deepEqual(暂停页签定义.map(定义 => 定义.页面id), ['pause-page-主角', 'pause-page-地图', 'pause-page-简报', 'pause-page-进度']);
+  for (const 定义 of 暂停页签定义) {
     assert.ok(页面.includes(`id="${定义.按钮id}"`), `页面缺少按钮：${定义.按钮id}`);
     assert.ok(页面.includes(`id="${定义.页面id}"`), `页面缺少容器：${定义.页面id}`);
     assert.ok(页面.includes(`aria-controls="${定义.页面id}"`), `按钮缺少 aria-controls：${定义.按钮id}`);
     assert.ok(页面.includes(`aria-labelledby="${定义.按钮id}"`), `页面缺少 aria-labelledby：${定义.页面id}`);
-    assert.notEqual(中文表[定义.标题键], undefined, `缺少中文：${定义.标题键}`);
-    assert.notEqual(英文表[定义.标题键], undefined, `缺少英文：${定义.标题键}`);
+    assert.ok(文案已备(定义.标题键), `文案缺 ${定义.标题键}`);
+    assert.equal(暂停源码.includes('渲染联机'), false, '暂停菜单不得再渲染联机页');
   }
   const 标签栏 = 页面.slice(页面.indexOf('id="pause-tabs"'), 页面.indexOf('class="pause-body"'));
   assert.equal((标签栏.match(/role="tab"/g) ?? []).length, 4, '页签行必须只有 4 个');
   assert.equal((页面.match(/class="pause-tab"/g) ?? []).length, 4, '页面不得残留第 5 个页签按钮');
-  for (const 残留 of ['#pause-page-任务', 'id="pause-page-任务"', 'id="pause-page-存档"', 'id="pause-page-统计"', 'id="pause-page-设置"', "编号: '任务'", "编号: '统计'", "编号: '存档'"]) {
+  for (const 残留 of ['#pause-page-任务', 'id="pause-page-任务"', 'id="pause-page-存档"', 'id="pause-page-统计"', 'id="pause-page-设置"', "编号: '存档'"]) {
     assert.equal(暂停源码.includes(残留) || 页面.includes(残留), false, `残留死页签：${残留}`);
   }
-  assert.deepEqual(
-    ['主角', '地图', '简报', '进度'].map(编号 => 中文表[暂停标签定义.find(定义 => 定义.编号 === 编号)!.标题键]),
-    ['杰森与露西亚', '地图', '简报', '进度']
-  );
-  assert.deepEqual(
-    ['主角', '地图', '简报', '进度'].map(编号 => 英文表[暂停标签定义.find(定义 => 定义.编号 === 编号)!.标题键]),
-    ['JASON & LUCIA', 'MAP', 'BRIEF', 'PROGRESS']
-  );
   assert.ok(样式.includes('text-transform: uppercase'));
 });
 
-test('暂停标签_方向键循环与HomeEnd边界', () => {
-  assert.equal(下一个暂停标签('主角', 1), '地图');
-  assert.equal(下一个暂停标签('进度', 1), '主角');
-  assert.equal(下一个暂停标签('主角', -1), '进度');
-  assert.equal(下一个暂停标签('地图', 2), '进度');
-  assert.equal(下一个暂停标签('未知', 1), '地图');
-  assert.equal(下一个暂停标签('进度', 0), '进度');
-  assert.equal(下一个暂停标签('进度', '坏值'), '进度');
-  assert.equal(下一个暂停标签('地图', 4), '地图');
+test('暂停页签_方向键循环与HomeEnd边界', () => {
+  assert.equal(下一个暂停页签('地图', 1), '简报');
+  assert.equal(下一个暂停页签('进度', 1), '主角');
+  assert.equal(下一个暂停页签('主角', -1), '进度');
+  assert.equal(下一个暂停页签('地图', 2), '进度');
+  assert.equal(下一个暂停页签('未知', 1), '地图');
+  assert.equal(下一个暂停页签('进度', 0), '进度');
+  assert.equal(下一个暂停页签('简报', '坏值'), '简报');
+  assert.equal(下一个暂停页签('地图', 4), '地图');
   assert.equal(暂停方向偏移('ArrowRight'), 1);
   assert.equal(暂停方向偏移('ArrowDown'), 1);
   assert.equal(暂停方向偏移('ArrowLeft'), -1);
@@ -134,9 +130,7 @@ test('主菜单项_官方八项顺序页面与翻译齐全且含设置入口', (
   const 菜单区 = 页面.slice(页面.indexOf('id="pause-main-menu"'), 页面.indexOf('id="pause-tabs"'));
   const 顺序 = [...菜单区.matchAll(/id="(pause-menu-[a-z]+|pause-exit)"/g)].map(项 => 项[1]);
   assert.deepEqual(顺序.slice(0, 8), 主菜单项定义.map(定义 => 定义.按钮id));
-  assert.deepEqual(顺序.slice(-2), ['pause-menu-online', 'pause-exit'], '联机扩展入口排在官方 8 项之后');
-  assert.ok(菜单区.includes('pause-menu-extra'), '联机入口需要视觉分隔类');
-  assert.deepEqual(扩展菜单项定义.map(定义 => 定义.编号), ['联机']);
+  assert.equal(暂停源码.includes('扩展菜单项定义'), false, '联机扩展项已从暂停菜单删除');
   assert.ok(菜单区.includes('pause-menu-quit'), '退出游戏需要显眼的危险态样式类');
   assert.ok(暂停源码.includes('this.挂载退出确认()'), '暂停菜单启动时要绑定退出入口');
   assert.ok(暂停源码.includes("import { 挂载退出确认 } from './退出游戏.js'"), '退出入口走统一退出模块');
@@ -203,7 +197,7 @@ test('暂停菜单_键盘焦点与手柄入口接线齐全', () => {
   assert.ok(暂停源码.includes("leonida:settings"), '官方设置项从暂停主菜单直连设置面板');
   assert.ok(暂停源码.includes('任务列表'));
   assert.ok(暂停源码.includes('完成度'));
-  assert.ok(暂停源码.includes('加载好友'));
+  assert.ok(暂停源码.includes("document.getElementById('pause-friends')"), '好友与任务面板入口保留');
   assert.ok(手柄源码.includes('leonida:pause-nav'));
   assert.ok(手柄源码.includes('leonida:pause-confirm'));
   assert.equal(计算应关闭面板({ 'pause-panel': true }), 'pause-panel');

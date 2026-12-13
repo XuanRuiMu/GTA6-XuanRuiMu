@@ -2,11 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 世界房间 } from '../../server/world/世界房间.js';
 import { 解析客户端消息, 编码视角, 解码视角 } from '../../shared/protocol/消息协议.js';
-import { 解算弹道, 受击硬直毫秒, 受击击退距离, 枪口高度米 } from '../../shared/domain/武器领域.js';
+import { 解算弹道, 受击硬直毫秒, 受击击退距离, 枪口高度米, 武器射击间隔秒 } from '../../shared/domain/武器领域.js';
+import { 武器表 } from '../../shared/domain/武器定义.js';
 import { 掩体表 } from '../../shared/domain/战斗领域.js';
 import { 初始玩家存档 } from '../../shared/domain/玩家状态.js';
 
 const 现在起 = 1_700_000_000_000;
+const 定心抽样 = () => 0;
+const 点射闸门毫秒 = Math.ceil(武器射击间隔秒(武器表.pistol, '点射') * 1000);
 
 function 持枪(武器 = 'pistol', 弹匣 = 12) {
   return { ...初始玩家存档(), weapons: { fists: { magazine: 0, reserve: 0 }, [武器]: { magazine: 弹匣, reserve: 弹匣 } }, currentWeapon: 武器 };
@@ -43,7 +46,7 @@ test('弹道_柱体与盒体按最近命中结算', () => {
 
 test('命中_玩家掉血掉弹且回执到达攻击者受击者与八十米内旁观', () => {
   let 现在 = 现在起;
-  const room = new 世界房间('枪械房一', () => 现在);
+  const room = new 世界房间('枪械房一', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪());
   const 乙 = room.加入('b', '乙', null);
   const 丙 = room.加入('c', '丙', null);
@@ -79,7 +82,7 @@ test('命中_玩家掉血掉弹且回执到达攻击者受击者与八十米内�
 
 test('命中_射程外只落空不回执伤害', () => {
   const 现在 = 现在起;
-  const room = new 世界房间('枪械房二', () => 现在);
+  const room = new 世界房间('枪械房二', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪());
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -96,7 +99,7 @@ test('命中_射程外只落空不回执伤害', () => {
 
 test('命中_朝向偏出锥度打不到', () => {
   const 现在 = 现在起;
-  const room = new 世界房间('枪械房三', () => 现在);
+  const room = new 世界房间('枪械房三', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪());
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -108,7 +111,7 @@ test('命中_朝向偏出锥度打不到', () => {
 
 test('命中_掩体挡枪不扣血且带拒绝原因', () => {
   const 现在 = 现在起;
-  const room = new 世界房间('枪械房四', () => 现在);
+  const room = new 世界房间('枪械房四', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪('rifle', 30));
   const 乙 = room.加入('b', '乙', null);
   const 掩体 = 掩体表[0];
@@ -126,7 +129,7 @@ test('命中_掩体挡枪不扣血且带拒绝原因', () => {
 
 test('命中_空手与无弹都不产生枪械回执', () => {
   let 现在 = 现在起;
-  const room = new 世界房间('枪械房五', () => 现在);
+  const room = new 世界房间('枪械房五', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', null);
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -147,7 +150,7 @@ test('命中_空手与无弹都不产生枪械回执', () => {
 
 test('命中_冷却中第二发不结算也不扣弹', () => {
   let 现在 = 现在起;
-  const room = new 世界房间('枪械房六', () => 现在);
+  const room = new 世界房间('枪械房六', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪());
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -157,7 +160,9 @@ test('命中_冷却中第二发不结算也不扣弹', () => {
   assert.equal(room.动作('a', 'combat:shoot'), false);
   assert.equal(甲.weapons.pistol?.magazine, 11);
   assert.equal(乙.health, 75);
-  现在 += 200;
+  现在 += 点射闸门毫秒 - 1;
+  assert.equal(room.动作('a', 'combat:shoot'), false, '点射射速闸门未放开前不许结算第二发');
+  现在 += 1;
   assert.equal(room.动作('a', 'combat:shoot'), true);
   assert.equal(甲.weapons.pistol?.magazine, 10);
 });
@@ -172,7 +177,7 @@ test('命中_客户端不能指定受害人也报不出越界朝向', () => {
 
 test('命中_服务端以自己的坐标与上报朝向算弹道', () => {
   let 现在 = 现在起;
-  const room = new 世界房间('枪械房七', () => 现在);
+  const room = new 世界房间('枪械房七', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪());
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -191,7 +196,7 @@ test('命中_服务端以自己的坐标与上报朝向算弹道', () => {
 
 test('受击_硬直不超过三百二十毫秒且击退过半米', () => {
   let 现在 = 现在起;
-  const room = new 世界房间('枪械房八', () => 现在);
+  const room = new 世界房间('枪械房八', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪());
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -216,7 +221,7 @@ test('受击_硬直不超过三百二十毫秒且击退过半米', () => {
 
 test('命中_警察掉血倒下并走通缉与回执', () => {
   let 现在 = 现在起;
-  const room = new 世界房间('枪械房九', () => 现在);
+  const room = new 世界房间('枪械房九', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪('pistol', 200));
   甲.wantedLevel = 1;
   room.推进(0.05);
@@ -243,7 +248,7 @@ test('命中_警察掉血倒下并走通缉与回执', () => {
 
 test('命中_任务敌人按弹道掉血且四枪倒地', () => {
   let 现在 = 现在起;
-  const room = new 世界房间('枪械房十', () => 现在);
+  const room = new 世界房间('枪械房十', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪());
   甲.missionProgress['gearUp'] = 2;
   assert.equal(room.动作('a', 'mission:accept', 'labFees'), true);
@@ -276,7 +281,7 @@ test('命中_任务敌人按弹道掉血且四枪倒地', () => {
 
 test('命中_枪打载具走车辆损伤并广播 vehicle:damaged', () => {
   const 现在 = 现在起;
-  const room = new 世界房间('枪械房十一', () => 现在);
+  const room = new 世界房间('枪械房十一', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪('rifle', 30));
   const 车辆表 = (room as unknown as { 车辆: Map<string, { id: string; kind: string; position: { x: number; y: number; z: number }; heading: number; variant: string; seats: number; 损伤?: Record<string, number> }> }).车辆;
   车辆表.set('car-1', { id: 'car-1', kind: 'vehicle', position: { x: 0, y: 0, z: 8 }, heading: 0, variant: 'sedan', seats: 2 });
@@ -295,7 +300,7 @@ test('命中_枪打载具走车辆损伤并广播 vehicle:damaged', () => {
 
 test('命中_打墙留落点且服务端记账', () => {
   const 现在 = 现在起;
-  const room = new 世界房间('枪械房十二', () => 现在);
+  const room = new 世界房间('枪械房十二', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪());
   甲.position = { x: 0, y: 0, z: 0 };
   甲.heading = 0;
@@ -311,7 +316,7 @@ test('命中_打墙留落点且服务端记账', () => {
 
 test('命中_离开房间后视角与硬直状态被清理', () => {
   const 现在 = 现在起;
-  const room = new 世界房间('枪械房十三', () => 现在);
+  const room = new 世界房间('枪械房十三', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪());
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };
@@ -327,14 +332,14 @@ test('命中_离开房间后视角与硬直状态被清理', () => {
 test('触屏_半自动武器只认 held=false 的单击', () => {
   for (const 武器 of ['pistol', 'shotgun', 'sniper'] as const) {
     let 现在 = 现在起;
-    const 长按房 = new 世界房间(`触屏长按-${武器}`, () => 现在);
+    const 长按房 = new 世界房间(`触屏长按-${武器}`, () => 现在, 定心抽样);
     const 长按甲 = 长按房.加入('a', '甲', 持枪(武器, 12));
     长按甲.position = { x: 0, y: 0, z: 0 };
     长按甲.heading = 0;
     assert.equal(长按房.动作('a', 'combat:shoot', true), false, `${武器} 长按必须被服务端拒绝`);
     assert.equal(长按甲.weapons[武器]!.magazine, 12, `${武器} 长按不许扣弹`);
     现在 += 500;
-    const 单击房 = new 世界房间(`触屏单击-${武器}`, () => 现在);
+    const 单击房 = new 世界房间(`触屏单击-${武器}`, () => 现在, 定心抽样);
     const 单击甲 = 单击房.加入('a', '甲', 持枪(武器, 12));
     单击甲.position = { x: 0, y: 0, z: 0 };
     单击甲.heading = 0;
@@ -345,7 +350,7 @@ test('触屏_半自动武器只认 held=false 的单击', () => {
 
 test('触屏_自动武器单击首发与长按连发都被服务端接受', () => {
   let 现在 = 现在起;
-  const room = new 世界房间('触屏自动', () => 现在);
+  const room = new 世界房间('触屏自动', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪('rifle', 30));
   甲.position = { x: 0, y: 0, z: 0 };
   甲.heading = 0;
@@ -369,7 +374,7 @@ test('命中_载具弹道盒按车头朝向解算长短轴', () => {
 
 test('命中_载具侧射与车头方向都被车体挡下', () => {
   let 现在 = 现在起;
-  const room = new 世界房间('枪械房十四', () => 现在);
+  const room = new 世界房间('枪械房十四', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', 持枪('pistol', 12));
   const 车辆表 = (room as unknown as { 车辆: Map<string, { id: string; kind: string; position: { x: number; y: number; z: number }; heading: number; variant: string; seats: number; 损伤?: Record<string, number> }> }).车辆;
   车辆表.set('car-1', { id: 'car-1', kind: 'vehicle', position: { x: 6, y: 0, z: 0 }, heading: 0, variant: 'sedan', seats: 2 });
@@ -386,7 +391,7 @@ test('命中_载具侧射与车头方向都被车体挡下', () => {
 
 test('命中_拳头按近战射程结算伤害', () => {
   const 现在 = 现在起;
-  const room = new 世界房间('枪械房十五', () => 现在);
+  const room = new 世界房间('枪械房十五', () => 现在, 定心抽样);
   const 甲 = room.加入('a', '甲', null);
   const 乙 = room.加入('b', '乙', null);
   甲.position = { x: 0, y: 0, z: 0 };

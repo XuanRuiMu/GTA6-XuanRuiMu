@@ -9,8 +9,9 @@ import { 按键显示名 } from '../input/绑定.js';
 import * as 意图 from '../input/意图.js';
 import { 读取字幕设置, 字幕字号表, 字幕背景表, 字幕可见 } from './设置数据.js';
 import type { 任务界面项 } from './任务界面.js';
-import { 识别跟踪器, 识别标题键, 识别类别表 as 识别类别顺序, 规范化识别, type 识别类别 } from '../../shared/domain/通缉领域.js';
-import { 识别图标列表 } from './通缉识别图标.js';
+import { 识别跟踪器, 识别标题键, 识别类别表 as 识别类别顺序, 规范化识别, 判定通缉星态, type 识别类别, type 通缉星态 as 领域通缉星态 } from '../../shared/domain/通缉领域.js';
+import { 识别图标 } from './通缉识别图标.js';
+import { 取载具铭牌 } from '../../shared/domain/载具铭牌.js';
 import type { 资产明细 } from '../gameplay/资产桥.js';
 import { 衣柜界面, 换装事件, 读取当前服装 } from './衣柜界面.js';
 import { 取区域 } from '../../shared/domain/区域表.js';
@@ -46,6 +47,7 @@ type 界面状态 = {
   cash?: unknown;
   bank?: unknown;
   通缉识别?: unknown;
+  室内?: unknown;
   姿态?: { 瞄准?: unknown } | null;
   抢劫?: { 阶段?: unknown } | null;
 };
@@ -93,8 +95,10 @@ export const 英尺每米 = 3.280839895;
 export const 英尺每英里 = 5280;
 export const 距离单位存储键 = 'leonida.distanceUnit';
 export const 雷达形状存储键 = 'leonida.radarShape';
+export const 雷达视角存储键 = 'leonida.radarView';
 export type 距离单位 = '米' | '英尺';
 export type 雷达形状 = '圆' | '方';
+export type 雷达视角 = '3D' | '2D' | '罗盘';
 export type 雷达场景 = '步行' | '载具' | '飞行' | '水下';
 
 export function 归一化距离单位(值: unknown): 距离单位 {
@@ -107,6 +111,14 @@ export function 归一化雷达形状(值: unknown): 雷达形状 {
   return 原文 === '圆' || 原文 === 'circle' ? '圆' : '方';
 }
 
+export function 归一化雷达视角(值: unknown): 雷达视角 {
+  const 原文 = String(值 ?? '').trim().toLowerCase();
+  if (原文 === '3d' || 原文 === '三维') return '3D';
+  if (原文 === 'compass' || 原文 === '罗盘') return '罗盘';
+  if (原文 === '2d' || 原文 === '二维') return '2D';
+  return '3D';
+}
+
 export function 读取距离单位(): 距离单位 {
   try { return 归一化距离单位(localStorage.getItem(距离单位存储键)); } catch { return '米'; }
 }
@@ -115,12 +127,20 @@ export function 读取雷达形状(): 雷达形状 {
   try { return 归一化雷达形状(localStorage.getItem(雷达形状存储键)); } catch { return '方'; }
 }
 
+export function 读取雷达视角(): 雷达视角 {
+  try { return 归一化雷达视角(localStorage.getItem(雷达视角存储键)); } catch { return '3D'; }
+}
+
 export function 保存距离单位(单位: unknown): void {
   try { localStorage.setItem(距离单位存储键, 归一化距离单位(单位)); } catch {}
 }
 
 export function 保存雷达形状(形状: unknown): void {
   try { localStorage.setItem(雷达形状存储键, 归一化雷达形状(形状)); } catch {}
+}
+
+export function 保存雷达视角(视角: unknown): void {
+  try { localStorage.setItem(雷达视角存储键, 归一化雷达视角(视角)); } catch {}
 }
 
 export function 派发显示设置(): void {
@@ -205,30 +225,24 @@ export function 转向键(偏差: number): 'straight' | 'left' | 'right' | 'utur
   return 'straight';
 }
 
-export type 通缉星态 = 'empty' | 'pursuit' | 'flash' | 'red';
+const 星态类表: Record<领域通缉星态, string> = { 亮: 'pursuit', 灰: 'grey', 空心: 'hollow', 警告: 'warning', 全灭: 'empty' };
 
-export function 通缉星状态(通缉状态: unknown, 热度: unknown = 0): 通缉星态 {
-  const 态 = String(通缉状态 ?? '').trim().toLowerCase();
-  if (态 === 'responding') return 'flash';
-  if (态 === 'active') return 'pursuit';
-  if (态 === 'searching') return Number(热度) > 0 ? 'red' : 'empty';
-  return 'pursuit';
-}
-
-export function 通缉星列表(等级: unknown, 通缉状态: unknown = '', 热度: unknown = 0): SVGSVGElement[] {
-  const 数量 = Math.max(0, Math.min(6, Math.floor(Number(等级) || 0)));
-  const 态 = 通缉星状态(通缉状态, 热度);
+function 建通缉星(数量: number, 类: string): SVGSVGElement[] {
   return Array.from({ length: 6 }, (_, 序号) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('preserveAspectRatio', 'none');
     svg.setAttribute('aria-hidden', 'true');
-    svg.classList.add('wanted-star', 序号 < 数量 ? `wanted-star-${态}` : 'wanted-star-empty');
+    svg.classList.add('wanted-star', 序号 < 数量 ? `wanted-star-${类}` : 'wanted-star-empty');
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', 星星路径);
     svg.appendChild(path);
     return svg;
   });
+}
+
+export function 通缉星列表按态(等级: unknown, 态: 领域通缉星态): SVGSVGElement[] {
+  return 建通缉星(Math.max(0, Math.min(6, Math.floor(Number(等级) || 0))), 星态类表[态] ?? 'pursuit');
 }
 
 function 夹百分比(值: unknown): number {
@@ -237,6 +251,8 @@ function 夹百分比(值: unknown): number {
 
 export const 状态条段数 = 1;
 export const HUD静止淡出毫秒 = 8000;
+export const 识别退场毫秒 = 500;
+export const 雷达呼出毫秒 = 8000;
 
 export function 状态条可见(_战斗: boolean, 血量: unknown, 体力: unknown, 专注: unknown, 瞄准 = false, 专注模式 = false): { 生命: boolean; 体力: boolean; 专注: boolean } {
   const 血 = 夹百分比(血量);
@@ -394,12 +410,55 @@ function 资产文本(值: unknown): string {
   return `$${(Number.isFinite(数) ? Math.max(0, Math.round(数)) : 0).toLocaleString('en-US')}`;
 }
 
+function 建立雷达呼出按钮(): HTMLButtonElement | null {
+  const 地图 = document.getElementById('minimap-card');
+  if (!地图?.parentElement) return null;
+  const 既有 = document.getElementById('radar-summon-touch');
+  if (既有) return 既有 as HTMLButtonElement;
+  const 按钮 = document.createElement('button');
+  按钮.id = 'radar-summon-touch';
+  按钮.type = 'button';
+  按钮.className = 'radar-summon-touch hidden';
+  按钮.textContent = 取文本('雷达.呼出');
+  按钮.setAttribute('aria-label', 取文本('雷达.呼出'));
+  地图.after(按钮);
+  return 按钮;
+}
+
+function 建立载具铭牌(): HTMLElement | null {
+  const 地图 = document.getElementById('minimap-card');
+  if (!地图?.parentElement) return null;
+  const 既有 = document.getElementById('hud-vehicle-name');
+  if (既有) return 既有;
+  const 容器 = document.createElement('div');
+  容器.id = 'hud-vehicle-name';
+  容器.className = 'hud-vehicle-name hidden';
+  容器.setAttribute('aria-live', 'polite');
+  const 厂标 = document.createElement('span');
+  厂标.className = 'hud-vehicle-mark';
+  厂标.setAttribute('aria-hidden', 'true');
+  const 厂牌 = document.createElement('span');
+  厂牌.className = 'hud-vehicle-brand';
+  const 车型行 = document.createElement('span');
+  车型行.className = 'hud-vehicle-model-line';
+  const 车型 = document.createElement('span');
+  车型.className = 'hud-vehicle-model';
+  const 年款 = document.createElement('span');
+  年款.className = 'hud-vehicle-year';
+  车型行.append(车型, 年款);
+  容器.append(厂标, 厂牌, 车型行);
+  地图.before(容器);
+  return 容器;
+}
+
 export class 游戏HUD {
   private readonly 星星容器 = document.getElementById('wanted-stars');
   private readonly 识别容器 = 建立识别容器();
   private readonly 资产行 = 建立资产行();
   private readonly 快捷容器 = document.getElementById('wanted-quick');
   private readonly 小地图 = document.getElementById('minimap-card');
+  private readonly 铭牌容器 = 建立载具铭牌();
+  private readonly 雷达呼出按钮 = 建立雷达呼出按钮();
   private readonly 交互 = document.getElementById('interaction-hints');
   private readonly 罗盘 = document.getElementById('compass-strip');
   private readonly 罗盘字母 = document.getElementById('compass-letters');
@@ -451,6 +510,10 @@ export class 游戏HUD {
   private readonly 雷达模式图标 = document.querySelector<SVGUseElement>('#radar-mode use');
   private readonly 高度单位节点 = document.getElementById('flight-altitude-unit');
   private 雷达形状: 雷达形状 = 读取雷达形状();
+  private 雷达视角: 雷达视角 = 读取雷达视角();
+  private 雷达呼出到 = 0;
+  private 载具车型 = '';
+  private 上次铭牌签名 = '';
   private 距离单位: 距离单位 = 读取距离单位();
   private 上次状态: 界面状态 = {};
   private 上次模式: 游戏模式 = 'explore';
@@ -656,9 +719,47 @@ export class 游戏HUD {
     const detail = (event as CustomEvent<航点 | null>).detail;
     this.航点 = detail && typeof detail.x === 'number' && typeof detail.z === 'number' ? { x: Number(detail.x), z: Number(detail.z), name: typeof detail.name === 'string' ? detail.name : undefined } : null;
   };
+  private readonly 快照监听 = (event: Event) => {
+    const 详情 = (event as CustomEvent<{ self?: Record<string, unknown>; entities?: Array<Record<string, unknown>> }>).detail;
+    const 载具id = String(详情?.self?.vehicleId ?? '').trim();
+    const 实体 = 载具id && Array.isArray(详情?.entities) ? 详情.entities.find(项 => 项 && String(项.id ?? '') === 载具id) : null;
+    this.载具车型 = 实体 ? String(实体.variant ?? '') : '';
+    if (Object.keys(this.上次状态).length) this.渲染载具铭牌(this.上次状态);
+  };
+  private readonly 雷达召唤键 = (event: KeyboardEvent) => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.code !== 'ArrowUp') return;
+    if (意图.有打开面板()) return;
+    this.呼出雷达();
+  };
+  private readonly 雷达召唤 = () => this.呼出雷达();
+  private readonly 雷达视角变更 = (event: Event) => {
+    const 视角 = (event as CustomEvent<unknown>).detail;
+    this.设置雷达视角(视角);
+  };
+
+  设置雷达视角(视角: unknown): void {
+    const 归一 = 归一化雷达视角(视角);
+    if (归一 === this.雷达视角) return;
+    this.雷达视角 = 归一;
+    保存雷达视角(归一);
+    this.应用雷达外观();
+    if (Object.keys(this.上次状态).length) this.更新(this.上次状态, this.上次模式);
+  }
+
+  呼出雷达(): void {
+    this.雷达呼出到 = performance.now() + 雷达呼出毫秒;
+    if (!Object.keys(this.上次状态).length) return;
+    this.渲染雷达可见(this.上次状态);
+    this.渲染载具铭牌(this.上次状态);
+  }
 
   constructor() {
     window.addEventListener('leonida:waypoint', this.航点监听);
+    window.addEventListener('leonida:world-snapshot', this.快照监听);
+    window.addEventListener('keydown', this.雷达召唤键, true);
+    this.雷达呼出按钮?.addEventListener('click', this.雷达召唤);
+    window.addEventListener('leonida:radar-summon', this.雷达召唤);
+    window.addEventListener('leonida:radar-view', this.雷达视角变更);
     if (this.罗盘字母) {
       this.罗盘字母.replaceChildren(...罗盘分度.map(({ 角度, 字母 }) => {
         const 项 = document.createElement('span');
@@ -735,11 +836,56 @@ export class 游戏HUD {
 
   应用显示设置(): void {
     this.雷达形状 = 读取雷达形状();
+    this.雷达视角 = 读取雷达视角();
     this.距离单位 = 读取距离单位();
-    this.小地图?.classList.toggle('radar-circle', this.雷达形状 === '圆');
-    this.小地图?.classList.toggle('radar-square', this.雷达形状 === '方');
+    this.应用雷达外观();
     this.同步高度单位();
     if (Object.keys(this.上次状态).length) this.更新(this.上次状态, this.上次模式);
+  }
+
+  private 应用雷达外观(): void {
+    this.小地图?.classList.toggle('radar-circle', this.雷达形状 === '圆');
+    this.小地图?.classList.toggle('radar-square', this.雷达形状 === '方');
+    if (this.小地图) this.小地图.dataset.雷达视角 = this.雷达视角;
+    if (typeof document !== 'undefined') document.body.dataset.雷达形状 = this.雷达形状;
+  }
+
+  private 渲染雷达可见(状态: 界面状态): void {
+    const 室内 = Boolean(状态.室内);
+    const 呼出 = performance.now() < this.雷达呼出到;
+    const 显示 = this.雷达视角 !== '罗盘' && (!室内 || 呼出);
+    this.小地图?.classList.toggle('radar-hidden', !显示);
+    this.雷达呼出按钮?.classList.toggle('hidden', 显示);
+    if (!显示) this.铭牌容器?.classList.add('hidden');
+  }
+
+  private 渲染载具铭牌(状态: 界面状态): void {
+    const 容器 = this.铭牌容器;
+    if (!容器) return;
+    const 载具id = String(状态.vehicleId ?? '').trim();
+    if (!载具id || this.雷达视角 === '罗盘' || this.小地图?.classList.contains('radar-hidden')) {
+      容器.classList.add('hidden');
+      this.上次铭牌签名 = '';
+      return;
+    }
+    const 铭牌 = 取载具铭牌(this.载具车型);
+    const 厂牌 = 铭牌?.厂牌 ?? '';
+    const 车型 = 铭牌?.车型 ?? 取文本('车辆.未知');
+    const 年款 = 铭牌 ? String(铭牌.年款) : '';
+    const 签名 = `${厂牌}|${车型}|${年款}`;
+    if (签名 !== this.上次铭牌签名) {
+      this.上次铭牌签名 = 签名;
+      const 厂标 = 容器.querySelector<HTMLElement>('.hud-vehicle-mark');
+      const 厂牌节点 = 容器.querySelector<HTMLElement>('.hud-vehicle-brand');
+      const 车型节点 = 容器.querySelector<HTMLElement>('.hud-vehicle-model');
+      const 年款节点 = 容器.querySelector<HTMLElement>('.hud-vehicle-year');
+      if (厂标) 厂标.textContent = 厂牌.slice(0, 1).toUpperCase();
+      if (厂牌节点) 厂牌节点.textContent = 厂牌.toUpperCase();
+      if (车型节点) 车型节点.textContent = 车型;
+      if (年款节点) 年款节点.textContent = 年款;
+      容器.setAttribute('aria-label', [厂牌, 车型, 年款].filter(Boolean).join(' '));
+    }
+    容器.classList.remove('hidden');
   }
 
   private 同步高度单位(): void {
@@ -892,7 +1038,10 @@ export class 游戏HUD {
       if (this.小地图.dataset.雷达场景 !== 雷达场景键[场景]) this.小地图.dataset.雷达场景 = 雷达场景键[场景];
       this.小地图.classList.toggle('radar-circle', this.雷达形状 === '圆');
       this.小地图.classList.toggle('radar-square', this.雷达形状 === '方');
+      this.小地图.dataset.雷达视角 = this.雷达视角;
     }
+    this.渲染雷达可见(状态);
+    this.渲染载具铭牌(状态);
     if (this.雷达模式文字) {
       const 文案 = 取文本(`雷达.场景.${场景}`);
       if (this.雷达模式文字.textContent !== 文案) this.雷达模式文字.textContent = 文案;
@@ -901,19 +1050,20 @@ export class 游戏HUD {
     this.渲染区域(状态);
     if (通缉 > 0 && this.上次通缉 === 0) this.警察区域?.classList.remove('hidden');
     if (通缉 === 0 && this.上次通缉 > 0) this.显示通知(取文本('HUD.通缉清除'), '平字');
-    this.上次通缉 = 通缉;
     if (this.警察文字) this.警察文字.textContent = 通缉 > 0 ? 取文本('HUD.警察追捕').replace('{星}', String(通缉)) : '';
     this.警察区域?.classList.toggle('hidden', 通缉 === 0);
-    const 星态 = 通缉星状态(状态.通缉状态, 状态.wantedHeat);
+    const 星描述 = 状态.通缉识别 !== undefined ? 规范化识别(状态.通缉识别) : this.识别.描述;
+    const 星态 = 判定通缉星态(typeof 状态.通缉状态 === 'string' ? 状态.通缉状态 : null, 通缉, 星描述);
     if (this.星星容器 && (this.星星容器.dataset.level !== String(通缉) || this.星星容器.dataset.通缉态 !== 星态)) {
       this.星星容器.dataset.level = String(通缉);
       this.星星容器.dataset.通缉态 = 星态;
-      this.星星容器.replaceChildren(...通缉星列表(通缉, 状态.通缉状态, 状态.wantedHeat));
+      this.星星容器.replaceChildren(...通缉星列表按态(通缉, 星态));
     }
     this.星星容器?.classList.toggle('hidden', 通缉 === 0);
     this.快捷容器?.classList.toggle('hidden', 通缉 === 0);
     this.同步识别(状态, 通缉);
-    const 罗盘可见 = 罗盘应显示(状态模式, 通缉);
+    this.上次通缉 = 通缉;
+    const 罗盘可见 = this.雷达视角 === '罗盘' || 罗盘应显示(状态模式, 通缉);
     this.罗盘?.classList.toggle('hidden', !罗盘可见);
     if (罗盘可见) this.渲染罗盘(Number(状态.headingDeg) || 0, 状态);
     this.高度带?.classList.toggle('hidden', !飞行);
@@ -973,7 +1123,6 @@ export class 游戏HUD {
     this.上次帧毫秒 = 现在;
     if (通缉 === 0) {
       this.识别.重置();
-      this.上次识别签名 = '';
       this.渲染识别(状态);
       return;
     }
@@ -1002,15 +1151,37 @@ export class 游戏HUD {
     const 签名 = 类别们.join('|');
     if (签名 === this.上次识别签名) return;
     this.上次识别签名 = 签名;
-    if (!类别们.length) {
-      容器.replaceChildren();
-      容器.classList.add('hidden');
-      return;
+    const 目标 = new Set(类别们);
+    const 现有 = new Set<string>();
+    for (const 节点 of Array.from(容器.querySelectorAll<SVGSVGElement>('.wanted-heat-icon'))) {
+      const 类别 = 节点.dataset.识别 ?? '';
+      if (!目标.has(类别 as 识别类别)) {
+        this.安排识别退场(节点);
+        continue;
+      }
+      节点.classList.remove('wanted-heat-leaving');
+      现有.add(类别);
     }
-    const 标题表: Partial<Record<识别类别, string>> = {};
-    for (const 类别 of 类别们) 标题表[类别] = 取文本(识别标题键[类别]);
-    容器.replaceChildren(...识别图标列表(类别们, 标题表));
-    容器.classList.remove('hidden');
+    for (const 类别 of 类别们) {
+      if (现有.has(类别)) continue;
+      容器.querySelector(`.wanted-heat-icon.wanted-heat-leaving[data-识别="${类别}"]`)?.remove();
+      const 节点 = 识别图标(类别, 取文本(识别标题键[类别]));
+      节点.classList.add('wanted-heat-enter');
+      容器.appendChild(节点);
+    }
+    const 有余 = Boolean(容器.querySelector('.wanted-heat-icon:not(.wanted-heat-leaving)'));
+    容器.classList.toggle('hidden', !有余 && !容器.querySelector('.wanted-heat-leaving'));
+  }
+
+  private 安排识别退场(节点: SVGSVGElement): void {
+    if (节点.classList.contains('wanted-heat-leaving')) return;
+    节点.classList.add('wanted-heat-leaving');
+    节点.setAttribute('aria-hidden', 'true');
+    window.setTimeout(() => {
+      if (!节点.classList.contains('wanted-heat-leaving')) return;
+      节点.remove();
+      if (this.识别容器 && !this.识别容器.querySelector('.wanted-heat-icon')) this.识别容器.classList.add('hidden');
+    }, 识别退场毫秒);
   }
 
   private 渲染区域(状态: 界面状态): void {

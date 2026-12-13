@@ -1,6 +1,7 @@
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { 文本 as 中文文本 } from '../../client/locales/zh-CN.js';
+import { 文本 as 英文文本 } from '../../client/locales/en-US.js';
 import {
   随机事件定义表,
   随机事件扩充表,
@@ -251,9 +252,15 @@ test('随机事件扩充_玩家选项序完整且不含重复', () => {
   assert.equal(全部.size, 4);
 });
 
+const 中文对照 = 中文文本 as Record<string, string>;
+const 英文对照 = 英文文本 as Record<string, string>;
+const 文案项 = (键: string): { zh: string; en: string } | null => {
+  const zh = 中文对照[键];
+  const en = 英文对照[键];
+  return typeof zh === 'string' && typeof en === 'string' ? { zh, en } : null;
+};
+
 test('随机事件扩充_文案键在中英表里齐全且非占位', () => {
-  const 原文 = readFileSync(new URL('../../临时文件/文案/植被生态.json', import.meta.url), 'utf8');
-  const 文案 = JSON.parse(原文) as Record<string, { zh: string; en: string }>;
   const 键 = new Set<string>();
   for (const 定义 of 随机事件扩充表) {
     const 表现 = 取随机事件扩充表现(定义.类别)!;
@@ -265,7 +272,7 @@ test('随机事件扩充_文案键在中英表里齐全且非占位', () => {
     for (const 选项 of 玩家选项序) 键.add(事件结果键(定义.id, 选项));
   }
   for (const k of 键) {
-    const 项 = 文案[k];
+    const 项 = 文案项(k);
     assert.ok(项, `文案缺 ${k}`);
     assert.ok(项.zh.trim().length > 0 && 项.en.trim().length > 0, `${k} 有空文案`);
     assert.notEqual(项.zh, k);

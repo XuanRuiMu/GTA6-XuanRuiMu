@@ -23,6 +23,9 @@ globalThis.document = {
 const { 摄像机系统 } = await import('../../client/world/js/摄像机.js');
 const 视角参数 = await import('../../shared/domain/视角参数.js');
 const THREE = await import('three/webgpu');
+const 意图 = await import('../../client/input/意图.js');
+const 输入参数 = await import('../../client/input/输入参数.js');
+const 移动朝向 = await import('../../client/world/js/移动朝向.js');
 
 type 墙 = { minX: number; maxX: number; minZ: number; maxZ: number; minY: number; maxY: number };
 
@@ -332,10 +335,6 @@ test('集成_无移动输入时人物朝向变化不带动相机偏航', () => {
   assert.ok(Math.abs(甲.相机.取视角偏航() - 前) < 1e-9, `偏航 ${甲.相机.取视角偏航()}`);
   assert.ok(Math.abs(甲.相机.取水平朝向() - 前) < 1e-9);
 });
-
-const 意图 = await import('../../client/input/意图.js');
-const 输入参数 = await import('../../client/input/输入参数.js');
-const 移动朝向 = await import('../../client/world/js/移动朝向.js');
 
 function 按前进(开: boolean) {
   意图.设(意图.输入源.键盘, '前进', 开 ? 1 : 0);

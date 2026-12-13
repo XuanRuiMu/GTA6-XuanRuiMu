@@ -1,13 +1,16 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 广告文案 } from './广告文案.js';
-import { 创建消防梯 } from './消防梯.js';
+import { 创建消防梯, 远景相机位置 } from './消防梯.js';
 import { 添加建筑细节, 屋顶物件贴图族 } from './建筑细节.js';
 import {
   Fn,
+  float,
   vec2,
   color,
   uv,
+  attribute,
+  positionLocal,
   normalWorldGeometry,
   abs,
   fract,
@@ -19,6 +22,7 @@ import {
   mix,
   length
 } from 'three/tsl';
+import { 水塔远景剔除, 取远景全显平方, 取远景全隐平方 } from '../../../shared/domain/远景剔除.js';
 import {
   全部大道表,
   中央公园范围,
@@ -502,6 +506,16 @@ function 构建城市街块(scene, landmarkColliders = []) {
   })();
   const roofCapMat = 创建贴图材质(屋顶物件贴图族.水塔顶盖, { 底色: 0x3b4045, 粗糙度: 0.65, 金属度: 0.3, 名称: '水塔顶盖-金属' });
   const legMat = 创建贴图材质(屋顶物件贴图族.水塔支架, { 底色: 0x262b30, 粗糙度: 0.45, 金属度: 0.68, 名称: '水塔支架-金属' });
+
+  const 水塔全显平方 = 取远景全显平方(水塔远景剔除);
+  const 水塔全隐平方 = 取远景全隐平方(水塔远景剔除);
+  const 水塔远景位置 = () => {
+    const 起点 = attribute('waterOrigin', 'vec3');
+    const 偏移 = 起点.sub(远景相机位置);
+    const 系数 = float(1).sub(smoothstep(float(水塔全显平方), float(水塔全隐平方), 偏移.dot(偏移)));
+    return mix(起点, positionLocal, 系数);
+  };
+  for (const 材质 of [woodMat, roofCapMat, legMat]) 材质.positionNode = 水塔远景位置();
   const barrelGeo = new THREE.CylinderGeometry(1.65, 1.75, 3.6, 12);
   const coneGeo = new THREE.ConeGeometry(1.9, 1.5, 12);
 
@@ -542,10 +556,20 @@ function 构建城市街块(scene, landmarkColliders = []) {
   const barrelInst = new THREE.InstancedMesh(barrelGeo, woodMat, MAX_WATER_TOWERS);
   const coneInst = new THREE.InstancedMesh(coneGeo, roofCapMat, MAX_WATER_TOWERS);
   const legsInst = new THREE.InstancedMesh(legsGeo, legMat, MAX_WATER_TOWERS);
+  barrelInst.name = 'WaterTowerBarrel';
+  coneInst.name = 'WaterTowerCone';
+  legsInst.name = 'WaterTowerLegs';
   barrelInst.castShadow = barrelInst.receiveShadow = true;
   coneInst.castShadow = coneInst.receiveShadow = true;
   legsInst.castShadow = legsInst.receiveShadow = true;
   barrelInst.frustumCulled = coneInst.frustumCulled = legsInst.frustumCulled = false;
+  const 水塔原点 = new Map();
+  for (const 部件 of [barrelInst, coneInst, legsInst]) {
+    const 原点 = new THREE.InstancedBufferAttribute(new Float32Array(MAX_WATER_TOWERS * 3), 3);
+    原点.setUsage(THREE.DynamicDrawUsage);
+    部件.geometry.setAttribute('waterOrigin', 原点);
+    水塔原点.set(部件, 原点);
+  }
   group.add(legsInst, barrelInst, coneInst);
 
   const hvacMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.52, metalness: 0.45 });
@@ -715,14 +739,17 @@ function 构建城市街块(scene, landmarkColliders = []) {
         dummy.position.set(wt.x, wt.y + 1.3, wt.z);
         dummy.updateMatrix();
         legsInst.setMatrixAt(wtCount, dummy.matrix);
+        水塔原点.get(legsInst).setXYZ(wtCount, wt.x, wt.y + 1.3, wt.z);
 
         dummy.position.set(wt.x, wt.y + 4.2, wt.z);
         dummy.updateMatrix();
         barrelInst.setMatrixAt(wtCount, dummy.matrix);
+        水塔原点.get(barrelInst).setXYZ(wtCount, wt.x, wt.y + 4.2, wt.z);
 
         dummy.position.set(wt.x, wt.y + 6.7, wt.z);
         dummy.updateMatrix();
         coneInst.setMatrixAt(wtCount, dummy.matrix);
+        水塔原点.get(coneInst).setXYZ(wtCount, wt.x, wt.y + 6.7, wt.z);
         wtCount++;
       }
 
@@ -779,6 +806,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
     flagRange(legsInst.instanceMatrix, wtCount);
     flagRange(barrelInst.instanceMatrix, wtCount);
     flagRange(coneInst.instanceMatrix, wtCount);
+    for (const 部件 of [barrelInst, coneInst, legsInst]) flagRange(水塔原点.get(部件), wtCount);
 
     hvacInst.count = hvacCount;
     flagRange(hvacInst.instanceMatrix, hvacCount);
@@ -809,7 +837,12 @@ function 构建城市街块(scene, landmarkColliders = []) {
     return t * t * (3 - 2 * t);
   }
 
+  function 同步远景相机(camera) {
+    if (camera) 远景相机位置.value.copy(camera.position);
+  }
+
   function updateLights(camera) {
+    同步远景相机(camera);
     if (!camera) {
       for (let i = 0; i < STORE_SPOT_POOL; i++) {
         storeSpotPool[i].intensity = 0;

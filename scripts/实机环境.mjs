@@ -1,5 +1,4 @@
 import { chromium } from 'playwright';
-import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { spawn, execSync } from 'node:child_process';
 import { closeSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -71,8 +70,7 @@ function 清理端口(端口) {
 
 export async function 启动实机环境({ 世界端口, 页面端口, 数据目录, 用途 = '实机验收', 页面配置 = '', 节点密码 = 'local-development-secret-change-me-32-bytes-minimum' }) {
   const 本锁内容 = 获取浏览器锁(用途);
-  const 引入 = createRequire(import.meta.url);
-  const { tsImport } = await import(pathToFileURL(引入.resolve('tsx/esm/api')).href);
+  const { tsImport } = await import('tsx/esm/api');
   process.env.GTA6_JWT_SECRET = 节点密码;
   const { 本地账号桥 } = await tsImport(pathToFileURL(resolve('server/persistence/账号桥接.ts')).href, import.meta.url);
   const 票 = 本地账号桥().sign('11111111-1111-4111-8111-111111111111', 'LUCIA_E2E');
@@ -91,7 +89,7 @@ export async function 启动实机环境({ 世界端口, 页面端口, 数据目
   };
   const 进程 = {
     世界: spawn(process.execPath, ['--import', 'tsx', 'server/网络/世界服务.ts'], { stdio: 'ignore', env: 环境 }),
-    页面: spawn(process.execPath, ['node_modules/vite/bin/vite.js', ...(页面配置 ? ['--config', 页面配置] : []), '--port', String(页面端口), '--host', '127.0.0.1', '--strictPort'], { stdio: 'ignore', env: 环境 })
+    页面: spawn(process.execPath, ['node_modules/vite/bin/vite.js', ...(页面配置 ? ['--config', 页面配置] : []), '--port', String(页面端口), '--host', '127.0.0.1', '--strictPort', ...(process.env.GTA6_VITE_ARGS ? process.env.GTA6_VITE_ARGS.split(' ').filter(Boolean) : [])], { stdio: 'ignore', env: 环境 })
   };
   const 地址 = `http://127.0.0.1:${页面端口}/`;
   const 浏览器 = await (async () => {

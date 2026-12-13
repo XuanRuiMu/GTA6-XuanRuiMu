@@ -1,14 +1,12 @@
 import { chromium } from 'playwright';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
-import { existsSync, openSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { existsSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { spawn, execSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { 驾驶取证, 找到车辆 } from './载具驾驶取证.mjs';
-import { createRequire as 建需 } from 'node:module';
-const 需 = 建需(import.meta.url);
-const { tsImport: 载ts } = await import(pathToFileURL(需.resolve('tsx/esm/api')).href);
+import { 获取浏览器锁, 浏览器锁路径 } from './实机环境.mjs';
+const { tsImport: 载ts } = await import(import.meta.resolve('tsx/esm/api'));
 const { 判靠近探针 } = await 载ts(pathToFileURL(resolve('shared/domain/取证判据.ts')).href, import.meta.url);
 const { 船只手感_待校准, 推算滑行距离 } = await 载ts(pathToFileURL(resolve('shared/domain/船只手感.ts')).href, import.meta.url);
 
@@ -16,10 +14,12 @@ const 端口世界 = Number(process.env.GTA6_WORLD_PORT || 8789);
 const 端口页面 = Number(process.env.GTA6_DEV_PORT || 5177);
 const 地址 = `http://127.0.0.1:${端口页面}/`;
 const 输出目录 = resolve('临时文件/载具取证');
+const 驾驶证据目录 = resolve(process.env.GTA6_取证目录 || 输出目录);
 const 进程表 = {};
 const 结果 = [];
 const 服务端原文 = new Map();
 let 浏览器 = null;
+let 浏览器锁 = null;
 let 图序 = 0;
 const 甲票源 = '11111111-1111-4111-8111-111111111111';
 const 乙票源 = '22222222-2222-4222-8222-222222222222';
@@ -376,15 +376,15 @@ async function 同步高度(页, 开启) {
 }
 
 async function 主流程() {
-  const 引入 = createRequire(import.meta.url);
-  const 转码入口 = 引入.resolve('tsx/esm/api');
-  const { tsImport } = await import(pathToFileURL(转码入口).href);
+  const { tsImport } = await import(import.meta.resolve('tsx/esm/api'));
   const { 本地账号桥 } = await tsImport(pathToFileURL(resolve('server/persistence/账号桥接.ts')).href, import.meta.url);
   const 桥 = 本地账号桥();
   const 甲票 = 桥.sign(甲票源, 'LUCIA_D04');
   const 乙票 = 桥.sign(乙票源, 'JASON_D04');
   try {
     await mkdir(输出目录, { recursive: true });
+    await mkdir(驾驶证据目录, { recursive: true });
+    浏览器锁 = 获取浏览器锁('载具取证');
     await 启动服务();
     浏览器 = await chromium.launch({ executablePath: process.env.GTA6_CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-features=Vulkan', '--no-first-run', '--no-default-browser-check', '--mute-audio'] });
     const 甲 = await 建立页面(甲票, 'lucia', '甲');
@@ -408,8 +408,6 @@ async function 主流程() {
     结果.push({ 名称: '快照实体', 通过: Boolean(船 && 机), 证据: { 快照来源: '服务端 snapshot.entities（载具按同步半径下发：陆地 150 m、船只 600 m，因此先传送再读）', 船, 机, 船落, 机落, 传送后坐标: (await 状态(甲.页)).自己.position ?? null }, 失败原因: 船 && 机 ? '' : `快照缺少 ${船 ? '' : 'boat '}${机 ? '' : 'helicopter'}`.trim() });
     记('实体来自快照', { 船: 船?.id, 机: 机?.id, 船落, 机落 });
 
-    const 驾驶证据目录 = resolve(process.env.USERPROFILE || '.', '.capy/drive/captain-gta6/renders/CAPY-53');
-    await mkdir(驾驶证据目录, { recursive: true });
     let 车快照 = 初.实体.find(体 => 体.variant === 'taxi') ?? null;
     let 找车 = null;
     if (!车快照) {
@@ -754,10 +752,19 @@ async function 主流程() {
       try { 子?.kill(); } catch {}
     }
     桥.关闭();
+    if (浏览器锁) {
+      try { if (readFileSync(浏览器锁路径, 'utf8').trim() === 浏览器锁) rmSync(浏览器锁路径, { force: true }); } catch {}
+      浏览器锁 = null;
+    }
   }
 
   await mkdir(输出目录, { recursive: true });
-  await writeFile(`${输出目录}/结果.json`, JSON.stringify(结果, null, 2));
+  const 有实测项 = 结果.some(项 => 项.名称 !== '脚本执行');
+  if (有实测项 || !existsSync(`${输出目录}/结果.json`)) await writeFile(`${输出目录}/结果.json`, JSON.stringify(结果, null, 2));
+  else {
+    await writeFile(`${输出目录}/结果-未跑成-${Date.now()}.json`, JSON.stringify(结果, null, 2));
+    记('保留既有证据', { 原因: '本趟没有产出任何实测项（多为浏览器锁被占或服务起不来），不覆盖上趟 结果.json', 失败: 结果[0]?.失败原因 ?? null });
+  }
   console.log(JSON.stringify(结果.map(项 => ({ 名称: 项.名称, 通过: 项.通过, 失败原因: 项.失败原因 })), null, 2));
 
   await new Promise(完成 => setTimeout(完成, 1500));

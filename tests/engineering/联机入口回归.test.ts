@@ -15,31 +15,18 @@ const 页面 = 读文件('index.html');
 const 暂停源码 = 读文件('client/ui/暂停菜单.ts');
 const 设置源码 = 读文件('client/ui/设置与引导.ts');
 const 账号源码 = 读文件('client/ui/账号界面.ts');
-const HUD样式 = 读文件('client/ui/实机HUD.css');
 
-test('暂停菜单_联机页签整页存在且按钮接线齐全', () => {
-  assert.ok(页面.includes('id="pause-menu-online"'), '主菜单缺少联机入口');
-  assert.ok(页面.includes('pause-menu-extra'), '联机入口需要扩展项样式类');
-  const 联机起点 = 页面.indexOf('id="pause-page-联机"');
-  const 联机页 = 页面.slice(联机起点, 页面.indexOf('</aside>', 联机起点));
-  assert.ok(联机页.length > 0, '缺少联机页签整页');
-  for (const id of ['pause-players', 'pause-crew', 'pause-friend-list', 'pause-refresh-friends', 'pause-invite', 'pause-friends']) {
-    assert.ok(联机页.includes(`id="${id}"`), `联机页缺少元素：${id}`);
-  }
-  for (const 类名 of ['.pause-online-row', '.pause-list', '.pause-friend', '.pause-actions']) assert.ok(HUD样式.includes(类名), `样式缺失：${类名}`);
-  assert.ok(HUD样式.includes('.pause-menu-extra'), '样式缺失：.pause-menu-extra');
-  assert.ok(暂停源码.includes("if (编号 === '联机') { this.打开工具页('联机'); return; }"), '联机入口没有打开工具页');
-  assert.ok(暂停源码.includes('渲染联机()'), '缺少联机页渲染');
-  assert.ok(暂停源码.includes('镜像好友()'), '缺少好友镜像');
-  assert.ok(暂停源码.includes('加载好友'), '刷新好友没走真实好友接口');
-  assert.ok(暂停源码.includes("'team:invite'") && 暂停源码.includes("'team:accept'"), '邀请按钮没有接真实组队动作');
-  assert.ok(暂停源码.includes("'pause-invite'"), '邀请按钮没有绑定');
-  assert.ok(暂停源码.includes("'pause-refresh-friends'"), '刷新好友按钮没有绑定');
-  assert.ok(暂停源码.includes('组队状态'), '队伍状态没有读取真实联机状态');
-  assert.ok(账号源码.includes("'pause-friends'") && 账号源码.includes("'social-panel'"), '打开好友面板按钮没有接线');
+test('暂停菜单_联机入口与联机页不再出现在暂停菜单', () => {
+  assert.ok(暂停源码.includes("document.getElementById('pause-menu-online')?.remove()"), '运行时要移除联机入口');
+  assert.ok(暂停源码.includes("document.getElementById('pause-page-联机')?.remove()"), '运行时要移除联机页');
+  assert.equal(暂停源码.includes('渲染联机'), false, '联机页渲染必须删除');
+  assert.equal(暂停源码.includes("'联机'"), false, '暂停菜单不得再出现联机字样');
+  assert.ok(暂停源码.includes("document.getElementById('pause-friends')"), '好友与任务面板入口需要保留');
+  assert.ok(账号源码.includes("'pause-friends'") && 账号源码.includes("'social-panel'"), '好友面板按钮仍接线');
+  assert.ok(页面.includes('id="pause-page-联机"'), '静态标记仍留在 index.html，由入口在运行时移除');
 });
 
-test('暂停菜单_联机页文案中英齐全且不夹带自拟说明', () => {
+test('暂停菜单_联机相关旧文案仍然双语齐全但不渲染', () => {
   for (const 键 of ['暂停.联机', '暂停.在线玩家', '暂停.队伍状态', '暂停.队伍.无', '暂停.队伍.邀请', '暂停.队伍.已组队', '暂停.邀请组队', '暂停.打开好友面板', '暂停.刷新好友', '暂停.好友空']) {
     assert.notEqual(中文表[键], undefined, `缺少中文：${键}`);
     assert.notEqual(英文表[键], undefined, `缺少英文：${键}`);

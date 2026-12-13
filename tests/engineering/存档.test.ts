@@ -47,7 +47,8 @@ const {
   存档键, 临时键, 写档, 读档, 删档, 列出槽位, 建内存存储, 采集状态, 恢复状态, 安装自动存档,
   校验可恢复, 解析恢复事件, 回收拒原因键, 请求服务端恢复, 请求服务端保存, 记录原生任务存档, 取缓存原生任务存档
 } = await import('../../client/gameplay/存档.js');
-const { 暂停标签定义, 下一个暂停标签, 主菜单项定义 } = await import('../../client/ui/暂停菜单.js');
+const { 主菜单项定义 } = await import('../../client/ui/暂停菜单.js');
+const { 暂停页签定义, 下一个暂停页签 } = await import('../../shared/domain/暂停菜单结构.js');
 const { 槽位显示, 存档界面 } = await import('../../client/ui/存档界面.js');
 const { readFileSync } = await import('node:fs');
 const { fileURLToPath } = await import('node:url');
@@ -472,10 +473,10 @@ test('自动存档_没有有效位置时报告而不是写空档', () => {
 });
 
 test('暂停菜单_存档入口挂在主菜单游戏项而非页签', () => {
-  const 编号表: string[] = 暂停标签定义.map(项 => 项.编号);
+  const 编号表: string[] = 暂停页签定义.map(项 => 项.编号);
   assert.deepEqual(编号表, ['主角', '地图', '简报', '进度']);
   assert.equal(编号表.includes('存档'), false);
-  assert.equal(下一个暂停标签('进度', 1), '主角');
+  assert.equal(下一个暂停页签('进度', 1), '主角');
   const 游戏 = 主菜单项定义.find(项 => 项.编号 === '游戏');
   assert.equal(游戏?.动作, '工具');
   assert.equal(游戏?.目标, '游戏');

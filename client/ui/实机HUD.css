@@ -101,6 +101,85 @@ body > .hud-bottom-left {
   border-radius: 14px;
 }
 
+#minimap-card.panel.radar.radar-hidden { display: none; }
+body.touch-enabled #minimap-card.panel.radar.radar-hidden { display: none; }
+
+#minimap-card[data-雷达视角='3D'] { perspective: 520px; }
+#minimap-card[data-雷达视角='3D'] #minimap-canvas {
+  transform: rotateX(26deg) scale(1.2);
+  transform-origin: 50% 58%;
+  transition: transform .25s ease;
+}
+
+#hud-vehicle-name {
+  position: fixed;
+  z-index: 13;
+  left: var(--HUD-小地图左);
+  bottom: calc(var(--HUD-小地图下) + var(--HUD-小地图宽) * 9 / 16 + 10px);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1px 7px;
+  color: var(--外观-字-04);
+  pointer-events: none;
+  text-shadow: 0 2px 6px var(--外观-影-30);
+}
+.radar-summon-touch { display: none; }
+body.touch-enabled .radar-summon-touch:not(.hidden) {
+  display: inline-grid;
+  place-items: center;
+  position: fixed;
+  z-index: 13;
+  left: var(--HUD-小地图左);
+  bottom: var(--HUD-小地图下);
+  min-width: 96px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--外观-线-78);
+  border-radius: 10px;
+  background: var(--外观-面-137);
+  color: var(--外观-字-04);
+  font: 700 13px/1 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+body[data-雷达形状='圆'] #hud-vehicle-name {
+  bottom: calc(var(--HUD-小地图下) + clamp(148px, 17.6vh, 208px) + 10px);
+}
+#hud-vehicle-name.hidden { display: none; }
+.hud-vehicle-mark {
+  grid-row: 1 / 3;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--外观-线-78);
+  border-radius: 50%;
+  font: 900 11px/1 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: 0;
+}
+.hud-vehicle-brand {
+  font: 700 11px/1 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .18em;
+  color: var(--外观-字-69);
+  text-transform: uppercase;
+}
+.hud-vehicle-model-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.hud-vehicle-model {
+  font: 700 16px/1.05 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.hud-vehicle-year {
+  font: 700 11px/1 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .1em;
+  color: var(--外观-字-69);
+}
+
 #minimap-card .hud-region {
   position: absolute;
   top: 6px;
@@ -349,12 +428,15 @@ body > .hud-bottom-left {
 .wanted-stars.hidden { display: none; }
 .wanted-star { width: var(--HUD-星宽); height: var(--HUD-星高); }
 .wanted-star.wanted-star-pursuit { fill: var(--外观-字-04); stroke: var(--外观-字-126); stroke-width: 1.2; }
-.wanted-star.wanted-star-empty { fill: transparent; stroke: var(--外观-字-04); stroke-width: 1.2; }
-.wanted-star.wanted-star-flash { fill: var(--外观-字-04); stroke: var(--外观-字-126); stroke-width: 1.2; animation: wanted-flash var(--HUD-星闪周期) ease-in-out infinite; }
-.wanted-star.wanted-star-red { fill: var(--HUD-通缉星红待校准); stroke: var(--外观-字-126); stroke-width: 1.2; }
+.wanted-star.wanted-star-empty { fill: transparent; stroke: var(--外观-字-04); stroke-width: 1.2; opacity: .35; }
+.wanted-star.wanted-star-warning { fill: var(--HUD-通缉星红待校准); stroke: var(--外观-字-126); stroke-width: 1.2; animation: wanted-warning 1.4s ease-in-out infinite; }
+.wanted-star.wanted-star-grey { fill: var(--外观-字-04); stroke: var(--外观-字-126); stroke-width: 1.2; opacity: .45; }
+.wanted-star.wanted-star-hollow { fill: transparent; stroke: var(--外观-字-04); stroke-width: 1.8; }
 .wanted-heat { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: 25px; color: var(--外观-字-04); filter: drop-shadow(0 1px 2px var(--外观-影-12)); }
 .wanted-heat.hidden { display: none; }
 .wanted-heat-icon { width: 25px; height: 25px; flex: 0 0 auto; }
+.wanted-heat-icon.wanted-heat-enter { animation: wanted-heat-in var(--HUD-热退场时长, 0.5s) ease both; }
+.wanted-heat-icon.wanted-heat-leaving { animation: wanted-heat-out var(--HUD-热退场时长, 0.5s) ease both; pointer-events: none; }
 .wanted-heat-云监控 { color: var(--HUD-识别云监控待校准); }
 .hud-assets { display: grid; justify-items: end; gap: 1px; }
 .hud-asset { display: flex; align-items: center; gap: 6px; font: 700 30px/1 'Barlow Condensed', Impact, sans-serif; letter-spacing: 1px; }
@@ -383,9 +465,17 @@ body > .hud-bottom-left {
 .wardrobe-slot-summary { color: var(--外观-字-92); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wardrobe-slot-save, .wardrobe-slot-apply { min-height: 30px; padding: 0 12px; border: 1px solid var(--外观-线-74); background: var(--外观-面-65); color: var(--外观-字-01); font-size: 12px; }
 .wardrobe-slot-apply:disabled { opacity: .4; }
-@keyframes wanted-flash {
+@keyframes wanted-warning {
   0%, 100% { opacity: 1; }
-  50% { opacity: var(--HUD-星闪最低); }
+  55% { opacity: .55; }
+}
+@keyframes wanted-heat-in {
+  from { opacity: 0; transform: scale(.72); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes wanted-heat-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(.72); }
 }
 .quick-slots { display: flex; gap: 7px; }
 .quick-slots.hidden { display: none; }
@@ -1137,6 +1227,59 @@ body.hud-minimized .objective-hud { display: none !important; }
 #pause-panel .pause-primary { background: var(--外观-面-90); border-color: var(--外观-线-19); }
 #pause-panel .pause-primary:hover { background: var(--外观-面-100); }
 
+#pause-panel .pause-tab-actions {
+  display: grid;
+  grid-template-columns: minmax(240px, 440px);
+  gap: 8px;
+  margin-top: 4px;
+}
+#pause-panel .pause-tab-actions > button {
+  justify-self: stretch;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--外观-线-90);
+  border-radius: 8px;
+  background: var(--外观-面-197);
+  color: var(--外观-字-04);
+  font: 700 13px/1.2 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .08em;
+}
+#pause-panel .pause-tab-actions > button:hover:not(:disabled) { background: var(--外观-面-114); border-color: var(--外观-线-14); }
+#pause-panel .pause-tab-actions > .pause-menu-quit {
+  margin-left: 0;
+  border-left: 1px solid var(--外观-退出线);
+  border-radius: 8px;
+  padding: 10px 16px;
+}
+#pause-panel .pause-destinations { display: grid; gap: 8px; }
+#pause-panel .pause-destinations-title {
+  margin: 0;
+  font: 700 13px/1.2 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--外观-字-73);
+}
+#pause-panel .pause-destination-list { display: grid; gap: 6px; }
+#pause-panel .pause-destination {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  justify-self: stretch;
+  min-height: 40px;
+}
+#pause-panel .pause-destination-name { letter-spacing: .04em; }
+#pause-panel .pause-destination-distance { color: var(--外观-字-33); font-size: 12px; }
+#pause-panel .pause-online-entry-title {
+  margin: 10px 0 0;
+  font: 700 13px/1.2 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--外观-字-73);
+}
+#pause-panel .pause-online-entry { justify-self: start; }
+
 #pause-panel .pause-list { display: grid; gap: 10px; }
 
 #pause-panel .pause-card {
@@ -1543,6 +1686,8 @@ body.touch-enabled #minimap-card .hud-region { font-size: 10px; letter-spacing: 
 #minimap-card .radar-mode { left: 7px; bottom: 6px; font-size: 10.5px; }
 body.touch-enabled #minimap-card .radar-mode .icon { width: 11px; height: 11px; }
 body.touch-enabled #minimap-card .radar-alt-read { font-size: 12px; }
+body.touch-enabled #hud-vehicle-name { position: static; left: auto; bottom: auto; justify-items: end; text-align: right; }
+body.touch-enabled .hud-vehicle-model { font-size: 14px; }
 body.touch-enabled .wanted-hud { gap: 4px; }
 body.touch-enabled #hud-money { font-size: 23px; }
 body.touch-enabled .wanted-star { width: 17px; height: 17px; }

@@ -1,14 +1,11 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createRequire } from 'node:module';
-import os from 'node:os';
 
-const 证据目录 = resolve(process.env.GTA6_取证目录 || resolve(process.env.USERPROFILE || os.homedir(), '.capy/drive/captain-gta6/renders/CAPY-53'));
-const 需 = createRequire(import.meta.url);
-const { tsImport } = await import(pathToFileURL(需.resolve('tsx/esm/api')).href);
+const 证据目录 = resolve(process.env.GTA6_取证目录 || '临时文件/载具取证');
+const { tsImport } = await import(import.meta.resolve('tsx/esm/api'));
 const { 台地高度 } = await tsImport(pathToFileURL(resolve('shared/domain/地面过渡.ts')).href, import.meta.url);
-const { 跟随速率, 高度跟随, 贴地相机高度 } = await import(pathToFileURL(resolve('client/world/js/镜头手感.js')).href);
+const { 跟随速率, 高度跟随, 贴地相机高度 } = await tsImport(pathToFileURL(resolve('client/world/js/镜头手感.js')).href, import.meta.url);
 
 const 追高 = 4.5, 追距 = 9, 前视米 = 5.2;
 const 步长 = 1 / 60;

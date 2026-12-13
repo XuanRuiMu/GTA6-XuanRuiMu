@@ -1,7 +1,8 @@
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { 状态条可见, 状态条段填充, 状态条段数, 通缉星状态, HUD静止淡出毫秒, 罗盘应显示, 弹药分段, 弹药应显示, 弹药文本, 武器显示条件, 本地交互提示, 游戏状态模式, 近战提示可用, 近战提示文本 } from '../../client/ui/游戏HUD.js';
+import { 状态条可见, 状态条段填充, 状态条段数, HUD静止淡出毫秒, 罗盘应显示, 弹药分段, 弹药应显示, 弹药文本, 武器显示条件, 本地交互提示, 游戏状态模式, 近战提示可用, 近战提示文本 } from '../../client/ui/游戏HUD.js';
+import { 判定通缉星态, 空识别, 写入识别 } from '../../shared/domain/通缉领域.js';
 import { 动作表 } from '../../client/input/动作.js';
 import { 世界交互按键 } from '../../client/world/js/按键配置.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
@@ -90,13 +91,26 @@ test('状态条_单段连续条按值切分且每段只吃自己那截', () => {
   assert.deepEqual(状态条段填充(50, 0), []);
 });
 
-test('通缉星五态_服务端三态加热度折算成四张可见态', () => {
-  assert.equal(通缉星状态('responding', 0), 'flash');
-  assert.equal(通缉星状态('active', 80), 'pursuit');
-  assert.equal(通缉星状态('searching', 0), 'empty');
-  assert.equal(通缉星状态('searching', 45), 'red');
-  assert.equal(通缉星状态('none', 0), 'pursuit');
-  assert.equal(通缉星状态(undefined, 0), 'pursuit');
+test('通缉星五态_亮灰空心警告全灭由领域判定', () => {
+  const 空 = 空识别();
+  const 有 = 空识别();
+  写入识别(有, '外貌', 45);
+  assert.equal(判定通缉星态('active', 4, 有), '亮');
+  assert.equal(判定通缉星态('responding', 3, 有), '亮');
+  assert.equal(判定通缉星态('searching', 3, 有), '灰');
+  assert.equal(判定通缉星态('searching', 3, 空), '空心');
+  assert.equal(判定通缉星态('searching', 3, null), '空心');
+  assert.equal(判定通缉星态('responding', 1, 有), '警告');
+  assert.equal(判定通缉星态('none', 0, 有), '全灭');
+  assert.equal(判定通缉星态(undefined, 0), '全灭');
+  const 全部 = new Set([
+    判定通缉星态('active', 4, 有),
+    判定通缉星态('searching', 3, 有),
+    判定通缉星态('searching', 3, 空),
+    判定通缉星态('responding', 1, 有),
+    判定通缉星态('none', 0)
+  ]);
+  assert.deepEqual([...全部].sort(), ['亮', '全灭', '空心', '警告', '灰'].sort());
 });
 
 test('通缉星与状态条_样式钉住十六比九小地图与官方星几何', () => {
@@ -123,9 +137,9 @@ test('通缉星与状态条_样式钉住十六比九小地图与官方星几何'
   assert.equal(取令牌('--HUD-星高'), 'max(16px, 2.04vh)');
   assert.equal(取令牌('--HUD-星距'), 'max(6px, 0.625vw)');
   assert.match(取块(样式, '.wanted-star.wanted-star-empty {'), /fill: transparent;/);
-  assert.match(取块(样式, '.wanted-star.wanted-star-red {'), /var\(--HUD-通缉星红待校准\)/);
-  assert.match(样式, /@keyframes wanted-flash \{[^}]*0%, 100% \{ opacity: 1; \}[^}]*50% \{ opacity: var\(--HUD-星闪最低\); \}/);
-  assert.equal(取令牌('--HUD-星闪周期'), '0.6s');
+  assert.match(取块(样式, '.wanted-star.wanted-star-warning {'), /var\(--HUD-通缉星红待校准\)/);
+  assert.match(取块(样式, '.wanted-star.wanted-star-grey {'), /opacity: \.45;/);
+  assert.match(取块(样式, '.wanted-star.wanted-star-hollow {'), /fill: transparent;/);
   assert.equal(取令牌('--HUD-血条粉'), '#eda6bf');
   assert.equal(取令牌('--HUD-体力色'), '#6be2cc');
   assert.equal(取令牌('--HUD-专注色'), '#a384f8');

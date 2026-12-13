@@ -154,60 +154,99 @@ export function 时区(): string {
 
 type 桌面登录桥 = {
   读取(): unknown;
-  保存(信息: Record<string, unknown>): Promise<unknown>;
+  保存(补丁: Record<string, unknown>): Promise<unknown>;
   清除(): Promise<unknown>;
 };
 
 function 登录桥(): 桌面登录桥 | null {
   const 桥 = (globalThis as { __GTA6登录?: 桌面登录桥 }).__GTA6登录;
-  return 桥 && typeof 桥.读取 === 'function' && typeof 桥.保存 === 'function' ? 桥 : null;
+  if (!桥 || typeof 桥 !== 'object') return null;
+  if (typeof 桥.读取 !== 'function' || typeof 桥.保存 !== 'function' || typeof 桥.清除 !== 'function') return null;
+  return 桥;
 }
 
-function 桥凭据(): 登录凭据 | null {
+function 桥记录(): Record<string, unknown> | null {
   const 桥 = 登录桥();
   if (!桥) return null;
   let 数据: unknown;
   try { 数据 = 桥.读取(); } catch { return null; }
-  if (!数据 || typeof 数据 !== 'object') return null;
-  const 记录 = 数据 as Record<string, unknown>;
+  return 数据 && typeof 数据 === 'object' && !Array.isArray(数据) ? 数据 as Record<string, unknown> : null;
+}
+
+function 桥凭据(): 登录凭据 | null {
+  const 记录 = 桥记录();
+  if (!记录) return null;
   const 令牌 = typeof 记录.令牌 === 'string' ? 记录.令牌 : '';
   if (令牌.length === 0) return null;
   const 取 = (值: unknown): string | undefined => (typeof 值 === 'string' && 值.length > 0 ? 值 : undefined);
   return { token: 令牌, refreshToken: 取(记录.刷新令牌), refreshTokenId: 取(记录.刷新令牌ID) };
 }
 
+const 网页令牌键 = ['leonida.token', 'leonida.refreshToken', 'leonida.refreshTokenId'] as const;
+const 网页清除键 = ['leonida.autoLogin', 'leonida.rememberPassword'] as const;
+
+function 写桌面(补丁: Record<string, unknown>): void {
+  const 桥 = 登录桥();
+  if (!桥) return;
+  try { void 桥.保存(补丁).catch(() => undefined); } catch {}
+}
+
+function 清网页令牌(): void {
+  try {
+    for (const storage of [localStorage, sessionStorage]) for (const key of 网页令牌键) storage.removeItem(key);
+  } catch {}
+}
+
+function 清网页全部(): void {
+  try {
+    for (const storage of [localStorage, sessionStorage]) {
+      for (const key of 网页令牌键) storage.removeItem(key);
+      for (const key of 网页清除键) storage.removeItem(key);
+    }
+  } catch {}
+}
+
+function 清除成功(结果: unknown): boolean {
+  if (结果 === true) return true;
+  return Boolean(结果 && typeof 结果 === 'object' && (结果 as { 已写入?: unknown }).已写入 === true);
+}
+
+function 报清除失败(): void {
+  if (typeof window === 'undefined' || typeof CustomEvent !== 'function') return;
+  try { window.dispatchEvent(new CustomEvent('leonida:登录清除失败')); } catch {}
+}
+
+function 归一记住账号(值: unknown): 记住账号 | null {
+  if (!值 || typeof 值 !== 'object' || Array.isArray(值)) return null;
+  const 记录 = 值 as Record<string, unknown>;
+  const 区号 = 记录.区号;
+  const 本地号 = 记录.本地号;
+  if (typeof 区号 !== 'string' || !/^\d{1,4}$/.test(区号)) return null;
+  if (typeof 本地号 !== 'string' || !/^\d{1,20}$/.test(本地号)) return null;
+  return { 区号, 本地号 };
+}
+
 export function 已保存登录(): boolean {
-  return 桥凭据() !== null || 读取登录凭据() !== null;
+  return 读取登录凭据() !== null;
 }
 
 export function 保存登录凭据(凭据: 登录凭据, 自动登录: boolean): void {
+  if (登录桥()) {
+    清网页令牌();
+    写桌面({ 令牌: 凭据.token, 刷新令牌: 凭据.refreshToken ?? '', 刷新令牌ID: 凭据.refreshTokenId ?? '', 自动登录 });
+    return;
+  }
   try {
-    for (const storage of [localStorage, sessionStorage]) for (const key of ['leonida.token', 'leonida.refreshToken', 'leonida.refreshTokenId']) storage.removeItem(key);
+    for (const storage of [localStorage, sessionStorage]) for (const key of 网页令牌键) storage.removeItem(key);
     const storage = 自动登录 ? localStorage : sessionStorage;
     storage.setItem('leonida.token', 凭据.token);
     if (凭据.refreshToken) storage.setItem('leonida.refreshToken', 凭据.refreshToken);
     if (凭据.refreshTokenId) storage.setItem('leonida.refreshTokenId', 凭据.refreshTokenId);
   } catch {}
-  const 桥 = 登录桥();
-  if (!桥) return;
-  try {
-    const 记住 = 读取记住账号();
-    const 选项 = 读取账号选项();
-    void 桥.保存({
-      令牌: 凭据.token,
-      刷新令牌: 凭据.refreshToken ?? '',
-      刷新令牌ID: 凭据.refreshTokenId ?? '',
-      自动登录: 自动登录 || 选项.自动登录,
-      记住账号: 选项.记住账号,
-      记住密码: 选项.记住密码,
-      记住的账号: 记住
-    }).catch(() => undefined);
-  } catch {}
 }
 
 export function 读取登录凭据(): 登录凭据 | null {
-  const 桌面 = 桥凭据();
-  if (桌面) return 桌面;
+  if (登录桥()) return 桥凭据();
   try {
     const token = sessionStorage.getItem('leonida.token') || localStorage.getItem('leonida.token');
     if (!token) return null;
@@ -216,21 +255,46 @@ export function 读取登录凭据(): 登录凭据 | null {
   } catch { return null; }
 }
 
-export function 清除登录凭据(): void {
+export function 清除登录凭据(): Promise<boolean> {
+  const 桥 = 登录桥();
+  清网页全部();
+  if (!桥) return Promise.resolve(true);
   try {
-    for (const storage of [localStorage, sessionStorage]) {
-      for (const key of ['leonida.token', 'leonida.refreshToken', 'leonida.refreshTokenId', 'leonida.autoLogin', 'leonida.rememberPassword']) storage.removeItem(key);
-    }
-  } catch {}
-  try { void 登录桥()?.清除().catch(() => undefined); } catch {}
+    return 桥.清除().then(
+      (结果) => {
+        if (清除成功(结果)) return true;
+        报清除失败();
+        return false;
+      },
+      () => {
+        报清除失败();
+        return false;
+      }
+    );
+  } catch {
+    报清除失败();
+    return Promise.resolve(false);
+  }
+}
+
+const 选项键 = ['记住账号', '记住密码', '自动登录'] as const;
+
+function 文件选项(记录: Record<string, unknown> | null): 账号选项 | null {
+  if (!记录) return null;
+  if (!选项键.every(键 => typeof 记录[键] === 'boolean')) return null;
+  return { 记住账号: 记录.记住账号 === true, 记住密码: 记录.记住密码 === true, 自动登录: 记录.自动登录 === true };
 }
 
 export function 读取账号选项(): 账号选项 {
+  const 文件 = 文件选项(桥记录());
+  if (文件) return 文件;
   try { return { 记住账号: localStorage.getItem('leonida.rememberAccount') === '1', 记住密码: localStorage.getItem('leonida.rememberPassword') === '1', 自动登录: localStorage.getItem('leonida.autoLogin') === '1' }; } catch { return { 记住账号: false, 记住密码: false, 自动登录: false }; }
 }
 
 export function 读取记住账号(): 记住账号 | null {
-  try { return JSON.parse(localStorage.getItem('leonida.rememberedAccount') || 'null') as 记住账号 | null; } catch { return null; }
+  const 记录 = 桥记录();
+  if (记录 && Object.hasOwn(记录, '记住的账号')) return 归一记住账号(记录.记住的账号);
+  try { return 归一记住账号(JSON.parse(localStorage.getItem('leonida.rememberedAccount') || 'null')); } catch { return null; }
 }
 
 export function 保存账号选项(选项: 账号选项, 区号: string, 本地号: string): void {
@@ -241,6 +305,11 @@ export function 保存账号选项(选项: 账号选项, 区号: string, 本地�
     if (选项.记住账号) localStorage.setItem('leonida.rememberedAccount', JSON.stringify({ 区号, 本地号 }));
     else localStorage.removeItem('leonida.rememberedAccount');
   } catch {}
+  const 记住 = 归一记住账号({ 区号, 本地号 });
+  const 补丁: Record<string, unknown> = { 记住账号: 选项.记住账号, 记住密码: 选项.记住密码, 自动登录: 选项.自动登录 };
+  if (!选项.记住账号) 补丁['记住的账号'] = null;
+  else if (记住) 补丁['记住的账号'] = 记住;
+  写桌面(补丁);
 }
 
 export function 应用选项联动(当前: 账号选项, 改动: keyof 账号选项, 勾选: boolean): 账号选项 {

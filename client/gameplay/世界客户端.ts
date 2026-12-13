@@ -13,7 +13,7 @@ import { 读口袋现金, 写口袋现金, type 资产快照, type 资产窗口 
 import { 发现注册表, 潜水参数, 水域目的地注册表 } from '../../shared/domain/潜水领域.js';
 import { 目的地注册表, 区域目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 场所入口注册表 } from '../../shared/domain/场所入口.js';
-import { 武器顺序, 是武器编号 } from '../../shared/domain/武器定义.js';
+import { 武器顺序, 是武器编号, type 携行配置 } from '../../shared/domain/武器定义.js';
 import { 同步载具改装 } from '../world/js/载具.js';
 import { 物品名称键 } from '../../shared/domain/物品定义.js';
 import { 物品栏参数 } from '../../shared/domain/物品栏.js';
@@ -25,7 +25,7 @@ import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
 import type { 抢劫阶段 } from '../../shared/domain/抢劫领域.js';
 import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
 import { 渲染任务界面, 任务导航点, type 任务界面项 } from '../ui/任务界面.js';
-import { 协议版本, 编码视角, 读取敌人战术快照 } from '../../shared/protocol/消息协议.js';
+import { 协议版本, 编码视角, 读取敌人战术快照, 是连接级错误码 } from '../../shared/protocol/消息协议.js';
 import { 校验服务端消息 } from '../../shared/domain/快照校验.js';
 import { 日志实例 } from '../../shared/domain/日志.js';
 import { 双持HUD, 双持视图, 双持可用, 主动手反馈, 近战状态HUD, 近战状态视图, type 双持手 } from '../ui/双持HUD.js';
@@ -478,6 +478,77 @@ function 规范化好友(item: unknown): 玩家资料 {
 const 载具模式 = (模式: unknown): 'car' | 'boat' | 'helicopter' | 'cyclist' =>
   模式 === 'boat' ? 'boat' : 模式 === 'helicopter' ? 'helicopter' : 模式 === 'cyclist' ? 'cyclist' : 'car';
 
+class 抢车QTE界面 {
+  private 根: HTMLDivElement | null = null;
+  private 标题: HTMLDivElement | null = null;
+  private 键位: HTMLDivElement | null = null;
+  private 进度条: HTMLElement | null = null;
+  private 时间条: HTMLElement | null = null;
+  private 耐力条: HTMLElement | null = null;
+  private 阶段 = '';
+  private 槽位 = -1;
+  private 样式已装 = false;
+  进行中(): boolean { return this.阶段 === '开始' || this.阶段 === '进行'; }
+  槽(): number { return this.槽位; }
+  更新(载荷: Record<string, unknown>): void {
+    const 阶段 = 文本(载荷.阶段);
+    if (阶段 === '成功' || 阶段 === '失败') { this.关闭(); return; }
+    this.创建();
+    if (!this.根) return;
+    this.阶段 = 阶段;
+    this.槽位 = Math.trunc(数字(载荷.槽, -1));
+    this.根.hidden = false;
+    if (this.标题) this.标题.textContent = 取文本('交互.抢车');
+    if (this.键位) this.键位.textContent = 文本(载荷.期望键).slice(0, 1);
+    const 进度 = Math.max(0, Math.min(100, 数字(载荷.进度)));
+    const 条 = Math.max(0, Math.min(100, 数字(载荷.条)));
+    const 耐力 = Math.max(0, Math.min(100, 数字(载荷.耐力)));
+    if (this.进度条) this.进度条.style.width = `${进度}%`;
+    if (this.时间条) this.时间条.style.width = `${条}%`;
+    if (this.耐力条) this.耐力条.style.width = `${耐力}%`;
+  }
+  关闭(): void {
+    this.阶段 = '';
+    if (this.根) this.根.hidden = true;
+  }
+  private 创建(): void {
+    if (this.根 || typeof document === 'undefined') return;
+    if (!this.样式已装) {
+      this.样式已装 = true;
+      const 样式 = document.createElement('style');
+      样式.textContent = '.leonida-抢车qte{position:fixed;left:50%;bottom:16%;transform:translateX(-50%);width:300px;padding:12px 14px 14px;background:rgba(12,12,16,.74);border:1px solid rgba(255,255,255,.18);border-radius:10px;color:#f3f3f3;z-index:60;pointer-events:none;text-align:center;font-family:inherit;box-shadow:0 10px 30px rgba(0,0,0,.45)}.leonida-抢车qte[hidden]{display:none}.leonida-抢车qte-标题{font-size:13px;letter-spacing:.08em;opacity:.82}.leonida-抢车qte-键{font-size:34px;font-weight:700;line-height:1.15;color:#ffd76a;letter-spacing:.06em}.leonida-抢车qte-条{height:6px;margin-top:6px;border-radius:3px;background:rgba(255,255,255,.16);overflow:hidden}.leonida-抢车qte-条 i{display:block;height:100%;width:0;border-radius:3px;background:#ffd76a}.leonida-抢车qte-时间条 i{background:#f4f4f4}.leonida-抢车qte-耐力条 i{background:#7cd992}';
+      document.head.appendChild(样式);
+    }
+    const 根 = document.createElement('div');
+    根.className = 'leonida-抢车qte';
+    根.hidden = true;
+    const 标题 = document.createElement('div');
+    标题.className = 'leonida-抢车qte-标题';
+    const 键位 = document.createElement('div');
+    键位.className = 'leonida-抢车qte-键';
+    const 时间条 = document.createElement('div');
+    时间条.className = 'leonida-抢车qte-条 leonida-抢车qte-时间条';
+    const 时间填充 = document.createElement('i');
+    时间条.appendChild(时间填充);
+    const 进度条 = document.createElement('div');
+    进度条.className = 'leonida-抢车qte-条 leonida-抢车qte-进度条';
+    const 进度填充 = document.createElement('i');
+    进度条.appendChild(进度填充);
+    const 耐力条 = document.createElement('div');
+    耐力条.className = 'leonida-抢车qte-条 leonida-抢车qte-耐力条';
+    const 耐力填充 = document.createElement('i');
+    耐力条.appendChild(耐力填充);
+    根.append(标题, 键位, 时间条, 进度条, 耐力条);
+    document.body.appendChild(根);
+    this.根 = 根;
+    this.标题 = 标题;
+    this.键位 = 键位;
+    this.时间条 = 时间填充;
+    this.进度条 = 进度填充;
+    this.耐力条 = 耐力填充;
+  }
+}
+
 export class 世界客户端 {
   private socket: WebSocket | null = null;
   private 序列 = 0;
@@ -541,10 +612,11 @@ export class 世界客户端 {
   private readonly 输入定时器 = () => { if (!this.已注销) this.发送输入(); };
   private 已同步出生 = false;
   private 空弹提示时刻 = -Infinity;
+  private readonly 抢车QTE = new 抢车QTE界面();
   private readonly HUD = new 游戏HUD();
   private readonly 双持 = new 双持HUD();
   private readonly 近战HUD = new 近战状态HUD();
-  private readonly 轮盘 = new 武器轮盘({ 选择: (武器: string) => { if (是武器编号(武器)) this.发送('weapon:equip', { weaponId: 武器 }); }, 取消: () => this.闪烁提示(取文本('战斗.轮盘.已取消')) });
+  private readonly 轮盘 = new 武器轮盘({ 选择: (武器: string) => { if (是武器编号(武器)) this.发送('weapon:equip', { weaponId: 武器 }); }, 换装: 请求 => this.发送('weapon:swap', { 旧武器: 请求.旧武器, 新武器: 请求.新武器 }), 取消: () => this.闪烁提示(取文本('战斗.轮盘.已取消')) });
   private 近战输入: { 销毁(): void } | null = null;
   private 双持开启 = false;
   private 主动手: 双持手 = '右';
@@ -561,12 +633,15 @@ export class 世界客户端 {
         return;
       }
       this.双持开启 = !this.双持开启;
+      if (this.双持开启) this.发送('offhand:equip', { weaponId: 武器 });
+      else this.发送('offhand:drop');
       this.刷新双持();
       this.闪烁提示(this.双持开启 ? 主动手反馈(this.主动手) : 取文本('双持.已收起'));
       return;
     }
     if (意图.是(event, '换手') && this.双持开启) {
       this.主动手 = this.主动手 === '右' ? '左' : '右';
+      this.发送('offhand:swap');
       this.刷新双持();
       this.闪烁提示(主动手反馈(this.主动手));
     }
@@ -576,12 +651,27 @@ export class 世界客户端 {
     this.双持.更新(双持视图({
       weapon: self.weapon,
       weapons: self.weapons as Record<string, { magazine?: unknown; reserve?: unknown } | undefined> | undefined,
+      副手: self.副手 as { 武器id: string; magazine: number; reserve: number } | null | undefined,
       双持: this.双持开启,
       主动手: this.主动手
     }));
     this.HUD.设置双持(this.双持开启);
   }
-  private readonly 就绪装车斗 = (): void => this.确保车斗();
+  private readonly 就绪装车斗 = (): void => { this.确保车斗(); this.注入射击地面高度(); };
+  private 地面高度已注入 = false;
+  private 注入射击地面高度(): void {
+    const 反馈 = (window as unknown as { __game?: { 射击反馈?: { 地面高度源?: (x: number, z: number) => number | null; 设置地面高度源?: (源: (x: number, z: number) => number | null) => void } } }).__game?.射击反馈;
+    if (!反馈?.设置地面高度源 || this.地面高度已注入) return;
+    const 原源 = typeof 反馈.地面高度源 === 'function' ? 反馈.地面高度源.bind(反馈) : null;
+    反馈.设置地面高度源((x, z) => {
+      const 室内系统 = (window as unknown as { __game?: { 室内?: { 当前?: { 室内?: { 地面Y?: unknown } } } } }).__game?.室内;
+      const 地面Y = Number(室内系统?.当前?.室内?.地面Y);
+      if (this.快照?.self?.室内) return Number.isFinite(地面Y) ? 地面Y : null;
+      if (Number.isFinite(地面Y)) return 地面Y;
+      return 原源 ? 原源(x, z) : null;
+    });
+    this.地面高度已注入 = true;
+  }
   private 确保车斗(): void {
     if (this.车斗) return;
     const 场景 = window.__game?.scene;
@@ -633,7 +723,7 @@ export class 世界客户端 {
       this.发送('play:fire', { pitch: 取相机俯仰() });
       return;
     }
-    this.发送('combat:shoot', { held: detail.held === true });
+    this.发送('combat:shoot', { held: detail.held === true, 瞄准: (this.快照?.self as { 姿态?: { 瞄准?: unknown } } | undefined)?.姿态?.瞄准 === true });
   };
   private readonly 处理近战 = (event: Event) => {
     const 玩法 = (this.快照?.self as Record<string, unknown> | undefined)?.玩法 as Record<string, unknown> | undefined;
@@ -718,21 +808,45 @@ export class 世界客户端 {
     this.登车重试余量 = 登车重试次数;
     this.尝试登车();
   };
-  private 登车候选(): 登车候选[] {
+  private 服务端登车候选(): 登车候选[] {
     return (this.快照?.entities || []).flatMap((entity: 网络实体) => {
       if (entity.kind !== 'vehicle' || !entity.position || typeof entity.id !== 'string') return [];
       const 坐标 = entity.position as { x?: unknown; z?: unknown };
-      return [{ id: entity.id, x: 数字(坐标.x), z: 数字(坐标.z) }];
+      return [{ id: entity.id, x: 数字(坐标.x), z: 数字(坐标.z), 来源: '服务端' as const }];
     });
+  }
+  private 街面登车候选(): 登车候选[] {
+    const 位置 = this.快照?.self?.position as { x?: unknown; z?: unknown } | undefined;
+    if (!位置) return [];
+    const 系统 = (window as unknown as { __game?: { trafficSystem?: { 取可接管车辆?: (点: { x: number; z: number }) => unknown } } }).__game?.trafficSystem;
+    const 列表 = 系统?.取可接管车辆?.({ x: 数字(位置.x), z: 数字(位置.z) });
+    if (!Array.isArray(列表)) return [];
+    const 候选: 登车候选[] = [];
+    for (const 项 of 列表) {
+      if (!项 || typeof 项 !== 'object') continue;
+      const 记录 = 项 as Record<string, unknown>;
+      if (typeof 记录.id !== 'string' || !记录.id.startsWith('traffic:')) continue;
+      const x = 数字(记录.x, Number.NaN);
+      const z = 数字(记录.z, Number.NaN);
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      候选.push({ id: 记录.id, x, z, 来源: '街面', 有司机: 记录.有司机 === true, 朝向: 数字(记录.朝向), 型号: typeof 记录.型号 === 'string' ? 记录.型号 : 'sedan', 槽: 数字(记录.槽, -1) });
+    }
+    return 候选;
   }
   private 载具交互候选(): 登车交互结论 | null {
     const 位置 = this.快照?.self?.position as { x?: unknown; z?: unknown } | undefined;
-    const 候选 = 位置 ? 选最近登车候选({ x: 数字(位置.x), z: 数字(位置.z) }, this.登车候选()) : null;
-    if (!候选 || !位置) return null;
+    if (!位置) return null;
+    const 点 = { x: 数字(位置.x), z: 数字(位置.z) };
+    const 候选 = 选最近登车候选(点, this.服务端登车候选()) ?? 选最近登车候选(点, this.街面登车候选());
+    if (!候选) return null;
+    const 距离米 = 到候选距离(点, 候选);
+    if (候选.来源 === '街面') {
+      const 有司机 = 候选.有司机 === true;
+      return { id: 候选.id, 距离米, 有司机, 抢车: 有司机, 来源: '街面', x: 候选.x, z: 候选.z, 朝向: 候选.朝向, 型号: 候选.型号, 槽: 候选.槽 };
+    }
     const 司机 = (this.快照?.players || []).find(player => player && player.vehicleId === 候选.id && player.vehicleSeat === 'driver');
     const 有司机 = Boolean(司机 && 司机.id !== this.快照?.self?.id);
-    const 距离米 = 到候选距离({ x: 数字(位置.x), z: 数字(位置.z) }, 候选);
-    return { id: 候选.id, 距离米, 有司机, 抢车: 是否可抢车(距离米, 有司机) };
+    return { id: 候选.id, 距离米, 有司机, 抢车: 是否可抢车(距离米, 有司机), 来源: '服务端', x: 候选.x, z: 候选.z };
   }
   private 尝试登车(): void {
     if (this.已注销 || this.快照?.self?.vehicleId) { this.登车重试余量 = 0; return; }
@@ -744,6 +858,10 @@ export class 世界客户端 {
       return;
     }
     this.登车重试余量 = 0;
+    if (候选.来源 === '街面') {
+      this.发送('traffic:takeover', { x: 候选.x, z: 候选.z, heading: 候选.朝向 ?? 0, 型号: 候选.型号 ?? 'sedan', 槽: 候选.槽 ?? -1, 拽: 候选.抢车 });
+      return;
+    }
     if (候选.抢车) { this.发送('vehicle:carjack', { vehicleId: 候选.id }); return; }
     this.发送('vehicle:enter', { vehicleId: 候选.id, seat: 候选.有司机 ? 'passenger' : 'driver' });
   };
@@ -1246,6 +1364,7 @@ export class 世界客户端 {
     window.addEventListener('leonida:world-action', this.处理任务动作);
     window.addEventListener('leonida:seat', this.处理就座);
     window.addEventListener('keydown', this.处理双持键);
+    window.addEventListener('keydown', this.处理抢车QTE键, true);
     window.addEventListener('pointerdown', this.处理使用键);
     window.addEventListener('leonida:ready', this.就绪装车斗);
     document.addEventListener('visibilitychange', this.处理可见性);
@@ -1326,8 +1445,15 @@ export class 世界客户端 {
       let message: Record<string, unknown>;
       try { message = JSON.parse(String(event.data)) as Record<string, unknown>; } catch { return; }
       if (message.type === 'error') {
-        if (message.code === 'AUTH_FAILED') { this.停止(); 报告会话失效(); return; }
-        this.设置状态(取文本('离线'));
+        const 码 = 文本(message.code);
+        if (码 === 'AUTH_FAILED') { this.停止(); 报告会话失效(); return; }
+        if (是连接级错误码(码)) {
+          this.设置状态(取文本('离线'));
+          this.闪烁提示(取文本(文本(message.messageKey, '网络错误')));
+          return;
+        }
+        this.闪烁提示(取文本(文本(message.messageKey, '操作失败')));
+        window.dispatchEvent(new CustomEvent('leonida:server-error', { detail: message }));
         return;
       }
       if (message.type === 'action:rejected') {
@@ -1406,9 +1532,9 @@ export class 世界客户端 {
     for (const 编号 of 武器顺序) 拥有表[编号] = Boolean(拥有?.[编号]);
     拥有表.fists = true;
     const 当前 = this.玩家武器();
-    const 默认页签 = 当前 === 'grenade' ? '投掷物' : '武器';
-    const 选中槽 = 页签槽位(默认页签).find(项 => 项.武器 === 当前);
-    return { 页签: 默认页签, 拥有表, 武器数据: 拥有 as Record<string, { magazine?: unknown; reserve?: unknown }>, 当前武器: 当前, 选中索引: 选中槽?.索引 ?? -1 };
+    const 默认页签 = '武器';
+    const 选中槽 = 页签槽位(默认页签, 自己?.携行 as 携行配置 | undefined).find(项 => 项.武器 === 当前);
+    return { 页签: 默认页签, 拥有表, 武器数据: 拥有 as Record<string, { magazine?: unknown; reserve?: unknown }>, 携行: 自己?.携行, 当前武器: 当前, 选中索引: 选中槽?.索引 ?? -1 };
   }
   private 发送输入(): void {
     if (this.已暂停 || !this.快照?.self) return;
@@ -1522,6 +1648,7 @@ export class 世界客户端 {
   }
   private 应用快照(snapshot: 世界快照): void {
     this.快照 = snapshot;
+    if (!this.地面高度已注入) this.注入射击地面高度();
     this.应用改装手感();
     const 进度列表 = (Array.isArray(snapshot.missions) ? snapshot.missions : []) as Array<[string, number, number, number | null]>;
     const 进度表 = new Map<string, [string, number, number, number | null]>(进度列表.filter(项 => Array.isArray(项) && typeof 项[0] === 'string').map(项 => [项[0], 项]));
@@ -1570,6 +1697,12 @@ export class 世界客户端 {
     const 本帧受撞中 = 受撞状态 === '硬直' || 受撞状态 === '倒地' || 受撞状态 === '恢复';
     this.受撞中 = 本帧受撞中;
     if (!this.已进室内 && position && Number.isFinite(position.x) && Number.isFinite(position.z)) 管理?.同步服务器位置?.({ x: Number(position.x), y: 数字(position.y), z: Number(position.z) }, 数字(self.heading));
+    const 实体位置 = 管理?.getActiveEntity?.()?.position;
+    if (实体位置 && Number.isFinite(Number(实体位置.x)) && Number.isFinite(Number(实体位置.z))) {
+      this.最近位置 = { x: Number(实体位置.x), y: Number.isFinite(Number(实体位置.y)) ? Number(实体位置.y) : this.最近位置.y, z: Number(实体位置.z) };
+      const 坐标节点 = 元素('player-coordinates');
+      if (坐标节点) 坐标节点.textContent = 坐标文本(this.最近位置.x, this.最近位置.y, this.最近位置.z);
+    }
     const selfX = 数字(position?.x);
     const selfZ = 数字(position?.z);
     const money = 元素('hud-money'); if (money) money.textContent = `$${Math.round(数字(self.cash)).toLocaleString('en-US')}`;
@@ -1592,6 +1725,26 @@ export class 世界客户端 {
     this.刷新双持();
     this.篮球.更新状态({ 篮球得分: 数字(self.篮球得分), 篮球剩余毫秒: 数字(self.篮球剩余毫秒), 篮球投篮数: 数字(self.篮球投篮数), 篮球目标: 数字(self.篮球目标), 篮球进行中: self.篮球进行中 === true, 篮球冷却到: 数字(self.篮球冷却到) });
     this.渲染任务(snapshot);
+  }
+  private readonly 处理抢车QTE键 = (事件: KeyboardEvent) => {
+    if (!this.抢车QTE.进行中() || 事件.repeat || this.已暂停 || this.已注销) return;
+    const 键 = ({ KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D' } as Record<string, string>)[事件.code];
+    if (!键) return;
+    事件.preventDefault();
+    事件.stopImmediatePropagation();
+    const 槽 = this.抢车QTE.槽();
+    if (槽 >= 0) this.发送('traffic:qte', { 槽, 键 });
+  };
+  private 处理抢车QTE事件(载荷: Record<string, unknown> | undefined): void {
+    if (!载荷) return;
+    const 阶段 = 文本(载荷.阶段);
+    if (阶段 === '失败') {
+      this.抢车QTE.关闭();
+      this.闪烁提示(取文本('提示.被拽入车内'));
+      return;
+    }
+    if (阶段 === '成功') { this.抢车QTE.关闭(); return; }
+    this.抢车QTE.更新(载荷);
   }
   private 渲染任务(snapshot: 世界快照): void {
     const container = 元素('mission-list');
@@ -1621,8 +1774,18 @@ export class 世界客户端 {
       if (载具id) 登记探索('载具', 取车种(文本(实体?.variant)));
     }
     if (event.type.startsWith('storage:')) this.车斗?.刷新();
+    if (event.type === 'traffic:qte') { this.处理抢车QTE事件(event.payload); return; }
+    if (event.type === 'traffic:takeover') {
+      const 自己id = 文本((this.快照?.self as Record<string, unknown> | undefined)?.id);
+      if (event.payload?.空车 === true && event.actorId === 自己id) {
+        const 载具id = 文本(event.payload?.vehicleId);
+        if (载具id) this.发送('vehicle:enter', { vehicleId: 载具id, seat: 'driver' });
+      }
+      return;
+    }
     if (event.type === 'room:error') { this.设置状态(取文本('认证失败')); return; }
     if (event.type === 'player:died') {
+      this.抢车QTE.关闭();
       this.显示死亡(event.payload?.reason === 'police' ? 取文本('战斗.被捕') : 取文本('战斗.玩家'));
       return;
     }

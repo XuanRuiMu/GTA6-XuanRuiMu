@@ -58,9 +58,11 @@ test('交互候选_每帧由提示表写入而不是只读', () => {
 
 test('载具候选_服务端快照距离决定是否发布上下车提示', () => {
   const 客户端文件 = 读('../../client/gameplay/世界客户端.ts');
-  assert.ok(客户端文件.includes('private 登车候选(): 登车候选[]'));
+  assert.ok(客户端文件.includes('private 服务端登车候选(): 登车候选[]'));
+  assert.ok(客户端文件.includes('private 街面登车候选(): 登车候选[]'), '街车接管候选必须与快照候选同构');
+  assert.ok(客户端文件.includes('const 点 = { x: 数字(位置.x), z: 数字(位置.z) };'), '候选点必须只算一次');
+  assert.ok(客户端文件.includes('选最近登车候选(点, this.服务端登车候选()) ?? 选最近登车候选(点, this.街面登车候选())'), '服务端快照候选必须优先于街车候选');
   assert.ok(客户端文件.includes('private 载具交互候选(): 登车交互结论 | null'), '上下车提示与登车动作必须共用同一个候选注册表');
-  assert.ok(客户端文件.includes('选最近登车候选({ x: 数字(位置.x), z: 数字(位置.z) }, this.登车候选())'));
   assert.ok(客户端文件.includes("最近玩家: this.最近玩家 || '', 可登车, 可抢车, 速度:"));
   assert.ok(客户端文件.includes("window.addEventListener('leonida:world-action', this.处理任务动作)"));
   assert.ok(客户端文件.includes('private 刷新任务提示()'));
@@ -79,7 +81,8 @@ test('街面命中_路人出血倒地与街车损伤都在客户端本地判定'
   assert.ok(交通文件.includes('pedestrianSystem.射击倒下(人命中.行人'));
   assert.ok(交通文件.includes('施加损伤(v.车况 ?? 空车况'));
   assert.ok(交通文件.includes('移除街车(v, true)'));
-  assert.ok(交通文件.includes('街面射击\n  };'), '街面射击必须挂到交通系统接口上');
+  assert.ok(交通文件.includes('街面射击,'), '街面射击必须挂到交通系统接口上');
+  assert.ok(交通文件.includes('取可接管车辆'), '街车接管扫描必须挂到交通系统接口上');
   assert.ok(行人文件.includes('function 射击命中(起点, 方向, 最远'));
   assert.ok(行人文件.includes('function 射击倒下(p, 推力X, 推力Z)'));
   assert.ok(主入口文件.includes('trafficSystem.街面射击('), '开火事件必须做本地街面射线');

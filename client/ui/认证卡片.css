@@ -2,15 +2,40 @@
   position: fixed;
   inset: 0;
   z-index: 75;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  place-items: center;
-  padding: 24px;
-  background: var(--认证-遮罩-底);
-  backdrop-filter: var(--认证-模糊-底);
-  -webkit-backdrop-filter: var(--认证-模糊-底);
+  height: var(--认证-视口高);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  background-color: var(--外观-面-54);
+  background-image: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--认证-金) 10%, transparent), transparent 60%);
   overflow: hidden;
+}
+
+.rz-带 {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 5vh 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-x: clip;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.rz-带::-webkit-scrollbar {
+  width: 0;
+}
+
+.rz-带 > * {
+  margin-top: auto;
+  margin-bottom: auto;
 }
 
 .rz-wai {
@@ -18,7 +43,7 @@
   max-width: var(--认证-卡外宽);
   height: 100%;
   min-height: 0;
-  padding: 0 var(--认证-外横);
+  padding: 0 clamp(8px, 3.4vw, var(--认证-外横));
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
@@ -43,6 +68,55 @@
 
 .rz-ka[data-认证模式='找回'] {
   box-shadow: var(--认证-卡影-找回);
+}
+
+.rz-卡关 {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--认证-卡圆角);
+  color: var(--认证-字-三);
+  cursor: pointer;
+  transition: color 0.2s var(--认证-曲线), border-color 0.2s var(--认证-曲线), background-color 0.2s var(--认证-曲线);
+}
+
+.rz-卡关::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--认证-触控);
+  height: var(--认证-触控);
+  transform: translate(-50%, -50%);
+}
+
+.rz-卡关 svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.rz-卡关:hover {
+  color: var(--认证-字-主);
+  border-color: var(--认证-金-线);
+  background-color: var(--认证-金-平);
+}
+
+.rz-卡关:focus-visible {
+  outline: var(--认证-聚焦-宽) solid var(--认证-聚焦);
+  outline-offset: var(--认证-聚焦-偏移);
 }
 
 .rz-卷轴 {
@@ -85,6 +159,7 @@
 }
 
 .rz-头 {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -96,7 +171,7 @@
 .rz-标 {
   margin: 0;
   font-family: 'Kaiti SC', STKaiti, KaiTi, 楷体, 'Noto Serif SC', 'Source Han Serif SC', STSong, SimSun, serif;
-  font-size: var(--认证-卡标题字号);
+  font-size: min(var(--认证-卡标题字号), 6vw);
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: 0.12em;
@@ -138,6 +213,7 @@
 
 .rz-签 {
   position: relative;
+  flex: none;
   display: flex;
   gap: var(--认证-签距);
   margin-bottom: var(--认证-签下距);
@@ -358,6 +434,119 @@
   opacity: 1;
 }
 
+.rz-滚 {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--认证-内横) * -1 + 8px);
+  width: 14px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.rz-滚[hidden] {
+  display: none;
+}
+
+.rz-滚轨 {
+  position: absolute;
+  top: var(--认证-滚动手);
+  bottom: var(--认证-滚动手);
+  left: 50%;
+  width: var(--认证-滚动宽);
+  transform: translateX(-50%);
+  border-radius: var(--认证-滚动圆角);
+  background: color-mix(in srgb, var(--认证-滚动色) 26%, transparent);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.rz-滚轨::before,
+.rz-滚块::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 14px;
+  transform: translateX(-50%);
+}
+
+.rz-滚块 {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border-radius: var(--认证-滚动圆角);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--认证-滚动色) 34%, transparent) 0%, var(--认证-滚动色) 50%, color-mix(in srgb, var(--认证-滚动色) 34%, transparent) 100%);
+  filter: brightness(0.76) saturate(0.8);
+  pointer-events: auto;
+  touch-action: none;
+  will-change: transform;
+  transition: filter 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rz-滚:hover .rz-滚块,
+.rz-滚块:hover,
+.rz-滚块:active {
+  filter: brightness(1.2) saturate(1.18);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--认证-滚动色) 72%, transparent);
+}
+
+.rz-滚箭 {
+  position: absolute;
+  left: 0;
+  width: 14px;
+  height: var(--认证-滚动手);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.rz-滚箭::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  width: 8px;
+  height: 8px;
+  border-left: 2px solid var(--认证-滚动色);
+  border-top: 2px solid var(--认证-滚动色);
+}
+
+.rz-滚箭-上 {
+  top: 0;
+}
+
+.rz-滚箭-上::after {
+  top: 4px;
+  transform: rotate(45deg);
+}
+
+.rz-滚箭-下 {
+  bottom: 0;
+}
+
+.rz-滚箭-下::after {
+  bottom: 4px;
+  transform: rotate(-135deg);
+}
+
+.rz-滚.紧 .rz-滚箭 {
+  display: none;
+}
+
+.rz-滚.紧 .rz-滚轨 {
+  top: 2px;
+  bottom: 2px;
+}
+
+.rz-定格 {
+  position: fixed;
+  margin: 0;
+  z-index: 110;
+  pointer-events: none;
+  overflow: hidden;
+  transform-origin: center;
+}
+
 .rz-面 {
   padding-top: 7px;
   padding-left: var(--认证-输入内距);
@@ -466,9 +655,12 @@
   transition-timing-function: var(--认证-曲线-扫出);
 }
 
-.rz-主位:has(.rz-域:focus)::after,
-.rz-主位:has(.rz-生日段:focus)::after {
+.rz-主位:has(.rz-域:focus)::after {
   background-size: 100% 100%, 100% 100%;
+}
+
+.rz-主位.rz-生日位::after {
+  content: none;
 }
 
 .rz-浮 {
@@ -1159,18 +1351,6 @@
   border: var(--认证-边宽) solid var(--认证-历-边);
   border-radius: var(--认证-历-圆角);
   color: var(--认证-历-字);
-  animation: rz-历入 var(--认证-动效) var(--认证-曲线-弹出) both;
-}
-
-@keyframes rz-历入 {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 .rz-历顶 {
@@ -1351,8 +1531,6 @@
   justify-content: center;
   padding: 24px;
   background: var(--认证-遮罩);
-  backdrop-filter: var(--认证-模糊);
-  -webkit-backdrop-filter: var(--认证-模糊);
   overscroll-behavior: contain;
 }
 
@@ -1609,12 +1787,8 @@
 }
 
 @media (max-height: 640px) {
-  #auth-screen {
-    padding: 12px;
-  }
-
   .rz-ka {
-    padding-top: 24px;
+    padding-top: 20px;
   }
 
   .rz-头 {
@@ -1628,33 +1802,41 @@
   .rz-组 {
     margin-bottom: 8px;
   }
+
+  .rz-约 {
+    margin: 16px 0;
+  }
 }
 
 @media (max-height: 520px) {
-  .rz-副 {
-    display: none;
+  .rz-ka {
+    padding-top: 16px;
   }
 
-  .rz-标 {
-    font-size: var(--认证-字号-大);
+  .rz-头 {
+    margin: 2px 0;
+  }
+
+  .rz-签 {
+    margin-bottom: 6px;
+  }
+
+  .rz-组 {
+    margin-bottom: 6px;
+  }
+
+  .rz-约 {
+    margin: 10px 0;
+  }
+
+  .rz-主钮 {
+    margin-bottom: 10px;
   }
 }
 
-@media (max-width: 460px) {
-  #auth-screen {
-    padding: 8px;
-  }
-
-  .rz-ka {
-    padding: 24px 16px;
-  }
-
-  .rz-副 {
-    margin-inline: -16px;
-  }
-
-  .rz-记 {
-    margin-inline: -16px;
+@media (max-width: 767px) {
+  :root {
+    --认证-内横: 16px;
   }
 
   .rz-窗头,
@@ -1672,6 +1854,12 @@
 
   .rz-记行 {
     gap: 0 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  :root {
+    --认证-内横: 14px;
   }
 }
 

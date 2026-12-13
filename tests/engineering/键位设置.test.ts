@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { 文本 as 中文文本 } from '../../client/locales/zh-CN.js';
+import { 文本 as 英文文本 } from '../../client/locales/en-US.js';
+
+const 中文对照 = 中文文本 as Record<string, string>;
+const 英文对照 = 英文文本 as Record<string, string>;
+const 文案已备 = (键: string): boolean => typeof 中文对照[键] === 'string' && typeof 英文对照[键] === 'string';
 
 const 存储 = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -202,9 +208,8 @@ test('可访问性_键位设置源码走输入方案且文案键已备好', () =
   assert.ok(源码.includes("from './手柄映射.js'"));
   assert.ok(源码.includes('创建键位设置'));
   assert.ok(源码.includes('是否正在捕获绑定'));
-  const 文案 = JSON.parse(readFileSync(`${项目根}临时文件/文案/键位可访问.json`, 'utf8')) as Record<string, { zh: string; en: string }>;
   const 静态键 = [...源码.matchAll(/取文本\('([^']+)'\)/g)].map(匹 => 匹[1]);
-  for (const 键 of 静态键) assert.ok(文案[键], `文案缺少 ${键}`);
+  for (const 键 of 静态键) assert.ok(文案已备(键), `文案缺少 ${键}`);
   for (const 键 of [
     '设置.键位.页签.键鼠',
     '设置.键位.页签.手柄',
@@ -213,5 +218,5 @@ test('可访问性_键位设置源码走输入方案且文案键已备好', () =
     '设置.无障碍.减少动效.始终减少',
     '设置.无障碍.字幕背景.实心',
     '设置.键位.持握.左手'
-  ]) assert.ok(文案[键], `文案缺少 ${键}`);
+  ]) assert.ok(文案已备(键), `文案缺少 ${键}`);
 });

@@ -431,11 +431,11 @@ test('矩阵_主屏_分页与重排顺序持久化', () => {
   assert.equal(内容().querySelectorAll('.phone-reorder-row').length, 13);
   内容().querySelectorAll('button').find(项 => 项.dataset.phoneMoveApp === 'photos' && 项.dataset.phoneMove === '1')?.click();
   const 首位 = 内容().querySelectorAll('button').filter(项 => 项.dataset.phoneApp)[0];
-  assert.equal(首位.dataset.phoneApp, 'friends');
+  assert.equal(首位.dataset.phoneApp, 'messages');
   打开('bank');
   按键('Escape');
   const 回首页首位 = 内容().querySelectorAll('button').filter(项 => 项.dataset.phoneApp)[0];
-  assert.equal(回首页首位.dataset.phoneApp, 'friends');
+  assert.equal(回首页首位.dataset.phoneApp, 'messages');
   按钮('[data-phone-reorder]')?.click();
   内容().querySelectorAll('button').find(项 => 项.dataset.phoneMoveApp === 'photos' && 项.dataset.phoneMove === '-1')?.click();
 });

@@ -198,10 +198,13 @@ test('短视频_无世界事件时给空态_有事件后按事件流推进与暂
   界面.派发({ type: 'leonida:phone' });
   const 网格 = 界面.元素('phone-content').querySelector('.phone-grid') as 假元素;
   assert.ok(Number(网格.dataset.phonePages) > 1, '主屏应用超过一页，需翻页才能看到短视频');
-  const 翻页 = 界面.元素('phone-content').querySelector('[data-phone-pager="next"]') as 假元素;
-  翻页.click();
-  const 首页 = 界面.元素('phone-content').querySelectorAll('button').find(按钮 => 按钮.dataset.phoneApp === 'shorts');
-  assert.ok(首页);
+  const 应用按钮 = () => 界面.元素('phone-content').querySelectorAll('button').find(按钮 => 按钮.dataset.phoneApp === 'shorts');
+  let 首页 = 应用按钮();
+  for (let 页 = 1; 页 < Number(网格.dataset.phonePages) && !首页; 页++) {
+    (界面.元素('phone-content').querySelector('[data-phone-pager="next"]') as 假元素).click();
+    首页 = 应用按钮();
+  }
+  assert.ok(首页, '主屏所有页里都没有短视频应用');
   首页.click();
   const 内容 = 界面.元素('phone-content');
   assert.ok(内容.querySelector('.phone-shorts'));

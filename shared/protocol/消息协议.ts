@@ -28,6 +28,12 @@ export function 读取敌人战术快照(源: unknown): 敌人战术快照字段
 export const 模拟步长 = 1 / 20;
 export const 协议版本 = 17;
 export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14, 15, 16, 17]);
+
+const 连接级错误码 = new Set(['AUTH_FAILED', 'SESSION_REPLACED', 'NOT_AUTHENTICATED', 'PROTOCOL_MISMATCH']);
+
+export function 是连接级错误码(码: unknown): boolean {
+  return typeof 码 === 'string' && 连接级错误码.has(码);
+}
 export const 视角偏航满量 = Math.PI;
 export const 视角俯仰满量 = Math.PI / 2;
 export function 编码视角(偏航: number, 俯仰: number): { lookX: number; lookY: number } {
@@ -55,7 +61,11 @@ export type 客户端消息 =
   | { type: 'weapon:reload' }
   | { type: 'weapon:fire'; held: boolean }
   | { type: 'weapon:cycle'; direction: 1 | -1 }
-  | { type: 'combat:shoot'; held?: boolean }
+  | { type: 'weapon:swap'; 旧武器?: string; 新武器: string }
+  | { type: 'offhand:equip'; weaponId: string }
+  | { type: 'offhand:swap' }
+  | { type: 'offhand:drop' }
+  | { type: 'combat:shoot'; held?: boolean; 瞄准?: boolean }
   | { type: 'combat:melee'; 招式: '轻击' | '重击'; 目标?: string }
   | { type: 'combat:guard'; 按住: boolean }
   | { type: 'combat:dodge'; 方向: '前' | '后' | '左' | '右' }
@@ -66,6 +76,8 @@ export type 客户端消息 =
   | { type: 'traffic:explosion'; x: number; z: number }
   | { type: 'traffic:struck'; x: number; z: number; speed: number }
   | { type: 'traffic:street-kill'; x: number; z: number }
+  | { type: 'traffic:takeover'; x: number; z: number; heading: number; 型号: string; 槽: number; 拽: boolean }
+  | { type: 'traffic:qte'; 槽: number; 键: string }
   | { type: 'player:respawn' }
   | { type: 'vehicle:enter'; vehicleId: string; seat?: 'driver' | 'passenger' }
   | { type: 'vehicle:carjack'; vehicleId: string }
@@ -190,10 +202,19 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'weapon:reload') return { type: 'weapon:reload' };
   if (data.type === 'weapon:fire') return typeof data.held === 'boolean' ? { type: 'weapon:fire', held: data.held } : null;
   if (data.type === 'weapon:cycle') return data.direction === 1 || data.direction === -1 ? { type: 'weapon:cycle', direction: data.direction } : null;
+  if (data.type === 'weapon:swap') {
+    if (!是字符串(data.新武器, 32)) return null;
+    if (data.旧武器 !== undefined && !是字符串(data.旧武器, 32)) return null;
+    return { type: 'weapon:swap', 新武器: data.新武器, ...(data.旧武器 === undefined ? {} : { 旧武器: data.旧武器 }) };
+  }
+  if (data.type === 'offhand:equip') return 是字符串(data.weaponId, 32) ? { type: 'offhand:equip', weaponId: data.weaponId } : null;
+  if (data.type === 'offhand:swap') return { type: 'offhand:swap' };
+  if (data.type === 'offhand:drop') return { type: 'offhand:drop' };
   if (data.type === 'combat:shoot') {
     if ('targetId' in data) return null;
     if (data.held !== undefined && typeof data.held !== 'boolean') return null;
-    return { type: 'combat:shoot', ...(data.held === undefined ? {} : { held: data.held as boolean }) };
+    if (data.瞄准 !== undefined && typeof data.瞄准 !== 'boolean') return null;
+    return { type: 'combat:shoot', ...(data.held === undefined ? {} : { held: data.held as boolean }), ...(data.瞄准 === undefined ? {} : { 瞄准: data.瞄准 as boolean }) };
   }
   if (data.type === 'combat:melee') {
     if (!是近战招式(data.招式)) return null;
@@ -223,6 +244,20 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
     if (!Number.isFinite(data.x) || !Number.isFinite(data.z)) return null;
     if (Math.abs(Number(data.x)) > 8000 || Math.abs(Number(data.z)) > 8000) return null;
     return { type: 'traffic:street-kill', x: Number(data.x), z: Number(data.z) };
+  }
+  if (data.type === 'traffic:takeover') {
+    if (!Number.isFinite(data.x) || !Number.isFinite(data.z)) return null;
+    if (Math.abs(Number(data.x)) > 8000 || Math.abs(Number(data.z)) > 8000) return null;
+    if (typeof data.heading !== 'number' || !Number.isFinite(data.heading)) return null;
+    if (typeof data.型号 !== 'string' || data.型号.length === 0 || data.型号.length > 32) return null;
+    if (!Number.isInteger(data.槽) || Number(data.槽) < 0 || Number(data.槽) > 4096) return null;
+    if (typeof data.拽 !== 'boolean') return null;
+    return { type: 'traffic:takeover', x: Number(data.x), z: Number(data.z), heading: Number(data.heading), 型号: data.型号, 槽: Number(data.槽), 拽: data.拽 };
+  }
+  if (data.type === 'traffic:qte') {
+    if (!Number.isInteger(data.槽) || Number(data.槽) < 0 || Number(data.槽) > 4096) return null;
+    if (typeof data.键 !== 'string' || !['W', 'A', 'S', 'D'].includes(data.键)) return null;
+    return { type: 'traffic:qte', 槽: Number(data.槽), 键: data.键 };
   }
   if (data.type === 'player:respawn') return { type: 'player:respawn' };
   if (data.type === 'vehicle:enter') return 是字符串(data.vehicleId, 64) && (data.seat === undefined || data.seat === 'driver' || data.seat === 'passenger') ? { type: 'vehicle:enter', vehicleId: data.vehicleId, ...(data.seat === undefined ? {} : { seat: data.seat }) } : null;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { 文本 as 中文表 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文表 } from '../../client/locales/en-US.js';
@@ -20,6 +20,9 @@ Object.defineProperty(globalThis, 'sessionStorage', { value: new 假存储(), co
 
 const 卡片 = await import('../../client/ui/认证卡片.js');
 const 账号 = await import('../../client/ui/账号数据.js');
+const 视口 = await import('../../client/ui/视口高度.js');
+const 日期组件 = await import('../../client/ui/出生日期选择器.js');
+const 滚动条 = await import('../../client/ui/认证滚动条.js');
 const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
 const 读 = (路径: string): string => readFileSync(`${项目根}${路径}`, 'utf8');
 const 哈希 = (路径: string): string => createHash('sha256').update(readFileSync(`${项目根}${路径}`)).digest('hex');
@@ -177,7 +180,17 @@ test('窄屏_卡片限高可滚动_可点元素不少于四十四像素', () => 
   assert.ok(/\.rz-卷 \{[\s\S]*?overflow-y: auto;/.test(卡片样式));
   assert.ok(/\.rz-ka \{[\s\S]*?max-height: 100%;/.test(卡片样式));
   assert.ok(卡片样式.includes('@media (max-height: 640px)'));
-  assert.ok(卡片样式.includes('@media (max-width: 460px)'));
+  assert.ok(卡片样式.includes('@media (max-width: 767px)'));
+  assert.ok(卡片样式.includes('@media (max-width: 420px)'));
+  assert.ok(!卡片样式.includes('@media (max-width: 380px)'), '380 档会与外距收窄互相顶撞，必须去掉');
+  assert.ok(/\.rz-wai \{[\s\S]*?padding: 0 clamp\(8px, 3\.4vw, var\(--认证-外横\)\);/.test(卡片样式), '外距必须随视口单调收窄');
+  assert.ok(/\.rz-标 \{[\s\S]*?font-size: min\(var\(--认证-卡标题字号\), 6vw\);/.test(卡片样式), '标题在极窄屏按视口缩，避免顶满裁切');
+  assert.ok(/\.rz-带 \{[\s\S]*?overflow-y: auto;/.test(卡片样式), '页面级滚动带必须存在');
+  assert.ok(/#auth-screen \{[\s\S]*?height: var\(--认证-视口高\);/.test(卡片样式), '视口高度必须只有一个变量源');
+  const 认证整屏 = 卡片样式.slice(卡片样式.indexOf('#auth-screen {'), 卡片样式.indexOf('}', 卡片样式.indexOf('#auth-screen {')));
+  assert.ok(!认证整屏.includes('grid-template-rows'), '夹高交给内层壳，不在整屏上');
+  assert.ok(/\.rz-wai \{[\s\S]*?grid-template-rows: minmax\(0, 1fr\);/.test(卡片样式), '内层壳必须夹高');
+  assert.ok(令牌样式.includes('--认证-视口高: 100dvh;'));
   assert.ok(/\.rz-主钮 \{[\s\S]*?min-height: var\(--认证-触控\);/.test(卡片样式));
   const 页面 = 读('index.html');
   const 卷起点 = 页面.indexOf('id="rz-scroll"');
@@ -236,16 +249,32 @@ test('勾选行_三列栅格按母本对齐且同排不上下叠放', () => {
   assert.ok(令牌.includes('--认证-记行距: -12px;'));
 });
 
-test('悬浮卡片_遮罩半透明_登录页留在下面且按钮仍在', () => {
+test('悬浮卡片_遮罩半透明_打开时冻结登录页且按钮仍在', () => {
   const 样式 = 读('client/ui/认证卡片.css');
   const 令牌样式 = 读('client/ui/认证令牌.css');
   const 账号源码 = 读('client/ui/账号界面.ts');
   assert.ok(/#auth-screen \{[\s\S]*?z-index: 75;/.test(样式));
-  assert.ok(/#auth-screen \{[\s\S]*?background: var\(--认证-遮罩-底\);/.test(样式));
-  assert.ok(/--认证-遮罩-底: rgba\(\d+, \d+, \d+, 0\.\d+\);/.test(令牌样式));
-  assert.ok(!/#auth-screen \{[\s\S]*?radial-gradient/.test(样式), '遮罩不许是实色渐变');
+  assert.ok(/#auth-screen \{[\s\S]*?background-color: var\(--外观-面-54\);/.test(样式));
+  assert.ok(!/#auth-screen \{[\s\S]*?background: var\(--认证-遮罩-底\);/.test(样式), '认证底不许半透明露出游戏 HUD');
+  assert.ok(!令牌样式.includes('--认证-遮罩-底'), '死令牌必须删除');
+  assert.ok(!令牌样式.includes('--认证-曲线-弹出'), '死令牌必须删除');
+  assert.ok(/--认证-遮罩: rgba\(\d+, \d+, \d+, 0\.\d+\);/.test(令牌样式));
+  assert.ok(/#auth-screen \{[\s\S]*?background-image: radial-gradient\(120% 80% at 50% 0%/.test(样式), '认证底用主题面加局部光晕');
+  assert.ok(!/#auth-screen \{[\s\S]*?radial-gradient\(circle at 50% 35%/.test(样式), '不许回到加载层的满屏径向渐变');
+  assert.ok(!/#auth-screen \{[\s\S]*?backdrop-filter/.test(样式), '认证层不许满屏模糊');
+  assert.ok(!/\.rz-模 \{[\s\S]*?backdrop-filter/.test(样式), '协议/人机浮层不许满屏模糊');
+  assert.ok(!令牌样式.includes('--认证-模糊'), '模糊令牌必须删除，不许留死代码');
   const 打开账号段 = 账号源码.slice(账号源码.indexOf('function 打开账号'), 账号源码.indexOf('function 设置认证可见'));
-  assert.ok(!打开账号段.includes('entry-screen'), '打开卡片时不许隐藏登录页');
+  assert.ok(打开账号段.includes('冻结入口()'), '打开卡片先冻结登录页');
+  const 冻结段 = 账号源码.slice(账号源码.indexOf('function 冻结入口'), 账号源码.indexOf('function 解冻入口'));
+  assert.ok(冻结段.includes("classList.add('冻结', 'hidden')"), '底层登录页必须冻结并隐藏');
+  assert.ok(!冻结段.includes('getAnimations'), '冻结不许枚举/暂停每个动画，那会在打开瞬间强制一次整页布局');
+  const 解冻段 = 账号源码.slice(账号源码.indexOf('function 解冻入口'), 账号源码.indexOf('function 显示入口'));
+  assert.ok(解冻段.includes("classList.remove('hidden', '冻结')"), '回到入口页必须恢复动画');
+  const 入口样式 = 读('client/ui/入口.css');
+  assert.ok(入口样式.includes('#entry-screen.冻结'));
+  for (const 死 of ['.auth-visual', '.auth-card', '#login-submit', '.auth-form']) assert.ok(!入口样式.includes(死), `入口.css 死样式未删：${死}`);
+  assert.ok(/animation-play-state: paused !important/.test(入口样式));
   const 页面 = 读('index.html');
   assert.ok(页面.includes('id="entry-wechat"') && 页面.includes('id="entry-qq"'));
 });
@@ -306,7 +335,7 @@ test('登录成功_先进加载层而不是直接进游戏', () => {
   const 进入段 = 源码.slice(源码.indexOf('function 进入游戏'), 源码.indexOf('function 退出登录'));
   assert.ok(进入段.includes("卡片?.关闭()"));
   assert.ok(进入段.includes('设置认证可见(false)'));
-  assert.ok(进入段.includes("元素('entry-screen')?.classList.add('hidden')"));
+  assert.ok(进入段.includes('冻结入口()'), '进入加载层时冻结并隐藏入口');
   assert.ok(进入段.indexOf('leonida:authenticated') < 进入段.indexOf('启动加载()'), '先交给世界入口再显示加载');
   assert.ok(源码.includes("元素('loading-overlay')?.classList.remove('hidden')"));
   const 完成段 = 源码.slice(源码.indexOf('function 完成加载'), 源码.indexOf('function 进入游戏'));
@@ -387,22 +416,25 @@ test('出生日期_三段解析_范围夹取_周一起始六周月历', () => {
   for (const 编号 of ['rz-reg-birth-nian', 'rz-reg-birth-yue', 'rz-reg-birth-ri', 'rz-feidalu-birth-nian', 'rz-feidalu-birth-yue', 'rz-feidalu-birth-ri']) assert.ok(页面.includes(`id="${编号}"`), `缺少生日段 ${编号}`);
   assert.ok(页面.includes('class="rz-生日段 rz-生日年"'));
   assert.equal((页面.match(/class="rz-生日隔"/g) ?? []).length, 4);
-  const 源码 = 读('client/ui/认证卡片.ts');
+  const 源码 = 读('client/ui/出生日期选择器.ts');
   assert.ok(源码.includes('遮.append(窗)'), '日历弹窗必须是遮罩的子节点');
   assert.ok(源码.includes('document.body.append(遮)'));
   assert.ok(!源码.includes('document.body.append(遮, 窗)'));
   assert.ok(源码.includes("事件.stopPropagation();"));
+  assert.ok(!读('client/ui/认证卡片.ts').includes('遮.append(窗)'), '日历 DOM 不许回到单体双份');
   assert.equal(中文表['认证.年'], '年');
   assert.equal(中文表['认证.月'], '月');
   assert.equal(中文表['认证.日'], '日');
   assert.equal(英文表['认证.年'], 'Year');
   const 样式 = 读('client/ui/认证卡片.css');
   assert.ok(样式.includes('.rz-生日段'));
-  assert.ok(样式.includes('.rz-生日段:focus'));
+  assert.ok(!样式.includes('.rz-生日段:focus'), '生日行不许再挂下划线扫光');
+  assert.ok(/\.rz-主位\.rz-生日位::after \{\s*content: none;\s*\}/.test(样式));
   assert.ok(样式.includes('.rz-生日段.错'));
   assert.ok(样式.includes('.rz-历遮'));
   assert.ok(样式.includes('.rz-历窗'));
   assert.ok(样式.includes('--认证-历-日宽'));
+  assert.ok(!样式.includes('rz-历入'), '日历不许保留目标自加的入场动画');
 });
 
 test('同意行_勾选框与文案同一条水平中线_无魔法边距', () => {
@@ -463,24 +495,26 @@ test('文案_中英双语键齐平且无占位符漂移', () => {
 });
 
 test('出生日期日历_方向键在窗口捕获阶段先于面板冻结接管且落在今天', () => {
-  const 源码 = 读('client/ui/认证卡片.ts');
-  assert.ok(源码.includes("window.addEventListener('keydown', 日历拦截, true)"), '日历按键要在窗口捕获阶段接管');
-  assert.ok(源码.includes('function 日历拦截(事件: KeyboardEvent): void'));
+  const 源码 = 读('client/ui/出生日期选择器.ts');
+  assert.ok(源码.includes("window.addEventListener('keydown', 窗口键, true)"), '日历按键要在窗口捕获阶段接管');
+  assert.ok(源码.includes('function 日历键(窗: HTMLElement, 事件: KeyboardEvent): void'));
   for (const 键 of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']) {
     assert.ok(源码.includes(`'${键}'`), `日历拦截键缺少 ${键}`);
   }
   assert.ok(源码.includes('if (!(事件.target instanceof Node) || !窗.contains(事件.target)) return;'), '键不要求在日格上，只要落在日历窗内');
   assert.ok(!源码.includes("窗.addEventListener('keydown'"), '日历窗不再自己挂键盘监听，避免与窗口捕获重复走两步');
+  assert.ok(!读('client/ui/认证卡片.ts').includes("window.addEventListener('keydown', 日历拦截, true)"), '日历键盘不许在单体再挂一份');
   const 今 = 卡片.生日最晚(new Date(2026, 11, 8));
   assert.deepEqual(今, { 年: 2026, 月: 12, 日: 8 });
-  assert.ok(源码.includes('整段填入(机) ? { 年: 机.确认.年 as number, 月: 机.确认.月 as number, 日: 机.确认.日 as number } : 生日最晚()'), '空日期打开日历要落在今天那一格');
+  assert.ok(/夹进范围\(整段填入\(\) \? \{ 年: 机\.确认\.年 as number, 月: 机\.确认\.月 as number, 日: 机\.确认\.日 as number \} : 取最晚\(\)/.test(源码), '空日期打开日历要落在今天那一格');
 });
 
 test('遮罩点关闭_先阻止默认聚焦再回焦输入框', () => {
-  const 源码 = 读('client/ui/认证卡片.ts');
-  const 日历段 = 源码.slice(源码.indexOf("遮.id = 'rz-calendar-veil'"), 源码.indexOf("遮.append(窗)"));
+  const 日历源码 = 读('client/ui/出生日期选择器.ts');
+  const 日历段 = 日历源码.slice(日历源码.indexOf("遮.id = 'rz-calendar-veil'"), 日历源码.indexOf("遮.append(窗)"));
   assert.ok(/事件\.defaultPrevented|事件\.preventDefault\(\)/.test(日历段), '日历遮罩 pointerdown 必须先 preventDefault');
   assert.ok(/if \(事件\.target !== 遮\) return;\s*事件\.preventDefault\(\);\s*关闭浮层\(\);\s*钮\.focus\(\)/.test(日历段), '日历遮罩关掉后要回到出生日期钮');
+  const 源码 = 读('client/ui/认证卡片.ts');
   const 区号段 = 源码.slice(源码.indexOf("遮.id = 'rz-country-veil'"), 源码.indexOf("浮层.id = 'rz-country-pop'"));
   assert.ok(/事件\.preventDefault\(\)/.test(区号段), '区号遮罩 pointerdown 同样要先 preventDefault');
   assert.ok(/引用\.区号\?\.focus\(\)/.test(区号段), '区号遮罩关掉后要回到区号钮');
@@ -513,4 +547,120 @@ test('认证层隐藏_一次性加 hidden 并取消层内所有动画', () => {
   const 进入游戏段 = 账号源码.slice(账号源码.indexOf('function 进入游戏'), 账号源码.indexOf('function 恢复会话'));
   assert.ok(进入游戏段.includes('设置认证可见(false)'), '登录成功必须走确定性隐藏');
   assert.ok(!进入游戏段.includes("元素('auth-screen')"), '登录成功不许再直接改认证层 classList');
+});
+
+test('视口高度_单一变量_键盘展开取可视高_坏输入不静默通过', () => {
+  assert.equal(视口.计算视口高(900, 900), 900);
+  assert.equal(视口.计算视口高(900, 850), 900);
+  assert.equal(视口.计算视口高(900, 700), 700);
+  assert.equal(视口.计算视口高(900, 0), 900);
+  assert.equal(视口.计算视口高(900, Number.NaN), 900);
+  assert.equal(视口.计算视口高(900, 1200), 900);
+  assert.equal(视口.计算视口高(0, 500), 0);
+  assert.equal(视口.计算视口高(-1, 500), 0);
+  assert.equal(视口.计算视口高(Number.NaN, 500), 0);
+  const 样式 = 读('client/ui/认证卡片.css');
+  assert.ok(/#auth-screen \{[\s\S]*?height: var\(--认证-视口高\);/.test(样式));
+  assert.ok(/\.rz-带 \{[\s\S]*?flex: 1;[\s\S]*?min-height: 0;[\s\S]*?overflow-y: auto;/.test(样式));
+  assert.ok(读('client/ui/认证令牌.css').includes('--认证-视口高: 100dvh;'));
+  const 账号源码 = 读('client/ui/账号界面.ts');
+  assert.ok(账号源码.includes('安装视口高度()'));
+  const 视口源码 = 读('client/ui/视口高度.ts');
+  assert.ok(视口源码.includes("window.visualViewport?.addEventListener('resize'"));
+});
+
+test('压缩四层_夹高与三级滚动链齐备_三档只缩间距', () => {
+  const 样式 = 读('client/ui/认证卡片.css');
+  assert.ok(/\.rz-wai \{[\s\S]*?grid-template-rows: minmax\(0, 1fr\);/.test(样式));
+  assert.ok(/\.rz-身 \{[\s\S]*?flex: 1;[\s\S]*?min-height: 0;/.test(样式));
+  assert.ok(/\.rz-卷外 \{[\s\S]*?flex: 1;[\s\S]*?min-height: 0;/.test(样式));
+  assert.ok(/\.rz-卷 \{[\s\S]*?flex: 1;[\s\S]*?min-height: 0;[\s\S]*?overflow-y: auto;/.test(样式));
+  assert.ok(/\.rz-头 \{[\s\S]*?flex: none;/.test(样式));
+  assert.ok(/\.rz-签 \{[\s\S]*?flex: none;/.test(样式));
+  assert.ok(/\.rz-脚 \{[\s\S]*?flex: none;/.test(样式));
+  assert.ok(样式.includes('@media (max-width: 767px)'));
+  assert.ok(样式.includes('@media (max-width: 420px)'));
+  assert.ok(!样式.includes('@media (max-width: 460px)'));
+  assert.ok(!样式.includes('@media (max-width: 380px)'));
+  const 五二零 = 样式.slice(样式.indexOf('@media (max-height: 520px)'), 样式.indexOf('@media (max-width: 767px)'));
+  assert.ok(!五二零.includes('font-size'), '矮屏只缩间距，字号必须不变');
+  assert.ok(!五二零.includes('.rz-副'), '矮屏不许靠隐藏副标题偷高度');
+});
+
+test('出生日期选择器_缺字段或类型错必须抛错', () => {
+  assert.throws(() => 日期组件.挂载出生日期选择器(null as unknown as Parameters<typeof 日期组件.挂载出生日期选择器>[0]), /出生日期选择器/);
+  assert.throws(() => 日期组件.挂载出生日期选择器({} as unknown as Parameters<typeof 日期组件.挂载出生日期选择器>[0]), /出生日期选择器/);
+  const 假 = () => ({ addEventListener() {}, setAttribute() {}, classList: { toggle() {} } });
+  assert.throws(() => 日期组件.挂载出生日期选择器({ 段: {}, 组: 假(), 日历钮: 假() } as unknown as Parameters<typeof 日期组件.挂载出生日期选择器>[0]), /出生日期选择器/);
+  const 错值输入 = { addEventListener() {}, value: 0, classList: { toggle() {} } };
+  assert.throws(() => 日期组件.挂载出生日期选择器({ 段: { 年: 错值输入, 月: 错值输入, 日: 错值输入 }, 组: 假(), 日历钮: 假(), 编号前缀: 'x' } as unknown as Parameters<typeof 日期组件.挂载出生日期选择器>[0]), /出生日期选择器/);
+  const 输入 = () => ({ addEventListener() {}, value: '', classList: { toggle() {} }, setAttribute() {}, closest: () => ({ classList: { toggle() {} } }), focus() {}, select() {}, contains: () => false, querySelectorAll: () => [], selectionStart: 0, selectionEnd: 0 });
+  assert.throws(() => 日期组件.挂载出生日期选择器({ 段: { 年: 输入(), 月: 输入(), 日: 输入() }, 组: { addEventListener() {}, closest: () => ({ classList: { toggle() {} } }) }, 日历钮: 假(), 编号前缀: 'x', 变更: 1 } as unknown as Parameters<typeof 日期组件.挂载出生日期选择器>[0]), /出生日期选择器/);
+});
+
+test('自绘滚动条_溢出才显示_缺元素必须报错', () => {
+  assert.throws(() => 滚动条.挂载认证滚动条({} as unknown as Parameters<typeof 滚动条.挂载认证滚动条>[0]), /认证滚动条/);
+  const 假 = { addEventListener() {} };
+  assert.throws(() => 滚动条.挂载认证滚动条({ 滚动区: 假, 装饰: 假, 轨道: 假, 滑块: null, 上箭: 假, 下箭: 假 } as unknown as Parameters<typeof 滚动条.挂载认证滚动条>[0]), /认证滚动条/);
+  const 源码 = 读('client/ui/认证滚动条.ts');
+  for (const 词 of ['scrollHeight', 'clientHeight', 'ResizeObserver', 'pointerdown', 'setPointerCapture', 'requestAnimationFrame']) assert.ok(源码.includes(词), `滚动条缺少 ${词}`);
+  const 页面 = 读('index.html');
+  for (const 编号 of ['rz-scroll-deco', 'rz-scroll-track', 'rz-scroll-thumb', 'rz-scroll-up', 'rz-scroll-down']) assert.ok(页面.includes(`id="${编号}"`), `缺少滚动条节点 ${编号}`);
+  const 样式 = 读('client/ui/认证卡片.css');
+  assert.ok(/\.rz-滚 \{/.test(样式));
+  assert.ok(/\.rz-滚轨 \{/.test(样式));
+  assert.ok(/\.rz-滚块 \{/.test(样式));
+  assert.ok(/\.rz-滚箭 \{/.test(样式));
+});
+
+test('登录飞卡_定格层去掉 id 且最终清理', () => {
+  const 源码 = 读('client/ui/认证飞卡.ts');
+  assert.ok(源码.includes('cloneNode(true)'));
+  assert.ok(源码.includes("层.removeAttribute('id')"));
+  assert.ok(源码.includes("子.removeAttribute('id')"));
+  assert.ok(源码.includes("层.setAttribute('inert'"));
+  assert.ok(源码.includes("querySelector('.rz-滚')?.remove()"));
+  assert.ok(源码.includes('清理定格层'));
+  const 样式 = 读('client/ui/认证卡片.css');
+  assert.ok(/\.rz-定格 \{[\s\S]*?position: fixed;/.test(样式));
+  assert.ok(/\.rz-定格 \{[\s\S]*?z-index: 110;/.test(样式));
+  const 认证源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(认证源码.includes('async function 成功收场'));
+  assert.ok(认证源码.includes('克隆定格层(卡)'));
+  assert.ok(认证源码.includes('飞行定格层(层'));
+  assert.ok(认证源码.includes('清理定格层(层)'));
+  assert.equal((认证源码.match(/await 成功收场\(\)/g) ?? []).length, 3, '登录与两种注册成功都要走飞卡');
+});
+
+test('登录入口_封面按视口取轻量图且负向判据齐备', () => {
+  const 页面 = 读('index.html');
+  assert.ok(页面.includes('<picture class="entry-picture"'));
+  assert.ok(页面.includes('type="image/webp"'));
+  assert.ok(页面.includes('href="./images/login-cover-1376.webp" as="image" type="image/webp"'));
+  assert.ok(页面.includes('imagesrcset="./images/login-cover-688.webp 688w, ./images/login-cover-1376.webp 1376w"'));
+  assert.ok(页面.includes('src="./images/login-cover.jpg"'));
+  assert.ok(页面.includes('decoding="async"'));
+  assert.ok(读('client/ui/入口.css').includes('.entry-picture { display: contents; }'));
+  for (const [文件名, 下限, 上限] of [['login-cover-1376.webp', 1, 300 * 1024], ['login-cover-688.webp', 1, 100 * 1024]] as const) {
+    assert.ok(existsSync(`public/images/${文件名}`), `缺少 ${文件名}`);
+    const 体积 = readFileSync(`public/images/${文件名}`).length;
+    assert.ok(体积 >= 下限 && 体积 <= 上限, `${文件名} 体积 ${体积} 不在 ${下限}..${上限}`);
+  }
+  assert.ok(readFileSync('public/images/login-cover.jpg').length > 0, 'JPEG 兜底不许被删空');
+});
+
+test('登录入口_空闲预热认证层且不留下重复 id', () => {
+  const 源码 = 读('client/ui/账号界面.ts');
+  assert.ok(源码.includes('function 预热认证层'));
+  assert.ok(源码.includes('if (已认证) return;'), '已进入游戏后不许再预热，避免加载中抢一帧');
+  assert.ok(源码.includes("原.removeAttribute('id')"), '预热期间必须让出 id');
+  assert.ok(源码.includes("克隆.id = 'auth-screen'"), '克隆要拿到 id 才会套上认证样式');
+  assert.ok(源码.includes("克隆.style.visibility = 'hidden'"), '预热层不许可见');
+  assert.ok(源码.includes('void 克隆.offsetHeight'));
+  assert.ok(源码.includes('void 克隆.offsetWidth'));
+  assert.ok(源码.includes('克隆.remove()'), '预热完必须移除克隆');
+  assert.ok(源码.includes("原.id = 'auth-screen'"), '原节点 id 必须还原');
+  assert.ok(源码.includes('安排预热认证层()'));
+  assert.ok(源码.includes('requestIdleCallback'), '预热要放到空闲时段，不抢首屏');
+  assert.ok(!源码.slice(源码.indexOf('function 预热认证层'), 源码.indexOf('function 安排预热认证层')).includes('getElementById'), '预热不许在 id 让出期间查 DOM');
 });

@@ -1,4 +1,4 @@
-const 版本 = 'v3';
+const 版本 = 'v4';
 const 缓存前缀 = 'gta6-离线';
 const 静态缓存名 = `${缓存前缀}-${版本}-静态`;
 const 运行时缓存名 = `${缓存前缀}-${版本}-运行时`;
@@ -15,7 +15,8 @@ const 预缓存清单 = [
   './fonts/barlow-condensed-800.woff2',
   './fonts/barlow-condensed-900.woff2',
   './fonts/overpass-variable.woff2',
-  './images/login-cover.jpg',
+  './images/login-cover-1376.webp',
+  './images/login-cover-688.webp',
   './images/login-wechat-button.png',
   './images/login-qq-button.png',
   './images/适龄提示.png',

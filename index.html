@@ -16,7 +16,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./图标/favicon-32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="./图标/favicon-16.png" />
   <script>try{var m=localStorage.getItem('leonida.theme');var d=m==='浅色'?'light':m==='跟随系统'?((window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'):'dark';document.documentElement.setAttribute('data-theme',d);document.documentElement.style.colorScheme=d}catch(e){document.documentElement.setAttribute('data-theme','dark')}</script>
-  <link rel="preload" href="./images/login-cover.jpg" as="image" />
+  <link rel="preload" href="./images/login-cover-1376.webp" as="image" type="image/webp" imagesrcset="./images/login-cover-688.webp 688w, ./images/login-cover-1376.webp 1376w" imagesizes="100vw" fetchpriority="high" />
   <link rel="preload" href="./images/login-wechat-button.png" as="image" />
   <link rel="preload" href="./images/login-qq-button.png" as="image" />
   <link rel="stylesheet" href="./SlopNewYork/css/style.css" /><link rel="stylesheet" href="./client/ui/主题令牌.css" /><link rel="stylesheet" href="./client/ui/app.css" /><link rel="stylesheet" href="./client/ui/gameplay.css" /><link rel="stylesheet" href="./client/ui/实机HUD.css" /><link rel="stylesheet" href="./client/ui/设置与引导.css" /><link rel="stylesheet" href="./client/ui/入口.css" /><link rel="stylesheet" href="./client/ui/认证令牌.css" /><link rel="stylesheet" href="./client/ui/认证卡片.css" />
@@ -227,7 +227,7 @@
 
   <section id="entry-screen" aria-label="Game entry" data-i18n-aria="界面.入口">
     <div class="entry-stage">
-      <img class="entry-cover" src="./images/login-cover.jpg" alt="GRAND THEFT AUTO VI" />
+      <picture class="entry-picture"><source type="image/webp" srcset="./images/login-cover-688.webp 688w, ./images/login-cover-1376.webp 1376w" sizes="100vw" /><img class="entry-cover" src="./images/login-cover.jpg" alt="GRAND THEFT AUTO VI" decoding="async" fetchpriority="high" /></picture>
       <div class="首页英雄">
         <h1 id="首页标题" class="首页标题 字效-扫光 字效-逐字" aria-label="侠盗猎车手" data-i18n-aria="首页.标题"></h1>
         <img class="首页适龄" src="./images/适龄提示.png" alt="" data-i18n-alt="首页.适龄提示" draggable="false" />
@@ -241,8 +241,12 @@
   </section>
 
   <section id="auth-screen" class="hidden" aria-label="Account" data-i18n-aria="界面.账号">
-    <div class="rz-wai">
+    <div class="rz-带">
+      <div class="rz-wai">
       <div id="rz-card" class="rz-ka">
+        <button id="rz-close" class="rz-卡关" type="button" aria-label="关闭" data-i18n-aria="认证.关闭">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
         <div class="rz-身">
           <div class="rz-头">
             <h1 class="rz-标" data-i18n="认证.标题">GRAND THEFT AUTO VI</h1>
@@ -357,7 +361,7 @@
                       <div class="rz-生日"><input id="rz-reg-birth-nian" class="rz-生日段 rz-生日年" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="YYYY" maxlength="4" aria-required="true" aria-label="年" data-i18n-aria="认证.年" /><span class="rz-生日隔" aria-hidden="true">-</span><input id="rz-reg-birth-yue" class="rz-生日段" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="MM" maxlength="2" aria-required="true" aria-label="月" data-i18n-aria="认证.月" /><span class="rz-生日隔" aria-hidden="true">-</span><input id="rz-reg-birth-ri" class="rz-生日段" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="DD" maxlength="2" aria-required="true" aria-label="日" data-i18n-aria="认证.日" /></div>
                       <label class="rz-浮" for="rz-reg-birth-nian" data-i18n="认证.出生日期">出生日期</label>
                     </div>
-                    <button id="rz-reg-cal" class="rz-历钮" type="button" aria-expanded="false" aria-label="选择出生日期" data-i18n-aria="认证.选择出生日期">
+                    <button id="rz-reg-cal" class="rz-历钮" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="选择出生日期" data-i18n-aria="认证.选择出生日期">
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
                     </button>
                   </div>
@@ -408,7 +412,7 @@
                       <div class="rz-生日"><input id="rz-feidalu-birth-nian" class="rz-生日段 rz-生日年" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="YYYY" maxlength="4" aria-required="true" aria-label="年" data-i18n-aria="认证.年" /><span class="rz-生日隔" aria-hidden="true">-</span><input id="rz-feidalu-birth-yue" class="rz-生日段" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="MM" maxlength="2" aria-required="true" aria-label="月" data-i18n-aria="认证.月" /><span class="rz-生日隔" aria-hidden="true">-</span><input id="rz-feidalu-birth-ri" class="rz-生日段" type="text" role="spinbutton" inputmode="numeric" autocomplete="off" placeholder="DD" maxlength="2" aria-required="true" aria-label="日" data-i18n-aria="认证.日" /></div>
                       <label class="rz-浮" for="rz-feidalu-birth-nian" data-i18n="认证.出生日期">出生日期</label>
                     </div>
-                    <button id="rz-feidalu-cal" class="rz-历钮" type="button" aria-expanded="false" aria-label="选择出生日期" data-i18n-aria="认证.选择出生日期">
+                    <button id="rz-feidalu-cal" class="rz-历钮" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="选择出生日期" data-i18n-aria="认证.选择出生日期">
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
                     </button>
                   </div>
@@ -461,6 +465,11 @@
                 </div>
               </form>
             </div>
+            <div id="rz-scroll-deco" class="rz-滚" hidden aria-hidden="true">
+              <div id="rz-scroll-up" class="rz-滚箭 rz-滚箭-上"></div>
+              <div id="rz-scroll-track" class="rz-滚轨"><div id="rz-scroll-thumb" class="rz-滚块"></div></div>
+              <div id="rz-scroll-down" class="rz-滚箭 rz-滚箭-下"></div>
+            </div>
           </div>
           <div class="rz-脚">
             <button id="rz-login-submit" class="rz-主钮" type="submit" form="rz-login" disabled data-i18n="认证.登录">登录</button>
@@ -473,6 +482,7 @@
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
     <div id="rz-terms" class="rz-模" role="dialog" aria-modal="true" aria-labelledby="rz-terms-title" hidden>

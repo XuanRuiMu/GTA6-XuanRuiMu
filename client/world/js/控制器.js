@@ -189,6 +189,7 @@ const personGround = (controllers, x, z) => controllers.getGroundHeight(x, z, 'p
 const 步行速度 = 4;
 const 冲刺速度 = 6;
 const 潜行速度 = 1.5;
+const 离地判定米 = 1.5;
 const 移动加速度 = 40;
 const 移动摩擦 = 40;
 const 转身速率 = 2.6;
@@ -515,18 +516,23 @@ class 第三人称控制器管理 {
     if (ent) ent.受撞中 = 值 === true;
   }
 
+  同步高度(ent, 服务器高度) {
+    if (!Number.isFinite(服务器高度)) return ent.position.y;
+    if (this.activeMode === 'helicopter' || this.activeMode === 'boat' || this.activeMode === 'person') return 服务器高度;
+    const 地面高度 = this.getGroundHeight(ent.position.x, ent.position.z, this.activeMode);
+    return 服务器高度 > 地面高度 + 离地判定米 ? 服务器高度 : 地面高度;
+  }
+
   同步服务器位置(position, heading = 0) {
     if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
     const ent = this.getActiveEntity();
     if (!ent) return;
     const 朝向 = Number.isFinite(heading) ? heading : ent.heading;
+    const 服务器高度 = Number(position.y);
     if (this.serverVehicleId) {
       ent.position.x = Number(position.x);
       ent.position.z = Number(position.z);
-      const 服务器高度 = Number(position.y);
-      ent.position.y = this.activeMode === 'helicopter' || this.activeMode === 'boat' || this.activeMode === 'person'
-        ? (Number.isFinite(服务器高度) ? 服务器高度 : ent.position.y)
-        : this.getGroundHeight(ent.position.x, ent.position.z, this.activeMode);
+      ent.position.y = this.同步高度(ent, 服务器高度);
       if (this.activeMode !== 'boat') ent.heading = 朝向;
       if (ent.mesh) {
         ent.mesh.position.copy(ent.position);
@@ -535,12 +541,12 @@ class 第三人称控制器管理 {
       return;
     }
     const horizontal = Math.hypot(ent.position.x - position.x, ent.position.z - position.z);
-    if (horizontal < 1.2) return;
-    ent.position.x = Number(position.x);
-    ent.position.z = Number(position.z);
-    const 服务器高度 = Number(position.y);
-    if (Number.isFinite(服务器高度)) ent.position.y = 服务器高度;
-    ent.heading = 朝向;
+    if (horizontal >= 1.2) {
+      ent.position.x = Number(position.x);
+      ent.position.z = Number(position.z);
+      ent.heading = 朝向;
+    }
+    if (this.activeMode === 'helicopter' || this.activeMode === 'boat') ent.position.y = this.同步高度(ent, 服务器高度);
     if (ent.mesh) {
       ent.mesh.position.copy(ent.position);
       ent.mesh.rotation.y = 朝向;

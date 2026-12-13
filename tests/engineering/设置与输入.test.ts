@@ -265,8 +265,8 @@ test('账号页签_改密码入口跳现有找回页且不新开页面', () => {
   assert.ok(设置源码.includes('return [行, 改密码, 退出];'));
   assert.ok(账号源码.includes("addEventListener('leonida:auth-open'"));
   assert.ok(账号源码.includes("=== '找回' ? '找回' : '登录'"));
-  assert.ok(认证源码.includes('打开(模式?: 认证模式): void'));
-  assert.ok(认证源码.includes("打开(模式: 认证模式 = '登录'): void"));
+  assert.ok(认证源码.includes('打开(模式?: 认证模式, 来源?: 认证来源): void'), '打开必须带来源，关闭才能分流回游戏/回入口');
+  assert.ok(认证源码.includes("打开(模式: 认证模式 = '登录', 来源: 认证来源 = '入口'): void"));
   assert.ok(认证源码.includes("if (模式 === '找回') 清空找回表单();"));
   assert.notEqual(中文表['设置.改密码'], undefined);
   assert.notEqual(英文表['设置.改密码'], undefined);

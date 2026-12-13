@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  Fn, If, float, vec3, vec4, attribute, varying, vertexStage,
-  positionGeometry, positionLocal, normalGeometry,
+  Fn, If, float, vec3, vec4, attribute, varying, vertexStage, uniform,
+  positionGeometry, positionLocal, normalGeometry, smoothstep,
   abs, floor, fract, mod, round, step, fwidth, max, min, mix, clamp
 } from 'three/tsl';
 import { 滤波器脉冲 } from './TSL材质.js';
+import { 消防梯远景剔除, 取远景全显平方, 取远景全隐平方 } from '../../../shared/domain/远景剔除.js';
 
 const MAX_ESCAPES = 2400;
 const MAX_LANDINGS = 7; 
@@ -17,6 +18,16 @@ const FAR_SPAN = 560;
 const FAR_CELL = (FAR_SPAN * 2) / FAR_GRID;
 const NEAR_CAPACITY = 512;
 const FAR_CELL_CAPACITY = 640;
+
+export const 远景相机位置 = uniform(new THREE.Vector3(0, 0, 0));
+
+const 消防梯全显平方 = 取远景全显平方(消防梯远景剔除);
+const 消防梯全隐平方 = 取远景全隐平方(消防梯远景剔除);
+
+function 远景系数节点(起点) {
+  const 偏移 = 起点.sub(远景相机位置);
+  return float(1).sub(smoothstep(float(消防梯全显平方), float(消防梯全隐平方), 偏移.dot(偏移)));
+}
 
 const filteredBar = Fn(([distance, halfWidth, footprint]) => {
   const w = max(footprint, 0.0001).toVar();
@@ -93,6 +104,7 @@ export function 创建消防梯材质() {
   const material = new THREE.MeshStandardNodeMaterial({ ...steel, side: THREE.DoubleSide, alphaToCoverage: true });
   const 部件 = attribute('escapePart', 'float');
   const size = attribute('escapeSize', 'vec2'); 
+  const 远景 = 远景系数节点(attribute('escapeOrigin', 'vec3'));
   const invStorey = float(1).div(size.x);
   const scale = size.x.mul(1 / STOREY);
   const fullHeight = size.y.sub(1).add(scale.mul(3.2));
@@ -103,7 +115,8 @@ export function 创建消防梯材质() {
     const landings = round(size.y.sub(1).mul(invStorey)).add(1);
     const shown = step(attribute('escapeLevel', 'float').add(step(5.5, 部件)).add(0.5), landings);
     const y = mix(p.y.mul(fullHeight), p.y.add(2.2).mul(scale), flat);
-    return positionLocal.add(vec3(0, y.sub(p.y), 0)).mul(mix(1, shown, flat));
+    const 位 = positionLocal.add(vec3(0, y.sub(p.y), 0)).mul(mix(1, shown, flat));
+    return mix(attribute('escapeOrigin', 'vec3'), 位, step(0.06, 远景));
   })();
 
   const heightNode = positionGeometry.y.mul(fullHeight).sub(scale.mul(2.2));
@@ -132,7 +145,7 @@ export function 创建消防梯材质() {
 
   const 楼层数 = round(size.y.sub(1).mul(invStorey)).add(1);
   const 显示层 = step(attribute('escapeLevel', 'float').add(step(5.5, 部件)).add(0.5), 楼层数);
-  const vEscapeShow = varying(vertexStage(float(显示层)), 'vEscapeShow');
+  const vEscapeShow = varying(vertexStage(float(显示层).mul(远景)), 'vEscapeShow');
 
   material.opacityNode = Fn(() => {
     const across = vEscapeCoord.x.toVar();
@@ -230,6 +243,9 @@ export function 创建消防梯(group) {
     const sizes = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
     sizes.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('escapeSize', sizes);
+    const origins = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+    origins.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('escapeOrigin', origins);
 
     const mesh = new THREE.InstancedMesh(geo, material, capacity);
     mesh.name = name;
@@ -246,6 +262,7 @@ export function 创建消防梯(group) {
     return {
       mesh,
       sizes,
+      origins,
       max: capacity,
       count: 0,
       sphere: mesh.boundingSphere,
@@ -306,6 +323,7 @@ export function 创建消防梯(group) {
       const idx = b.count++;
       b.mesh.setMatrixAt(idx, dummy.matrix);
       b.sizes.setXY(idx, fe.storey, fe.h);
+      b.origins.setXYZ(idx, fe.x, baseY, fe.z);
       if (fe.x - 2 < b.minX) b.minX = fe.x - 2;
       if (fe.x + 2 > b.maxX) b.maxX = fe.x + 2;
       if (baseY < b.minY) b.minY = baseY;
@@ -323,12 +341,14 @@ export function 创建消防梯(group) {
             dummy.updateMatrix();
             b.mesh.setMatrixAt(0, dummy.matrix);
             b.sizes.setXY(0, STOREY, 1);
+            b.origins.setXYZ(0, originX, -10000, originZ);
             b.mesh.count = 1;
             b.mesh.visible = true;
             b.sphere.center.set(originX, -10000, originZ);
             b.sphere.radius = 5;
             flagRange(b.mesh.instanceMatrix, 1);
             flagRange(b.sizes, 1);
+            flagRange(b.origins, 1);
           } else {
             b.mesh.count = 0;
             b.mesh.visible = false;
@@ -344,6 +364,7 @@ export function 创建消防梯(group) {
         b.sphere.radius = Math.hypot(b.maxX - cx, b.maxY - cy, b.maxZ - cz) + 2.5;
         flagRange(b.mesh.instanceMatrix, b.count);
         flagRange(b.sizes, b.count);
+        flagRange(b.origins, b.count);
       }
     }
   };

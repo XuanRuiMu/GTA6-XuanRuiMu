@@ -2,6 +2,14 @@ import { 目的地注册表, 约束世界坐标 } from './罪恶都市世界.js'
 import type { 犯罪类型 } from './玩家状态.js';
 import { 物品名称键 } from './物品定义.js';
 import { 天气类型序, type 天气类型 } from './天气.js';
+import {
+  默认随机事件参数,
+  解析随机事件参数,
+  城区判定半径米,
+  事件保留毫秒,
+  事件可见半径米,
+  type 随机事件参数
+} from './随机事件参数.js';
 
 export type 随机事件类别 = '街头抢劫' | '街头斗殴' | '运钞车被劫' | '翻车事故' | '警车追逐' | '故障车求救' | '抛锚面包车';
 
@@ -22,17 +30,6 @@ export type 主动介入方式 = '参与' | '报警';
 export type 事件阶段 = '进行中' | '已处置' | '已过期';
 
 export const 介入方式顺序: readonly 介入方式[] = Object.freeze(['制止', '参与', '报警'] as const);
-
-export const 城区判定半径米 = 1200;
-export const 事件上限 = 2;
-export const 生成间隔毫秒 = 35_000;
-export const 生成概率 = 0.6;
-export const 事件间距米 = 30;
-export const 事件保留毫秒 = 5000;
-export const 生成节拍tick = 20;
-export const 快照可见半径米 = 400;
-export const 敌对单位半径米 = 0.45;
-export const 敌对单位身高米 = 1.8;
 
 export interface 赃物定义 {
   物品id: string;
@@ -564,6 +561,258 @@ export const 全部随机事件定义表: readonly 任意随机事件定义[] = 
   ...随机事件扩充表
 ]);
 
+export interface 随机事件表装配结果 {
+  表: readonly 任意随机事件定义[];
+  告警: readonly string[];
+}
+
+const 城区取值: readonly 随机事件城区[] = Object.freeze(['市区', '海滨', '公园', '机场', '码头', '郊区'] as const);
+const 介入取值: readonly 主动介入方式[] = Object.freeze(['参与', '报警'] as const);
+
+function 是对象(值: unknown): 值 is Record<string, unknown> {
+  return typeof 值 === 'object' && 值 !== null && !Array.isArray(值);
+}
+
+function 取字符串(项: Record<string, unknown>, 键: string): string | null {
+  const 值 = 项[键];
+  return typeof 值 === 'string' && 值.trim().length > 0 ? 值 : null;
+}
+
+function 取数值(项: Record<string, unknown>, 键: string, 回退: number, 规则: 数值规则, 告警: string[], 序: number): number {
+  const 值 = 项[键];
+  if (合格数值(值, 规则)) return 值 as number;
+  告警.push(`第 ${序} 条 ${键} 缺失或非法，回落 ${回退}`);
+  return 回退;
+}
+
+type 数值规则 = '正数' | '非负数' | '概率' | '正整数' | '非负整数';
+
+function 合格数值(值: unknown, 规则: 数值规则): boolean {
+  if (typeof 值 !== 'number' || !Number.isFinite(值)) return false;
+  if (规则 === '概率') return 值 >= 0 && 值 <= 1;
+  if (规则 === '正整数') return Number.isInteger(值) && 值 >= 1;
+  if (规则 === '非负整数') return Number.isInteger(值) && 值 >= 0;
+  if (规则 === '正数') return 值 > 0;
+  if (规则 === '非负数') return 值 >= 0;
+  return false;
+}
+
+function 取时段(项: Record<string, unknown>, 告警: string[], 序: number): readonly [number, number] {
+  const 值 = 项.时段;
+  if (Array.isArray(值) && 值.length === 2) {
+    const [开始, 结束] = 值;
+    if (typeof 开始 === 'number' && Number.isFinite(开始) && typeof 结束 === 'number' && Number.isFinite(结束) && 开始 >= 0 && 开始 < 结束 && 结束 <= 24) {
+      return Object.freeze([开始, 结束] as const);
+    }
+  }
+  告警.push(`第 ${序} 条 时段 缺失或非法，回落 [0,24]`);
+  return Object.freeze([0, 24] as const);
+}
+
+function 取城区(项: Record<string, unknown>, 告警: string[], 序: number): readonly 随机事件城区[] {
+  const 值 = 项.城区;
+  if (Array.isArray(值)) {
+    const 合格 = 值.filter((项值): 项值 is 随机事件城区 => typeof 项值 === 'string' && 城区取值.includes(项值 as 随机事件城区));
+    if (合格.length > 0) return Object.freeze([...new Set(合格)]);
+  }
+  告警.push(`第 ${序} 条 城区 缺失或非法，已丢弃该条`);
+  return Object.freeze([]);
+}
+
+function 取介入(项: Record<string, unknown>, 告警: string[], 序: number): readonly 主动介入方式[] {
+  const 值 = 项.介入;
+  if (Array.isArray(值)) {
+    const 合格 = 值.filter((项值): 项值 is 主动介入方式 => typeof 项值 === 'string' && 介入取值.includes(项值 as 主动介入方式));
+    if (合格.length > 0) return Object.freeze([...new Set(合格)]);
+  }
+  告警.push(`第 ${序} 条 介入 缺失或非法，回落 ['报警']`);
+  return Object.freeze(['报警'] as const);
+}
+
+function 取单位(项: Record<string, unknown>, 告警: string[], 序: number): { 数量: number; 生命: number } {
+  const 值 = 项.单位;
+  if (是对象(值)) {
+    const 数量 = 合格数值(值.数量, '非负整数') ? 值.数量 as number : null;
+    const 生命 = 合格数值(值.生命, '非负数') ? 值.生命 as number : null;
+    if (数量 !== null && 生命 !== null) return Object.freeze({ 数量, 生命 });
+  }
+  告警.push(`第 ${序} 条 单位 缺失或非法，回落 0 人`);
+  return Object.freeze({ 数量: 0, 生命: 0 });
+}
+
+function 取赃物(项: Record<string, unknown>, 告警: string[], 序: number): 赃物定义 | null {
+  const 值 = 项.赃物;
+  if (值 === null || 值 === undefined) return null;
+  if (是对象(值)) {
+    const 物品id = 取字符串(值, '物品id');
+    const 名称键 = 取字符串(值, '名称键');
+    if (物品id && 名称键) return Object.freeze({ 物品id, 名称键 });
+  }
+  告警.push(`第 ${序} 条 赃物 缺失或非法，回落 null`);
+  return null;
+}
+
+function 取奖励(项: Record<string, unknown>, 告警: string[], 序: number): Readonly<Record<主动介入方式, 现场奖励>> {
+  const 值 = 项.奖励;
+  const 组装 = (方式: 主动介入方式): 现场奖励 => {
+    const 包 = 是对象(值) ? 值[方式] : null;
+    if (!是对象(包)) return Object.freeze({ 专注: 0, 通缉犯罪: null });
+    const 专注 = 合格数值(包.专注, '非负数') ? 包.专注 as number : 0;
+    const 犯罪 = typeof 包.通缉犯罪 === 'string' ? 包.通缉犯罪 as 犯罪类型 : null;
+    return Object.freeze({ 专注, 通缉犯罪: 犯罪 });
+  };
+  if (!是对象(值)) 告警.push(`第 ${序} 条 奖励 缺失或非法，回落零奖励`);
+  return Object.freeze({ 参与: 组装('参与'), 报警: 组装('报警') });
+}
+
+function 取触发(项: Record<string, unknown>, 告警: string[], 序: number): 事件触发条件 {
+  const 值 = 项.触发;
+  if (是对象(值)) {
+    const 天气 = Array.isArray(值.天气)
+      ? 值.天气.filter((项值): 项值 is 天气类型 => typeof 项值 === 'string' && 天气类型序.includes(项值 as 天气类型))
+      : [];
+    const 最少玩家 = 合格数值(值.最少玩家, '正整数') ? 值.最少玩家 as number : 事件最少玩家;
+    return Object.freeze({ 天气: Object.freeze(天气.length > 0 ? 天气 : [...天气类型序]), 最少玩家 });
+  }
+  告警.push(`第 ${序} 条 触发 缺失或非法，回落全天气`);
+  return Object.freeze({ 天气: 全部天气, 最少玩家: 事件最少玩家 });
+}
+
+function 取现场(项: Record<string, unknown>, 告警: string[], 序: number): 现场布置 {
+  const 值 = 项.现场;
+  const 取列表 = (键: string): string[] => {
+    const 表 = 是对象(值) ? 值[键] : null;
+    if (!Array.isArray(表)) return [];
+    return 表.filter((项值): 项值 is string => typeof 项值 === 'string' && 项值.length > 0);
+  };
+  if (!是对象(值)) 告警.push(`第 ${序} 条 现场 缺失或非法，回落空现场`);
+  return 建现场(取列表('角色'), 取列表('道具'), 取列表('载具'));
+}
+
+function 取脚本(项: Record<string, unknown>, 告警: string[], 序: number): readonly 脚本步骤[] {
+  const 值 = 项.脚本;
+  if (!Array.isArray(值)) {
+    告警.push(`第 ${序} 条 脚本 缺失或非法，回落空脚本`);
+    return Object.freeze([]);
+  }
+  const 步们: 脚本步骤[] = [];
+  for (const 步 of 值) {
+    if (!是对象(步)) continue;
+    const 名 = 取字符串(步, '步');
+    const 台词键 = 取字符串(步, '台词键');
+    const 毫秒 = 合格数值(步.毫秒, '非负数') ? 步.毫秒 as number : null;
+    if (!名 || !台词键 || 毫秒 === null) continue;
+    步们.push(Object.freeze({ 步: 名, 台词键, 毫秒 }));
+  }
+  return Object.freeze(步们);
+}
+
+function 取选项(项: Record<string, unknown>, id: string, 告警: string[], 序: number): Readonly<Record<玩家选项, 事件后果>> {
+  const 值 = 项.选项;
+  const 组装 = (选项: 玩家选项): 事件后果 => {
+    const 包 = 是对象(值) ? 值[选项] : null;
+    if (!是对象(包)) return Object.freeze({ 选项, 结果键: 事件结果键(id, 选项), 专注: 0, 通缉犯罪: null, 物品: null, 结束事件: 选项 !== '无视', 好感: 0, 触发敌对: false });
+    const 专注 = 合格数值(包.专注, '非负数') ? Math.min(后果专注上限, 包.专注 as number) : 0;
+    return Object.freeze({
+      选项,
+      结果键: 事件结果键(id, 选项),
+      专注,
+      通缉犯罪: typeof 包.通缉犯罪 === 'string' ? 包.通缉犯罪 as 犯罪类型 : null,
+      物品: typeof 包.物品 === 'string' ? 包.物品 : null,
+      结束事件: typeof 包.结束事件 === 'boolean' ? 包.结束事件 : 选项 !== '无视',
+      好感: 合格数值(包.好感, '非负数') ? 包.好感 as number : 0,
+      触发敌对: 包.触发敌对 === true
+    });
+  };
+  if (!是对象(值)) 告警.push(`第 ${序} 条 选项 缺失或非法，回落零后果`);
+  return Object.freeze({ 给钱: 组装('给钱'), 帮忙: 组装('帮忙'), 无视: 组装('无视'), 报警: 组装('报警') });
+}
+
+function 取奖励区间(项: Record<string, unknown>, 告警: string[], 序: number): readonly [number, number] {
+  const 值 = 项.奖励区间;
+  if (Array.isArray(值) && 值.length === 2) {
+    const [低, 高] = 值;
+    if (typeof 低 === 'number' && Number.isFinite(低) && typeof 高 === 'number' && Number.isFinite(高) && 低 >= 0 && 低 <= 高) {
+      return Object.freeze([低, 高] as const);
+    }
+  }
+  告警.push(`第 ${序} 条 奖励区间 缺失或非法，回落 [0,0]`);
+  return Object.freeze([0, 0] as const);
+}
+
+function 装配一条(原始: unknown, 参数: 随机事件参数, 告警: string[], 序: number): 任意随机事件定义 | null {
+  if (!是对象(原始)) {
+    告警.push(`第 ${序} 条不是对象，已丢弃`);
+    return null;
+  }
+  const id = 取字符串(原始, 'id');
+  const 类别 = 取字符串(原始, '类别');
+  if (!id) {
+    告警.push(`第 ${序} 条 id 缺失，已丢弃`);
+    return null;
+  }
+  if (!类别) {
+    告警.push(`第 ${序} 条 类别 缺失，已丢弃`);
+    return null;
+  }
+  const 城区 = 取城区(原始, 告警, 序);
+  if (城区.length === 0) return null;
+  const 基础 = {
+    id,
+    类别: 类别 as 随机事件类别,
+    城区,
+    时段: 取时段(原始, 告警, 序),
+    权重: 取数值(原始, '权重', 参数.默认权重, '非负数', 告警, 序),
+    冷却毫秒: 取数值(原始, '冷却毫秒', 参数.默认冷却毫秒, '正数', 告警, 序),
+    持续毫秒: 取数值(原始, '持续毫秒', 参数.默认持续毫秒, '正数', 告警, 序),
+    观察半径米: 取数值(原始, '观察半径米', 参数.默认观察半径米, '非负数', 告警, 序),
+    介入半径米: 取数值(原始, '介入半径米', 参数.默认介入半径米, '非负数', 告警, 序),
+    落点距离米: 取数值(原始, '落点距离米', 参数.默认落点距离米, '正数', 告警, 序),
+    介入: 取介入(原始, 告警, 序),
+    单位: 取单位(原始, 告警, 序),
+    赃物: 取赃物(原始, 告警, 序),
+    奖励: 取奖励(原始, 告警, 序),
+    制止专注: 取数值(原始, '制止专注', 0, '非负数', 告警, 序),
+    台词: 随机事件台词键(id)
+  };
+  const 扩充字段 = ['选项', '触发', '现场', '脚本', '奖励区间'];
+  if (!扩充字段.some(键 => Object.hasOwn(原始, 键))) return Object.freeze(基础);
+  const 扩充: 扩充随机事件定义 = {
+    ...基础,
+    类别: 类别 as 扩充随机事件类别,
+    触发: 取触发(原始, 告警, 序),
+    现场: 取现场(原始, 告警, 序),
+    脚本: 取脚本(原始, 告警, 序),
+    选项: 取选项(原始, id, 告警, 序),
+    奖励区间: 取奖励区间(原始, 告警, 序)
+  };
+  return Object.freeze(扩充);
+}
+
+export function 装配事件表(原始: unknown, 参数: 随机事件参数 = 默认随机事件参数): 随机事件表装配结果 {
+  const 告警: string[] = [];
+  if (!Array.isArray(原始) || 原始.length === 0) {
+    return { 表: 全部随机事件定义表, 告警: ['随机事件表为空，回落内置默认表'] };
+  }
+  const 表: 任意随机事件定义[] = [];
+  const 已用id = new Set<string>();
+  for (let 序 = 1; 序 <= 原始.length; 序 += 1) {
+    const 定义 = 装配一条(原始[序 - 1], 参数, 告警, 序);
+    if (!定义) continue;
+    if (已用id.has(定义.id)) {
+      告警.push(`第 ${序} 条 id ${定义.id} 重复，已丢弃`);
+      continue;
+    }
+    已用id.add(定义.id);
+    表.push(定义);
+  }
+  if (表.length === 0) {
+    告警.push('随机事件表没有合法条目，回落内置默认表');
+    return { 表: 全部随机事件定义表, 告警: Object.freeze(告警) };
+  }
+  return { 表: Object.freeze(表), 告警: Object.freeze(告警) };
+}
+
 export function 是扩充事件(定义: 任意随机事件定义): 定义 is 扩充随机事件定义 {
   return Object.hasOwn(定义, '选项');
 }
@@ -675,9 +924,85 @@ export interface 编排输入 {
   玩家们: ReadonlyArray<{ id: string; x: number; z: number }>;
 }
 
+export type 生成拒绝原因 =
+  | '无人可生成'
+  | '未到生成间隔'
+  | '事件已满'
+  | '概率未中'
+  | '无候选'
+  | '落点在玩家碰撞体积内'
+  | '距最近事件过近'
+  | '无可视落点';
+
+export interface 生成诊断 {
+  原因: 生成拒绝原因;
+  类别?: string;
+  距离米?: number;
+  判定距离米?: number;
+}
+
 export interface 编排结果 {
   新事件: 事件快照[];
   过期: 事件快照[];
+  拒绝: 生成诊断 | null;
+}
+
+export interface 落点判定 {
+  可见: boolean;
+  安全: boolean;
+  最近距离米: number;
+  判定距离米: number;
+}
+
+export function 判定落点(
+  落点: { x: number; z: number },
+  玩家们: ReadonlyArray<{ x: number; z: number }>,
+  参数: 随机事件参数 = 默认随机事件参数
+): 落点判定 {
+  let 最近距离米 = Number.POSITIVE_INFINITY;
+  let 可见 = false;
+  for (const 玩家 of 玩家们) {
+    const 距离 = Math.hypot(落点.x - 玩家.x, 落点.z - 玩家.z);
+    if (!Number.isFinite(距离)) continue;
+    if (距离 < 最近距离米) 最近距离米 = 距离;
+    if (距离 <= 参数.事件可见半径米) 可见 = true;
+  }
+  if (!Number.isFinite(最近距离米)) return { 可见: false, 安全: false, 最近距离米, 判定距离米: Number.NEGATIVE_INFINITY };
+  const 判定距离米 = 最近距离米 - 参数.玩家碰撞半径米 - 参数.敌对单位半径米;
+  return { 可见, 安全: 判定距离米 >= 参数.落点安全余量米, 最近距离米, 判定距离米 };
+}
+
+export interface 触发判定输入 {
+  定义: 任意随机事件定义;
+  城区: 随机事件城区;
+  小时: number;
+  天气?: 天气类型 | null;
+  现在: number;
+  距上次事件毫秒?: number;
+  距上次同类毫秒?: number;
+  落点: { x: number; z: number };
+  玩家们: ReadonlyArray<{ x: number; z: number }>;
+  参数?: 随机事件参数;
+}
+
+export type 触发判定 =
+  | { 可: true }
+  | { 可: false; 原因: 生成拒绝原因; 类别: string; 距离米?: number; 判定距离米?: number };
+
+export function 判定可生成(输入: 触发判定输入): 触发判定 {
+  const 参数 = 输入.参数 ?? 默认随机事件参数;
+  const 定义 = 输入.定义;
+  if (!定义.城区.includes(输入.城区)) return { 可: false, 原因: '无候选', 类别: 定义.类别 };
+  if (!时段命中(定义, 输入.小时)) return { 可: false, 原因: '无候选', 类别: 定义.类别 };
+  if (!天气命中(定义, 输入.天气 ?? null)) return { 可: false, 原因: '无候选', 类别: 定义.类别 };
+  const 距上次同类 = 输入.距上次同类毫秒;
+  if (typeof 距上次同类 === 'number' && Number.isFinite(距上次同类) && 距上次同类 < 定义.冷却毫秒) return { 可: false, 原因: '无候选', 类别: 定义.类别 };
+  const 距上次事件 = 输入.距上次事件毫秒;
+  if (typeof 距上次事件 === 'number' && Number.isFinite(距上次事件) && 距上次事件 < 参数.生成间隔毫秒) return { 可: false, 原因: '未到生成间隔', 类别: 定义.类别 };
+  const 落点 = 判定落点(输入.落点, 输入.玩家们, 参数);
+  if (!落点.安全) return { 可: false, 原因: '落点在玩家碰撞体积内', 类别: 定义.类别, 距离米: 落点.最近距离米, 判定距离米: 落点.判定距离米 };
+  if (!落点.可见) return { 可: false, 原因: '无可视落点', 类别: 定义.类别, 距离米: 落点.最近距离米 };
+  return { 可: true };
 }
 
 export type 介入拒绝原因 = '事件不存在' | '已处置' | '已过期' | '距离过远' | '不支持该介入' | '敌对未清理' | '赃物未出现' | '赃物已取走' | '无敌对可报警';
@@ -714,65 +1039,126 @@ function 复制快照(事件: 事件快照): 事件快照 {
   return { ...事件, 单位: 事件.单位.map(单位 => ({ ...单位 })) };
 }
 
+export interface 随机事件编排配置 {
+  参数?: unknown;
+  事件表?: unknown;
+}
+
 export class 随机事件编排 {
   private readonly 抽样: () => number;
+  readonly 参数: 随机事件参数;
+  readonly 定义表: readonly 任意随机事件定义[];
+  readonly 告警: readonly string[];
   private 上次生成 = Number.NEGATIVE_INFINITY;
+  private 上次成功 = Number.NEGATIVE_INFINITY;
   private readonly 上次类别 = new Map<全部随机事件类别, number>();
   private readonly 进行中 = new Map<string, 进行中事件>();
   private 序号 = 0;
   private 单位序号 = 0;
 
-  constructor(抽样: () => number = Math.random) {
+  constructor(抽样: () => number = Math.random, 配置: 随机事件编排配置 = {}) {
     this.抽样 = 抽样;
+    const 解析 = 解析随机事件参数(配置.参数);
+    this.参数 = 解析.参数;
+    if (配置.事件表 === undefined) {
+      this.定义表 = 全部随机事件定义表;
+      this.告警 = 解析.告警;
+    } else {
+      const 组装 = 装配事件表(配置.事件表, this.参数);
+      this.定义表 = 组装.表;
+      this.告警 = Object.freeze([...解析.告警, ...组装.告警]);
+    }
   }
 
   推进(输入: 编排输入): 编排结果 {
     const 过期 = this.清理(输入.现在);
     const 新事件: 事件快照[] = [];
-    if (!Array.isArray(输入.玩家们) || 输入.玩家们.length === 0) return { 新事件, 过期 };
-    if (输入.现在 - this.上次生成 < 生成间隔毫秒) return { 新事件, 过期 };
+    const 拒绝 = (原因: 生成拒绝原因, 额外: Omit<生成诊断, '原因'> = {}): 编排结果 => ({ 新事件, 过期, 拒绝: { 原因, ...额外 } });
+    if (!Array.isArray(输入.玩家们) || 输入.玩家们.length === 0) return 拒绝('无人可生成');
+    const 玩家们 = 输入.玩家们.filter(玩家 => 玩家 && Number.isFinite(玩家.x) && Number.isFinite(玩家.z));
+    if (玩家们.length === 0) return 拒绝('无人可生成');
+    if (!Number.isFinite(输入.现在)) return 拒绝('无人可生成');
+    if (输入.现在 - this.上次生成 < this.参数.生成间隔毫秒) return 拒绝('未到生成间隔');
     this.上次生成 = 输入.现在;
-    if (this.进行中数() >= 事件上限) return { 新事件, 过期 };
-    if (this.抽样() > 生成概率) return { 新事件, 过期 };
-    const 玩家 = 输入.玩家们[抽样索引(this.抽样, 输入.玩家们.length)];
-    if (!玩家 || !Number.isFinite(玩家.x) || !Number.isFinite(玩家.z)) return { 新事件, 过期 };
+    if (this.进行中数() >= this.参数.事件上限) return 拒绝('事件已满');
+    const 首次 = !Number.isFinite(this.上次成功);
+    const 到保底 = !首次 && 输入.现在 - this.上次成功 >= this.参数.保底间隔毫秒;
+    if (!到保底 && this.抽样() > this.参数.生成概率) {
+      if (首次) this.上次成功 = 输入.现在;
+      return 拒绝('概率未中');
+    }
+    const 玩家 = 玩家们[抽样索引(this.抽样, 玩家们.length)];
     const 城区 = 判定城区(玩家.x, 玩家.z);
-    const 候选 = 全部随机事件定义表.filter(定义 =>
+    const 候选 = this.定义表.filter(定义 =>
       事件可触发(定义, 城区, 输入.小时, 输入.天气 ?? null, 输入.现在, this.上次类别.get(定义.类别))
       && !this.有类别进行中(定义.类别)
     );
-    if (候选.length === 0) return { 新事件, 过期 };
+    if (候选.length === 0) return 拒绝('无候选');
     const 定义 = 按权重抽取(候选, this.抽样);
-    if (!定义) return { 新事件, 过期 };
-    const 角 = Math.min(0.999999, Math.max(0, Number(this.抽样()) || 0)) * Math.PI * 2;
-    const 点 = 约束世界坐标({
-      x: 玩家.x + Math.sin(角) * 定义.落点距离米,
-      y: 0,
-      z: 玩家.z + Math.cos(角) * 定义.落点距离米
-    });
-    if (this.距最近事件(点.x, 点.z) < 事件间距米) return { 新事件, 过期 };
-    this.序号 = Math.min(1e9, this.序号 + 1);
-    const 快照: 事件快照 = {
-      id: `random-${this.序号}`,
-      类别: 定义.类别,
-      城区,
-      x: 点.x,
-      z: 点.z,
-      生成时刻: 输入.现在,
-      到期时刻: 输入.现在 + 定义.持续毫秒,
-      阶段: '进行中',
-      处置方式: null,
-      处置玩家: null,
-      单位: this.建单位(定义, 点.x, 点.z),
-      全部倒地: 定义.单位.数量 === 0,
-      赃物: 定义.赃物,
-      赃物可取: false
-    };
-    if (定义.单位.数量 === 0) 快照.赃物可取 = 定义.赃物 !== null;
-    this.进行中.set(快照.id, { 快照, 定义 });
-    this.上次类别.set(定义.类别, 输入.现在);
-    新事件.push(复制快照(快照));
-    return { 新事件, 过期 };
+    if (!定义) return 拒绝('无候选');
+    const 距上次事件毫秒 = this.上次成功 === Number.NEGATIVE_INFINITY ? Number.POSITIVE_INFINITY : 输入.现在 - this.上次成功;
+    const 距上次同类毫秒 = this.上次类别.has(定义.类别) ? 输入.现在 - this.上次类别.get(定义.类别)! : Number.POSITIVE_INFINITY;
+    let 落点拒绝: 生成诊断 | null = null;
+    for (let 次 = 0; 次 < this.参数.落点尝试次数; 次 += 1) {
+      const 角 = Math.min(0.999999, Math.max(0, Number(this.抽样()) || 0)) * Math.PI * 2;
+      const 点 = 约束世界坐标({
+        x: 玩家.x + Math.sin(角) * 定义.落点距离米,
+        y: 0,
+        z: 玩家.z + Math.cos(角) * 定义.落点距离米
+      });
+      const 判定 = 判定可生成({
+        定义,
+        城区,
+        小时: 输入.小时,
+        天气: 输入.天气 ?? null,
+        现在: 输入.现在,
+        距上次事件毫秒,
+        距上次同类毫秒,
+        落点: 点,
+        玩家们,
+        参数: this.参数
+      });
+      if (!判定.可) {
+        落点拒绝 = {
+          原因: 判定.原因,
+          类别: 定义.类别,
+          ...(判定.距离米 === undefined ? {} : { 距离米: 判定.距离米 }),
+          ...(判定.判定距离米 === undefined ? {} : { 判定距离米: 判定.判定距离米 })
+        };
+        if (判定.原因 === '落点在玩家碰撞体积内') break;
+        continue;
+      }
+      const 最近事件距离 = this.距最近事件(点.x, 点.z);
+      if (最近事件距离 < this.参数.事件间距米) {
+        落点拒绝 = { 原因: '距最近事件过近', 类别: 定义.类别, 距离米: 最近事件距离 };
+        continue;
+      }
+      this.序号 = Math.min(1e9, this.序号 + 1);
+      const 快照: 事件快照 = {
+        id: `random-${this.序号}`,
+        类别: 定义.类别,
+        城区,
+        x: 点.x,
+        z: 点.z,
+        生成时刻: 输入.现在,
+        到期时刻: 输入.现在 + 定义.持续毫秒,
+        阶段: '进行中',
+        处置方式: null,
+        处置玩家: null,
+        单位: this.建单位(定义, 点.x, 点.z),
+        全部倒地: 定义.单位.数量 === 0,
+        赃物: 定义.赃物,
+        赃物可取: false
+      };
+      if (定义.单位.数量 === 0) 快照.赃物可取 = 定义.赃物 !== null;
+      this.进行中.set(快照.id, { 快照, 定义 });
+      this.上次类别.set(定义.类别, 输入.现在);
+      this.上次成功 = 输入.现在;
+      新事件.push(复制快照(快照));
+      return { 新事件, 过期, 拒绝: null };
+    }
+    if (首次) this.上次成功 = 输入.现在;
+    return { 新事件, 过期, 拒绝: 落点拒绝 ?? { 原因: '无可视落点', 类别: 定义.类别 } };
   }
 
   受击(事件id: string, 单位id: string, 伤害: number, 玩家id: string, 现在: number): 击倒结果 {
@@ -830,7 +1216,7 @@ export class 随机事件编排 {
     return { ok: true, 事件: 复制快照(事件.快照), 方式, 专注: 0, 通缉犯罪: null, 赃物: null };
   }
 
-  快照(观察点?: { x: number; z: number } | null, 半径米 = 快照可见半径米): 事件快照[] {
+  快照(观察点?: { x: number; z: number } | null, 半径米 = 事件可见半径米): 事件快照[] {
     return [...this.进行中.values()]
       .filter(项 => 项.快照.阶段 === '进行中')
       .filter(项 => !观察点 || Math.hypot(项.快照.x - 观察点.x, 项.快照.z - 观察点.z) <= 半径米)
@@ -846,6 +1232,7 @@ export class 随机事件编排 {
     this.进行中.clear();
     this.上次类别.clear();
     this.上次生成 = Number.NEGATIVE_INFINITY;
+    this.上次成功 = Number.NEGATIVE_INFINITY;
     this.序号 = 0;
     this.单位序号 = 0;
   }

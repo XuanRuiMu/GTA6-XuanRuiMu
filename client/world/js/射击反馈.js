@@ -3,7 +3,21 @@ import { 开枪默认, 受击抖动 } from '../../../shared/domain/手感参数.
 import { 取文本 } from '../../locales/index.js';
 import { 世界飘字 } from './世界飘字.js';
 import { 出血设置存储键, 血腥度存储键, 断肢设置存储键, 血腥度上限, 夹血腥度 } from '../../../shared/domain/血腥参数.js';
-import { 断肢等级下限 } from '../../../shared/domain/战斗领域.js';
+import {
+  是射击档位,
+  断肢等级下限,
+  命中部位效果表,
+  血迹参数,
+  新建血迹池,
+  投放血迹,
+  清扫血迹,
+  清空血迹,
+  血迹寿命秒,
+  血迹落点高度
+} from '../../../shared/domain/战斗领域.js';
+import { 取街道地面高度 } from './城市网格.js';
+import { 武器射击施加 } from '../../../shared/domain/武器领域.js';
+import { 武器表, 是武器编号 } from '../../../shared/domain/武器定义.js';
 import { 命中标记样式 as 计算命中标记样式, 压制等级, 压制反馈强度 } from '../../../shared/domain/枪战模型.js';
 
 const 光斑尺寸 = 128;
@@ -14,8 +28,6 @@ const 命中标记基准边长 = 34;
 const 压制反馈参数 = Object.freeze({ 最低档: 2, 提示间隔秒: 1.2, 基础毫秒: 900, 增益毫秒: 600 });
 const 命中部位放大 = 1.2;
 const 血液粒子上限 = 42;
-const 血迹上限 = 36;
-const 血迹寿命 = 26;
 const 干响最小间隔 = 0.22;
 const 火焰上限 = 8;
 const 烟雾上限 = 14;
@@ -25,7 +37,9 @@ const 烟雾时长 = 2.1;
 export { 出血设置存储键, 血腥度存储键, 断肢设置存储键, 血腥度上限 };
 
 export const 命中档位色 = Object.freeze({ 白: '#f5f2ea', 黄: '#e8c24a', 红: '#d1323f' });
-export const 命中部位喷溅强度 = Object.freeze({ 头: 1.6, 躯干: 1, 手: 0.6, 腿: 0.8, 脚: 0.5 });
+export const 命中部位喷溅强度 = Object.freeze(
+  Object.fromEntries(Object.entries(命中部位效果表).map(([部位, 参数]) => [部位, 参数.喷溅强度]))
+);
 
 export function 读取出血设置() {
   try {
@@ -122,6 +136,43 @@ function 生成血迹贴图() {
   const 贴图 = new THREE.CanvasTexture(画布);
   贴图.colorSpace = THREE.SRGBColorSpace;
   return 贴图;
+}
+
+const 血迹零矩阵 = new THREE.Matrix4().makeScale(0, 0, 0);
+const 血迹四元 = new THREE.Quaternion();
+const 血迹欧拉 = new THREE.Euler();
+const 血迹矩阵 = new THREE.Matrix4();
+const 血迹标尺 = new THREE.Vector3();
+const 血迹色 = new THREE.Color();
+
+function 建血迹层(贴图, 容量, 类别) {
+  const 几何 = new THREE.PlaneGeometry(1, 1);
+  if (类别 === '地面') 几何.rotateX(-Math.PI / 2);
+  const 材质 = new THREE.MeshBasicMaterial({ map: 贴图, transparent: true, depthWrite: false, color: 0xffffff });
+  const 网格 = new THREE.InstancedMesh(几何, 材质, Math.max(1, 容量));
+  网格.name = `血迹:${类别}`;
+  网格.frustumCulled = false;
+  网格.renderOrder = 1;
+  for (let 序 = 0; 序 < Math.max(1, 容量); 序++) {
+    网格.setMatrixAt(序, 血迹零矩阵);
+    网格.setColorAt(序, 血迹色.setScalar(1));
+  }
+  网格.instanceMatrix.needsUpdate = true;
+  if (网格.instanceColor) 网格.instanceColor.needsUpdate = true;
+  return 网格;
+}
+
+function 建血迹槽(容量) {
+  return Array.from({ length: Math.max(0, 容量) }, () => ({ 激活: false, 位置: new THREE.Vector3(), 旋转: 0, 缩放: 1 }));
+}
+
+function 写血迹矩阵(网格, 序, 槽, 类别, 相机位置) {
+  if (!槽.激活) return;
+  const 角 = 类别 === '墙面' && 相机位置 ? Math.atan2(相机位置.x - 槽.位置.x, 相机位置.z - 槽.位置.z) : 槽.旋转;
+  血迹欧拉.set(0, 角, 0);
+  血迹四元.setFromEuler(血迹欧拉);
+  血迹矩阵.compose(槽.位置, 血迹四元, 血迹标尺.setScalar(槽.缩放));
+  网格.setMatrixAt(序, 血迹矩阵);
 }
 
 function 生成命中标记() {
@@ -230,18 +281,14 @@ class 射击反馈 {
       this.血液.push({ 精灵, 起始: -1, 时长: 0, 速度: new THREE.Vector3() });
     }
     const 血迹贴图 = 生成血迹贴图();
-    const 血迹几何 = new THREE.PlaneGeometry(1, 1);
-    血迹几何.rotateX(-Math.PI / 2);
-    this.血迹 = [];
-    for (let i = 0; i < 血迹上限; i++) {
-      const 网格 = new THREE.Mesh(血迹几何, new THREE.MeshBasicMaterial({ map: 血迹贴图, transparent: true, depthWrite: false, opacity: 0, color: 0xffffff }));
-      网格.scale.setScalar(0.001);
-      网格.visible = false;
-      网格.renderOrder = 1;
-      this.组.add(网格);
-      this.血迹.push({ 网格, 起始: -1 });
-    }
-    this.血迹序号 = 0;
+    this.血迹池 = 新建血迹池(血迹参数.地面上限, 血迹参数.墙面上限);
+    this.地面血迹槽 = 建血迹槽(血迹参数.地面上限);
+    this.墙面血迹槽 = 建血迹槽(血迹参数.墙面上限);
+    this.地面血迹层 = 建血迹层(血迹贴图, 血迹参数.地面上限, '地面');
+    this.墙面血迹层 = 建血迹层(血迹贴图, 血迹参数.墙面上限, '墙面');
+    this.组.add(this.地面血迹层);
+    this.组.add(this.墙面血迹层);
+    this.地面高度源 = 取街道地面高度;
     this.火焰 = [];
     for (let i = 0; i < 火焰上限; i++) {
       const 精灵 = new THREE.Sprite(new THREE.SpriteMaterial({ map: 贴图, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, color: 0xffa447 }));
@@ -262,15 +309,15 @@ class 射击反馈 {
     this.烟雾序号 = 0;
     this.干响时刻 = -Infinity;
     this.血液设置 = 读取出血设置();
-    this.血迹寿命倍率 = 0.5 + 0.5 * (this.血液设置.等级 / 血腥度上限);
     this.监听出血设置 = (事件) => {
       const 详情 = 事件?.detail ?? {};
       const 等级 = 夹血腥度(详情.等级 ?? 血腥度上限);
       const 开启 = 详情.开启 !== false && 等级 > 0;
       this.血液设置 = { 开启, 等级: 开启 ? 等级 : 0, 断肢: 详情.断肢 !== false };
-      this.血迹寿命倍率 = 0.5 + 0.5 * (this.血液设置.等级 / 血腥度上限);
+      if (!开启) this.清除血迹();
     };
     if (typeof window !== 'undefined') window.addEventListener?.('leonida:gore', this.监听出血设置);
+    if (!this.血液设置.开启) this.清除血迹();
     this.时钟 = 0;
     this.红边 = null;
     this.红边起始 = -1;
@@ -279,7 +326,7 @@ class 射击反馈 {
     this.命中点 = new THREE.Vector3();
   }
 
-  开火(实体) {
+  开火(实体, 施加) {
     if (!实体?.position) return;
     const 朝向 = Number.isFinite(实体.heading) ? 实体.heading : 0;
     const 前 = this.临时方向.set(Math.sin(朝向), 0, Math.cos(朝向));
@@ -289,10 +336,37 @@ class 射击反馈 {
       实体.position.y + (实体.type === 'car' ? 1.05 : 1.38),
       实体.position.z + 前.z * 0.72 + 右.z * 0.22
     );
-    this.点火光(枪口);
-    this.抛弹壳(枪口, 前, 右);
+    const 表现 = this.射击表现(施加);
+    this.点火光(枪口, 表现.火光缩放);
+    this.抛弹壳(枪口, 前, 右, Math.max(0, Number(实体.position.y) || 0));
     this.音频?.弹壳(枪口);
-    this.相机系统?.震动(开枪默认.抖动峰值, 开枪默认.抖动秒);
+    this.相机系统?.震动(表现.后坐峰值, 表现.后坐秒);
+  }
+
+  取武器编号() {
+    const 编号 = globalThis.__leonidaWorld?.快照?.self?.weapon;
+    return typeof 编号 === 'string' && 编号.length > 0 ? 编号 : '';
+  }
+
+  取瞄准() {
+    return globalThis.__leonidaWorld?.快照?.self?.姿态?.瞄准 === true;
+  }
+
+  取施加(施加) {
+    if (是射击档位(施加?.档位) && Number.isFinite(施加?.后坐峰值)) return 施加;
+    const 编号 = this.取武器编号();
+    return 是武器编号(编号) ? 武器射击施加(武器表[编号], { 正在瞄准: this.取瞄准() }) : null;
+  }
+
+  射击表现(施加) {
+    const 生效 = this.取施加(施加);
+    const 火光缩放 = 生效 ? Math.max(0.55, 0.72 + 生效.伤害倍率 * 0.22 + 生效.后坐峰值 * 1.6) : 1;
+    return {
+      档位: 生效?.档位 ?? null,
+      后坐峰值: 生效 && 生效.后坐峰值 > 0 ? 生效.后坐峰值 : 开枪默认.抖动峰值,
+      后坐秒: 生效 && 生效.后坐秒 > 0 ? 生效.后坐秒 : 开枪默认.抖动秒,
+      火光缩放
+    };
   }
 
   落点(点, 命中, 部位 = '躯干', 可断肢 = false) {
@@ -347,10 +421,12 @@ class 射击反馈 {
     return 等级;
   }
 
-  点火光(位置) {
+  点火光(位置, 缩放 = 1) {
     const 空闲 = this.火光.find(槽 => 槽.起始 < 0) ?? this.火光[0];
+    const 基础 = (0.42 + Math.random() * 0.2) * Math.max(0.5, 缩放);
     空闲.精灵.position.copy(位置);
-    空闲.精灵.scale.setScalar(0.42 + Math.random() * 0.2);
+    空闲.基准 = 基础;
+    空闲.精灵.scale.setScalar(基础);
     空闲.精灵.material.opacity = 1;
     空闲.精灵.material.rotation = Math.random() * Math.PI;
     空闲.精灵.visible = true;
@@ -362,7 +438,7 @@ class 射击反馈 {
     this.火光时长 = 开枪默认.火光秒;
   }
 
-  抛弹壳(枪口, 前, 右) {
+  抛弹壳(枪口, 前, 右, 地面Y = 0) {
     const 槽 = this.弹壳[this.弹壳序号++ % this.弹壳.length];
     槽.网格.position.copy(枪口);
     槽.网格.visible = true;
@@ -375,6 +451,7 @@ class 射击反馈 {
     槽.起始 = this.时钟;
     槽.存活 = 开枪默认.弹壳寿命;
     槽.落地 = 0;
+    槽.地面 = Number.isFinite(地面Y) ? Math.max(0, 地面Y) : 0;
   }
 
   命中火花(位置) {
@@ -438,17 +515,95 @@ class 射击反馈 {
       槽.时长 = 0.45 + Math.random() * 0.3;
     }
     this.留血迹(位置);
+    if (位置.y >= 血迹参数.墙面最低高度米) this.留血迹(位置, '墙面');
   }
 
-  留血迹(位置) {
-    if (!this.血液设置.开启 || !this.血迹.length) return;
-    const 槽 = this.血迹[this.血迹序号++ % this.血迹.length];
-    槽.网格.position.set(位置.x + (Math.random() - 0.5) * 0.6, Math.max(0.02, Math.min(0.12, 位置.y - 1.6)), 位置.z + (Math.random() - 0.5) * 0.6);
-    槽.网格.rotation.y = Math.random() * Math.PI * 2;
-    槽.网格.scale.setScalar(0.55 + Math.random() * 0.6);
-    槽.网格.material.opacity = 0.86;
-    槽.网格.visible = true;
-    槽.起始 = this.时钟;
+  设置地面高度源(源) {
+    this.地面高度源 = typeof 源 === 'function' ? 源 : null;
+  }
+
+  在室内() {
+    const 自己 = globalThis.__leonidaWorld?.快照?.self;
+    return Boolean(自己?.室内) || 自己?.本地模式 === '室内';
+  }
+
+  取地面高度(x, z) {
+    if (![x, z].every(Number.isFinite)) return null;
+    try {
+      const 高 = this.地面高度源(x, z);
+      return Number.isFinite(高) ? 高 : null;
+    } catch {
+      return null;
+    }
+  }
+
+  留血迹(位置, 类别 = '地面') {
+    if (!this.血液设置.开启 || !位置) return false;
+    if (this.在室内()) return false;
+    const 槽表 = 类别 === '墙面' ? this.墙面血迹槽 : this.地面血迹槽;
+    const 层 = 类别 === '墙面' ? this.墙面血迹层 : this.地面血迹层;
+    if (!槽表?.length || !层) return false;
+    let 落点Y = null;
+    if (类别 === '墙面') {
+      落点Y = Number.isFinite(位置.y) && 位置.y >= 血迹参数.墙面最低高度米 ? 位置.y : null;
+    } else {
+      落点Y = 血迹落点高度({ 命中Y: 位置.y, 地面高度: this.取地面高度(位置.x, 位置.z) });
+    }
+    if (落点Y === null) return false;
+    const 投放 = 投放血迹(this.血迹池, 类别, this.时钟);
+    if (!投放.投放) return false;
+    const 槽 = 槽表[投放.槽位];
+    if (!槽) return false;
+    if (类别 === '墙面') {
+      槽.位置.set(位置.x, Math.max(0.2, 落点Y), 位置.z);
+      槽.旋转 = 0;
+      槽.缩放 = 0.32 + Math.random() * 0.26;
+    } else {
+      槽.位置.set(位置.x + (Math.random() - 0.5) * 0.6, 落点Y + 0.02, 位置.z + (Math.random() - 0.5) * 0.6);
+      槽.旋转 = Math.random() * Math.PI * 2;
+      槽.缩放 = 0.55 + Math.random() * 0.6;
+    }
+    槽.激活 = true;
+    写血迹矩阵(层, 投放.槽位, 槽, 类别, this.相机系统?.相机?.position ?? null);
+    层.setColorAt(投放.槽位, 血迹色.setScalar(1));
+    层.instanceMatrix.needsUpdate = true;
+    if (层.instanceColor) 层.instanceColor.needsUpdate = true;
+    return true;
+  }
+
+  刷新血迹(层, 槽表, 时刻表, 类别) {
+    if (!层 || !槽表 || !Array.isArray(时刻表)) return;
+    const 寿命 = Math.max(0.5, 血迹寿命秒(类别, this.血液设置.等级));
+    let 矩阵变 = false;
+    for (let 序 = 0; 序 < 槽表.length; 序++) {
+      const 槽 = 槽表[序];
+      const 起始 = 时刻表[序];
+      if (!(起始 >= 0) || this.时钟 - 起始 >= 寿命) {
+        if (槽.激活) {
+          槽.激活 = false;
+          层.setMatrixAt(序, 血迹零矩阵);
+          矩阵变 = true;
+        }
+        continue;
+      }
+      const 比例 = Math.max(0, Math.min(1, (this.时钟 - 起始) / 寿命));
+      层.setColorAt(序, 血迹色.setScalar(0.4 + 0.6 * (1 - 比例)));
+    }
+    if (矩阵变) 层.instanceMatrix.needsUpdate = true;
+    if (层.instanceColor) 层.instanceColor.needsUpdate = true;
+  }
+
+  清除血迹() {
+    清空血迹(this.血迹池);
+    const 层表 = [[this.地面血迹层, this.地面血迹槽], [this.墙面血迹层, this.墙面血迹槽]];
+    for (const [层, 槽表] of 层表) {
+      if (!层 || !槽表) continue;
+      for (let 序 = 0; 序 < 槽表.length; 序++) {
+        槽表[序].激活 = false;
+        层.setMatrixAt(序, 血迹零矩阵);
+      }
+      层.instanceMatrix.needsUpdate = true;
+    }
   }
 
   干响(实体) {
@@ -653,17 +808,9 @@ class 射击反馈 {
       槽.精灵.position.addScaledVector(槽.速度, dt);
       槽.精灵.material.opacity = 0.94 * (1 - 过 / 槽.时长);
     }
-    for (const 槽 of this.血迹) {
-      if (槽.起始 < 0) continue;
-      const 过 = this.时钟 - 槽.起始;
-      const 寿命 = 血迹寿命 * this.血迹寿命倍率;
-      if (过 >= 寿命) {
-        槽.网格.visible = false;
-        槽.起始 = -1;
-        continue;
-      }
-      if (过 > 寿命 - 4) 槽.网格.material.opacity = 0.86 * (寿命 - 过) / 4;
-    }
+    清扫血迹(this.血迹池, this.时钟, this.血液设置.等级);
+    this.刷新血迹(this.地面血迹层, this.地面血迹槽, this.血迹池.地面, '地面');
+    this.刷新血迹(this.墙面血迹层, this.墙面血迹槽, this.血迹池.墙面, '墙面');
     for (const 槽 of this.火焰) {
       if (槽.起始 < 0) continue;
       const 过 = this.时钟 - 槽.起始;
@@ -702,7 +849,12 @@ class 射击反馈 {
     for (const 槽 of this.血液) 槽.精灵.material.dispose();
     for (const 槽 of this.火焰) 槽.精灵.material.dispose();
     for (const 槽 of this.烟雾) 槽.精灵.material.dispose();
-    for (const 槽 of this.血迹) 槽.网格.material.dispose();
+    for (const 层 of [this.地面血迹层, this.墙面血迹层]) {
+      if (!层) continue;
+      层.geometry?.dispose?.();
+      层.material?.map?.dispose?.();
+      层.material?.dispose?.();
+    }
     if (typeof window !== 'undefined') window.removeEventListener?.('leonida:gore', this.监听出血设置);
     this.组.traverse(节点 => {
       if (节点.isSprite) 节点.material.map?.dispose();

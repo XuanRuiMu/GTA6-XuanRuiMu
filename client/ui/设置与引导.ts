@@ -5,9 +5,9 @@ import { 当前语言, 设置语言, 取文本, 确保语言载入, 订阅语言
 import { 读取登录凭据 } from './账号数据.js';
 import { 出血设置存储键, 断肢设置存储键 as 断肢存储键, 血腥度存储键, 血腥度上限, 夹血腥度 } from '../../shared/domain/血腥参数.js';
 import { 创建输入设置, 是否正在捕获改键 } from './输入设置界面.js';
-import { 键位提示, 手柄提示, 触屏提示 } from '../world/js/按键配置.js';
+import { 键位提示, 手柄提示, 触屏提示, 当前键显示 } from '../world/js/按键配置.js';
 import { 绑定输入安全清理, 读取失焦释放, 保存失焦释放 } from '../world/js/输入设置.js';
-import { 读取雷达形状, 读取距离单位, 保存雷达形状, 保存距离单位, 派发显示设置 } from './游戏HUD.js';
+import { 读取雷达形状, 读取雷达视角, 读取距离单位, 保存雷达形状, 保存雷达视角, 保存距离单位, 派发显示设置, type 雷达视角 } from './游戏HUD.js';
 import { 读取手柄参数, 保存手柄参数, 手柄参数范围, type 手柄参数 } from './手柄参数.js';
 import { 读取手柄映射, 保存手柄映射, 恢复默认映射, 尝试绑定, 按键名, 手柄动作列表, 手柄按键名 } from './手柄映射.js';
 import { 创建主屏安装内容 } from './主屏安装.js';
@@ -478,7 +478,7 @@ export class 设置与引导 {
     const pages = document.createElement('div');
     pages.className = 'settings-pages';
     const 窗口模式行 = this.创建窗口模式行();
-    this.页面填充(pages, '显示', [this.创建外观行('display-theme'), ...(窗口模式行 ? [窗口模式行] : []), this.创建引导开关(), this.创建首页动效行(), this.创建文字缩放行('display-ui-scale'), this.创建对比度开关('display-contrast'), this.创建坐标开关(), this.创建血腥度行(), this.创建断肢开关(), this.创建雷达形状行(), this.创建距离单位行(), this.创建雷达说明(), ...this.创建字幕内容()]);
+    this.页面填充(pages, '显示', [this.创建外观行('display-theme'), ...(窗口模式行 ? [窗口模式行] : []), this.创建引导开关(), this.创建首页动效行(), this.创建文字缩放行('display-ui-scale'), this.创建对比度开关('display-contrast'), this.创建坐标开关(), this.创建血腥度行(), this.创建断肢开关(), this.创建雷达形状行(), this.创建雷达视角行(), this.创建距离单位行(), this.创建雷达说明(), ...this.创建字幕内容()]);
     this.页面填充(pages, '画面', this.创建画质内容());
     this.页面填充(pages, '音量', this.创建音量内容());
     this.页面填充(pages, '控制', this.创建控制内容());
@@ -704,6 +704,25 @@ export class 设置与引导 {
     return 行;
   }
 
+  private 创建雷达视角行(): HTMLElement {
+    const 选择 = document.createElement('select');
+    选择.id = 'settings-radar-view';
+    for (const 视角 of ['3D', '2D', '罗盘'] as const) {
+      const option = 选项(视角, 取文本(`雷达.视角.${视角}`));
+      if (读取雷达视角() === 视角) option.selected = true;
+      this.绑定文案(option, `雷达.视角.${视角}`);
+      选择.appendChild(option);
+    }
+    const 行 = 标签('', 选择);
+    this.绑定文案(行, '设置.雷达视角');
+    this.绑定文案(选择, '设置.雷达视角', 'aria-label');
+    选择.addEventListener('change', () => {
+      保存雷达视角(选择.value as 雷达视角);
+      派发显示设置();
+    });
+    return 行;
+  }
+
   private 创建字幕内容(): HTMLElement[] {
     const 当前 = 读取字幕设置();
     const 标题 = document.createElement('h3');
@@ -901,7 +920,24 @@ export class 设置与引导 {
     const 释放开关 = this.开关('settings-release-blur', 取文本('设置.失焦释放'), 读取失焦释放(), checked => 保存失焦释放(checked));
     this.绑定文案(释放开关, '设置.失焦释放');
     this.渲染手柄状态();
-    return [说明, 创建输入设置(), 键位标题, this.创建提示表(键位提示), 手柄头, this.创建提示表(手柄提示), ...this.创建手柄内容(), 触屏标题, this.创建提示表(触屏提示), 释放开关];
+    return [说明, 创建输入设置(), 键位标题, this.创建提示表(键位提示), this.创建情境键位说明(), 手柄头, this.创建提示表(手柄提示), ...this.创建手柄内容(), 触屏标题, this.创建提示表(触屏提示), 释放开关];
+  }
+
+  private 创建情境键位说明(): HTMLElement {
+    const 说明 = document.createElement('p');
+    说明.className = 'settings-note';
+    const 键帽 = (动作: string): string => {
+      const 键 = 当前键显示(动作);
+      return 键.length > 0 ? 键.join(' / ') : '—';
+    };
+    const 模板 = 取文本('情境.设置.键位');
+    const 文案 = 模板
+      .replace('{锁定}', 键帽('情境锁定'))
+      .replace('{平静}', 键帽('情境平静'))
+      .replace('{敌对}', 键帽('情境敌对'))
+      .replace('{额外}', 键帽('情境额外'));
+    说明.textContent = 文案;
+    return 说明;
   }
 
   private 创建手柄内容(): HTMLElement[] {

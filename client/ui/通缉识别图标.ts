@@ -65,6 +65,7 @@ export const 识别图标定义: Readonly<Record<识别类别, 图标定义>> = 
 
 export function 识别图标(类别: 识别类别, 标题 = ''): SVGSVGElement {
   const 图标 = document.createElementNS(命名空间, 'svg');
+  图标.dataset.识别 = 类别;
   图标.setAttribute('viewBox', '0 0 24 24');
   图标.setAttribute('width', String(识别图标尺寸));
   图标.setAttribute('height', String(识别图标尺寸));
@@ -102,8 +103,4 @@ function 标题节点(类别: 识别类别, 标题: string): SVGElement {
   文本.setAttribute('data-识别', 类别);
   文本.textContent = 标题;
   return 文本;
-}
-
-export function 识别图标列表(类别们: readonly 识别类别[], 标题表: Partial<Record<识别类别, string>> = {}): SVGSVGElement[] {
-  return 类别们.map(类别 => 识别图标(类别, 标题表[类别] ?? ''));
 }

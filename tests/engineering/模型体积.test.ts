@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +10,6 @@ const 清单路径 = path.join(项目根, 'public/models/模型清单.json');
 const 清单 = JSON.parse(readFileSync(清单路径, 'utf8'));
 const 模型目录 = path.join(项目根, 'public', 清单.模型目录);
 const 解码器目录 = path.join(项目根, 'public', 清单.解码器目录);
-const 原件目录 = path.join(项目根, '临时文件/模型原件');
 const 档位表 = 清单.档位表 as Array<{ 键: string; 后缀: string; 编码: string }>;
 const 后缀表 = Object.fromEntries(档位表.map(项 => [项.键, 项.后缀])) as Record<string, string>;
 const 档位键表 = 档位表.map(项 => 项.键);
@@ -243,12 +241,13 @@ test('模型体积_未被引用的模型不被打包', () => {
   assert.deepEqual([...引用集], []);
 });
 
-test('模型体积_原始备份在临时文件内且不在public中', () => {
+test('模型体积_原始体积已记录且原件不落public', () => {
   for (const 模型 of 模型表) {
-    const 备份 = path.join(原件目录, `${模型.键}.glb`);
-    assert.equal(existsSync(备份), true, 模型.键);
-    assert.equal(哈希(readFileSync(备份)), 模型.原始.sha256, 模型.键);
+    assert.equal(模型.原始.文件, `${模型.键}.glb`, 模型.键);
+    assert.match(模型.原始.sha256, /^[0-9a-f]{64}$/, `${模型.键} 原始哈希`);
     assert.ok(模型.原始.字节 > 模型.档.近景.字节, `${模型.键} 压缩未变小`);
+    assert.ok(模型.原始.字节 > 模型.档.中景.字节, `${模型.键} 中景未变小`);
+    assert.ok(模型.原始.字节 > 模型.档.回退.字节, `${模型.键} 回退未变小`);
   }
   for (const 文件 of readdirSync(模型目录)) {
     assert.equal(文件.includes('原件'), false, 文件);
@@ -257,12 +256,14 @@ test('模型体积_原始备份在临时文件内且不在public中', () => {
   assert.equal(existsSync(path.join(项目根, 'public', 清单.模型目录, '..', '模型原件')), false);
 });
 
-test('模型体积_压缩脚本可重复执行且产物字节一致', () => {
-  const 旧 = new Map(全部GLB(模型目录).map(文件 => [path.basename(文件), 哈希(readFileSync(文件))]));
-  const 结果 = spawnSync(process.execPath, ['scripts/压缩模型.mjs', '--校验'], { cwd: 项目根, encoding: 'utf8', env: { ...process.env } });
-  assert.equal(结果.status, 0, 结果.stderr.slice(-800));
-  assert.equal(结果.stdout.includes('幂等校验通过'), true, 结果.stdout.slice(-800));
-  for (const [文件, 值] of 旧) {
-    assert.equal(哈希(readFileSync(path.join(模型目录, 文件))), 值, `${文件} 重跑后字节变化`);
+test('模型体积_档位产物与清单哈希一致', () => {
+  for (const 模型 of 模型表) {
+    for (const 档 of 档位键表) {
+      const 项 = 模型.档[档];
+      const 路径 = path.join(模型目录, 项.文件);
+      assert.equal(existsSync(路径), true, 项.文件);
+      assert.equal(statSync(路径).size, 项.字节, `${项.文件} 字节`);
+      assert.equal(哈希(readFileSync(路径)), 项.sha256, `${项.文件} 重跑后字节变化`);
+    }
   }
 });

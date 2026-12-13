@@ -117,3 +117,25 @@ test('随机事件呈现_远处场景不建组近处才建', () => {
   assert.equal(场景.项们.size, 1);
   呈现.销毁();
 });
+
+test('随机事件呈现_触发50次后监听器数不增长', () => {
+  const 计数 = new Map<string, number>();
+  const 假窗口 = {
+    addEventListener(类型: string) { 计数.set(类型, (计数.get(类型) ?? 0) + 1); },
+    removeEventListener(类型: string) { 计数.set(类型, (计数.get(类型) ?? 0) - 1); },
+    dispatchEvent() { return true; }
+  };
+  const 原窗口 = (globalThis as { window?: unknown }).window;
+  Object.defineProperty(globalThis, 'window', { value: 假窗口, configurable: true });
+  try {
+    const { 场景, 呈现 } = 建呈现();
+    assert.equal([...计数.values()].reduce((和, 值) => 和 + 值, 0), 3);
+    for (let 次 = 0; 次 < 50; 次 += 1) 呈现.同步场景([场景项(`random-${次}`, 30, 30)]);
+    assert.equal([...计数.values()].reduce((和, 值) => 和 + 值, 0), 3, '50 次场景同步不得新增监听器');
+    assert.equal(场景.项们.size, 1, '旧场景必须被移除');
+    呈现.销毁();
+    assert.equal([...计数.values()].reduce((和, 值) => 和 + 值, 0), 0, '销毁后监听器必须清零');
+  } finally {
+    Object.defineProperty(globalThis, 'window', { value: 原窗口, configurable: true });
+  }
+});

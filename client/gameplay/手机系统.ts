@@ -15,13 +15,20 @@ import {
   流水上限, 规整流水, 追加流水, 推断流水种类, type 流水条目,
   规整自定义标记, 新增标记, 删除标记, 自定义标记上限, type 自定义标记,
   规范化好友列表, 建好友行, 默认应用顺序, 规整应用顺序, 移动应用, 移动应用到, 分页应用, 搜索应用, 聚合通知, 未读通知数, type 好友来源, type 在线玩家, type 好友行, type 通知条目,
-  生成短视频, type 短视频条目, 电台视图列表, 镜头滤镜表, 默认镜头设置, 规整镜头设置, 滤镜样式, type 镜头设置
+  生成短视频, type 短视频条目, 电台视图列表, 镜头滤镜表, 默认镜头设置, 规整镜头设置, 滤镜样式, 取滤镜, 滤镜像素, type 镜头设置,
+  相册容量, 相册总量上限, 规整相册, 相册占用, 相册可新增, 图片数据可用, 哈希文本, type 相册条目,
+  镜头变焦档位, 自拍姿势表,
+  取应用品牌, type 应用品牌,
+  钱包分层, 待领成就现金, 应用未读通知数, 相册容量文案键
 } from './手机数据.js';
 import { 规整邮件状态, 切换集合, 未读信件数, 可见信件, 规整信件状态, type 邮件状态 } from './手机消息.js';
+import { 取成就状态 } from './存档.js';
+import { 成就注册表 } from '../../shared/domain/成就领域.js';
 import { 格式化游戏时钟 } from '../../shared/domain/世界时钟.js';
 import { 建节点, 建按钮 as 界面按钮, 建搜索框, 设置文本, 跟随主题 } from './手机前端.js';
 import * as 意图 from '../input/意图.js';
 import { 镜头预设 } from '../world/js/摄像机.js';
+import { 电台表 } from '../audio/合成参数.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
 import { 存取参数, 口袋取款上限, 口袋现金上限 } from '../../shared/domain/经济领域.js';
 import { 转账参数 } from '../../shared/domain/转账领域.js';
@@ -53,7 +60,7 @@ function 取状态栏通缉(): HTMLElement | null {
 const 取款机提示来源 = '取款机';
 const 取款机提示优先级 = 34;
 
-type 相册记录 = { id: string; image: string; createdAt: number; title: string; 地点键?: string; x?: number; z?: number };
+type 相册记录 = 相册条目;
 type 铃声存储适配 = { 读取(键: string): string | null; 保存(键: string, 值: string): void };
 type 取款机项 = (typeof 取款机点位)[number];
 type 取款机状态 = '就绪' | '提交中' | '成功' | '失败' | 取款问题 | '口袋已满' | '口袋不足' | '服务端拒绝' | '离开' | '离线';
@@ -101,14 +108,6 @@ function 取文本或(键: string, 备用 = ''): string {
   const 值 = 取文本(键);
   return 值 === 键 ? 备用 : 值;
 }
-function 有效相册记录(item: unknown): item is 相册记录 {
-  if (!item || typeof item !== 'object') return false;
-  const 记录 = item as Partial<相册记录>;
-  return typeof 记录.id === 'string' && 记录.id.length > 0 && 记录.id.length <= 64
-    && typeof 记录.createdAt === 'number' && Number.isSafeInteger(记录.createdAt) && 记录.createdAt > 0
-    && typeof 记录.title === 'string' && 记录.title.length <= 80 && !/[\u0000-\u001f\u007f]/.test(记录.title)
-    && typeof 记录.image === 'string' && 记录.image.length <= 3_000_000 && /^data:image\/(?:jpeg|png|webp);base64,/.test(记录.image);
-}
 function 有效任务项(item: unknown): item is 任务快照项 {
   if (!item || typeof item !== 'object') return false;
   const 项 = item as Record<string, unknown>;
@@ -125,8 +124,115 @@ function 有效任务项(item: unknown): item is 任务快照项 {
     && typeof 项.前置满足 === 'boolean';
 }
 
+let 手机界面样式已加载 = false;
+function 确保手机界面样式(): void {
+  if (手机界面样式已加载 || typeof document === 'undefined') return;
+  手机界面样式已加载 = true;
+  void import('../ui/手机界面.css').catch(() => {
+    手机界面样式已加载 = false;
+    console.warn('手机.界面样式加载失败');
+  });
+}
+
+function 建图元(标签: string): HTMLElement {
+  if (typeof document.createElementNS === 'function') return document.createElementNS('http://www.w3.org/2000/svg', 标签) as unknown as HTMLElement;
+  return document.createElement(标签);
+}
+
+function 建应用图标(品牌: 应用品牌): HTMLElement {
+  const 图标 = 建图元('svg');
+  图标.setAttribute('viewBox', '0 0 24 24');
+  图标.setAttribute('class', 'phone-app-icon');
+  图标.setAttribute('aria-hidden', 'true');
+  图标.dataset.phoneShape = 品牌.图标.形态;
+  const 剪影 = 品牌.图标.形态 === '剪影';
+  for (const 路径 of 品牌.图标.路径) {
+    const 节点 = 建图元('path');
+    节点.setAttribute('d', 路径);
+    节点.setAttribute('fill', 剪影 ? 'currentColor' : 'none');
+    节点.setAttribute('stroke', 剪影 ? 'none' : 'currentColor');
+    节点.setAttribute('stroke-width', 剪影 ? '0' : '1.7');
+    节点.setAttribute('stroke-linecap', 'round');
+    节点.setAttribute('stroke-linejoin', 'round');
+    图标.appendChild(节点);
+  }
+  for (const 圆 of 品牌.图标.圆) {
+    const 节点 = 建图元('circle');
+    节点.setAttribute('cx', String(圆.x));
+    节点.setAttribute('cy', String(圆.y));
+    节点.setAttribute('r', String(圆.r));
+    节点.setAttribute('fill', 剪影 ? 'currentColor' : 'none');
+    节点.setAttribute('stroke', 剪影 ? 'none' : 'currentColor');
+    节点.setAttribute('stroke-width', 剪影 ? '0' : '1.7');
+    图标.appendChild(节点);
+  }
+  return 图标;
+}
+
+function 建照片占位(照片: 相册记录): HTMLElement {
+  const 占位 = 建节点('div', 'phone-photo-placeholder');
+  占位.dataset.photoPlaceholder = 照片.id;
+  占位.style.setProperty('--phone-photo-hue', String(Math.floor(哈希文本(照片.id) / 65536) % 360));
+  占位.setAttribute('aria-label', 取文本('手机.相册.占位'));
+  const 品牌 = 取应用品牌('photos');
+  if (品牌) 占位.appendChild(建应用图标(品牌));
+  return 占位;
+}
+
+function 建相册图像(照片: 相册记录, 类名: string): HTMLElement {
+  const 框 = 建节点('div', `phone-photo-media${类名 ? ` ${类名}` : ''}`);
+  框.dataset.photoMedia = 照片.id;
+  框.appendChild(建照片占位(照片));
+  if (!图片数据可用(照片.image)) return 框;
+  const 图 = document.createElement('img');
+  图.src = 照片.image;
+  图.alt = '';
+  图.loading = 'lazy';
+  图.decoding = 'async';
+  图.addEventListener('load', () => { 框.classList.add('phone-photo-loaded'); });
+  图.addEventListener('error', () => { 图.remove(); });
+  框.appendChild(图);
+  return 框;
+}
+
+function 建铃铛图标(): HTMLElement {
+  const 图标 = 建图元('svg');
+  图标.setAttribute('viewBox', '0 0 24 24');
+  图标.setAttribute('class', 'phone-bell-icon');
+  图标.setAttribute('aria-hidden', 'true');
+  const 路径 = 建图元('path');
+  路径.setAttribute('d', 'M12 3a5 5 0 0 0-5 5v3l-2 3h14l-2-3V8a5 5 0 0 0-5-5z');
+  路径.setAttribute('fill', 'currentColor');
+  图标.appendChild(路径);
+  return 图标;
+}
+
+function 取状态栏通知(): HTMLElement | null {
+  const 已有 = document.getElementById('phone-bell');
+  if (已有) return 已有;
+  const 条 = document.querySelector('.phone-status');
+  if (!条) return null;
+  const 节点 = document.createElement('span');
+  节点.id = 'phone-bell';
+  节点.className = 'phone-bell';
+  节点.setAttribute('aria-live', 'polite');
+  节点.appendChild(建铃铛图标());
+  const 角标 = document.createElement('span');
+  角标.className = 'phone-bell-badge';
+  角标.hidden = true;
+  节点.appendChild(角标);
+  条.appendChild(节点);
+  return 节点;
+}
+
 export class 手机系统 {
   private 截图: 相册记录[] = [];
+  private 相册提示 = '';
+  private 相册错误 = false;
+  private 已结算成就: string[] = [];
+  private 钱包结算提示 = '';
+  private 待领取现金 = 0;
+  private 待领取编号: string[] = [];
   private readonly 注册表 = new 手机应用注册表();
   private readonly 页面栈 = new 手机页面栈();
   private readonly 铃声: 铃声设置;
@@ -357,7 +463,7 @@ export class 手机系统 {
     return Array.isArray(列表) ? 列表.filter(有效任务项) : [];
   }
   切换标签(方向: number): void {
-    const 应用: 手机应用编号[] = this.注册表.列表().map(项 => 项.编号);
+    const 应用: 手机应用编号[] = [...默认应用顺序] as 手机应用编号[];
     if (!应用.length) return;
     const 当前 = this.页面栈.当前().应用;
     const 位置 = 应用.indexOf(当前);
@@ -393,10 +499,10 @@ export class 手机系统 {
     this.铃声 = new 铃声设置(存储);
     this.短信铃声 = new 铃声设置(存储, 手机存储.短信铃声);
     try {
-      const raw = JSON.parse(localStorage.getItem(手机存储.相册) || '[]');
-      this.截图 = Array.isArray(raw) ? raw.filter(有效相册记录).slice(0, 12) : [];
+      this.截图 = 规整相册(JSON.parse(localStorage.getItem(手机存储.相册) || '[]'));
     } catch { this.截图 = []; }
     this.读取偏好();
+    this.读取成就结算();
     this.读取银行资产();
     this.刷新新闻();
     this.取消语言订阅 = 订阅语言变更(() => {
@@ -411,9 +517,9 @@ export class 手机系统 {
     window.addEventListener('leonida:assets', this.资产更新);
     window.addEventListener('leonida:assets-offline', this.资产离线);
     window.addEventListener('leonida:offline', this.资产离线);
-    window.addEventListener('leonida:offline', this.更新状态栏);
+    window.addEventListener('leonida:offline', this.更新状态栏处理);
     window.addEventListener('offline', this.资产离线);
-    window.addEventListener('online', this.更新状态栏);
+    window.addEventListener('online', this.更新状态栏处理);
     window.addEventListener('leonida:action-rejected', this.动作被拒);
     window.addEventListener('leonida:location', this.位置更新);
     window.addEventListener('leonida:missions', this.任务更新);
@@ -436,9 +542,9 @@ export class 手机系统 {
     window.removeEventListener('leonida:assets', this.资产更新);
     window.removeEventListener('leonida:assets-offline', this.资产离线);
     window.removeEventListener('leonida:offline', this.资产离线);
-    window.removeEventListener('leonida:offline', this.更新状态栏);
+    window.removeEventListener('leonida:offline', this.更新状态栏处理);
     window.removeEventListener('offline', this.资产离线);
-    window.removeEventListener('online', this.更新状态栏);
+    window.removeEventListener('online', this.更新状态栏处理);
     window.removeEventListener('leonida:action-rejected', this.动作被拒);
     window.removeEventListener('leonida:location', this.位置更新);
     window.removeEventListener('leonida:missions', this.任务更新);
@@ -471,6 +577,7 @@ export class 手机系统 {
     this.应用页 = 0;
     this.应用关键词 = '';
     this.通知打开 = false;
+    确保手机界面样式();
     this.更新状态栏();
     clearInterval(this.状态定时器);
     this.状态定时器 = window.setInterval(() => this.更新状态栏(), 1000);
@@ -478,6 +585,7 @@ export class 手机系统 {
     跟随主题(document.getElementById('phone-system') ?? document.body);
     面板?.classList.remove('hidden');
     面板?.focus({ preventScroll: true });
+    this.更新通知角标();
     this.手柄.重置();
     cancelAnimationFrame(this.手柄帧);
     this.手柄帧 = requestAnimationFrame(this.手柄循环);
@@ -487,6 +595,8 @@ export class 手机系统 {
 
   private 隐藏(): void {
     cancelAnimationFrame(this.手柄帧);
+    clearInterval(this.状态定时器);
+    this.状态定时器 = 0;
     this.手柄.重置();
     document.getElementById('phone-system')?.classList.add('hidden');
     this.已暂停 = false;
@@ -923,11 +1033,7 @@ export class 手机系统 {
         泡.appendChild(建节点('p', '', this.短信正文(条目)));
         const 照片 = 条目.参数.照片 ? this.截图.find(项 => 项.id === 条目.参数.照片) : undefined;
         if (照片) {
-          const 图 = document.createElement('img');
-          图.className = 'phone-bubble-photo';
-          图.src = 照片.image;
-          图.alt = 取文本(照片.地点键 || '地点.罪恶都市');
-          泡.appendChild(图);
+          泡.appendChild(建相册图像(照片, 'phone-bubble-photo'));
         }
         泡.appendChild(建节点('span', 'phone-bubble-time', 时间日期(条目.时间)));
         对话.appendChild(泡);
@@ -1127,6 +1233,7 @@ export class 手机系统 {
   }
 
   private 渲染首页(_创建按钮: (文本: string, 动作: () => void, 类名?: string) => HTMLButtonElement, body: HTMLElement): void {
+    确保手机界面样式();
     const 注册 = this.注册表.列表();
     const 搜索 = 建搜索框(取文本('手机.搜索'), this.应用关键词, 值 => {
       this.应用关键词 = 值;
@@ -1135,7 +1242,11 @@ export class 手机系统 {
     });
     搜索.dataset.phoneSearch = '1';
     body.appendChild(搜索);
-    const 条目 = 注册.map(应用 => ({ 编号: 应用.编号 as string, 标题: 取文本(应用.标题键) || 应用.编号, 摘要: 取文本(应用.摘要键) || 应用.编号 }));
+    const 条目 = 注册.map(应用 => {
+      const 品牌 = 取应用品牌(应用.编号);
+      const 标题 = 品牌 ? 取文本(品牌.品牌键) : 取文本(应用.标题键);
+      return { 编号: 应用.编号 as string, 标题: 标题 || 应用.编号, 摘要: `${取文本(应用.摘要键) || 应用.编号} ${取文本(应用.标题键)}` };
+    });
     const 命中 = this.应用关键词.trim() ? new Set(搜索应用(条目, this.应用关键词).map(项 => 项.编号)) : null;
     const 顺序 = this.应用顺序.filter(编号 => !命中 || 命中.has(编号));
     const 页列表 = 分页应用(顺序, 8);
@@ -1154,7 +1265,17 @@ export class 手机系统 {
       }, 'phone-app');
       按钮.style.setProperty('--phone-app-hue', String(应用.色相));
       按钮.dataset.phoneApp = 应用.编号;
-      按钮.append(建节点('strong', '', 取文本(应用.标题键) || 应用.编号), 建节点('span', '', 取文本(应用.摘要键) || 应用.编号));
+      const 品牌 = 取应用品牌(应用.编号);
+      const 品牌文字 = 品牌 ? 取文本(品牌.品牌键) : 取文本(应用.标题键);
+      const 说明文字 = 品牌 ? 取文本(品牌.说明键) : 取文本(应用.摘要键);
+      if (品牌) {
+        const 图标 = 建应用图标(品牌);
+        按钮.appendChild(图标);
+        按钮.dataset.phoneBrand = 品牌文字;
+        按钮.dataset.phoneShape = 品牌.图标.形态;
+      }
+      按钮.append(建节点('strong', '', 品牌文字 || 应用.编号), 建节点('span', '', 说明文字 || 应用.编号));
+      按钮.setAttribute('aria-label', `${品牌文字 || 应用.编号} · ${说明文字 || ''}`);
       const 角标数 = this.应用角标(应用.编号);
       if (角标数 > 0) {
         const 角标 = 建节点('span', 'phone-app-badge', 角标数 > 99 ? '99+' : String(角标数));
@@ -1226,10 +1347,12 @@ export class 手机系统 {
       body.appendChild(排列表);
     }
     const 通知数 = 未读通知数(this.建通知条目());
-    const 通知按钮 = 界面按钮(`${取文本('手机.通知中心')}${通知数 ? ` · ${通知数}` : ''}`, () => {
+    const 通知按钮 = 界面按钮('', () => {
       this.通知打开 = !this.通知打开;
       this.渲染();
     }, 'phone-notify');
+    通知按钮.appendChild(建铃铛图标());
+    通知按钮.appendChild(建节点('span', 'phone-notify-label', `${取文本('手机.通知中心')}${通知数 ? ` · ${通知数}` : ''}`));
     通知按钮.dataset.phoneNotify = String(通知数);
     通知按钮.dataset.phoneAux = '1';
     通知按钮.setAttribute('aria-expanded', String(this.通知打开));
@@ -1257,6 +1380,12 @@ export class 手机系统 {
       const 按钮 = 界面按钮('', () => this.打开通知(项), 'phone-notification');
       按钮.dataset.notifyApp = 项.应用;
       按钮.dataset.notifyId = 项.编号;
+      const 品牌 = 取应用品牌(项.应用);
+      if (品牌) {
+        const 图标区 = 建节点('span', 'phone-notification-icon');
+        图标区.appendChild(建应用图标(品牌));
+        按钮.appendChild(图标区);
+      }
       按钮.append(建节点('strong', '', 项.标题), 建节点('span', 'phone-notification-body', 项.正文 || 取文本(`手机.通知.${项.类别}`)));
       if (!项.已读) 按钮.appendChild(建节点('span', 'phone-notification-unread', '•'));
       区.appendChild(按钮);
@@ -1339,65 +1468,117 @@ export class 手机系统 {
   }
 
   private 渲染镜头(_创建按钮: (文本: string, 动作: () => void) => HTMLButtonElement, body: HTMLElement): void {
+    const 设置 = this.镜头设置值;
     const 预览 = 建节点('div', 'phone-lens-preview');
-    预览.dataset.lensFilter = this.镜头设置值.滤镜;
-    预览.style.filter = 滤镜样式(this.镜头设置值.滤镜);
-    if (this.镜头设置值.网格) 预览.classList.add('phone-lens-grid');
-    if (this.镜头设置值.前置) 预览.classList.add('phone-lens-front');
+    预览.dataset.lensFilter = 设置.滤镜;
+    预览.dataset.lensZoom = String(设置.变焦);
+    预览.dataset.lensSelfie = String(设置.前置);
+    预览.style.filter = 滤镜样式(设置.滤镜);
+    if (设置.网格) 预览.classList.add('phone-lens-grid');
+    if (设置.前置) 预览.classList.add('phone-lens-front');
     预览.setAttribute('role', 'img');
     预览.setAttribute('aria-label', 取文本('手机.镜头.预览'));
+    const 变焦标签 = 建节点('span', 'phone-lens-zoom', 取文本('手机.镜头.变焦档').split('{倍}').join(String(设置.变焦)));
+    变焦标签.dataset.lensZoomLabel = String(设置.变焦);
+    const 滤镜标签 = 建节点('span', 'phone-lens-filter', 取文本(取滤镜(设置.滤镜).名称键));
+    滤镜标签.dataset.lensFilterLabel = 设置.滤镜;
+    预览.append(变焦标签, 滤镜标签);
+    if (设置.前置) {
+      const 姿势 = 自拍姿势表.find(项 => 项.编号 === 设置.姿势) ?? 自拍姿势表[0];
+      const 姿势标签 = 建节点('span', 'phone-lens-pose', 取文本(姿势.名称键));
+      姿势标签.dataset.lensPose = 姿势.编号;
+      预览.appendChild(姿势标签);
+    }
+    const 水印品牌 = 取应用品牌('camera');
+    if (水印品牌) {
+      const 水印 = 建应用图标(水印品牌);
+      水印.classList.add('phone-lens-watermark');
+      预览.appendChild(水印);
+    }
     body.appendChild(预览);
     const 开关行 = 建节点('div', 'phone-segment');
-    const 翻转 = 界面按钮(取文本(this.镜头设置值.前置 ? '手机.镜头.前置' : '手机.镜头.后置'), () => {
-      this.镜头设置值 = { ...this.镜头设置值, 前置: !this.镜头设置值.前置 };
+    const 翻转 = 界面按钮(取文本(设置.前置 ? '手机.镜头.前置' : '手机.镜头.后置'), () => {
+      this.镜头设置值 = { ...设置, 前置: !设置.前置 };
       this.保存偏好();
+      this.通知自拍();
       this.渲染();
     }, 'phone-segment-item');
     翻转.dataset.lensFlip = '1';
-    翻转.setAttribute('aria-pressed', String(this.镜头设置值.前置));
+    翻转.setAttribute('aria-pressed', String(设置.前置));
+    开关行.appendChild(翻转);
+    for (const 倍 of 镜头变焦档位) {
+      const 按钮 = 界面按钮(取文本('手机.镜头.变焦档').split('{倍}').join(String(倍)), () => {
+        this.镜头设置值 = { ...设置, 变焦: 倍 };
+        this.保存偏好();
+        this.渲染();
+      }, 'phone-segment-item');
+      按钮.dataset.lensZoom = String(倍);
+      按钮.setAttribute('aria-selected', String(倍 === 设置.变焦));
+      开关行.appendChild(按钮);
+    }
     const 网格 = 界面按钮(取文本('手机.镜头.网格'), () => {
-      this.镜头设置值 = { ...this.镜头设置值, 网格: !this.镜头设置值.网格 };
+      this.镜头设置值 = { ...设置, 网格: !设置.网格 };
       this.保存偏好();
       this.渲染();
     }, 'phone-segment-item');
     网格.dataset.lensGrid = '1';
-    网格.setAttribute('aria-pressed', String(this.镜头设置值.网格));
-    开关行.append(翻转, 网格);
+    网格.setAttribute('aria-pressed', String(设置.网格));
+    开关行.appendChild(网格);
     body.appendChild(开关行);
-    const 滤镜行 = 建节点('div', 'phone-segment');
+    if (设置.前置) {
+      const 姿势行 = 建节点('div', 'phone-segment phone-selfie-poses');
+      for (const 姿势 of 自拍姿势表) {
+        const 按钮 = 界面按钮(取文本(姿势.名称键), () => {
+          this.镜头设置值 = { ...设置, 姿势: 姿势.编号 };
+          this.保存偏好();
+          this.通知自拍();
+          this.渲染();
+        }, 'phone-segment-item');
+        按钮.dataset.lensPose = 姿势.编号;
+        按钮.setAttribute('aria-selected', String(姿势.编号 === 设置.姿势));
+        姿势行.appendChild(按钮);
+      }
+      body.appendChild(姿势行);
+    }
+    const 滤镜行 = 建节点('div', 'phone-segment phone-lens-filters');
     for (const 滤镜 of 镜头滤镜表) {
       const 按钮 = 界面按钮(取文本(滤镜.名称键), () => {
-        this.镜头设置值 = { ...this.镜头设置值, 滤镜: 滤镜.编号 };
+        this.镜头设置值 = { ...设置, 滤镜: 滤镜.编号 };
         this.保存偏好();
         this.渲染();
       }, 'phone-segment-item');
       按钮.dataset.lensFilter = 滤镜.编号;
-      按钮.setAttribute('aria-selected', String(滤镜.编号 === this.镜头设置值.滤镜));
+      按钮.setAttribute('aria-selected', String(滤镜.编号 === 设置.滤镜));
       滤镜行.appendChild(按钮);
     }
     body.appendChild(滤镜行);
     const 定时行 = 建节点('div', 'phone-segment');
     for (const 秒 of [0, 3, 10]) {
       const 按钮 = 界面按钮(秒 === 0 ? 取文本('手机.镜头.关闭定时') : 取文本('手机.镜头.定时').split('{秒}').join(String(秒)), () => {
-        this.镜头设置值 = { ...this.镜头设置值, 定时秒: 秒 };
+        this.镜头设置值 = { ...设置, 定时秒: 秒 };
         this.保存偏好();
         this.渲染();
       }, 'phone-segment-item');
       按钮.dataset.lensTimer = String(秒);
-      按钮.setAttribute('aria-selected', String(秒 === this.镜头设置值.定时秒));
+      按钮.setAttribute('aria-selected', String(秒 === 设置.定时秒));
       定时行.appendChild(按钮);
     }
     body.appendChild(定时行);
+    const 有画布 = !!document.querySelector('#canvas-container canvas');
+    const 相册已满 = this.截图.length >= 相册容量;
     const 拍 = 界面按钮(取文本('手机.拍照'), () => {
-      const 延迟 = this.镜头设置值.定时秒 * 1000;
+      const 延迟 = 设置.定时秒 * 1000;
       if (延迟 > 0) window.setTimeout(() => this.拍摄照片(), 延迟);
       else this.拍摄照片();
     }, 'phone-lens-shutter');
     拍.dataset.phoneCapture = '1';
-    拍.disabled = !document.querySelector('#canvas-container canvas');
+    拍.disabled = !有画布 || 相册已满;
+    body.append(拍);
     const 相册 = 界面按钮(取文本('手机.镜头.打开相册'), () => this.打开应用('photos'), 'phone-lens-album');
     相册.dataset.lensAlbum = '1';
-    body.append(拍, 相册);
+    body.append(相册);
+    if (相册已满) body.appendChild(建节点('p', 'phone-share-status', 取文本('手机.相册.已满说明').split('{容量}').join(String(相册容量))));
+    if (this.相册提示) body.appendChild(建节点('p', 'phone-share-status', this.相册提示));
     const 当前 = (window as { __game?: { cameraSystem?: { activePresetId?: string } } }).__game?.cameraSystem?.activePresetId || 'chase';
     const 预设区 = 建节点('section', 'phone-lens-presets');
     预设区.appendChild(建节点('h4', '', 取文本('手机.镜头.机位')));
@@ -1413,17 +1594,50 @@ export class 手机系统 {
     }
     body.appendChild(预设区);
     body.dataset.phoneCameraCount = String(镜头预设.length);
+    body.dataset.phoneFilterCount = String(镜头滤镜表.length);
+    body.dataset.phoneZoomCount = String(镜头变焦档位.length);
+  }
+
+  private 通知自拍(): void {
+    const 姿势 = 自拍姿势表.find(项 => 项.编号 === this.镜头设置值.姿势) ?? 自拍姿势表[0];
+    window.dispatchEvent(new CustomEvent('leonida:camera-selfie', {
+      detail: { 前置: this.镜头设置值.前置, 姿势: 姿势.编号, 动作键: 姿势.动作键, 变焦: this.镜头设置值.变焦, 滤镜: this.镜头设置值.滤镜 }
+    }));
   }
 
   private 渲染相册(_创建按钮: (文本: string, 动作: () => void, 类名?: string) => HTMLButtonElement, body: HTMLElement): void {
     const 照片编号 = this.页面栈.当前().参数 || '';
     if (照片编号) { this.渲染照片详情(照片编号, body); return; }
+    const 有画布 = !!document.querySelector('#canvas-container canvas');
+    const 已满 = this.截图.length >= 相册容量;
     const 拍 = 界面按钮(取文本('手机.拍照'), () => this.拍摄照片(), 'phone-capture');
     拍.dataset.phoneCapture = '1';
-    拍.disabled = !document.querySelector('#canvas-container canvas');
+    拍.disabled = !有画布 || 已满;
     body.appendChild(拍);
     if (this.分享状态) body.appendChild(建节点('p', 'phone-share-status', this.分享状态));
     if (this.相册错误) body.appendChild(建节点('p', 'phone-share-status', 取文本('手机.相册保存失败')));
+    const 容量区 = 建节点('section', 'phone-album-capacity');
+    容量区.dataset.phoneAlbumCount = String(this.截图.length);
+    容量区.dataset.phoneAlbumCapacity = String(相册容量);
+    容量区.dataset.phoneAlbumBytes = String(相册占用(this.截图));
+    容量区.dataset.phoneAlbumLimit = String(相册总量上限);
+    const 容量文字 = 取文本(相册容量文案键(this.截图.length)).split('{已用}').join(String(this.截图.length)).split('{容量}').join(String(相册容量));
+    const 容量标题 = 建节点('strong', 'phone-album-count', 容量文字);
+    容量标题.setAttribute('aria-live', 'polite');
+    容量区.appendChild(容量标题);
+    const 格子 = 建节点('div', 'phone-album-slots');
+    格子.setAttribute('role', 'list');
+    for (let 序号 = 0; 序号 < 相册容量; 序号++) {
+      const 格 = 建节点('span', 'phone-album-slot');
+      格.dataset.phoneAlbumSlot = String(序号 + 1);
+      if (序号 < this.截图.length) 格.setAttribute('aria-current', 'true');
+      格.setAttribute('aria-label', `${取文本('手机.相册.格')} ${序号 + 1}`);
+      格子.appendChild(格);
+    }
+    容量区.appendChild(格子);
+    body.appendChild(容量区);
+    if (已满) body.appendChild(建节点('p', 'phone-share-status', 取文本('手机.相册.已满说明').split('{容量}').join(String(相册容量))));
+    if (this.相册提示) body.appendChild(建节点('p', 'phone-share-status', this.相册提示));
     const 状态块 = this.建状态块(this.数据状态(this.截图.length), '手机.暂无照片', () => this.重连世界(), '手机.相册保存失败');
     if (状态块) body.appendChild(状态块);
     if (!this.截图.length) return;
@@ -1446,10 +1660,8 @@ export class 手机系统 {
       const 网格 = 建节点('div', 'phone-gallery');
       for (const 照片 of 组.条目) {
         const 图 = 建节点('figure', 'phone-photo');
-        const 缩略 = document.createElement('img');
-        缩略.src = 照片.image;
-        缩略.alt = 取文本或(照片.地点键 || '地点.罪恶都市', 照片.title);
-        缩略.loading = 'lazy';
+        图.setAttribute('aria-label', 取文本或(照片.地点键 || '地点.罪恶都市', 照片.title));
+        const 缩略 = 建相册图像(照片, '');
         const 打开 = 界面按钮(时间日期(照片.createdAt), () => this.打开应用('photos', 照片.id), 'phone-photo-open');
         打开.dataset.phonePhoto = 照片.id;
         const 删 = 界面按钮(取文本('删除'), () => this.删除照片(照片.id), 'phone-photo-delete');
@@ -1471,12 +1683,15 @@ export class 手机系统 {
       return;
     }
     const 区 = 建节点('section', 'phone-photo-detail');
-    const 图 = document.createElement('img');
-    图.src = 照片.image;
-    图.alt = 照片.title;
-    区.appendChild(图);
+    区.appendChild(建相册图像(照片, ''));
     区.appendChild(建节点('h3', 'phone-photo-title', 取文本或(照片.地点键 || '地点.罪恶都市', 照片.title)));
     区.appendChild(建节点('p', 'phone-photo-meta', `${时间日期(照片.createdAt)} · ${Math.round(照片.x ?? 0)}, ${Math.round(照片.z ?? 0)}`));
+    if (照片.滤镜) 区.appendChild(建节点('p', 'phone-photo-meta', `${取文本('手机.镜头.滤镜')} · ${取文本(取滤镜(照片.滤镜).名称键)}`));
+    if (照片.变焦) 区.appendChild(建节点('p', 'phone-photo-meta', 取文本('手机.镜头.变焦档').split('{倍}').join(String(照片.变焦))));
+    if (照片.前置) {
+      const 姿势 = 自拍姿势表.find(项 => 项.编号 === 照片.姿势);
+      区.appendChild(建节点('p', 'phone-photo-meta', 取文本('手机.镜头.自拍').split('{姿势}').join(姿势 ? 取文本(姿势.名称键) : 取文本('手机.镜头.姿势.微笑'))));
+    }
     const 删 = 界面按钮(取文本('删除'), () => this.删除照片(编号), 'phone-photo-delete');
     删.dataset.phonePhotoDelete = 编号;
     const 分 = 界面按钮(取文本('手机.分享'), () => this.分享照片到短信(照片), 'phone-photo-share');
@@ -1488,9 +1703,20 @@ export class 手机系统 {
 
   private 拍摄照片(): void {
     const 画布 = document.querySelector<HTMLCanvasElement>('#canvas-container canvas');
-    if (!画布) { this.相册错误 = true; this.渲染(); return; }
+    if (!画布) { this.相册错误 = true; this.相册提示 = ''; this.渲染(); return; }
+    if (this.截图.length >= 相册容量) {
+      this.相册提示 = 取文本('手机.相册.已满说明').split('{容量}').join(String(相册容量));
+      this.渲染();
+      return;
+    }
     let 图片: string;
     try { 图片 = this.应用滤镜拍照(画布); } catch { console.warn('手机.截图失败'); this.相册错误 = true; this.渲染(); return; }
+    const 检查 = 相册可新增(this.截图, 图片.length);
+    if (!检查.ok) {
+      this.相册提示 = 检查.原因 === '单张过大' ? 取文本('手机.相册.单张过大') : 取文本('手机.相册.空间不足');
+      this.渲染();
+      return;
+    }
     const 地点 = 最近地点(this.位置.x, this.位置.z);
     const 记录: 相册记录 = {
       id: crypto.randomUUID(),
@@ -1499,29 +1725,59 @@ export class 手机系统 {
       title: 取文本('手机.木兰纪元'),
       地点键: 地点.键,
       x: this.位置.x,
-      z: this.位置.z
+      z: this.位置.z,
+      滤镜: this.镜头设置值.滤镜,
+      变焦: this.镜头设置值.变焦,
+      ...(this.镜头设置值.前置 ? { 前置: true, 姿势: this.镜头设置值.姿势 } : {})
     };
-    this.截图 = [记录, ...this.截图].slice(0, 12);
+    this.截图 = [记录, ...this.截图].slice(0, 相册容量);
+    this.相册提示 = '';
     this.相册错误 = !this.保存相册();
+    this.通知自拍();
     this.渲染();
   }
 
   private 应用滤镜拍照(画布: HTMLCanvasElement): string {
-    const 样式 = 滤镜样式(this.镜头设置值.滤镜);
-    if (样式 === 'none') return 画布.toDataURL('image/jpeg', 0.82);
+    const 宽 = 画布.width || 640;
+    const 高 = 画布.height || 360;
     const 目标 = document.createElement('canvas');
-    目标.width = 画布.width || 640;
-    目标.height = 画布.height || 360;
+    目标.width = 宽;
+    目标.height = 高;
     const 上下文 = 目标.getContext('2d');
     if (!上下文) return 画布.toDataURL('image/jpeg', 0.82);
-    const 可滤镜 = 上下文 as CanvasRenderingContext2D & { filter: string };
-    可滤镜.filter = 样式;
-    可滤镜.drawImage(画布, 0, 0, 目标.width, 目标.height);
+    const 倍 = Math.max(1, Math.min(5, Number(this.镜头设置值.变焦) || 1));
+    const 裁宽 = Math.max(1, Math.floor(宽 / 倍));
+    const 裁高 = Math.max(1, Math.floor(高 / 倍));
+    const 起X = Math.floor((宽 - 裁宽) / 2);
+    const 起Y = Math.floor((高 - 裁高) / 2);
+    上下文.save();
+    if (this.镜头设置值.前置) {
+      上下文.translate(宽, 0);
+      上下文.scale(-1, 1);
+    }
+    上下文.drawImage(画布, 起X, 起Y, 裁宽, 裁高, 0, 0, 宽, 高);
+    上下文.restore();
+    if (this.镜头设置值.滤镜 !== '原色') {
+      const 参数 = 取滤镜(this.镜头设置值.滤镜).参数;
+      const 像素 = 上下文.getImageData(0, 0, 宽, 高);
+      const 数据 = 像素.data;
+      for (let 序号 = 0; 序号 < 数据.length; 序号 += 4) {
+        const 位置序号 = 序号 / 4;
+        const x = ((位置序号 % 宽) / Math.max(1, 宽 - 1)) * 2 - 1;
+        const y = (Math.floor(位置序号 / 宽) / Math.max(1, 高 - 1)) * 2 - 1;
+        const 颜色 = 滤镜像素(参数, [数据[序号], 数据[序号 + 1], 数据[序号 + 2]], { x, y });
+        数据[序号] = 颜色[0];
+        数据[序号 + 1] = 颜色[1];
+        数据[序号 + 2] = 颜色[2];
+      }
+      上下文.putImageData(像素, 0, 0);
+    }
     return 目标.toDataURL('image/jpeg', 0.82);
   }
 
   private 删除照片(编号: string): void {
     this.截图 = this.截图.filter(项 => 项.id !== 编号);
+    this.相册提示 = '';
     this.相册错误 = !this.保存相册();
     if (this.页面栈.当前().应用 === 'photos') this.渲染();
   }
@@ -1899,6 +2155,8 @@ export class 手机系统 {
   }
 
 
+  private readonly 更新状态栏处理 = () => this.更新状态栏();
+
   private 更新状态栏(): void {
     const 时间 = document.getElementById('phone-time');
     const 电量 = document.getElementById('phone-battery');
@@ -1912,6 +2170,21 @@ export class 手机系统 {
     if (通缉) 设置文本(通缉, this.上次通缉 > 0 ? '★'.repeat(this.上次通缉) : '');
     const 电池 = (navigator as Navigator & { getBattery?: () => Promise<{ level: number; charging: boolean }> }).getBattery;
     if (电量 && 电池) 电池.call(navigator).then(状态 => { if (电量.isConnected) 设置文本(电量, `${Math.round(状态.level * 100)}%${状态.charging ? '⚡' : ''}`); }).catch(() => {});
+    this.更新通知角标();
+  }
+
+  private 更新通知角标(): void {
+    if (!this.可见()) return;
+    const 节点 = 取状态栏通知();
+    if (!节点) return;
+    const 数量 = 未读通知数(this.建通知条目());
+    const 角标 = 节点.querySelector<HTMLElement>('.phone-bell-badge');
+    节点.dataset.phoneUnread = String(数量);
+    节点.setAttribute('aria-label', `${取文本('手机.通知中心')} ${数量}`);
+    if (角标) {
+      角标.hidden = 数量 === 0;
+      角标.textContent = 数量 > 99 ? '99+' : String(数量);
+    }
   }
 
   private 读取银行资产(): void {
@@ -1929,12 +2202,29 @@ export class 手机系统 {
       标题.textContent = 取文本('手机.银行.标题');
       const 资产 = document.createElement('dl');
       资产.className = 'phone-bank-assets';
-      for (const [名称键, 值, 类名] of [['银行.现金', this.银行.可见金额(), 'cash'], ['银行.余额', this.银行.可见存款(), 'bank']] as const) {
+      this.刷新待领取();
+      const 现金 = this.银行.可见金额();
+      const 存款 = this.银行.可见存款();
+      const 钱包 = 钱包分层(现金 ?? 0, 存款 ?? 0, this.待领取现金);
+      面板.dataset.walletCash = String(钱包.现金);
+      面板.dataset.walletBank = String(钱包.银行);
+      面板.dataset.walletPending = String(钱包.待领取);
+      面板.dataset.walletTotal = String(钱包.总资产);
+      for (const [名称键, 值, 类名] of [['银行.现金', 现金, 'cash'], ['银行.余额', 存款, 'bank'], ['手机.钱包.待领取', this.银行在线 ? this.待领取现金 : null, 'pending']] as const) {
         const 项 = document.createElement('div');
         项.className = `phone-bank-asset ${类名}`;
         项.append(建节点('dt', '', 取文本(名称键)), 建节点('dd', '', 值 === null ? '—' : `$${值.toLocaleString('en-US')}`));
         资产.appendChild(项);
       }
+      const 合计 = 建节点('div', 'phone-bank-total');
+      合计.dataset.walletTotal = String(钱包.总资产);
+      合计.append(建节点('dt', '', 取文本('手机.钱包.总资产')), 建节点('dd', '', this.银行在线 ? `$${钱包.总资产.toLocaleString('en-US')}` : '—'));
+      资产.appendChild(合计);
+      const 结算 = 界面按钮(取文本('手机.钱包.结算'), () => this.结算待领取(), 'phone-wallet-claim');
+      结算.dataset.walletClaim = String(this.待领取编号.length);
+      结算.disabled = !this.银行在线 || this.待领取编号.length === 0;
+      资产.appendChild(结算);
+      if (this.钱包结算提示) 资产.appendChild(建节点('p', 'phone-share-status', this.钱包结算提示));
       const 状态行 = document.createElement('p');
       状态行.setAttribute('role', 'status');
       状态行.textContent = this.银行状态文案();
@@ -2471,10 +2761,13 @@ export class 手机系统 {
 
   private 渲染音乐(body: HTMLElement): void {
     const 信息 = this.电台信息();
+    const 品牌 = 取应用品牌('music');
     const 面板 = 建节点('section', 'phone-music');
     body.dataset.phoneMusic = 'ready';
+    body.dataset.phoneWaink = '1';
     面板.dataset.radioOn = String(Boolean(信息));
-    const 标题 = 建节点('h3', '', 取文本('手机.音乐.标题'));
+    const 标题 = 建节点('h3', 'phone-waink-brand', 品牌 ? 取文本(品牌.品牌键) : 取文本('手机.音乐.标题'));
+    标题.dataset.wainkBrand = 品牌?.品牌键 ?? '';
     const 状态行 = 建节点('p', 'phone-radio-status', 信息 ? `${信息.台标} · ${信息.曲目} · ${信息.流派}` : 取文本('手机.音乐.未开启'));
     const 轨道 = 建节点('span', 'phone-radio-progress');
     轨道.setAttribute('role', 'progressbar');
@@ -2483,7 +2776,7 @@ export class 手机系统 {
     const 列表 = 建节点('div', 'phone-radio-list');
     for (const 电台 of 电台视图列表(this.电台收藏)) {
       const 行 = 建节点('div', 'phone-radio-row');
-      const 选台 = 界面按钮(`${取文本(电台.台标键)} · ${取文本(电台.曲目键)} · ${电台.流派}`, () => this.切换电台(电台.编号), 'phone-radio-pick');
+      const 选台 = 界面按钮(`${取文本(电台.台标键)} · ${电台.流派}`, () => this.切换电台(电台.编号), 'phone-radio-pick');
       选台.dataset.radioStation = String(电台.编号);
       选台.setAttribute('aria-pressed', String(信息?.编号 === 电台.编号));
       const 收藏 = 界面按钮(电台.收藏 ? '★' : '☆', () => {
@@ -2495,6 +2788,20 @@ export class 手机系统 {
       收藏.setAttribute('aria-pressed', String(电台.收藏));
       行.append(选台, 收藏);
       列表.appendChild(行);
+      const 曲目区 = 建节点('ol', 'phone-waink-tracks');
+      const 曲目列表 = 电台表[电台.编号]?.曲目键 ?? [];
+      for (const 曲目键 of 曲目列表) {
+        const 项 = 建节点('li', 'phone-waink-track');
+        const 曲名 = 取文本(曲目键);
+        const 播放 = 界面按钮(曲名, () => this.切换电台(电台.编号), 'phone-waink-track-play');
+        播放.dataset.radioStation = String(电台.编号);
+        播放.dataset.radioTrack = 曲目键;
+        播放.setAttribute('aria-pressed', String(Boolean(信息 && 信息.编号 === 电台.编号 && 信息.曲目 === 曲名)));
+        if (信息 && 信息.编号 === 电台.编号 && 信息.曲目 === 曲名) 项.setAttribute('aria-current', 'true');
+        项.appendChild(播放);
+        曲目区.appendChild(项);
+      }
+      列表.appendChild(曲目区);
     }
     面板.appendChild(列表);
     const 音量 = document.createElement('input');
@@ -2534,9 +2841,36 @@ export class 手机系统 {
     const 存款 = this.银行.可见存款();
     if (金额[0]) 金额[0].textContent = 现金 === null ? '—' : `$${现金.toLocaleString('en-US')}`;
     if (金额[1]) 金额[1].textContent = 存款 === null ? '—' : `$${存款.toLocaleString('en-US')}`;
+    this.刷新待领取();
+    const 钱包 = 钱包分层(现金 ?? 0, 存款 ?? 0, this.待领取现金);
+    if (金额[2]) 金额[2].textContent = this.银行在线 ? `$${钱包.待领取.toLocaleString('en-US')}` : '—';
+    const 合计 = 面板.querySelector<HTMLElement>('.phone-bank-total dd');
+    if (合计) 合计.textContent = this.银行在线 ? `$${钱包.总资产.toLocaleString('en-US')}` : '—';
+    面板.dataset.walletPending = String(钱包.待领取);
+    面板.dataset.walletTotal = String(钱包.总资产);
+    const 结算按钮 = 面板.querySelector<HTMLButtonElement>('.phone-wallet-claim');
+    if (结算按钮) {
+      结算按钮.dataset.walletClaim = String(this.待领取编号.length);
+      结算按钮.disabled = !this.银行在线 || this.待领取编号.length === 0;
+    }
     const 消息 = 面板.querySelector('[role="status"]');
     if (消息) 消息.textContent = this.银行状态文案();
     this.同步银行按钮(面板);
+  }
+
+  private 结算待领取(): void {
+    if (!this.银行在线) { this.钱包结算提示 = 取文本('手机.钱包.离线'); this.渲染(); return; }
+    this.刷新待领取();
+    const 编号 = this.待领取编号;
+    if (!编号.length) { this.钱包结算提示 = 取文本('手机.钱包.无可结算'); this.渲染(); return; }
+    const 世界 = this.取世界客户端();
+    if (!世界?.发送动作) { this.钱包结算提示 = 取文本('手机.钱包.离线'); this.渲染(); return; }
+    for (const id of 编号) 世界.发送动作('achievement:claim', { id });
+    this.已结算成就 = [...new Set([...this.已结算成就, ...编号])].slice(-512);
+    this.保存成就结算();
+    this.刷新待领取();
+    this.钱包结算提示 = 取文本('手机.钱包.结算中');
+    this.渲染();
   }
 
   private 应用焦点(): void {
@@ -2615,6 +2949,15 @@ export class 手机系统 {
     const z = Number(载荷.z);
     const 地点键 = Number.isFinite(x) && Number.isFinite(z) ? 最近地点(x, z).键 : '';
     if (事件转新闻类别(类型) || 类型 === 'player:died') this.追加事件({ type: 类型, 时间: Date.now(), 地点键 });
+    const 自己id = (window as { __leonidaSelfId?: string }).__leonidaSelfId;
+    const 本人事件 = typeof 详情.actorId !== 'string' || !自己id || 详情.actorId === 自己id;
+    if (类型 === 'achievement:claimed' && typeof 载荷.id === 'string' && 载荷.id.length > 0 && 本人事件) {
+      this.已结算成就 = [...new Set([...this.已结算成就, 载荷.id])].slice(-512);
+      this.保存成就结算();
+      this.刷新待领取();
+      this.钱包结算提示 = 取文本('手机.钱包.已结算');
+      if (this.可见() && this.页面栈.当前().应用 === 'bank') this.渲染();
+    }
     this.刷新新闻();
     if (!this.可见()) return;
     const 当前 = this.页面栈.当前();
@@ -2632,7 +2975,7 @@ export class 手机系统 {
   }
 
   private 读取偏好(): void {
-    this.应用顺序 = 规整应用顺序(this.读取本地(手机存储.应用顺序), this.注册表.列表().map(项 => 项.编号));
+    this.应用顺序 = 规整应用顺序(this.读取本地(手机存储.应用顺序), [...默认应用顺序]);
     this.屏蔽 = 规整信件状态(this.读取本地(手机存储.屏蔽));
     this.通知已读 = 规整信件状态(this.读取本地(手机存储.通知已读));
     this.流水 = 规整流水(this.读取本地(手机存储.银行流水));
@@ -2660,6 +3003,30 @@ export class 手机系统 {
     this.写入本地(手机存储.音量, this.音量);
   }
 
+  private 读取成就结算(): void {
+    const 原始 = this.读取本地(手机存储.成就结算);
+    this.已结算成就 = Array.isArray(原始) ? 原始.filter(项 => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64).slice(-512) as string[] : [];
+    this.刷新待领取();
+  }
+
+  private 保存成就结算(): void {
+    this.已结算成就 = [...new Set(this.已结算成就)].slice(-512);
+    this.写入本地(手机存储.成就结算, this.已结算成就);
+  }
+
+  private 刷新待领取(): void {
+    const 待领 = 待领成就现金(取成就状态());
+    const 已结算 = new Set(this.已结算成就);
+    const 编号 = 待领.编号.filter(id => !已结算.has(id));
+    let 现金 = 0;
+    for (const id of 编号) {
+      const 定义 = 成就注册表.find(项 => 项.id === id);
+      现金 += Math.max(0, Math.floor(Number(定义?.奖励.现金) || 0));
+    }
+    this.待领取编号 = 编号;
+    this.待领取现金 = Math.min(现金, 1000000000);
+  }
+
   private 保存线程(): void {
     this.写入本地(手机存储.短信线程, this.线程存档);
   }
@@ -2671,7 +3038,7 @@ export class 手机系统 {
   private 应用角标(编号: string): number {
     if (编号 === 'messages') return 未读总数(this.短信) + 短信线程视图(this.线程存档).reduce((合计, 项) => 合计 + 项.未读, 0);
     if (编号 === 'mail') return 未读信件数(信件表.map(项 => 项.编号), this.邮件状态);
-    if (编号 === 'news') return Math.min(9, this.新闻.length);
+    if (编号 === 'news') return 应用未读通知数(this.建通知条目(), 'news');
     return 0;
   }
 
@@ -2862,5 +3229,4 @@ export class 手机系统 {
   }
   private 短视频帧数 = 0;
   private 已渲染页面 = '';
-  private 相册错误 = false;
 }

@@ -2,7 +2,7 @@ import { 取文本 } from '../locales/index.js';
 
 export const 离线缓存配置 = Object.freeze({
   缓存前缀: 'gta6-离线',
-  当前版本: 'v3',
+  当前版本: 'v4',
   预热路径: 'service-worker.js',
   更新提示元素: 'game-toast'
 });

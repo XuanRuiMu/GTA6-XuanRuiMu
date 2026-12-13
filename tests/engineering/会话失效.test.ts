@@ -56,7 +56,8 @@ test('会话失效_受保护请求无令牌不发且401回收会话', () => {
   assert.ok(语音段.includes('if (!令牌) return;'), '语音合成无令牌不发请求');
   assert.ok(语音段.includes('if (响应认证失效(response.status)) 报告会话失效();'));
   assert.ok(源码.includes("if (this.已注销 || !读取令牌()) return;"), '无令牌或已注销不得重连');
-  assert.ok(源码.includes("if (message.code === 'AUTH_FAILED') { this.停止(); 报告会话失效(); return; }"));
+  assert.match(源码, /const 码 = 文本\(message\.code\);/, '错误码必须先归一成文本再比较');
+  assert.match(源码, /if \(码 === 'AUTH_FAILED'\) \{ this\.停止\(\); 报告会话失效\(\); return; \}/, 'AUTH_FAILED 必须停连接并上报会话失效');
   assert.ok(源码.includes('if (this.启动定时器) { window.clearInterval(this.启动定时器); this.启动定时器 = 0; }'), '注销后停掉输入轮询');
 });
 
