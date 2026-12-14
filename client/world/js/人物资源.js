@@ -50,11 +50,41 @@ export function 动画名称(名称列表, 期望) {
   return 名称列表.find(名称 => 名称.toLowerCase() === 期望) ?? 名称列表[0] ?? '';
 }
 
+function 量站立包围(模型) {
+  const 最小 = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const 最大 = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  const 点 = new THREE.Vector3();
+  const 收 = (v) => { 最小.min(v); 最大.max(v); };
+  模型.traverse(节点 => {
+    if (节点.isBone) { 收(节点.getWorldPosition(点)); return; }
+    if (节点.isSkinnedMesh) {
+      const 数 = 节点.geometry?.attributes?.position?.count ?? 0;
+      const 步 = Math.max(1, Math.floor(数 / 2000));
+      for (let i = 0; i < 数; i += 步) { 节点.getVertexPosition(i, 点).applyMatrix4(节点.matrixWorld); 收(点); }
+      return;
+    }
+    if (!节点.isMesh) return;
+    const 几何 = 节点.geometry;
+    if (!几何) return;
+    if (!几何.boundingBox) 几何.computeBoundingBox();
+    if (!几何.boundingBox) return;
+    for (const x of [几何.boundingBox.min.x, 几何.boundingBox.max.x]) {
+      for (const y of [几何.boundingBox.min.y, 几何.boundingBox.max.y]) {
+        for (const z of [几何.boundingBox.min.z, 几何.boundingBox.max.z]) {
+          点.set(x, y, z).applyMatrix4(节点.matrixWorld);
+          收(点);
+        }
+      }
+    }
+  });
+  return new THREE.Box3(最小, 最大);
+}
+
 function 量几何包围(模型) {
   const 盒 = new THREE.Box3();
   const 部件盒 = new THREE.Box3();
   模型.traverse(节点 => {
-    if (节点.isBone) { 盒.expandByPoint(节点.getWorldPosition(new THREE.Vector3())); return; }
+    if (节点.isBone) return;
     const 几何 = 节点.geometry;
     if (!几何) return;
     if (!几何.boundingBox) 几何.computeBoundingBox();
@@ -68,13 +98,14 @@ function 量几何包围(模型) {
 export function 准备人物模型(源模型, 身高 = 1.75) {
   const 模型 = 骨骼克隆(源模型);
   模型.updateMatrixWorld(true);
-  const 包围 = 量几何包围(模型);
-  const 尺寸 = 包围.getSize(new THREE.Vector3());
+  const 站立包围 = 量站立包围(模型);
+  const 尺寸 = 站立包围.getSize(new THREE.Vector3());
   if (!Number.isFinite(尺寸.y) || 尺寸.y <= 0) throw new Error('MODEL_EMPTY');
   const 比例 = 身高 / 尺寸.y;
   模型.scale.setScalar(比例);
-  模型.position.set(-(包围.min.x + 包围.max.x) * 0.5 * 比例, -包围.min.y * 比例, -(包围.min.z + 包围.max.z) * 0.5 * 比例);
+  模型.position.set(-(站立包围.min.x + 站立包围.max.x) * 0.5 * 比例, -站立包围.min.y * 比例, -(站立包围.min.z + 站立包围.max.z) * 0.5 * 比例);
   const 容器 = new THREE.Group();
+  容器.userData.剔除包围盒 = 量几何包围(模型);
   容器.add(模型);
   模型.traverse(节点 => {
     if (/weapon/i.test(节点.name || '') && (节点.isMesh || 节点.children?.some(子 => 子.isMesh))) 节点.visible = false;
