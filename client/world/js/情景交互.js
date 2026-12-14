@@ -4,12 +4,12 @@ import { 选取锁定目标, 生成选项, 结算情景, 默认锁定参数 } fr
 import { 商店表, 商店顺序, 店内距离 } from '../../../shared/domain/商店实体.js';
 import { 情境交互提示 } from '../../ui/情境交互提示.js';
 import { 世界飘字 } from './世界飘字.js';
+import { 有模态面板 } from '../../ui/模态面板.js';
 
 const 收集半径 = 默认锁定参数.最大距离 + 4;
 const 刷新毫秒 = 90;
 const 恐慌起始秒 = 0;
 const 恐慌结束秒 = 1e9;
-const 阻塞节点 = ['phone-system', 'fullmap-modal', 'pause-panel', 'settings-panel', 'tutorial-panel', 'social-panel', 'heist-panel', 'wardrobe-panel'];
 const 槽按键动作 = Object.freeze({
   平静: '情境平静',
   敌对: '情境敌对',
@@ -23,11 +23,6 @@ const 标点键名 = Object.freeze({ Comma: ',', Period: '.', Slash: '/', Semico
 function 取有限数(值) {
   const 数 = Number(值);
   return Number.isFinite(数) ? 数 : 0;
-}
-
-function 节点可见(编号) {
-  const 节点 = document.getElementById(编号);
-  return Boolean(节点) && !节点.hidden && !节点.classList.contains('hidden');
 }
 
 export class 情景交互 {
@@ -80,7 +75,7 @@ export class 情景交互 {
   界面可交互() {
     if (!document.body || document.body.classList.contains('game-paused')) return false;
     if (this.控制器?.activeMode !== 'person') return false;
-    for (const 编号 of ['entry-screen', 'auth-screen', ...阻塞节点]) if (节点可见(编号)) return false;
+    if (有模态面板()) return false;
     return true;
   }
 

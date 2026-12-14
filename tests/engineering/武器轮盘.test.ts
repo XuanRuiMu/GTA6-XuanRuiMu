@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs';
 import { 构建轮盘视图 } from '../../client/ui/武器轮盘.js';
 import { 近战状态视图 } from '../../client/ui/双持HUD.js';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
-import { 安装近战键鼠输入, 闪避方向自按键, 近战按键表 } from '../../client/ui/战斗输入.js';
+import { 安装近战键鼠输入, 闪避方向自按键, 近战键位 } from '../../client/ui/战斗输入.js';
 import { 轮盘参数, 槽位角度, 方向转槽位, 页签槽位, 规范页签 } from '../../shared/domain/轮盘几何.js';
+import { 默认键鼠绑定 } from '../../shared/domain/输入方案.js';
 
 const 读 = (相对: string) => readFileSync(new URL(`../../${相对}`, import.meta.url), 'utf8');
 
@@ -89,8 +90,10 @@ test('协议_格挡闪避擒拿处决意图都可解析且旧报文兼容', () =
 });
 
 test('近战输入_闪避方向按键与键位表', () => {
-  assert.equal(近战按键表.格挡, 'KeyQ');
-  assert.equal(近战按键表.闪避, 'KeyB');
+  assert.deepEqual([...近战键位('格挡')], [...默认键鼠绑定.格挡]);
+  assert.deepEqual([...近战键位('闪避')], [...默认键鼠绑定.闪避]);
+  assert.deepEqual([...近战键位('擒拿')], [...默认键鼠绑定.擒拿]);
+  assert.deepEqual([...近战键位('挣脱')], [...默认键鼠绑定.挣脱]);
   assert.equal(闪避方向自按键({ KeyW: true }), '前');
   assert.equal(闪避方向自按键({ KeyA: true }), '左');
   assert.equal(闪避方向自按键({ KeyD: true }), '右');

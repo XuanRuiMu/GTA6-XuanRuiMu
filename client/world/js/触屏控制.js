@@ -1,5 +1,6 @@
 import { 订阅语言变更, 取文本 } from '../../locales/index.js';
 import { 读取失焦释放 } from './输入设置.js';
+import { 有模态面板 } from '../../ui/模态面板.js';
 import { 现在锁竖屏 } from '../../ui/竖屏闸门.js';
 import { 开火事件名, 武器可连发 } from '../../ui/战斗输入.js';
 import { 读取触屏参数 } from '../../input/输入参数.js';
@@ -17,17 +18,12 @@ import {
 } from '../../../shared/domain/可访问性偏好.js';
 
 const 满推冲刺毫秒 = 200;
-const 面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'entry-screen', 'auth-screen', 'death-screen'];
-
 function 取当前武器() {
   return globalThis.__leonidaWorld?.快照?.self?.weapon ?? null;
 }
 
 function 有打开面板() {
-  return 面板编号.some(id => {
-    const 元素 = document.getElementById(id);
-    return Boolean(元素) && !元素.hidden && !元素.classList.contains('hidden');
-  });
+  return 有模态面板();
 }
 
 const 近战触控按钮表 = Object.freeze([

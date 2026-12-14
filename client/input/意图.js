@@ -1,4 +1,5 @@
 import { 事件键码, 解析 } from './绑定.js';
+import { 有模态面板 } from '../ui/模态面板.js';
 
 export const 输入源 = Object.freeze({
   键盘: '键盘',
@@ -22,8 +23,6 @@ let 活跃源 = 输入源.键盘;
 let 锁定点击时刻 = Number.NEGATIVE_INFINITY;
 let 锁定点击指针 = null;
 let 栏位 = 1;
-
-const 面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'death-screen', 'atm-panel', 'economy-panel', 'inventory-panel'];
 
 function 现在() {
   try {
@@ -51,10 +50,7 @@ function 取源表(源) {
 export function 有打开面板() {
   try {
     if (typeof document === 'undefined') return false;
-    return 面板编号.some((id) => {
-      const 元素 = document.getElementById(id);
-      return Boolean(元素) && !元素.hidden && !元素.classList.contains('hidden');
-    });
+    return 有模态面板();
   } catch {
     return false;
   }

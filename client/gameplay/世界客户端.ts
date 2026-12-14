@@ -28,7 +28,7 @@ import { 渲染任务界面, 任务导航点, type 任务界面项 } from '../ui
 import { 协议版本, 编码视角, 读取敌人战术快照, 是连接级错误码 } from '../../shared/protocol/消息协议.js';
 import { 校验服务端消息 } from '../../shared/domain/快照校验.js';
 import { 日志实例 } from '../../shared/domain/日志.js';
-import { 双持HUD, 双持视图, 双持可用, 主动手反馈, 近战状态HUD, 近战状态视图, type 双持手 } from '../ui/双持HUD.js';
+import { 双持HUD, 双持视图, 双持可用, 主动手反馈, 近战状态HUD, 近战状态视图, 副手确认超时毫秒, type 双持手 } from '../ui/双持HUD.js';
 import { 武器轮盘 } from '../ui/武器轮盘.js';
 import { 安装近战键鼠输入, type 近战派发事件 } from '../ui/战斗输入.js';
 import { 处决参数, 环境处决提示表, type 环境处决类型 } from '../../shared/domain/近战领域.js';
@@ -616,6 +616,7 @@ export class 世界客户端 {
   }
   private readonly 输入定时器 = () => { if (!this.已注销) this.发送输入(); };
   private 已同步出生 = false;
+  private 协议不符 = false;
   private 空弹提示时刻 = -Infinity;
   private readonly 抢车QTE = new 抢车QTE界面();
   private readonly HUD = new 游戏HUD();
@@ -624,6 +625,8 @@ export class 世界客户端 {
   private readonly 轮盘 = new 武器轮盘({ 选择: (武器: string) => { if (是武器编号(武器)) this.发送('weapon:equip', { weaponId: 武器 }); }, 换装: 请求 => this.发送('weapon:swap', { 旧武器: 请求.旧武器, 新武器: 请求.新武器 }), 取消: () => this.闪烁提示(取文本('战斗.轮盘.已取消')) });
   private 近战输入: { 销毁(): void } | null = null;
   private 双持开启 = false;
+  private 副手请求At = 0;
+  private 副手待确认 = false;
   private 主动手: 双持手 = '右';
   private 车斗: { 销毁(): void; 刷新(): void } | null = null;
   private readonly 处理双持键 = (event: Event) => {
@@ -638,8 +641,14 @@ export class 世界客户端 {
         return;
       }
       this.双持开启 = !this.双持开启;
-      if (this.双持开启) this.发送('offhand:equip', { weaponId: 武器 });
-      else this.发送('offhand:drop');
+      if (this.双持开启) {
+        this.发送('offhand:equip', { weaponId: 武器 });
+        this.副手请求At = performance.now();
+        this.副手待确认 = true;
+      } else {
+        this.发送('offhand:drop');
+        this.副手待确认 = false;
+      }
       this.刷新双持();
       this.闪烁提示(this.双持开启 ? 主动手反馈(this.主动手) : 取文本('双持.已收起'));
       return;
@@ -653,14 +662,24 @@ export class 世界客户端 {
   };
   private 刷新双持(): void {
     const self = this.快照?.self ?? {};
-    this.双持.更新(双持视图({
+    const 视图 = 双持视图({
       weapon: self.weapon,
       weapons: self.weapons as Record<string, { magazine?: unknown; reserve?: unknown } | undefined> | undefined,
       副手: self.副手 as { 武器id: string; magazine: number; reserve: number } | null | undefined,
-      双持: this.双持开启,
       主动手: this.主动手
-    }));
-    this.HUD.设置双持(this.双持开启);
+    });
+    if (this.副手待确认) {
+      if (视图.服务端副手) this.副手待确认 = false;
+      else if (performance.now() - this.副手请求At > 副手确认超时毫秒) {
+        this.副手待确认 = false;
+        this.双持开启 = false;
+        this.闪烁提示(取文本('双持.不可用'));
+      }
+    } else if (this.双持开启 && !视图.服务端副手) {
+      this.双持开启 = false;
+    }
+    this.双持.更新(视图);
+    this.HUD.设置双持(视图.服务端副手);
   }
   private readonly 就绪装车斗 = (): void => { this.确保车斗(); this.注入射击地面高度(); };
   private 地面高度已注入 = false;
@@ -1437,7 +1456,7 @@ export class 世界客户端 {
     this.渲染好友();
   }
   private 连接(): void {
-    if (this.已注销 || !读取令牌()) return;
+    if (this.已注销 || this.协议不符 || !读取令牌()) return;
     const socket = new WebSocket(世界套接字地址(location));
     this.socket = socket;
     socket.onopen = () => {
@@ -1478,6 +1497,7 @@ export class 世界客户端 {
       }
       if (message.type === 'welcome') {
         if (数字(message.协议版本) !== 协议版本) {
+          this.协议不符 = true;
           this.设置状态(取文本('提示.版本不符'));
           window.dispatchEvent(new CustomEvent('leonida:protocol-mismatch', { detail: { 客户端: 协议版本, 服务端: 数字(message.协议版本) } }));
           socket.close();

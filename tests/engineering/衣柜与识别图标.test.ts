@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { 读取服装存档, 写入服装存档, 读取当前服装, 服装存储键, 衣柜按键, 换装事件 } from '../../client/ui/衣柜界面.js';
+import { 读取服装存档, 写入服装存档, 读取当前服装, 服装存储键, 衣柜按键列表, 换装事件 } from '../../client/ui/衣柜界面.js';
 import { 服装部位表, 服装物品表, 按部位列服装, 服装默认编号 } from '../../shared/domain/服装表.js';
 import {
   默认服装存档,
@@ -60,7 +60,7 @@ test('服装_规范化回落默认且界面读取同源且存档键与事件稳�
   assert.equal(读取当前服装(), 服装签名(默认服装存档()));
   assert.equal(写入服装存档({ 当前: { 上衣: '上衣.衬衫' } }).当前.上衣, '上衣.衬衫');
   assert.ok(服装存储键.startsWith('leonida.'));
-  assert.equal(衣柜按键, 'KeyL');
+  assert.deepEqual([...衣柜按键列表()], ['Digit0']);
   assert.equal(换装事件, 'leonida:换装');
 });
 

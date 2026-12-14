@@ -26,8 +26,8 @@ export function 读取敌人战术快照(源: unknown): 敌人战术快照字段
 }
 
 export const 模拟步长 = 1 / 20;
-export const 协议版本 = 17;
-export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14, 15, 16, 17]);
+export const 协议版本 = 18;
+export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
 
 const 连接级错误码 = new Set(['AUTH_FAILED', 'SESSION_REPLACED', 'NOT_AUTHENTICATED', 'PROTOCOL_MISMATCH']);
 
@@ -127,6 +127,7 @@ export type 客户端消息 =
   | { type: 'garage:sell'; vehicleId: string }
   | { type: 'garage:insure'; vehicleId: string }
   | { type: 'garage:recover'; vehicleId: string }
+  | { type: 'garage:register'; vehicleId: string }
   | { type: 'mod:install'; vehicleId: string; 类别: string }
   | { type: 'mod:remove'; vehicleId: string; 类别: string }
   | { type: 'bank:deposit'; amount: number }
@@ -342,6 +343,7 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'garage:sell') return 是字符串(data.vehicleId, 64) ? { type: 'garage:sell', vehicleId: data.vehicleId } : null;
   if (data.type === 'garage:insure') return 是字符串(data.vehicleId, 64) ? { type: 'garage:insure', vehicleId: data.vehicleId } : null;
   if (data.type === 'garage:recover') return 是字符串(data.vehicleId, 64) ? { type: 'garage:recover', vehicleId: data.vehicleId } : null;
+  if (data.type === 'garage:register') return 是字符串(data.vehicleId, 64) ? { type: 'garage:register', vehicleId: data.vehicleId } : null;
   if (data.type === 'mod:install') return 是字符串(data.vehicleId, 64) && 是字符串(data.类别, 16) ? { type: 'mod:install', vehicleId: data.vehicleId, 类别: data.类别 } : null;
   if (data.type === 'mod:remove') return 是字符串(data.vehicleId, 64) && 是字符串(data.类别, 16) ? { type: 'mod:remove', vehicleId: data.vehicleId, 类别: data.类别 } : null;
   if (data.type === 'animal:interact') {

@@ -89,27 +89,31 @@ function 全找(节点: 假节点, 判据: (子: 假节点) => boolean): 假节�
   return 结果;
 }
 
-test('双持视图_两把同型号各出一块弹药且提到共用弹池', () => {
-  const 关 = 双持视图({ weapon: 'pistol', weapons: { pistol: { magazine: 12, reserve: 48 } } });
-  assert.equal(关.显示, false, '没开双持时不出双持面板');
-  const 开 = 双持视图({ weapon: 'pistol', weapons: { pistol: { magazine: 12, reserve: 48 } }, 双持: true, 主动手: '左' });
+test('双持视图_两把同型号各出一块弹药且以服务端副手为真源', () => {
+  const 关 = 双持视图({ weapon: 'pistol', weapons: { pistol: { magazine: 12, reserve: 48 } }, 副手: null });
+  assert.equal(关.显示, false, '服务端没有副手时不出双持面板');
+  const 开 = 双持视图({ weapon: 'pistol', weapons: { pistol: { magazine: 12, reserve: 48 } }, 主动手: '左', 副手: { 武器id: 'pistol', magazine: 12, reserve: 48 } });
   assert.equal(开.显示, true);
   assert.equal(开.块.length, 2, '左右手各一块弹药，不能挤成一个');
   assert.deepEqual(开.块.map(块 => 块.弹匣), [12, 12]);
   assert.deepEqual(开.块.map(块 => 块.备弹), [48, 48]);
   assert.deepEqual(开.块.map(块 => 块.剪影), ['pistol', 'pistol']);
-  assert.ok(开.块.every(块 => 块.共用弹池));
+  assert.ok(开.块.every(块 => !块.共用弹池), '服务端有独立副手时不得标共用弹池');
+  assert.equal(开.服务端副手, true);
   assert.equal(开.块.find(块 => 块.活动)?.手, '左');
+  const 配错 = 双持视图({ weapon: 'pistol', weapons: { pistol: { magazine: 12, reserve: 48 } }, 副手: { 武器id: 'smg', magazine: 5, reserve: 7 } });
+  assert.equal(配错.显示, false, '副手不是当前武器时不得出双持面板');
+  assert.ok(配错.块.every(块 => 块.共用弹池));
   assert.equal(双持可用('pistol'), true);
   assert.equal(双持可用('smg'), true);
   assert.equal(双持可用('rifle'), false, '步枪不参与双持');
-  assert.equal(双持视图({ weapon: 'rifle', weapons: { rifle: { magazine: 30, reserve: 90 } }, 双持: true }).显示, false);
+  assert.equal(双持视图({ weapon: 'rifle', weapons: { rifle: { magazine: 30, reserve: 90 } } }).显示, false);
 });
 
 test('双持HUD_DOM里两块弹药与两个剪影同屏', () => {
   装假环境();
   const HUD = new 双持HUD();
-  HUD.更新(双持视图({ weapon: 'pistol', weapons: { pistol: { magazine: 9, reserve: 30 } }, 双持: true }));
+  HUD.更新(双持视图({ weapon: 'pistol', weapons: { pistol: { magazine: 9, reserve: 30 } }, 副手: { 武器id: 'pistol', magazine: 9, reserve: 30 } }));
   const 容器 = 按id找(双持HUD容器id);
   assert.ok(容器, '容器必须挂到 body');
   assert.equal(容器.dataset.visible, '1');
@@ -129,13 +133,13 @@ test('双持HUD_DOM里两块弹药与两个剪影同屏', () => {
 test('双持HUD_主副切换有可见反馈', () => {
   装假环境();
   const HUD = new 双持HUD();
-  HUD.更新(双持视图({ weapon: 'smg', weapons: { smg: { magazine: 30, reserve: 60 } }, 双持: true, 主动手: '右' }));
+  HUD.更新(双持视图({ weapon: 'smg', weapons: { smg: { magazine: 30, reserve: 60 } }, 主动手: '右' }));
   const 容器 = 按id找(双持HUD容器id) as 假节点;
   const 右块 = 全找(容器, 子 => 子.dataset.hand === '右')[0];
   const 左块 = 全找(容器, 子 => 子.dataset.hand === '左')[0];
   assert.equal(右块.dataset.active, '1');
   assert.equal(左块.dataset.active, '0');
-  HUD.更新(双持视图({ weapon: 'smg', weapons: { smg: { magazine: 30, reserve: 60 } }, 双持: true, 主动手: '左' }));
+  HUD.更新(双持视图({ weapon: 'smg', weapons: { smg: { magazine: 30, reserve: 60 } }, 主动手: '左' }));
   assert.equal(左块.dataset.active, '1', '换手后左手必须高亮');
   assert.equal(左块.dataset.flash, '1', '换手必须有闪烁反馈');
   assert.ok(主动手反馈('左').includes('左手'));

@@ -1,4 +1,6 @@
 import { 取文本 } from '../locales/index.js';
+import { 动作键 } from '../input/绑定.js';
+import { 默认键鼠绑定 } from '../../shared/domain/输入方案.js';
 import { 服装部位表, 按部位列服装, 取服装物品, type 服装部位 } from '../../shared/domain/服装表.js';
 import {
   默认服装存档,
@@ -13,7 +15,11 @@ import {
 } from '../../shared/domain/服装领域.js';
 
 export { 服装存储键 };
-export const 衣柜按键 = 'KeyL';
+export function 衣柜按键列表(): readonly string[] {
+  const 绑定 = 动作键('衣柜');
+  return Array.isArray(绑定) && 绑定.length > 0 ? 绑定 : 默认键鼠绑定.衣柜 ?? [];
+}
+
 export const 换装事件 = 'leonida:换装';
 
 export function 读取服装存档(): 服装存档 {
@@ -40,7 +46,7 @@ export class 衣柜界面 {
   private 存档 = 读取服装存档();
   private 当前部位: 服装部位 = 服装部位表[0];
   private readonly 按键 = (事件: KeyboardEvent): void => {
-    if (事件.code !== 衣柜按键 || 事件.repeat || 事件.ctrlKey || 事件.metaKey || 事件.altKey) return;
+    if (!衣柜按键列表().includes(事件.code) || 事件.repeat || 事件.ctrlKey || 事件.metaKey || 事件.altKey) return;
     const 目标 = 事件.target as HTMLElement | null;
     if (目标 && (目标.tagName === 'INPUT' || 目标.tagName === 'TEXTAREA' || 目标.isContentEditable)) return;
     事件.preventDefault();

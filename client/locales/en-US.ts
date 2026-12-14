@@ -4241,6 +4241,7 @@ export const 文本 = {
   '设置.动作.格挡': 'Block',
   '设置.动作.闪避': 'Dodge',
   '设置.动作.擒拿': 'Grapple',
+  '设置.动作.衣柜': 'Wardrobe',
   '设置.动作.挣脱': 'Break free',
   '设置.动作.处决': 'Execute',
   '设置.动作.上车': 'Enter vehicle',

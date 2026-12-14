@@ -3,6 +3,7 @@ import { 取文本 } from '../locales/index.js';
 
 export const 双持可用武器: readonly string[] = Object.freeze(武器顺序.filter(编号 => 武器表[编号].携行类别 === '手枪'));
 export const 双持HUD容器id = 'dual-wield-hud';
+export const 副手确认超时毫秒 = 1200;
 
 export type 双持手 = '左' | '右';
 
@@ -26,6 +27,7 @@ export type 双持视图数据 = {
   主动手: 双持手;
   块: 双持块[];
   提示: string;
+  服务端副手: boolean;
 };
 
 function 数值(值: unknown, 回退 = 0): number {
@@ -39,19 +41,18 @@ export function 双持可用(武器: unknown): boolean {
 export function 双持视图(状态: {
   weapon?: unknown;
   weapons?: Record<string, 武器槽数据 | undefined>;
-  双持?: boolean;
   主动手?: 双持手;
   副手?: 副手数据;
 } = {}): 双持视图数据 {
   const 武器 = typeof 状态.weapon === 'string' ? 状态.weapon : 'fists';
   const 定义 = 是武器编号(武器) ? 武器表[武器] : null;
   const 槽 = 状态.weapons?.[武器];
-  const 显示 = 状态.双持 === true && 双持可用(武器) && Boolean(槽);
   const 主动手: 双持手 = 状态.主动手 === '左' ? '左' : '右';
   const 主弹匣 = Math.max(0, Math.floor(数值(槽?.magazine)));
   const 主备弹 = Math.max(0, Math.floor(数值(槽?.reserve)));
   const 副手 = 状态.副手 && typeof 状态.副手 === 'object' ? 状态.副手 : null;
   const 副手匹配 = 副手?.武器id === 武器;
+  const 显示 = 副手匹配 && 双持可用(武器) && Boolean(槽);
   const 副弹匣 = 副手匹配 ? Math.max(0, Math.floor(数值(副手?.magazine))) : 主弹匣;
   const 副备弹 = 副手匹配 ? Math.max(0, Math.floor(数值(副手?.reserve))) : 主备弹;
   const 块: 双持块[] = (['左', '右'] as const).map(手 => {
@@ -71,7 +72,8 @@ export function 双持视图(状态: {
     武器名称: 定义 ? 取文本(定义.nameKey) : '',
     主动手,
     块,
-    提示: 取文本('双持.提示')
+    提示: 取文本('双持.提示'),
+    服务端副手: 副手匹配
   };
 }
 

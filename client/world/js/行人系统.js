@@ -470,8 +470,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
 
   function 取通缉星() {
     const 自己 = globalThis.__leonidaWorld?.快照?.self;
-    const 通缉 = 自己?.通缉;
-    const 值 = typeof 通缉 === 'number' ? 通缉 : Number(通缉?.等级 ?? 通缉?.星级 ?? 自己?.通缉星级 ?? 自己?.wanted ?? 0);
+    const 值 = Number(自己?.wantedLevel);
     return Number.isFinite(值) ? Math.max(0, Math.min(5, 值)) : 0;
   }
 

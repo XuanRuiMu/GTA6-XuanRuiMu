@@ -7,6 +7,7 @@ import type { 多人角色 } from './gameplay/多人角色.js';
 import type { 设置与引导 } from './ui/设置与引导.js';
 import type { 经济交互 } from './gameplay/经济交互.js';
 import './ui/背包界面.css';
+import { 有模态面板 } from './ui/模态面板.js';
 import { 填充界面, 取文本, 确保语言载入 } from './locales/index.js';
 import { 安装手柄震动 } from './ui/手柄震动.js';
 import { 安装输入设备切换 } from './ui/输入提示.js';
@@ -226,10 +227,7 @@ function 游戏中(): boolean {
 function 切换暂停(目标?: boolean): void {
   const panel = document.getElementById('pause-panel');
   if (!panel || !游戏中()) return;
-  for (const id of ['phone-system', 'fullmap-modal', 'settings-panel', 'tutorial-panel', 'social-panel']) {
-    const 面板 = document.getElementById(id);
-    if (面板 && !面板.classList.contains('hidden')) return;
-  }
+  if (有模态面板(document, ['pause-panel', 'weapon-wheel'])) return;
   const 暂停 = 目标 ?? !document.body.classList.contains('game-paused');
   panel.classList.toggle('hidden', !暂停);
   document.body.classList.toggle('game-paused', 暂停);

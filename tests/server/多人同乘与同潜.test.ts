@@ -332,13 +332,14 @@ test('传送_驾车中被拒_下车后落到地图点且一帧后不被拉回', 
   assert.equal(房间.动作('a', 'enter', 'car-1'), true, '完全可以走回载具再上');
 });
 
-test('协议_版本升到十且兼容上一版', () => {
-  assert.equal(协议版本, 17);
-  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15, 16, 17]);
+test('协议_版本随新消息升档且兼容上一版', () => {
+  assert.equal(协议版本, 18);
+  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
   assert.equal(协议兼容(9), true);
   assert.equal(协议兼容(10), true);
   assert.equal(协议兼容(11), true);
-  assert.equal(协议兼容(16), true);
   assert.equal(协议兼容(17), true);
+  assert.equal(协议兼容(18), true);
   assert.equal(协议兼容(8), false);
+  assert.equal(协议兼容(19), false);
 });

@@ -1,15 +1,11 @@
 import { 是否在输入框打字 } from './城市配置.js';
 import { 读取手柄参数, 摇杆向量, 扳机值, 死区映射 } from '../../ui/手柄参数.js';
 import { 读取手柄映射 } from '../../ui/手柄映射.js';
+import { 有模态面板 } from '../../ui/模态面板.js';
 
 const BUTTON_COUNT = 17;
-const 面板编号 = ['settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel', 'pause-panel', 'weapon-wheel', 'entry-screen', 'auth-screen', 'death-screen'];
-
 function 有打开面板() {
-  return 面板编号.some(id => {
-    const 元素 = document.getElementById(id);
-    return Boolean(元素) && !元素.hidden && !元素.classList.contains('hidden');
-  });
+  return 有模态面板();
 }
 
 function axis(value) {

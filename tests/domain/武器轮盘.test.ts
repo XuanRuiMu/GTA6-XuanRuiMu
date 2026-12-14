@@ -276,7 +276,6 @@ test('双持HUD_独立副手时隐藏共用弹池文案', () => {
     HUD.更新(双持视图({
       weapon: 'pistol',
       weapons: { pistol: { magazine: 12, reserve: 48 } },
-      双持: true,
       主动手: '右',
       副手: { 武器id: 'pistol', magazine: 5, reserve: 7 }
     }));
@@ -285,7 +284,7 @@ test('双持HUD_独立副手时隐藏共用弹池文案', () => {
     const 共用 = 全找(根!, 子 => 子.className === 'dual-shared')[0];
     assert.ok(共用);
     assert.equal(共用?.style.display, 'none');
-    HUD.更新(双持视图({ weapon: 'pistol', weapons: { pistol: { magazine: 12, reserve: 48 } }, 双持: true, 主动手: '右' }));
+    HUD.更新(双持视图({ weapon: 'pistol', weapons: { pistol: { magazine: 12, reserve: 48 } }, 主动手: '右' }));
     assert.equal(共用?.style.display, 'block');
     HUD.销毁();
     assert.equal(按id找(双持HUD容器id), null);

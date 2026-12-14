@@ -585,6 +585,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'garage:sell') return void 执行动作('garage:sell', message.vehicleId);
         if (message.type === 'garage:insure') return void 执行动作('garage:insure', message.vehicleId);
         if (message.type === 'garage:recover') return void 执行动作('garage:recover', message.vehicleId);
+        if (message.type === 'garage:register') return void 执行动作('garage:register', message.vehicleId);
         if (message.type === 'mod:install') return void 执行动作('mod:install', message.vehicleId, message.类别);
         if (message.type === 'mod:remove') return void 执行动作('mod:remove', message.vehicleId, message.类别);
         if (message.type === 'bank:deposit') return void 执行动作('bank:deposit', message.amount);

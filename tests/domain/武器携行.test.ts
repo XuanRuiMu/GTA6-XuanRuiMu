@@ -85,7 +85,6 @@ test('双持_副手数据独立时左右弹药各自结算', () => {
   const 独立 = 双持视图({
     weapon: 'pistol',
     weapons: { pistol: { magazine: 12, reserve: 48 } },
-    双持: true,
     主动手: '右',
     副手: { 武器id: 'pistol', magazine: 5, reserve: 7 }
   });
@@ -97,7 +96,6 @@ test('双持_副手数据独立时左右弹药各自结算', () => {
   const 左手 = 双持视图({
     weapon: 'pistol',
     weapons: { pistol: { magazine: 12, reserve: 48 } },
-    双持: true,
     主动手: '左',
     副手: { 武器id: 'pistol', magazine: 5, reserve: 7 }
   });
@@ -108,7 +106,6 @@ test('双持_副手数据独立时左右弹药各自结算', () => {
   const 不匹配 = 双持视图({
     weapon: 'pistol',
     weapons: { pistol: { magazine: 12, reserve: 48 } },
-    双持: true,
     主动手: '右',
     副手: { 武器id: 'smg', magazine: 5, reserve: 7 }
   });
@@ -116,11 +113,12 @@ test('双持_副手数据独立时左右弹药各自结算', () => {
   const 无副手 = 双持视图({
     weapon: 'smg',
     weapons: { smg: { magazine: 30, reserve: 60 } },
-    双持: true,
     主动手: '左'
   });
   assert.deepEqual(无副手.块.map(块 => [块.弹匣, 块.备弹, 块.共用弹池]), [[30, 60, true], [30, 60, true]]);
-  assert.equal(双持视图({ weapon: 'pistol', weapons: { pistol: {} }, 双持: false, 副手: { 武器id: 'pistol', magazine: 1 } }).显示, false);
+  assert.equal(无副手.显示, false);
+  assert.equal(双持视图({ weapon: 'pistol', weapons: { pistol: {} }, 副手: { 武器id: 'pistol', magazine: 1 } }).显示, true);
+  assert.equal(双持视图({ weapon: 'pistol', weapons: { pistol: {} }, 副手: null }).显示, false);
 });
 
 test('拥有表_兼容布尔表与玩家武器对象表且拒绝原型链', () => {
