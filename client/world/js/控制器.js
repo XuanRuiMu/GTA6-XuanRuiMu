@@ -145,6 +145,12 @@ export function 取实体改装倍率(实体) {
   return 取改装倍率(取载具改装(实体));
 }
 
+const 主旋翼模糊上限 = 0.13;
+
+export function 主旋翼模糊不透明度(在飞) {
+  return 在飞 ? 主旋翼模糊上限 : 0;
+}
+
 export function 组装车辆输入(按键, 车速) {
   const 键 = 按键 || {};
   const 前进 = 键.forward ? 1 : 0;
@@ -1147,7 +1153,7 @@ class 第三人称控制器管理 {
     const blurDiscMat = new THREE.MeshBasicNodeMaterial({
       color: 0xc8d8e8,
       transparent: true,
-      opacity: 0.13,
+      opacity: 主旋翼模糊不透明度(false),
       side: THREE.DoubleSide,
       depthWrite: false
     });
@@ -1201,6 +1207,8 @@ class 第三人称控制器管理 {
       mesh: root,
       tiltPivot,
       mainRotorPivot,
+      blurDisc,
+      blurDiscMaterial: blurDiscMat,
       tailRotorPivot,
       position: new THREE.Vector3(-110, 96, SPAWN_Z - 60),
       heading: 0.62,
@@ -1537,8 +1545,10 @@ class 第三人称控制器管理 {
   update(dt, elapsed, focusPos = null) {
     this.同步意图();
     const heli = this.entities.helicopter;
-    heli.mainRotorPivot.rotation.y += dt * 24.0;
-    heli.tailRotorPivot.rotation.x += dt * 32.0;
+    const 直升在飞 = this.activeMode === 'helicopter';
+    heli.mainRotorPivot.rotation.y += dt * (直升在飞 ? 24.0 : 0);
+    heli.tailRotorPivot.rotation.x += dt * (直升在飞 ? 32.0 : 0);
+    if (heli.blurDiscMaterial) heli.blurDiscMaterial.opacity = 主旋翼模糊不透明度(直升在飞);
 
     if (this.activeMode === 'person' && !this.serverVehicleId && !this.serverSwimming && !this.serverDiving) {
       this.updatePerson(dt, elapsed);
