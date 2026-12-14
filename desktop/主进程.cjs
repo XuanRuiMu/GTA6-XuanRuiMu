@@ -8,6 +8,7 @@ const path = require('node:path');
 
 const { 模式表, 默认模式, 归一模式, 下一模式, 读取模式, 写入模式 } = require('./窗口模式.cjs');
 const { 建登录存储 } = require('./登录存储.cjs');
+const { 建代理表, 取代理, 记会话, 取会话, 预热, 可重试 } = require('./上游连接.cjs');
 
 const 线上源地址 = process.env.GTA6_DESKTOP_ORIGIN || 'https://gta6.xuanruimu.top';
 const 应用名 = '侠盗猎车手';
@@ -21,6 +22,7 @@ const 客户端目录 =
   path.join(app.getAppPath(), 'dist', 'client');
 const 固定端口 = Number(process.env.GTA6_DESKTOP_PORT) || 47816;
 const 端口候选数 = 10;
+const 上游代理 = 建代理表();
 
 const 类型表 = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -117,6 +119,12 @@ function 绝对路径(路径名) {
   return 绝对;
 }
 
+function 缓存头(文件路径, 扩展名) {
+  if (扩展名 === '.html') return 'no-store';
+  if (文件路径.includes(`${path.sep}assets${path.sep}`)) return 'public, max-age=31536000, immutable';
+  return 'public, max-age=3600';
+}
+
 function 送出文件(请求, 响应, 文件路径, 状态码 = 200) {
   fs.stat(文件路径, (错误, 信息) => {
     if (错误 || !信息.isFile()) {
@@ -128,7 +136,7 @@ function 送出文件(请求, 响应, 文件路径, 状态码 = 200) {
     响应.writeHead(状态码, {
       'content-type': 取类型(扩展名),
       'content-length': 信息.size,
-      'cache-control': 扩展名 === '.html' ? 'no-store' : 'public, max-age=3600',
+      'cache-control': 缓存头(文件路径, 扩展名),
       'x-content-type-options': 'nosniff'
     });
     if (请求.method === 'HEAD') {
@@ -175,7 +183,7 @@ function 改写头部(请求, 目标, 保留连接 = false) {
   return 头部;
 }
 
-function 转发接口(请求, 响应) {
+function 转发接口(请求, 响应, 已重试 = false) {
   let 目标;
   try {
     目标 = 解析上游(请求);
@@ -185,11 +193,16 @@ function 转发接口(请求, 响应) {
     return;
   }
   const 头部 = 改写头部(请求, 目标);
-  const 上游 = (目标.protocol === 'http:' ? http : https).request(目标, { method: 请求.method, headers: 头部 }, (上游响应) => {
+  const 上游 = (目标.protocol === 'http:' ? http : https).request(目标, { method: 请求.method, headers: 头部, agent: 取代理(上游代理, 目标.protocol) }, (上游响应) => {
+    记会话(上游代理, 目标.host, 上游响应.socket);
     响应.writeHead(上游响应.statusCode || 502, 上游响应.headers);
     上游响应.pipe(响应);
   });
-  上游.on('error', () => {
+  上游.on('error', (错误) => {
+    if (!已重试 && !响应.headersSent && 可重试(请求.method, 错误)) {
+      转发接口(请求, 响应, true);
+      return;
+    }
     if (!响应.headersSent) 响应.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });
     响应.end(JSON.stringify({ code: 'GTA6_DESKTOP_UPSTREAM_UNREACHABLE' }));
   });
@@ -210,8 +223,9 @@ function 代理升级(请求, 套接字, 头部) {
   }
   const 安全 = 目标.protocol === 'https:';
   const 端口 = Number(目标.port) || (安全 ? 443 : 80);
+  const 会话 = 安全 ? 取会话(上游代理, 目标.host) : null;
   const 远端 = 安全
-    ? tls.connect({ host: 目标.hostname, port: 端口, servername: 目标.hostname })
+    ? tls.connect({ host: 目标.hostname, port: 端口, servername: 目标.hostname, ...(会话 ? { session: 会话 } : {}) })
     : net.connect({ host: 目标.hostname, port: 端口 });
   const 收摊 = () => {
     远端.destroy();
@@ -219,6 +233,7 @@ function 代理升级(请求, 套接字, 头部) {
   };
   远端.setNoDelay(true);
   远端.once(安全 ? 'secureConnect' : 'connect', () => {
+    if (安全) 记会话(上游代理, 目标.host, 远端);
     const 上游头部 = 改写头部(请求, 目标, true);
     const 头部行 = Object.entries(上游头部)
       .filter(([名]) => !['host', 'connection'].includes(名.toLowerCase()))
@@ -292,6 +307,8 @@ function 尝端口(端口) {
     服务.listen(端口, '127.0.0.1', () => {
       服务.removeAllListeners('error');
       服务.on('error', (错误) => console.error('GTA6_DESKTOP_SERVER_ERROR', 错误));
+      服务.keepAliveTimeout = 65000;
+      服务.headersTimeout = 70000;
       结束(服务.address().port);
     });
   });
@@ -443,6 +460,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     注册窗口通道();
+    void 预热(上游代理, 线上源地址);
     try {
       const 端口 = await 启动服务();
       创建窗口(端口, 读取模式(模式配置路径()));

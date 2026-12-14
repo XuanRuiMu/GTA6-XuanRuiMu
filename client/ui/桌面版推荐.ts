@@ -1,7 +1,6 @@
 import { 订阅语言变更, 取文本 } from '../locales/index.js';
 import { 桌面版下载地址 } from './桌面版地址.js';
-
-const 提示存储键 = 'leonida.desktopPromo.shown';
+import { 应显示横幅, 解析关闭记忆, 关闭记录, 横幅关闭键, 横幅旧键, type 横幅条件 } from './桌面版横幅策略.js';
 
 const 是否桌面壳 = (): boolean => {
   try {
@@ -26,40 +25,47 @@ const 是否本地地址 = (): boolean => {
 const 是否移动端标识 = (): boolean =>
   /Android|iPhone|iPad|iPod|Windows Phone|HarmonyOS|Mobile/i.test(navigator.userAgent);
 
-const 是否已提示 = (): boolean => {
+const 读指针条件 = (): { 精细指针: boolean; 悬停指针: boolean; 粗指针: boolean } => {
   try {
-    return localStorage.getItem(提示存储键) === '1';
+    return {
+      精细指针: window.matchMedia('(pointer: fine)').matches,
+      悬停指针: window.matchMedia('(hover: hover)').matches,
+      粗指针: window.matchMedia('(pointer: coarse)').matches
+    };
   } catch {
-    return true;
+    return { 精细指针: false, 悬停指针: false, 粗指针: false };
   }
 };
 
-const 标记已提示 = (): void => {
+const 取横幅条件 = (): 横幅条件 => ({
+  桌面壳: 是否桌面壳(),
+  本地地址: 是否本地地址(),
+  移动端: 是否移动端标识(),
+  ...读指针条件(),
+  视口宽: window.innerWidth
+});
+
+const 读关闭记忆 = (): string | null => {
   try {
-    localStorage.setItem(提示存储键, '1');
+    return localStorage.getItem(横幅关闭键) ?? localStorage.getItem(横幅旧键);
+  } catch {
+    return '1';
+  }
+};
+
+const 记录关闭 = (): void => {
+  try {
+    localStorage.setItem(横幅关闭键, 关闭记录(Date.now()));
   } catch {}
 };
 
 export function 应推荐桌面版(): boolean {
-  if (是否桌面壳()) return false;
-  if (是否本地地址()) return false;
-  if (是否移动端标识()) return false;
-  try {
-    if (!window.matchMedia('(pointer: fine)').matches) return false;
-    if (!window.matchMedia('(hover: hover)').matches) return false;
-    if (window.matchMedia('(pointer: coarse)').matches) return false;
-  } catch {
-    return false;
-  }
-  return window.innerWidth >= 1024;
+  return 应显示横幅(取横幅条件(), 解析关闭记忆(读关闭记忆()), Date.now());
 }
 
 export function 安装桌面版推荐(): void {
   if (!应推荐桌面版()) return;
-  if (是否已提示()) return;
-  const 原有 = document.getElementById('desktop-promo');
-  if (原有) return;
-  标记已提示();
+  if (document.getElementById('desktop-promo')) return;
 
   const 条幅 = document.createElement('aside');
   条幅.id = 'desktop-promo';
@@ -84,12 +90,24 @@ export function 安装桌面版推荐(): void {
   关闭.className = '桌面版推荐关闭';
   关闭.setAttribute('aria-label', 取文本('桌面版.关闭'));
   关闭.textContent = '×';
-  关闭.addEventListener('click', () => 条幅.remove());
+  关闭.addEventListener('click', () => {
+    记录关闭();
+    条幅.remove();
+  });
 
   条幅.append(文案, 下载, 关闭);
   document.body.appendChild(条幅);
 
+  window.addEventListener(
+    'leonida:world-ready',
+    () => {
+      条幅.remove();
+    },
+    { once: true }
+  );
+
   订阅语言变更(() => {
+    if (!条幅.isConnected) return;
     条幅.setAttribute('aria-label', 取文本('桌面版.标题'));
     文案.textContent = 取文本('桌面版.文案');
     下载.textContent = 取文本('桌面版.下载');

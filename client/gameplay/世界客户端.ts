@@ -570,6 +570,11 @@ export class 世界客户端 {
   private 已注销 = false;
   private 会话令牌 = '';
   private 最近位置 = { x: 0, y: 0, z: 0 };
+  private 坐标文本缓存 = '';
+  private 金额文本缓存 = '';
+  private 上次资产: 资产快照 = { cash: NaN, bank: NaN };
+  private 上次玩家数 = -1;
+  private 任务界面签名 = '';
   private 位置护栏已记 = false;
   private 本地模式 = 'person';
   private 船只速度 = 0;
@@ -1700,18 +1705,22 @@ export class 世界客户端 {
     const 实体位置 = 管理?.getActiveEntity?.()?.position;
     if (实体位置 && Number.isFinite(Number(实体位置.x)) && Number.isFinite(Number(实体位置.z))) {
       this.最近位置 = { x: Number(实体位置.x), y: Number.isFinite(Number(实体位置.y)) ? Number(实体位置.y) : this.最近位置.y, z: Number(实体位置.z) };
-      const 坐标节点 = 元素('player-coordinates');
-      if (坐标节点) 坐标节点.textContent = 坐标文本(this.最近位置.x, this.最近位置.y, this.最近位置.z);
+      this.写坐标();
     }
     const selfX = 数字(position?.x);
     const selfZ = 数字(position?.z);
-    const money = 元素('hud-money'); if (money) money.textContent = `$${Math.round(数字(self.cash)).toLocaleString('en-US')}`;
-    const 手机金额 = 元素('phone-money'); if (手机金额) 手机金额.textContent = `$${Math.round(数字(self.cash)).toLocaleString('en-US')}`;
+    this.写金额(数字(self.cash));
     const 资产: 资产快照 = { cash: Math.round(数字(self.cash)), bank: Math.round(数字(self.bank)) };
     (window as unknown as 资产窗口).__leonidaSelfCash = 资产.cash;
     (window as unknown as 资产窗口).__leonidaSelfAssets = 资产;
-    window.dispatchEvent(new CustomEvent('leonida:assets', { detail: 资产 }));
-    const count = 元素('hud-players'); if (count) count.textContent = 取文本('游戏.玩家数').replace('{n}', String(snapshot.players.length));
+    if (资产.cash !== this.上次资产.cash || 资产.bank !== this.上次资产.bank) {
+      this.上次资产 = 资产;
+      window.dispatchEvent(new CustomEvent('leonida:assets', { detail: 资产 }));
+    }
+    if (snapshot.players.length !== this.上次玩家数) {
+      this.上次玩家数 = snapshot.players.length;
+      const count = 元素('hud-players'); if (count) count.textContent = 取文本('游戏.玩家数').replace('{n}', String(this.上次玩家数));
+    }
     for (const event of snapshot.events || []) this.处理世界事件(event);
     const 载具候选 = this.载具交互候选();
     const 可登车 = !self.vehicleId && Boolean(载具候选);
@@ -1746,6 +1755,22 @@ export class 世界客户端 {
     if (阶段 === '成功') { this.抢车QTE.关闭(); return; }
     this.抢车QTE.更新(载荷);
   }
+  private 写坐标(): void {
+    const 文本 = 坐标文本(this.最近位置.x, this.最近位置.y, this.最近位置.z);
+    if (文本 === this.坐标文本缓存) return;
+    this.坐标文本缓存 = 文本;
+    const 坐标节点 = 元素('player-coordinates');
+    if (坐标节点) 坐标节点.textContent = 文本;
+  }
+  private 写金额(cash: number): void {
+    const 文本 = `$${Math.round(cash).toLocaleString('en-US')}`;
+    if (文本 === this.金额文本缓存) return;
+    this.金额文本缓存 = 文本;
+    const money = 元素('hud-money');
+    if (money) money.textContent = 文本;
+    const 手机金额 = 元素('phone-money');
+    if (手机金额) 手机金额.textContent = 文本;
+  }
   private 渲染任务(snapshot: 世界快照): void {
     const container = 元素('mission-list');
     const missions = this.任务列表();
@@ -1756,6 +1781,9 @@ export class 世界客户端 {
     const 当前任务 = missions.find(任务 => 任务.status === 'active') ?? (进度id ? missions.find(任务 => 任务.id === 进度id) : undefined);
     this.HUD.设置任务目标(当前任务 ?? null);
     if (!container) return;
+    const 签名 = `${this.任务签名}|${当前任务?.id ?? ''}|${当前任务?.step ?? -1}|${当前任务?.状态 ?? ''}`;
+    if (签名 === this.任务界面签名) return;
+    this.任务界面签名 = 签名;
     渲染任务界面(container, missions, {
       接取: (任务id) => this.发送('mission:accept', { missionId: 任务id }),
       放弃: () => this.发送('mission:abort'),

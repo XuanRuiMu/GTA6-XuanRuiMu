@@ -6,6 +6,9 @@ import { 多边形包含点 } from './建筑碰撞.js';
 
 export const 立面近景默认半径 = 46;
 export const 立面近景步长 = 16;
+export const 立面近景预取米 = 12;
+export const 立面近景触发比 = 0.5;
+export const 立面近景每帧预算毫秒 = 2.5;
 export const 立面近景层高上限 = 14;
 export const 立面近景跨数上限 = 16;
 
@@ -164,10 +167,9 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
     }
   }
 
-  function 重建(中心) {
-    for (const 名 of Object.keys(计数)) 计数[名] = 0;
-    建筑种类.clear();
-    立面数 = 0;
+  let 在建 = null;
+
+  function 收集候选(中心) {
     const 候选 = [];
     for (const 建筑 of 建筑表) {
       if (!建筑 || !建筑.polygon) continue;
@@ -176,11 +178,14 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
       const dx = Math.max(建筑.minX - 中心.x, 0, 中心.x - 建筑.maxX);
       const dz = Math.max(建筑.minZ - 中心.z, 0, 中心.z - 建筑.maxZ);
       const 距 = Math.hypot(dx, dz);
-      if (距 > 近景半径) continue;
+      if (距 > 近景半径 + 立面近景预取米) continue;
       候选.push({ 建筑, 距 });
     }
     候选.sort((甲, 乙) => 甲.距 - 乙.距);
-    for (const 项 of 候选) 建一栋(项.建筑, 中心);
+    return 候选;
+  }
+
+  function 提交() {
     for (const 名 of Object.keys(批)) {
       const 网格 = 批[名];
       网格.count = 计数[名];
@@ -190,15 +195,38 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
       网格.visible = true;
       网格.computeBoundingSphere();
     }
-    上次中心.x = 中心.x;
-    上次中心.z = 中心.z;
+  }
+
+  function 推进(预算毫秒) {
+    if (!在建) return true;
+    const 起 = performance.now();
+    while (在建.索引 < 在建.队列.length) {
+      const 项 = 在建.队列[在建.索引++];
+      建一栋(项.建筑, 在建.中心);
+      if (performance.now() - 起 >= 预算毫秒) return false;
+    }
+    提交();
+    上次中心.x = 在建.中心.x;
+    上次中心.z = 在建.中心.z;
     重建次数 += 1;
+    在建 = null;
+    return true;
+  }
+
+  function 重建(中心) {
+    for (const 名 of Object.keys(计数)) 计数[名] = 0;
+    建筑种类.clear();
+    立面数 = 0;
+    在建 = { 中心: { x: 中心.x, z: 中心.z }, 队列: 收集候选(中心), 索引: 0 };
+    推进(Infinity);
   }
 
   function 每帧(相机位置) {
     if (!相机位置 || !Number.isFinite(相机位置.x) || !Number.isFinite(相机位置.z)) return;
-    if (Number.isFinite(上次中心.x) && Math.hypot(相机位置.x - 上次中心.x, 相机位置.z - 上次中心.z) < 立面近景步长) return;
+    if (在建) { 推进(立面近景每帧预算毫秒); return; }
+    if (Number.isFinite(上次中心.x) && Math.hypot(相机位置.x - 上次中心.x, 相机位置.z - 上次中心.z) < 立面近景步长 * 立面近景触发比) return;
     重建({ x: 相机位置.x, z: 相机位置.z });
+    推进(立面近景每帧预算毫秒);
   }
 
   function 设置半径(米) {

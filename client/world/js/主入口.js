@@ -68,6 +68,9 @@ import { 取命中表面, 取近战音效, 路灯应亮, 钳制时间缩放, 世
 import { 电台界面 } from '../../ui/电台界面.js';
 import { 建每帧画质, 应用画质预算, 建树木风速源, 建画质控制器 } from './画质接线.js';
 import { 创建预编译调度 } from './预编译调度.js';
+import { 建首帧预热 } from './首帧预热.js';
+import { 读取人物资源 } from './人物资源.js';
+import { 安装设置请求合并 } from '../../network/设置请求合并.js';
 import { 建长帧探针 } from './长帧探针.js';
 import { 创建街面细节任务 } from './街面细节任务.js';
 import { 绘制叶簇图集像素, 叶簇图集尺寸, 叶簇图集格数 } from './树木.js';
@@ -191,6 +194,16 @@ async function initApp() {
   const 最大各向异性 = Math.max(1, Math.floor(renderer.backend?.capabilities?.getMaxAnisotropy?.() || 16));
   设置各向异性上限(Math.min(最大各向异性, 初始预设.各向异性级别));
   设置程序化贴图边长(初始预设.程序化贴图边长);
+
+  const 人物预取 = (() => {
+    try {
+      const 角色 = localStorage.getItem('leonida.character') === 'jason' ? 'jason' : 'lucia';
+      return 读取人物资源(角色);
+    } catch {
+      return null;
+    }
+  })();
+  人物预取?.catch?.(() => {});
 
   await showLoadingStage('lighting');
   const scene = new THREE.Scene();
@@ -1389,6 +1402,23 @@ async function initApp() {
   预编译.收集();
   globalThis.__GTA6预编译 = 预编译;
   await showLoadingStage('warmup');
+  const 首帧预热 = 建首帧预热({
+    渲染器: renderer,
+    场景: scene,
+    相机: cameraSystem.camera,
+    准备: () => {
+      renderer.setRenderTarget(scenePass.renderTarget);
+      renderer.setMRT(sceneMRT);
+    },
+    恢复: () => {
+      renderer.setMRT(null);
+      renderer.setRenderTarget(null);
+    },
+    记录: console
+  });
+  globalThis.__GTA6首帧预热 = 首帧预热;
+  await 首帧预热.首屏编译((已, 总) => setLoadingProgress(阶段进度('warmup', 已 / Math.max(1, 总)), 0.3));
+  markInit('首屏编译');
 
   let lastTime = performance.now();
   let elapsed = 0;
@@ -1405,7 +1435,7 @@ async function initApp() {
     mapSystem.预热();
   };
 
-  const 长帧探针 = 建长帧探针();
+  const 长帧探针 = 建长帧探针(globalThis.__GTA6长帧配置 || {});
   globalThis.__GTA6长帧 = 长帧探针;
   渲染分段 = (名, 毫秒) => 长帧探针.记录段(名, 毫秒);
   let 段起点 = 0;
@@ -1632,6 +1662,7 @@ async function initApp() {
 
 let 世界渲染已启动 = false;
 
+安装设置请求合并();
 启动设置同步();
 
 export async function 启动世界渲染() {

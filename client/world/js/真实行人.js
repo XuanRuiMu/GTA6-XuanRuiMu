@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { 读取人群资源, 准备人物模型 } from './人物资源.js';
 import { 行人LOD距离阈值米 } from '../../../shared/domain/行人外观表.js';
 
-const 池容量 = 48;
+const 每角色槽数 = 24;
 const 远距 = 行人LOD距离阈值米.远景;
 const 影半径 = 0.42;
 
@@ -25,34 +25,37 @@ function 取影贴图() {
 }
 
 class 人物槽 {
-  constructor(scene) {
+  constructor(scene, character) {
     this.root = new THREE.Group();
     this.root.visible = false;
     this.root.name = '近景真实人物';
     this.mixer = null;
     this.actions = new Map();
     this.current = '';
-    this.character = '';
+    this.character = character;
     this.busy = false;
+    this.就绪 = false;
+    this.加载中 = null;
     scene.add(this.root);
   }
 
-  async 设置(character) {
-    if (this.character === character) return true;
-    this.character = character;
-    this.root.clear();
-    this.root.visible = false;
-    this.mixer = null;
-    this.actions.clear();
-    const { gltf } = await 读取人群资源(character);
-    if (this.character !== character) return false;
-    const model = 准备人物模型(gltf.scene);
-    model.traverse((节点) => { if (节点.isMesh) 节点.castShadow = false; });
-    this.root.add(model);
-    this.mixer = new THREE.AnimationMixer(model);
-    for (const clip of gltf.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
-    this.播放('idle');
-    return true;
+  准备() {
+    if (this.就绪) return Promise.resolve(true);
+    if (this.加载中) return this.加载中;
+    this.加载中 = 读取人群资源(this.character).then(({ gltf }) => {
+      const model = 准备人物模型(gltf.scene);
+      model.traverse((节点) => { if (节点.isMesh) 节点.castShadow = false; });
+      this.root.add(model);
+      this.mixer = new THREE.AnimationMixer(model);
+      for (const clip of gltf.animations) this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
+      this.播放('idle');
+      this.就绪 = true;
+      return true;
+    }).catch(() => {
+      this.加载中 = null;
+      return false;
+    });
+    return this.加载中;
   }
 
   播放(name) {
@@ -72,7 +75,8 @@ class 人物槽 {
     this.mixer = null;
     this.actions.clear();
     this.current = '';
-    this.character = '';
+    this.就绪 = false;
+    this.加载中 = null;
   }
 }
 
@@ -81,7 +85,11 @@ export class 近景人物池 {
     this.scene = scene;
     this.地图 = new Map();
     this.候选 = [];
-    this.槽 = Array.from({ length: 池容量 }, () => new 人物槽(scene));
+    this.槽表 = {
+      lucia: Array.from({ length: 每角色槽数 }, () => new 人物槽(scene, 'lucia')),
+      jason: Array.from({ length: 每角色槽数 }, () => new 人物槽(scene, 'jason'))
+    };
+    this.槽 = [...this.槽表.lucia, ...this.槽表.jason];
     this.相机位置 = new THREE.Vector3();
     this.帧号 = 1;
     this._影矩阵 = new THREE.Matrix4();
@@ -100,7 +108,7 @@ export class 近景人物池 {
     });
     const 影几何 = new THREE.PlaneGeometry(2, 2);
     影几何.rotateX(-Math.PI / 2);
-    this.阴影 = new THREE.InstancedMesh(影几何, 影材质, 池容量);
+    this.阴影 = new THREE.InstancedMesh(影几何, 影材质, this.槽.length);
     this.阴影.name = '近景人物影';
     this.阴影.frustumCulled = false;
     this.阴影.renderOrder = 2;
@@ -109,17 +117,13 @@ export class 近景人物池 {
   }
 
   async 创建(ped) {
-    const slot = this.槽.find(item => !item.busy);
+    const 角色 = ped.rig.female ? 'lucia' : 'jason';
+    const slot = this.槽表[角色].find(item => !item.busy);
     if (!slot) return null;
     slot.busy = true;
-    try {
-      const ok = await slot.设置(ped.rig.female ? 'lucia' : 'jason');
-      if (!ok) slot.busy = false;
-      return ok ? slot : null;
-    } catch {
-      slot.busy = false;
-      return null;
-    }
+    const ok = await slot.准备();
+    if (!ok) slot.busy = false;
+    return ok ? slot : null;
   }
 
   更新(peds, camera, dt) {
@@ -145,7 +149,7 @@ export class 近景人物池 {
       this.地图.delete(ped);
     }
     let 影数 = 0;
-    for (const ped of this.候选.slice(0, 池容量)) {
+    for (const ped of this.候选.slice(0, this.槽.length)) {
       let slot = this.地图.get(ped);
       if (!slot) {
         if (ped._真实人物请求) continue;
