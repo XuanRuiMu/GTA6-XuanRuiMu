@@ -90,6 +90,13 @@ const SLIDE_FRICTION = 7.5;
 const SPIN_FRICTION = 6;
 const SHOVE_REACH = 6; 
 const 街面撞人最低速度 = 2.2;
+const 行人最大速度 = 8;
+const 街面撞人车速上限 = 60;
+
+export function 街面撞人车速(载具速度) {
+  const 值 = Math.abs(Number(载具速度));
+  return Number.isFinite(值) ? Math.min(街面撞人车速上限, 值) : 0;
+}
 const 街面撞人上报冷却 = 1.6;
 const 鸣笛间隔 = 2.4;
 const 事故持续秒 = 12;
@@ -1724,7 +1731,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     try { 相机.震动分级(speed >= 14 ? '碰撞' : '擦碰', Math.min(1, Math.max(0.12, speed / 28))); } catch {}
   }
 
-  function collideWithPlayer(v) {
+  function collideWithPlayer(v, 步长秒) {
     const pe = player.entity;
     const reach = v.half + player.halfL + player.halfW;
     const prevX = pe.prevX ?? pe.position.x, prevZ = pe.prevZ ?? pe.position.z;
@@ -1739,8 +1746,15 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     a.sin = Math.sin(heading); a.cos = Math.cos(heading);
     a.halfW = player.halfW; a.halfL = player.halfL;
     a.mass = pe.type === 'car' ? 1700 : pe.type === 'cyclist' ? 95 : 80;
-    a.vx = a.sin * (pe.speed || 0) + (pe.vx || 0);
-    a.vz = a.cos * (pe.speed || 0) + (pe.vz || 0);
+    if (pe.type === 'person') {
+      const 步长 = Math.max(Number(步长秒) || 0, 1e-3);
+      const 夹步 = (值) => Math.max(-行人最大速度, Math.min(行人最大速度, 值));
+      a.vx = 夹步((pe.position.x - prevX) / 步长);
+      a.vz = 夹步((pe.position.z - prevZ) / 步长);
+    } else {
+      a.vx = a.sin * (pe.speed || 0) + (pe.vx || 0);
+      a.vz = a.cos * (pe.speed || 0) + (pe.vz || 0);
+    }
     a.angularVel = pe.type === 'car' ? pe.angularVel || 0 : 0;
     readTrafficBody(v, b);
     const speed = touch(a, b);
@@ -1777,8 +1791,14 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       镜头撞击(speed);
       reportCollision(v, pe, hit.bx, 0.9, hit.bz, hit.nx, hit.nz, speed, 'pedestrian');
       if (speed >= 街面撞人最低速度 && clock - 上次撞人上报 >= 街面撞人上报冷却) {
-        上次撞人上报 = clock;
-        globalThis.__leonidaWorld?.发送?.(街面撞人上报键, { x: Number(pe.position.x.toFixed(2)), z: Number(pe.position.z.toFixed(2)), speed: Number(speed.toFixed(2)) });
+        const 上报车速 = 街面撞人车速(v.speed);
+        if (上报车速 >= 街面撞人最低速度) {
+          上次撞人上报 = clock;
+          const 服务端位置 = globalThis.__leonidaWorld?.快照?.self?.position;
+          const 上报X = Number.isFinite(Number(服务端位置?.x)) ? Number(服务端位置.x) : pe.position.x;
+          const 上报Z = Number.isFinite(Number(服务端位置?.z)) ? Number(服务端位置.z) : pe.position.z;
+          globalThis.__leonidaWorld?.发送?.(街面撞人上报键, { x: Number(上报X.toFixed(2)), z: Number(上报Z.toFixed(2)), speed: Number(上报车速.toFixed(2)) });
+        }
       }
     }
   }
@@ -2210,7 +2230,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       pose(v, dt);
     }
     if (player.active) {
-      for (const v of vehicles) if (v.edge) collideWithPlayer(v);
+      for (const v of vehicles) if (v.edge) collideWithPlayer(v, dt);
     }
     collideTraffic();
     for (const v of vehicles) {

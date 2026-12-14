@@ -25,7 +25,8 @@ import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
 import type { 抢劫阶段 } from '../../shared/domain/抢劫领域.js';
 import type { 商店营业状态 } from '../../shared/domain/商店实体.js';
 import { 渲染任务界面, 任务导航点, type 任务界面项 } from '../ui/任务界面.js';
-import { 协议版本, 编码视角, 读取敌人战术快照, 是连接级错误码 } from '../../shared/protocol/消息协议.js';
+import { 协议版本, 编码视角, 读取敌人战术快照, 是连接级错误码, 解析客户端消息 } from '../../shared/protocol/消息协议.js';
+import { 规范室内输入 } from '../../shared/domain/室内场所.js';
 import { 校验服务端消息 } from '../../shared/domain/快照校验.js';
 import { 日志实例 } from '../../shared/domain/日志.js';
 import { 双持HUD, 双持视图, 双持可用, 主动手反馈, 近战状态HUD, 近战状态视图, 副手确认超时毫秒, type 双持手 } from '../ui/双持HUD.js';
@@ -225,6 +226,84 @@ type 游戏接口 = {
   controllerManager?: { keys: Record<string, boolean>; activeMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving'; getActiveEntity(): { heading: number; speed?: number; position?: { x: number; y: number; z: number } }; 设置受撞中?(值: boolean): void; setMode?(mode: string): void; teleportActiveTo?(x: number, z: number, heading?: number, y?: number): void; 设置服务器载具?(vehicleId: string | null, seat?: string, mode?: string, 型号?: string | null): void; 设置服务器游泳?(游泳: boolean): void; 设置服务器跳伞?(跳伞: boolean): void; 设置服务器潜水?(潜水: boolean): void; 同步服务器高度?(y: number): void; 同步服务器位置?(position: { x: number; y: number; z: number }, heading?: number): void; 服务器载具移动输入?(): { 横: number; 纵: number; 速度: number } | null };
 };
 const 数字 = (value: unknown, fallback = 0) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+
+function 有限量(value: unknown, fallback = 0): number {
+  const 数 = Number(value);
+  return Number.isFinite(数) ? 数 : fallback;
+}
+
+function 夹量(value: unknown, 最小: number, 最大: number, fallback = 0): number {
+  const 数 = 有限量(value, fallback);
+  return Math.max(最小, Math.min(最大, 数));
+}
+
+const 载具模式白名单 = new Set(['person', 'car', 'cyclist', 'helicopter', 'boat', 'swim', 'diving', 'parachute']);
+
+export type 输入帧草稿 = {
+  sequence?: unknown;
+  clientTime?: unknown;
+  moveX?: unknown;
+  moveY?: unknown;
+  lookX?: unknown;
+  lookY?: unknown;
+  actions?: unknown;
+  speed?: unknown;
+  vehicleMode?: unknown;
+  vertical?: unknown;
+  character?: unknown;
+  室内?: unknown;
+};
+
+export function 规范化输入帧(草稿: 输入帧草稿): Record<string, unknown> {
+  const 序列 = 有限量(草稿.sequence, 0);
+  const 帧: Record<string, unknown> = {
+    sequence: Number.isSafeInteger(序列) && 序列 >= 1 ? 序列 : 1,
+    clientTime: 有限量(草稿.clientTime, Date.now()),
+    moveX: 夹量(草稿.moveX, -1, 1),
+    moveY: 夹量(草稿.moveY, -1, 1),
+    lookX: 夹量(草稿.lookX, -1, 1),
+    lookY: 夹量(草稿.lookY, -1, 1),
+    actions: 规范动作列表(草稿.actions),
+    speed: 夹量(草稿.speed, 0, 52),
+    vehicleMode: 载具模式白名单.has(String(草稿.vehicleMode)) ? String(草稿.vehicleMode) : 'person',
+    character: 草稿.character === 'jason' ? 'jason' : 'lucia'
+  };
+  const 垂直 = 夹量(草稿.vertical, -1, 1);
+  if (垂直 !== 0) 帧.vertical = 垂直;
+  if (草稿.室内 === null) 帧.室内 = null;
+  else if (草稿.室内 !== undefined) {
+    const 室内 = 规范室内输入(草稿.室内);
+    if (室内) 帧.室内 = 室内;
+  }
+  return 帧;
+}
+
+function 规范动作列表(原: unknown): string[] {
+  if (!Array.isArray(原)) return [];
+  const 结果: string[] = [];
+  for (const 项 of 原) {
+    if (typeof 项 !== 'string' || 项.length === 0 || 项.length > 32) continue;
+    if (结果.includes(项)) continue;
+    结果.push(项);
+    if (结果.length >= 8) break;
+  }
+  return 结果;
+}
+
+export function 客户端帧文本(type: string, payload: Record<string, unknown> = {}): string | null {
+  const 文本帧 = JSON.stringify({ type, ...payload });
+  return 解析客户端消息(文本帧) ? 文本帧 : null;
+}
+
+export function 输入控制器就绪(游戏: { controllerManager?: { getActiveEntity?: () => unknown } } | undefined): boolean {
+  const 管理 = 游戏?.controllerManager;
+  if (!管理 || typeof 管理.getActiveEntity !== 'function') return false;
+  try {
+    return Boolean(管理.getActiveEntity());
+  } catch {
+    return false;
+  }
+}
 const 文本 = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback;
 const 取文本或 = (键: string, 备用 = ''): string => {
   const 值 = 取文本(键);
@@ -617,6 +696,7 @@ export class 世界客户端 {
   private readonly 输入定时器 = () => { if (!this.已注销) this.发送输入(); };
   private 已同步出生 = false;
   private 协议不符 = false;
+  private readonly 已警告帧 = new Set<string>();
   private 空弹提示时刻 = -Infinity;
   private readonly 抢车QTE = new 抢车QTE界面();
   private readonly HUD = new 游戏HUD();
@@ -1450,7 +1530,18 @@ export class 世界客户端 {
     this.任务签名 = '';
     this.已同步出生 = false;
   }
-  发送(type: string, payload: Record<string, unknown> = {}): void { if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type, ...payload })); }
+ 发送(type: string, payload: Record<string, unknown> = {}): void {
+    if (this.socket?.readyState !== WebSocket.OPEN) return;
+    const 文本帧 = 客户端帧文本(type, payload);
+    if (文本帧 === null) {
+      if (!this.已警告帧.has(type)) {
+        this.已警告帧.add(type);
+        日志实例().警告('连接', '非法客户端帧已拦下', { 类型: type, 样本: JSON.stringify({ type, ...payload }).slice(0, 160) });
+      }
+      return;
+    }
+    this.socket.send(文本帧);
+  }
   async 加载好友(): Promise<void> {
     try { this.好友 = 列表数据(await 请求(接口地址('好友/列表'))).map(规范化好友).map(友 => ({ ...友, name: 友.name || 取文本('好友.未知玩家') })); } catch {}
     this.渲染好友();
@@ -1565,48 +1656,49 @@ export class 世界客户端 {
     if (this.已暂停 || !this.快照?.self) return;
     const 室内 = this.已进室内;
     const game = window.__game as 游戏接口 | undefined;
-    const keys = game?.controllerManager?.keys || {};
+    if (!输入控制器就绪(game)) return;
+    const keys: Record<string, unknown> = (game?.controllerManager?.keys ?? {}) as unknown as Record<string, unknown>;
     const profile = localStorage.getItem('leonida.profile');
     let character: 'lucia' | 'jason' = 'lucia';
     try { character = profile && (JSON.parse(profile) as { character?: string }).character === 'jason' ? 'jason' : 'lucia'; } catch { character = 'lucia'; }
     const 模式 = this.快照?.self?.vehicleId ? this.本地模式 : this.快照?.self?.本地模式 === 'diving' ? 'diving' : this.快照?.self?.本地模式 === 'parachute' ? 'parachute' : 'person';
     if (模式 !== 'boat') this.船只速度 = 0;
-    let 移动X = Number(!!keys.right) - Number(!!keys.left);
-    let 移动Y = Number(!!keys.forward) - Number(!!keys.backward);
-    let 速度 = Math.abs(Number(game?.controllerManager?.getActiveEntity()?.speed) || 0);
-    const 实体朝向 = Number(game?.controllerManager?.getActiveEntity()?.heading) || 0;
-    const 相机偏航 = game?.cameraSystem?.取水平朝向?.(实体朝向);
-    const 视角 = 编码视角(Number.isFinite(相机偏航) ? Number(相机偏航) : 实体朝向, 取相机俯仰());
+    let 移动X = 有限量(!!keys.right) - 有限量(!!keys.left);
+    let 移动Y = 有限量(!!keys.forward) - 有限量(!!keys.backward);
+    let 速度 = Math.abs(有限量(game?.controllerManager?.getActiveEntity()?.speed, 0));
+    const 实体朝向 = 有限量(game?.controllerManager?.getActiveEntity()?.heading, 0);
+    const 相机偏航 = 有限量(game?.cameraSystem?.取水平朝向?.(实体朝向), 实体朝向);
+    const 视角 = 编码视角(相机偏航, 取相机俯仰());
     const 载具输入 = game?.controllerManager?.服务器载具移动输入?.();
     if (载具输入) {
       移动X = 载具输入.横;
       移动Y = 载具输入.纵;
       速度 = 载具输入.速度;
     } else if (模式 === 'boat') {
-      const 油门 = Number(keys.forward) - Number(keys.backward);
+      const 油门 = 有限量(keys.forward) - 有限量(keys.backward);
       const 船实体 = (game?.controllerManager as unknown as { entities?: { boat?: { heading?: unknown; speed?: unknown } } } | undefined)?.entities?.boat;
-      const 本地航向 = Number(船实体?.heading);
+      const 本地航向 = 有限量(船实体?.heading, Number.NaN);
       const 航向 = Number.isFinite(本地航向) ? 本地航向 : 实体朝向;
-      const 本地速度 = Math.abs(Number(船实体?.speed));
+      const 本地速度 = Math.abs(有限量(船实体?.speed, 0));
       this.船只速度 = 本地速度 > 0 ? Math.min(船只手感_待校准.最高速度, 本地速度) : 推进船只速度(this.船只速度, 油门 !== 0, 船只手感_待校准.输入步长秒);
       const 目标航向 = 油门 < 0 ? 航向 + Math.PI : 航向;
       移动X = Math.sin(目标航向);
       移动Y = Math.cos(目标航向);
       速度 = this.船只速度;
     } else if (!this.快照?.self?.vehicleId) {
-      const 冲刺 = Number(keys.sprint) > 0 && Number(this.快照?.self?.体力) > 0;
-      const 潜行 = Number(keys.crouch) > 0;
+      const 冲刺 = 有限量(keys.sprint) > 0 && 有限量(this.快照?.self?.体力) > 0;
+      const 潜行 = 有限量(keys.crouch) > 0;
       if (this.快照?.self?.本地模式 === 'swim') {
         const 在移动 = 移动X !== 0 || 移动Y !== 0;
         速度 = 在移动 ? 冲刺 ? 3.5 : 1.5 : 0;
       } else if (this.快照?.self?.本地模式 === 'diving') {
         速度 = 4;
       } else {
-        const 前进 = Number(keys.forward) - Number(keys.backward);
-        const 横移 = Number(keys.right) - Number(keys.left);
+        const 前进 = 有限量(keys.forward) - 有限量(keys.backward);
+        const 横移 = 有限量(keys.right) - 有限量(keys.left);
         const 长度 = Math.hypot(前进, 横移);
         const 单位 = 长度 > 1 ? 1 / 长度 : 1;
-        const 方向 = 相机相对方向(Number.isFinite(相机偏航) ? Number(相机偏航) : 实体朝向, 横移 * 单位, 前进 * 单位);
+        const 方向 = 相机相对方向(相机偏航, 横移 * 单位, 前进 * 单位);
         const 幅度 = Math.min(1, 长度);
         移动X = 方向.x * 幅度;
         移动Y = 方向.z * 幅度;
@@ -1626,10 +1718,23 @@ export class 世界客户端 {
     const 潜水 = 模式 === 'diving';
     const 玩法快照 = (this.快照?.self as Record<string, unknown> | undefined)?.玩法 as Record<string, unknown> | undefined;
     const 开无人机 = 玩法快照?.类型 === '无人机';
-    const 垂直 = 开无人机 || this.快照?.self?.本地模式 === 'helicopter' ? Number(!!keys.up) - Number(!!keys.down) : 潜水 ? Number(!!keys.diveUp) - Number(!!keys.diveDown) : 0;
+    const 垂直 = 开无人机 || this.快照?.self?.本地模式 === 'helicopter' ? 有限量(!!keys.up) - 有限量(!!keys.down) : 潜水 ? 有限量(!!keys.diveUp) - 有限量(!!keys.diveDown) : 0;
     if (潜水) { 动作.splice(0, 动作.length); this.上报发现(); }
     const 室内上报 = 室内载荷 ? { 室内: 室内载荷 } : this.待上报离室 ? { 室内: null } : {};
-    this.发送('input', { sequence: ++this.序列, clientTime: Date.now(), moveX: 移动X, moveY: 移动Y, lookX: 视角.lookX, lookY: 视角.lookY, actions: [...new Set(动作)].slice(0, 8), speed: 速度, vehicleMode: 室内 ? 'person' : 跳伞 ? 'parachute' : 游泳 ? 'swim' : 模式, ...(垂直 && !室内 ? { vertical: 垂直 } : {}), ...室内上报, character });
+    this.发送('input', 规范化输入帧({
+      sequence: ++this.序列,
+      clientTime: Date.now(),
+      moveX: 移动X,
+      moveY: 移动Y,
+      lookX: 视角.lookX,
+      lookY: 视角.lookY,
+      actions: 动作,
+      speed: 速度,
+      vehicleMode: 室内 ? 'person' : 跳伞 ? 'parachute' : 游泳 ? 'swim' : 模式,
+      ...(垂直 && !室内 ? { vertical: 垂直 } : {}),
+      ...室内上报,
+      character
+    }));
     if (this.待上报离室) this.待上报离室 = false;
   }
   private 室内输入载荷(实体朝向: number): 室内输入 | undefined {

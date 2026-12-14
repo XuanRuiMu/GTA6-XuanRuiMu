@@ -180,6 +180,6 @@ test('新交互文案_两套语言齐全', () => {
 
 test('体力耗尽_客户端冲刺降级为步行且恢复后自动可用', () => {
   const 客户端文件 = 读('../../client/gameplay/世界客户端.ts');
-  assert.ok(客户端文件.includes('const 冲刺 = Number(keys.sprint) > 0 && Number(this.快照?.self?.体力) > 0;'));
+  assert.ok(客户端文件.includes('const 冲刺 = 有限量(keys.sprint) > 0 && 有限量(this.快照?.self?.体力) > 0;'));
   assert.ok(客户端文件.includes("速度 = 长度 === 0 ? 0 : 潜行 ? 1.5 : 冲刺 ? 6 : 4;"));
 });
