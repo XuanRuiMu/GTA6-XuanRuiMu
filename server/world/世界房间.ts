@@ -42,6 +42,7 @@ import { 动物领域 } from '../../shared/domain/动物领域.js';
 import { 取掩体, 掩体表, 掩体高度值, 警力配置, 判定命中部位, 命中部位伤害, 射击命中伤害, 射击档位参数, 推进连发记录, 判定命中档位, 允许断肢, type 连发记录, type 命中部位, type 掩体裁剪 } from '../../shared/domain/战斗领域.js';
 import { 车型抓地型号 } from '../../shared/domain/手感参数.js';
 import { 模拟步长, 解码视角 } from '../../shared/protocol/消息协议.js';
+import { 对齐输入主角 } from '../../shared/domain/主角切换领域.js';
 import { 约束世界坐标, 约束水域坐标, 约束潜水坐标, 解析目的地, 水面高度, 潜水入水高度, 是水域坐标, 步行入水点, 游泳上岸点, 游泳冲刺速度, 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 创建动作状态, 解析角色动作输入, 求解角色动作, 取地面速度档, 地面速度上限, type 动作状态 } from '../../shared/domain/角色动作.js';
 import { 发现注册表, 解析水域目的地, 潜水领域, 潜水参数, type 潜水参与者 } from '../../shared/domain/潜水领域.js';
@@ -460,6 +461,7 @@ export class 世界房间 {
   private readonly 赌场任务记录 = new Map<string, Set<string>>();
   private readonly 离线存档 = new Map<string, Partial<玩家存档>>();
   private readonly 存档槽位 = new Map<string, string>();
+  private readonly 主角字段告警 = new Set<string>();
   private readonly 存档元数据 = new Map<string, { 游玩秒数: number; 地名: string }>();
   private readonly 额外进度 = new Map<string, 额外进度>();
   private readonly 离线奖励 = new Map<string, { missionId: string; reward: number; participants: string[] }>();
@@ -621,6 +623,7 @@ export class 世界房间 {
     this.赌场任务记录.delete(id);
     this.角色动作.delete(id);
     this.存档槽位.delete(id);
+    this.主角字段告警.delete(id);
     this.存档元数据.delete(id);
     this.视角.delete(id);
     this.受击硬直到.delete(id);
@@ -692,7 +695,7 @@ export class 世界房间 {
     player.lastInputSequence = input.sequence;
     player.最后输入At = this.时钟();
     this.处理室内(player, input);
-    if (input.character === 'lucia' || input.character === 'jason') 切换主角(player, input.character);
+    this.应用输入主角(player, input);
     const 视角 = 解码视角(input.lookX, input.lookY);
     this.视角.set(id, 视角);
     player.heading = 视角.偏航;
@@ -731,6 +734,27 @@ export class 世界房间 {
     player.移动剩余 = player.vehicleId || player.室内 || this.在受击硬直(id) ? 0 : 模拟步长;
     if (player.本地模式 === 'diving') this.潜水.输入(player.id, this.潜水参与者(player), 'vertical', player.垂直输入);
     return true;
+  }
+
+  private 应用输入主角(player: 玩家状态, input: 玩家输入): void {
+    const 判定 = 对齐输入主角(player.character, input);
+    if (判定.告警) {
+      if (this.主角字段告警.has(player.id)) return;
+      this.主角字段告警.add(player.id);
+      this.日志('warn', '输入主角字段非法', { 玩家: player.id, 现值: player.character });
+      return;
+    }
+    if (!判定.切换 || !判定.目标) return;
+    切换主角(player, 判定.目标);
+    if ((player.本地模式 === 'swim' || player.本地模式 === 'diving') && !是水域坐标(player.position)) {
+      this.清理潜水(player);
+      player.本地模式 = 'person';
+      player.垂直速度 = 0;
+      player.移动速度 = 0;
+      player.氧气 = 潜水参数.最大氧气;
+    }
+    this.主角字段告警.delete(player.id);
+    this.日志('info', '服务端切换主角', { 玩家: player.id, 主角: 判定.目标, 位置: { ...player.position }, 生命: player.health, 现金: player.cash });
   }
 
   private 推进体力(player: 玩家状态, dt: number): void {

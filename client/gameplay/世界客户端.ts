@@ -47,6 +47,11 @@ import { 在任务交互提示范围内 } from '../../shared/domain/任务交互
 import type { 成就奖励 } from '../../shared/domain/成就领域.js';
 import { 推进并通知 } from '../ui/成就面板.js';
 import { 成就实例, 登记探索 } from './存档.js';
+import {
+  是主角代号, 另一主角, 执行主角切换, 主角名称键, 切换拒绝提示键, 规范主角档案,
+  type 主角代号, type 主角档案表
+} from '../../shared/domain/主角切换领域.js';
+import { 创建外观同步器, type 外观同步器 } from '../../shared/domain/外观同步器.js';
 
 const 传送地点 = new Set([...目的地注册表, ...区域目的地注册表, ...水域目的地注册表, ...场所入口注册表].map(目的地 => 目的地.id));
 const 世界房间储物半径 = 4.5;
@@ -226,6 +231,14 @@ type 游戏接口 = {
   controllerManager?: { keys: Record<string, boolean>; activeMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving'; getActiveEntity(): { heading: number; speed?: number; position?: { x: number; y: number; z: number } }; 设置受撞中?(值: boolean): void; setMode?(mode: string): void; teleportActiveTo?(x: number, z: number, heading?: number, y?: number): void; 设置服务器载具?(vehicleId: string | null, seat?: string, mode?: string, 型号?: string | null): void; 设置服务器游泳?(游泳: boolean): void; 设置服务器跳伞?(跳伞: boolean): void; 设置服务器潜水?(潜水: boolean): void; 同步服务器高度?(y: number): void; 同步服务器位置?(position: { x: number; y: number; z: number }, heading?: number): void; 服务器载具移动输入?(): { 横: number; 纵: number; 速度: number } | null };
 };
 const 数字 = (value: unknown, fallback = 0) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+
+function 现在毫秒(): number {
+  try {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+  } catch {
+    return Date.now();
+  }
+}
 
 function 有限量(value: unknown, fallback = 0): number {
   const 数 = Number(value);
@@ -709,6 +722,93 @@ export class 世界客户端 {
   private 副手待确认 = false;
   private 主动手: 双持手 = '右';
   private 车斗: { 销毁(): void; 刷新(): void } | null = null;
+  private 主角档案缓存: 主角档案表 = {};
+  private 主角切换冷却至 = 0;
+  private 当前主角: 主角代号 = 'lucia';
+  private 外观管线: 外观同步器 | null = null;
+  private 主角名节点: HTMLDivElement | null = null;
+  private 外观同步(): 外观同步器 {
+    if (!this.外观管线) this.外观管线 = 创建外观同步器({ 派发: (主角) => window.dispatchEvent(new CustomEvent('leonida:character-switched', { detail: { character: 主角 } })) });
+    return this.外观管线;
+  }
+  private readonly 处理主角切换键 = (event: Event) => { this.处理主角切换(event); };
+  处理主角切换(event: Event): void {
+    if (event.type !== 'keydown' || (event as KeyboardEvent).repeat) return;
+    if (this.已注销) return;
+    if (意图.有打开面板()) return;
+    if (!意图.是(event, '切换主角')) return;
+    this.尝试切换主角();
+  }
+  private 尝试切换主角(): void {
+    const 自己 = this.快照?.self as Record<string, unknown> | undefined;
+    if (!自己) return;
+    const 当前: 主角代号 = 是主角代号(自己.character) ? 自己.character : this.当前主角;
+    const 目标 = 另一主角(当前);
+    const 实时 = 规范主角档案({ 位置: 自己.position, 生命: 自己.health, 通缉: { 等级: 自己.wantedLevel, 热度: 自己.wantedHeat }, 携行: 自己.携行, 现金: 自己.cash });
+    const 档案表: 主角档案表 = 实时 ? { ...this.主角档案缓存, [当前]: 实时 } : this.主角档案缓存;
+    const 通缉等级 = 自己.通缉状态 !== undefined && 自己.通缉状态 !== 'none' ? Math.max(1, Number(自己.wantedLevel) || 0) : Number(自己.wantedLevel) || 0;
+    const 结果 = 执行主角切换({
+      当前,
+      目标,
+      现在: performance.now(),
+      冷却截止: this.主角切换冷却至,
+      通缉等级,
+      任务中: this.任务快照列表.some(项 => 项.状态 === '进行中'),
+      车内: Boolean(自己.vehicleId),
+      存活: 自己.alive !== false,
+      档案表: 实时 && !档案表[目标] ? { ...档案表, [目标]: 实时 } : 档案表,
+      当前状态: 实时 ?? undefined
+    });
+    if (!结果.成功) {
+      this.闪烁提示(取文本(切换拒绝提示键(结果.拒绝码 ?? '目标不存在')));
+      return;
+    }
+    const 目标主角 = 结果.当前主角 as 主角代号;
+    this.主角档案缓存 = 结果.档案表;
+    this.主角切换冷却至 = 结果.冷却截止;
+    this.当前主角 = 目标主角;
+    this.记住主角(目标主角);
+    this.渲染主角名();
+    this.外观同步().立即(目标主角, 现在毫秒());
+    this.闪烁提示(取文本('双主角.切换成功').replace('{名称}', 取文本(主角名称键(目标主角))));
+  }
+  private 记住主角(编号: 主角代号): void {
+    try {
+      localStorage.setItem('leonida.character', 编号);
+      const 原始 = localStorage.getItem('leonida.profile');
+      const 解析 = 原始 ? JSON.parse(原始) as unknown : null;
+      const 表 = 解析 && typeof 解析 === 'object' && !Array.isArray(解析) ? 解析 as Record<string, unknown> : {};
+      localStorage.setItem('leonida.profile', JSON.stringify({ ...表, character: 编号 }));
+    } catch {}
+  }
+  private 渲染主角名(): void {
+    if (typeof document === 'undefined') return;
+    let 节点 = this.主角名节点;
+    if (!节点 || !节点.isConnected) {
+      节点 = document.createElement('div');
+      节点.id = 'hud-protagonist';
+      节点.className = 'hud-protagonist';
+      节点.setAttribute('aria-live', 'polite');
+      节点.style.cssText = 'position:fixed;left:18px;bottom:96px;z-index:45;padding:3px 10px;border-radius:8px;background:rgba(12,12,16,.5);border:1px solid rgba(255,255,255,.16);color:#f3f3f3;font-size:12px;letter-spacing:.14em;pointer-events:none;font-family:inherit';
+      document.body.append(节点);
+      this.主角名节点 = 节点;
+    }
+    节点.textContent = 取文本(主角名称键(this.当前主角));
+  }
+  private 对齐外观主角(主角: 主角代号): void {
+    this.外观同步().收到权威(主角, 现在毫秒());
+  }
+  private readonly 处理外观已应用 = (event: Event): void => {
+    this.记录外观已应用((event as CustomEvent<{ character?: unknown; 成功?: unknown }>).detail);
+  };
+  private 记录外观已应用(详情: { character?: unknown; 成功?: unknown } | undefined): void {
+    if (!是主角代号(详情?.character)) return;
+    this.外观同步().收到已应用(详情.character, 详情.成功 !== false);
+  }
+  private readonly 处理角色就绪 = (event: Event): void => {
+    this.记录外观已应用((event as CustomEvent<{ character?: unknown }>).detail);
+    this.外观同步().重试(现在毫秒());
+  };
   private readonly 处理双持键 = (event: Event) => {
     if (event.type !== 'keydown' || (event as KeyboardEvent).repeat) return;
     if (this.已暂停 || this.已注销) return;
@@ -1463,11 +1563,16 @@ export class 世界客户端 {
     window.addEventListener('leonida:player-action', this.处理玩家动作);
     window.addEventListener('leonida:mode', this.处理模式);
     window.addEventListener('leonida:local-character-ready', this.出生同步监听);
+    window.addEventListener('leonida:character-applied', this.处理外观已应用);
+    window.addEventListener('leonida:local-character-ready', this.处理角色就绪);
     window.addEventListener('leonida:teleport-request', this.处理传送);
     window.addEventListener('keydown', this.处理潜水键);
     window.addEventListener('leonida:world-action', this.处理任务动作);
     window.addEventListener('leonida:seat', this.处理就座);
     window.addEventListener('keydown', this.处理双持键);
+    window.addEventListener('keydown', this.处理主角切换键);
+    this.当前主角 = this.当前角色();
+    this.渲染主角名();
     window.addEventListener('keydown', this.处理抢车QTE键, true);
     window.addEventListener('pointerdown', this.处理使用键);
     window.addEventListener('leonida:ready', this.就绪装车斗);
@@ -1513,11 +1618,14 @@ export class 世界客户端 {
     this.已启动 = false;
     if (this.启动定时器) { window.clearInterval(this.启动定时器); this.启动定时器 = 0; }
     window.removeEventListener('leonida:local-character-ready', this.出生同步监听);
+    window.removeEventListener('leonida:character-applied', this.处理外观已应用);
+    window.removeEventListener('leonida:local-character-ready', this.处理角色就绪);
     window.removeEventListener('leonida:teleport-request', this.处理传送);
     window.removeEventListener('keydown', this.处理潜水键);
     window.removeEventListener('leonida:world-action', this.处理任务动作);
     window.removeEventListener('leonida:seat', this.处理就座);
     window.removeEventListener('keydown', this.处理双持键);
+    window.removeEventListener('keydown', this.处理主角切换键);
     window.removeEventListener('pointerdown', this.处理使用键);
     window.removeEventListener('leonida:ready', this.就绪装车斗);
     this.双持.销毁();
@@ -1778,6 +1886,14 @@ export class 世界客户端 {
   }
   private 应用快照(snapshot: 世界快照): void {
     this.快照 = snapshot;
+    const 主角 = snapshot.self?.character;
+    if (是主角代号(主角)) {
+      if (主角 !== this.当前主角) {
+        this.当前主角 = 主角;
+        this.渲染主角名();
+      }
+      this.对齐外观主角(主角);
+    }
     if (!this.地面高度已注入) this.注入射击地面高度();
     this.应用改装手感();
     const 进度列表 = (Array.isArray(snapshot.missions) ? snapshot.missions : []) as Array<[string, number, number, number | null]>;

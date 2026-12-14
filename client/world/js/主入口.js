@@ -40,6 +40,7 @@ import { 创建水下生态 } from './水下生态.js';
 import { 布置场景剔除, 更新场景剔除, 设置剔除档, 设置剔除预算 } from './场景剔除.js';
 import { 合批场景 } from './静态合批.js';
 import { 分块剔除半径 } from '../../../shared/domain/距离剔除.js';
+import { 取楼体分块键, 取覆盖分块键 } from '../../../shared/domain/远景剔除.js';
 import { 世界飘字 } from './世界飘字.js';
 import { 音响引擎 } from '../../audio/音响引擎.js';
 import { 道路查询半径米, 默认人行道宽米 } from '../../audio/合成参数.js';
@@ -333,12 +334,20 @@ async function initApp() {
   markInit('controllers');
 
   await showLoadingStage('culling');
-  const cullingRoots = ['ManhattanCityGrid', 'ManhattanCityBlocks', 'ManhattanStreetDetails', 'ManhattanLandmarks', 'Boroughs', 'RoadMarkings']
+  const cullingRoots = ['ManhattanCityGrid', 'ManhattanCityBlocks', 'ManhattanStreetDetails', 'ManhattanLandmarks', 'Boroughs', 'RoadMarkings', '立面近景']
     .map((name) => scene.getObjectByName(name))
     .filter(Boolean);
   scene.traverse((对象) => {
-    if (对象.userData.cullDistance || !对象.isMesh) return;
-    if (/^(SurveyedBuildingChunk|RoadMarkingsChunk)/.test(对象.name)) 对象.userData.cullDistance = 分块剔除半径(初始预设.分块剔除半径米, Math.round(初始预设.视距米 * 0.5));
+    if (!对象.isMesh) return;
+    if (对象.name === 'SurveyedBuildingChunk' && !对象.userData.分块键 && 对象.geometry) {
+      if (!对象.geometry.boundingBox) 对象.geometry.computeBoundingBox();
+      const 盒 = 对象.geometry.boundingBox;
+      const 中心 = 盒 ? 盒.getCenter(new THREE.Vector3()) : null;
+      对象.userData.分块键 = 取楼体分块键({ x: 中心 ? 中心.x : 0, z: 中心 ? 中心.z : 0 });
+      对象.userData.分块键表 = 盒 ? 取覆盖分块键(盒.min.x, 盒.max.x, 盒.min.z, 盒.max.z) : [对象.userData.分块键];
+    }
+    if (对象.userData.cullDistance) return;
+    if (/^(SurveyedBuildingChunk|RoadMarkingsChunk|TimesSquareBillboards|TimesSquareBillboardBases)/.test(对象.name)) 对象.userData.cullDistance = 分块剔除半径(初始预设.分块剔除半径米, Math.round(初始预设.视距米 * 0.5));
   });
   合批场景({
     场景: scene,

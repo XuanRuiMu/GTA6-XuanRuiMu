@@ -1,5 +1,5 @@
 import { 动作表, 动作顺序, 取动作定义 } from './动作.js';
-import { 键鼠方案存储键, 输入方案版本 } from '../../shared/domain/输入方案.js';
+import { 键鼠方案存储键, 输入方案版本, 保障核心绑定 as 共享保障核心绑定 } from '../../shared/domain/输入方案.js';
 
 export const 绑定存储键 = 键鼠方案存储键;
 export const 旧绑定存储键 = 'leonida.input.binding';
@@ -137,7 +137,7 @@ export function 归一化绑定(原始) {
     for (const 码 of 采用) 占用.set(码, 动作);
     结果[动作] = 采用;
   }
-  return 结果;
+  return 共享保障核心绑定(结果);
 }
 
 export function 恢复默认绑定() {
@@ -260,7 +260,8 @@ export function 解析(码, 上下文) {
   let 最佳 = null;
   for (const 项 of 动作表) {
     if (!项.接入) continue;
-    const 键 = 当前绑定[项.动作] ?? 项.默认键;
+    const 已绑 = 当前绑定[项.动作];
+    const 键 = Array.isArray(已绑) && 已绑.length > 0 ? 已绑 : 项.默认键;
     if (!键.includes(码)) continue;
     if (!项.上下文.some((名) => 集.has(名))) continue;
     if (!最佳 || 项.优先级 > 最佳.优先级) 最佳 = 项;

@@ -73,6 +73,7 @@ import { 布莱恩特公园草坪 } from './地标.js';
 import { 多边形接触 } from './建筑碰撞.js';
 import { 读取人物资源, 准备人物模型 } from './人物资源.js';
 import { 主角模型是否可用 } from '../../../shared/domain/人物呈现.js';
+import { 创建人物热换器 } from '../../../shared/domain/人物热换.js';
 import { 拆分片段表, 分层播放器 } from './动作分层.js';
 import { 取战斗姿态 } from './战斗姿态.js';
 import { 动作名转状态 } from '../../../shared/domain/动画过渡.js';
@@ -370,6 +371,13 @@ class 第三人称控制器管理 {
       }
     });
 
+    this.绑定人物切换 = (事件) => this.处理人物切换事件(事件);
+    globalThis.addEventListener?.('leonida:character-switched', this.绑定人物切换);
+    this.人物热换 = 创建人物热换器({
+      取已装载: () => this.entities?.person?.人物类型 ?? null,
+      装载: (人物类型) => this.切换本地人物(人物类型),
+      派发已应用: (人物类型, 成功) => this.派发人物已应用(人物类型, 成功)
+    });
   }
 
   setCollisionListener(listener) {
@@ -693,7 +701,7 @@ class 第三人称控制器管理 {
     人物容器.name = '本地真实人物';
     人物容器.visible = false;
     root.add(人物容器);
-    const 人物类型 = localStorage.getItem('leonida.character') === 'jason' ? 'jason' : 'lucia';
+    const 人物类型 = this.取本地人物类型();
     const shadowGeo = new THREE.PlaneGeometry(0.95, 0.95);
     shadowGeo.rotateX(-Math.PI * 0.5);
     const pedShadow = new THREE.Mesh(shadowGeo, 创建接触阴影材质());
@@ -710,6 +718,9 @@ class 第三人称控制器管理 {
       rig,
       真实人物: null,
       人物就绪: null,
+      人物容器,
+      人物类型,
+      人物代次: 0,
       position: new THREE.Vector3(-11.6, 岛屿边界.sidewalkHeight, SPAWN_Z + 12),
       prevX: -11.6,
       prevZ: SPAWN_Z + 12,
@@ -722,19 +733,44 @@ class 第三人称控制器管理 {
       chaseDistance: 4.3,
       chaseHeight: 1.95
     };
-    实体.人物就绪 = 读取人物资源(人物类型).then(({ gltf }) => {
+    实体.人物就绪 = this.装载本地人物(实体, 人物类型, false);
+    return 实体;
+  }
+
+  取本地人物类型() {
+    try {
+      return globalThis.localStorage?.getItem('leonida.character') === 'jason' ? 'jason' : 'lucia';
+    } catch {
+      return 'lucia';
+    }
+  }
+
+  装载本地人物(实体, 人物类型, 替换) {
+    const 人物容器 = 实体.人物容器;
+    const crowd = 实体.crowd;
+    const 代次 = (实体.人物代次 ?? 0) + 1;
+    实体.人物代次 = 代次;
+    let 旧节点 = [];
+    let 旧状态 = null;
+    return 读取人物资源(人物类型).then(({ gltf }) => {
+      if (实体.人物代次 !== 代次) return false;
       const 模型 = 准备人物模型(gltf.scene);
+      旧状态 = 实体.真实人物;
+      旧节点 = [...人物容器.children];
+      for (const 子节点 of 旧节点) 人物容器.remove(子节点);
+      旧状态?.mixer?.stopAllAction?.();
+      旧状态?.分层?.mixer?.stopAllAction?.();
       人物容器.add(模型);
       const mixer = new THREE.AnimationMixer(模型);
       const 动作表 = new Map();
       for (const clip of gltf.animations) 动作表.set(clip.name.toLowerCase(), mixer.clipAction(clip));
       追加程序化动作(动作表, 模型, 片段 => mixer.clipAction(片段));
-       const 原始片段 = new Map();
+      const 原始片段 = new Map();
       for (const [名, 动作] of 动作表) 原始片段.set(名, 动作.getClip());
       const 分层片段 = 拆分片段表(原始片段);
       const 分层 = new 分层播放器(new THREE.AnimationMixer(模型), 分层片段.上半身, 分层片段.下半身);
-       const 状态 = { 容器: 人物容器, mixer, 动作表, 当前: '', 分层, 手臂: 模型.getObjectByName('UpperArm_R'), 前臂: 模型.getObjectByName('LowerArm_R'), 挥手截止: 0 };
-       状态.播放 = (名称) => 分层.播放(当前动作播放(清洗动作(名称)));
+      const 状态 = { 容器: 人物容器, mixer, 动作表, 当前: '', 分层, 手臂: 模型.getObjectByName('UpperArm_R'), 前臂: 模型.getObjectByName('LowerArm_R'), 挥手截止: 0 };
+      状态.播放 = (名称) => 分层.播放(当前动作播放(清洗动作(名称)));
       实体.真实人物 = 状态;
       人物容器.visible = this.activeMode === 'person';
       for (const mesh of crowd.meshes) mesh.visible = false;
@@ -753,20 +789,45 @@ class 第三人称控制器管理 {
       });
       if (!主角模型是否可用(状态)) {
         console.warn('[人物] 主角模型缺少网格或贴图，改用程序化人物', { 网格数: 状态.网格数, 贴图数: 状态.贴图数 });
+        if (替换 && 旧状态) {
+          for (const 子节点 of [...人物容器.children]) 人物容器.remove(子节点);
+          for (const 子节点 of 旧节点) 人物容器.add(子节点);
+          实体.真实人物 = 旧状态;
+          人物容器.visible = this.activeMode === 'person';
+          return false;
+        }
         实体.真实人物 = null;
         人物容器.visible = false;
         globalThis.dispatchEvent(new CustomEvent('leonida:local-character-ready', { detail: { character: 人物类型 } }));
-        return null;
+        return false;
       }
+      实体.人物类型 = 人物类型;
       globalThis.dispatchEvent(new CustomEvent('leonida:local-character-ready', { detail: { character: 人物类型 } }));
-      return 状态;
+      return true;
     }).catch(error => {
-      for (const mesh of crowd.meshes) mesh.visible = false;
-      人物容器.visible = false;
+      if (实体.人物代次 !== 代次) throw error;
+      if (!实体.真实人物) {
+        for (const mesh of crowd.meshes) mesh.visible = false;
+        人物容器.visible = false;
+      }
       console.error('[人物] 主角资源不可用', error);
       throw error;
     });
-    return 实体;
+  }
+
+  切换本地人物(人物类型) {
+    const 实体 = this.entities.person;
+    if (!实体?.人物容器) return Promise.resolve(false);
+    if (实体.人物类型 === 人物类型 && 实体.真实人物) return Promise.resolve(true);
+    return this.装载本地人物(实体, 人物类型, true);
+  }
+
+  派发人物已应用(人物类型, 成功) {
+    globalThis.dispatchEvent?.(new CustomEvent('leonida:character-applied', { detail: { character: 人物类型, 成功: 成功 === true } }));
+  }
+
+  处理人物切换事件(事件) {
+    return this.人物热换.处理切换事件(事件?.detail);
   }
 
   createCarEntity() {

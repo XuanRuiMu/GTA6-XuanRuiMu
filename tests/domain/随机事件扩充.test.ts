@@ -5,6 +5,7 @@ import { 文本 as 英文文本 } from '../../client/locales/en-US.js';
 import {
   随机事件定义表,
   随机事件扩充表,
+  随机事件新增表,
   全部随机事件定义表,
   取随机事件定义,
   是扩充事件,
@@ -53,7 +54,7 @@ function 顺序抽样(值们: number[]) {
 
 test('随机事件扩充_八类新增全部入册且 id 唯一', () => {
   assert.equal(随机事件扩充表.length, 8);
-  assert.equal(全部随机事件定义表.length, 随机事件定义表.length + 8);
+  assert.equal(全部随机事件定义表.length, 随机事件定义表.length + 8 + 随机事件新增表.length);
   const id集 = new Set(全部随机事件定义表.map((定义) => 定义.id));
   assert.equal(id集.size, 全部随机事件定义表.length, '存在重复 id');
   const 类别集 = new Set(全部随机事件定义表.map((定义) => 定义.类别));

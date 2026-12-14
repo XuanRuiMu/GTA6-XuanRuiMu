@@ -16,6 +16,7 @@ export const 体力上限 = 100;
 export const 冲刺判定速度 = 5;
 export const 体力参数 = Object.freeze({ 上限: 体力上限, 冲刺每秒消耗_待校准: 12, 恢复每秒_待校准: 9, 冲刺判定速度 });
 import { 清洗物品栏, 还原物品栏, type 物品栏 as 物品栏容器 } from './物品栏.js';
+import { 规范主角档案, type 主角档案 } from './主角切换领域.js';
 import { 日志实例 } from './日志.js';
 import { 规范化识别, type 警察单位种类, type 警察行为状态, type 识别描述 } from './通缉领域.js';
 
@@ -72,6 +73,7 @@ export interface 玩家存档 {
   通缉识别?: unknown;
   卡路里?: number;
   主角档案?: unknown;
+  主角存档表?: unknown;
   weapons: Partial<Record<武器编号, 武器槽>>;
   携行?: unknown;
   currentWeapon: 武器编号;
@@ -123,6 +125,7 @@ export interface 玩家状态 {
   missionProgress: Record<string, number>;
   character: 'lucia' | 'jason';
   主角档案: Record<主角编号, 主角状态档案>;
+  主角存档表: Record<主角编号, 主角档案>;
   lastInputSequence: number;
   lastFireAt: number;
   reloadUntil: number;
@@ -232,14 +235,51 @@ export function 体型标题键(编号: unknown): string {
 export function 初始主角档案(): 主角状态档案 {
   return { 卡路里: 卡路里参数.初始, 体力: 体力上限, 犯罪统计: 空犯罪档案() };
 }
+function 武器拥有表(weapons: Partial<Record<武器编号, 武器槽>>): Record<string, boolean> {
+  const 拥有: Record<string, boolean> = {};
+  for (const 编号 of 武器顺序) if (weapons[编号]) 拥有[编号] = true;
+  return 拥有;
+}
+function 携行转快照(携行: 携行配置): Record<string, readonly string[]> {
+  const 结果: Record<string, readonly string[]> = {};
+  for (const [类别, 列表] of Object.entries(携行)) {
+    if (!Array.isArray(列表)) continue;
+    结果[类别] = Object.freeze(列表.filter((项): 项 is string => typeof 项 === 'string'));
+  }
+  return Object.freeze(结果);
+}
+export function 采集主角档案(player: 玩家状态): 主角档案 {
+  return {
+    位置: Object.freeze({ x: player.position.x, y: player.position.y, z: player.position.z }),
+    生命: Math.max(0, Math.min(100, Math.round(player.health))),
+    通缉: Object.freeze({ 等级: Math.max(0, Math.min(6, Math.round(player.wantedLevel))), 热度: Math.max(0, Math.min(100, Math.round(player.wantedHeat))) }),
+    携行: 携行转快照(player.携行),
+    现金: Math.max(0, Math.min(最大现金, Math.round(player.cash)))
+  };
+}
+export function 初始主角存档表(player: 玩家状态): Record<主角编号, 主角档案> {
+  const 当前 = 采集主角档案(player);
+  return { lucia: 当前, jason: 当前 };
+}
 export function 切换主角(player: 玩家状态, 新角色: 主角编号): boolean {
   if (player.character === 新角色) return false;
+  const 离开前 = 采集主角档案(player);
+  const 存档表 = player.主角存档表 ?? (player.主角存档表 = { lucia: 离开前, jason: 离开前 });
+  存档表[player.character] = 离开前;
   player.主角档案[player.character] = { 卡路里: player.卡路里, 体力: player.体力, 犯罪统计: { ...player.crimeRecord } };
-  const 档案 = player.主角档案[新角色] ?? 初始主角档案();
+  const 状态档案 = player.主角档案[新角色] ?? 初始主角档案();
+  const 五字段 = 存档表[新角色] ?? 离开前;
   player.character = 新角色;
-  player.卡路里 = 档案.卡路里;
-  player.体力 = 档案.体力;
-  player.crimeRecord = { ...空犯罪档案(), ...档案.犯罪统计 };
+  player.卡路里 = 状态档案.卡路里;
+  player.体力 = 状态档案.体力;
+  player.crimeRecord = { ...空犯罪档案(), ...状态档案.犯罪统计 };
+  player.position = { x: 五字段.位置.x, y: 五字段.位置.y, z: 五字段.位置.z };
+  player.health = 有限整数(五字段.生命, 0, 100, player.health);
+  player.wantedLevel = 有限整数(五字段.通缉.等级, 0, 6, player.wantedLevel);
+  player.wantedHeat = 有限整数(五字段.通缉.热度, 0, 100, player.wantedHeat);
+  player.cash = 有限整数(五字段.现金, 0, 最大现金, player.cash);
+  player.携行 = 规范携行(武器拥有表(player.weapons), 五字段.携行, player.weapon);
+  存档表[新角色] = 采集主角档案(player);
   return true;
 }
 export function 主角页快照(player: 玩家状态): 主角页快照 {
@@ -293,9 +333,7 @@ export function 从存档创建玩家(id: string, displayName: string, save: unk
     }
   }
   const currentWeapon = typeof source.currentWeapon === 'string' && Object.hasOwn(weapons, source.currentWeapon) ? source.currentWeapon as 武器编号 : 'fists';
-  const 携行拥有: Record<string, boolean> = {};
-  for (const 编号 of 武器顺序) if (weapons[编号]) 携行拥有[编号] = true;
-  const 携行 = 规范携行(携行拥有, source.携行, currentWeapon);
+  const 携行 = 规范携行(武器拥有表(weapons), source.携行, currentWeapon);
   const 存档在水中 = 是水域坐标(source.位置);
   const 潜水中 = 存档在水中 && source.本地模式 === 'diving' && 有限整数(source.氧气, 0, 潜水参数.最大氧气, 0) > 0;
   const 出生点 = source.位置 ? 存档在水中 ? 约束潜水坐标(source.位置) : 约束世界坐标(source.位置) : 玩家出生点(id);
@@ -305,7 +343,12 @@ export function 从存档创建玩家(id: string, displayName: string, save: unk
   const 专注增益记录 = Array.isArray(source.专注增益记录) ? source.专注增益记录.filter((时间): 时间 is number => typeof 时间 === 'number' && Number.isSafeInteger(时间) && 时间 > 0 && 时间 <= 1e15).sort((甲, 乙) => 甲 - 乙) : [];
   const 清洗后物品栏 = 清洗物品栏(还原物品栏(source.物品栏));
   if (清洗后物品栏.清除.length > 0) 日志实例().信息('背包', '存档幽灵格清洗', { 玩家: id, 清除: 清洗后物品栏.清除.map(槽 => ({ 物品id: 槽.物品id, 数量: 槽.数量 })) });
-   return { id, displayName: displayName.slice(0, 50), position: 出生点, heading: 规范朝向(source.朝向), 设置: 规范化玩家设置(source.设置) ?? null, health: 有限整数(source.health, 1, 100, base.health), armor: 有限整数(source.armor, 0, 100, base.armor), 体力: 体力上限, 卡路里: 主角档案表[角色].卡路里, alive: true, vehicleId: null, vehicleSeat: 'driver', cash: 有限整数(source.cash, 0, 最大现金, base.cash), casinoChips: 有限整数(source.casinoChips, 0, 最大筹码, base.casinoChips), bank: 有限整数(source.bank, 0, 最大现金, base.bank), weapon: currentWeapon, weapons, 携行, wantedLevel: 有限整数(source.wantedLevel, 0, 6, 0), wantedHeat: 有限整数(source.wantedHeat, 0, 100, 0), crimeRecord: 当前犯罪记录, 通缉识别: 规范化识别(source.通缉识别), missionProgress, character: 角色, 主角档案: 主角档案表, lastInputSequence: -1, lastFireAt: 冷却时间(source.战斗冷却?.上次开火, -Infinity), reloadUntil: 冷却时间(source.战斗冷却?.换弹结束, 0), 切换完毕At: 冷却时间(source.战斗冷却?.切换结束, 0), 物品栏: 清洗后物品栏.栏, 副手: 解析副手(source.副手), 本次用手: '主', 移动方向: { x: 0, y: 0, z: 0 }, 移动速度: 0, 垂直速度: 有限整数(source.垂直速度, -16, 16, 0), 垂直输入: 0, 本地模式, 移动剩余: 0, 篮球得分: 有限整数(source.篮球得分, 0, 篮球投篮上限, 0), 篮球投篮数: 有限整数(source.篮球投篮数, 0, 篮球投篮上限, 0), 篮球目标: 0, 篮球进行中: false, 篮球冷却到: 有限整数(source.篮球冷却到, 0, 1e15, 0), 篮球剩余毫秒: 0, 篮筐完成表, 专注值: 有限整数(source.专注值, 0, 专注值上限, 0), 专注增益记录, 水下发现: Array.isArray(source.水下发现) ? [...new Set(source.水下发现.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 64))] : [], 氧气, 存档修订: 有限整数(source.saveVersion, 0, 1e15, 0), 任务步骤, 原生任务存档: source.原生任务 && typeof source.原生任务 === 'object' ? structuredClone(source.原生任务) as Record<string, unknown> : null, 玩法场次: 解析计数表(source.玩法场次), 玩法最高分: 解析计数表(source.玩法最高分), 玩法金牌: 解析计数表(source.玩法金牌), 钓鱼图鉴: Array.isArray(source.钓鱼图鉴) ? [...new Set(source.钓鱼图鉴.filter((项): 项 is string => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64))] : [], 收藏条目: Array.isArray(source.收藏条目) ? [...new Set(source.收藏条目.filter((项): 项 is string => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64))] : [], 挑战状态: 挑战, 挑战迁移提示, 竞速最佳圈速, 传送冷却到: 0, 动物冷却到: 0, 撞击: 初始化撞击状态(), 室内: null, 最后输入At: Number.NEGATIVE_INFINITY };
+  const 生命 = 有限整数(source.health, 1, 100, base.health);
+  const 现金 = 有限整数(source.cash, 0, 最大现金, base.cash);
+  const 通缉等级 = 有限整数(source.wantedLevel, 0, 6, 0);
+  const 通缉热度 = 有限整数(source.wantedHeat, 0, 100, 0);
+  const 主角存档表 = 解析主角存档表(source.主角存档表, { 位置: 出生点, 生命, 通缉: { 等级: 通缉等级, 热度: 通缉热度 }, 携行, 现金 });
+   return { id, displayName: displayName.slice(0, 50), position: 出生点, heading: 规范朝向(source.朝向), 设置: 规范化玩家设置(source.设置) ?? null, health: 生命, armor: 有限整数(source.armor, 0, 100, base.armor), 体力: 体力上限, 卡路里: 主角档案表[角色].卡路里, alive: true, vehicleId: null, vehicleSeat: 'driver', cash: 现金, casinoChips: 有限整数(source.casinoChips, 0, 最大筹码, base.casinoChips), bank: 有限整数(source.bank, 0, 最大现金, base.bank), weapon: currentWeapon, weapons, 携行, wantedLevel: 通缉等级, wantedHeat: 通缉热度, crimeRecord: 当前犯罪记录, 通缉识别: 规范化识别(source.通缉识别), missionProgress, character: 角色, 主角档案: 主角档案表, 主角存档表, lastInputSequence: -1, lastFireAt: 冷却时间(source.战斗冷却?.上次开火, -Infinity), reloadUntil: 冷却时间(source.战斗冷却?.换弹结束, 0), 切换完毕At: 冷却时间(source.战斗冷却?.切换结束, 0), 物品栏: 清洗后物品栏.栏, 副手: 解析副手(source.副手), 本次用手: '主', 移动方向: { x: 0, y: 0, z: 0 }, 移动速度: 0, 垂直速度: 有限整数(source.垂直速度, -16, 16, 0), 垂直输入: 0, 本地模式, 移动剩余: 0, 篮球得分: 有限整数(source.篮球得分, 0, 篮球投篮上限, 0), 篮球投篮数: 有限整数(source.篮球投篮数, 0, 篮球投篮上限, 0), 篮球目标: 0, 篮球进行中: false, 篮球冷却到: 有限整数(source.篮球冷却到, 0, 1e15, 0), 篮球剩余毫秒: 0, 篮筐完成表, 专注值: 有限整数(source.专注值, 0, 专注值上限, 0), 专注增益记录, 水下发现: Array.isArray(source.水下发现) ? [...new Set(source.水下发现.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 64))] : [], 氧气, 存档修订: 有限整数(source.saveVersion, 0, 1e15, 0), 任务步骤, 原生任务存档: source.原生任务 && typeof source.原生任务 === 'object' ? structuredClone(source.原生任务) as Record<string, unknown> : null, 玩法场次: 解析计数表(source.玩法场次), 玩法最高分: 解析计数表(source.玩法最高分), 玩法金牌: 解析计数表(source.玩法金牌), 钓鱼图鉴: Array.isArray(source.钓鱼图鉴) ? [...new Set(source.钓鱼图鉴.filter((项): 项 is string => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64))] : [], 收藏条目: Array.isArray(source.收藏条目) ? [...new Set(source.收藏条目.filter((项): 项 is string => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64))] : [], 挑战状态: 挑战, 挑战迁移提示, 竞速最佳圈速, 传送冷却到: 0, 动物冷却到: 0, 撞击: 初始化撞击状态(), 室内: null, 最后输入At: Number.NEGATIVE_INFINITY };
 }
 function 解析副手(原始: unknown): 副手武器 | null {
   if (!原始 || typeof 原始 !== 'object') return null;
@@ -355,8 +398,19 @@ function 解析主角档案表(原始: unknown, 角色: 主角编号, 旧犯罪:
   }
   return 表;
 }
-function 有限整数(value: unknown, min: number, max: number, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : fallback;
+function 解析主角存档表(原始: unknown, 当前: 主角档案): Record<主角编号, 主角档案> {
+  const 表: Record<主角编号, 主角档案> = { lucia: 当前, jason: 当前 };
+  const 源 = 原始 && typeof 原始 === 'object' && !Array.isArray(原始) ? 原始 as Record<string, unknown> : null;
+  if (!源) return 表;
+  for (const 编号 of 主角编号顺序) {
+    const 槽 = 规范主角档案(源[编号]);
+    if (!槽) continue;
+    const 位置 = 是水域坐标(槽.位置) ? 约束潜水坐标(槽.位置) : 约束世界坐标(槽.位置);
+    表[编号] = { ...槽, 位置: Object.freeze({ x: 位置.x, y: 位置.y, z: 位置.z }) };
+  }
+  return 表;
+}
+function 有限整数(value: unknown, min: number, max: number, fallback: number): number {  return typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : fallback;
 }
 function 冷却时间(值: unknown, 保底: number): number {
   if (typeof 值 !== 'number' || !Number.isFinite(值)) return 保底;
@@ -374,6 +428,9 @@ export function 导出主角档案(player: 玩家状态): Record<主角编号, �
   }
   return 表;
 }
+export function 导出主角存档表(player: 玩家状态): Record<主角编号, 主角档案> {
+  return { ...(player.主角存档表 ?? {}), [player.character]: 采集主角档案(player) } as Record<主角编号, 主角档案>;
+}
 export function 导出玩家存档(player: 玩家状态): 玩家存档 {
-  return { version: 2, 载具座位: player.vehicleId ? { 载具id: player.vehicleId, 座位: player.vehicleSeat } : undefined, 朝向: 规范朝向(player.heading), 设置: player.设置 ? structuredClone(player.设置) : undefined, 物品栏: { 槽: player.物品栏.槽.map(槽 => ({ ...槽 })) }, 副手: player.副手 ? { 武器id: player.副手.武器id, magazine: player.副手.magazine, reserve: player.副手.reserve } : undefined, 战斗冷却: { 上次开火: Number.isFinite(player.lastFireAt) ? player.lastFireAt : undefined, 换弹结束: player.reloadUntil || undefined, 切换结束: player.切换完毕At || undefined }, saveVersion: player.存档修订, 原生任务: player.原生任务存档 ?? undefined, 任务步骤: { ...player.任务步骤 }, 玩法场次: { ...player.玩法场次 }, 玩法最高分: { ...player.玩法最高分 }, 玩法金牌: { ...player.玩法金牌 }, 钓鱼图鉴: [...player.钓鱼图鉴], 收藏条目: [...player.收藏条目], ...{ 卡路里: player.卡路里, 主角档案: 导出主角档案(player) }, cash: player.cash, casinoChips: player.casinoChips, bank: player.bank, health: player.health, armor: player.armor, wantedLevel: player.wantedLevel, wantedHeat: player.wantedHeat, crimeRecord: structuredClone(player.crimeRecord), weapons: structuredClone(player.weapons), 携行: structuredClone(player.携行), currentWeapon: player.weapon, missionProgress: structuredClone(player.missionProgress), character: player.character, 位置: { ...player.position }, ...(player.本地模式 === 'parachute' || player.本地模式 === 'diving' ? { 本地模式: player.本地模式, 垂直速度: player.垂直速度 } : {}), 水下发现: [...player.水下发现], 氧气: player.本地模式 === 'diving' ? player.氧气 : 潜水参数.最大氧气, 篮球得分: player.篮球得分, 篮球投篮数: player.篮球投篮数, 篮球冷却到: player.篮球冷却到, 篮筐完成表: [...player.篮筐完成表], 专注值: player.专注值, 专注增益记录: [...player.专注增益记录], 挑战状态: { 版本: 1, 挑战完成: [...player.挑战状态.挑战完成], 金牌: [...player.挑战状态.金牌], 奖励已发: [...player.挑战状态.奖励已发] }, 竞速最佳圈速: { ...player.竞速最佳圈速 } };
+  return { version: 2, 载具座位: player.vehicleId ? { 载具id: player.vehicleId, 座位: player.vehicleSeat } : undefined, 朝向: 规范朝向(player.heading), 设置: player.设置 ? structuredClone(player.设置) : undefined, 物品栏: { 槽: player.物品栏.槽.map(槽 => ({ ...槽 })) }, 副手: player.副手 ? { 武器id: player.副手.武器id, magazine: player.副手.magazine, reserve: player.副手.reserve } : undefined, 战斗冷却: { 上次开火: Number.isFinite(player.lastFireAt) ? player.lastFireAt : undefined, 换弹结束: player.reloadUntil || undefined, 切换结束: player.切换完毕At || undefined }, saveVersion: player.存档修订, 原生任务: player.原生任务存档 ?? undefined, 任务步骤: { ...player.任务步骤 }, 玩法场次: { ...player.玩法场次 }, 玩法最高分: { ...player.玩法最高分 }, 玩法金牌: { ...player.玩法金牌 }, 钓鱼图鉴: [...player.钓鱼图鉴], 收藏条目: [...player.收藏条目], ...{ 卡路里: player.卡路里, 主角档案: 导出主角档案(player), 主角存档表: 导出主角存档表(player) }, cash: player.cash, casinoChips: player.casinoChips, bank: player.bank, health: player.health, armor: player.armor, wantedLevel: player.wantedLevel, wantedHeat: player.wantedHeat, crimeRecord: structuredClone(player.crimeRecord), weapons: structuredClone(player.weapons), 携行: structuredClone(player.携行), currentWeapon: player.weapon, missionProgress: structuredClone(player.missionProgress), character: player.character, 位置: { ...player.position }, ...(player.本地模式 === 'parachute' || player.本地模式 === 'diving' ? { 本地模式: player.本地模式, 垂直速度: player.垂直速度 } : {}), 水下发现: [...player.水下发现], 氧气: player.本地模式 === 'diving' ? player.氧气 : 潜水参数.最大氧气, 篮球得分: player.篮球得分, 篮球投篮数: player.篮球投篮数, 篮球冷却到: player.篮球冷却到, 篮筐完成表: [...player.篮筐完成表], 专注值: player.专注值, 专注增益记录: [...player.专注增益记录], 挑战状态: { 版本: 1, 挑战完成: [...player.挑战状态.挑战完成], 金牌: [...player.挑战状态.金牌], 奖励已发: [...player.挑战状态.奖励已发] }, 竞速最佳圈速: { ...player.竞速最佳圈速 } };
 }

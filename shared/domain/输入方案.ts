@@ -62,6 +62,7 @@ export const 动作元数据表: readonly 动作元数据[] = Object.freeze([
   冻结动作({ 动作: '双持', 名称键: '设置.动作.双持', 分组: '世界', 上下文: ['世界'], 优先级: 0, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '换手', 名称键: '设置.动作.换手', 分组: '世界', 上下文: ['双持'], 优先级: 30, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '组队', 名称键: '设置.动作.组队', 分组: '世界', 上下文: ['世界'], 优先级: 0, 类别: '边沿', 接入: true }),
+  冻结动作({ 动作: '切换主角', 名称键: '设置.动作.切换主角', 分组: '世界', 上下文: ['世界', '载具'], 优先级: 0, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '情境锁定', 名称键: '设置.动作.情境锁定', 分组: '情境', 上下文: ['世界'], 优先级: 0, 类别: '按住', 接入: true }),
   冻结动作({ 动作: '情境平静', 名称键: '设置.动作.情境平静', 分组: '情境', 上下文: ['情境'], 优先级: 10, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '情境敌对', 名称键: '设置.动作.情境敌对', 分组: '情境', 上下文: ['情境'], 优先级: 10, 类别: '边沿', 接入: true }),
@@ -167,6 +168,7 @@ export const 默认键鼠绑定: Readonly<Record<string, readonly string[]>> = O
   双持: ['KeyG'],
   换手: ['KeyJ'],
   组队: ['KeyT'],
+  切换主角: ['Minus'],
   情境锁定: ['Semicolon'],
   情境平静: ['Comma'],
   情境敌对: ['Period'],
@@ -292,6 +294,35 @@ export function 检测方案冲突(方案: Record<string, unknown>): 方案冲�
   return 列表;
 }
 
+export const 核心按键表: readonly Readonly<{ 动作: string; 键: string }>[] = Object.freeze([
+  Object.freeze({ 动作: '切换主角', 键: 'Minus' })
+]);
+
+export function 保障核心绑定(方案: 键位方案): 键位方案 {
+  const 结果: 键位方案 = {};
+  for (const 动作 of 动作列表) 结果[动作] = [...(方案[动作] ?? [])];
+  for (const 核心 of 核心按键表) {
+    const 核心元 = 取动作元数据(核心.动作);
+    if (!核心元) continue;
+    const 现有 = 结果[核心.动作] ?? [];
+    if (现有.includes(核心.键)) continue;
+    for (const 其他动作 of 动作列表) {
+      if (其他动作 === 核心.动作) continue;
+      const 其他键 = 结果[其他动作] ?? [];
+      const 位置 = 其他键.indexOf(核心.键);
+      if (位置 < 0) continue;
+      const 其他元 = 取动作元数据(其他动作);
+      if (!其他元 || 其他元.优先级 > 核心元.优先级) continue;
+      其他键.splice(位置, 1);
+      if (其他键.length > 0) continue;
+      const 回退 = (默认键鼠绑定[其他动作] ?? []).find((码) => 码 !== 核心.键 && 是可用键码(码) && !是保留键(码));
+      if (回退) 其他键.push(回退);
+    }
+    结果[核心.动作] = [核心.键, ...现有.filter((码) => 码 !== 核心.键)];
+  }
+  return 结果;
+}
+
 export function 归一化方案(原始: unknown): 键位方案 {
   const 来源 = 原始 && typeof 原始 === 'object' && !Array.isArray(原始) ? 原始 as Record<string, unknown> : {};
   const 表 = 来源.方案 && typeof 来源.方案 === 'object' && !Array.isArray(来源.方案) ? 来源.方案 as Record<string, unknown> : 来源;
@@ -314,7 +345,7 @@ export function 归一化方案(原始: unknown): 键位方案 {
     for (const 码 of 采用) 占用.set(码, 动作);
     结果[动作] = 采用;
   }
-  return 结果;
+  return 保障核心绑定(结果);
 }
 
 export function 默认方案(): 键位方案 {

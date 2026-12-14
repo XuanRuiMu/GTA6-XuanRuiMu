@@ -56,7 +56,7 @@ export type 客户端消息 =
   | { type: 'hello'; token: string; resumeToken?: string; 协议版本: number }
   | { type: 'join'; name: string }
   | { type: 'session:resume' }
-  | { type: 'input'; sequence: number; clientTime: number; moveX: number; moveY: number; lookX: number; lookY: number; actions: string[]; character?: 'lucia' | 'jason'; speed?: number; vehicleMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute'; vertical?: number; 室内?: 室内输入 | null }
+  | { type: 'input'; sequence: number; clientTime: number; moveX: number; moveY: number; lookX: number; lookY: number; actions: string[]; character?: 'lucia' | 'jason'; characterInvalid?: true; speed?: number; vehicleMode?: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute'; vertical?: number; 室内?: 室内输入 | null }
   | { type: 'weapon:equip'; weaponId: string }
   | { type: 'weapon:reload' }
   | { type: 'weapon:fire'; held: boolean }
@@ -409,7 +409,7 @@ function 解析输入(data: Record<string, unknown>): 客户端消息 | null {
   const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1;
   if (!number(data.moveX) || !number(data.moveY) || !number(data.lookX) || !number(data.lookY)) return null;
   if (!Array.isArray(data.actions) || data.actions.length > 8 || !data.actions.every(action => typeof action === 'string' && action.length <= 32)) return null;
-  if (data.character !== undefined && data.character !== 'lucia' && data.character !== 'jason') return null;
+  const 主角非法 = data.character !== undefined && data.character !== 'lucia' && data.character !== 'jason';
   if (data.speed !== undefined && (typeof data.speed !== 'number' || !Number.isFinite(data.speed) || data.speed < 0 || data.speed > 52)) return null;
   if (data.vehicleMode !== undefined && !['person', 'car', 'cyclist', 'helicopter', 'boat', 'swim', 'diving', 'parachute'].includes(String(data.vehicleMode))) return null;
   if (data.vertical !== undefined && (typeof data.vertical !== 'number' || !Number.isFinite(data.vertical) || Math.abs(data.vertical) > 1)) return null;
@@ -420,5 +420,5 @@ function 解析输入(data: Record<string, unknown>): 客户端消息 | null {
     if (!规范) return null;
     室内 = 规范;
   }
-  return { type: 'input', sequence: data.sequence as number, clientTime: data.clientTime as number, moveX: data.moveX as number, moveY: data.moveY as number, lookX: data.lookX as number, lookY: data.lookY as number, actions: [...new Set(data.actions as string[])], ...(data.character === undefined ? {} : { character: data.character }), ...(typeof data.speed === 'number' ? { speed: data.speed as number } : {}), ...(typeof data.vehicleMode === 'string' ? { vehicleMode: data.vehicleMode as 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute' } : {}), ...(typeof data.vertical === 'number' ? { vertical: data.vertical } : {}), ...(室内 === undefined ? {} : { 室内 }) };
+  return { type: 'input', sequence: data.sequence as number, clientTime: data.clientTime as number, moveX: data.moveX as number, moveY: data.moveY as number, lookX: data.lookX as number, lookY: data.lookY as number, actions: [...new Set(data.actions as string[])], ...(主角非法 ? { characterInvalid: true as const } : data.character === undefined ? {} : { character: data.character as 'lucia' | 'jason' }), ...(typeof data.speed === 'number' ? { speed: data.speed as number } : {}), ...(typeof data.vehicleMode === 'string' ? { vehicleMode: data.vehicleMode as 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute' } : {}), ...(typeof data.vertical === 'number' ? { vertical: data.vertical } : {}), ...(室内 === undefined ? {} : { 室内 }) };
 }

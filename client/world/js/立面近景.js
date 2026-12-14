@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 立面参数表, 首层窗台高 } from '../../../shared/domain/立面规格.js';
 import { 创建金属护栏材质, 创建混凝土材质 } from './TSL材质.js';
 import { 多边形包含点 } from './建筑碰撞.js';
+import { 取覆盖分块键, 分块覆盖可见, 需要重判批可见 } from '../../../shared/domain/远景剔除.js';
+import { 取楼体分块可见表 } from './场景剔除.js';
 
 export const 立面近景默认半径 = 46;
 export const 立面近景步长 = 16;
@@ -80,6 +82,35 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
   let 近景半径 = 立面近景默认半径;
 
   const 虚拟 = new THREE.Object3D();
+
+  let 分块表 = null;
+  let 分块签名 = 0;
+  let 上次分块可见数 = -1;
+  let 帧计数 = 0;
+
+  function 刷新分块表() {
+    const 快照 = 取楼体分块可见表(场景.getObjectByName('ManhattanCityBlocks'));
+    分块表 = 快照.表;
+    const 变 = 快照.签名 !== 分块签名;
+    分块签名 = 快照.签名;
+    const 剧变 = 上次分块可见数 >= 0 && Math.abs(快照.可见数 - 上次分块可见数) >= Math.max(2, Math.ceil(快照.源数 * 0.25));
+    上次分块可见数 = 快照.可见数;
+    return { 变, 剧变 };
+  }
+
+  function 批键表(网格) {
+    网格.computeBoundingSphere();
+    const 球 = 网格.boundingSphere;
+    if (!球) return [];
+    return 取覆盖分块键(球.center.x - 球.radius, 球.center.x + 球.radius, 球.center.z - 球.radius, 球.center.z + 球.radius);
+  }
+
+  function 重判可见() {
+    for (const 名 of Object.keys(批)) {
+      const 网格 = 批[名];
+      网格.visible = 计数[名] > 0 && 分块覆盖可见(分块表, 批键表(网格));
+    }
+  }
 
   function 写(名, x, y, z, ry, 宽, 高, 深, 底面) {
     const 网格 = 批[名];
@@ -192,8 +223,7 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
       网格.instanceMatrix.needsUpdate = true;
       网格.castShadow = Boolean(网格.userData.投影) && 计数[名] > 0;
       if (计数[名] === 0) { 网格.visible = false; continue; }
-      网格.visible = true;
-      网格.computeBoundingSphere();
+      网格.visible = 分块覆盖可见(分块表, 批键表(网格));
     }
   }
 
@@ -214,6 +244,7 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
   }
 
   function 重建(中心) {
+    刷新分块表();
     for (const 名 of Object.keys(计数)) 计数[名] = 0;
     建筑种类.clear();
     立面数 = 0;
@@ -223,6 +254,9 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
 
   function 每帧(相机位置) {
     if (!相机位置 || !Number.isFinite(相机位置.x) || !Number.isFinite(相机位置.z)) return;
+    const 分块状态 = 刷新分块表();
+    帧计数 += 1;
+    if (需要重判批可见(分块状态.变, 分块状态.剧变, 帧计数)) 重判可见();
     if (在建) { 推进(立面近景每帧预算毫秒); return; }
     if (Number.isFinite(上次中心.x) && Math.hypot(相机位置.x - 上次中心.x, 相机位置.z - 上次中心.z) < 立面近景步长 * 立面近景触发比) return;
     重建({ x: 相机位置.x, z: 相机位置.z });

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 广告文案 } from './广告文案.js';
 import { 创建消防梯, 远景相机位置 } from './消防梯.js';
+import { 剔除统计, 取楼体分块可见表 } from './场景剔除.js';
 import { 添加建筑细节, 屋顶物件贴图族 } from './建筑细节.js';
 import {
   Fn,
@@ -22,7 +23,7 @@ import {
   mix,
   length
 } from 'three/tsl';
-import { 水塔远景剔除, 取远景全显平方, 取远景全隐平方 } from '../../../shared/domain/远景剔除.js';
+import { 水塔远景剔除, 取远景全显平方, 取远景全隐平方, 是否剔除细节, 取细节剔除米, 取楼体分块键, 取分块可见, 需要重填细节, 取细节距离档, 细节实例保留 } from '../../../shared/domain/远景剔除.js';
 import {
   全部大道表,
   中央公园范围,
@@ -211,6 +212,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
     }]
   ];
   const materials = facades.map(([create, opts]) => create({ ...opts, footprintLocal: true }));
+  group.userData.楼体材质集 = new Set(materials);
   const storeys = facades.map(([, opts]) => opts.floorHeight);
 
   const broadwayBillboards = [];
@@ -443,41 +445,50 @@ function 构建城市街块(scene, landmarkColliders = []) {
   const dummy = new THREE.Object3D();
 
   {
-    const byVariant = new Map();
+    const byVariantCell = new Map();
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
     for (const bb of broadwayBillboards) {
       const g = new THREE.PlaneGeometry(bb.w, bb.h);
       g.applyMatrix4(m.compose(new THREE.Vector3(bb.x, bb.y, bb.z), q.setFromAxisAngle(up, bb.rotY), new THREE.Vector3(1, 1, 1)));
-      if (!byVariant.has(bb.variant)) byVariant.set(bb.variant, []);
-      byVariant.get(bb.variant).push(g);
+      const 键 = 取楼体分块键({ x: bb.x, z: bb.z });
+      const 组键 = `${bb.variant}|${键}`;
+      if (!byVariantCell.has(组键)) byVariantCell.set(组键, { variant: bb.variant, 键, geos: [] });
+      byVariantCell.get(组键).geos.push(g);
     }
-    for (const [variant, geos] of byVariant) {
+    for (const { variant, 键, geos } of byVariantCell.values()) {
       const mesh = new THREE.Mesh(mergeGeometries(geos), 创建广告牌材质(variant));
-      mesh.name = `TimesSquareBillboards_${variant}`;
+      mesh.name = `TimesSquareBillboards_${variant}_${键}`;
+      mesh.userData.跟随分块键 = 键;
       group.add(mesh);
       for (const g of geos) g.dispose();
     }
     if (broadwayBillboards.length) {
       const baseMat = new THREE.MeshStandardNodeMaterial({ color: 0x2a2f34, roughness: 0.62, metalness: 0.45 });
-      const baseInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), baseMat, broadwayBillboards.length);
-      baseInst.name = 'TimesSquareBillboardBases';
-      baseInst.castShadow = true;
-      baseInst.receiveShadow = true;
-      broadwayBillboards.forEach((bb, i) => {
-        const 底 = bb.屋顶y;
-        const 底距 = Number.isFinite(bb.底距) ? bb.底距 : 广告离顶高;
-        if (!屋顶物件落地(底, bb.屋顶y)) console.warn('屋顶广告离顶', i, 底, bb.屋顶y);
-        dummy.rotation.set(0, bb.rotY, 0);
-        dummy.position.set(bb.x, 底 + 底距 * 0.5 + 0.25, bb.z);
-        dummy.scale.set(bb.w * 0.94, 0.5, 0.75);
-        dummy.updateMatrix();
-        baseInst.setMatrixAt(i, dummy.matrix);
-      });
-      baseInst.instanceMatrix.needsUpdate = true;
-      baseInst.computeBoundingSphere();
-      group.add(baseInst);
+      const 按格 = new Map();
+      for (const bb of broadwayBillboards) {
+        const 键 = 取楼体分块键({ x: bb.x, z: bb.z });
+        if (!按格.has(键)) 按格.set(键, []);
+        按格.get(键).push(bb);
+      }
+      for (const [键, 列表] of 按格) {
+        const geos = 列表.map((bb, i) => {
+          const 底 = bb.屋顶y;
+          const 底距 = Number.isFinite(bb.底距) ? bb.底距 : 广告离顶高;
+          if (!屋顶物件落地(底, bb.屋顶y)) console.warn('屋顶广告离顶', i, 底, bb.屋顶y);
+          const g = new THREE.BoxGeometry(bb.w * 0.94, 0.5, 0.75);
+          g.applyMatrix4(m.compose(new THREE.Vector3(bb.x, 底 + 底距 * 0.5 + 0.25, bb.z), q.setFromAxisAngle(up, bb.rotY), new THREE.Vector3(1, 1, 1)));
+          return g;
+        });
+        const baseMesh = new THREE.Mesh(mergeGeometries(geos), baseMat);
+        baseMesh.name = `TimesSquareBillboardBases_${键}`;
+        baseMesh.castShadow = true;
+        baseMesh.receiveShadow = true;
+        baseMesh.userData.跟随分块键 = 键;
+        group.add(baseMesh);
+        for (const g of geos) g.dispose();
+      }
     }
   }
 
@@ -653,6 +664,73 @@ function 构建城市街块(scene, landmarkColliders = []) {
   shedInst.frustumCulled = false;
   group.add(shedInst);
 
+  const 细节部件 = [corniceInst, barrelInst, coneInst, legsInst, hvacInst, awningInst, shedInst, ...signInsts];
+  let 楼体剔除米 = 0;
+
+  function 取楼体剔除米() {
+    if (楼体剔除米 > 0) return 楼体剔除米;
+    let 值 = 0;
+    group.traverse((o) => {
+      if (值 > 0 || o.name !== 'SurveyedBuildingChunk') return;
+      const 米 = Number(o.userData?.cullDistance);
+      if (Number.isFinite(米) && 米 > 0) 值 = 米;
+    });
+    if (值 <= 0) return 0;
+    楼体剔除米 = 值;
+    for (const 部件 of 细节部件) 部件.userData.cullDistance = 值;
+    return 值;
+  }
+
+  function 取当前细节剔除米() {
+    return 取细节剔除米(取楼体剔除米(), 剔除统计().剔除距离?.远景米);
+  }
+
+  const 剔除相机 = new THREE.Vector3();
+  let 填充相机X = Infinity;
+  let 填充相机Y = Infinity;
+  let 填充相机Z = Infinity;
+  const 剔除重填距平方 = 324;
+
+  function 取分块快照() {
+    return 取楼体分块可见表(group);
+  }
+
+  let 分块签名 = 0;
+  let 可见重填冷却 = 0;
+  let 上次可见数 = -1;
+
+  function 取楼体屋顶高(blk) {
+    return blk.footprints.length ? blk.footprints[0].h : 0;
+  }
+
+  function 细节保留(x, y, z, 序号) {
+    const dx = x - 剔除相机.x;
+    const dy = y - 剔除相机.y;
+    const dz = z - 剔除相机.z;
+    return 细节实例保留(取细节距离档(dx * dx + dy * dy + dz * dz), 序号);
+  }
+
+  function 更新细节剔除(camera) {
+    if (!camera) return;
+    const p = camera.position;
+    剔除相机.copy(p);
+    const dx = p.x - 填充相机X;
+    const dy = p.y - 填充相机Y;
+    const dz = p.z - 填充相机Z;
+    const 距平方 = dx * dx + dy * dy + dz * dz;
+    const 快照 = 取分块快照();
+    const 签名变 = 快照.签名 !== 分块签名;
+    const 剧变 = 上次可见数 >= 0 && Math.abs(快照.可见数 - 上次可见数) >= Math.max(2, Math.ceil(快照.源数 * 0.25));
+    if (!需要重填细节(签名变, 剧变, 距平方, 可见重填冷却, 剔除重填距平方)) {
+      if (签名变 && 距平方 < 16) 可见重填冷却 = Math.max(0, 可见重填冷却 - 1);
+      return;
+    }
+    分块签名 = 快照.签名;
+    上次可见数 = 快照.可见数;
+    可见重填冷却 = 签名变 ? 8 : 0;
+    update(p.x, p.z, true);
+  }
+
   const storeLightGroup = new THREE.Group();
   storeLightGroup.name = 'StoreClusteredLights';
   scene.add(storeLightGroup);
@@ -700,7 +778,12 @@ function 构建城市街块(scene, landmarkColliders = []) {
     }
     lastStreamX = focusX;
     lastStreamZ = focusZ;
+    填充相机X = 剔除相机.x;
+    填充相机Y = 剔除相机.y;
+    填充相机Z = 剔除相机.z;
 
+    const 剔除米 = 取当前细节剔除米();
+    const 分块可见 = 取分块快照().表;
     const nearbyBlocks = quadtree.queryRange(focusX, focusZ, STREAM_RADIUS);
     nearbyBlocks.sort((a, b) => {
       const da = (a.cx - focusX) * (a.cx - focusX) + (a.cz - focusZ) * (a.cz - focusZ);
@@ -719,10 +802,14 @@ function 构建城市街块(scene, landmarkColliders = []) {
     const signCounts = signInsts.map(() => 0);
 
     for (const blk of nearbyBlocks) {
+      if (取分块可见(分块可见, 取楼体分块键({ x: blk.cx, z: blk.cz })) === false) continue;
+      if (剔除米 > 0 && 是否剔除细节(剔除相机, { x: blk.cx, y: 取楼体屋顶高(blk), z: blk.cz },
+        { 剔除米, 楼体中心: { x: blk.cx, y: 0, z: blk.cz } })) continue;
       const collectNearLights = blk.awnings.length > 0 && awningBlocks++ < 20;
 
       for (let i = 0; i < blk.cornices.length && corniceCount < MAX_CORNICES; i++) {
         const c = blk.cornices[i];
+        if (!细节保留(c.x, c.y - c.h * 0.6, c.z, corniceCount)) continue;
         dummy.rotation.set(0, c.ry || 0, 0);
         dummy.position.set(c.x, c.y - c.h * 0.6, c.z);
         dummy.scale.set(c.w, c.h, c.d);
@@ -732,6 +819,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
 
       for (let i = 0; i < blk.waterTowers.length && wtCount < MAX_WATER_TOWERS; i++) {
         const wt = blk.waterTowers[i];
+        if (!细节保留(wt.x, wt.y + 4.2, wt.z, wtCount)) continue;
         if (!屋顶物件落地(水塔底部高度(wt.y), wt.y)) console.warn('屋顶水塔离顶', wtCount, wt.x, wt.z, wt.y);
         dummy.rotation.set(0, wt.ry || 0, 0);
         dummy.scale.set(1, 1, 1);
@@ -755,6 +843,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
 
       for (let i = 0; i < blk.hvacUnits.length && hvacCount < MAX_HVAC; i++) {
         const u = blk.hvacUnits[i];
+        if (!细节保留(u.x, u.y + u.h * 0.5, u.z, hvacCount)) continue;
         dummy.rotation.set(0, u.ry || 0, 0);
         dummy.position.set(u.x, u.y + u.h * 0.5, u.z);
         dummy.scale.set(u.w, u.h, u.d);
@@ -766,6 +855,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
 
       for (let i = 0; i < blk.awnings.length && awningCount < MAX_AWNINGS; i++) {
         const a = blk.awnings[i];
+        if (!细节保留(a.x, a.y, a.z, awningCount)) continue;
         dummy.rotation.set(0, a.ry || 0, 0);
         dummy.position.set(a.x, a.y, a.z);
         dummy.scale.set(a.w, 0.75, a.d);
@@ -788,6 +878,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
 
       for (let i = 0; i < blk.scaffoldSheds.length && shedCount < MAX_SHEDS; i++) {
         const s = blk.scaffoldSheds[i];
+        if (!细节保留(s.x, s.y + 3.6, s.z, shedCount)) continue;
         dummy.rotation.set(0, s.ry || 0, 0);
         dummy.position.set(s.x, s.y + 3.6, s.z);
         dummy.scale.set(s.w, 0.85, s.d);
@@ -843,6 +934,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
 
   function updateLights(camera) {
     同步远景相机(camera);
+    更新细节剔除(camera);
     if (!camera) {
       for (let i = 0; i < STORE_SPOT_POOL; i++) {
         storeSpotPool[i].intensity = 0;

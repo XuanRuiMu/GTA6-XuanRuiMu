@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { 投影剔除半径, 切片区间, 剔除判定, 预算剔除距离 } from '../../../shared/domain/距离剔除.js';
 import { 取帧预算, 屏幕占比下限表, 划分剔除, 剔除分级倍率 } from '../../../shared/domain/性能预算.js';
 import { 取画质预设, 画质档序 } from '../../../shared/domain/画质档.js';
+import { 跟随分块可见, 取远景剔除阈平方, 分块可见可信, 取覆盖分块键, 汇总分块可见, 可信分块可见 } from '../../../shared/domain/远景剔除.js';
 
 const 阴影代理层 = 3;
 const SHADOW_CASTER_SCALE = 1.25;
@@ -81,6 +82,47 @@ function copyObjectState(dst, src) {
   dst.matrix.copy(src.matrix);
   if (Object.prototype.hasOwnProperty.call(src, 'onBeforeRender')) dst.onBeforeRender = src.onBeforeRender;
   if (Object.prototype.hasOwnProperty.call(src, 'onAfterRender')) dst.onAfterRender = src.onAfterRender;
+}
+
+function 取分块键表(mesh) {
+  const 表 = mesh.userData?.分块键表;
+  if (Array.isArray(表) && 表.length) return 表;
+  const 键 = mesh.userData?.分块键;
+  return 键 ? [键] : [];
+}
+
+function 取网格分块键表(网格) {
+  const 现成 = 取分块键表(网格);
+  if (现成.length) return 现成;
+  if (!网格.geometry) return [];
+  if (!网格.geometry.boundingBox) 网格.geometry.computeBoundingBox();
+  const 盒 = 网格.geometry.boundingBox;
+  if (!盒) return [];
+  const 世界盒 = 盒.clone().applyMatrix4(网格.matrixWorld);
+  return 取覆盖分块键(世界盒.min.x, 世界盒.max.x, 世界盒.min.z, 世界盒.max.z);
+}
+
+function 取楼体分块可见表(根) {
+  const 材质集 = 根 && 根.userData && 根.userData.楼体材质集 instanceof Set ? 根.userData.楼体材质集 : null;
+  const 项表 = [];
+  let 源数 = 0;
+  let 可见数 = 0;
+  let 签名 = 0;
+  if (根) {
+    根.traverse((o) => {
+      if (!o.isMesh) return;
+      const 是楼体 = o.name === 'SurveyedBuildingChunk' || Boolean(材质集 && 材质集.has(o.material));
+      if (!是楼体) return;
+      const 键表 = 取网格分块键表(o);
+      if (!键表.length) return;
+      源数 += 1;
+      const 可见 = o.visible === true;
+      if (可见) 可见数 += 1;
+      签名 = (Math.imul(签名, 31) + (可见 ? 1 : 2)) | 0;
+      for (const 键 of 键表) 项表.push({ 分块键: 键, 可见 });
+    });
+  }
+  return { 表: 可信分块可见(汇总分块可见(项表)), 源数, 可见数, 签名 };
 }
 
 function 取实例跨度(mesh) {
@@ -171,7 +213,6 @@ function 布置场景剔除(scene, roots, shadow = null) {
 
   const chunkable = [];
   const pushCulled = (mesh, sphere, cullDist) => {
-    const maxDist = cullDist + sphere.radius;
     const 三角 = triangleCount(mesh.geometry) * (mesh.isInstancedMesh ? Math.max(1, mesh.count) : 1);
     culled.push({
       mesh,
@@ -184,7 +225,7 @@ function 布置场景剔除(scene, roots, shadow = null) {
       三角形: Math.max(1, Math.round(三角)),
       屏幕占比: sphere.radius / Math.max(cullDist, 1),
       当前距平方: 0,
-      maxDistSq: maxDist * maxDist
+      maxDistSq: 取远景剔除阈平方(cullDist, sphere.radius)
     });
   };
   for (const root of roots) {
@@ -367,7 +408,15 @@ function 布置场景剔除(scene, roots, shadow = null) {
   state.投影远平面米 = shadow && shadow.camera ? shadow.camera.far : 220;
   state.切片起点 = 0;
   state.帧计数 = 0;
+  const 分块索引 = [];
+  const 跟随索引 = [];
+  culled.forEach((c, i) => {
+    if (取分块键表(c.mesh).length) 分块索引.push(i);
+    if (c.mesh.userData?.跟随分块键) 跟随索引.push(i);
+  });
   state.culled = culled;
+  state.分块索引 = 分块索引;
+  state.跟随索引 = 跟随索引;
   重算剔除预算();
 }
 
@@ -375,6 +424,8 @@ const 默认档位 = 'medium';
 
 const state = {
   culled: [],
+  分块索引: [],
+  跟随索引: [],
   投影列表: [],
   投影半径: 275,
   投影远平面米: 220,
@@ -465,7 +516,26 @@ function 更新场景剔除(cameraPosition) {
   统计.按距离 = 距离淘汰;
   统计.按屏幕占比 = 屏幕淘汰;
   统计.按预算 = 预算裁;
-  统计.可见 = 可见 - 预算裁;
+  let 跟随裁 = 0;
+  if (state.分块索引.length && state.跟随索引.length) {
+    const 分块可见 = new Map();
+    for (const i of state.分块索引) {
+      const c = state.culled[i];
+      for (const 键 of 取分块键表(c.mesh)) 分块可见.set(键, (分块可见.get(键) ?? false) || c.mesh.visible);
+    }
+    if (分块可见可信(分块可见)) {
+      for (const i of state.跟随索引) {
+        const c = state.culled[i];
+        if (!c.mesh.visible) continue;
+        c.mesh.visible = 跟随分块可见(分块可见.get(c.mesh.userData.跟随分块键), c.mesh.visible);
+        if (!c.mesh.visible) {
+          跟随裁 += 1;
+          可见三角形 -= c.三角形;
+        }
+      }
+    }
+  }
+  统计.可见 = 可见 - 预算裁 - 跟随裁;
   统计.可见三角形 = 可见三角形;
 
   const 列表 = state.投影列表;
@@ -530,4 +600,4 @@ function 设置剔除档(档 = {}) {
   }
 }
 
-export { 布置场景剔除, 更新场景剔除, 设置剔除档, 设置剔除预算, 剔除统计, 阴影代理层 };
+export { 布置场景剔除, 更新场景剔除, 设置剔除档, 设置剔除预算, 剔除统计, 阴影代理层, 取楼体分块可见表 };

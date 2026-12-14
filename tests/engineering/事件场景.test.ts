@@ -7,9 +7,10 @@ import {
   取场景建造器,
   取现场残留,
   取现场交互点,
-  现场预算表
+  取现场预算
 } from '../../client/world/js/随机事件呈现.js';
-import { 全部随机事件定义表 } from '../../shared/domain/随机事件.js';
+import { 全部随机事件定义表, 随机事件新增表, 新增事件类型表 } from '../../shared/domain/随机事件.js';
+import { 取随机事件场景表现, 随机事件类型表现表 } from '../../shared/domain/随机事件表现.js';
 import { 布放街道树木, 判定植被区域, 取区域品种, 区域品种表 } from '../../client/world/js/树木布点.js';
 import { 植被品种序, 海滨风摆加成, 参考风速米每秒 } from '../../shared/domain/植被图谱.js';
 import { 取树木风摆振幅, 树木风摆振幅 } from '../../client/world/js/TSL材质.js';
@@ -48,18 +49,31 @@ function 建现场(类别: string) {
   return { 场景, 呈现, 记录, id };
 }
 
-test('事件场景_十五类都有专属建造器且八类新事件不落旧兜底', () => {
-  assert.equal(全部类别.length, 15);
+test('事件场景_十五类基线各有专属建造器且新增类别全部落到类型表现', () => {
+  assert.equal(全部类别.length, 70);
   assert.equal(Object.keys(事件建造表).length, 15);
-  for (const 类别 of 全部类别) {
-    assert.ok(Object.hasOwn(事件建造表, 类别), `${类别} 缺建造器`);
-  }
+  const 基线类别 = 全部类别.filter((类别) => Object.hasOwn(事件建造表, 类别));
+  assert.equal(基线类别.length, 15);
   for (const 类别 of 新类别) {
     const 建造器 = 取场景建造器(类别);
     assert.ok(建造器, `${类别} 取不到建造器`);
     assert.ok(!旧兜底.has(建造器.名称), `${类别} 仍借用旧兜底 ${建造器.名称}`);
     assert.equal(建造器.名称, `建${类别}`);
   }
+  assert.equal(随机事件新增表.length, 55);
+  assert.equal(Object.keys(随机事件类型表现表).length, 20);
+  const 类型集 = new Set(Object.values(新增事件类型表));
+  assert.equal(类型集.size, 20);
+  for (const 定义 of 随机事件新增表) {
+    const 表现 = 取随机事件场景表现(定义.类别);
+    assert.ok(表现, `${定义.类别} 没有表现`);
+    assert.equal(表现!.名称键, `随机事件.${定义.类别}`);
+    assert.ok(['警车', '斗殴', '翻车', '运钞车', '故障车'].includes(表现!.标志), `${定义.类别} 标志非法`);
+    assert.equal(表现!.结果键.参与, `随机事件.${定义.id}.选项.帮忙`);
+    assert.ok(类型集.has(定义.类型), `${定义.类别} 类型 ${定义.类型} 不在类型集`);
+    assert.equal(新增事件类型表[定义.类别], 定义.类型);
+  }
+  assert.equal(Object.keys(新增事件类型表).length, 55);
   const 旧表: Array<[string, string]> = [
     ['街头抢劫', '建斗殴'],
     ['街头斗殴', '建斗殴'],
@@ -95,9 +109,25 @@ test('事件场景_八类新事件都有成规模的道具与角色', () => {
   }
 });
 
+test('事件场景_新增五十五类按类型建成有料的现场', () => {
+  for (const 定义 of 随机事件新增表) {
+    const { 呈现, 记录 } = 建现场(定义.类别);
+    const 预算 = 记录.组.userData.现场预算;
+    assert.ok(预算.道具数 >= 6, `${定义.类别} 道具只有 ${预算.道具数}`);
+    assert.ok(预算.角色数 >= 2, `${定义.类别} 角色只有 ${预算.角色数}`);
+    const 点们 = 取现场交互点(记录.组);
+    assert.ok(点们.length >= 2, `${定义.类别} 交互点只有 ${点们.length}`);
+    for (const 点 of 点们) {
+      assert.ok(点.文本 && 点.文本.length > 0, `${定义.类别} 交互点缺文本`);
+      assert.ok(Math.hypot(点.位置[0], 点.位置[2]) <= 预算.半径米, `${定义.类别} 交互点越界`);
+    }
+    呈现.销毁();
+  }
+});
+
 test('事件场景_现场半径为正且落在观察与可见范围内', () => {
   for (const 定义 of 全部随机事件定义表) {
-    const 半径 = 现场预算表[定义.类别].半径米;
+    const 半径 = 取现场预算(定义.类别).半径米;
     assert.ok(半径 > 0, `${定义.类别} 半径为 ${半径}`);
     assert.ok(半径 >= 定义.观察半径米, `${定义.类别} 半径 ${半径} 小于观察半径 ${定义.观察半径米}`);
     assert.ok(半径 <= 200, `${定义.类别} 半径 ${半径} 超出场景可见范围`);
