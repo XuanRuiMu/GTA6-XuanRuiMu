@@ -20,6 +20,7 @@ import { 装配持久化 } from '../persistence/持久化装配.js';
 import { 取较新存档, type 存档库 } from '../persistence/存档库.js';
 import type { 玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 创建账号应用, type 账号接口依赖 } from './账号接口.js';
+import { 创建账号事件处理器 } from './账号事件.js';
 
 const 语音合成超时毫秒 = 15000;
 const 语音合成最大输出字节 = 1024 * 1024;
@@ -94,6 +95,10 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   app.use(express.json({ limit: '16kb' }));
   app.get('/readyz', (_req, res) => res.status(200).json({ status: 'ok', version: 协议版本, 存档: { 失败次数: 存档失败统计.总数, 按错误码: { ...存档失败统计.按错误码 }, 最后错误: 存档失败统计.最后 } }));
   app.get('/health', (_req, res) => res.status(200).json({ status: 'ok' }));
+  app.use('/nei-bu/zhang-hao', 创建账号事件处理器({
+    内部令牌: (process.env.INTERNAL_TOKEN || '').trim(),
+    记录: (事件, 详情) => 玩法日志('info', 事件, 详情)
+  }));
   const 语音目录 = join(process.cwd(), '临时文件', '语音');
   mkdirSync(语音目录, { recursive: true });
   const 音色白名单 = new Set(['zh-CN-XiaoxiaoNeural', 'zh-CN-YunxiNeural', 'zh-CN-YunjianNeural', 'zh-CN-XiaoyiNeural', 'en-US-AriaNeural', 'en-US-GuyNeural', 'ja-JP-NanamiNeural', 'ko-SunHiNeural']);
