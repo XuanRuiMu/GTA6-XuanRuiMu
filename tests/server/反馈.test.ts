@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { 创建应用 } from '../../server/网络/世界服务.js';
+import type { 账号验证结果 } from '../../server/persistence/账号桥接.js';
 import { 世界房间 } from '../../server/world/世界房间.js';
 import { 协议版本, 兼容协议版本, 协议兼容, 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 import type { 反馈记录 } from '../../shared/domain/反馈领域.js';
@@ -16,7 +17,7 @@ function 假桥(用户们: readonly string[] = [用户甲]) {
   const 反馈: 反馈记录[] = [];
   return {
     反馈,
-    async 验证(token: string) { return 用户们.includes(token) ? { id: token, name: '测试玩家' } : null; },
+    async 验证(token: string): Promise<账号验证结果> { return 用户们.includes(token) ? { ok: true, 用户: { id: token, name: '测试玩家' } } : { ok: false, 原因: '令牌无效' }; },
     async 读取存档() { return null; },
     async 保存存档() {},
     async 查资料() { return null; },

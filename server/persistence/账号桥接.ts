@@ -13,8 +13,10 @@ const require = createRequire(import.meta.url);
 const { verify, sign } = require('jsonwebtoken') as typeof import('jsonwebtoken');
 
 export interface 会话用户 { id: string; name: string }
+export type 账号验证拒绝原因 = '令牌无效' | '账号不存在' | '需补录生日' | '未成年' | '生日无效' | '已封禁' | '服务异常';
+export type 账号验证结果 = { ok: true; 用户: 会话用户 } | { ok: false; 原因: 账号验证拒绝原因 };
 export interface 账号桥 {
-  验证(token: string): Promise<会话用户 | null>;
+  验证(token: string): Promise<账号验证结果>;
   存档库?: 存档库;
   读取存档(id: string): Promise<unknown>;
   保存存档(id: string, save: 玩家存档): Promise<void>;
@@ -114,20 +116,20 @@ export function 本地账号桥(options: { 存档库?: 存档库 } = {}): 账号
   const database = openDatabaseForBridge();
   const 固定密钥 = 密钥();
   const 权威库 = options.存档库 ?? 建存档库({ 路径: 本地权威库路径() });
-  const 验证令牌 = (token: string): 会话用户 | null => {
-    if (!token || token.length > 4096) return null;
+  const 验证令牌 = (token: string): 账号验证结果 => {
+    if (!token || token.length > 4096) return { ok: false, 原因: '令牌无效' };
     try {
       const claims = verify(token, 固定密钥, { algorithms: ['HS256'] }) as { sub?: unknown; 用户ID?: unknown; name?: unknown; yong_hu_ming?: unknown; ni_cheng?: unknown; tokenType?: unknown; exp?: unknown };
-      if (claims.tokenType !== undefined && claims.tokenType !== 'access') return null;
-      if (typeof claims.exp !== 'number' || claims.exp * 1000 <= Date.now()) return null;
+      if (claims.tokenType !== undefined && claims.tokenType !== 'access') return { ok: false, 原因: '令牌无效' };
+      if (typeof claims.exp !== 'number' || claims.exp * 1000 <= Date.now()) return { ok: false, 原因: '令牌无效' };
       const id = typeof claims.sub === 'string' ? claims.sub : typeof claims.用户ID === 'string' ? claims.用户ID : '';
-      if (!id || id.length > 64) return null;
+      if (!id || id.length > 64) return { ok: false, 原因: '令牌无效' };
       const name = typeof claims.name === 'string' ? claims.name : typeof claims.yong_hu_ming === 'string' ? claims.yong_hu_ming : typeof claims.ni_cheng === 'string' ? claims.ni_cheng : '';
       const 名称 = name.trim().replace(/[\u0000-\u001f\u007f-\u009f]/g, '').slice(0, 50) || id;
       database.prepare(`INSERT INTO 玩家资料(用户ID, 用户名) VALUES(?, ?)
         ON CONFLICT(用户ID) DO UPDATE SET 用户名 = excluded.用户名`).run(id, 名称);
-      return { id, name: 名称 };
-    } catch { return null; }
+      return { ok: true, 用户: { id, name: 名称 } };
+    } catch { return { ok: false, 原因: '令牌无效' }; }
   };
   const 构造桥: 账号桥 & { sign: (id: string, name: string) => string; signRefresh: (id: string) => string; 加好友: (a: string, b: string) => void } = {
     存档库: 权威库,

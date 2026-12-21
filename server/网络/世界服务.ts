@@ -180,7 +180,10 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     const 授权头 = req.headers.authorization;
     const 令牌值 = typeof 授权头 === 'string' && 授权头.startsWith('Bearer ') ? 授权头.slice(7) : '';
     let 用户: 会话用户 | null = null;
-    try { 用户 = 令牌值 ? await 桥.验证(令牌值) : null; } catch {
+    try {
+      const 验证结果 = 令牌值 ? await 桥.验证(令牌值) : null;
+      用户 = 验证结果 && 验证结果.ok ? 验证结果.用户 : null;
+    } catch {
       记录语音日志('error', '语音鉴权异常', { 音色: 请求音色 });
       语音错误响应(res, 503, 'DEPENDENCY_UNAVAILABLE', '网络错误');
       return;
@@ -244,7 +247,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     const 授权头 = req.headers.authorization;
     const 令牌值 = typeof 授权头 === 'string' && 授权头.startsWith('Bearer ') ? 授权头.slice(7) : '';
     if (!令牌值) return null;
-    try { return await 桥.验证(令牌值); } catch { return null; }
+    try { const 验证结果 = await 桥.验证(令牌值); return 验证结果.ok ? 验证结果.用户 : null; } catch { return null; }
   };
   app.get('/api/settings', async (req, res) => {
     const 用户 = await 取请求用户(req);
@@ -311,7 +314,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     if (已在线(id)) return Promise.resolve();
     return 写入在线状态(id, false);
   };
-  const 账号接口 = 创建账号应用({ 验证令牌: 桥.验证, 查资料: 桥.查资料, 查好友: 桥.查好友, 保存签名: 桥.保存签名, 读存档: id => 存档库.读取(id), 在线查询: 已在线, ...options.账号接口 });
+  const 账号接口 = 创建账号应用({ 验证令牌: async (token: string) => { const 验证结果 = await 桥.验证(token); return 验证结果.ok ? 验证结果.用户 : null; }, 查资料: 桥.查资料, 查好友: 桥.查好友, 保存签名: 桥.保存签名, 读存档: id => 存档库.读取(id), 在线查询: 已在线, ...options.账号接口 });
   app.use(账号接口.app);
   const 存档错误码 = (错误: unknown): string => {
     const 码 = (错误 as { code?: unknown } | null)?.code;
@@ -527,11 +530,14 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
           }
           state.认证中 = true;
           try {
-            const user = await 桥.验证(message.token);
-            if (!user) {
+            const 验证结果 = await 桥.验证(message.token);
+            if (!验证结果.ok) {
               state.认证中 = false;
-              return send(socket, { type: 'error', code: 'AUTH_FAILED', messageKey: '认证失败' });
+              // D3 口径：信息不全（无生日）的账号拦在进入游戏这一步，由客户端引导补录；账号服务登录不受影响。
+              const 拒绝码 = 验证结果.原因 === '需补录生日' ? 'BIRTHDAY_REQUIRED' : 验证结果.原因 === '未成年' ? 'AGE_RESTRICTED' : 验证结果.原因 === '生日无效' ? 'BIRTHDAY_INVALID' : 'AUTH_FAILED';
+              return send(socket, { type: 'error', code: 拒绝码, messageKey: '认证失败' });
             }
+            const user = 验证结果.用户;
             const 已有连接 = [...sockets.entries()].some(([other, otherState]) => other !== socket && other.readyState === other.OPEN && otherState.id === user.id);
             const resumed = message.resumeToken ? room.有会话(message.resumeToken, user.id) : false;
             const sessionToken = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');

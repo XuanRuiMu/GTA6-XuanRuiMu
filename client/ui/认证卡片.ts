@@ -33,6 +33,7 @@ export type 认证卡片控制器 = { 绑定(): void; 打开(模式?: 认证模�
 export const 最小注册年龄 = 18;
 const 进场毫秒 = 300;
 const 退场毫秒 = 220;
+const 切卡毫秒 = 420;
 const 进场位移 = 10;
 const 退场位移 = 80;
 const 退场缩放 = 0.95;
@@ -257,6 +258,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   let 收尾面: HTMLElement | null = null;
   let 收尾监听: ((事件: TransitionEvent) => void) | null = null;
   let 定高帧 = 0;
+  let 高度动画: Animation | null = null;
   const 面板表: Record<面板钥匙, string> = { 登录: 'rz-login', 注册: 'rz-register', 非大陆: 'rz-feidalu', 找回: 'rz-reset' };
   const 区号表: Record<面板钥匙, string> = { 登录: 'rz-login-quhao', 注册: 'rz-reg-quhao', 非大陆: 'rz-feidalu-quhao', 找回: 'rz-reset-quhao' };
   const 电话表: Record<面板钥匙, string> = { 登录: 'rz-login-tel', 注册: 'rz-reg-tel', 非大陆: 'rz-feidalu-tel', 找回: 'rz-reset-tel' };
@@ -488,6 +490,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       面.hidden = 面 !== 活动;
     }
     同步可交互();
+    归高();
   }
 
   function 过渡毫秒(面: HTMLElement | null): number {
@@ -523,14 +526,10 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   function 定槽高(): void {
     const 卡 = 元素('rz-card');
     if (!卡 || !状态.已开 || 收尾面) return;
-    const 模式 = 状态.模式;
-    const 原隐藏 = 面板们().map(([钥匙, 面]) => [钥匙, 面?.hidden ?? true] as const);
-    卡.style.height = '';
-    let 最高 = 0;
-    for (const 钥匙 of 面板钥匙们) 最高 = Math.max(最高, 量卡高(钥匙));
-    for (const [钥匙, 隐藏] of 原隐藏) { const 面 = 元素(面板表[钥匙]); if (面) 面.hidden = 隐藏; }
-    同步脚(模式);
-    if (最高 > 0) 卡.style.height = `${最高}px`;
+    高度动画?.cancel();
+    高度动画 = null;
+    const 目标 = 量卡高(状态.模式);
+    if (目标 > 0) 卡.style.height = `${目标}px`;
   }
 
   function 排定槽高(): void {
@@ -542,10 +541,31 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     });
   }
 
+  function 归高(): void {
+    const 卡 = 元素('rz-card');
+    if (!卡 || !状态.已开) return;
+    if (高度动画) return;
+    const 目标 = 量卡高(状态.模式);
+    if (!(目标 > 0)) return;
+    const 现高 = 卡.getBoundingClientRect().height;
+    if (Math.abs(现高 - 目标) <= 1) { 卡.style.height = ''; return; }
+    if (!动效开启()) { 卡.style.height = `${目标}px`; return; }
+    卡.style.height = `${现高}px`;
+    高度动画 = 卡.animate([{ height: `${现高}px` }, { height: `${目标}px` }], { duration: 切卡毫秒, easing: 标准曲线, fill: 'forwards' });
+    const 记 = 高度动画;
+    void 等动画(记).then(() => {
+      if (高度动画 !== 记) return;
+      记.cancel();
+      高度动画 = null;
+      卡.style.height = '';
+    });
+  }
+
   function 切面板(模式: 认证模式, 首开 = false): void {
     const 旧模式 = 状态.模式;
     const 换面板 = 模式 !== 旧模式;
     const 要动画 = 换面板 && !首开 && 动效开启();
+    const 卡 = 元素('rz-card');
     const 旧面 = 元素(面板表[旧模式]);
     const 新面 = 元素(面板表[模式]);
     撤销收尾();
@@ -554,9 +574,23 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     关闭浮层();
     同步页签(模式);
     同步脚(模式);
-    if (要动画 && 旧面 && 新面) {
+    if (要动画 && 旧面 && 新面 && 卡) {
+      const 起高 = 卡.getBoundingClientRect().height;
+      const 终高 = 量卡高(模式);
       旧面.hidden = false;
       新面.hidden = false;
+      if (起高 > 1 && 终高 > 1 && Math.abs(终高 - 起高) > 1) {
+        高度动画?.cancel();
+        卡.style.height = `${起高}px`;
+        高度动画 = 卡.animate([{ height: `${起高}px` }, { height: `${终高}px` }], { duration: 切卡毫秒, easing: 标准曲线, fill: 'forwards' });
+        const 记 = 高度动画;
+        void 等动画(记).then(() => {
+          if (高度动画 !== 记) return;
+          记.cancel();
+          高度动画 = null;
+          卡.style.height = '';
+        });
+      }
       void 新面.offsetWidth;
       写位置(模式);
       同步可交互();

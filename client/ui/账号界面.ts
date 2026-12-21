@@ -4,6 +4,7 @@ import { 保存登录凭据, 读取登录凭据, 清除登录凭据, 读取账�
 import { 订阅会话失效 } from './会话失效.js';
 import { 安装视口高度 } from './视口高度.js';
 import { 挂载认证卡片, 抹去认证层, 默认选项, type 认证服务, type 认证结果, type 人机挑战 as 卡片人机挑战, type 验证码用途 } from './认证卡片.js';
+import { 挂载生日补录, 补录提交结论, 资料生日缺失, type 生日补录控制器 } from './生日补录.js';
 import 用户协议中文 from './条款/用户协议.txt?raw';
 import 隐私政策中文 from './条款/隐私政策.txt?raw';
 import 用户协议英文 from './条款/用户协议.en.txt?raw';
@@ -12,7 +13,7 @@ import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 const 元素 = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
 const 令牌 = () => 读取登录凭据()?.token || '';
-let 世界: { 加载好友(): Promise<void>; 停止(): void; 启动(): void } | null = null;
+let 世界: { 加载好友(): Promise<void>; 停止(): void; 启动(): void; 重连(): void } | null = null;
 let 场景已就绪 = false;
 let 玩家已就绪 = false;
 let 已认证 = false;
@@ -21,6 +22,42 @@ let 退避到 = 0;
 let 上次发码 = 0;
 let 失效处理中 = false;
 let 登录提示计时 = 0;
+let 补录面板: 生日补录控制器 | null = null;
+let 最近登录载荷: Record<string, unknown> | null = null;
+
+function 登录载荷生日缺失(载荷: Record<string, unknown> | null): boolean {
+  if (!载荷) return false;
+  const 用户 = 载荷.用户;
+  if (!用户 || typeof 用户 !== 'object') return false;
+  return 资料生日缺失(用户);
+}
+
+async function 续期生日缺失(): Promise<boolean> {
+  const 探测 = 请求(接口地址('认证/信息')).then(
+    (数据) => (数据.ok ? 资料生日缺失(取响应(数据)) : false),
+    (错误) => { 记录静默异常('账号', '生日探测失败', 错误, { 频控: 20 }); return null; }
+  );
+  const 超时 = new Promise<null>(决 => window.setTimeout(() => 决(null), 3000));
+  const 结论 = await Promise.race([探测, 超时]);
+  if (结论 === null) return false;
+  return 结论;
+}
+
+async function 处理登录后(): Promise<void> {
+  if (登录载荷生日缺失(最近登录载荷)) { 最近登录载荷 = null; 打开生日补录('登录'); return; }
+  最近登录载荷 = null;
+  if (await 续期生日缺失()) { 打开生日补录('登录'); return; }
+  进入游戏();
+}
+
+function 打开生日补录(来源: '登录' | '游戏'): void {
+  if (!补录面板) return;
+  if (来源 === '登录') 冻结入口();
+  补录面板.打开(() => {
+    if (来源 === '登录') { 进入游戏(); return; }
+    世界?.重连();
+  });
+}
 
 function 启动世界(): void {
   if (世界) return;
@@ -175,6 +212,7 @@ function 记录登录失败(): void {
 function 接收登录(data: Record<string, unknown>, 自动登录: boolean, 立即进入 = true): 认证结果 {
   const 凭据 = 提取登录令牌(取响应(data));
   if (!data.ok || !凭据) return { 成功: false, 文案: 错误文案(data, '认证失败') };
+  最近登录载荷 = 取响应(data);
   保存登录凭据(凭据, 自动登录);
   连续登录失败 = 0;
   退避到 = 0;
@@ -190,6 +228,7 @@ const 服务: 认证服务 = {
       const 数据 = await 请求(接口地址('认证/登录'), { shouJiHao: 手机号, miMa: 密码 });
       const 凭据 = 提取登录令牌(取响应(数据));
       if (!数据.ok || !凭据) { 记录登录失败(); return { 成功: false, 文案: 错误文案(数据, '认证失败') }; }
+      最近登录载荷 = 取响应(数据);
       保存登录凭据(凭据, 读取账号选项().自动登录);
       连续登录失败 = 0;
       退避到 = 0;
@@ -258,7 +297,7 @@ async function 恢复会话(): Promise<void> {
   }
   try {
     const data = await 请求(接口地址('认证/刷新'), { refreshToken: 凭据.refreshTokenId || 凭据.refreshToken });
-    if (data.ok && 接收登录(data, true, false).成功) { 进入游戏(); return; }
+    if (data.ok && 接收登录(data, true, false).成功) { await 处理登录后(); return; }
   } catch (错误) { 记录静默异常('账号', '刷新鉴权失败', 错误, { 频控: 1 }); }
   已认证 = false;
   清除登录凭据();
@@ -286,13 +325,30 @@ export function 初始化界面(): void {
       }
       显示入口();
     },
-    登录成功: () => { 进入游戏(); }
+    登录成功: () => { void 处理登录后(); }
   }, {
     get 用户协议(): string { return 当前语言() === 'en-US' ? 用户协议英文 : 用户协议中文; },
     get 隐私政策(): string { return 当前语言() === 'en-US' ? 隐私政策英文 : 隐私政策中文; }
   });
   卡片.绑定();
   填充条款链接();
+  补录面板 = 挂载生日补录({
+    async 提交(生日: string) {
+      try {
+        const 数据 = await 请求(接口地址('认证/生日'), { chuShengRiQi: 生日 });
+        const 结论 = 补录提交结论(typeof 数据.status === 'number' ? 数据.status : null, 取响应(数据).code);
+        if (结论 === '失败') return { 成功: false, 文案: 错误文案(数据, '认证.生日补录失败') };
+        return { 成功: true, 文案: '' };
+      } catch (错误) {
+        return { 成功: false, 文案: 请求错误文案(错误) };
+      }
+    }
+  });
+  window.addEventListener('leonida:生日补录', () => 打开生日补录('游戏'));
+  window.addEventListener('leonida:世界拒绝', 事件 => {
+    const 键 = String((事件 as CustomEvent).detail ?? '');
+    if (键) 显示登录提示(取文本(键));
+  });
   安排预热认证层();
   元素('entry-wechat')?.addEventListener('click', 打开账号);
   元素('entry-qq')?.addEventListener('click', 打开账号);

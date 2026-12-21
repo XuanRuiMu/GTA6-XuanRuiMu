@@ -1564,7 +1564,7 @@ export class 手机系统 {
       this.渲染();
       return;
     }
-    this.叫车会话 = { 服务: 服务.编号, 目的地id, 目的地键: 目的地.titleKey, 车费, 跳过费: 服务.跳过费, 分钟: 估算.分钟, 车槽: -1, 状态: '派车', 距离米: Number.POSITIVE_INFINITY, 剩余毫秒: 40000, 上次距离: Number.POSITIVE_INFINITY, 缩短毫秒: 0, 付费尝试: 0, 搜索次数: 0, 排除车槽: [], 排除时刻: {}, 上车点: { x: this.位置.x, z: this.位置.z }, 到达时刻: 0 };
+    this.叫车会话 = { 服务: 服务.编号, 目的地id, 目的地键: 目的地.titleKey, 车费, 跳过费: 服务.跳过费, 分钟: 估算.分钟, 车槽: -1, 状态: '派车', 距离米: Number.POSITIVE_INFINITY, 剩余毫秒: 90000, 上次距离: Number.POSITIVE_INFINITY, 缩短毫秒: 0, 付费尝试: 0, 搜索次数: 0, 排除车槽: [], 排除时刻: {}, 上车点: { x: this.位置.x, z: this.位置.z }, 到达时刻: 0 };
     this.出行状态 = '';
     this.查找来车();
     this.启动叫车定时();
@@ -1666,32 +1666,43 @@ export class 手机系统 {
     const 会话 = this.叫车会话;
     if (!会话) { this.停止叫车定时(); return; }
     会话.剩余毫秒 = Math.max(0, 会话.剩余毫秒 - 400);
+    const 车表预 = this.取交通系统()?.cars;
+    const 预约车 = Array.isArray(车表预) && 会话.车槽 >= 0 ? 车表预.map(项 => 项 as Record<string, unknown>).find(项 => Number(项.slot) === 会话.车槽) : undefined;
+    const 预约态预 = (预约车?.预约 ?? null) as Record<string, unknown> | null;
+    const 现目标 = 预约态预 && typeof 预约态预.目标 === 'object' && 预约态预.目标 ? (预约态预.目标 as Record<string, unknown>) : null;
+    if (预约态预 && 现目标 && Number.isFinite(Number(现目标.x)) && Math.hypot(Number(现目标.x) - this.位置.x, Number(现目标.z) - this.位置.z) > 15) {
+      现目标.x = this.位置.x;
+      现目标.z = this.位置.z;
+      会话.上车点 = { x: this.位置.x, z: this.位置.z };
+      预约态预.路线 = null;
+      预约态预.调度毫秒 = null;
+    }
     if (会话.状态 === '派车') {
       会话.搜索次数 += 1;
       if (!this.查找来车() && 会话.搜索次数 >= 3) {
         会话.状态 = '无车';
         this.停止叫车定时();
-        if (this.可见()) this.渲染();
-        return;
       }
     }
     const 车表 = this.取交通系统()?.cars;
     const 车 = Array.isArray(车表) ? 车表.map(项 => 项 as Record<string, unknown>).find(项 => Number(项.slot) === 会话.车槽) : undefined;
+    const 预约态 = (车?.预约 ?? null) as Record<string, unknown> | null;
     if (车 && 车.edge) {
       const 距离 = Math.hypot(Number(车.x) - this.位置.x, Number(车.z) - this.位置.z);
       if (Number.isFinite(距离)) {
-        if (会话.状态 === '在途' && 距离 < 会话.上次距离 - 1) 会话.缩短毫秒 = 0;
-        else if (会话.状态 === '在途') 会话.缩短毫秒 += 400;
+        if (会话.状态 === '在途' && 距离 < 会话.上次距离 - 0.5) 会话.缩短毫秒 = 0;
+        else if (会话.状态 === '在途' && !预约态?.停等) 会话.缩短毫秒 += 400;
         会话.上次距离 = 会话.距离米;
         会话.距离米 = 距离;
       }
-      if (会话.状态 === '在途' && 会话.距离米 <= 12) { 会话.状态 = '到达'; 会话.到达时刻 = Date.now(); this.启动到达监护(); }
-      if (会话.状态 === '在途' && (会话.剩余毫秒 <= 0 || 会话.缩短毫秒 > 10000)) 会话.状态 = '失败';
+      if (会话.状态 === '在途' && (会话.距离米 <= 12 || (预约态?.阶段 === '停车' && Number(车.speed) < 1 && 会话.距离米 <= 30))) { 会话.状态 = '到达'; 会话.到达时刻 = Date.now(); this.启动到达监护(); }
+      if (会话.状态 === '在途' && (会话.剩余毫秒 <= 0 || 会话.缩短毫秒 > 45000)) 会话.状态 = '失败';
     } else if (会话.状态 === '在途') {
       会话.状态 = '失败';
     }
-    if (会话.状态 === '失败' && 会话.剩余毫秒 > 0) { if (会话.车槽 >= 0) { 会话.排除车槽 = [...new Set([...会话.排除车槽, 会话.车槽])].slice(-8); 会话.排除时刻[会话.车槽] = Date.now(); } 会话.状态 = '派车'; 会话.车槽 = -1; 会话.缩短毫秒 = 0; 会话.上次距离 = Number.POSITIVE_INFINITY; this.查找来车(); }
-    if (会话.状态 === '到达' || 会话.剩余毫秒 <= 0) this.停止叫车定时();
+    if (会话.状态 === '失败' && 会话.剩余毫秒 > 0) { this.清除预约(); if (会话.车槽 >= 0) { 会话.排除车槽 = [...new Set([...会话.排除车槽, 会话.车槽])].slice(-8); 会话.排除时刻[会话.车槽] = Date.now(); } 会话.状态 = '派车'; 会话.车槽 = -1; 会话.缩短毫秒 = 0; 会话.上次距离 = Number.POSITIVE_INFINITY; this.查找来车(); }
+    if (会话.状态 === '到达') this.停止叫车定时();
+    else if (会话.剩余毫秒 <= 0) { this.取消会话('手机.出行.派车失败'); return; }
     if (this.可见()) this.渲染();
   }
 

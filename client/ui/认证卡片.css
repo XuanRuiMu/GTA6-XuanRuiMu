@@ -1890,3 +1890,21 @@
 body.touch-portrait-gate #auth-screen {
   display: none;
 }
+
+.rz-补-说明 {
+  margin: 0 0 18px;
+  font-size: var(--认证-字号-小);
+  line-height: 1.7;
+  color: var(--认证-字-三);
+}
+
+.rz-补-错误 {
+  margin: 12px 0 0;
+  font-size: var(--认证-字号-小);
+  line-height: 1.5;
+  color: var(--认证-错);
+}
+
+.rz-补-错误[hidden] {
+  display: none !important;
+}

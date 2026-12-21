@@ -2,7 +2,7 @@ import '../测试引导.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 创建应用 } from '../../server/网络/世界服务.js';
-import { 本地账号桥 } from '../../server/persistence/账号桥接.js';
+import { 本地账号桥, type 账号验证结果 } from '../../server/persistence/账号桥接.js';
 import WebSocket from 'ws';
 import { 协议版本, 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 import { 客户端帧文本 } from '../../client/gameplay/世界客户端.js';
@@ -541,7 +541,7 @@ test('服务端_异步关闭等待存档和离线写入再关闭桥', async () =
   let 离线完成 = false;
   let 异步关闭完成 = false;
   const 桥 = {
-    验证: async () => ({ id: 用户甲, name: '甲' }),
+    验证: async (): Promise<账号验证结果> => ({ ok: true, 用户: { id: 用户甲, name: '甲' } }),
     读取存档: async () => null,
     保存存档: async () => {
       await new Promise(ok => setTimeout(ok, 80));

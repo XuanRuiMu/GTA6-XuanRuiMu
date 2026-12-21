@@ -140,8 +140,8 @@ test('存档链路_载具离开下线点超过阈值时不把玩家挪到出生�
 });
 
 test('存档链路_写失败按错误码计数并从readyz暴露', async () => {
-  const 桥 = {
-    async 验证() { return { id: 用户甲, name: '甲' }; },
+  const 桥: 账号桥 = {
+    async 验证() { return { ok: true, 用户: { id: 用户甲, name: '甲' } }; },
     async 读取存档() { return null; },
     async 保存存档() { const 错误 = new Error('insert or update violates foreign key') as Error & { code?: string }; 错误.code = '23503'; throw 错误; },
     async 查资料() { return null; },

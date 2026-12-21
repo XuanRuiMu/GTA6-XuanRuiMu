@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { 协议版本 } from '../../shared/protocol/消息协议.js';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
-import { 本地账号桥 } from '../../server/persistence/账号桥接.js';
+import { 本地账号桥, type 账号验证结果 } from '../../server/persistence/账号桥接.js';
 import { 创建应用 } from '../../server/网络/世界服务.js';
 import { 从存档创建玩家, 导出玩家存档, 初始玩家存档, 空犯罪档案, type 玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 经济领域 } from '../../shared/domain/经济领域.js';
@@ -66,7 +66,7 @@ test('商店购买_正常商品仍然可买', () => {
 test('世界服务_邀请时数据库异常不会让进程崩溃', async () => {
   const 房间 = new 世界房间();
   const 桥 = {
-    async 验证() { return { id: '邀请甲', name: '甲' }; },
+    async 验证(): Promise<账号验证结果> { return { ok: true, 用户: { id: '邀请甲', name: '甲' } }; },
     async 读取存档() { return null; },
     async 保存存档() {},
     async 查资料() { return null; },
@@ -99,7 +99,7 @@ test('世界服务_邀请时数据库异常不会让进程崩溃', async () => {
 
 test('世界服务_在线状态写入失败不影响登录', async () => {
   const 桥 = {
-    async 验证() { return { id: '在线甲', name: '甲' }; },
+    async 验证(): Promise<账号验证结果> { return { ok: true, 用户: { id: '在线甲', name: '甲' } }; },
     async 读取存档() { return { ...初始玩家存档(), crimeRecord: 空犯罪档案() }; },
     async 保存存档() {},
     async 查资料() { return null; },

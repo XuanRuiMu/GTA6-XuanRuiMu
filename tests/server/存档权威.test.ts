@@ -305,3 +305,16 @@ test('世界快照库_载具实体损伤储物改装座位往返并重启还原'
   assert.equal(重连.vehicleId, 车, '重启后按世界快照座位占用回原座位');
   assert.equal(重连.vehicleSeat, 'driver');
 });
+
+test('内存存档库_拒写路径计数对齐生产日志', async () => {
+  const 库 = 建内存存档库();
+  const 有效 = 建规范快照('拒写甲', 初始玩家存档(), 0, 4_000_000);
+  await 库.写入('拒写甲', 有效);
+  assert.equal((await 库.读取('拒写甲'))?.修订号, 1);
+  await 库.写入('拒写甲', { ...有效, 修订号: 0 });
+  assert.equal(库.拒写计数.旧修订, 1, '旧修订拒写要计数（对齐生产 warn）');
+  assert.equal((await 库.读取('拒写甲'))?.修订号, 1);
+  await 库.写入('拒写甲', { ...有效, 修订号: 5, schemaVersion: -1 });
+  assert.equal(库.拒写计数.校验失败, 1, '校验失败拒写要计数（对齐生产 warn）');
+  assert.equal((await 库.读取('拒写甲'))?.修订号, 1);
+});

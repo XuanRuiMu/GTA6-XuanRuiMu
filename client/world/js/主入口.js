@@ -171,7 +171,6 @@ async function initApp() {
   const isFirefox = typeof navigator !== 'undefined' && /Firefox\//.test(navigator.userAgent);
   const renderer = new THREE.WebGPURenderer({
     antialias: !isFirefox,
-    powerPreference: 'high-performance',
     reversedDepthBuffer: true
   });
   renderer.setPixelRatio(1);

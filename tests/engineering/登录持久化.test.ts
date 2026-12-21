@@ -280,7 +280,7 @@ test('桌面登录_清除失败返回false并上报', async () => {
   装桥();
 });
 
-test('桌面壳_固定端口_登录存储接线_预加载注入', () => {
+test('桌面壳_端口韧性_登录存储接线_预加载注入', () => {
   const 主进程 = 读('desktop/主进程.cjs');
   assert.ok(主进程.includes("path.join(app.getPath('userData'), '登录信息.json')"));
   assert.ok(主进程.includes("require('./登录存储.cjs')"));
@@ -288,10 +288,11 @@ test('桌面壳_固定端口_登录存储接线_预加载注入', () => {
   assert.ok(主进程.includes("ipcMain.handle('gta6:登录:保存'"));
   assert.ok(主进程.includes("ipcMain.handle('gta6:登录:清除'"));
   assert.ok(主进程.includes('--gta6-登录路径='));
-  assert.ok(/const 固定端口 = Number\(process\.env\.GTA6_DESKTOP_PORT\) \|\| 47816;/.test(主进程));
+  assert.ok(主进程.includes("require('./端口选择.cjs')"), '端口韧性走独立纯函数模块');
+  assert.ok(主进程.includes('候选端口序列({ 持久化: 读取本地端口(), 环境覆盖: process.env.GTA6_DESKTOP_PORT })'), '候选优先级：持久化→环境覆盖→默认');
   assert.ok(主进程.includes("错误.code === 'EADDRINUSE'"));
   assert.ok(主进程.includes("path.join(app.getPath('userData'), '本地端口.json')"));
-  assert.ok(主进程.includes('写入本地端口(实得)'));
+  assert.ok(主进程.includes('写入本地端口(端口)'));
   const 预加载 = 读('desktop/预加载.cjs');
   assert.ok(预加载.includes("exposeInMainWorld('__GTA6登录'"));
   assert.ok(预加载.includes("ipcRenderer.invoke('gta6:登录:读取')"));

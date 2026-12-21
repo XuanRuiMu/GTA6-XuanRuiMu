@@ -180,21 +180,28 @@ test('进出成对_两面同帧挂位置类_旧面收尾才隐藏_可中断', ()
   assert.ok(面块.includes('grid-row: 2;'), '面板同占槽位第 2 行');
 });
 
-test('高度统一_内容区槽位一次定高_切换不改高度', () => {
+test('高度跟随活动面板_定高只量活动面_切换带高度动画', () => {
   const 源码 = 读('client/ui/认证卡片.ts');
   const 切段 = 源码.slice(源码.indexOf('function 切面板'), 源码.indexOf('function 关闭浮层'));
-  assert.ok(!切段.includes('.animate('), '切面板不许再跑高度动画');
-  assert.ok(!切段.includes('getBoundingClientRect().height'), '切面板不许在切换中量高');
-  assert.ok(!切段.includes('卡.style.height'), '切面板不许改卡片高度');
-  assert.ok(!切段.includes('overflow ='), '切面板不许临时锁 overflow');
+  assert.ok(切段.includes('const 起高 = 卡.getBoundingClientRect().height;'), '切换前先量当前卡高');
+  assert.ok(切段.includes('const 终高 = 量卡高(模式);'), '终高只量目标面板');
+  assert.ok(切段.includes('卡.style.height = `${起高}px`;'), '高度动画前先钉住当前高');
+  assert.ok(切段.includes('卡.animate(['), '切面板必须有高度动画');
+  assert.ok(切段.includes('duration: 切卡毫秒'), '高度动画时长走与横滑同周期的常量');
   const 定段 = 源码.slice(源码.indexOf('function 定槽高'), 源码.indexOf('function 排定槽高'));
-  assert.ok(定段.includes("卡.style.height = '';"), '定槽高先清旧钉高再量');
-  assert.ok(定段.includes('for (const 钥匙 of 面板钥匙们) 最高 = Math.max(最高, 量卡高(钥匙));'), '槽高取四个面板里的最大者');
-  assert.ok(定段.includes('卡.style.height = `${最高}px`'), '一次钉高');
-  assert.ok(定段.includes('if (!卡 || !状态.已开 || 收尾面) return;'), '未开或正在切换时不许重排高度');
+  assert.ok(定段.includes('量卡高(状态.模式);'), '定槽高只量当前活动面板，卡高跟随活动面');
+  assert.ok(!定段.includes('Math.max'), '不许再取四面板最大高');
+  assert.ok(定段.includes('卡.style.height = `${目标}px`;'), '定槽高按活动面钉高');
+  assert.ok(!源码.includes('Math.max(最高, 量卡高(钥匙))'), '四面板取最大的旧逻辑必须删干净');
   const 量段 = 源码.slice(源码.indexOf('function 量卡高'), 源码.indexOf('function 定槽高'));
   assert.ok(量段.includes('同步脚(模式);'), '量高必须带上该模式的按钮栏');
   assert.ok(量段.includes('面.hidden = 钥匙 !== 模式;'), '量高时只留一个面，避免竖向叠高');
+  const 收段 = 源码.slice(源码.indexOf('function 收尾(): void'), 源码.indexOf('function 过渡毫秒'));
+  assert.ok(收段.includes('归高();'), '收尾必须把卡高归位到活动面板');
+  const 归段 = 源码.slice(源码.indexOf('function 归高'), 源码.indexOf('function 切面板'));
+  assert.ok(归段.includes('量卡高(状态.模式);'), '归高按活动面板量高');
+  assert.ok(归段.includes('卡.animate(['), '归高的高度变化要走动画');
+  assert.ok(归段.includes('Math.abs(现高 - 目标) <= 1'), '高度已到位时归高不得反复起动画');
   const 开起 = 源码.indexOf("打开(模式: 认证模式 = '登录'");
   const 开段 = 源码.slice(开起, 源码.indexOf('关闭(): void', 开起));
   assert.ok(开段.includes('定槽高();'), '打开时定槽高');
@@ -203,9 +210,10 @@ test('高度统一_内容区槽位一次定高_切换不改高度', () => {
   assert.ok(/\.rz-卷 \{[\s\S]*?display: grid;/.test(样式), '内容区必须槽位化');
   assert.ok(/\.rz-卷 \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\);/.test(样式));
   assert.ok(/\.rz-错 \{[\s\S]*?grid-row: 1;/.test(样式), '错误条独占一行');
-  assert.ok(/\.rz-面 \{[\s\S]*?grid-row: 2;/.test(样式), '四个面板同占一格，槽高取最大者');
+  assert.ok(/\.rz-面 \{[\s\S]*?grid-row: 2;/.test(样式), '四个面板同占一格');
   const 令牌 = 读('client/ui/认证令牌.css');
-  assert.ok(令牌.includes('--认证-切换时长: 0.5s;'), '横滑 0.5s 与参考同值');
+  assert.ok(令牌.includes('--认证-切换时长: 0.42s;'), '横滑 420ms 与参考项目设计令牌同值（0.5s 为历史偏差）');
+  assert.ok(源码.includes('const 切卡毫秒 = 420;'), '高度动画时长与横滑同源 420ms');
   assert.ok(令牌.includes('--认证-切换位移: 110%;'), '横滑位移 110% 与参考同值');
   assert.ok(令牌.includes('--认证-曲线: cubic-bezier(0.4, 0, 0.2, 1);'), '曲线与参考同值');
 });
@@ -288,7 +296,7 @@ test('减动效双轨_位移归零_方向仍由槽位算', () => {
   const 源码 = 读('client/ui/认证卡片.ts');
   const 段 = 源码.slice(源码.indexOf('function 切面板'), 源码.indexOf('function 关闭浮层'));
   assert.ok(段.includes('const 要动画 = 换面板 && !首开 && 动效开启();'), 'reduce 下不排动画');
-  assert.ok(段.includes('if (要动画 && 旧面 && 新面) {'), '两个轨道由同一个开关分流');
+  assert.ok(段.includes('if (要动画 && 旧面 && 新面 && 卡) {'), '两个轨道由同一个开关分流');
   const 瞬切段 = 段.slice(段.indexOf('} else {'), 段.indexOf("元素('rz-scroll')"));
   assert.ok(瞬切段.includes('写位置(模式);'), 'reduce 轨同样按槽位算位置，方向语义不写死');
   assert.ok(瞬切段.includes('收尾();'), 'reduce 轨直接落位');
@@ -585,7 +593,7 @@ test('标签页_下划线随切换滑动且时长缓动同面板', () => {
   assert.ok(/transform: translateX\(calc\(100% \+ var\(--认证-签距\)\)\);/.test(样式));
   const 源码 = 读('client/ui/认证卡片.ts');
   assert.ok(源码.includes("元素('rz-tabs')?.classList.toggle('注'"));
-  assert.ok(/--认证-切换时长: 0\.5s;/.test(读('client/ui/认证令牌.css')));
+  assert.ok(/--认证-切换时长: 0\.42s;/.test(读('client/ui/认证令牌.css')));
 });
 
 test('登录成功_先进加载层而不是直接进游戏', () => {

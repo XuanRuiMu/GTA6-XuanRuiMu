@@ -488,10 +488,12 @@ function 克隆快照(快照: 玩家全量快照): 玩家全量快照 {
   return structuredClone(快照);
 }
 
-export function 建内存存档库(): 存档库 {
+export function 建内存存档库(): 存档库 & { 拒写计数: { 旧修订: number; 校验失败: number } } {
   const 文档表 = new Map<string, 玩家全量快照>();
   const 世界表 = new Map<string, { 修订号: number; 快照: 玩家全量快照 }>();
+  const 拒写计数 = { 旧修订: 0, 校验失败: 0 };
   return {
+    拒写计数,
     async 准备() {},
     async 读取(账号) {
       const 账号值 = 合法账号(账号);
@@ -504,10 +506,16 @@ export function 建内存存档库(): 存档库 {
       if (!账号值) return;
       const 现有 = 文档表.get(账号值);
       const 现有修订 = 现有?.修订号 ?? 0;
-      if (快照.修订号 < 现有修订) return;
+      if (快照.修订号 < 现有修订) {
+        拒写计数.旧修订 += 1;
+        return;
+      }
       const 文档 = { ...克隆快照(快照), 修订号: 现有修订 + 1, 更新时间: Date.now() };
       const 校验 = 校验玩家全量快照(文档);
-      if (!校验.ok) return;
+      if (!校验.ok) {
+        拒写计数.校验失败 += 1;
+        return;
+      }
       文档表.set(账号值, 文档);
     },
     async 删除(账号) {

@@ -300,7 +300,11 @@ export function 亮度系数(值: unknown): number {
 }
 
 export function 读取亮度(): number {
-  try { return 规范化亮度(localStorage.getItem(亮度存储键)); } catch { return 亮度范围.默认; }
+  try {
+    const 原文 = localStorage.getItem(亮度存储键);
+    if (原文 === null || 原文 === '') return 亮度范围.默认;
+    return 规范化亮度(原文);
+  } catch { return 亮度范围.默认; }
 }
 
 export function 应用亮度(值: unknown = 读取亮度()): number {

@@ -16,6 +16,7 @@ const { 本地账号桥 } = await tsImport(pathToFileURL(resolve('server/persist
 const { 每页应用数 } = await tsImport(pathToFileURL(resolve('client/gameplay/手机数据.ts')).href, import.meta.url);
 const { 判音乐页状态, 判音乐曲目状态 } = await tsImport(pathToFileURL(resolve('shared/domain/取证判据.ts')).href, import.meta.url);
 const { 电台表 } = await tsImport(pathToFileURL(resolve('client/audio/合成参数.ts')).href, import.meta.url);
+const { 协议版本 } = await tsImport(pathToFileURL(resolve('shared/protocol/消息协议.ts')).href, import.meta.url);
 
 const bridge = 本地账号桥();
 const firstToken = bridge.sign('11111111-1111-4111-8111-111111111111', 'LUCIA_TEST');
@@ -172,9 +173,105 @@ async function 建立页面(token, character) {
   return { context, page, errors, warnings };
 }
 
+async function 捕获真实欢迎帧() {
+  const ws地址 = `${地址.replace(/^http/, 'ws').replace(/\/$/, '')}/world`;
+  const 捕获令牌 = bridge.sign('99999999-9999-4999-8999-999999999999', 'CAPTURE_TEST');
+  return await new Promise((完成, 拒绝) => {
+    let 已决 = false;
+    let 计时 = null;
+    let 套接字 = null;
+    const 定 = (成功, 帧, 原因) => {
+      if (已决) return;
+      已决 = true;
+      clearTimeout(计时);
+      try { 套接字.close(); } catch {}
+      if (成功) 完成(帧); else 拒绝(new Error(原因));
+    };
+    计时 = setTimeout(() => 定(false, null, `CAPTURE_WELCOME_TIMEOUT：10 秒内没在 ${ws地址} 等到真实 welcome 快照`), 15000);
+    套接字 = new WebSocket(ws地址);
+    套接字.addEventListener('open', () => 套接字.send(JSON.stringify({ type: 'hello', token: 捕获令牌, 协议版本 })));
+    套接字.addEventListener('message', 事件 => {
+      try {
+        const 帧 = JSON.parse(String(事件.data));
+        if (帧?.type === 'welcome' && 帧.snapshot && typeof 帧.snapshot === 'object') 定(true, 帧);
+      } catch {}
+    });
+    套接字.addEventListener('close', 事件 => 定(false, null, `CAPTURE_WS_CLOSED：code=${事件.code} reason=${事件.reason || '空'}`));
+    套接字.addEventListener('error', () => 定(false, null, 'CAPTURE_WS_ERROR：捕获用套接字连接失败'));
+  });
+}
+
+async function 补录前置阶段() {
+  const 欢迎帧 = await 捕获真实欢迎帧();
+  const 补录Token = bridge.sign('33333333-3333-4333-8333-333333333333', 'BU_LU_TEST');
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await context.addInitScript(({ token, character }) => { localStorage.setItem('leonida.token', token); localStorage.setItem('leonida.character', character); localStorage.setItem('leonida.tutorial.enabled', '0'); localStorage.setItem('leonida.autoLogin', '1'); localStorage.setItem('leonida.language', 'en-US'); }, { token: 补录Token, character: 'lucia' });
+  const page = await context.newPage();
+  页面们.push(page);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(`console:${message.text()}`); });
+  page.on('response', response => { if (response.status() >= 400) errors.push(`HTTP ${response.status()} ${response.url()}`); });
+  let 已放行 = false;
+  const 补录载荷 = [];
+  await page.routeWebSocket(/\/GTA6\/world$/, ws => {
+    let 已应答 = false;
+    ws.onMessage(message => {
+      if (已应答) return;
+      let 帧 = null;
+      try { 帧 = JSON.parse(String(message)); } catch { return; }
+      if (帧?.type !== 'hello') return;
+      已应答 = true;
+      if (!已放行) ws.send(JSON.stringify({ type: 'error', code: 'BIRTHDAY_REQUIRED', messageKey: '认证失败' }));
+      else ws.send(JSON.stringify({ ...欢迎帧, playerId: '33333333-3333-4333-8333-333333333333', sessionToken: 'stub-session-birthday-supplement' }));
+    });
+  });
+  await page.route(/\/api\/settings$/, async route => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    let 请求体 = {};
+    try { 请求体 = JSON.parse(route.request().postData() ?? '{}'); } catch {}
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cheng_gong: true, shu_ju: 请求体.设置 ?? null }) });
+  });
+  await page.route(/\/api\/%E8%AE%A4%E8%AF%81\/%E7%94%9F%E6%97%A5$/, async route => {
+    let 请求体 = null;
+    try { 请求体 = JSON.parse(route.request().postData() ?? '{}'); } catch {}
+    补录载荷.push(请求体);
+    if (请求体?.chuShengRiQi !== '2000-01-01') {
+      await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ cheng_gong: false, code: 'BIRTHDAY_INVALID' }) });
+      return;
+    }
+    已放行 = true;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ cheng_gong: true, shu_ju: { 生日: '2000-01-01', 周岁: 26 } }) });
+  });
+  try {
+    await page.goto(地址, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => { const 根 = document.getElementById('birthday-supplement'); return !!根 && !根.hidden && 根.classList.contains('开'); }, null, { timeout: 30000 });
+    const 拒绝期 = await page.evaluate(() => ({ 面板: !document.getElementById('birthday-supplement')?.hidden, 加载层: !document.getElementById('loading-overlay')?.classList.contains('hidden'), 入口: !document.getElementById('entry-screen')?.classList.contains('hidden'), 状态: document.getElementById('hud-status')?.textContent }));
+    await 断言(拒绝期.面板 && 拒绝期.加载层 && !拒绝期.入口, 'BIRTHDAY_GATE_NOT_ENFORCED', page, `被拒后应停在补录面板而不是进世界：${JSON.stringify(拒绝期)}`);
+    await page.fill('#rz-bu-birth-nian', '2000');
+    await page.fill('#rz-bu-birth-yue', '01');
+    await page.fill('#rz-bu-birth-ri', '01');
+    await page.click('#rz-bu-submit');
+    await page.waitForFunction(() => { const 根 = document.getElementById('birthday-supplement'); return !!根 && 根.hidden; }, null, { timeout: 15000 });
+    await page.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden') && document.getElementById('entry-screen')?.classList.contains('hidden'), null, { timeout: 60000 });
+    await page.waitForFunction(() => !!window.__leonidaWorld?.快照?.self?.position, null, { timeout: 15000 });
+    await page.screenshot({ path: './临时文件/qa-app/birthday-supplement-entered.png' });
+    await 断言(补录载荷.length === 1 && 补录载荷[0]?.chuShengRiQi === '2000-01-01', 'BIRTHDAY_SUBMIT_PAYLOAD_INVALID', page, `补录提交载荷异常：${JSON.stringify(补录载荷)}`);
+    await 断言(!errors.length, 'BIRTHDAY_FLOW_DIAGNOSTICS_FAILED', page, JSON.stringify(errors.slice(0, 5)));
+    results.push({ id: '补录前置', 拒绝期, 载荷: 补录载荷, 欢迎协议版本: 欢迎帧.协议版本, errors, warnings: [] });
+    console.log('补录前置阶段通过', { 拒绝期, 载荷: 补录载荷 });
+  } catch (错误) {
+    await 失败留帧(page, 'BIRTHDAY_SUPPLEMENT_FLOW_FAILED', 错误?.message ?? String(错误));
+    throw 错误;
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   await 确保服务();
   browser = await chromium.launch({ executablePath: process.env.GTA6_CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-features=Vulkan', '--no-first-run', '--no-default-browser-check', '--mute-audio'] });
+  await 补录前置阶段();
   const first = await 建立页面(firstToken, 'lucia');
   const second = await 建立页面(secondToken, 'jason');
   await second.page.waitForFunction(() => document.getElementById('hud-players')?.textContent?.includes('2'), null, { timeout: 15000 });

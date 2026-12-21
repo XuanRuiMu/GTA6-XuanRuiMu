@@ -16,7 +16,7 @@ import { 取文本 } from '../../locales/index.js';
 import * as 意图 from '../../input/意图.js';
 import { 是否在输入框打字 } from './城市配置.js';
 import { 挑衅参数, 挑衅分值, 动作提示键, 是挑衅动作 } from '../../../shared/domain/挑衅领域.js';
-import { 预约权重系数 as 预约加权, 预约到位, 清预约 } from '../../../shared/domain/预约车领域.js';
+import { 预约权重系数 as 预约加权, 预约到位, 清预约, 预约找路径, 预约就近边, 预约沿边投影, 预约点到边距离 } from '../../../shared/domain/预约车领域.js';
 import {
   跟车参数表,
   跟车交互加速度,
@@ -1330,6 +1330,11 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   function chooseMove(v, fromLane) {
     const e = v.edge;
     const 预约 = v.预约 && v.预约.阶段 === '前往' ? v.预约 : null;
+    if (预约 && Array.isArray(预约.路线) && 预约.路线.length) {
+      const 沿路 = e.moves.find((m) => m.to === 预约.路线[0]);
+      if (沿路 && 沿路.out[v.lane] >= 0) return 沿路;
+      if (!沿路) 预约.路线 = null;
+    }
     let total = 0;
     for (let k = 0; k < e.moves.length; k++) {
       const m = e.moves[k];
@@ -1612,6 +1617,10 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
 
   function accelerate(v) {
     if (v.预约 && v.预约.阶段 === '停车') { v.acc = -v.driver.bMax; v.gap = Infinity; return; }
+    if (v.预约 && v.预约.阶段 === '前往') {
+      const 剩 = Math.hypot(v.x - v.预约.目标.x, v.z - v.预约.目标.z);
+      if (剩 < 40) { v.acc = Math.min(freeAcc(v), stopAt(v, Math.max(0, 剩 - 5))); v.gap = Infinity; return; }
+    }
     if (v.已下车) { v.acc = -v.driver.bMax; return; }
     const e = v.edge;
     let worst = 0;
@@ -1893,6 +1902,10 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   function leave(v) {
     v.s = v.cs - v.conn.len;
     v.edge = v.move.to;
+    if (v.预约 && Array.isArray(v.预约.路线) && v.预约.路线.length) {
+      if (v.预约.路线[0] === v.edge) v.预约.路线.shift();
+      else v.预约.路线 = null;
+    }
     v.lane = v.out;
     v.trail = v.conn; 
     v.conn = null;
@@ -2357,6 +2370,38 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     return false;
   }
 
+  function 派车落位(v) {
+    const 目标 = v.预约.目标;
+    const 候补边 = edges
+      .map(边 => ({ 边, 距: 预约点到边距离(边, 目标.x, 目标.z) }))
+      .filter(项 => Number.isFinite(项.边.len) && 项.边.len >= 2 * v.half + 10)
+      .sort((a, b) => a.距 - b.距)
+      .slice(0, 8);
+    for (let 轮 = 0; 轮 < 2; 轮++) {
+      for (const 偏 of [16, 12, 20, 26, 45, 60, 80]) {
+        for (const { 边: 目标边 } of 候补边) {
+          if (!(目标边.len > 1e-6) || !Number.isFinite(目标边.sx) || !Number.isFinite(目标边.sz)) continue;
+          const 投影s = 预约沿边投影({ x0: 目标边.sx, z0: 目标边.sz, dx: 目标边.dx, dz: 目标边.dz, len: 目标边.len }, 目标.x, 目标.z);
+          const s = Math.min(Math.max(投影s - 偏, v.half + 5), 目标边.len - v.half - 5);
+          if (Math.abs(s - 投影s) > 90) continue;
+          for (let 车道位 = 0; 车道位 < 目标边.lanes.length; 车道位++) {
+            const x = 目标边.sx + 目标边.dx * s + 目标边.rx * 目标边.lanes[车道位];
+            const z = 目标边.sz + 目标边.dz * s + 目标边.rz * 目标边.lanes[车道位];
+            if (player.active && Math.hypot(x - player.x, z - player.z) < 20) continue;
+            if (!目标边.occ[车道位] || !laneClear(目标边.occ[车道位], s, v.half + 8)) continue;
+            if (轮 === 0 && nearView(x, z, v.half + 4, VEHICLE_SPAWN_DISTANCE)) continue;
+            const 记 = { 目标: v.预约.目标, 建立毫秒: v.预约.建立毫秒 };
+            place(v, 目标边, 车道位, s);
+            v.预约 = { ...记, 阶段: '前往', 调度毫秒: Date.now() };
+            日志实例().信息('交通', '预约车调度落位', { 槽: v.slot, 距目标米: Math.round(Math.hypot(x - 目标.x, z - 目标.z)) });
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   const carAttributes = createCarAttributes();
   let dirtyWheelStyles = false;
   const litVehicles = [];
@@ -2658,7 +2703,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       const v = vehicles[vehicleCursor];
       vehicleCursor = (vehicleCursor + 1) % vehicles.length;
       const d = v.edge ? Math.hypot(v.x - focusX, v.z - focusZ) : Infinity;
-      if (v.edge && v.slot >= Math.floor(vehicles.length * trafficDensity)) { v.edge = null; continue; }
+      if (v.edge && !v.预约 && v.slot >= Math.floor(vehicles.length * trafficDensity)) { v.edge = null; continue; }
       if (d <= (jump ? NEAR_RADIUS : VEHICLE_RADIUS)) continue;
       budget--;
       spawnVehicle(v, jump ? 0 : 100, NEAR_RADIUS, !jump);
@@ -2680,6 +2725,19 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       v.prevX = v.x;
       v.prevZ = v.z;
       relateToPlayer(v);
+      if (v.预约 && v.预约.阶段 === '前往') {
+        if (!v.预约.建立毫秒) v.预约.建立毫秒 = Date.now();
+        else if (Date.now() - v.预约.建立毫秒 > 90000) { 清预约(v); continue; }
+        v.预约停等 = v.speed < 1 && !(v.gap < 60);
+        if (!v.预约.调度毫秒) {
+          v.预约.调度毫秒 = Date.now();
+          try { 派车落位(v); } catch (调度错误) { console.error('GTA6_RIDE_PLACE_FAILED', 调度错误 && 调度错误.stack ? 调度错误.stack : 调度错误); }
+        }
+        if (!v.预约.路线 && v.edge) {
+          const 目标边 = 预约就近边(edges, v.预约.目标.x, v.预约.目标.z);
+          if (目标边) v.预约.路线 = 预约找路径(v.edge, 目标边, (e) => e.moves.map((m) => m.to));
+        }
+      }
       if (v.预约 && v.预约.阶段 === '前往' && 预约到位(v, v.预约.目标)) v.预约 = { ...v.预约, 阶段: '停车' };
       const 距焦 = Math.hypot(v.x - focusX, v.z - focusZ);
       if (车流阶梯.级 < 2 || 距焦 < 420) react(v, dt);

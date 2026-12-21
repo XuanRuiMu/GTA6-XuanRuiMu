@@ -15,6 +15,7 @@ import { 武器领域 } from '../../shared/domain/武器领域.js';
 import { 世界房间 } from '../../server/world/世界房间.js';
 import { 车库点位表 } from '../../shared/domain/车库领域.js';
 import { 创建应用 } from '../../server/网络/世界服务.js';
+import type { 账号验证结果 } from '../../server/persistence/账号桥接.js';
 import { 初始玩家存档 } from '../../shared/domain/玩家状态.js';
 
 const 读 = (相对: string) => readFileSync(new URL(`../../${相对}`, import.meta.url), 'utf8');
@@ -256,7 +257,7 @@ test('车库_garage:register 在房间层登记成功且扣登记费', () => {
 
 async function 起服务() {
   const 桥 = {
-    async 验证() { return { id: '综合审甲', name: '甲' }; },
+    async 验证(): Promise<账号验证结果> { return { ok: true, 用户: { id: '综合审甲', name: '甲' } }; },
     async 读取存档() { return { ...初始玩家存档() }; },
     async 保存存档() {},
     async 查资料() { return null; },

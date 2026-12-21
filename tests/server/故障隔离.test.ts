@@ -5,6 +5,7 @@ import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 import { 世界房间 } from '../../server/world/世界房间.js';
 import { 从存档创建玩家, 初始玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 共享账号桥 } from '../../server/persistence/共享账号桥.js';
+import { 本地账号桥 } from '../../server/persistence/账号桥接.js';
 
 test('故障隔离_非法包一律返回 null 不抛异常', () => {
   const 样本 = ['', 'null', '[]', '123', '"text"', '{', '{"type":123}', '{"type":"unknown"}', '{"type":"input"}', '{"type":"input","sequence":1,"clientTime":0,"moveX":0,"moveY":0,"lookX":0,"lookY":0,"actions":[1,2]}', JSON.stringify({ type: 'hello', token: 'x'.repeat(5000) , 协议版本}), JSON.stringify({ type: 'rob:phase', phase: 'nope' }), JSON.stringify({ type: 'play:act', value: 2 }), JSON.stringify({ type: 'collect:take' })];
@@ -54,7 +55,12 @@ test('故障隔离_数据库连接不可达时验证降级且不抛', async () =
   const 桥 = 共享账号桥({ 连接串: 'postgresql://u:p@127.0.0.1:1/nonexistent' });
   try {
     const 结果 = await 桥.验证('bad-token');
-    assert.equal(结果, null);
+    assert.equal(结果.ok, false);
+    assert.equal(结果.ok ? '' : 结果.原因, '令牌无效');
+    const 令牌 = 本地账号桥().sign('00000000-0000-4000-8000-000000000000', '甲');
+    const 异常结果 = await 桥.验证(令牌);
+    assert.equal(异常结果.ok, false);
+    assert.equal(异常结果.ok ? '' : 异常结果.原因, '服务异常');
     await assert.rejects(桥.保存存档('00000000-0000-4000-8000-000000000000', 初始玩家存档()));
   } finally {
     await 桥.结束();

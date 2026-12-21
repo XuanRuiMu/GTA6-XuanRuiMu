@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, shell, nativeImage, dialog } = require('electron');
 const http = require('node:http');
 const https = require('node:https');
 const net = require('node:net');
@@ -10,6 +10,7 @@ const { 记录静默异常 } = require('./静默异常.cjs');
 const { 模式表, 默认模式, 归一模式, 下一模式, 读取模式, 写入模式 } = require('./窗口模式.cjs');
 const { 建登录存储 } = require('./登录存储.cjs');
 const { 建代理表, 取代理, 记会话, 取会话, 预热, 可重试 } = require('./上游连接.cjs');
+const { 默认端口, 合法端口, 候选端口序列, 选可用端口 } = require('./端口选择.cjs');
 
 const 线上源地址 = process.env.GTA6_DESKTOP_ORIGIN || 'https://gta6.xuanruimu.top';
 const 应用名 = '侠盗猎车手';
@@ -21,8 +22,6 @@ const 转发路由 = ['/api', '/world'];
 const 客户端目录 =
   [path.join(app.getAppPath(), 'dist', 'client'), path.join(process.cwd(), 'dist', 'client')].find((项) => fs.existsSync(项)) ||
   path.join(app.getAppPath(), 'dist', 'client');
-const 固定端口 = Number(process.env.GTA6_DESKTOP_PORT) || 47816;
-const 端口候选数 = 10;
 const 上游代理 = 建代理表();
 
 const 类型表 = new Map([
@@ -316,18 +315,14 @@ function 尝端口(端口) {
 }
 
 async function 启动服务() {
+  const 序列 = 候选端口序列({ 持久化: 读取本地端口(), 环境覆盖: process.env.GTA6_DESKTOP_PORT });
+  const { 端口, 失败表 } = await 选可用端口(序列, 尝端口);
   const 上次 = 读取本地端口();
-  const 候选 = [...new Set([上次, 固定端口, ...Array.from({ length: 端口候选数 }, (_, 序) => 固定端口 + 序 + 1)].filter(端口 => 端口 > 0))];
-  let 最后错误 = null;
-  for (const 端口 of 候选) {
-    try {
-      const 实得 = await 尝端口(端口);
-      if (实得 !== 上次) 写入本地端口(实得);
-      if (实得 !== 固定端口) console.warn('GTA6_DESKTOP_PORT_SHIFT', `固定端口 ${固定端口} 不可用，改用 ${实得} 并写盘复用`);
-      return 实得;
-    } catch (错误) { 最后错误 = 错误; }
-  }
-  throw 最后错误 ?? new Error('GTA6_DESKTOP_PORT_UNAVAILABLE');
+  if (端口 !== 上次) 写入本地端口(端口);
+  const 基准 = 合法端口(process.env.GTA6_DESKTOP_PORT) || 默认端口;
+  if (端口 !== 基准) console.warn('GTA6_DESKTOP_PORT_SHIFT', `基准端口 ${基准} 不可用，改用 ${端口} 并写盘复用`);
+  if (失败表.length) console.warn('GTA6_DESKTOP_PORT_RETRY', `前序候选绑定失败：${失败表.map(项 => `${项.端口}(${项.码})`).join(', ')}`);
+  return 端口;
 }
 
 function 拦截快捷键(窗口) {
@@ -467,6 +462,7 @@ if (!app.requestSingleInstanceLock()) {
       创建窗口(端口, 读取模式(模式配置路径()));
     } catch (错误) {
       console.error('GTA6_DESKTOP_SERVER_FAILED', 错误);
+      try { dialog.showErrorBox(应用名, String(错误 && 错误.message ? 错误.message : 错误)); } catch (框错误) { 记录静默异常('主进程', '失败弹窗展示失败', 框错误); }
       app.quit();
     }
     app.on('activate', () => {

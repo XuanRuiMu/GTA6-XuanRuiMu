@@ -1,9 +1,11 @@
 import { createRequire } from 'node:module';
-import type { Pool, PoolClient } from 'pg';
-import type { 账号桥, 会话用户 } from './账号桥接.js';
+import type { PoolClient } from 'pg';
+import type { 账号桥, 账号验证结果 } from './账号桥接.js';
 import { 判定撤回, 反馈列表上限, type 反馈存档记录, type 反馈记录, type 撤回反馈结果 } from '../../shared/domain/反馈领域.js';
 import type { 账号资料 } from '../网络/账号接口.js';
 import { 建存档库, 建规范快照, 还原玩家存档, type 存档库 } from './存档库.js';
+
+export interface 查询池 { query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>; end?(): Promise<void> }
 
 const require = createRequire(import.meta.url);
 const { verify } = require('jsonwebtoken') as typeof import('jsonwebtoken');
@@ -76,7 +78,7 @@ export function 封禁生效(解封时间: unknown, 现在毫秒 = Date.now()): 
   return 时间 > 现在毫秒;
 }
 
-export function 共享账号桥(options: { 连接串?: string; 用户表?: string; 好友表?: string; 封禁表?: string; 存档库?: 存档库; 日志?: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void } = {}): 账号桥 & { 设置在线(id: string, online: boolean): Promise<void>; 结束(): Promise<void> } {
+export function 共享账号桥(options: { 连接串?: string; 连接池?: 查询池; 用户表?: string; 好友表?: string; 封禁表?: string; 存档库?: 存档库; 日志?: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void } = {}): 账号桥 & { 设置在线(id: string, online: boolean): Promise<void>; 结束(): Promise<void> } {
   const 日志 = options.日志 ?? 默认账号日志;
   const 连接串 = options.连接串 ?? process.env.GTA6_DATABASE_URL ?? process.env.DATABASE_URL ?? '';
   if (!连接串) throw new Error('GTA6_DATABASE_URL_REQUIRED');
@@ -88,10 +90,10 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
   const 密钥 = process.env.GTA6_JWT_SECRET ?? process.env.JWT_SECRET ?? '';
   if (!密钥) throw new Error('GTA6_JWT_SECRET_REQUIRED');
   const { Pool: 连接池 } = require('pg') as typeof import('pg');
-  const pool: Pool = new 连接池({ connectionString: 连接串, max: 10, idleTimeoutMillis: 30000 });
+  const pool: 查询池 = options.连接池 ?? (new 连接池({ connectionString: 连接串, max: 10, idleTimeoutMillis: 30000 }) as unknown as 查询池);
   const 权威库 = options.存档库 ?? 建存档库({ 连接串, 日志 });
   let 已结束 = false;
-  const 结束 = async () => { if (已结束) return; 已结束 = true; await pool.end(); };
+  const 结束 = async () => { if (已结束) return; 已结束 = true; await pool.end?.(); };
   const query = async <T extends Record<string, unknown>>(sql: string, values: unknown[] = []): Promise<T[]> => {
     const result = await pool.query(sql, values);
     return result.rows as T[];
@@ -140,26 +142,40 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
     return { id: 文本(row['ID']) || id, name: 名称, yong_hu_ming: 文本(row['用户名']) || null, signature: 可读 ? 文本(row['签名'], 500) || null : null, isSelf: 文本(row['ID']) === viewer, isFriend: 朋友 };
   };
   return {
-    async 验证(token): Promise<会话用户 | null> {
-      if (!token || token.length > 4096) return null;
+    async 验证(token): Promise<账号验证结果> {
+      if (!token || token.length > 4096) return { ok: false, 原因: '令牌无效' };
+      let claims: { sub?: unknown; 用户ID?: unknown; tokenType?: unknown; exp?: unknown };
       try {
-        const claims = verify(token, 密钥, { algorithms: ['HS256'] }) as { sub?: unknown; 用户ID?: unknown; tokenType?: unknown; exp?: unknown };
-        if (claims.tokenType !== 'access' || typeof claims.exp !== 'number' || claims.exp * 1000 <= Date.now()) return null;
-        const id = typeof claims.sub === 'string' ? claims.sub : typeof claims.用户ID === 'string' ? claims.用户ID : '';
-        if (!id || id.length > 64) return null;
+        claims = verify(token, 密钥, { algorithms: ['HS256'] }) as typeof claims;
+      } catch { return { ok: false, 原因: '令牌无效' }; }
+      if (claims.tokenType !== 'access' || typeof claims.exp !== 'number' || claims.exp * 1000 <= Date.now()) return { ok: false, 原因: '令牌无效' };
+      const id = typeof claims.sub === 'string' ? claims.sub : typeof claims.用户ID === 'string' ? claims.用户ID : '';
+      if (!id || id.length > 64) return { ok: false, 原因: '令牌无效' };
+      try {
         const rows = await query<Record<string, unknown>>(`SELECT "用户名", "昵称", "生日" FROM "${用户表}" WHERE "ID" = $1 LIMIT 1`, [id]);
-        if (!rows[0]) return null;
-        if (年龄未达准入(rows[0]['生日'])) {
-          日志('warn', '账号年龄未达准入拒绝', { 用户: id, 周岁: 计算周岁(rows[0]['生日']), 最低: 最低准入年龄 });
-          return null;
+        if (!rows[0]) return { ok: false, 原因: '账号不存在' };
+        const 生日 = rows[0]['生日'];
+        if (生日 === null || 生日 === undefined || 生日 === '') {
+          // D2/D3：无生日不并入未成年拒绝，返回可区分的「需补录生日」，由进世界闸门引导补录（账号服务登录不受影响）。
+          日志('warn', '账号生日未补录拒绝', { 用户: id });
+          return { ok: false, 原因: '需补录生日' };
+        }
+        const 周岁 = 计算周岁(生日);
+        if (周岁 === null) {
+          日志('warn', '账号生日无效拒绝', { 用户: id });
+          return { ok: false, 原因: '生日无效' };
+        }
+        if (周岁 < 最低准入年龄) {
+          日志('warn', '账号年龄未达准入拒绝', { 用户: id, 周岁, 最低: 最低准入年龄 });
+          return { ok: false, 原因: '未成年' };
         }
         const 封禁行 = await query<{ 解封时间: unknown }>(`SELECT "解封时间" FROM "${封禁表}" WHERE "用户ID" = $1 LIMIT 1`, [id]);
         if (封禁行[0] && 封禁生效(封禁行[0].解封时间)) {
           日志('warn', '账号封禁拒绝', { 用户: id, 解封时间: 封禁行[0].解封时间 instanceof Date ? 封禁行[0].解封时间.toISOString() : String(封禁行[0].解封时间) });
-          return null;
+          return { ok: false, 原因: '已封禁' };
         }
-        return { id, name: 文本(rows[0]['昵称']) || 文本(rows[0]['用户名']) || id };
-      } catch { return null; }
+        return { ok: true, 用户: { id, name: 文本(rows[0]['昵称']) || 文本(rows[0]['用户名']) || id } };
+      } catch { return { ok: false, 原因: '服务异常' }; }
     },
     async 读取存档(id): Promise<unknown> {
       const 文档 = await 权威库.读取(id);

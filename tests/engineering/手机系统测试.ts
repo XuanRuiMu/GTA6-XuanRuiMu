@@ -664,3 +664,9 @@ test('出行占位符_渲染后不留花括号', () => {
     }
   }
 });
+
+test('手机提示音_初始化失败走记录静默异常_不留空捕获', () => {
+  const 数据源码 = readFileSync(`${项目根}client/gameplay/手机数据.ts`, 'utf8');
+  assert.ok(数据源码.includes("记录静默异常('手机', '提示音初始化失败', 错误, { 频控: 200 });"), 'AudioContext/节点创建失败必须接记录静默异常');
+  assert.ok(!/catch \{[\s\S]{0,40}?return \(\) => \{\};/.test(数据源码), '不许保留空 catch 静默降级');
+});

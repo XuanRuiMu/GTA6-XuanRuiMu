@@ -784,6 +784,7 @@ export class 世界客户端 {
   private 已进室内 = false;
   private 已启动 = false;
   private 已注销 = false;
+  private 已报生日补录 = false;
   private 会话令牌 = '';
   private 最近位置 = { x: 0, y: 0, z: 0 };
   private 坐标文本缓存 = '';
@@ -1842,6 +1843,14 @@ export class 世界客户端 {
       try { message = JSON.parse(String(event.data)) as Record<string, unknown>; } catch { return; }
       if (message.type === 'error') {
         const 码 = 文本(message.code);
+        if (码 === 'BIRTHDAY_REQUIRED') { this.生日补录提醒(); return; }
+        if (码 === 'AGE_RESTRICTED' || 码 === 'BIRTHDAY_INVALID') {
+          const 文案键 = 码 === 'AGE_RESTRICTED' ? '认证.拒绝.未成年' : '认证.拒绝.生日无效';
+          this.停止();
+          window.dispatchEvent(new CustomEvent('leonida:世界拒绝', { detail: 文案键 }));
+          报告会话失效();
+          return;
+        }
         if (码 === 'AUTH_FAILED') { this.停止(); 报告会话失效(); return; }
         if (是连接级错误码(码)) {
           this.设置状态(取文本('离线'));
@@ -1877,6 +1886,7 @@ export class 世界客户端 {
           return;
         }
         this.断线次数 = 0;
+        this.已报生日补录 = false;
         window.dispatchEvent(new Event('leonida:online'));
         this.会话令牌 = 文本(message.sessionToken);
         this.任务目录 = 规范化任务目录(message.missionCatalog);
@@ -1915,6 +1925,20 @@ export class 世界客户端 {
     };
   }
   private 设置状态(value: string): void { const target = 元素('hud-status'); if (target) target.textContent = value; }
+  private 生日补录提醒(): void {
+    this.设置状态(取文本('认证.生日补录标题'));
+    try { this.socket?.close(); } catch (错误) { 记录静默异常('连接', '关闭被拒套接字失败', 错误, { 频控: 20 }); }
+    if (this.已报生日补录) return;
+    this.已报生日补录 = true;
+    window.dispatchEvent(new CustomEvent('leonida:生日补录'));
+  }
+  重连(): void {
+    if (!this.已启动 || this.已注销) return;
+    const 状态 = this.socket?.readyState;
+    if (状态 === WebSocket.OPEN || 状态 === WebSocket.CONNECTING) return;
+    if (this.重连计时 !== null) { window.clearTimeout(this.重连计时); this.重连计时 = null; }
+    this.连接();
+  }
   private 切换轮盘(): void {
     if (this.轮盘.可见()) {
       this.轮盘.确认();

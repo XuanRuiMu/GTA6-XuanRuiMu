@@ -12,10 +12,10 @@ test('账号桥_共享JWT身份_兼容用户ID并拒绝刷新令牌', async () =
   try {
     const bridge = 本地账号桥();
     const shared = bridge.sign('用户甲', '共享昵称');
-    assert.deepEqual(await bridge.验证(shared), { id: '用户甲', name: '共享昵称' });
+    assert.deepEqual(await bridge.验证(shared), { ok: true, 用户: { id: '用户甲', name: '共享昵称' } });
     const refresh = bridge.signRefresh('用户甲');
-    assert.equal(await bridge.验证(refresh), null);
-    assert.equal(await bridge.验证('bad'), null);
+    assert.deepEqual(await bridge.验证(refresh), { ok: false, 原因: '令牌无效' });
+    assert.deepEqual(await bridge.验证('bad'), { ok: false, 原因: '令牌无效' });
   } finally {
     if (previous === undefined) delete process.env.GTA6_JWT_SECRET;
     else process.env.GTA6_JWT_SECRET = previous;
