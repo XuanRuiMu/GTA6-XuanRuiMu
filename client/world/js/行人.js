@@ -37,6 +37,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 布娃娃关节点 } from './布娃娃.js';
 import { 伪随机 } from './随机.js';
 import { 行人LOD距离阈值米 } from '../../../shared/domain/行人外观表.js';
+import { 程序化动作定义 } from './程序化动作.js';
+import { 街面叙事参数 } from '../../../shared/domain/街面叙事参数.js';
 
 
 const BONE = {
@@ -1643,6 +1645,227 @@ function ankleAt(px, py, pz, yaw, pitch, pivot, s, out) {
   return out.set(px + Math.sin(yaw) * forward, py + pyl + ANKLE_H * s - pyl * cp + pzl * sp, pz + Math.cos(yaw) * forward);
 }
 
+export const 行人站姿骨盆高 = PELVIS_Y;
+export const 姿态槽位 = 13;
+const 姿态弧度 = Math.PI / 180;
+const 姿态骨槽 = Object.freeze({
+  Hips: 0, Spine: 1, Chest: 1, Neck: 2, Head: 2,
+  UpperArm_L: 3, LowerArm_L: 4, Hand_L: 4,
+  UpperArm_R: 5, LowerArm_R: 6, Hand_R: 6,
+  UpperLeg_L: 7, LowerLeg_L: 8, Foot_L: 9,
+  UpperLeg_R: 10, LowerLeg_R: 11, Foot_R: 12
+});
+const 姿态轴序 = Object.freeze({ 前后: 0, 侧向: 1, 扭转: 2 });
+const 姿态采样缓冲 = new Float32Array(姿态槽位 * 3);
+const _挂点甲 = new THREE.Vector3();
+const _挂点乙 = new THREE.Vector3();
+
+function 累加姿态项(目标, 项, 权) {
+  if (!Array.isArray(项)) return;
+  for (let i = 0; i < 项.length; i++) {
+    const 条 = 项[i];
+    if (!条) continue;
+    const 槽 = 姿态骨槽[条[0]];
+    if (槽 === undefined) continue;
+    const 轴 = 姿态轴序[条[1]];
+    if (轴 === undefined) continue;
+    const 度 = Number(条[2]);
+    if (!Number.isFinite(度)) continue;
+    目标[槽 * 3 + 轴] += 度 * 权;
+  }
+}
+
+export function 程序化时长秒(片段) {
+  const 定义 = 程序化动作定义[片段];
+  const 秒 = Number(定义?.时长);
+  return Number.isFinite(秒) && 秒 > 0 ? 秒 : 0;
+}
+
+export function 采样程序化姿态(片段, 相位, 目标 = 姿态采样缓冲) {
+  const 定义 = 程序化动作定义[片段];
+  const 关键帧 = 定义?.关键帧;
+  if (!Array.isArray(关键帧) || 关键帧.length < 2) return null;
+  目标.fill(0);
+  const 比 = clamp01(Number.isFinite(相位) ? 相位 : 0);
+  let 帧 = 0;
+  while (帧 < 关键帧.length - 2 && 比 > 关键帧[帧 + 1].时刻) 帧 += 1;
+  const 甲 = 关键帧[帧];
+  const 乙 = 关键帧[帧 + 1];
+  const 跨 = Math.max(1e-6, 乙.时刻 - 甲.时刻);
+  const 权 = clamp01((比 - 甲.时刻) / 跨);
+  const 平滑 = 权 * 权 * (3 - 2 * 权);
+  累加姿态项(目标, 甲.项, 1 - 平滑);
+  累加姿态项(目标, 乙.项, 平滑);
+  for (let i = 0; i < 目标.length; i++) 目标[i] *= 姿态弧度;
+  return 目标;
+}
+
+const 前后 = '前后';
+const 侧向 = '侧向';
+const 扭转 = '扭转';
+const 手势关键 = (时刻, ...项) => ({ 时刻, 项 });
+const 手势定义 = Object.freeze({
+  嘀咕: { 时长: 1.2, 关键帧: [
+    手势关键(0, ['Head', 扭转, 0], ['Chest', 扭转, 0], ['UpperArm_R', 前后, 0], ['LowerArm_R', 前后, 0]),
+    手势关键(0.25, ['Head', 扭转, 22], ['Head', 前后, 6], ['Chest', 扭转, 8], ['UpperArm_R', 前后, -38], ['LowerArm_R', 前后, -62]),
+    手势关键(0.55, ['Head', 扭转, -16], ['Head', 前后, 4], ['Chest', 扭转, -4], ['UpperArm_R', 前后, -30], ['LowerArm_R', 前后, -70]),
+    手势关键(0.8, ['Head', 扭转, 10], ['Chest', 扭转, 3], ['UpperArm_R', 前后, -18], ['LowerArm_R', 前后, -40]),
+    手势关键(1, ['Head', 扭转, 0], ['Chest', 扭转, 0], ['UpperArm_R', 前后, 0], ['LowerArm_R', 前后, 0])
+  ] },
+  回嘴: { 时长: 1.6, 关键帧: [
+    手势关键(0, ['Spine', 前后, 0], ['Chest', 扭转, 0], ['UpperArm_R', 前后, -20], ['LowerArm_R', 前后, -30]),
+    手势关键(0.22, ['Spine', 前后, 6], ['Chest', 扭转, -12], ['Head', 前后, -8], ['UpperArm_R', 前后, -96], ['UpperArm_R', 侧向, -6], ['LowerArm_R', 前后, -8]),
+    手势关键(0.45, ['Spine', 前后, 2], ['Chest', 扭转, -4], ['Head', 前后, -4], ['UpperArm_R', 前后, -74], ['LowerArm_R', 前后, -34]),
+    手势关键(0.68, ['Spine', 前后, 7], ['Chest', 扭转, -14], ['Head', 前后, -9], ['UpperArm_R', 前后, -100], ['UpperArm_R', 侧向, -8], ['LowerArm_R', 前后, -6]),
+    手势关键(1, ['Spine', 前后, 0], ['Chest', 扭转, 0], ['Head', 前后, 0], ['UpperArm_R', 前后, -20], ['LowerArm_R', 前后, -30])
+  ] },
+  竖中指: { 时长: 1.8, 关键帧: [
+    手势关键(0, ['UpperArm_R', 前后, -16], ['LowerArm_R', 前后, -22]),
+    手势关键(0.2, ['Chest', 扭转, -6], ['Head', 前后, -6], ['UpperArm_R', 前后, -72], ['UpperArm_R', 侧向, -28], ['LowerArm_R', 前后, -96]),
+    手势关键(0.55, ['Chest', 扭转, -8], ['Head', 前后, -8], ['UpperArm_R', 前后, -78], ['UpperArm_R', 侧向, -34], ['LowerArm_R', 前后, -102]),
+    手势关键(0.8, ['Chest', 扭转, -4], ['Head', 前后, -4], ['UpperArm_R', 前后, -60], ['UpperArm_R', 侧向, -20], ['LowerArm_R', 前后, -70]),
+    手势关键(1, ['UpperArm_R', 前后, -16], ['LowerArm_R', 前后, -22])
+  ] },
+  叫同伴: { 时长: 1.4, 关键帧: [
+    手势关键(0, ['UpperArm_R', 前后, -20], ['LowerArm_R', 前后, -24]),
+    手势关键(0.25, ['Chest', 扭转, 14], ['Head', 扭转, 20], ['UpperArm_R', 前后, -140], ['UpperArm_R', 侧向, 12], ['LowerArm_R', 前后, -24]),
+    手势关键(0.55, ['Chest', 扭转, -10], ['Head', 扭转, -18], ['UpperArm_R', 前后, -128], ['UpperArm_R', 侧向, -26], ['LowerArm_R', 前后, -48]),
+    手势关键(0.8, ['Chest', 扭转, 6], ['Head', 扭转, 10], ['UpperArm_R', 前后, -136], ['UpperArm_R', 侧向, 6], ['LowerArm_R', 前后, -30]),
+    手势关键(1, ['UpperArm_R', 前后, -20], ['LowerArm_R', 前后, -24])
+  ] }
+});
+const 手势采样缓冲 = new Float32Array(姿态槽位 * 3);
+
+export function 是行人手势(名) {
+  return typeof 名 === 'string' && Object.hasOwn(手势定义, 名);
+}
+
+export function 手势时长秒(名) {
+  const 定义 = 手势定义[名];
+  const 秒 = Number(定义?.时长);
+  return Number.isFinite(秒) && 秒 > 0 ? 秒 : 0;
+}
+
+export function 采样手势姿态(名, 相位, 目标 = 手势采样缓冲) {
+  const 关键帧 = 手势定义[名]?.关键帧;
+  if (!Array.isArray(关键帧) || 关键帧.length < 2) return null;
+  目标.fill(0);
+  const 比 = clamp01(Number.isFinite(相位) ? 相位 : 0);
+  let 帧 = 0;
+  while (帧 < 关键帧.length - 2 && 比 > 关键帧[帧 + 1].时刻) 帧 += 1;
+  const 甲 = 关键帧[帧];
+  const 乙 = 关键帧[帧 + 1];
+  const 跨 = Math.max(1e-6, 乙.时刻 - 甲.时刻);
+  const 权 = clamp01((比 - 甲.时刻) / 跨);
+  const 平滑 = 权 * 权 * (3 - 2 * 权);
+  累加姿态项(目标, 甲.项, 1 - 平滑);
+  累加姿态项(目标, 乙.项, 平滑);
+  for (let i = 0; i < 目标.length; i++) 目标[i] *= 姿态弧度;
+  return 目标;
+}
+
+const 被拽高度表 = [0, 0.55, 0.22, 0.63, 0.5, 0.52, 0.78, 0.44, 1, 0.5];
+export function 被拽骨盆高(相位) {
+  const 比 = clamp01(Number.isFinite(相位) ? 相位 : 0);
+  for (let i = 0; i < 被拽高度表.length - 2; i += 2) {
+    const 甲 = 被拽高度表[i];
+    const 乙 = 被拽高度表[i + 2];
+    if (比 > 乙) continue;
+    const 权 = 乙 > 甲 ? (比 - 甲) / (乙 - 甲) : 1;
+    return lerp(被拽高度表[i + 1], 被拽高度表[i + 3], clamp01(权));
+  }
+  return 被拽高度表[被拽高度表.length - 1];
+}
+
+const 司机姿态上限 = 街面叙事参数.司机上限;
+const 司机姿态表 = new Map();
+export const 司机姿态挂点名 = '__leonida司机姿态';
+export const 司机姿态挂点 = {
+  数: 0, 目标id: '', 片段: '', 阶段: '', 相位: 0, x: 0, z: 0, 骨盆高: 0, 头前后偏移: 0, 头高: 0
+};
+if (typeof globalThis !== 'undefined') globalThis[司机姿态挂点名] = 司机姿态挂点;
+const 取毫秒 = () => (typeof performance === 'undefined' ? Date.now() : performance.now());
+const 取有数 = (值, 兜底) => (Number.isFinite(Number(值)) ? Number(值) : 兜底);
+const 是平面点 = 值 => Boolean(值) && Number.isFinite(Number(值.x)) && Number.isFinite(Number(值.z));
+
+export function 司机姿态请求时段(条目) {
+  if (!条目) return 0;
+  return 取有数(条目.起手毫秒, 0) + 取有数(条目.时长毫秒, 0);
+}
+
+export function 登记司机姿态(输入) {
+  if (!输入 || typeof 输入 !== 'object') return null;
+  const 目标id = typeof 输入.目标id === 'string' ? 输入.目标id : '';
+  if (!目标id) return null;
+  if (!是平面点(输入.落点)) return null;
+  const 落点 = { x: Number(输入.落点.x), z: Number(输入.落点.z) };
+  const 起点 = 是平面点(输入.起点) ? { x: Number(输入.起点.x), z: Number(输入.起点.z) } : { ...落点 };
+  const 片段 = typeof 输入.片段 === 'string' && 输入.片段 ? 输入.片段 : 'draggedOut';
+  const 时长毫秒 = Math.max(1, 取有数(输入.时长毫秒, 程序化时长秒(片段) * 1000));
+  const 条目 = {
+    目标id, 片段, 时长毫秒,
+    起手毫秒: 取有数(输入.起手毫秒, 取毫秒()),
+    起点X: 起点.x, 起点Z: 起点.z, 落点X: 落点.x, 落点Z: 落点.z
+  };
+  if (!司机姿态表.has(目标id) && 司机姿态表.size >= 司机姿态上限) {
+    const 最旧 = 司机姿态表.keys().next().value;
+    if (最旧 !== undefined) 司机姿态表.delete(最旧);
+  }
+  司机姿态表.set(目标id, 条目);
+  司机姿态挂点.数 = 司机姿态表.size;
+  return 条目;
+}
+
+export function 取司机姿态(目标id) {
+  return typeof 目标id === 'string' && 目标id ? 司机姿态表.get(目标id) ?? null : null;
+}
+
+export function 清除司机姿态(目标id) {
+  const 有 = 司机姿态表.delete(目标id);
+  司机姿态挂点.数 = 司机姿态表.size;
+  return 有;
+}
+
+export function 司机姿态数() {
+  return 司机姿态表.size;
+}
+
+export function 清理过期司机姿态(现在 = 取毫秒()) {
+  if (司机姿态表.size === 0) return 0;
+  let 清 = 0;
+  const 寿命毫秒 = 仰卧起身时序.duration * 1000 + 1000;
+  for (const [编号, 条目] of 司机姿态表) {
+    if (现在 - 条目.起手毫秒 <= 条目.时长毫秒 + 寿命毫秒) continue;
+    司机姿态表.delete(编号);
+    清 += 1;
+  }
+  if (清 > 0) 司机姿态挂点.数 = 司机姿态表.size;
+  return 清;
+}
+
+export function 清空司机姿态() {
+  司机姿态表.clear();
+  司机姿态挂点.数 = 0;
+}
+
+function 发布司机姿态挂点(目标id, 片段, 阶段, 相位, x, z, 骨盆高, 骨架) {
+  const 挂点 = 司机姿态挂点;
+  挂点.数 = 司机姿态表.size;
+  挂点.目标id = 目标id;
+  挂点.片段 = 片段;
+  挂点.阶段 = 阶段;
+  挂点.相位 = 相位;
+  挂点.x = x;
+  挂点.z = z;
+  挂点.骨盆高 = 骨盆高;
+  if (骨架) {
+    骨架.骨世界位置(BONE.PELVIS, _挂点甲);
+    骨架.骨世界位置(BONE.HEAD, _挂点乙);
+    挂点.头前后偏移 = _挂点乙.z - _挂点甲.z;
+    挂点.头高 = _挂点乙.y - _挂点甲.y;
+  }
+}
+
 class 行人骨架 {
   constructor({ seed = 0, scale = 1, female = false, girth = 1, hair = 0.2, armSwing = 1, stride = 1 } = {}) {
     this.seed = seed;
@@ -1688,6 +1911,8 @@ class 行人骨架 {
     this.landVel = 0;
     this.landRoll = 0; 
     this.headTurn = 0; 
+    this.注视偏航 = 0;
+    this.注视激活 = false;
     this.bank = 0; 
     this.lean = 0; 
     this.leanTarget = 0;
@@ -1794,7 +2019,9 @@ class 行人骨架 {
     this.yaw = wrap(this.yaw + yawStep);
     this.yawRate += ((yawStep / dt) - this.yawRate) * _e10;
     const headLead = 0.6 * wrap(heading - this.yaw) + 0.16 * this.yawRate;
-    this.headTurn += (clampAbs(headLead, 0.75) - this.headTurn) * _e15;
+    const 注视目标 = this.注视激活 ? clampAbs(wrap(this.注视偏航 - this.yaw), 0.9) : 0;
+    const 头目标 = this.注视激活 ? 注视目标 : clampAbs(headLead, 0.75);
+    this.headTurn += (头目标 - this.headTurn) * _e15;
     this.bank += (clampAbs(-0.55 * speed * this.yawRate / 9.81, GAIT.maxBank) - this.bank) * _e15;
     const fwdVel = this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw);
     const backTarget = speed > 0.12 ? smooth(-0.08, -0.45, fwdVel / speed) : 0;
@@ -1892,7 +2119,7 @@ class 行人骨架 {
 
     if (airborne) this.updateAirborne(dt, x, z, ground, owner, air);
     else this.updateGait(dt, x, z, heading, yawErr, ground, owner);
-    if (updatePose) this.solve();
+    if (updatePose && !this.应用司机姿态(owner)) this.solve();
   }
 
   updateAirborne(dt, x, z, ground, owner, air) {
@@ -2431,6 +2658,14 @@ class 行人骨架 {
     }
   }
 
+  骨世界位置(b, out = new THREE.Vector3()) {
+    const a = this.pose;
+    const o = b * 8;
+    const s = a[o + 7] || this.s;
+    _q.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
+    return out.copy(this.bind[b]).multiplyScalar(s).applyQuaternion(_q).add(_v2.set(a[o + 4], a[o + 5], a[o + 6]));
+  }
+
   ragdollPoints(out) {
     const a = this.pose;
     const points = RAGDOLL_BIND[this.female];
@@ -2526,6 +2761,96 @@ class 行人骨架 {
     this.placed = true;
     this.posed = true;
     this.solveRise(time, groundY, keys.poses, keys.kneePole);
+  }
+
+  摆姿(片段, 相位, 位置 = null, 骨盆高米 = 0) {
+    const 采样 = 采样程序化姿态(片段, 相位);
+    if (!采样) return false;
+    return this.应用姿态采样(采样, 位置, 骨盆高米, 片段, clamp01(Number.isFinite(相位) ? 相位 : 0));
+  }
+
+  应用姿态采样(a, 位置, 骨盆高米, 片段 = '', 相位 = 0) {
+    const x = 位置 && Number.isFinite(位置.x) ? 位置.x : this.x;
+    const z = 位置 && Number.isFinite(位置.z) ? 位置.z : this.z;
+    const yaw = 位置 && Number.isFinite(位置.朝向) ? 位置.朝向 : this.yaw;
+    const 高 = Number.isFinite(骨盆高米) && 骨盆高米 > 0 ? 骨盆高米 : this.pelvisY;
+    this.x = x;
+    this.z = z;
+    this.yaw = yaw;
+    this.vx = this.vz = this.tvx = this.tvz = this.speed = this.gait = this.run = this.sprint = 0;
+    this.姿态片段 = 片段;
+    this.姿态相位 = 相位;
+    qY(_qRoot, yaw);
+    _qPelvis.copy(_qRoot).multiply(qX(_q, a[0])).multiply(qZ(_q, a[1])).multiply(qY(_q, a[2]));
+    _pelvis.set(x, 高, z);
+    this.writeBone(BONE.PELVIS, _qPelvis, _pelvis);
+    _qChest.copy(_qPelvis).multiply(qX(_q, a[3])).multiply(qZ(_q, a[4])).multiply(qY(_q, a[5]));
+    this.jointFrom(BONE.PELVIS, BONE.CHEST, _qPelvis, _pelvis, _chest);
+    this.writeBone(BONE.CHEST, _qChest, _chest);
+    _qa.copy(_qChest).multiply(qX(_q, a[6])).multiply(qZ(_q, a[7])).multiply(qY(_q, a[8]));
+    this.writeBone(BONE.HEAD, _qa, this.jointFrom(BONE.CHEST, BONE.HEAD, _qChest, _chest, _v));
+    for (let i = 0; i < 2; i++) {
+      const 臂 = i === 0 ? 9 : 15;
+      this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
+      _qUpper.copy(_qChest).multiply(qX(_q, a[臂])).multiply(qZ(_q, a[臂 + 1])).multiply(qY(_q, a[臂 + 2]));
+      this.writeBone(LIMB.upperArm[i], _qUpper, _shoulder);
+      this.jointFrom(LIMB.upperArm[i], LIMB.forearm[i], _qUpper, _shoulder, _v);
+      _q2.copy(_qUpper).multiply(qX(_q, a[臂 + 3])).multiply(qZ(_q, a[臂 + 4])).multiply(qY(_q, a[臂 + 5]));
+      this.writeBone(LIMB.forearm[i], _q2, _v);
+      const 腿 = i === 0 ? 21 : 30;
+      this.jointFrom(BONE.PELVIS, LIMB.thigh[i], _qPelvis, _pelvis, _hip);
+      _qUpper.copy(_qPelvis).multiply(qX(_q, a[腿])).multiply(qZ(_q, a[腿 + 1])).multiply(qY(_q, a[腿 + 2]));
+      this.writeBone(LIMB.thigh[i], _qUpper, _hip);
+      this.jointFrom(LIMB.thigh[i], LIMB.shin[i], _qUpper, _hip, _knee);
+      _q2.copy(_qUpper).multiply(qX(_q, a[腿 + 3])).multiply(qZ(_q, a[腿 + 4])).multiply(qY(_q, a[腿 + 5]));
+      this.writeBone(LIMB.shin[i], _q2, _knee);
+      this.jointFrom(LIMB.shin[i], LIMB.foot[i], _q2, _knee, _ankle);
+      _qa.copy(_q2).multiply(qX(_q, a[腿 + 6])).multiply(qZ(_q, a[腿 + 7])).multiply(qY(_q, a[腿 + 8]));
+      this.writeFoot(i, _ankle, _qa, 0);
+    }
+    return true;
+  }
+
+  应用司机姿态(owner) {
+    const 编号 = owner && typeof owner === 'object'
+      ? (typeof owner.编号 === 'string' ? owner.编号 : (typeof owner.目标id === 'string' ? owner.目标id : ''))
+      : '';
+    if (!编号) return false;
+    if (司机姿态表.size === 0) return false;
+    const 条目 = 司机姿态表.get(编号);
+    if (!条目) return false;
+    const 已过 = 取毫秒() - 条目.起手毫秒;
+    if (已过 < 0) return false;
+    const 朝向 = Math.atan2(条目.落点X - 条目.起点X, 条目.落点Z - 条目.起点Z);
+    if (已过 <= 条目.时长毫秒) {
+      const 相位 = 已过 / 条目.时长毫秒;
+      const 缓 = 相位 * 相位 * (3 - 2 * 相位);
+      const x = 条目.起点X + (条目.落点X - 条目.起点X) * 缓;
+      const z = 条目.起点Z + (条目.落点Z - 条目.起点Z) * 缓;
+      const 高 = 被拽骨盆高(相位) * this.s;
+      if (!this.摆姿(条目.片段, 相位, { x, z, 朝向 }, 高)) {
+        司机姿态表.delete(编号);
+        return false;
+      }
+      发布司机姿态挂点(编号, 条目.片段, '被拽出', 相位, x, z, 高, this);
+      return true;
+    }
+    const 起身毫秒 = 仰卧起身时序.duration * 1000;
+    const 起身已过 = 已过 - 条目.时长毫秒;
+    if (起身已过 <= 起身毫秒) {
+      const 秒 = Math.min(仰卧起身时序.duration, 起身已过 / 1000);
+      this.x = 条目.落点X;
+      this.z = 条目.落点Z;
+      this.yaw = 朝向;
+      this.vx = this.vz = this.tvx = this.tvz = this.speed = this.gait = this.run = this.sprint = 0;
+      this.solveRise(秒, 0, 仰卧起身时序.poses, 仰卧起身时序.kneePole);
+      发布司机姿态挂点(编号, 'rise', '起身', 起身已过 / 起身毫秒, 条目.落点X, 条目.落点Z, this.pelvisY, this);
+      return true;
+    }
+    司机姿态表.delete(编号);
+    司机姿态挂点.数 = 司机姿态表.size;
+    this.placed = false;
+    return false;
   }
 
   blendPose(from, w) {

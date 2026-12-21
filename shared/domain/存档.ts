@@ -5,6 +5,12 @@ import { 规范化服装存档, type 服装存档 } from './服装领域.js';
 export const 存档版本 = 1;
 export const 存档槽位数量 = 3;
 export const 自动存档槽位 = 'auto';
+export const 越权字段上限 = 32;
+
+export const 客户端越权字段: readonly string[] = Object.freeze([
+  '现金', '银行', '武器', '物品栏', '背包', '收藏', '载具',
+  '位置', '朝向', '当前武器', '任务进度', '原生任务存档', '游玩秒数', '地名'
+]);
 
 export type 存档位置 = { x: number; y: number; z: number };
 export type 存档任务项 = { id: string; 状态: string; 步骤: number };
@@ -271,7 +277,7 @@ const 设置音频键 = ['ambient', 'events', 'vehicles', 'people', 'music'] as 
 const 设置字幕时机 = new Set(['关闭', '仅任务', '全部']);
 const 设置字幕大小 = new Set(['小', '中', '大']);
 const 设置字幕背景 = new Set(['无', '半透明', '实心']);
-const 设置画质档位 = new Set(['low', 'medium', 'high']);
+const 设置画质档位 = new Set(['auto', 'low', 'medium', 'high']);
 const 设置画质开关键 = ['阴影', '反射', '环境光遮蔽', '泛光', '云', '粒子', '植被'] as const;
 const 设置画质开关旧键: Record<string, string> = { shadows: '阴影', reflections: '反射', ao: '环境光遮蔽', bloom: '泛光', clouds: '云', particles: '粒子', vegetation: '植被' };
 const 设置文本上限 = 32;

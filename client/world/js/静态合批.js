@@ -65,7 +65,7 @@ function 实例属性名(几何) {
   return Object.keys(几何.attributes).filter((名) => 几何.attributes[名].isInstancedBufferAttribute);
 }
 
-function 合并实例桶(桶, 格边长, 已移除) {
+function 合并实例桶(桶, 格边长, 已移除, 剔除米 = 0) {
   const 源 = 桶.网格;
   if (源.length < 2) return [];
   const 基底签名 = 顶点属性签名(源[0].geometry);
@@ -122,6 +122,10 @@ function 合并实例桶(桶, 格边长, 已移除) {
     网格.layers.mask = 源[0].layers.mask;
     网格.name = `${桶.名称}:${键}`;
     网格.userData = { ...源[0].userData, 合批来源数: 合法.length, 免切块: true };
+    if (剔除米 > 0) {
+      网格.userData.cullDistance = 剔除米;
+      网格.userData.实例裁剪 = true;
+    }
     网格.computeBoundingSphere();
     输出.push(网格);
   }
@@ -133,7 +137,7 @@ function 合并实例桶(桶, 格边长, 已移除) {
   return 输出;
 }
 
-function 合并单体桶(桶, 已移除) {
+function 合并单体桶(桶, 已移除, 剔除米 = 0) {
   const 源 = 桶.网格;
   if (源.length < 2) return [];
   const 几何们 = [];
@@ -159,10 +163,11 @@ function 合并单体桶(桶, 已移除) {
   网格.layers.mask = 源[0].layers.mask;
   网格.name = `${桶.名称}:合并${源.length}`;
   网格.userData = { ...源[0].userData, 合批来源数: 源.length, 免切块: true };
+  if (剔除米 > 0) 网格.userData.cullDistance = 剔除米;
   return [网格];
 }
 
-function 合批根组({ 场景, 根, 格边长 = 默认格边长, 合并单体 = true, 合并实例 = true, 排除材质 = null, 排除网格 = null }) {
+function 合批根组({ 场景, 根, 格边长 = 默认格边长, 合并单体 = true, 合并实例 = true, 排除材质 = null, 排除网格 = null, 剔除米 = 0 }) {
   const 节点 = typeof 根 === 'string' ? 场景.getObjectByName(根) : 根;
   if (!节点) return { 根: String(根), 存在: false };
   场景.updateMatrixWorld(true);
@@ -192,11 +197,11 @@ function 合批根组({ 场景, 根, 格边长 = 默认格边长, 合并单体 =
   let 实例组 = 0;
   let 单体组 = 0;
   for (const 桶 of 实例桶.values()) {
-    const 结果 = 合并实例桶(桶, 格边长, 已移除);
+    const 结果 = 合并实例桶(桶, 格边长, 已移除, 剔除米);
     if (结果.length) { 实例组++; 新网格.push(...结果); }
   }
   for (const 桶 of 单体桶.values()) {
-    const 结果 = 合并单体桶(桶, 已移除);
+    const 结果 = 合并单体桶(桶, 已移除, 剔除米);
     if (结果.length) { 单体组++; 新网格.push(...结果); }
   }
   for (const 网格 of 已移除) {

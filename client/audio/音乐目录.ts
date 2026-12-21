@@ -1,4 +1,5 @@
 import { 取文本, 订阅语言变更 } from '../locales/index.js';
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 export type 音乐状态 = 'missing' | 'ready' | 'error';
 export type 音乐条目 = { id: string; titleKey: string; source: string; license: string; sha256: string | null; duration: string | null; path: string | null; status: 音乐状态 };
@@ -55,13 +56,13 @@ export class 音乐播放器 {
     this.当前编号 = 曲目.id;
     this.音频.src = 曲目.path;
     this.音频.volume = this.音量;
-    try { await this.音频.play(); } catch {
+    try { await this.音频.play(); } catch (错误) {
       if (this.已销毁) return;
       this.容器.dataset.audioError = 曲目.id;
       const 提示 = document.createElement('p');
       提示.textContent = 取文本('音乐.error');
       this.容器.appendChild(提示);
-      console.warn('音乐.播放失败', { 曲目: 曲目.id });
+      记录静默异常('音乐', '播放失败', 错误, { 字段: { 曲目: 曲目.id } });
     }
   }
 

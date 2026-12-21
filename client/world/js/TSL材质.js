@@ -3,6 +3,7 @@ import { 资源地址 } from '../../../shared/domain/资源地址.js';
 import { 树冠色相抬升, 树冠色相跨度, 树冠参考亮度, 树冠亮度下限, 树冠亮度上限 } from '../../../shared/domain/树冠图谱.js';
 import { 参考风速米每秒, 风速上限米每秒, 海滨风摆加成 } from '../../../shared/domain/植被图谱.js';
 import { 广告文案, 橱窗招牌槽位 } from './广告文案.js';
+import { 材质收敛根表 } from './材质收敛.js';
 import {
   Fn,
   float,
@@ -3985,8 +3986,170 @@ function 创建沙滩材质(选项 = {}) {
   return mat;
 }
 
+const 顶点色归并节点槽 = Object.freeze([
+  'colorNode', 'roughnessNode', 'metalnessNode', 'normalNode', 'emissiveNode', 'aoNode', 'opacityNode',
+  'alphaTestNode', 'positionNode', 'displacementNode', 'envNode', 'clearcoatNode', 'clearcoatRoughnessNode',
+  'transmissionNode', 'thicknessNode', 'sheenNode', 'sheenRoughnessNode', 'iridescenceNode',
+  'specularColorNode', 'specularIntensityNode', 'anisotropyNode', 'attenuationColorNode',
+  'attenuationDistanceNode', 'layerNode', 'depthNode', 'maskNode', 'outputNode', 'fragmentNode',
+  'vertexNode', 'backdropNode', 'castShadowNode', 'receivedShadowNode', 'mrtNode'
+]);
+
+const 顶点色归并贴图槽 = Object.freeze([
+  'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap',
+  'displacementMap', 'lightMap', 'envMap', 'gradientMap', 'clearcoatMap', 'clearcoatNormalMap',
+  'sheenColorMap', 'specularColorMap'
+]);
+
+const 顶点色归并类名 = new Set([
+  'MeshStandardNodeMaterial',
+  'MeshBasicNodeMaterial',
+  'MeshLambertNodeMaterial',
+  'MeshPhongNodeMaterial',
+  'MeshPhysicalNodeMaterial',
+  'MeshStandardMaterial',
+  'MeshBasicMaterial',
+  'MeshLambertMaterial',
+  'MeshPhongMaterial',
+  'MeshPhysicalMaterial'
+]);
+
+function 可顶点色归并(材质) {
+  if (!材质 || Array.isArray(材质)) return false;
+  if (材质.userData && 材质.userData.禁止材质合并) return false;
+  if (!顶点色归并类名.has(材质.constructor?.name || '')) return false;
+  if (材质.vertexColors === true || 材质.transparent === true) return false;
+  if (Number(材质.opacity) !== 1 && 材质.opacity !== undefined) return false;
+  if (Number(材质.alphaTest) > 0 || Number(材质.transmission) > 0) return false;
+  if (材质.clippingPlanes && 材质.clippingPlanes.length) return false;
+  for (const 槽 of 顶点色归并节点槽) if (材质[槽] !== undefined && 材质[槽] !== null) return false;
+  for (const 槽 of 顶点色归并贴图槽) if (材质[槽]) return false;
+  return true;
+}
+
+function 材质除色签名(材质) {
+  return [
+    材质.constructor?.name || 材质.type || '',
+    Number(材质.roughness ?? -1).toFixed(4),
+    Number(材质.metalness ?? -1).toFixed(4),
+    Number(材质.side ?? -1),
+    Number(材质.flatShading ? 1 : 0),
+    Number(材质.fog === false ? 0 : 1),
+    Number(材质.toneMapped === false ? 0 : 1),
+    Number(材质.depthWrite === false ? 0 : 1),
+    Number(材质.depthTest === false ? 0 : 1),
+    Number(材质.blending ?? -1),
+    Number(材质.wireframe ? 1 : 0),
+    Number(材质.polygonOffset ? 1 : 0),
+    Number(材质.polygonOffsetFactor ?? 0),
+    Number(材质.polygonOffsetUnits ?? 0),
+    材质.emissive?.getHexString ? 材质.emissive.getHexString() : '',
+    Number(材质.emissiveIntensity ?? 1).toFixed(3)
+  ].join('|');
+}
+
+function 归并顶点色材质(场景, 选项 = {}) {
+  const 统计 = { 关闭: false, 候选网格: 0, 组: 0, 合并材质: 0, 影响网格: 0, 新增顶点: 0 };
+  if (!场景) return 统计;
+  const 根表 = 选项.根表 ?? 材质收敛根表;
+  const 根集 = new Set();
+  for (const 名 of 根表) {
+    const 根 = typeof 名 === 'string' ? 场景.getObjectByName(名) : 名;
+    if (根) 根集.add(根);
+  }
+  if (!根集.size) return 统计;
+  const 在根内 = (对象) => {
+    let 当前 = 对象;
+    let 层 = 0;
+    while (当前 && 层 < 64) {
+      if (根集.has(当前)) return true;
+      当前 = 当前.parent;
+      层 += 1;
+    }
+    return false;
+  };
+
+  const 材质使用者 = new Map();
+  const 几何使用者 = new Map();
+  场景.traverse((对象) => {
+    if (!对象.isMesh) return;
+    const 材质们 = Array.isArray(对象.material) ? 对象.material : [对象.material];
+    for (const 材质 of 材质们) {
+      if (!材质) continue;
+      const 表 = 材质使用者.get(材质);
+      if (表) 表.push(对象);
+      else 材质使用者.set(材质, [对象]);
+    }
+    if (对象.geometry) 几何使用者.set(对象.geometry, (几何使用者.get(对象.geometry) ?? 0) + 1);
+  });
+
+  const 候选 = [];
+  for (const [材质, 网格们] of 材质使用者) {
+    if (!可顶点色归并(材质)) continue;
+    let 合资格 = true;
+    for (const 网格 of 网格们) {
+      if (网格.isInstancedMesh || 网格.isSkinnedMesh || !网格.geometry?.attributes?.position || !在根内(网格)) { 合资格 = false; break; }
+    }
+    if (!合资格) continue;
+    候选.push({ 材质, 网格们 });
+    统计.候选网格 += 网格们.length;
+  }
+  if (候选.length < 2) return 统计;
+
+  const 分组 = new Map();
+  for (const 项 of 候选) {
+    const 键 = 材质除色签名(项.材质);
+    const 组 = 分组.get(键);
+    if (组) 组.push(项);
+    else 分组.set(键, [项]);
+  }
+
+  for (const 组 of 分组.values()) {
+    if (组.length < 2) continue;
+    const 原色集 = new Set(组.map((项) => 项.材质.color?.getHexString?.() ?? ''));
+    if (原色集.size < 2) continue;
+    统计.组 += 1;
+    const 代表 = 组[0].材质.clone();
+    代表.name = `${组[0].材质.name || 组[0].材质.constructor?.name || '材质'}-顶点色并${组.length}`;
+    代表.color.setRGB(1, 1, 1);
+    代表.vertexColors = true;
+    代表.userData = { ...组[0].材质.userData, 顶点色归并来源: 组.length, 禁止材质合并: true };
+    for (const 项 of 组) {
+      统计.合并材质 += 1;
+      const 色 = 项.材质.color;
+      const 红 = 色?.r ?? 1;
+      const 绿 = 色?.g ?? 1;
+      const 蓝 = 色?.b ?? 1;
+      for (const 网格 of 项.网格们) {
+        const 原几何 = 网格.geometry;
+        if (原几何.attributes.color) continue;
+        let 几何 = 原几何;
+        if ((几何使用者.get(原几何) ?? 0) > 1) {
+          几何 = 原几何.clone();
+          几何使用者.set(几何, 1);
+        }
+        const 顶点数 = 几何.attributes.position.count;
+        const 色数据 = new Float32Array(顶点数 * 3);
+        for (let i = 0; i < 顶点数; i += 1) {
+          色数据[i * 3] = 红;
+          色数据[i * 3 + 1] = 绿;
+          色数据[i * 3 + 2] = 蓝;
+        }
+        几何.setAttribute('color', new THREE.BufferAttribute(色数据, 3));
+        几何使用者.set(几何, 1);
+        统计.新增顶点 += 顶点数;
+        网格.geometry = 几何;
+        网格.material = 代表;
+        统计.影响网格 += 1;
+      }
+    }
+  }
+  return 统计;
+}
+
 export {
   城市统一量,
+  归并顶点色材质,
   墙面种类表,
   滤波器脉冲,
   创建幕墙材质,

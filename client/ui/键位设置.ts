@@ -1,4 +1,5 @@
 import { 取文本, 订阅语言变更 } from '../locales/index.js';
+import { 创建自绘下拉 } from './自绘下拉.js';
 import { 按键显示名, 事件键码, 读取绑定, 保存绑定, 恢复默认绑定, 检测冲突 as 检测当前绑定冲突 } from '../input/绑定.js';
 import {
   可改键动作列表,
@@ -323,18 +324,15 @@ function 保存并应用(部分: Partial<可访问性偏好>): 可访问性偏�
 }
 
 function 建选择行(id: string, 键: string, 选项: readonly string[], 前缀: string, 当前: string, 变更: (值: string) => void): HTMLLabelElement {
-  const 选择 = document.createElement('select');
-  选择.id = id;
-  for (const 值 of 选项) {
-    const 项 = document.createElement('option');
-    项.value = 值;
-    项.textContent = 取文本(`${前缀}.${值}`);
-    if (值 === 当前) 项.selected = true;
-    选择.appendChild(项);
-  }
-  选择.addEventListener('change', () => 变更(选择.value));
+  let 当前值 = 当前;
+  const 控件 = 创建自绘下拉({
+    编号: id,
+    取选项: () => 选项.map(值 => ({ 值: 值, 文案: 取文本(`${前缀}.${值}`) })),
+    取值: () => 当前值,
+    变更: (选择) => { 当前值 = 选择.值; 变更(选择.值); }
+  });
   const 行 = document.createElement('label');
-  行.append(document.createTextNode(取文本(键)), 选择);
+  行.append(document.createTextNode(取文本(键)), 控件.触发器);
   return 行;
 }
 
@@ -381,19 +379,17 @@ function 构建触屏页(): HTMLElement[] {
   透明行.append(document.createTextNode(取文本('设置.键位.触屏透明度')), 透明输入, 透明输出);
 
   const 持握行 = document.createElement('label');
-  const 持握选择 = document.createElement('select');
-  持握选择.id = '键位设置-持握';
-  for (const 方式 of 持握方式列表) {
-    const 项 = document.createElement('option');
-    项.value = 方式;
-    项.textContent = 取文本(`设置.键位.持握.${方式}`);
-    if (方式 === 偏好.持握) 项.selected = true;
-    持握选择.appendChild(项);
-  }
-  持握选择.addEventListener('change', () => {
-    保存可访问性偏好({ ...读取可访问性偏好(), 持握: 持握选择.value });
+  let 持握值: string = 偏好.持握;
+  const 持握控件 = 创建自绘下拉({
+    编号: '键位设置-持握',
+    取选项: () => 持握方式列表.map(方式 => ({ 值: 方式, 文案: 取文本(`设置.键位.持握.${方式}`) })),
+    取值: () => 持握值,
+    变更: (选择) => {
+      持握值 = 选择.值;
+      保存可访问性偏好({ ...读取可访问性偏好(), 持握: 选择.值 });
+    }
   });
-  持握行.append(document.createTextNode(取文本('设置.键位.持握')), 持握选择);
+  持握行.append(document.createTextNode(取文本('设置.键位.持握')), 持握控件.触发器);
 
   const 缩放行 = document.createElement('label');
   const 缩放输入 = document.createElement('input');

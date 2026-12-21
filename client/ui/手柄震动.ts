@@ -1,4 +1,5 @@
 import { 读取可访问性偏好, 震动强度范围 } from '../../shared/domain/可访问性偏好.js';
+import { 写本地, 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 export type 震动事件 = '手枪开火' | '步枪开火' | '霰弹枪开火' | '被击中' | '撞击轻' | '撞击重' | '越野' | '换弹完成';
 
@@ -49,9 +50,7 @@ export function 读取震动设置(): 震动设置 {
 }
 
 export function 保存震动设置(设置: unknown): void {
-  try {
-    globalThis.localStorage?.setItem(震动设置存储键, JSON.stringify(归一化震动设置(设置)));
-  } catch {}
+  写本地(震动设置存储键, JSON.stringify(归一化震动设置(设置)));
 }
 
 export function 计算震动(事件: 震动事件, 设置: 震动设置, 强度系数 = 1, 可访问性强度 = 1): { 强度: number; 时长: number } | null {
@@ -89,7 +88,7 @@ export function 播放震动(执行器: 震动执行器 | null | undefined, 事�
       weakMagnitude: 计算.强度 * 0.7,
       strongMagnitude: 计算.强度
     });
-    if (结果 && typeof (结果 as Promise<unknown>).catch === 'function') (结果 as Promise<unknown>).catch(() => {});
+    if (结果 && typeof (结果 as Promise<unknown>).catch === 'function') (结果 as Promise<unknown>).catch((错误) => { 记录静默异常('手柄', '震动播放失败', 错误, { 频控: 300 }); });
     return true;
   } catch {
     return false;

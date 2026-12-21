@@ -33,7 +33,7 @@ function 归一化角测试(角: number) {
   return Math.atan2(Math.sin(角), Math.cos(角));
 }
 
-function 造相机(选项: { 墙?: 墙 | null; 取瞄准?: () => boolean; 地面?: (x: number, z: number) => number; 回中启用?: boolean } = {}) {
+function 造相机(选项: { 墙?: 墙 | null; 取瞄准?: () => boolean; 地面?: (x: number, z: number) => number; 回中启用?: boolean; 镜头设置?: Record<string, number> } = {}) {
   const 实体 = {
     type: 'person',
     position: new THREE.Vector3(0, 0, 0),
@@ -41,10 +41,13 @@ function 造相机(选项: { 墙?: 墙 | null; 取瞄准?: () => boolean; 地面
     speed: 0,
     cameraTargetOffset: new THREE.Vector3(0, 1.55, 0),
     chaseDistance: 4.3,
-    chaseHeight: 1.95
+    chaseHeight: 1.95,
+    mesh: { rotation: { x: 0, y: 0, z: 0, order: 'YXZ' } },
+    车辆遥测: null as Record<string, number> | null
   };
   const 状态 = { 墙: 选项.墙 ?? null, 瞄准: 选项.取瞄准 ?? (() => false) };
   const 控制 = {
+    activeMode: 'person',
     getActiveEntity: () => 实体,
     nearColliders: () => (状态.墙 ? [状态.墙] : []),
     getGroundHeight: (x: number, z: number) => (选项.地面 ? 选项.地面(x, z) : 0),
@@ -52,7 +55,7 @@ function 造相机(选项: { 墙?: 墙 | null; 取瞄准?: () => boolean; 地面
     setCollisionListener: () => {}
   };
   const 画布 = { style: {}, addEventListener() {}, removeEventListener() {}, requestPointerLock() {}, hasPointerCapture: () => false, releasePointerCapture() {}, setPointerCapture() {} };
-  const 相机 = new 摄像机系统(画布, 控制, { 取瞄准: () => 状态.瞄准(), 回中启用: 选项.回中启用 });
+  const 相机 = new 摄像机系统(画布, 控制, { 取瞄准: () => 状态.瞄准(), 回中启用: 选项.回中启用, 镜头设置: 选项.镜头设置 });
   const 跑 = (帧数: number, dt = 1 / 60) => {
     for (let i = 0; i < 帧数; i++) 相机.update(dt, i * dt);
   };
@@ -191,40 +194,32 @@ test('集成_开启回中后静止一段时间视角缓慢回中', () => {
   assert.ok(Math.abs(甲.相机.orbitPitchOffset - 0.09) < 0.005);
 });
 
-test('集成_按住Q每帧均匀左转且受交互候选门控', () => {
+test('集成_按住右转键每帧均匀右转且左转键镜像', () => {
   const 甲 = 造相机();
   甲.跑(30);
   const 初 = 甲.相机.取视角偏航();
-  甲.相机.视角键.add('KeyQ');
+  const 初朝向 = 甲.实体.heading;
+  意图.设(意图.输入源.键盘, '右转', 1);
   甲.跑(30);
   const 半 = 甲.相机.取视角偏航();
+  const 半朝向 = 甲.实体.heading;
   甲.跑(30);
   const 满 = 甲.相机.取视角偏航();
   assert.ok(Math.abs((半 - 初) - 视角参数.视角键位偏航速率 * 0.5) < 0.05, `半秒转角 ${半 - 初}`);
   assert.ok(Math.abs((满 - 半) - 视角参数.视角键位偏航速率 * 0.5) < 0.05, `后一秒转角 ${满 - 半}`);
-  const 乙 = 造相机();
-  乙.跑(30);
-  const 起点 = 乙.相机.取视角偏航();
-  乙.相机.视角键.add('KeyQ');
-  意图.设交互候选(true);
-  乙.跑(30);
-  assert.ok(乙.相机.取视角偏航() > 起点, '有交互候选时左转键 Q 仍必须转视角');
-  const 左后 = 乙.相机.取视角偏航();
-  乙.相机.视角键.delete('KeyQ');
-  乙.相机.视角键.add('KeyE');
-  乙.跑(30);
-  assert.equal(乙.相机.取视角偏航(), 左后, '有交互候选时右转键 E 让位给交互');
-  意图.设交互候选(false);
-  乙.相机.视角键.delete('KeyE');
-  乙.相机.视角键.add('KeyQ');
-  乙.跑(30);
-  assert.ok(乙.相机.取视角偏航() > 左后);
+  assert.ok(Math.abs((半朝向 - 初朝向) - (半 - 初)) < 1e-9, `角色朝向必须与相机偏航同步右转，朝向 ${半朝向 - 初朝向} 偏航 ${半 - 初}`);
+  assert.ok(Math.abs((甲.实体.heading - 半朝向) - (满 - 半)) < 1e-9, `后半秒朝向增量 ${甲.实体.heading - 半朝向} 不等于偏航增量 ${满 - 半}`);
+  assert.ok(甲.实体.heading > 初朝向, '右转必须真的转动角色朝向');
+  意图.清动作(意图.输入源.键盘, '右转');
   const 丙 = 造相机();
   丙.跑(30);
   const 右起 = 丙.相机.取视角偏航();
-  丙.相机.视角键.add('KeyE');
+  const 右起朝向 = 丙.实体.heading;
+  意图.设(意图.输入源.键盘, '左转', 1);
   丙.跑(30);
-  assert.ok(Math.abs((丙.相机.取视角偏航() - 右起) + 视角参数.视角键位偏航速率 * 0.5) < 0.05, `右转半秒 ${丙.相机.取视角偏航() - 右起}`);
+  assert.ok(Math.abs((丙.相机.取视角偏航() - 右起) + 视角参数.视角键位偏航速率 * 0.5) < 0.05, `左转半秒 ${丙.相机.取视角偏航() - 右起}`);
+  assert.ok(Math.abs((丙.实体.heading - 右起朝向) - (丙.相机.取视角偏航() - 右起)) < 1e-9, `角色朝向必须与相机偏航同步左转，朝向 ${丙.实体.heading - 右起朝向} 偏航 ${丙.相机.取视角偏航() - 右起}`);
+  assert.ok(丙.实体.heading < 右起朝向, '左转必须反向转动角色朝向');
   意图.重置();
 });
 
@@ -244,9 +239,9 @@ test('集成_俯仰到底时追尾相机注视脚下', () => {
 test('集成_动作预设同样吃偏航与俯仰', () => {
   const 甲 = 造相机();
   甲.相机.setCameraPreset('action', true);
-  甲.相机.视角键.add('KeyQ');
+  意图.设(意图.输入源.键盘, '右转', 1);
   甲.跑(60);
-  甲.相机.视角键.delete('KeyQ');
+  意图.清动作(意图.输入源.键盘, '右转');
   甲.相机.orbitPitchOffset = 0.8;
   甲.跑(120);
   const 眼 = 甲.相机.currentPos;
@@ -572,4 +567,235 @@ test('滚轮_第一人称不吃滚轮缩放', () => {
   甲.跑(90);
   assert.ok(甲.相机.zoomMultiplier < 0.95, `切回第三人称应能吃滚轮：${甲.相机.zoomMultiplier}`);
   意图.重置();
+});
+
+function 造载具(选项: { 遥测?: Record<string, number> | null; 镜头设置?: Record<string, number> } = {}) {
+  const 甲 = 造相机({ 镜头设置: 选项.镜头设置 });
+  甲.实体.type = 'car';
+  甲.实体.speed = 0;
+  甲.实体.chaseDistance = 5.5;
+  甲.实体.chaseHeight = 2.12;
+  if (选项.遥测) 甲.实体.车辆遥测 = 选项.遥测;
+  return 甲;
+}
+
+function 遥测(值: Record<string, number>) {
+  return { 速度: 0, 纵向加速度: 0, 侧向加速度: 0, 横摆角速度: 0, 漂移: 0, 翻覆倾向: 0, ...值 };
+}
+
+test('设置_相机高度抬高追尾机位但不改水平距离', () => {
+  const 基准 = 造相机();
+  基准.跑(120);
+  const 基准高 = 基准.相机.currentPos.y - 基准.实体.position.y;
+  const 基准距 = 基准.水平距离();
+  const 抬高 = 造相机({ 镜头设置: { 相机高度: 1.5 } });
+  抬高.跑(120);
+  const 抬高值 = 抬高.相机.currentPos.y - 抬高.实体.position.y;
+  assert.ok(抬高值 > 基准高 + 0.4, `相机高度未抬高：${基准高} → ${抬高值}`);
+  assert.ok(Math.abs(抬高.水平距离() - 基准距) < 0.05, `水平距离被牵动：${基准距} → ${抬高.水平距离()}`);
+  const 压低 = 造相机({ 镜头设置: { 相机高度: 0.7 } });
+  压低.跑(120);
+  assert.ok(压低.相机.currentPos.y - 压低.实体.position.y < 基准高 - 0.3, '相机高度未压低');
+});
+
+test('设置_跟随速度越高肩位切换收敛越快', () => {
+  const 位移 = (倍率: number) => {
+    const 甲 = 造相机({ 镜头设置: { 跟随速度: 倍率 } });
+    甲.跑(120);
+    const 起 = 甲.相机.currentPos.x;
+    甲.相机.切换肩位();
+    甲.跑(3);
+    return 起 - 甲.相机.currentPos.x;
+  };
+  const 慢 = 位移(0.5);
+  const 标准 = 位移(1);
+  const 快 = 位移(2);
+  assert.ok(慢 > 0 && 标准 > 慢 && 快 > 标准, `跟随速度未生效：${慢} / ${标准} / ${快}`);
+});
+
+test('设置_跟随延迟让相机在行进方向落后且可关闭', () => {
+  const 跑直道 = (延迟: number) => {
+    const 甲 = 造相机({ 镜头设置: { 跟随延迟: 延迟 } });
+    甲.实体.speed = 20;
+    甲.实体.chaseDistance = 4.3;
+    for (let 帧 = 0; 帧 < 180; 帧++) {
+      甲.实体.position.z += 20 / 60;
+      甲.相机.update(1 / 60, 帧 / 60);
+    }
+    return 甲.相机.currentPos.z - 甲.实体.position.z;
+  };
+  const 无延迟 = 跑直道(0);
+  const 有延迟 = 跑直道(0.15);
+  assert.ok(有延迟 < 无延迟 - 1.5, `延迟未产生落后：${无延迟} → ${有延迟}`);
+  const 微延迟 = 跑直道(0.05);
+  assert.ok(微延迟 < 无延迟 && 微延迟 > 有延迟, `延迟不可调：${微延迟}`);
+});
+
+test('设置_抖动倍率为零完全不抖且两倍比一倍更大', () => {
+  const 关 = 造相机({ 镜头设置: { 抖动倍率: 0 } });
+  关.跑(30);
+  const 静止 = 关.相机.camera.position.clone();
+  关.相机.震动分级('碰撞', 1);
+  关.跑(2);
+  assert.equal(关.相机.震动参数, null);
+  assert.ok(关.相机.camera.position.distanceTo(静止) < 1e-9, '抖动倍率 0 仍有位移');
+  const 一 = 造相机();
+  一.跑(30);
+  const 一静 = 一.相机.camera.position.clone();
+  一.相机.震动分级('碰撞', 1);
+  一.跑(1);
+  const 一倍 = 一.相机.camera.position.distanceTo(一静);
+  const 二 = 造相机({ 镜头设置: { 抖动倍率: 2 } });
+  二.跑(30);
+  const 二静 = 二.相机.camera.position.clone();
+  二.相机.震动分级('碰撞', 1);
+  二.跑(1);
+  const 二倍 = 二.相机.camera.position.distanceTo(二静);
+  assert.ok(二倍 > 一倍 * 1.8, `抖动倍率未生效：${一倍} → ${二倍}`);
+});
+
+test('遮挡_静止时降频采样且墙出现后仍能压近', () => {
+  const 甲 = 造相机();
+  甲.跑(60);
+  assert.ok(甲.相机.遮挡采样次数 + 甲.相机.遮挡跳过次数 === 60);
+  assert.ok(甲.相机.遮挡采样次数 <= 14, `静止采样未降频：${甲.相机.遮挡采样次数}`);
+  assert.ok(甲.相机.遮挡跳过次数 >= 46, `跳过帧数 ${甲.相机.遮挡跳过次数}`);
+  const 降频前 = 甲.相机.遮挡采样次数;
+  甲.状态.墙 = 身后墙;
+  甲.跑(30);
+  assert.ok(甲.相机.遮挡 > 0.5, `遮挡未压近：${甲.相机.遮挡}`);
+  assert.ok(甲.相机.遮挡采样次数 - 降频前 > 6, `突变后未加密采样：${甲.相机.遮挡采样次数 - 降频前}`);
+});
+
+test('遮挡_移动时采样间隔比静止更密', () => {
+  const 静止 = 造相机();
+  静止.跑(120);
+  const 移动 = 造相机();
+  移动.实体.speed = 12;
+  移动.跑(120);
+  assert.ok(移动.相机.遮挡采样次数 > 静止.相机.遮挡采样次数, `移动 ${移动.相机.遮挡采样次数} 静止 ${静止.相机.遮挡采样次数}`);
+});
+
+test('险情_翻覆后偏航不再被车头拖动', () => {
+  const 甲 = 造载具({ 遥测: 遥测({ 速度: 18 }) });
+  甲.实体.heading = 0;
+  甲.跑(90);
+  assert.ok(甲.相机.翻覆进度 < 0.01);
+  const 平高 = 甲.相机.currentPos.y - 甲.实体.position.y;
+  甲.实体.mesh.rotation.z = 1.3;
+  甲.跑(60);
+  assert.ok(甲.相机.翻覆进度 > 0.8, `翻覆进度 ${甲.相机.翻覆进度}`);
+  const 锁定偏航 = 甲.相机.取视角偏航();
+  甲.跑(60);
+  const 翻覆高 = 甲.相机.currentPos.y - 甲.实体.position.y;
+  assert.ok(翻覆高 > 平高 + 0.2, `翻覆后相机未抬高 ${平高} → ${翻覆高}`);
+  for (let 帧 = 0; 帧 < 60; 帧++) {
+    甲.实体.heading += 0.02;
+    甲.相机.update(1 / 60, 帧 / 60);
+  }
+  assert.ok(Math.abs(归一化角测试(甲.相机.取视角偏航() - 锁定偏航)) < 1e-6, `翻覆后偏航被拖 ${甲.相机.取视角偏航() - 锁定偏航}`);
+  甲.实体.mesh.rotation.z = 0;
+  甲.跑(150);
+  assert.ok(甲.相机.翻覆进度 < 0.01, `翻覆进度未回落 ${甲.相机.翻覆进度}`);
+  const 复位偏航 = 甲.相机.取视角偏航();
+  for (let 帧 = 0; 帧 < 60; 帧++) {
+    甲.实体.heading += 0.02;
+    甲.相机.update(1 / 60, 帧 / 60);
+  }
+  assert.ok(Math.abs(归一化角测试(甲.相机.取视角偏航() - 复位偏航)) > 0.5, '扶正后偏航未重新跟随车头');
+});
+
+test('险情_扶正后限时回正且起步瞬间偏航角速度不超过二十度每秒', () => {
+  const 甲 = 造载具({ 遥测: 遥测({ 速度: 0 }) });
+  甲.跑(60);
+  甲.实体.mesh.rotation.z = 1.3;
+  甲.跑(90);
+  assert.ok(甲.相机.翻覆进度 > 0.9, `翻覆进度 ${甲.相机.翻覆进度}`);
+  甲.实体.heading = 1.62;
+  甲.跑(60);
+  const 翻覆夹角 = Math.abs(归一化角测试(甲.相机.取视角偏航() - 甲.实体.heading));
+  assert.ok(翻覆夹角 > 1.0, `翻覆期间偏航应锁在旧朝向：夹角 ${翻覆夹角}`);
+
+  甲.实体.mesh.rotation.z = 0;
+  let 上 = 甲.相机.取视角偏航();
+  let 回正峰值 = 0;
+  for (let 帧 = 0; 帧 < 90; 帧++) {
+    甲.相机.update(1 / 60, 帧 / 60);
+    const 今 = 甲.相机.取视角偏航();
+    回正峰值 = Math.max(回正峰值, Math.abs(归一化角测试(今 - 上)) * 60);
+    上 = 今;
+  }
+  const 残余 = Math.abs(归一化角测试(甲.相机.取视角偏航() - 甲.实体.heading));
+  assert.ok(残余 <= 0.09, `扶正后 1.5 s 内夹角应收进 5°：残余 ${(残余 * 180) / Math.PI}°`);
+  assert.ok(回正峰值 <= 240, `回正角速度应受上限约束：${回正峰值}°/s`);
+
+  甲.实体.speed = 20;
+  甲.实体.车辆遥测 = 遥测({ 速度: 20 });
+  let 前 = 甲.相机.取视角偏航();
+  let 起步峰值 = 0;
+  for (let 帧 = 0; 帧 < 45; 帧++) {
+    甲.实体.position.z += 20 / 60;
+    甲.相机.update(1 / 60, 帧 / 60);
+    const 今 = 甲.相机.取视角偏航();
+    起步峰值 = Math.max(起步峰值, Math.abs(归一化角测试(今 - 前)) * 60);
+    前 = 今;
+  }
+  assert.ok(起步峰值 <= 20, `起步瞬间偏航角速度应不超过 20°/s：${起步峰值}°/s`);
+});
+
+test('前瞻_速度越高注视越远且静止等于基础前瞻', () => {
+  const 静止 = 造相机();
+  静止.跑(90);
+  assert.ok(Math.abs(静止.相机.前瞻偏移 - 视角参数.视角注视前瞻) < 0.05, `静止前瞻 ${静止.相机.前瞻偏移}`);
+  const 快 = 造相机();
+  快.实体.speed = 28;
+  快.跑(150);
+  assert.ok(快.相机.前瞻偏移 > 静止.相机.前瞻偏移 + 3, `高速前瞻 ${快.相机.前瞻偏移}`);
+  assert.ok(快.相机.前瞻偏移 <= 12 + 1e-9);
+  const 注视距离 = Math.hypot(快.相机.currentLookAt.x - 快.实体.position.x, 快.相机.currentLookAt.z - 快.实体.position.z);
+  assert.ok(注视距离 > 5.2, `注视点未前移 ${注视距离}`);
+});
+
+test('前瞻_载具转弯时注视点向弯内横移且人物不吃转弯前瞻', () => {
+  const 右转 = 造载具({ 遥测: 遥测({ 速度: 20, 横摆角速度: 1 }) });
+  右转.跑(150);
+  assert.ok(右转.相机.currentLookAt.x - 右转.实体.position.x > 0.3, `右转注视未右移 ${右转.相机.currentLookAt.x - 右转.实体.position.x}`);
+  const 左转 = 造载具({ 遥测: 遥测({ 速度: 20, 横摆角速度: -1 }) });
+  左转.跑(150);
+  assert.ok(左转.相机.currentLookAt.x - 左转.实体.position.x < -0.3, '左转注视未左移');
+  const 人物 = 造相机();
+  人物.实体.speed = 20;
+  人物.跑(150);
+  assert.ok(Math.abs(人物.相机.currentLookAt.x - 人物.实体.position.x) < 1e-6, '人物不应当吃转弯前瞻');
+});
+
+test('速度感_视野取车辆遥测速度而不是实体标量速度', () => {
+  const 甲 = 造载具({ 遥测: 遥测({ 速度: 26 }) });
+  甲.实体.speed = 0;
+  甲.跑(180);
+  assert.ok(甲.相机.camera.fov > 60, `遥测速度未驱动视野：${甲.相机.camera.fov}`);
+  const 乙 = 造载具({ 遥测: 遥测({ 速度: 0 }) });
+  乙.实体.speed = 26;
+  乙.跑(180);
+  assert.ok(乙.相机.camera.fov < 57, `标量速度不该再驱动视野：${乙.相机.camera.fov}`);
+});
+
+test('视野_变化逐帧连续且稳定后不再重建投影', () => {
+  const 甲 = 造相机();
+  甲.跑(60);
+  let 上一 = 甲.相机.camera.fov;
+  let 最大跳变 = 0;
+  for (let 帧 = 0; 帧 < 60; 帧++) {
+    甲.实体.speed = Math.min(30, (帧 + 1) * 0.6);
+    甲.相机.update(1 / 60, 帧 / 60);
+    最大跳变 = Math.max(最大跳变, Math.abs(甲.相机.camera.fov - 上一));
+    上一 = 甲.相机.camera.fov;
+  }
+  assert.ok(最大跳变 < 0.6, `单帧视野跳变 ${最大跳变}`);
+  甲.实体.speed = 30;
+  甲.跑(240);
+  const 稳定前 = 甲.相机.视野重建次数;
+  甲.跑(120);
+  assert.equal(甲.相机.视野重建次数, 稳定前, `稳定后仍在重建投影：${甲.相机.视野重建次数 - 稳定前}`);
+  assert.ok(Math.abs(甲.相机.camera.fov - 64) < 0.6, `高速视野 ${甲.相机.camera.fov}`);
 });

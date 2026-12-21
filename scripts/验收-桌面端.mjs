@@ -1,7 +1,7 @@
 import { _electron as electron } from 'playwright';
 import sharp from 'sharp';
 import { mkdir, writeFile, rm, cp } from 'node:fs/promises';
-import { existsSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { execSync, spawn } from 'node:child_process';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -130,14 +130,6 @@ function 端口有监听(端口) {
     return String(输出).trim().length > 0;
   } catch {
     return false;
-  }
-}
-
-function 读日志尾(路径, 行数 = 40) {
-  try {
-    return readFileSync(路径, 'utf8').split('\n').slice(-行数).join('\n');
-  } catch {
-    return '';
   }
 }
 

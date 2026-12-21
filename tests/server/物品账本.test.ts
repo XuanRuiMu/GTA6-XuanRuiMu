@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 世界房间 } from '../../server/world/世界房间.js';
-import { 初始玩家存档 } from '../../shared/domain/玩家状态.js';
+import { 初始玩家存档, 导出玩家存档 } from '../../shared/domain/玩家状态.js';
+import { 建规范快照, 还原玩家存档 } from '../../server/persistence/存档库.js';
 import { 已用格, 取数量, 总件数, 规范化物品栏 } from '../../shared/domain/物品栏.js';
 import { 商店表 } from '../../shared/domain/商店实体.js';
-import { 校验和 } from '../../shared/domain/存档.js';
 import { 收购目录 } from '../../shared/domain/经济领域.js';
 import { 日志实例 } from '../../shared/domain/日志.js';
 
@@ -19,27 +19,6 @@ function 新建房间() {
 
 function 到店(玩家: { position: { x: number; y: number; z: number } }, 店: { x: number; z: number }) {
   玩家.position = { x: 店.x, y: 0, z: 店.z };
-}
-
-function 空任务存档(): Record<string, unknown> {
-  return { 版本: 1, 活动任务: null, 任务: {}, 已错过: [] };
-}
-
-function 存档消息(内容: Record<string, unknown>) {
-  return { 版本: 1, 校验: 校验和(JSON.stringify(内容)), 内容 };
-}
-
-function 读档内容(覆盖: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    位置: { x: 当铺.x, y: 1, z: 当铺.z },
-    朝向: 0,
-    现金: 1000,
-    银行: 0,
-    武器: { fists: { magazine: 0, reserve: 0 } },
-    收藏: [],
-    原生任务存档: 空任务存档(),
-    ...覆盖
-  };
 }
 
 test('双记账_一次采购后背包只剩护甲与食物且卖枪不留幽灵格', () => {
@@ -121,47 +100,23 @@ test('双记账_旧存档幽灵格在载入时按定义表清洗', () => {
   assert.ok(清洗日志.length > 0);
 });
 
-test('读档_背包随存档回退且买货读档再卖货不赚钱', () => {
+test('读档_权威槽位快照不含物品栏且只读回执不动背包与现金', () => {
   const { 房间, 玩家 } = 新建房间();
   到店(玩家, 便利店);
   assert.equal(房间.动作('p1', 'shop:buy', 'food'), true);
   assert.equal(房间.动作('p1', 'shop:buy', 'food'), true);
   assert.equal(总件数(玩家.物品栏), 2);
-  玩家.cash = 900;
-  const 结果 = 房间.恢复存档('p1', 存档消息(读档内容({ 现金: 900, 背包: [] })));
+  const 现金前 = 玩家.cash;
+  const 槽位快照 = 建规范快照('p1', { ...导出玩家存档(玩家), cash: 900, 物品栏: { 槽: [] } }, 0, 4_000_000);
+  assert.deepEqual(槽位快照.物品栏.槽, [], '槽位快照按服务端存档取值');
+  const 结果 = 房间.查看存档槽位('p1', '1', 还原玩家存档(槽位快照));
   assert.equal(结果.ok, true);
   if (!结果.ok) return;
-  assert.ok(结果.回执.恢复.includes('物品栏'));
+  assert.equal(结果.回执.权威, '服务端');
   assert.equal(结果.回执.物品栏, 0);
-  assert.equal(总件数(玩家.物品栏), 0, '读档把买来的货清掉');
-  assert.equal(玩家.cash, 900, '现金回到存档值');
-  到店(玩家, 当铺);
-  assert.equal(房间.动作('p1', 'shop:sell', 'food'), false, '读档后无货可卖');
-  assert.equal(玩家.cash, 900, '买货读档卖货净赚为零');
-});
-
-test('读档_背包按存档数量恢复', () => {
-  const { 房间, 玩家 } = 新建房间();
-  const 结果 = 房间.恢复存档('p1', 存档消息(读档内容({ 背包: [{ 物品: 'food', 数量: 3 }, { 物品: 'flag' }] })));
-  assert.equal(结果.ok, false);
-  const 正常 = 房间.恢复存档('p1', 存档消息(读档内容({ 背包: [{ 物品: 'food', 数量: 3 }, { 物品: 'flag鱼', 数量: 1 }] })));
-  assert.equal(正常.ok, false);
-  const 有效 = 房间.恢复存档('p1', 存档消息(读档内容({ 背包: [{ 物品: 'food', 数量: 3 }, { 物品: '旗鱼', 数量: 2 }] })));
-  assert.equal(有效.ok, true);
-  assert.equal(取数量(玩家.物品栏, 'food'), 3);
-  assert.equal(取数量(玩家.物品栏, '旗鱼'), 2);
-  assert.equal(总件数(玩家.物品栏), 5);
-});
-
-test('读档_旧档无背包字段时不动背包且回执不声明物品栏', () => {
-  const { 房间, 玩家 } = 新建房间();
-  到店(玩家, 便利店);
-  assert.equal(房间.动作('p1', 'shop:buy', 'food'), true);
-  const 结果 = 房间.恢复存档('p1', 存档消息(读档内容()));
-  assert.equal(结果.ok, true);
-  if (!结果.ok) return;
-  assert.equal(结果.回执.恢复.includes('物品栏'), false);
-  assert.equal(取数量(玩家.物品栏, 'food'), 1);
+  assert.deepEqual(结果.回执.恢复, ['槽位快照']);
+  assert.equal(总件数(玩家.物品栏), 2, '只读读档不得清空买来的货');
+  assert.equal(玩家.cash, 现金前, '只读读档不得回退现金');
 });
 
 test('商店_smg与sniper能买能卖_鱼可卖', () => {

@@ -6,7 +6,9 @@ import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
 import { 商店表 } from '../../shared/domain/商店实体.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
-import { 存取参数 } from '../../shared/domain/经济领域.js';
+import { 存取参数, 口袋现金上限, 口袋取款上限 } from '../../shared/domain/经济领域.js';
+import { 世界交互按键 } from '../../client/world/js/按键配置.js';
+import { 买价文本 } from '../../client/ui/经济界面.js';
 
 const 界面 = 安装界面模拟();
 const { 手机系统 } = await import('../../client/gameplay/手机系统.js');
@@ -104,7 +106,7 @@ test('短视频播放器_自动推进循环暂停与跳帧', () => {
 test('取款机界面_提示文案与面板金额来自服务端资产', () => {
   到达();
   assert.ok(最近提示()?.文本?.includes(中文表['取款机.便利店']));
-  assert.equal(最近提示()?.按键, 'KeyE');
+  assert.equal(最近提示()?.按键, 世界交互按键.交互, '提示按键必须是当前绑定的交互键，不能写死字母键');
   界面.派发({ type: 'leonida:world-action', detail: { 来源: '取款机' } });
   assert.equal(面板可见(), true);
   assert.ok(面板().textContent.includes('$900'));
@@ -140,18 +142,20 @@ test('取款机界面_单笔超限余额不足与金额无效都不发送请求'
   assert.deepEqual(取款记录, []);
 });
 
-test('取款机界面_随身现金上限999拦截超取', () => {
+test('取款机界面_随身现金上限拦截超取', () => {
   打开取款机();
   取款记录.length = 0;
   界面.派发({ type: 'leonida:assets', detail: { cash: 0, bank: 300000 } });
-  取款(1000);
-  assert.equal(状态文本(), 中文表['取款机.口袋不足'].replace('{金额}', '$999'));
-  取款(999);
-  assert.deepEqual(取款记录, [999]);
-  界面.派发({ type: 'leonida:assets', detail: { cash: 999, bank: 299001 } });
+  const 可用 = 口袋取款上限({ 现金: 0, 银行: 300000 });
+  assert.ok(可用 > 0 && 可用 < 存取参数.单笔上限, `口袋上限 ${可用} 必须比单笔上限更紧，否则这条用例失去意义`);
+  取款(可用 + 1);
+  assert.equal(状态文本(), 中文表['取款机.口袋不足'].replace('{金额}', 买价文本(可用)));
+  取款(可用);
+  assert.deepEqual(取款记录, [可用]);
+  界面.派发({ type: 'leonida:assets', detail: { cash: 口袋现金上限, bank: 300000 - 可用 } });
   取款(1);
-  assert.equal(状态文本(), 中文表['取款机.口袋已满'].replace('{金额}', '$999'));
-  assert.deepEqual(取款记录, [999]);
+  assert.equal(状态文本(), 中文表['取款机.口袋已满'].replace('{金额}', 买价文本(口袋现金上限)));
+  assert.deepEqual(取款记录, [可用]);
 });
 
 test('取款机界面_离开范围自动关闭并提示已离开', () => {

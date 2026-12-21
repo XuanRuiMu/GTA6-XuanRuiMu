@@ -1,12 +1,9 @@
 import { 取文本 } from '../locales/index.js';
+import { 槽位清单, 自动存档槽位 } from '../../shared/domain/存档.js';
 import {
-  槽位清单, 自动存档槽位, 摘要, 错误文案键, type 存档内容, type 存档错误
-} from '../../shared/domain/存档.js';
-import {
-  写档, 读档, 删档, 列出槽位, 建本地存储, 采集状态, 恢复状态, 请求服务端恢复, 请求服务端保存,
-  解析恢复事件, 应用权威快照, 校验可恢复, 回收拒原因键, 建世界适配器,
-  type 存储接口, type 存档世界, type 槽位状态, type 恢复通知
+  请求服务端恢复, 请求服务端保存, 解析恢复事件, 回收拒原因键, 应用权威快照, type 恢复通知
 } from '../gameplay/存档.js';
+import { 最近完成任务, 任务完成度百分比 } from '../../shared/domain/暂停菜单结构.js';
 
 function 建按钮(类名: string, 文案键: string, 属性: Record<string, string> = {}): HTMLButtonElement {
   const 按钮 = document.createElement('button');
@@ -17,47 +14,72 @@ function 建按钮(类名: string, 文案键: string, 属性: Record<string, str
   return 按钮;
 }
 
-export function 槽位显示(项: 槽位状态): { 摘要文本: string; 空: boolean; 损坏: boolean } {
-  if (项.存档) {
-    const 值 = 摘要(项.存档.内容);
-    return { 摘要文本: `${值.角色} · ${值.游戏时间} · ${值.游玩时长} · ${值.进度} · ${值.地名}`, 空: false, 损坏: false };
-  }
-  if (项.损坏原因) {
-    return { 摘要文本: `${取文本('存档.损坏')}：${取文本(错误文案键(项.损坏原因))}`, 空: false, 损坏: true };
-  }
-  return { 摘要文本: 取文本('存档.空位'), 空: true, 损坏: false };
+export type 槽位状态 = { 槽位: string; 摘要文本: string; 空: boolean };
+
+export function 槽位显示(项: 槽位状态): { 摘要文本: string; 空: boolean } {
+  return { 摘要文本: 项.摘要文本, 空: 项.空 };
 }
 
+export type 槽位档案 = { 名称: string; 完成度: number | null; 空: boolean; 已读取: boolean };
+
+export type 进度源 = () => { 任务列表: unknown; 任务进度: unknown } | null;
+
+export type 存档动作 = '保存' | '读取';
+
 export type 存档界面选项 = {
-  存储?: 存储接口;
-  世界?: 存档世界;
-  现在?: () => number;
-  确认删除?: boolean;
+  回执等待毫秒?: number;
+  进度源?: 进度源;
+  取闸门原因?: () => string | null;
 };
 
+export const 默认回执等待毫秒 = 4000;
+export const 探测超时毫秒 = 6000;
+
+function 空档案(): 槽位档案 {
+  return { 名称: '', 完成度: null, 空: false, 已读取: false };
+}
+
+const 有效百分比 = (值: unknown): number | null => {
+  const 数 = Number(值);
+  if (!Number.isFinite(数)) return null;
+  return Math.max(0, Math.min(100, Math.round(数)));
+};
+
+export function 槽位命名文本(任务名: string, 完成度: number | null): string {
+  const 百分比 = 完成度 === null ? 取文本('存档.完成度未知') : `${完成度}%`;
+  if (!任务名) return 取文本('存档.槽位命名无任务').replace('{完成度}', 百分比);
+  return 取文本('存档.槽位命名').replace('{任务}', 任务名).replace('{完成度}', 百分比);
+}
+
+export function 槽位摘要文本(项: 槽位档案): string {
+  if (!项.已读取) return 取文本('存档.槽位待读取');
+  if (项.空) return 取文本('存档.空位');
+  return 槽位命名文本(项.名称, 项.完成度);
+}
+
 export class 存档界面 {
-  private readonly 存储: 存储接口;
-  private readonly 世界: 存档世界;
-  private readonly 取现在: () => number;
   private 容器: HTMLElement | null = null;
   private 反馈: HTMLElement | null = null;
-  private 待确认删除 = '';
   private 焦点槽位 = '1';
-  private readonly 状态 = new Map<string, 槽位状态>();
+  private readonly 槽位档案表 = new Map<string, 槽位档案>();
+  private readonly 探测中 = new Map<string, number>();
+  private readonly 回执等待毫秒: number;
+  private readonly 进度源: 进度源;
+  private readonly 取闸门原因: () => string | null;
+  private 闸门原因键: string | null = null;
 
   constructor(选项: 存档界面选项 = {}) {
-    this.存储 = 选项.存储 ?? 建本地存储();
-    this.世界 = 选项.世界 ?? 建世界适配器();
-    this.取现在 = 选项.现在 ?? (() => Date.now());
+    this.回执等待毫秒 = Math.max(0, 选项.回执等待毫秒 ?? 默认回执等待毫秒);
+    this.进度源 = 选项.进度源 ?? (() => null);
+    this.取闸门原因 = 选项.取闸门原因 ?? (() => null);
   }
 
   挂载(容器: HTMLElement): void {
     this.容器 = 容器;
     容器.classList.add('save-panel');
     容器.addEventListener('keydown', (事件) => {
-      if (事件.code === 'Escape' && this.待确认删除) {
+      if (事件.code === 'Escape') {
         事件.stopPropagation();
-        this.取消删除();
         return;
       }
       if (事件.code === 'ArrowDown' || 事件.code === 'ArrowUp') {
@@ -74,6 +96,22 @@ export class 存档界面 {
         }
       }
     });
+    const 目标 = (globalThis as unknown as { window?: EventTarget }).window;
+    目标?.addEventListener?.('leonida:world-event', this.槽位回执 as EventListener);
+    this.重置闸门();
+    this.刷新();
+    this.探测槽位();
+  }
+
+  销毁(): void {
+    const 目标 = (globalThis as unknown as { window?: EventTarget }).window;
+    目标?.removeEventListener?.('leonida:world-event', this.槽位回执 as EventListener);
+    this.探测中.clear();
+  }
+
+  设置闸门原因(原因键: string | null): void {
+    if (this.闸门原因键 === 原因键) return;
+    this.闸门原因键 = 原因键;
     this.刷新();
   }
 
@@ -83,15 +121,75 @@ export class 存档界面 {
     const 焦点 = document.activeElement instanceof HTMLElement && 容器.contains(document.activeElement) ? document.activeElement : null;
     const 焦点槽位 = 焦点?.getAttribute('data-槽位') ?? '';
     const 焦点动作 = 焦点?.getAttribute('data-存档动作') ?? '';
-    const 槽位状态表 = 列出槽位(this.存储);
-    this.状态.clear();
-    for (const 项 of 槽位状态表) this.状态.set(项.槽位, 项);
-    容器.replaceChildren(...槽位状态表.map((项) => this.建槽位卡(项)), this.建反馈区());
+    this.闸门原因键 = this.取闸门原因() ?? this.闸门原因键;
+    const 槽位状态表 = this.当前状态();
+    容器.replaceChildren(this.建提示行(), ...槽位状态表.map((项) => this.建槽位卡(项, this.槽位档案表.get(项.槽位) ?? 空档案())), this.建反馈区());
     if (焦点槽位) {
       const 候选 = 容器.querySelectorAll<HTMLButtonElement>(`button[data-槽位="${焦点槽位}"]`);
       const 目标 = [...候选].find((按钮) => 按钮.getAttribute('data-存档动作') === 焦点动作 && !按钮.disabled) ?? [...候选].find((按钮) => !按钮.disabled);
       目标?.focus({ preventScroll: true });
     }
+  }
+
+  探测槽位(): void {
+    const 连接 = (globalThis as unknown as { __leonidaWorld?: { socket?: { readyState?: number } } }).__leonidaWorld?.socket;
+    if (连接?.readyState !== 1) return;
+    const 现在 = Date.now();
+    for (const 槽位 of 槽位清单) {
+      if (this.槽位档案(槽位).已读取) continue;
+      const 起探 = this.探测中.get(槽位);
+      if (起探 !== undefined && 现在 - 起探 < 探测超时毫秒) continue;
+      if (!请求服务端恢复(槽位)) return;
+      this.探测中.set(槽位, 现在);
+    }
+  }
+
+  槽位档案(槽位: string): 槽位档案 {
+    return this.槽位档案表.get(槽位) ?? 空档案();
+  }
+
+  private readonly 槽位回执 = (事件: unknown) => {
+    const 详情 = (事件 as { detail?: Record<string, unknown> } | null)?.detail;
+    if (!详情 || 详情.type !== 'save:loaded') return;
+    const 载荷 = (详情.payload ?? {}) as Record<string, unknown>;
+    const 槽位 = typeof 载荷.槽位 === 'string' ? 载荷.槽位 : '';
+    if (!槽位 || !槽位清单.includes(槽位)) return;
+    this.探测中.delete(槽位);
+    const 空 = 载荷.权威 === '空槽位';
+    const 快照 = 载荷.快照 && typeof 载荷.快照 === 'object' ? 载荷.快照 as Record<string, unknown> : null;
+    this.槽位档案表.set(槽位, 空 ? { 名称: '', 完成度: null, 空: true, 已读取: true } : this.从快照取名(快照));
+    this.刷新();
+  };
+
+  private 从快照取名(快照: Record<string, unknown> | null): 槽位档案 {
+    const 进度源 = this.进度源();
+    const 任务列表 = 进度源?.任务列表 ?? null;
+    const 任务进度 = 快照?.missionProgress ?? 快照?.任务进度 ?? null;
+    const 最近 = 最近完成任务(任务列表, 任务进度);
+    const 完成度 = 任务完成度百分比(任务列表, 任务进度);
+    return { 名称: 最近?.名称 ?? '', 完成度: 有效百分比(完成度), 空: false, 已读取: true };
+  }
+
+  private 重置闸门(): void {
+    this.闸门原因键 = null;
+    this.槽位档案表.clear();
+    this.探测中.clear();
+  }
+
+  private 建提示行(): HTMLElement {
+    const 节点 = document.createElement('p');
+    节点.className = 'save-notice';
+    节点.setAttribute('role', 'status');
+    const 键 = this.闸门原因键;
+    if (键) {
+      节点.textContent = 取文本(键);
+      节点.classList.add('save-notice-blocked');
+    } else {
+      节点.textContent = '';
+      节点.classList.remove('save-notice-blocked');
+    }
+    节点.hidden = !键;
+    return 节点;
   }
 
   private 建反馈区(): HTMLElement {
@@ -103,56 +201,55 @@ export class 存档界面 {
     return 节点;
   }
 
-  private 建槽位卡(项: 槽位状态): HTMLElement {
+  private 建槽位卡(项: 槽位状态, 档案: 槽位档案): HTMLElement {
     const 卡 = document.createElement('article');
     卡.className = 'save-slot';
     卡.dataset.槽位 = 项.槽位;
-    卡.setAttribute('aria-label', this.槽位标题(项.槽位));
+    const 摘要 = 槽位摘要文本(档案);
+    卡.setAttribute('aria-label', `${this.槽位标题(项.槽位)} ${摘要}`);
+    if (档案.已读取 && 档案.空) 卡.classList.add('save-slot-empty');
 
     const 头 = document.createElement('header');
-    const 标题 = document.createElement('strong');
-    标题.textContent = this.槽位标题(项.槽位);
-    头.appendChild(标题);
-    if (项.存档) {
-      const 时间 = document.createElement('span');
-      时间.textContent = new Date(项.存档.保存时间).toLocaleString('zh-CN', { hour12: false });
-      头.appendChild(时间);
-    }
+    const 序号 = document.createElement('span');
+    序号.className = 'save-slot-index';
+    序号.textContent = this.槽位标题(项.槽位);
+    const 名称 = document.createElement('strong');
+    名称.className = 'save-summary save-slot-name';
+    名称.textContent = 摘要;
+    if (!档案.已读取) 名称.classList.add('save-slot-unknown');
+    else if (档案.空) 名称.classList.add('save-slot-blank');
+    头.append(序号, 名称);
     卡.appendChild(头);
 
-    const 正文 = document.createElement('p');
-    正文.className = 'save-summary';
-    const 显示 = 槽位显示(项);
-    正文.textContent = 显示.摘要文本;
-    if (显示.空) 正文.classList.add('save-empty');
-    卡.appendChild(正文);
+    const 提示键 = !档案.已读取 ? '存档.槽位待读取提示' : 档案.空 ? '存档.空位提示' : 档案.完成度 === null ? '存档.槽位命名提示' : '';
+    if (提示键) {
+      const 提示 = document.createElement('p');
+      提示.className = 'save-slot-hint';
+      提示.textContent = 取文本(提示键).replace('{命名}', 取文本('存档.命名规则'));
+      卡.appendChild(提示);
+    }
 
     const 操作 = document.createElement('div');
     操作.className = 'save-actions';
 
     if (项.槽位 !== 自动存档槽位) {
       const 存 = 建按钮('save-btn save-btn-save', '存档.存档', { 'data-存档动作': '存档', 'data-槽位': 项.槽位 });
-      存.addEventListener('click', () => this.保存(项.槽位, Boolean(项.存档)));
+      const 禁止键 = this.闸门原因键;
+      if (禁止键) {
+        存.disabled = true;
+        存.setAttribute('aria-disabled', 'true');
+        存.title = 取文本(禁止键);
+      }
+      存.addEventListener('click', () => this.保存(项.槽位));
       操作.appendChild(存);
     }
 
     const 读 = 建按钮('save-btn save-btn-load', '存档.读档', { 'data-存档动作': '读档', 'data-槽位': 项.槽位 });
-    读.disabled = !项.存档;
+    读.disabled = 档案.已读取 && 档案.空;
+    读.setAttribute('aria-disabled', String(读.disabled));
+    if (读.disabled) 读.title = 取文本('存档.空位');
     读.addEventListener('click', () => this.读取(项.槽位));
     操作.appendChild(读);
-
-    if (this.待确认删除 === 项.槽位 && 项.存档) {
-      const 确认 = 建按钮('save-btn save-btn-danger', '存档.确认删除', { 'data-存档动作': '确认删除', 'data-槽位': 项.槽位 });
-      确认.addEventListener('click', () => this.删除(项.槽位));
-      const 取消 = 建按钮('save-btn', '存档.取消', { 'data-存档动作': '取消删除', 'data-槽位': 项.槽位 });
-      取消.addEventListener('click', () => { this.待确认删除 = ''; this.刷新(); });
-      操作.append(确认, 取消);
-    } else {
-      const 删 = 建按钮('save-btn save-btn-danger', '存档.删除', { 'data-存档动作': '删除', 'data-槽位': 项.槽位 });
-      删.disabled = !项.存档;
-      删.addEventListener('click', () => this.请求删除(项.槽位));
-      操作.appendChild(删);
-    }
 
     卡.appendChild(操作);
     return 卡;
@@ -162,44 +259,38 @@ export class 存档界面 {
     return 槽位 === 自动存档槽位 ? 取文本('存档.槽位.自动') : 取文本('存档.槽位.编号').replace('{编号}', 槽位);
   }
 
-  保存(槽位: string, 覆盖: boolean): void {
-    const 内容 = 采集状态(this.世界);
-    if (!内容) { this.提示(取文本('存档.保存失败').replace('{原因}', 取文本('存档.错误.无位置'))); return; }
-    const 结果 = 写档(this.存储, 槽位, 内容, { 允许覆盖: 覆盖, 现在: this.取现在() });
-    this.待确认删除 = '';
-    if (结果.成功) {
-      const 已提交 = 请求服务端保存(槽位, this.世界);
-      this.刷新();
-      this.提示(取文本(已提交 ? '存档.已提交' : '存档.已保存').replace('{槽位}', this.槽位标题(槽位)));
-    } else {
-      this.刷新();
-      this.提示(取文本('存档.保存失败').replace('{原因}', this.失败文案(结果.原因)));
+  保存(槽位: string): void {
+    const 禁止键 = this.闸门原因键;
+    if (禁止键) {
+      this.提示(取文本(禁止键));
+      return;
     }
+    if (!请求服务端保存(槽位)) {
+      this.提示(取文本('操作失败'));
+      return;
+    }
+    this.提示(取文本('存档.等待回执'));
+    this.等待回执(槽位, '保存');
   }
 
   读取(槽位: string): void {
-    const 结果 = 读档(this.存储, 槽位);
-    if (!结果.成功) {
-      this.刷新();
-      this.提示(取文本('存档.读档失败').replace('{原因}', 结果.原因 === '空位' ? 取文本('存档.空位') : this.失败文案(结果.原因)));
+    if (!请求服务端恢复(槽位)) {
+      this.提示(取文本('操作失败'));
       return;
     }
-    const 拒绝 = 校验可恢复(结果.存档.内容);
-    if (拒绝) {
-      this.刷新();
-      this.提示(取文本('存档.读档失败').replace('{原因}', 取文本(回收拒原因键(拒绝))));
-      return;
-    }
-    const 报告 = 恢复状态(结果.存档.内容, this.世界);
-    this.刷新();
-    const 成功部分 = 取文本('存档.已读档').replace('{槽位}', this.槽位标题(槽位)).replace('{字段}', 报告.已恢复.join('、') || '—');
-    this.提示(报告.未恢复.length
-      ? `${成功部分} ${取文本('存档.待服务端').replace('{字段}', 报告.未恢复.map((项) => 项.字段).join('、'))}`
-      : 成功部分);
-    if (请求服务端恢复(槽位)) this.等待回执(槽位);
+    this.提示(取文本('存档.等待回执'));
+    this.等待回执(槽位, '读取');
   }
 
-  等待回执(槽位: string): void {
+  private 当前命名档案(): 槽位档案 {
+    const 进度源 = this.进度源();
+    if (!进度源) return { 名称: '', 完成度: null, 空: false, 已读取: true };
+    const 最近 = 最近完成任务(进度源.任务列表, 进度源.任务进度);
+    const 完成度 = 任务完成度百分比(进度源.任务列表, 进度源.任务进度);
+    return { 名称: 最近?.名称 ?? '', 完成度: 有效百分比(完成度), 空: false, 已读取: true };
+  }
+
+  等待回执(槽位: string, 动作: 存档动作): void {
     const 目标 = (globalThis as unknown as { window?: EventTarget }).window;
     if (!目标 || typeof 目标.addEventListener !== 'function') return;
     let 已收 = false;
@@ -214,49 +305,38 @@ export class 存档界面 {
       if (!通知 || 已收) return;
       已收 = true;
       收尾();
-      if (通知.种类 === '成功') 应用权威快照(通知, this.世界);
-      this.提示(this.回执文案(通知, 槽位));
+      if (通知.种类 === '成功') {
+        应用权威快照(通知);
+        if (动作 === '保存') this.槽位档案表.set(槽位, this.当前命名档案());
+        this.刷新();
+      }
+      const 文案 = this.回执文案(通知, 槽位, 动作);
+      this.提示(文案);
     };
-    超时 = setTimeout(收尾, 4000) as unknown as number;
+    超时 = setTimeout(() => {
+      if (已收) return;
+      已收 = true;
+      收尾();
+      this.提示(取文本('存档.回执超时'));
+    }, this.回执等待毫秒) as unknown as number;
     目标.addEventListener('leonida:world-event', 处理);
     目标.addEventListener('leonida:action-rejected', 处理);
   }
 
-  回执文案(通知: 恢复通知, 槽位: string): string {
+  回执文案(通知: 恢复通知, 槽位: string, 动作: 存档动作 = '读取'): string {
     if (通知.种类 === '拒绝') {
-      return 取文本('存档.读档失败').replace('{原因}', 通知.说明 || 取文本(回收拒原因键(通知.代码)));
+      const 失败键 = 动作 === '保存' ? '存档.保存失败' : '存档.读档失败';
+      return 取文本(失败键).replace('{原因}', 通知.说明 || 取文本(回收拒原因键(通知.代码)));
     }
-    const 已恢复 = 通知.回执.恢复.join('、') || '—';
-    const 基础 = 取文本('存档.回执.已恢复').replace('{槽位}', this.槽位标题(槽位)).replace('{字段}', 已恢复);
+    const 空槽位 = 动作 === '读取' && 通知.回执.权威 !== '服务端';
+    const 基础 = 空槽位
+      ? 取文本('存档.空槽位')
+      : 动作 === '保存'
+        ? 取文本('存档.已提交').replace('{槽位}', 槽位命名文本(this.槽位档案(槽位).名称, this.槽位档案(槽位).完成度))
+        : 取文本('存档.回执.已恢复').replace('{槽位}', this.槽位标题(槽位)).replace('{字段}', 通知.回执.恢复.join('、') || '—');
     const 降级 = 通知.回执.降级.length ? ` ${取文本('存档.回执.降级').replace('{原因}', 通知.回执.降级.join('、'))}` : '';
     const 拒绝 = 通知.回执.拒绝.length ? ` ${取文本('存档.回执.越权').replace('{字段}', 通知.回执.拒绝.join('、'))}` : '';
     return `${基础}${降级}${拒绝}`;
-  }
-
-  请求删除(槽位: string): void {
-    this.待确认删除 = 槽位;
-    this.刷新();
-    this.提示(取文本('存档.删除确认').replace('{槽位}', this.槽位标题(槽位)));
-  }
-
-  取消删除(): void {
-    this.待确认删除 = '';
-    this.刷新();
-  }
-
-  删除(槽位: string): void {
-    const 成功 = 删档(this.存储, 槽位);
-    this.待确认删除 = '';
-    this.刷新();
-    this.提示(取文本(成功 ? '存档.已删除' : '存档.删除失败').replace('{槽位}', this.槽位标题(槽位)));
-  }
-
-  失败文案(原因: string): string {
-    const 键 = 原因 === '槽位不存在' ? '存档.错误.无槽位'
-      : 原因 === '需覆盖确认' ? '存档.错误.需覆盖'
-      : 原因 === '存储不可用' || 原因 === '写入未生效' || 原因 === '提交失败' ? '存档.错误.存储'
-      : 错误文案键(原因 as 存档错误);
-    return 取文本(键);
   }
 
   提示(文字: string): void {
@@ -268,7 +348,10 @@ export class 存档界面 {
   }
 
   当前状态(): 槽位状态[] {
-    return 槽位清单.map((槽位) => this.状态.get(槽位)).filter((项): 项 is 槽位状态 => Boolean(项));
+    return 槽位清单.map((槽位) => {
+      const 档案 = this.槽位档案(槽位);
+      return { 槽位, 摘要文本: 槽位摘要文本(档案), 空: 档案.空 || !档案.已读取 };
+    });
   }
 
   移动焦点(方向: string): boolean {
@@ -293,5 +376,3 @@ export class 存档界面 {
 export function 建存档界面(选项: 存档界面选项 = {}): 存档界面 {
   return new 存档界面(选项);
 }
-
-export type { 存档内容 };

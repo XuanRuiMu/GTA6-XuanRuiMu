@@ -19,6 +19,7 @@ import { 取街道地面高度 } from './城市网格.js';
 import { 武器射击施加 } from '../../../shared/domain/武器领域.js';
 import { 武器表, 是武器编号 } from '../../../shared/domain/武器定义.js';
 import { 命中标记样式 as 计算命中标记样式, 压制等级, 压制反馈强度 } from '../../../shared/domain/枪战模型.js';
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 const 光斑尺寸 = 128;
 const 弹孔上限 = 64;
@@ -632,7 +633,7 @@ class 射击反馈 {
         振荡.start(起点 + 偏移);
         振荡.stop(起点 + 偏移 + 0.06);
       }
-    } catch {}
+    } catch (错误) { 记录静默异常('射击', '枪声合成失败', 错误, { 频控: 120 }); }
   }
 
   车辆受损(信息) {

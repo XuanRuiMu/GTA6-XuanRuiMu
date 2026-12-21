@@ -2563,6 +2563,31 @@ export interface 事件快照 {
   赃物可取: boolean;
 }
 
+export type 行为触发类别 = '街面挡路';
+
+export const 行为触发类别表: readonly 行为触发类别[] = Object.freeze(['街面挡路'] as const);
+
+export interface 行为触发输入 {
+  类别: 行为触发类别;
+  现在: number;
+  x: number;
+  z: number;
+  等级: number;
+  玩家id: string;
+}
+
+export interface 行为事件快照 {
+  id: string;
+  类别: 行为触发类别;
+  玩家id: string;
+  x: number;
+  z: number;
+  等级: number;
+  生成时刻: number;
+  到期时刻: number;
+  阶段: '进行中' | '已过期';
+}
+
 export interface 编排输入 {
   现在: number;
   小时: number;
@@ -2701,6 +2726,8 @@ export class 随机事件编排 {
   private readonly 进行中 = new Map<string, 进行中事件>();
   private 序号 = 0;
   private 单位序号 = 0;
+  private 行为序号 = 0;
+  private readonly 行为进行中 = new Map<string, 行为事件快照>();
 
   constructor(抽样: () => number = Math.random, 配置: 随机事件编排配置 = {}) {
     this.抽样 = 抽样;
@@ -2805,6 +2832,36 @@ export class 随机事件编排 {
     }
     if (首次) this.上次成功 = 输入.现在;
     return { 新事件, 过期, 拒绝: 落点拒绝 ?? { 原因: '无可视落点', 类别: 定义.类别 } };
+  }
+
+  行为触发(输入: 行为触发输入): 行为事件快照 | null {
+    if (!输入 || !行为触发类别表.includes(输入.类别)) return null;
+    if (!Number.isFinite(输入.现在) || !Number.isFinite(输入.x) || !Number.isFinite(输入.z)) return null;
+    if (this.行为进行中.size >= this.参数.行为触发上限) return null;
+    this.行为序号 = Math.min(1e9, this.行为序号 + 1);
+    const 快照: 行为事件快照 = {
+      id: `behavior-${this.行为序号}`,
+      类别: 输入.类别,
+      玩家id: typeof 输入.玩家id === 'string' ? 输入.玩家id : '',
+      x: 输入.x,
+      z: 输入.z,
+      等级: Math.max(0, Math.min(4, Math.floor(Number(输入.等级) || 0))),
+      生成时刻: 输入.现在,
+      到期时刻: 输入.现在 + this.参数.行为触发持续毫秒,
+      阶段: '进行中'
+    };
+    this.行为进行中.set(快照.id, 快照);
+    return { ...快照 };
+  }
+
+  行为过期(现在: number): 行为事件快照[] {
+    const 过期: 行为事件快照[] = [];
+    for (const [id, 快照] of [...this.行为进行中]) {
+      if (!Number.isFinite(现在) || 现在 < 快照.到期时刻) continue;
+      this.行为进行中.delete(id);
+      过期.push({ ...快照, 阶段: '已过期' });
+    }
+    return 过期;
   }
 
   受击(事件id: string, 单位id: string, 伤害: number, 玩家id: string, 现在: number): 击倒结果 {

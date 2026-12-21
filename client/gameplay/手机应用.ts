@@ -3,11 +3,11 @@ import { 铃声表, 取铃声, 手机存储 } from './手机数据.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 存取参数 } from '../../shared/domain/经济领域.js';
 
-export type 手机应用编号 = 'home' | 'photos' | 'friends' | 'missions' | 'travel' | 'camera' | 'news' | 'ringtones' | 'bank' | 'shorts' | 'music' | 'map' | 'messages' | 'mail';
+export type 手机应用编号 = 'home' | 'photos' | 'friends' | 'missions' | 'travel' | 'camera' | 'news' | 'ringtones' | 'bank' | 'shorts' | 'music' | 'map' | 'messages' | 'mail' | 'weather' | 'bulletin' | 'magazine' | 'waink';
 export type 手机应用 = { 编号: Exclude<手机应用编号, 'home'>; 标题键: string; 摘要键: string; 色相: number };
 export type 手机页面 = { 应用: 手机应用编号; 参数?: string };
 
-export const 带参数应用: ReadonlySet<string> = new Set(['photos', 'news', 'messages', 'mail']);
+export const 带参数应用: ReadonlySet<string> = new Set(['photos', 'news', 'messages', 'mail', 'magazine', 'bulletin']);
 
 const 应用定义: readonly 手机应用[] = Object.freeze(([
   { 编号: 'photos', 标题键: '手机.木兰纪元', 摘要键: '手机.应用.相册', 色相: 158 },
@@ -23,6 +23,10 @@ const 应用定义: readonly 手机应用[] = Object.freeze(([
   { 编号: 'map', 标题键: '手机.地图', 摘要键: '手机.应用.地图', 色相: 195 },
   { 编号: 'messages', 标题键: '手机.短信', 摘要键: '手机.应用.短信', 色相: 132 },
   { 编号: 'mail', 标题键: '手机.邮件', 摘要键: '手机.应用.邮件', 色相: 42 },
+  { 编号: 'weather', 标题键: '手机.天气', 摘要键: '手机.应用.天气', 色相: 202 },
+  { 编号: 'bulletin', 标题键: '手机.公告栏', 摘要键: '手机.应用.公告栏', 色相: 28 },
+  { 编号: 'magazine', 标题键: '手机.杂志', 摘要键: '手机.应用.杂志', 色相: 338 },
+  { 编号: 'waink', 标题键: '手机.WAiNK', 摘要键: '手机.应用.WAiNK', 色相: 264 },
 ] satisfies 手机应用[]).map(应用 => Object.freeze(应用)));
 
 export class 手机应用注册表 {

@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { 账号桥, 会话用户 } from './账号桥接.js';
 import { 判定撤回, 反馈列表上限, type 反馈存档记录, type 反馈记录, type 撤回反馈结果 } from '../../shared/domain/反馈领域.js';
 import type { 账号资料 } from '../网络/账号接口.js';
-import { 初始玩家存档 } from '../../shared/domain/玩家状态.js';
+import { 建存档库, 建规范快照, 还原玩家存档, type 存档库 } from './存档库.js';
 
 const require = createRequire(import.meta.url);
 const { verify } = require('jsonwebtoken') as typeof import('jsonwebtoken');
@@ -76,7 +76,7 @@ export function 封禁生效(解封时间: unknown, 现在毫秒 = Date.now()): 
   return 时间 > 现在毫秒;
 }
 
-export function 共享账号桥(options: { 连接串?: string; 用户表?: string; 好友表?: string; 封禁表?: string; 日志?: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void } = {}): 账号桥 & { 设置在线(id: string, online: boolean): Promise<void>; 结束(): Promise<void> } {
+export function 共享账号桥(options: { 连接串?: string; 用户表?: string; 好友表?: string; 封禁表?: string; 存档库?: 存档库; 日志?: (级别: 'info' | 'warn' | 'error', 事件: string, 细节?: Record<string, unknown>) => void } = {}): 账号桥 & { 设置在线(id: string, online: boolean): Promise<void>; 结束(): Promise<void> } {
   const 日志 = options.日志 ?? 默认账号日志;
   const 连接串 = options.连接串 ?? process.env.GTA6_DATABASE_URL ?? process.env.DATABASE_URL ?? '';
   if (!连接串) throw new Error('GTA6_DATABASE_URL_REQUIRED');
@@ -89,6 +89,7 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
   if (!密钥) throw new Error('GTA6_JWT_SECRET_REQUIRED');
   const { Pool: 连接池 } = require('pg') as typeof import('pg');
   const pool: Pool = new 连接池({ connectionString: 连接串, max: 10, idleTimeoutMillis: 30000 });
+  const 权威库 = options.存档库 ?? 建存档库({ 连接串, 日志 });
   let 已结束 = false;
   const 结束 = async () => { if (已结束) return; 已结束 = true; await pool.end(); };
   const query = async <T extends Record<string, unknown>>(sql: string, values: unknown[] = []): Promise<T[]> => {
@@ -161,27 +162,14 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
       } catch { return null; }
     },
     async 读取存档(id): Promise<unknown> {
-      const rows = await query<{ 数据: unknown }>('SELECT 数据 FROM "GTA6玩家存档" WHERE 用户ID = $1 LIMIT 1', [id]);
-      return rows[0]?.数据 ?? null;
+      const 文档 = await 权威库.读取(id);
+      return 文档 ? 还原玩家存档(文档) : null;
     },
     async 保存存档(id, save): Promise<void> {
       await 确保用户编号(id);
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        const rows = await 运行(client, 'SELECT 数据, 更新时间 FROM "GTA6玩家存档" WHERE 用户ID = $1 FOR UPDATE', [id]) as Array<{ 数据: unknown; 更新时间: Date }>;
-        const 当前修订 = rows[0]?.数据 && typeof rows[0].数据 === 'object' ? Number((rows[0].数据 as { saveVersion?: unknown }).saveVersion ?? 0) : 0;
-        const 快照修订 = Number((save as typeof save & { saveVersion?: unknown }).saveVersion ?? 0);
-        if (当前修订 > 快照修订) {
-          日志('warn', '存档被旧修订覆盖保护', { 用户: id, 当前修订, 快照修订 });
-          await client.query('COMMIT');
-          return;
-        }
-        const 数据 = JSON.stringify({ ...初始玩家存档(), ...save, version: 2, saveVersion: Math.max(当前修订, 快照修订) + 1 });
-        await client.query(`INSERT INTO "GTA6玩家存档"(用户ID, 数据, 更新时间) VALUES($1, $2::jsonb, NOW())
-          ON CONFLICT(用户ID) DO UPDATE SET 数据 = excluded.数据, 更新时间 = excluded.更新时间`, [id, 数据]);
-        await client.query('COMMIT');
-      } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+      const 载荷 = save as { saveVersion?: unknown };
+      const 修订 = Number(载荷.saveVersion ?? 0);
+      await 权威库.写入(id, 建规范快照(id, save, Number.isFinite(修订) ? 修订 : 0, Date.now()));
     },
     async 查资料(id, viewer) { return 资料(null, id, viewer); },
     async 查好友(id) {
@@ -221,12 +209,8 @@ export function 共享账号桥(options: { 连接串?: string; 用户表?: strin
     async 重置在线() {
       try { await query('UPDATE "GTA6在线状态" SET 在线 = FALSE, 更新时间 = NOW() WHERE 在线'); } catch (错误) { 日志('warn', '在线状态清理失败', { 原因: 错误 instanceof Error ? 错误.message : '未知错误' }); }
     },
-    存档独立存储: true,
+    存档库: 权威库,
     关闭() { void 结束(); },
     async 结束() { await 结束(); },
   };
-}
-
-export function 账号桥依赖(桥: 账号桥) {
-  return { 验证令牌: 桥.验证, 查资料: 桥.查资料, 查好友: 桥.查好友, 保存签名: 桥.保存签名, 读存档: 桥.读取存档 };
 }

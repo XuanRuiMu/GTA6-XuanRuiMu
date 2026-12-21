@@ -1,23 +1,62 @@
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { 共享账号桥, 默认账号日志, 封禁生效 } from '../../server/persistence/共享账号桥.js';
-import { 读取数据库迁移, 玩家存档建表语句 } from '../../server/persistence/数据库迁移.js';
+import { 读取数据库迁移, 迁移建表语句, 校验备份门禁, 备份确认环境变量, type 备份门禁结果 } from '../../server/persistence/数据库迁移.js';
 
-test('数据库迁移_共享用户主键为UUID_存档在线与反馈三张表一致', () => {
+const 拒绝原因 = (结果: 备份门禁结果): string => {
+  if (结果.通过) throw new Error('备份门禁未按预期拒绝执行');
+  return 结果.原因;
+};
+
+test('数据库迁移_单一Store权威表与快照表齐备且旧双表被显式删除', () => {
   const 语句 = 读取数据库迁移();
-  assert.equal((语句.match(/"用户id" UUID PRIMARY KEY/g) || []).length, 2);
+  assert.equal((语句.match(/"用户id" UUID PRIMARY KEY/g) || []).length, 3);
   assert.doesNotMatch(语句, /"用户id" TEXT PRIMARY KEY/);
   assert.equal((语句.match(/REFERENCES "用户编号"\("ID"\)/g) || []).length, 3);
   assert.doesNotMatch(语句, /REFERENCES "用户"\(/);
-  assert.ok(玩家存档建表语句.includes('"用户id" UUID PRIMARY KEY REFERENCES "用户编号"("ID")'));
+  assert.ok(迁移建表语句.includes('"用户id" UUID PRIMARY KEY REFERENCES "用户编号"("ID")'));
+  assert.ok(/"GTA6玩家快照"[\s\S]*"用户id" UUID PRIMARY KEY REFERENCES "GTA6存档权威"/.test(语句), '快照表必须挂在权威表上');
+  assert.ok(/"GTA6存档权威"[\s\S]*"修订号" BIGINT NOT NULL DEFAULT 0/.test(语句), '权威表必须带修订号');
+  assert.ok(/"GTA6玩家快照"[\s\S]*"快照" JSONB NOT NULL/.test(语句), '快照表必须存规范快照文档');
   assert.ok(/"GTA6玩家反馈"[\s\S]*"用户id" UUID NOT NULL REFERENCES "用户编号"\("ID"\)/.test(语句), '反馈表必须以 UUID 外键指向用户编号镜像');
   assert.ok(/"GTA6玩家反馈"[\s\S]*"编号" TEXT PRIMARY KEY/.test(语句), '反馈表必须以服务端编号做主键');
   assert.ok(/INSERT INTO "用户编号"\("ID"\) SELECT "ID" FROM "用户"/.test(语句), '用户编号镜像必须从账号用户回填');
+  assert.ok(/DROP TABLE IF EXISTS "GTA6玩家存档"/.test(语句), '旧玩家存档表必须被显式删除');
+  assert.ok(/DROP TABLE IF EXISTS "GTA6权威存档"/.test(语句), '旧权威存档表必须被显式删除');
   const 归一 = (文本: string) => 文本.replace(/\s+/g, ' ').trim();
   const 去索引 = (文本: string) => 文本.split('\n').filter(行 => !行.trim().startsWith('CREATE INDEX')).join('\n');
-  assert.equal(归一(去索引(语句)), 归一(去索引(玩家存档建表语句)));
+  assert.equal(归一(去索引(语句)), 归一(去索引(迁移建表语句)));
+});
+
+test('数据库迁移_旧表删除段必须先过备份门禁_缺备份产物或缺二次确认一律拒绝', () => {
+  const 目录 = mkdtempSync(join(tmpdir(), 'gta6-a2-备份门禁-'));
+  try {
+    const 备份 = join(目录, 'gta6-备份.dump');
+    const 缺路径 = 拒绝原因(校验备份门禁({ 备份路径: '', 环境: { [备份确认环境变量]: '1' } }));
+    assert.ok(缺路径.includes('备份'), 缺路径);
+    const 缺文件 = 拒绝原因(校验备份门禁({ 备份路径: join(目录, '不存在.dump'), 环境: { [备份确认环境变量]: '1' } }));
+    assert.ok(缺文件.includes('备份'), 缺文件);
+    writeFileSync(备份, 'PGDMP');
+    const 缺确认 = 拒绝原因(校验备份门禁({ 备份路径: 备份, 环境: {} }));
+    assert.ok(缺确认.includes(备份确认环境变量), 缺确认);
+    const 通过 = 校验备份门禁({ 备份路径: 备份, 环境: { [备份确认环境变量]: '1' } });
+    assert.equal(通过.通过, true);
+    assert.equal(通过.通过 ? 通过.备份路径 : '', 备份);
+  } finally { rmSync(目录, { recursive: true, force: true }); }
+});
+
+test('数据库实库联调_执行旧表删除前必须先过备份门禁', () => {
+  const 源码 = readFileSync(fileURLToPath(new URL('../../scripts/数据库实库联调.mjs', import.meta.url)), 'utf8');
+  const 门禁位置 = 源码.indexOf('校验备份门禁');
+  const 迁移位置 = 源码.indexOf('数据库迁移.sql');
+  assert.ok(门禁位置 >= 0, '实库联调脚本必须调用备份门禁');
+  assert.ok(迁移位置 >= 0, '实库联调脚本必须执行迁移脚本');
+  assert.ok(门禁位置 < 迁移位置, '备份门禁必须在迁移脚本执行之前');
+  assert.ok(源码.includes('备份门禁未通过'), '备份门禁未通过必须给出明确中文原因');
 });
 
 test('共享账号桥_缺少数据库连接_抛出明确错误', () => {

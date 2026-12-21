@@ -1,5 +1,7 @@
 import { 武器表, 武器顺序, 是武器编号 } from '../../shared/domain/武器定义.js';
 import { 取文本 } from '../locales/index.js';
+import { 当前按键占位符 } from '../input/绑定.js';
+import { 近战指引, 近战指引容器id } from './近战指引.js';
 
 export const 双持可用武器: readonly string[] = Object.freeze(武器顺序.filter(编号 => 武器表[编号].携行类别 === '手枪'));
 export const 双持HUD容器id = 'dual-wield-hud';
@@ -234,7 +236,7 @@ export class 双持HUD {
   }
 }
 
-export const 近战HUD容器id = 'melee-hud';
+export const 近战HUD容器id = 近战指引容器id;
 
 export type 近战状态视图 = {
   显示: boolean;
@@ -242,6 +244,7 @@ export type 近战状态视图 = {
   提示: string;
   可处决: boolean;
   体力比例: number;
+  近战: Record<string, unknown>;
 };
 
 export function 近战状态视图(自己: Record<string, unknown> | null | undefined, 附近可处决 = false): 近战状态视图 {
@@ -266,69 +269,35 @@ export function 近战状态视图(自己: Record<string, unknown> | null | unde
   };
   const 反击 = 近战.可反击 === true;
   const 标签 = 反击 ? 取文本('战斗.近战.反击窗口') : 取文本(标签键[阶段] ?? '');
-  const 提示键 = 可处决 ? '战斗.处决.提示' : 被擒 ? '战斗.近战.挣脱提示' : 倒地 ? '战斗.近战.倒地提示' : '';
-  const 提示 = 提示键 ? 取文本(提示键) : '';
+  const 提示 = 可处决
+    ? 取文本('战斗.处决.提示', 当前按键占位符())
+    : 被擒
+      ? 取文本('战斗.近战.挣脱提示', 当前按键占位符())
+      : 倒地
+        ? 取文本('战斗.近战.倒地提示')
+        : '';
   return {
     显示: Boolean(标签) || Boolean(提示),
     标签,
     提示,
     可处决,
-    体力比例
+    体力比例,
+    近战
   };
 }
 
 export class 近战状态HUD {
-  private 容器: HTMLElement | null = null;
-  private 标签节点: HTMLElement | null = null;
-  private 提示节点: HTMLElement | null = null;
-  private 体力条: HTMLElement | null = null;
+  private readonly 指引 = new 近战指引();
 
   挂载(): HTMLElement | null {
-    if (typeof document === 'undefined' || !document.body) return null;
-    if (this.容器 && this.容器.isConnected) return this.容器;
-    const 容器 = document.createElement('div');
-    容器.id = 近战HUD容器id;
-    容器.dataset.visible = '0';
-    容器.style.cssText = `position:fixed;left:50%;bottom:184px;transform:translateX(-50%);z-index:57;display:none;flex-direction:column;align-items:center;gap:6px;padding:8px 14px;min-width:180px;background:var(--外观-面-65);border:1px solid var(--外观-线-99);border-radius:10px;color:var(--外观-字-01);font-family:'Barlow Condensed','Inter',system-ui,sans-serif;pointer-events:none;box-shadow:0 8px 22px var(--外观-影-30);`;
-    const 标签 = document.createElement('div');
-    标签.dataset.meleeLabel = '1';
-    标签.style.cssText = 'font-size:13px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;';
-    const 提示 = document.createElement('div');
-    提示.dataset.meleePrompt = '1';
-    提示.style.cssText = 'font-size:12px;letter-spacing:.06em;color:var(--外观-字-21);';
-    const 条 = document.createElement('div');
-    条.style.cssText = 'width:100%;height:4px;background:var(--外观-面-191);border-radius:2px;overflow:hidden;';
-    const 填充 = document.createElement('span');
-    填充.dataset.meleeStamina = '1';
-    填充.style.cssText = 'display:block;height:100%;width:100%;background:var(--外观-字-24);';
-    条.appendChild(填充);
-    容器.append(标签, 提示, 条);
-    document.body.appendChild(容器);
-    this.容器 = 容器;
-    this.标签节点 = 标签;
-    this.提示节点 = 提示;
-    this.体力条 = 填充;
-    return 容器;
+    return this.指引.挂载();
   }
 
   更新(视图: 近战状态视图): void {
-    const 容器 = this.挂载();
-    if (!容器) return;
-    容器.dataset.visible = 视图.显示 ? '1' : '0';
-    容器.style.display = 视图.显示 ? 'flex' : 'none';
-    if (this.标签节点) this.标签节点.textContent = 视图.标签;
-    if (this.提示节点) {
-      this.提示节点.textContent = 视图.提示;
-      this.提示节点.style.display = 视图.提示 ? 'block' : 'none';
-    }
-    if (this.体力条) this.体力条.style.width = `${Math.round(视图.体力比例 * 100)}%`;
+    this.指引.更新快照(视图.近战, 视图.可处决);
   }
 
   销毁(): void {
-    this.容器?.remove();
-    this.容器 = null;
-    this.标签节点 = null;
-    this.提示节点 = null;
-    this.体力条 = null;
+    this.指引.销毁();
   }
 }

@@ -117,6 +117,11 @@ function 夹取(值: number, 最小: number, 最大: number): number {
   return Math.min(最大, Math.max(最小, 数));
 }
 
+function 有限值(值: number, 回退 = 0): number {
+  const 数 = Number(值);
+  return Number.isFinite(数) ? 数 : 回退;
+}
+
 export function 缓动(名: 缓动名, 进度: number): number {
   const t = 夹取(进度, 0, 1);
   if (名 === '线性') return t;
@@ -378,4 +383,80 @@ export function 选择可用机位(候选: readonly 机位[], 观察点: 三维,
     if (!射线(观察点, 项.位置)) return Object.freeze({ 机位: 项, 索引, 命中: false });
   }
   return Object.freeze({ 机位: 列表[列表.length - 1], 索引: 列表.length - 1, 命中: true });
+}
+
+export const 步行平稳阈值 = Object.freeze({
+  绝对上限: 0.004,
+  基线倍数: 1.15,
+  固定步长上限: 1e-4,
+  相对倍数: 1
+});
+
+export function 抖动地板(_帧间隔中位秒: number, 帧间隔差均方根秒: number, 速度: number): number {
+  const 差 = Math.max(0, 有限值(帧间隔差均方根秒));
+  return Math.max(0, Math.abs(有限值(速度))) * 差;
+}
+
+export type 步行平稳口径结果 = Readonly<{ 口径: string; 实测: number; 上限: number; 通过: boolean }>;
+
+export function 固定步长判据(均方根: number): 步行平稳口径结果 {
+  const 实测 = Number.isFinite(均方根) ? Math.max(0, 均方根) : Infinity;
+  const 上限 = 步行平稳阈值.固定步长上限;
+  return Object.freeze({ 口径: '绝对口径·60Hz 定步长', 实测, 上限, 通过: 实测 <= 上限 });
+}
+
+export function 相对口径判据(均方根: number, 基线: number): 步行平稳口径结果 {
+  const 实测 = Number.isFinite(均方根) ? Math.max(0, 均方根) : Infinity;
+  const 基 = Number.isFinite(基线) && 基线 > 0 ? 基线 : 0;
+  const 上限 = 基 * 步行平稳阈值.相对倍数;
+  return Object.freeze({
+    口径: '相对口径·真机 rAF',
+    实测,
+    上限,
+    通过: 基 > 0 && 实测 <= 上限
+  });
+}
+
+export function 步行平稳双口径判定(
+  固定步长均方根: number,
+  真机均方根: number,
+  基线: number
+): Readonly<{ 通过: boolean; 固定步长: 步行平稳口径结果; 相对: 步行平稳口径结果 }> {
+  const 固定步长 = 固定步长判据(固定步长均方根);
+  const 相对 = 相对口径判据(真机均方根, 基线);
+  return Object.freeze({ 通过: 固定步长.通过 && 相对.通过, 固定步长, 相对 });
+}
+
+export function 相机二阶差分(采样: readonly 三维[]): readonly 三维[] {
+  const 点数 = 采样 ? 采样.length : 0;
+  if (点数 < 3) return Object.freeze([]);
+  const 结果: 三维[] = [];
+  for (let 序 = 1; 序 < 点数 - 1; 序 += 1) {
+    const 前 = 采样[序 - 1];
+    const 今 = 采样[序];
+    const 后 = 采样[序 + 1];
+    结果.push(Object.freeze({
+      x: 有限值(后.x) - 2 * 有限值(今.x) + 有限值(前.x),
+      y: 有限值(后.y) - 2 * 有限值(今.y) + 有限值(前.y),
+      z: 有限值(后.z) - 2 * 有限值(今.z) + 有限值(前.z)
+    }));
+  }
+  return Object.freeze(结果);
+}
+
+export function 相机晃动均方根(采样: readonly 三维[]): number {
+  const 差分 = 相机二阶差分(采样);
+  if (!差分.length) return 0;
+  let 平方和 = 0;
+  for (const 点 of 差分) 平方和 += 点.x * 点.x + 点.y * 点.y + 点.z * 点.z;
+  return Math.sqrt(平方和 / 差分.length);
+}
+
+export function 步行平稳判据(均方根: number, 基线: number): Readonly<{ 上限: number; 通过: boolean; 基线倍数: number }> {
+  const 实测 = Number.isFinite(均方根) ? Math.max(0, 均方根) : Infinity;
+  const 基 = Number.isFinite(基线) && 基线 > 0 ? 基线 : 0;
+  const 上限 = 基 > 0
+    ? Math.min(步行平稳阈值.绝对上限, 步行平稳阈值.基线倍数 * 基)
+    : 步行平稳阈值.绝对上限;
+  return Object.freeze({ 上限, 通过: 实测 <= 上限, 基线倍数: 步行平稳阈值.基线倍数 });
 }

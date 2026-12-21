@@ -37,6 +37,13 @@ interface 测试行人 {
   fall: unknown;
   index: number;
   rig: { placed: boolean };
+  三态: string;
+  挑衅分: number;
+  挑衅次数: number;
+  台词数: number;
+  手势: { 名: string; 开始: number; 结束: number } | null;
+  恐慌事件: number;
+  注视激活: boolean;
 }
 
 interface 系统视图 {
@@ -44,7 +51,8 @@ interface 系统视图 {
   update: (...参数: unknown[]) => void;
   触发反应: (x: number, z: number, 事件: string, 半径?: number) => number;
   标记报案观者: (x: number, z: number, 毫秒: number) => number;
-  反应统计: () => { 行人: number; 图标数: number; 图标最大毫秒: number; 评估总毫秒: number; 评估次数: number; 手势: number; 活动: Record<string, number>; 累计: Record<string, number> };
+  反应统计: () => { 行人: number; 图标数: number; 三态图标数: number; 警惕: number; 激怒: number; 手势中: number; 挑衅: Record<string, number>; 图标最大毫秒: number; 图标中位毫秒: number; 图标p95毫秒: number; 图标采样数: number; 评估总毫秒: number; 评估次数: number; 手势: number; 活动: Record<string, number>; 累计: Record<string, number> };
+  挑衅反应: (载荷: Record<string, unknown>) => number;
 }
 
 function 建系统(玩家位置 = { x: 0, z: 0 }) {
@@ -200,6 +208,82 @@ test('行人反应接线_一百二十人每帧耗时在预算内', () => {
   assert.ok(时 > 0);
   assert.ok(统计.行人 >= 120);
   assert.ok(每帧 < 8, `120 人每帧 ${每帧.toFixed(3)} ms 超预算`);
-  assert.ok(统计.图标最大毫秒 < 3, `图标每帧 ${统计.图标最大毫秒.toFixed(3)} ms 超预算`);
-  console.log(`[I-28 性能] 行人 ${统计.行人} 人，每帧 ${每帧.toFixed(3)} ms，图标最大 ${统计.图标最大毫秒.toFixed(3)} ms，评估 ${统计.评估总毫秒.toFixed(2)} ms / ${统计.评估次数} 次`);
+  assert.ok(统计.图标采样数 >= 60, `图标帧采样不足，实测 ${统计.图标采样数} 帧`);
+  assert.ok(统计.图标中位毫秒 < 1.2, `图标中位 ${统计.图标中位毫秒.toFixed(3)} ms 超预算（≤1.2 才是真预算内的常态成本）`);
+  assert.ok(统计.图标p95毫秒 < 3, `图标 p95 ${统计.图标p95毫秒.toFixed(3)} ms 超预算`);
+  assert.ok(统计.图标最大毫秒 < 4.5, `图标单帧最大 ${统计.图标最大毫秒.toFixed(3)} ms 超 1.5× 抖动上限`);
+  console.log(`[I-28 性能] 行人 ${统计.行人} 人，每帧 ${每帧.toFixed(3)} ms；图标 中位 ${统计.图标中位毫秒.toFixed(3)} / p95 ${统计.图标p95毫秒.toFixed(3)} / 最大 ${统计.图标最大毫秒.toFixed(3)} ms（${统计.图标采样数} 帧）；评估 ${统计.评估总毫秒.toFixed(2)} ms / ${统计.评估次数} 次`);
+});
+
+test('行人反应接线_短鸣笛只侧目不升级', () => {
+  const { 系统 } = 建系统();
+  摆人(系统, 40, 8);
+  const 数 = 系统.挑衅反应({ 动作: '鸣笛短', x: 0, z: 0, 半径米: 20 });
+  assert.ok(数 > 0, '短鸣笛必须让半径内行人抬头');
+  assert.equal(系统.peds.filter(p => p.注视激活).length > 0, true, '轻档必须侧目');
+  assert.equal(系统.peds.filter(p => p.三态 === '激怒').length, 0, '轻档不得激怒');
+  const 统计 = 系统.反应统计();
+  assert.ok(统计.挑衅.次数 >= 1);
+  assert.ok(统计.警惕 + 统计.激怒 <= 数, '轻档最多把人推到警惕');
+});
+
+test('行人反应接线_嘴炮让行人走开或绕行并转警惕', () => {
+  const { 系统 } = 建系统();
+  摆人(系统, 60, 5);
+  系统.挑衅反应({ 动作: '嘴炮', x: 0, z: 0 });
+  推进(系统, 1.2, 0);
+  const 统计 = 系统.反应统计();
+  assert.ok(统计.挑衅.走开 + 统计.挑衅.回嘴 > 0, `中档必须有走开/回嘴，实测 ${JSON.stringify(统计.挑衅)}`);
+  assert.ok(统计.警惕 + 统计.激怒 > 0, '中档必须把人推到警惕以上');
+  assert.ok(统计.三态图标数 > 0, '警惕必须挂 `?` 图标');
+});
+
+test('行人反应接线_轻击命中回嘴叫同伴或报警', () => {
+  const { 系统 } = 建系统();
+  摆人(系统, 40, 2.4, '强硬');
+  系统.挑衅反应({ 动作: '轻击', x: 0, z: 0, 半径米: 3.4 });
+  推进(系统, 0.8, 0);
+  const 统计 = 系统.反应统计();
+  assert.ok(统计.激怒 > 0, '重档必须激怒');
+  assert.ok(统计.手势中 > 0, '重档必须有回嘴/叫同伴的手势姿态');
+  const 手势名 = 系统.peds.filter(p => p.手势).map(p => p.手势!.名);
+  assert.ok(手势名.includes('叫同伴') || 手势名.includes('回嘴') || 手势名.includes('竖中指'), JSON.stringify(手势名));
+  const 有人报警 = 系统.peds.some(p => p.反应?.类型 === '报警');
+  assert.equal(有人报警, 统计.挑衅.报警 > 0, '报警统计必须与真实反应一致');
+  assert.ok(统计.三态图标数 > 0, '激怒必须挂 `!` 图标');
+});
+
+test('行人反应接线_同一行人台词到上限后不再出', () => {
+  const { 系统 } = 建系统();
+  const 选 = 摆人(系统, 12, 2.2, '强硬');
+  选.forEach(p => { p.三态 = '激怒'; });
+  for (let 第 = 0; 第 < 8; 第 += 1) {
+    系统.挑衅反应({ 动作: '轻击', x: 0, z: 0, 半径米: 3.4 });
+    推进(系统, 6.2, 第 * 6.2);
+  }
+  const 统计 = 系统.反应统计();
+  for (const p of 选) assert.ok(p.台词数 <= 3, `同一行人台词不得超上限，实测 ${p.台词数}`);
+  const 单行最多 = Math.max(...选.map(p => p.台词数));
+  assert.equal(单行最多, 3, `反复挑衅后单行台词应停在上限，实测 ${单行最多}`);
+  assert.ok(统计.挑衅.拒绝 > 0, '超上限时必须计数被拒的台词');
+  assert.ok(统计.挑衅.次数 >= 8, '每次挑衅都必须被统计');
+});
+
+test('行人反应接线_无视服务端未认可的动作', () => {
+  const { 系统 } = 建系统();
+  摆人(系统, 20, 4);
+  assert.equal(系统.挑衅反应({ 动作: '敬礼', x: 0, z: 0 }), 0, '未知动作不得驱动反应');
+  assert.equal(系统.挑衅反应({ 动作: '嘴炮', x: NaN, z: 0 }), 0, '坐标非法时不得驱动反应');
+  assert.equal(系统.反应统计().挑衅.次数, 0);
+  assert.equal(系统.挑衅反应({ 动作: '嘴炮', x: 0, z: 0, 半径米: 1 }), 0, '半径不足时不该有人响应');
+});
+
+test('行人反应接线_三态会自行回到正常', () => {
+  const { 系统 } = 建系统();
+  const 选 = 摆人(系统, 6, 2.2, '公民');
+  系统.挑衅反应({ 动作: '轻击', x: 0, z: 0, 半径米: 3.4 });
+  推进(系统, 0.2, 0);
+  assert.ok(选.some(p => p.三态 !== '正常'), '重档先进入非正常态');
+  推进(系统, 60, 0.2);
+  assert.equal(选.filter(p => p.三态 !== '正常').length, 0, '保持期后必须回正常');
 });

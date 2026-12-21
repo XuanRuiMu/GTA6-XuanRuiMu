@@ -83,9 +83,12 @@ test('运行时行高审计_兜底判据抓得到五种写死写法并指名行�
 });
 
 test('运行时行高审计_ui-scale 抬高根字号后消费侧没有写死行盒', () => {
+  const 数据源 = 读('client/ui/设置数据.ts');
+  assert.match(数据源, /setProperty\('--ui-scale',\s*String\(值\)\)/, '--ui-scale 的写入点不见了');
+  assert.match(数据源, /documentElement\.style\.fontSize = `\$\{16 \* 值\}px`/, '根字号抬高点不见了');
   const 设置源 = 读('client/ui/设置与引导.ts');
-  assert.match(设置源, /setProperty\('--ui-scale',\s*String\(值\)\)/, '--ui-scale 的写入点不见了');
-  assert.match(设置源, /documentElement\.style\.fontSize = `\$\{16 \* 值\}px`/, '根字号抬高点不见了');
+  assert.ok(设置源.includes('应用文字缩放(this.文字缩放)'), '设置面板进场要应用文字缩放');
+  assert.ok(设置源.includes('保存文字缩放(缩放)'), '设置面板改档位要立刻写回并应用文字缩放');
 
   const 消费文件 = ['client/styles/css/style.css', 'client/ui/设置与引导.css']
     .filter(路径 => 读(路径).includes('var(--ui-scale'));

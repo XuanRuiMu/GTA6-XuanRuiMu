@@ -29,15 +29,22 @@ import {
   是否在输入框打字
 } from './城市配置.js';
 import { 取文本, 订阅语言变更 } from '../../locales/index.js';
+import { 当前按键占位符 } from '../../input/绑定.js';
 import { 雷达基础缩放, 雷达最小缩放, 雷达缩放基础高度米, 雷达缩放衰减米, 雷达缩放平滑系数, 雷达覆盖余量, 雷达边缘余量, 雷达缓存边 } from '../../../shared/domain/导航参数.js';
 import { 约束世界坐标 } from '../../../shared/domain/罪恶都市世界.js';
-import { 地图类别定义, 归一化筛选, 读取筛选, 保存筛选, 切换筛选, 设置全部筛选, 兴趣点可见 } from './地图筛选.js';
-import { 地图兴趣点列表, 类别兴趣点计数, 已收集收藏集合, 兴趣点已收集 } from './地图兴趣点.js';
+import { 地图类别定义, 类别定义, 当前筛选, 应用筛选, 订阅筛选, 切换筛选, 设置全部筛选 } from './地图筛选.js';
+import { 地图兴趣点列表, 可见兴趣点列表, 类别兴趣点计数, 已收集收藏集合, 兴趣点已收集 } from './地图兴趣点.js';
 import { 警察标记形状 } from '../../gameplay/附近警察.js';
 import { 区域边界线表 } from './街区生成器/街区生成器.js';
 
 
 const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+const 取文本或 = (键, 备用 = '') => {
+  if (!键) return 备用;
+  const 值 = 取文本(键);
+  return 值 && 值 !== 键 ? 值 : 备用;
+};
 const MIN_ZOOM = 0.015; 
 const MAX_ZOOM = 3.0; 
 const GRID_BEARING = (纽约地理.frame && 纽约地理.frame.bearingDeg) || 29.02;
@@ -452,23 +459,47 @@ function drawRoute(ctx, x0, y0, x1, y1, width) {
 }
 
 function drawPoiBadge(ctx, x, y, 类别, 已收集, 半径 = 5.4) {
-  const 粉底 = 已收集 ? 'rgba(120, 128, 140, 0.72)' : '#ff4d94';
+  const 定义 = 类别定义(类别);
+  const 主色 = 已收集 ? 'rgba(120, 128, 140, 0.72)' : (定义?.颜色 || '#ff4d94');
   ctx.beginPath();
   ctx.arc(x, y, 半径 + 1.4, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(10, 12, 18, 0.72)';
   ctx.fill();
   ctx.beginPath();
   ctx.arc(x, y, 半径, 0, Math.PI * 2);
-  ctx.fillStyle = 粉底;
+  ctx.fillStyle = 主色;
   ctx.fill();
   ctx.lineWidth = 1.1;
-  ctx.strokeStyle = 已收集 ? 'rgba(214, 220, 228, 0.75)' : 'rgba(255, 214, 232, 0.92)';
+  ctx.strokeStyle = 已收集 ? 'rgba(214, 220, 228, 0.75)' : 'rgba(255, 255, 255, 0.92)';
   ctx.stroke();
   ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-  ctx.lineWidth = 1.3;
+  ctx.lineWidth = 1.2;
   ctx.lineCap = 'round';
   const 小 = 半径 * 0.52;
+  const 画袋 = () => {
+    ctx.beginPath();
+    ctx.moveTo(x - 小 * 0.8, y - 小 * 0.35);
+    ctx.lineTo(x + 小 * 0.8, y - 小 * 0.35);
+    ctx.lineTo(x + 小 * 0.62, y + 小 * 0.85);
+    ctx.lineTo(x - 小 * 0.62, y + 小 * 0.85);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y - 小 * 0.35, 小 * 0.34, Math.PI, 0);
+    ctx.stroke();
+  };
+  const 画盾 = () => {
+    ctx.beginPath();
+    ctx.moveTo(x, y - 小);
+    ctx.lineTo(x + 小 * 0.8, y - 小 * 0.62);
+    ctx.lineTo(x + 小 * 0.66, y + 小 * 0.24);
+    ctx.lineTo(x, y + 小);
+    ctx.lineTo(x - 小 * 0.66, y + 小 * 0.24);
+    ctx.lineTo(x - 小 * 0.8, y - 小 * 0.62);
+    ctx.closePath();
+    ctx.stroke();
+  };
   if (类别 === '任务') {
     ctx.beginPath();
     ctx.moveTo(x - 小 * 0.35, y + 小);
@@ -481,17 +512,99 @@ function drawPoiBadge(ctx, x, y, 类别, 已收集, 半径 = 5.4) {
     ctx.closePath();
     ctx.fill();
   } else if (类别 === '商店') {
+    画袋();
+  } else if (类别 === '住宅') {
+    ctx.beginPath();
+    ctx.moveTo(x - 小 * 0.9, y - 小 * 0.05);
+    ctx.lineTo(x, y - 小);
+    ctx.lineTo(x + 小 * 0.9, y - 小 * 0.05);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(x - 小 * 0.62, y - 小 * 0.05, 小 * 1.24, 小 * 0.95);
+    ctx.stroke();
+  } else if (类别 === '治安') {
+    画盾();
+  } else if (类别 === '医疗') {
+    ctx.beginPath();
+    ctx.moveTo(x - 小 * 0.28, y - 小 * 0.9);
+    ctx.lineTo(x + 小 * 0.28, y - 小 * 0.9);
+    ctx.lineTo(x + 小 * 0.28, y - 小 * 0.28);
+    ctx.lineTo(x + 小 * 0.9, y - 小 * 0.28);
+    ctx.lineTo(x + 小 * 0.9, y + 小 * 0.28);
+    ctx.lineTo(x + 小 * 0.28, y + 小 * 0.28);
+    ctx.lineTo(x + 小 * 0.28, y + 小 * 0.9);
+    ctx.lineTo(x - 小 * 0.28, y + 小 * 0.9);
+    ctx.lineTo(x - 小 * 0.28, y + 小 * 0.28);
+    ctx.lineTo(x - 小 * 0.9, y + 小 * 0.28);
+    ctx.lineTo(x - 小 * 0.9, y - 小 * 0.28);
+    ctx.lineTo(x - 小 * 0.28, y - 小 * 0.28);
+    ctx.closePath();
+    ctx.fill();
+  } else if (类别 === '金融') {
     ctx.beginPath();
     ctx.arc(x, y, 小 * 0.82, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(x, y, 小 * 0.22, 0, Math.PI * 2);
+    ctx.moveTo(x, y - 小 * 0.42);
+    ctx.lineTo(x, y + 小 * 0.42);
+    ctx.stroke();
+  } else if (类别 === '娱乐') {
+    ctx.beginPath();
+    ctx.arc(x - 小 * 0.52, y + 小 * 0.62, 小 * 0.34, 0, Math.PI * 2);
     ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - 小 * 0.2, y + 小 * 0.6);
+    ctx.lineTo(x - 小 * 0.2, y - 小 * 0.86);
+    ctx.lineTo(x + 小 * 0.78, y - 小 * 0.5);
+    ctx.stroke();
+  } else if (类别 === '文化') {
+    ctx.beginPath();
+    ctx.moveTo(x - 小 * 0.86, y - 小 * 0.3);
+    ctx.lineTo(x - 小 * 0.86, y + 小 * 0.9);
+    ctx.moveTo(x + 小 * 0.86, y - 小 * 0.3);
+    ctx.lineTo(x + 小 * 0.86, y + 小 * 0.9);
+    ctx.moveTo(x - 小, y - 小 * 0.34);
+    ctx.lineTo(x + 小, y - 小 * 0.34);
+    ctx.moveTo(x - 小 * 0.9, y - 小 * 0.98);
+    ctx.lineTo(x, y - 小 * 0.34);
+    ctx.lineTo(x + 小 * 0.9, y - 小 * 0.98);
+    ctx.stroke();
+  } else if (类别 === '办公') {
+    ctx.beginPath();
+    ctx.rect(x - 小 * 0.9, y - 小 * 0.42, 小 * 1.8, 小 * 1.24);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 小 * 0.34, y - 小 * 0.42);
+    ctx.lineTo(x - 小 * 0.34, y - 小 * 0.84);
+    ctx.lineTo(x + 小 * 0.34, y - 小 * 0.84);
+    ctx.lineTo(x + 小 * 0.34, y - 小 * 0.42);
+    ctx.stroke();
+  } else if (类别 === '工业') {
+    ctx.beginPath();
+    ctx.rect(x - 小 * 0.9, y - 小 * 0.72, 小 * 1.8, 小 * 1.62);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 小 * 0.9, y - 小 * 0.06);
+    ctx.lineTo(x + 小 * 0.9, y - 小 * 0.06);
+    ctx.stroke();
+  } else if (类别 === '交通') {
+    ctx.beginPath();
+    ctx.arc(x, y, 小 * 0.86, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 小 * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, y - 小 * 0.86);
+    ctx.lineTo(x, y - 小 * 0.4);
+    ctx.moveTo(x, y + 小 * 0.86);
+    ctx.lineTo(x, y + 小 * 0.4);
+    ctx.stroke();
   } else if (类别 === '玩法') {
     ctx.beginPath();
     ctx.arc(x, y, 小 * 0.85, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 粉底;
+    ctx.fillStyle = 主色;
     ctx.beginPath();
     ctx.arc(x + 小 * 0.55, y - 小 * 0.55, 小 * 0.5, 0, Math.PI * 2);
     ctx.fill();
@@ -690,6 +803,8 @@ class 纽约地图系统 {
     this.elHoverInfo = document.getElementById('fullmap-hover-info');
     this.elPlayerInfo = document.getElementById('fullmap-player-info');
     this.elSearchInput = document.getElementById('fullmap-search');
+    this.elPoiTip = document.getElementById('fullmap-poi-tip');
+    this.上次悬停兴趣点 = null;
 
     this.isFullMapOpen = false;
     this.viewCenterX = 0;
@@ -704,12 +819,22 @@ class 纽约地图系统 {
     this.searchPath = null;
     this.textWidths = new Map();
     this._waypoint = null;
+    this._服务端航点 = null;
     this.waypoint = null;
-    this.地图筛选 = 读取筛选();
+    this.地图筛选 = 当前筛选();
     this.兴趣点缓存 = 地图兴趣点列表();
     this.筛选按钮表 = new Map();
     this.筛选文字表 = new Map();
+    this.小地图绘制兴趣点 = 0;
+    this.全屏绘制兴趣点 = 0;
     this.初始化筛选();
+    this.取消筛选订阅 = 订阅筛选(状态 => {
+      this.地图筛选 = 状态;
+      this.同步筛选外观();
+      this.miniDrawn = null;
+      this.renderMinimap();
+      if (this.isFullMapOpen) this.renderFullMap();
+    });
 
     if (document.fonts) {
       document.fonts.ready.then(() => {
@@ -723,6 +848,21 @@ class 纽约地图系统 {
   }
 
   get waypoint() { return this._waypoint; }
+
+  应用服务端航点(航点) {
+    const 服务端 = 航点 && typeof 航点.x === 'number' && typeof 航点.z === 'number'
+      ? { x: 航点.x, z: 航点.z, name: typeof 航点.name === 'string' ? 航点.name : '' }
+      : null;
+    const 上次 = this._服务端航点;
+    if (上次 && 服务端 && 上次.x === 服务端.x && 上次.z === 服务端.z) return;
+    if (!服务端) {
+      if (!上次) return;
+      const 当前 = this._waypoint;
+      if (!当前 || 当前.x !== 上次.x || 当前.z !== 上次.z) { this._服务端航点 = null; return; }
+    }
+    this._服务端航点 = 服务端;
+    this.waypoint = 服务端;
+  }
 
   set waypoint(value) {
     this._waypoint = value && typeof value.x === 'number' && typeof value.z === 'number'
@@ -761,7 +901,7 @@ class 纽约地图系统 {
     const compassPanel = document.getElementById('map-compass');
     this.应用地图提示文案 = () => {
       if (miniCard) miniCard.title = 取文本('地图.打开全图');
-      if (closeBtn) closeBtn.title = 取文本('地图.关闭提示');
+      if (closeBtn) closeBtn.title = 取文本('地图.关闭提示', 当前按键占位符());
       if (compassPanel) compassPanel.title = 取文本('地图.指北提示');
       if (zoomInBtn) zoomInBtn.title = 取文本('地图.放大');
       if (zoomOutBtn) zoomOutBtn.title = 取文本('地图.缩小');
@@ -776,6 +916,26 @@ class 纽约地图系统 {
 
     if (miniCard) {
       miniCard.addEventListener('click', () => this.toggleFullMap(true));
+      const 退提示 = () => {
+        this.miniHoverId = '';
+        miniCard.title = 取文本('地图.打开全图');
+        globalThis.dispatchEvent(new CustomEvent('leonida:map-poi-hover', { detail: null }));
+      };
+      miniCard.addEventListener('pointermove', (e) => {
+        if (!this.miniCanvas) return;
+        const rect = this.miniCanvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const 命中 = this.兴趣点命中(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height, 14, this.miniRotation || 0, this.miniView || null);
+        if (!命中) {
+          if (this.miniHoverId) 退提示();
+          return;
+        }
+        if (this.miniHoverId === 命中.点.id) return;
+        this.miniHoverId = 命中.点.id;
+        miniCard.title = `${this.兴趣点名称(命中.点)} · ${this.兴趣点类别名称(命中.点)}`;
+        globalThis.dispatchEvent(new CustomEvent('leonida:map-poi-hover', { detail: { id: 命中.点.id, 名称键: 命中.点.名称键, 类别: 命中.点.类别 } }));
+      });
+      miniCard.addEventListener('pointerleave', () => { if (this.miniHoverId) 退提示(); });
     }
     if (closeBtn) {
       closeBtn.addEventListener('click', () => this.toggleFullMap(false));
@@ -864,8 +1024,11 @@ class 纽约地图系统 {
           const coordinates = document.getElementById('map-coordinates');
           if (coordinates) coordinates.textContent = 取文本('坐标.鼠标').replace('{x}', wPos.x.toFixed(1)).replace('{z}', wPos.z.toFixed(1));
           globalThis.dispatchEvent(new CustomEvent('leonida:map-coordinate', { detail: { x: wPos.x, z: wPos.z, source: 'cursor' } }));
+          const 悬停 = this.更新兴趣点提示(mx, my, rect.width, rect.height);
           if (this.elHoverInfo) {
-            this.elHoverInfo.textContent = `${取地点标签(wPos.x, wPos.z)} · ${取文本('地图.悬停传送')}`;
+            this.elHoverInfo.textContent = 悬停
+              ? `${this.兴趣点名称(悬停)} · ${this.兴趣点类别名称(悬停)} · ${取文本('地图.场所提示')}`
+              : `${取地点标签(wPos.x, wPos.z)} · ${取文本('地图.悬停传送')}`;
           }
         }
       });
@@ -879,14 +1042,15 @@ class 纽约地图系统 {
           const mx = e.clientX - rect.left;
           const my = e.clientY - rect.top;
           if (mx >= 0 && mx <= rect.width && my >= 0 && my <= rect.height) {
-            const wPos = this.clampToManhattan(this.screenToWorld(mx, my, rect.width, rect.height));
+            const 命中 = this.兴趣点命中(mx, my, rect.width, rect.height);
+            const wPos = 命中 ? { x: 命中.点.x, z: 命中.点.z } : this.clampToManhattan(this.screenToWorld(mx, my, rect.width, rect.height));
             const coordinates = document.getElementById('map-coordinates');
             if (coordinates) coordinates.textContent = 取文本('坐标.点击').replace('{x}', wPos.x.toFixed(1)).replace('{z}', wPos.z.toFixed(1));
             globalThis.dispatchEvent(new CustomEvent('leonida:map-coordinate', { detail: { x: wPos.x, z: wPos.z, source: 'click' } }));
             this.waypoint = {
               x: wPos.x,
               z: wPos.z,
-              name: 取地点标签(wPos.x, wPos.z)
+              name: 命中 ? this.兴趣点名称(命中.点) : 取地点标签(wPos.x, wPos.z)
             };
             if (this.onTeleport) {
               this.onTeleport(wPos.x, wPos.z);
@@ -1204,6 +1368,9 @@ class 纽约地图系统 {
 
   renderMinimap() {
     if (!this.miniCtx || !this.miniCanvas) return;
+    const 可见列表 = this.可见兴趣点();
+    this.小地图绘制兴趣点 = 可见列表.length;
+    if (this.miniCardEl) this.miniCardEl.dataset.兴趣点 = String(可见列表.length);
     if (!this.miniCanvas.offsetParent || document.body.classList.contains('hud-minimized')) return;
     MAP = this.radarNight ? MAP_NIGHT : MAP_DAY;
     const ctx = this.miniCtx;
@@ -1280,6 +1447,8 @@ class 纽约地图系统 {
     ctx.fillStyle = MAP.water;
     ctx.fillRect(0, 0, bw, bh);
     const rot = camAngle - Math.PI;
+    this.miniRotation = rot;
+    this.miniView = { 中心X: px, 中心Z: pz, 缩放: scale };
     if (this.miniCardEl) this.miniCardEl.style.setProperty('--north-angle', `${((rot * 180 / Math.PI) % 360 + 360) % 360}deg`);
     ctx.translate(bw / 2, bh / 2);
     ctx.rotate(rot);
@@ -1304,11 +1473,10 @@ class 纽约地图系统 {
       drawWaypoint(ctx, wx / 缩放, wy / 缩放, 4.5);
     }
 
-    const 兴趣点 = this.兴趣点缓存;
-    if (Array.isArray(兴趣点) && 兴趣点.length) {
+    const 兴趣点 = 可见列表;
+    if (兴趣点.length) {
       const 已收集 = 已收集收藏集合(globalThis.__leonidaWorld?.收藏列表?.());
       for (const 点 of 兴趣点) {
-        if (!兴趣点可见(this.地图筛选, 点.类别)) continue;
         const x = toX(点.x);
         const y = toY(点.z);
         if (Math.abs(x) > w * 0.47 || Math.abs(y) > h * 0.47) continue;
@@ -1338,26 +1506,6 @@ class 纽约地图系统 {
 
     ctx.save();
     ctx.rotate(-heading + Math.PI);
-    for (const 点 of this.兴趣点缓存) {
-      if (点.类别 !== '收藏') continue;
-      const bx = toX(点.x);
-      const by = toY(点.z);
-      if (Math.abs(bx) > w * 0.47 || Math.abs(by) > h * 0.47) continue;
-      const 完成 = 兴趣点已收集(点, 已收集);
-      ctx.beginPath();
-      ctx.arc(bx, by, 完成 ? 2.2 : 3.2, 0, Math.PI * 2);
-      if (完成) {
-        ctx.strokeStyle = 'rgba(150, 162, 174, 0.85)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = '#c9a3ff';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-    }
     drawPlayerMarker(ctx, 9);
     ctx.restore();
 
@@ -1390,11 +1538,31 @@ class 纽约地图系统 {
         return 按钮;
       }));
     }
+    this.建立图例();
     const 全部 = document.getElementById('fullmap-filter-all');
     if (全部) 全部.addEventListener('click', () => this.应用筛选状态(设置全部筛选(true)));
     const 清空 = document.getElementById('fullmap-filter-none');
     if (清空) 清空.addEventListener('click', () => this.应用筛选状态(设置全部筛选(false)));
-    this.应用筛选状态(this.地图筛选, false);
+    this.同步筛选外观();
+  }
+
+  建立图例() {
+    const 图例 = document.querySelector('.fullmap-legend');
+    if (!图例) return;
+    this.图例文字表 = this.图例文字表 || new Map();
+    for (const 类别 of 地图类别定义) {
+      if (图例.querySelector(`[data-图例类别="${类别.编号}"]`)) continue;
+      const 项 = document.createElement('span');
+      项.className = 'legend-item';
+      项.dataset.图例类别 = 类别.编号;
+      const 色块 = document.createElement('span');
+      色块.className = 'legend-swatch';
+      色块.style.background = 类别.颜色;
+      const 文字 = document.createElement('span');
+      项.append(色块, 文字);
+      图例.appendChild(项);
+      this.图例文字表.set(类别.编号, 文字);
+    }
   }
 
   切换类别(类别) {
@@ -1402,8 +1570,10 @@ class 纽约地图系统 {
   }
 
   应用筛选状态(状态, 持久化 = true) {
-    this.地图筛选 = 归一化筛选(状态);
-    if (持久化) 保存筛选(this.地图筛选);
+    应用筛选(状态, 持久化);
+  }
+
+  同步筛选外观() {
     for (const 类别 of 地图类别定义) {
       const 开启 = this.地图筛选[类别.编号] === true;
       const 按钮 = this.筛选按钮表.get(类别.编号);
@@ -1411,7 +1581,9 @@ class 纽约地图系统 {
       for (const 图例 of document.querySelectorAll(`[data-图例类别="${类别.编号}"]`)) 图例.dataset.关闭 = String(!开启);
     }
     this.刷新筛选文案();
-    if (this.isFullMapOpen) this.renderFullMap();
+    this.elPoiTip?.classList.add('hidden');
+    this.上次悬停兴趣点 = null;
+    this.miniDrawn = null;
   }
 
   刷新筛选文案() {
@@ -1421,6 +1593,8 @@ class 纽约地图系统 {
       const 名称 = 取文本(类别.标题键);
       记录.文字.textContent = 名称;
       记录.数量.textContent = 取文本('地图.数量').replace('{n}', String(记录.计数));
+      const 图例文字 = this.图例文字表?.get(编号);
+      if (图例文字) 图例文字.textContent = 名称;
       const 按钮 = this.筛选按钮表.get(编号);
       if (按钮) 按钮.setAttribute('aria-label', 取文本(this.地图筛选[编号] ? '地图.筛选开启' : '地图.筛选关闭').replace('{n}', 名称));
     }
@@ -1428,22 +1602,126 @@ class 纽约地图系统 {
     if (提示) 提示.textContent = 取文本('地图.筛选说明');
   }
 
+  可见兴趣点() {
+    return 可见兴趣点列表(this.地图筛选);
+  }
+
+  兴趣点屏幕位置(点, 宽, 高, 旋转 = 0, 视图参数 = null) {
+    const 中心X = 视图参数?.中心X ?? this.viewCenterX;
+    const 中心Z = 视图参数?.中心Z ?? this.viewCenterZ;
+    const 缩放 = 视图参数?.缩放 ?? this.viewZoom;
+    const dx = (点.x - 中心X) * 缩放;
+    const dz = (点.z - 中心Z) * 缩放;
+    if (!旋转) return { x: 宽 / 2 + dx, y: 高 / 2 + dz };
+    const 余弦 = Math.cos(旋转);
+    const 正弦 = Math.sin(旋转);
+    return { x: 宽 / 2 + dx * 余弦 - dz * 正弦, y: 高 / 2 + dx * 正弦 + dz * 余弦 };
+  }
+
+  兴趣点命中(mx, my, 宽, 高, 半径 = 12, 旋转 = 0, 视图参数 = null) {
+    let 最近 = null;
+    let 最近距离 = 半径;
+    for (const 点 of this.可见兴趣点()) {
+      const 屏幕 = this.兴趣点屏幕位置(点, 宽, 高, 旋转, 视图参数);
+      const 距离 = Math.hypot(屏幕.x - mx, 屏幕.y - my);
+      if (距离 <= 最近距离) {
+        最近 = { 点, x: 屏幕.x, y: 屏幕.y };
+        最近距离 = 距离;
+      }
+    }
+    return 最近;
+  }
+
+  兴趣点名称(点) {
+    return 取文本或(点?.名称键 ?? '', 点?.id ?? '');
+  }
+
+  兴趣点类别名称(点) {
+    const 类别 = 类别定义(点?.类别);
+    return 类别 ? 取文本(类别.标题键) : String(点?.类别 ?? '');
+  }
+
+  更新兴趣点提示(mx, my, 宽, 高) {
+    const 提示 = this.elPoiTip;
+    if (!提示) return null;
+    const 命中 = this.兴趣点命中(mx, my, 宽, 高);
+    const 点 = 命中?.点 ?? null;
+    if (!点) {
+      提示.classList.add('hidden');
+      this.上次悬停兴趣点 = null;
+      return null;
+    }
+    if (this.上次悬停兴趣点 !== 点.id) {
+      this.上次悬停兴趣点 = 点.id;
+      const 名称 = document.createElement('strong');
+      名称.textContent = this.兴趣点名称(点);
+      const 类型 = document.createElement('span');
+      类型.textContent = this.兴趣点类别名称(点);
+      const 动作 = document.createElement('span');
+      动作.textContent = 取文本('地图.场所提示');
+      提示.replaceChildren(名称, 类型, 动作);
+    }
+    提示.classList.remove('hidden');
+    提示.style.left = `${命中.x}px`;
+    提示.style.top = `${命中.y}px`;
+    提示.dataset.兴趣点 = 点.id;
+    return 点;
+  }
+
   绘制兴趣点(ctx, v) {
-    const 列表 = this.兴趣点缓存;
-    if (!列表 || !列表.length) return;
+    const 列表 = this.可见兴趣点();
+    this.全屏绘制兴趣点 = 列表.length;
+    if (this.fullCanvas) this.fullCanvas.dataset.兴趣点 = String(列表.length);
+    if (!列表.length) return;
     const 已收集 = 已收集收藏集合(globalThis.__leonidaWorld?.收藏列表?.());
     const { w, h } = v;
     for (const 点 of 列表) {
-      if (!兴趣点可见(this.地图筛选, 点.类别)) continue;
       const x = v.toX(点.x);
       const y = v.toY(点.z);
       if (Math.abs(x) > w * 0.5 - 4 || Math.abs(y) > h * 0.5 - 4) continue;
-      if (兴趣点已收集(点, 已收集)) {
-        drawPoiBadge(ctx, x, y, 点.类别, true);
-        continue;
-      }
-      drawPoiBadge(ctx, x, y, 点.类别, false);
+      drawPoiBadge(ctx, x, y, 点.类别, 兴趣点已收集(点, 已收集));
     }
+  }
+
+  绘制底图到(ctx, { 中心X, 中心Z, 缩放, 宽, 高, 缓存 = null, 标签 = true, 像素比 = 1 } = {}) {
+    if (!ctx || !(宽 > 0) || !(高 > 0) || !(缩放 > 0)) return false;
+    MAP = MAP_ATLAS;
+    const v = new MapView(Number(中心X) || 0, Number(中心Z) || 0, 缩放, 宽, 高, 1);
+    const fp = footprintLayers(this.allBlocks);
+    const 键 = `${v.cx.toFixed(2)}|${v.cz.toFixed(2)}|${v.s.toFixed(4)}|${宽}x${高}|${标签 ? 1 : 0}|${fp ? fp.version : 0}`;
+    if (缓存) {
+      if (!缓存.canvas || 缓存.键 !== 键) {
+        const 画布 = 缓存.canvas || document.createElement('canvas');
+        if (画布.width !== Math.round(宽) || 画布.height !== Math.round(高)) {
+          画布.width = Math.max(1, Math.round(宽));
+          画布.height = Math.max(1, Math.round(高));
+        }
+        const 上下文 = 画布.getContext('2d');
+        if (!上下文) return false;
+        上下文.setTransform(1, 0, 0, 1, 0, 0);
+        上下文.fillStyle = MAP.water;
+        上下文.fillRect(0, 0, 画布.width, 画布.height);
+        this.drawWorld(上下文, v, false);
+        if (标签) {
+          v.screen(上下文);
+          绘制区域(上下文, wx => v.toX(wx), wz => v.toY(wz), { 宽, 高 });
+          if (缩放 >= 0.12) this.drawRoadLabels(上下文, v, { fontPx: 10, maxLabels: 60, sameNameGap: 240, majorOnly: 缩放 < 0.4 });
+        }
+        缓存.canvas = 画布;
+        缓存.键 = 键;
+      }
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(缓存.canvas, 0, 0, Math.round(宽 * 像素比), Math.round(高 * 像素比));
+      ctx.restore();
+      return true;
+    }
+    const 直连 = new MapView(Number(中心X) || 0, Number(中心Z) || 0, 缩放, 宽, 高, 像素比);
+    直连.world(ctx);
+    ctx.fillStyle = MAP.water;
+    ctx.fillRect(v.minX, v.minZ, 宽 / 缩放, 高 / 缩放);
+    this.drawWorld(ctx, 直连, false);
+    return true;
   }
 
   预热(边长 = 384) {
@@ -1473,11 +1751,7 @@ class 纽约地图系统 {
 
     const ent = this.controllerManager.getActiveEntity();
     if (this.elPlayerInfo) {
-      let 角色名 = 'LUCIA';
-      try {
-        const profile = JSON.parse(localStorage.getItem('leonida.profile') || '{}');
-        if (profile.character === 'jason') 角色名 = 'JASON';
-      } catch {   }
+      const 角色名 = globalThis.__leonidaSelfCharacter === 'jason' ? 'JASON' : 'LUCIA';
       const text = `${角色名} · $${Number(globalThis.__leonidaSelfCash ?? 0).toLocaleString('en-US')} · ${取地点标签(ent.position.x, ent.position.z)}`;
       if (text !== this.playerInfoText) {
         this.playerInfoText = text;

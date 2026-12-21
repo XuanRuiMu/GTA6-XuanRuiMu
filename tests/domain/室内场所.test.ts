@@ -31,7 +31,8 @@ import {
   房间内可站立,
   解算房间移动,
   场所阻挡,
-  人物半径
+  人物半径,
+  房间适配
 } from '../../shared/domain/室内场所.js';
 import type { 室内布局, 室内场所定义 } from '../../shared/domain/室内场所.js';
 import {
@@ -355,11 +356,19 @@ test('室内_门口 1.5 米内没有别的建筑挡门', () => {
 test('室内_房间尺寸与层高符合可走进的下限', () => {
   for (const 编号 of 室内场所序列) {
     const 场所 = 室内场所表[编号];
-    assert.ok(场所.房间.宽 >= 8 && 场所.房间.宽 <= 16, `${编号} 房间宽 ${场所.房间.宽}`);
-    assert.ok(场所.房间.深 >= 10 && 场所.房间.深 <= 16, `${编号} 房间深 ${场所.房间.深}`);
+    const 宽 = 场所.房间.宽;
+    const 深 = 场所.房间.深;
+    const 面积 = 宽 * 深;
+    assert.ok(宽 <= 16 + 1e-9 && 深 <= 16 + 1e-9, `${编号} 房间超出布局上限 ${宽}x${深}`);
+    assert.ok(Math.min(宽, 深) >= 4.2, `${编号} 房间最窄边 ${Math.min(宽, 深).toFixed(1)} 走不开两个人`);
+    assert.ok(Math.max(宽, 深) >= 10, `${编号} 房间 ${宽}x${深} 没有一条 10 米长边，摆不下通道`);
+    assert.ok(面积 >= 48, `${编号} 房间净面积 ${面积.toFixed(1)} 装不下陈设`);
     assert.ok(场所.房间.层高 >= 2.8 && 场所.房间.层高 <= 4.6, `${编号} 层高 ${场所.房间.层高}`);
     assert.ok(房间内净半宽(场所.房间) > 人物半径 * 2);
     assert.ok(房间内净半深(场所.房间) > 人物半径 * 2);
+    const 适配 = 房间适配(编号);
+    if (!适配) continue;
+    assert.ok(场所.房间.宽 === 适配.宽 && 场所.房间.深 === 适配.深, `${编号} 房间未按楼体适配落地`);
   }
 });
 
@@ -417,7 +426,7 @@ test('室内_世界与房间坐标往返一致', () => {
       const 局部 = 世界位置转局部(场所, 世界.x, 世界.z);
       assert.ok(Math.abs(局部.x - x) < 1e-6 && Math.abs(局部.z - z) < 1e-6, `${编号} 往返偏差`);
     }
-    const 门墙 = 局部位置转世界(场所, 0, -房间内净半深(场所.房间) - 0.12);
+    const 门墙 = 局部位置转世界(场所, -(场所.房间偏移 ?? 0), -房间内净半深(场所.房间) - 0.12);
     assert.ok(Math.hypot(门墙.x - 场所.门.x, 门墙.z - 场所.门.z) < 0.2, `${编号} 房间门墙与门点不重合`);
   }
 });
@@ -620,10 +629,11 @@ test('室内_相机后撤距离非法期望返回零', () => {
 test('室内_出门点与室外离开位置一致且随局部横移平移', () => {
   for (const 编号 of 室内场所序列) {
     const 场所 = 室内场所表[编号];
-    const 出门 = 室内出门世界点(房间中心(场所), 房间旋转(场所), 场所.房间.深 / 2, 0);
+    const 门轴心 = 局部位置转世界(场所, -(场所.房间偏移 ?? 0), 0);
+    const 出门 = 室内出门世界点(门轴心, 房间旋转(场所), 场所.房间.深 / 2, 0);
     const 室外 = 室外离开位置(场所, 室内输入参数.出门距离);
     assert.ok(Math.hypot(出门.x - 室外.x, 出门.z - 室外.z) < 1e-9, `${编号} 出门点偏离室外离开位置`);
-    const 偏 = 室内出门世界点(房间中心(场所), 房间旋转(场所), 场所.房间.深 / 2, 0.6);
+    const 偏 = 室内出门世界点(门轴心, 房间旋转(场所), 场所.房间.深 / 2, 0.6);
     const 横轴 = { x: Math.cos(房间旋转(场所)), z: -Math.sin(房间旋转(场所)) };
     assert.ok(Math.abs((偏.x - 出门.x) - 横轴.x * 0.6) < 1e-9 && Math.abs((偏.z - 出门.z) - 横轴.z * 0.6) < 1e-9, `${编号} 横移方向错误`);
   }
@@ -653,3 +663,112 @@ test('室内_规范室内输入拒绝超限与缺字段', () => {
   const 越界 = 规范室内输入({ ...合格, x: 99, z: -99 });
   assert.deepEqual(越界, { ...合格, x: 6, z: -6 });
 });
+
+function 净宽网格(场所: 室内场所定义, 净宽半径: number, 步 = 0.6): { 列: number; 行: number; 通: Uint8Array; 半宽: number; 半深: number } {
+  const 半宽 = 房间内净半宽(场所.房间);
+  const 半深 = 房间内净半深(场所.房间);
+  const 列 = Math.max(1, Math.floor((半宽 * 2) / 步));
+  const 行 = Math.max(1, Math.floor((半深 * 2) / 步));
+  const 通 = new Uint8Array(列 * 行);
+  for (let j = 0; j < 行; j++) {
+    for (let i = 0; i < 列; i++) {
+      const 世界 = 局部位置转世界(场所, -半宽 + 步 * (i + 0.5), -半深 + 步 * (j + 0.5));
+      通[j * 列 + i] = 房间内可站立(场所, 世界.x, 世界.z, 净宽半径) ? 1 : 0;
+    }
+  }
+  return { 列, 行, 通, 半宽, 半深 };
+}
+
+function 可达格数(网格: { 列: number; 行: number; 通: Uint8Array; 半宽: number; 半深: number }, 起: { x: number; z: number }, 步 = 0.6): number {
+  const 格 = (x: number, z: number): number => {
+    const i = Math.min(网格.列 - 1, Math.max(0, Math.floor((x + 网格.半宽) / 步)));
+    const j = Math.min(网格.行 - 1, Math.max(0, Math.floor((z + 网格.半深) / 步)));
+    return j * 网格.列 + i;
+  };
+  const 起格 = 格(起.x, 起.z);
+  if (网格.通[起格] !== 1) return 0;
+  const 访 = new Uint8Array(网格.列 * 网格.行);
+  访[起格] = 1;
+  const 队 = [起格];
+  for (let 头 = 0; 头 < 队.length; 头++) {
+    const 当前 = 队[头];
+    const i = 当前 % 网格.列;
+    const j = (当前 - i) / 网格.列;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ni = i + di;
+      const nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= 网格.列 || nj >= 网格.行) continue;
+      const 号 = nj * 网格.列 + ni;
+      if (访[号] || 网格.通[号] !== 1) continue;
+      访[号] = 1;
+      队.push(号);
+    }
+  }
+  return 队.length;
+}
+
+function 连通(网格: { 列: number; 行: number; 通: Uint8Array; 半宽: number; 半深: number }, 起: { x: number; z: number }, 止: { x: number; z: number }, 步 = 0.6): boolean {
+  const 格 = (x: number, z: number): number => {
+    const i = Math.min(网格.列 - 1, Math.max(0, Math.floor((x + 网格.半宽) / 步)));
+    const j = Math.min(网格.行 - 1, Math.max(0, Math.floor((z + 网格.半深) / 步)));
+    return j * 网格.列 + i;
+  };
+  const 起格 = 格(起.x, 起.z);
+  const 目格 = 格(止.x, 止.z);
+  if (网格.通[起格] !== 1 || 网格.通[目格] !== 1) return false;
+  const 访 = new Uint8Array(网格.列 * 网格.行);
+  访[起格] = 1;
+  const 队 = [起格];
+  for (let 头 = 0; 头 < 队.length; 头++) {
+    const 当前 = 队[头];
+    if (当前 === 目格) return true;
+    const i = 当前 % 网格.列;
+    const j = (当前 - i) / 网格.列;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ni = i + di;
+      const nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= 网格.列 || nj >= 网格.行) continue;
+      const 号 = nj * 网格.列 + ni;
+      if (访[号] || 网格.通[号] !== 1) continue;
+      访[号] = 1;
+      队.push(号);
+    }
+  }
+  return false;
+}
+
+test('室内_出生点沿 1.2 米净宽能走开，且每个分区都走得到', () => {
+  for (const 编号 of 室内场所序列) {
+    const 场所 = 室内场所表[编号];
+    const 宽带 = 净宽网格(场所, 0.6);
+    const 可走数 = 宽带.通.reduce((和, 值) => 和 + 值, 0);
+    assert.ok(可走数 >= 12, `${编号} 房间里有 1.2 米净宽的位置只有 ${可走数} 格`);
+    const 出生局部 = 世界位置转局部(场所, 出生位置(场所).x, 出生位置(场所).z);
+    const 出口局部 = 世界位置转局部(场所, 出口位置(场所).x, 出口位置(场所).z);
+    assert.equal(连通(宽带, 出生局部, 出口局部), true, `${编号} 出生点到出口点没有 1.2 米净宽通路`);
+    const 可达数 = 可达格数(宽带, 出生局部);
+    assert.ok(可达数 / 可走数 >= 0.5, `${编号} 1.2 米净宽区域只走得到 ${((可达数 / 可走数) * 100).toFixed(0)}%`);
+    const 窄人 = 净宽网格(场所, 人物半径, 0.3);
+    for (const 区 of 场所.分区) {
+      const 心 = { x: (区.x0 + 区.x1) / 2, z: (区.z0 + 区.z1) / 2 };
+      let 最近 = Infinity;
+      let 落点 = 心;
+      for (let j = 0; j < 窄人.行; j++) {
+        for (let i = 0; i < 窄人.列; i++) {
+          if (窄人.通[j * 窄人.列 + i] !== 1) continue;
+          const x = -窄人.半宽 + 0.3 * (i + 0.5);
+          const z = -窄人.半深 + 0.3 * (j + 0.5);
+          if (x < 区.x0 || x > 区.x1 || z < 区.z0 || z > 区.z1) continue;
+          const 距 = (x - 心.x) ** 2 + (z - 心.z) ** 2;
+          if (距 < 最近) {
+            最近 = 距;
+            落点 = { x, z };
+          }
+        }
+      }
+      assert.ok(最近 < Infinity, `${编号} 分区 ${区.用途} 没有站得住人的位置`);
+      assert.equal(连通(窄人, 出生局部, 落点, 0.3), true, `${编号} 走不到分区 ${区.用途}`);
+    }
+  }
+});
+

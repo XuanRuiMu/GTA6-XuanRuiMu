@@ -20,6 +20,9 @@ export const 默认观察半径米 = 8;
 export const 默认介入半径米 = 8;
 export const 默认落点距离米 = 20;
 export const 拒绝告警冷却毫秒 = 30_000;
+export const 行为触发上限 = 2;
+export const 行为触发持续毫秒 = 15_000;
+export const 行为触发上报半径米 = 80;
 
 export interface 随机事件参数 {
   城区判定半径米: number;
@@ -44,6 +47,9 @@ export interface 随机事件参数 {
   默认介入半径米: number;
   默认落点距离米: number;
   拒绝告警冷却毫秒: number;
+  行为触发上限: number;
+  行为触发持续毫秒: number;
+  行为触发上报半径米: number;
 }
 
 export const 默认随机事件参数: 随机事件参数 = Object.freeze({
@@ -68,7 +74,10 @@ export const 默认随机事件参数: 随机事件参数 = Object.freeze({
   默认观察半径米,
   默认介入半径米,
   默认落点距离米,
-  拒绝告警冷却毫秒
+  拒绝告警冷却毫秒,
+  行为触发上限,
+  行为触发持续毫秒,
+  行为触发上报半径米
 });
 
 export interface 随机事件参数解析结果 {
@@ -100,7 +109,10 @@ const 数值规则表: Readonly<Record<keyof 随机事件参数, 数值规则>> 
   默认观察半径米: '非负数',
   默认介入半径米: '非负数',
   默认落点距离米: '正数',
-  拒绝告警冷却毫秒: '非负整数'
+  拒绝告警冷却毫秒: '非负整数',
+  行为触发上限: '正整数',
+  行为触发持续毫秒: '正数',
+  行为触发上报半径米: '非负数'
 });
 
 function 合格数值(值: unknown, 规则: 数值规则): boolean {

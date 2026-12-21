@@ -1,7 +1,7 @@
 import { 玩法定义表 } from '../../../shared/domain/玩法领域.js';
 import { 选最近登车候选 } from '../../../shared/domain/登车载具.js';
 import { 世界交互按键 } from './按键配置.js';
-import { 动作键 } from '../../input/绑定.js';
+import { 动作键, 当前按键占位符 } from '../../input/绑定.js';
 import * as 意图 from '../../input/意图.js';
 import { 取文本 } from '../../locales/index.js';
 import { 取文本或 } from './抢劫交互.js';
@@ -14,8 +14,8 @@ import { 挑战面板 } from '../../ui/挑战面板.js';
 import { 台球状态条, 高尔夫状态条, 竞速状态条, 射击靶状态条, 无人机状态条, 钓鱼状态条, 挑战状态条, 篮筐状态条, 渲染状态条, 取状态条容器, 注入状态条样式 } from '../../ui/玩法状态条.js';
 import { 显示结果卡, 格式化毫秒 } from '../../ui/玩法样式.js';
 import { 成就面板, 成就角标 } from '../../ui/成就面板.js';
-import { 取成就状态, 取完成度快照, 请求服务端保存, 建世界适配器, 成就实例 } from '../../gameplay/存档.js';
-import { 建成就发放接口, 发放成就奖励 } from '../../gameplay/世界客户端.js';
+import { 取成就状态, 取完成度快照, 成就实例 } from '../../gameplay/存档.js';
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 const 场地半径 = 8;
 const 蓄力周期 = 1400;
@@ -119,7 +119,7 @@ export function 结果文案(载荷) {
   }
   if (玩法id === '台球') {
     行.push(`${取文本('台球.得分')}：${Number(载荷.得分) || 0}`);
-    if (typeof 载荷.现金 === 'number') 行.push(`${取文本('玩法.结果.现金')}：$${Math.max(0, Math.floor(载荷.现金))}`);
+    if (typeof 载荷.现金 === 'number') 行.push(`${取文本('玩法.结果.现金')}：${Math.max(0, Math.floor(载荷.现金)).toLocaleString('en-US')}`);
     return { 标题: 取文本(载荷.胜利 ? '玩法.胜利' : '玩法.失败'), 行 };
   }
   return null;
@@ -182,9 +182,12 @@ export class 玩法交互 {
     this.按键处理 = event => this.处理按下(event);
     意图.注册上下文(() => (this.界面类型 || this.玩法 ? ['玩法'] : []));
     this.按键松开处理 = event => this.处理松开(event);
+    this.指针处理 = event => this.处理指针(event, true);
+    this.指针松开处理 = event => this.处理指针(event, false);
     this.刷新处理 = () => this.刷新();
     this.快照处理 = event => { this.原始自身 = event.detail?.self ?? null; this.刷新(); };
     this.结果处理 = event => this.播报结果(event.detail);
+    this.成就拒绝处理 = event => this.成就结算失败(event.detail);
     this.触屏处理 = event => this.处理触屏(event);
     this.触屏蓄力开始 = event => this.触屏开始(event);
     this.触屏蓄力结束 = event => this.触屏结束(event);
@@ -195,10 +198,13 @@ export class 玩法交互 {
     this.帧循环 = () => this.步进();
     window.addEventListener('keydown', this.按键处理, true);
     window.addEventListener('keyup', this.按键松开处理, true);
+    window.addEventListener('pointerdown', this.指针处理, true);
+    window.addEventListener('pointerup', this.指针松开处理, true);
     window.addEventListener('leonida:location', this.刷新处理);
     window.addEventListener('leonida:world-snapshot', this.快照处理);
     window.addEventListener('leonida:world-action', this.触屏处理);
     window.addEventListener('leonida:world-event', this.结果处理);
+    window.addEventListener('leonida:action-rejected', this.成就拒绝处理);
     window.addEventListener('leonida:achievement-panel', this.成就面板开关);
     this.绑定蓄力按钮(this.触屏按钮);
     this.绑定蓄力按钮(this.出招按钮);
@@ -223,22 +229,35 @@ export class 玩法交互 {
 
   领取成就(id, 奖励) {
     if (!奖励 || typeof 奖励 !== 'object') return false;
-    try { 请求服务端保存('auto', 建世界适配器()); } catch {}
-    const 记录 = 成就实例.领取(id);
+    const 客户端 = this.取客户端();
+    if (typeof 客户端?.发送动作 !== 'function') return false;
+    客户端.发送动作('achievement:claim', { id });
+    return true;
+  }
+
+  成就结算成功(载荷) {
+    const id = String(载荷?.id ?? '');
+    if (!id) return;
+    成就实例.领取(id);
     this.成就.设置(取成就状态());
-    if (!记录.ok || !记录.奖励) return false;
-    const 结果 = 发放成就奖励(记录.奖励, 建成就发放接口());
-    this.取客户端()?.发送动作?.('achievement:claim', { id });
-    return 结果.发放;
+    this.成就.结算结果(id, true);
+  }
+
+  成就结算失败(详情) {
+    if (!详情 || 详情.action !== 'achievement:claim') return;
+    this.成就.结算失败();
   }
 
   销毁() {
     window.removeEventListener('keydown', this.按键处理, true);
     window.removeEventListener('keyup', this.按键松开处理, true);
+    window.removeEventListener('pointerdown', this.指针处理, true);
+    window.removeEventListener('pointerup', this.指针松开处理, true);
     window.removeEventListener('leonida:location', this.刷新处理);
     window.removeEventListener('leonida:world-snapshot', this.快照处理);
     window.removeEventListener('leonida:world-action', this.触屏处理);
     window.removeEventListener('leonida:world-event', this.结果处理);
+    window.removeEventListener('leonida:action-rejected', this.成就拒绝处理);
     window.removeEventListener('leonida:achievement-panel', this.成就面板开关);
     this.结算按钮?.removeEventListener('click', this.结算点击);
     this.放弃按钮?.removeEventListener('click', this.放弃点击);
@@ -267,7 +286,7 @@ export class 玩法交互 {
     event.preventDefault();
     event.stopPropagation();
     if (event.currentTarget?.setPointerCapture) {
-      try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch (错误) { 记录静默异常('输入', '指针捕获失败', 错误, { 频控: 300 }); }
     }
     this.开始蓄力();
   }
@@ -388,7 +407,7 @@ export class 玩法交互 {
     this.最近场地 = this.抢劫 || this.载具 || this.控制器?.activeMode !== 'person' ? null : 查找最近玩法场地(this.位置);
     if (this.可开始()) {
       const 名称 = 玩法名称(this.最近场地.定义);
-      const 提示文本 = `${取文本('玩法.开始')}${名称}`;
+      const 提示文本 = `${取文本('玩法.开始', 当前按键占位符())}${名称}`;
       this.设置提示({ 文本: 提示文本, 按键: 世界交互按键.交互, 优先级: 20 });
       this.提示来源 = '玩法';
       this.触屏动作 = () => this.开始玩法(this.最近场地);
@@ -408,7 +427,9 @@ export class 玩法交互 {
   }
 
   播报结果(事件) {
-    if (!事件 || 事件.type !== 'play:finished') return;
+    if (!事件) return;
+    if (事件.type === 'achievement:claimed') { this.成就结算成功(事件.payload); return; }
+    if (事件.type !== 'play:finished') return;
     const 文案 = 结果文案(事件.payload);
     if (!文案) return;
     显示结果卡(文案.标题, 文案.行);
@@ -503,6 +524,14 @@ export class 玩法交互 {
     else if (this.界面类型 === '高尔夫') this.高尔夫.蓄力推进(增量);
   }
 
+  处理指针(event, 按下) {
+    const 动作 = 意图.命中动作(event);
+    if (!动作) return;
+    if (意图.是交互动作(动作) && this.触屏动作) return;
+    if (按下) this.处理按下(event);
+    else this.处理松开(event);
+  }
+
   处理按下(event) {
     if (输入中(event)) return;
     if (意图.是按下(event, '挑战面板') && !this.界面类型 && !this.手机面板可见()) {
@@ -524,7 +553,7 @@ export class 玩法交互 {
     }
     if (this.玩法) {
       if (this.玩法.类型 === '钓鱼') {
-        if (意图.是(event, '交互') || 意图.是(event, '玩法提交')) {
+        if (意图.是(event, '交互') || 意图.是(event, '战斗交互') || 意图.是(event, '玩法提交')) {
           event.preventDefault();
           event.stopImmediatePropagation();
           this.拉线();
@@ -551,7 +580,7 @@ export class 玩法交互 {
         }
         return;
       }
-      if (意图.是(event, '玩法提交') || 意图.是(event, '交互')) {
+      if (意图.是(event, '玩法提交') || 意图.是(event, '交互') || 意图.是(event, '战斗交互')) {
         if (event.repeat) return;
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -571,13 +600,14 @@ export class 玩法交互 {
       }
       return;
     }
-    if (!意图.是按下(event, '交互') || !this.可开始()) return;
+    if ((!意图.是按下(event, '交互') && !意图.是按下(event, '战斗交互')) || !this.可开始()) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     this.开始玩法(this.最近场地);
   }
 
   引擎按键按下(event) {
+    if (typeof event.code !== 'string') return;
     const 键 = event.code;
     if (意图.是(event, '玩法放弃')) {
       event.preventDefault();
@@ -652,6 +682,7 @@ export class 玩法交互 {
       return;
     }
     if (this.界面类型 === '电子游戏') {
+      if (typeof event.code !== 'string') return;
       if (this.电子游戏.按键松开(event.code, 方向键.左, 方向键.右, [世界交互按键.玩法提交, 世界交互按键.交互])) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -660,7 +691,7 @@ export class 玩法交互 {
       return;
     }
     if (!this.玩法 || !this.蓄力中) return;
-    if (!意图.是(event, '玩法提交') && !意图.是(event, '交互')) return;
+    if (!意图.是(event, '玩法提交') && !意图.是(event, '交互') && !意图.是(event, '战斗交互')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     this.结束蓄力();

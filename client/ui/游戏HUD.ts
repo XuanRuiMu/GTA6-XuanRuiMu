@@ -3,9 +3,12 @@ import { 篮球投篮上限 } from '../../shared/domain/篮球场地.js';
 import { 罗盘可见半幅度, 导航到达半径米, 左右转阈值度, 掉头阈值度 } from '../../shared/domain/导航参数.js';
 import { 发现注册表, 潜水参数 } from '../../shared/domain/潜水领域.js';
 import { 任务目标HUD, 目标HUD内容 } from './任务目标HUD.js';
-import { 世界交互按键 } from '../world/js/按键配置.js';
+import { 世界交互按键, 当前交互键 } from '../world/js/按键配置.js';
 import { 近战提示 } from '../world/js/按键配置.js';
 import { 按键显示名 } from '../input/绑定.js';
+import { 取绑定版本, 取当前绑定 } from '../input/绑定.js';
+import { 动作键显示, 当前设备态 } from '../input/按键文案.js';
+import { 读取触屏参数 } from '../input/输入参数.js';
 import * as 意图 from '../input/意图.js';
 import { 读取字幕设置, 字幕字号表, 字幕背景表, 字幕可见 } from './设置数据.js';
 import type { 任务界面项 } from './任务界面.js';
@@ -15,8 +18,167 @@ import { 取载具铭牌 } from '../../shared/domain/载具铭牌.js';
 import type { 资产明细 } from '../gameplay/资产桥.js';
 import { 衣柜界面, 换装事件, 读取当前服装 } from './衣柜界面.js';
 import { 取区域 } from '../../shared/domain/区域表.js';
+import { 投递反馈, 归一化通知偏好, 默认通知偏好, 通知通道清单, type 反馈类别, type 通知通道, type 反馈投递, type 通知偏好 } from '../../shared/domain/反馈编排.js';
+import { 写本地, 读本地 } from '../../shared/domain/静默异常.js';
 
 export type 游戏模式 = 'explore' | 'driving' | 'wanted' | 'flying' | 'diving' | 'basketball';
+
+export type 脏写样式 = Record<string, unknown> | CSSStyleDeclaration | null;
+export type 脏写节点 = {
+  textContent?: string | null;
+  style?: 脏写样式;
+  classList?: { contains(类名: string): boolean; toggle(类名: string, 开?: boolean): unknown; add(类名: string): unknown; remove(类名: string): unknown } | null;
+  setAttribute?(名: string, 值: string): unknown;
+  getAttribute?(名: string): string | null;
+};
+
+export function 写文本(节点: 脏写节点 | null | undefined, 值: string): boolean {
+  if (!节点 || 节点.textContent === 值) return false;
+  节点.textContent = 值;
+  return true;
+}
+
+export function 写样式(节点: 脏写节点 | null | undefined, 键: string, 值: string): boolean {
+  const 样式 = 节点?.style as Record<string, unknown> | undefined;
+  if (!样式 || 样式[键] === 值) return false;
+  样式[键] = 值;
+  return true;
+}
+
+export function 切类(节点: 脏写节点 | null | undefined, 类名: string, 开: boolean): boolean {
+  const 表 = 节点?.classList;
+  if (!表 || typeof 表.contains !== 'function' || 表.contains(类名) === 开) return false;
+  表.toggle(类名, 开);
+  return true;
+}
+
+export function 写属性(节点: 脏写节点 | null | undefined, 名: string, 值: string): boolean {
+  if (!节点 || typeof 节点.getAttribute !== 'function' || typeof 节点.setAttribute !== 'function') return false;
+  if (节点.getAttribute(名) === 值) return false;
+  节点.setAttribute(名, 值);
+  return true;
+}
+
+export function 护甲可见(护甲: unknown): boolean {
+  const 值 = Number(护甲);
+  return Number.isFinite(值) && 值 > 0;
+}
+
+export const 反馈层容器id: Readonly<Record<通知通道, string>> = Object.freeze({
+  帮助文本: 'hud-layer-help',
+  滚动播报: 'hud-notice',
+  弹出提示: 'hud-layer-popup',
+  系统错误: 'game-toast'
+});
+
+export const 反馈层根id = 'hud-layers';
+
+export const 分层最大条目 = 4;
+
+export type 分层视野 = { 偏好?: 通知偏好; 档位?: unknown; 减少动效?: boolean };
+
+type 分层留存 = { 节点: HTMLElement; 通道: 通知通道; 文本: string; 计数: number; 到: number; 退到: number; 退场: boolean };
+
+export class 分层通知 {
+  private 根: HTMLElement | null = null;
+  private readonly 槽 = new Map<通知通道, HTMLElement>();
+  private readonly 条目 = new Map<反馈类别, 分层留存>();
+  private 偏好: 通知偏好 = 默认通知偏好;
+  private 档位: unknown = 'medium';
+  private 减少动效 = false;
+
+  设置视野(视野: 分层视野): void {
+    if (视野.偏好) this.偏好 = 归一化通知偏好(视野.偏好);
+    if (视野.档位 !== undefined) this.档位 = 视野.档位;
+    if (视野.减少动效 !== undefined) this.减少动效 = 视野.减少动效 === true;
+  }
+
+  挂载(): HTMLElement | null {
+    if (typeof document === 'undefined' || !document.body) return null;
+    if (this.根 && this.根.isConnected) return this.根;
+    const 既有 = document.getElementById(反馈层根id);
+    const 根 = 既有 ?? document.createElement('div');
+    if (!既有) {
+      根.id = 反馈层根id;
+      document.body.appendChild(根);
+    }
+    this.根 = 根;
+    for (const 通道 of 通知通道清单) {
+      const 编号 = 反馈层容器(通道);
+      const 节点 = document.getElementById(编号);
+      if (节点) this.槽.set(通道, 节点);
+    }
+    return 根;
+  }
+
+  显示(类别: 反馈类别, 文本: string, 现在?: number): 反馈投递 | null {
+    const 投递 = 投递反馈({ 类别, 偏好: this.偏好, 档位: this.档位, 减少动效: this.减少动效 });
+    if (!投递) return null;
+    const 内容 = typeof 文本 === 'string' ? 文本 : '';
+    if (!内容) return null;
+    this.挂载();
+    const 时刻 = Number.isFinite(Number(现在)) ? Number(现在) : (typeof performance === 'undefined' ? Date.now() : performance.now());
+    const 已有 = this.条目.get(类别);
+    const 到 = 时刻 + Math.max(0, 投递.曲线.入毫秒) + Math.max(0, 投递.曲线.停毫秒);
+    if (已有 && 投递.堆叠 !== '独立槽') {
+      已有.计数 += 1;
+      已有.文本 = 内容;
+      已有.到 = 到;
+      已有.退到 = 到 + Math.max(0, 投递.曲线.退毫秒);
+      已有.退场 = false;
+      写文本(已有.节点, `${内容} ×${已有.计数}`);
+      切类(已有.节点, 'hud-layer-out', false);
+      return 投递;
+    }
+    const 槽 = this.槽.get(投递.通道);
+    if (!槽) return null;
+    if (投递.堆叠 === '独立槽' && 槽.childElementCount >= 分层最大条目) 槽.firstElementChild?.remove();
+    const 节点 = document.createElement('div');
+    节点.className = 'hud-layer-item';
+    节点.dataset.通道 = 投递.通道;
+    节点.dataset.类别 = 类别;
+    节点.dataset.配色 = 投递.配色;
+    节点.dataset.图形 = 投递.图形;
+    节点.dataset.层级 = String(投递.字体层级);
+    节点.textContent = 投递.堆叠 === '独立槽' ? 内容 : `${内容} ×1`;
+    槽.appendChild(节点);
+    切类(槽, 'hidden', false);
+    this.条目.set(类别, { 节点, 通道: 投递.通道, 文本: 内容, 计数: 1, 到, 退到: 到 + Math.max(0, 投递.曲线.退毫秒), 退场: false });
+    return 投递;
+  }
+
+  每帧(现在?: number): void {
+    if (!this.条目.size) return;
+    const 时刻 = Number.isFinite(Number(现在)) ? Number(现在) : (typeof performance === 'undefined' ? Date.now() : performance.now());
+    for (const [类别, 留存] of this.条目) {
+      if (!留存.退场 && 时刻 >= 留存.到) {
+        留存.退场 = true;
+        切类(留存.节点, 'hud-layer-out', true);
+      }
+      if (留存.退场 && 时刻 >= 留存.退到) {
+        const 槽 = this.槽.get(留存.通道);
+        留存.节点.remove();
+        this.条目.delete(类别);
+        if (槽 && 槽.childElementCount === 0) 切类(槽, 'hidden', true);
+      }
+    }
+  }
+
+  清空(): void {
+    for (const 留存 of this.条目.values()) 留存.节点.remove();
+    this.条目.clear();
+  }
+
+  销毁(): void {
+    this.清空();
+    this.槽.clear();
+    this.根 = null;
+  }
+}
+
+export function 反馈层容器(通道: 通知通道): string {
+  return 反馈层容器id[通道] ?? 反馈层容器id.系统错误;
+}
 type 武器槽 = { magazine?: unknown; reserve?: unknown };
 export type 航点 = { x: number; z: number; name?: string };
 type 界面状态 = {
@@ -50,6 +212,8 @@ type 界面状态 = {
   室内?: unknown;
   姿态?: { 瞄准?: unknown } | null;
   抢劫?: { 阶段?: unknown } | null;
+  近战?: Record<string, unknown> | null;
+  可处决?: unknown;
 };
 
 const 载具提示来源 = '载具';
@@ -132,15 +296,15 @@ export function 读取雷达视角(): 雷达视角 {
 }
 
 export function 保存距离单位(单位: unknown): void {
-  try { localStorage.setItem(距离单位存储键, 归一化距离单位(单位)); } catch {}
+  写本地(距离单位存储键, 归一化距离单位(单位));
 }
 
 export function 保存雷达形状(形状: unknown): void {
-  try { localStorage.setItem(雷达形状存储键, 归一化雷达形状(形状)); } catch {}
+  写本地(雷达形状存储键, 归一化雷达形状(形状));
 }
 
 export function 保存雷达视角(视角: unknown): void {
-  try { localStorage.setItem(雷达视角存储键, 归一化雷达视角(视角)); } catch {}
+  写本地(雷达视角存储键, 归一化雷达视角(视角));
 }
 
 export function 派发显示设置(): void {
@@ -484,6 +648,8 @@ export class 游戏HUD {
   private readonly 玩家状态 = document.getElementById('player-status');
   private readonly 专注薄条 = document.getElementById('radar-focus-fill');
   private readonly 专注薄条框 = document.getElementById('radar-focus-bar');
+  private readonly 护甲行 = document.querySelector<HTMLElement>('.status-row[data-status="armor"]');
+  private readonly 准星 = document.getElementById('aim-reticle');
   private readonly 生命行 = document.querySelector<HTMLElement>('.status-row[data-status="health"]');
   private readonly 体力行 = document.querySelector<HTMLElement>('.status-row[data-status="stamina"]');
   private readonly 专注行 = document.querySelector<HTMLElement>('.status-row[data-status="focus"]');
@@ -500,7 +666,6 @@ export class 游戏HUD {
   private readonly 警察文字 = document.getElementById('hud-police-text');
   private readonly 持物区域 = document.getElementById('hud-carry');
   private readonly 持物文字 = document.getElementById('hud-carry-text');
-  private readonly 通知区域 = document.getElementById('hud-notice');
   private readonly 雷达模式区域 = document.getElementById('radar-mode');
   private readonly 雷达模式文字 = document.getElementById('radar-mode-text');
   private readonly 区域标签 = document.getElementById('hud-region');
@@ -525,7 +690,6 @@ export class 游戏HUD {
     this.HUD活跃到 = performance.now() + HUD静止淡出毫秒;
     document.body.dataset.hud活跃 = '1';
   };
-  private 通知计时 = 0;
   private readonly 高度读数 = document.getElementById('flight-altitude-value');
   private readonly 篮球得分节点 = document.getElementById('basketball-score');
   private readonly 篮球总数字点 = document.getElementById('basketball-score-total');
@@ -560,15 +724,20 @@ export class 游戏HUD {
   private readonly 玩放弃标签 = document.getElementById('play-abort-label');
   private readonly 世界提示表 = new Map<string, 世界提示>();
   private 当前世界提示: 世界提示 | null = null;
+  private 提示键缓存: { 签名: string; 文案: string } | null = null;
   private 近战可用 = false;
+  private readonly 分层 = new 分层通知();
+  private readonly 状态条缓存 = new Map<string, number[]>();
+  private 罗盘签名 = '';
+  private 上次准星状态 = '';
   private readonly 世界交互键 = (event: KeyboardEvent) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const 目标 = event.target as HTMLElement | null;
     if (目标 && (目标.tagName === 'INPUT' || 目标.tagName === 'TEXTAREA' || 目标.tagName === 'SELECT')) return;
     if (意图.有打开面板()) return;
-    if (!意图.是按下(event, '交互')) return;
+    if (!意图.是按下(event, '交互') && !意图.是世界动词(意图.命中动作(event))) return;
     const 提示 = this.当前世界提示;
-    if (!提示 || !提示.按键) return;
+    if (!提示 || 提示.按键 !== 世界交互按键.交互) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     window.dispatchEvent(new CustomEvent('leonida:world-action', { detail: { 来源: 提示.来源 } }));
@@ -577,6 +746,12 @@ export class 游戏HUD {
     const 来源 = (event as CustomEvent<{ 来源?: unknown }>).detail?.来源;
     if (来源 !== 载具提示来源) return;
     window.dispatchEvent(new Event('leonida:vehicle'));
+  };
+  private readonly 触屏长按交互 = () => {
+    if (意图.有打开面板()) return;
+    const 提示 = this.当前世界提示;
+    if (!提示 || 提示.按键 !== 世界交互按键.交互) return;
+    window.dispatchEvent(new CustomEvent('leonida:world-action', { detail: { 来源: 提示.来源 } }));
   };
   private readonly 世界提示监听 = (event: Event) => {
     const 详情 = (event as CustomEvent<世界提示事件>).detail;
@@ -598,7 +773,32 @@ export class 游戏HUD {
     }
     window.dispatchEvent(new Event('leonida:vehicle'));
   };
+  private readonly 近战命中监听 = (事件: Event) => {
+    const 详情 = (事件 as CustomEvent<{ 招式?: unknown; 段?: unknown; 击倒?: unknown; 我方?: unknown }>).detail;
+    if (详情?.我方 !== true) return;
+    if (详情.击倒 === true) {
+      this.显示分层('击倒', 取文本('战斗.近战.倒地'));
+      return;
+    }
+    const 段 = Math.max(1, Math.floor(Number(详情.段) || 1));
+    this.显示分层(String(详情.招式) === '重击' ? '重击命中' : '轻击命中', String(段));
+  };
+  private readonly 近战格挡监听 = (事件: Event) => {
+    const 详情 = (事件 as CustomEvent<{ 完美?: unknown }>).detail;
+    if (详情?.完美 === true) {
+      this.显示分层('完美格挡', 取文本('战斗.完美格挡'));
+      return;
+    }
+    this.显示分层('被格挡', 取文本('战斗.近战.格挡中'));
+  };
+  private readonly 完美格挡监听 = () => this.显示分层('完美格挡', 取文本('战斗.完美格挡'));
+  private readonly 处决监听 = () => this.显示分层('处决', 取文本('战斗.处决完成'));
   private readonly 显示设置监听 = () => this.应用显示设置();
+  private readonly 输入参数监听 = () => {
+    const 提示 = this.当前世界提示;
+    if (this.世界提示触屏) this.世界提示触屏.hidden = !提示?.按键 || !读取触屏参数().显示交互按钮;
+    if (提示) this.渲染世界提示();
+  };
   private readonly 抢劫界面监听 = (event: Event) => {
     const 数据 = (event as CustomEvent<抢劫界面数据 | null>).detail;
     if (!this.抢劫区域) return;
@@ -772,7 +972,7 @@ export class 游戏HUD {
     }
     const 初始航点 = (window as { __leonidaWaypoint?: 航点 | null }).__leonidaWaypoint;
     if (初始航点) this.航点 = 初始航点;
-    try { this.清单折叠 = localStorage.getItem(清单折叠存储键) === '1'; } catch {}
+    this.清单折叠 = 读本地(清单折叠存储键) === '1';
     this.清单区域?.classList.toggle('dive-discoveries-collapsed', this.清单折叠);
     this.清单标题?.addEventListener('click', () => this.设置清单折叠(!this.清单折叠));
     this.同步清单标题();
@@ -783,6 +983,8 @@ export class 游戏HUD {
     window.addEventListener('leonida:衣柜', this.衣柜监听);
     this.衣柜.挂载();
     window.addEventListener('keydown', this.世界交互键, true);
+    window.addEventListener('pointerdown', this.世界交互键 as EventListener, true);
+    window.addEventListener('leonida:触屏长按', this.触屏长按交互);
     window.addEventListener('leonida:world-action', this.载具动作监听);
     window.addEventListener('leonida:gamepad-interact', this.手柄交互);
     window.addEventListener('leonida:抢劫界面', this.抢劫界面监听);
@@ -791,11 +993,19 @@ export class 游戏HUD {
     this.世界提示触屏?.addEventListener('click', this.触屏提示点击);
     this.抢劫动作按钮?.addEventListener('click', this.抢劫动作点击);
     window.addEventListener('leonida:display-settings', this.显示设置监听);
+    window.addEventListener('leonida:输入参数变更', this.输入参数监听);
     window.addEventListener('leonida:subtitle-settings', this.字幕设置监听);
+    
+    
+    window.addEventListener('leonida:melee-hit', this.近战命中监听);
+    window.addEventListener('leonida:melee-blocked', this.近战格挡监听);
+    window.addEventListener('leonida:melee-perfect', this.完美格挡监听);
+    window.addEventListener('leonida:execute-finished', this.处决监听);
     this.应用字幕设置();
     this.目标HUD.启动();
     this.应用显示设置();
     this.建立状态段();
+    this.分层.挂载();
     window.addEventListener('keydown', this.唤醒HUD, true);
     window.addEventListener('pointerdown', this.唤醒HUD, true);
     window.addEventListener('wheel', this.唤醒HUD, { capture: true, passive: true });
@@ -828,9 +1038,12 @@ export class 游戏HUD {
     const 段们 = this.状态段表.get(状态键);
     if (!段们) return;
     const 填充 = 状态条段填充(值, 段们.length);
+    const 上次 = this.状态条缓存.get(状态键);
+    if (上次 && 上次.length === 填充.length && 上次.every((项, 序) => 项 === 填充[序])) return;
+    this.状态条缓存.set(状态键, 填充);
     段们.forEach((段, 序号) => {
       const 填 = 段.firstElementChild as HTMLElement | null;
-      if (填) 填.style.transform = `scaleX(${填充[序号] ?? 0})`;
+      写样式(填, 'transform', `scaleX(${填充[序号] ?? 0})`);
     });
   }
 
@@ -902,13 +1115,23 @@ export class 游戏HUD {
   }
 
   显示通知(文本: string, 变体: '普通' | '平字' = '普通'): void {
-    if (!this.通知区域 || !文本) return;
+    if (!文本) return;
     this.唤醒HUD();
-    this.通知区域.textContent = 文本;
-    this.通知区域.classList.toggle('hud-notice-平字', 变体 === '平字');
-    this.通知区域.classList.remove('hidden');
-    window.clearTimeout(this.通知计时);
-    this.通知计时 = window.setTimeout(() => this.通知区域?.classList.add('hidden'), 2800);
+    this.显示分层(变体 === '平字' ? '任务' : '受击', 文本);
+  }
+
+  显示分层(类别: 反馈类别, 文本: string): 反馈投递 | null {
+    const 投递 = this.分层.显示(类别, 文本);
+    if (!投递) return null;
+    this.唤醒HUD();
+    if (投递.顿帧毫秒 > 0 || 投递.镜头.震动 > 0 || 投递.锚点 === '世界点投影') {
+      window.dispatchEvent(new CustomEvent('leonida:feedback', { detail: { 投递, 文本 } }));
+    }
+    return 投递;
+  }
+
+  设置通知视野(视野: 分层视野): void {
+    this.分层.设置视野(视野);
   }
 
   private 渲染世界提示(): void {
@@ -923,7 +1146,7 @@ export class 游戏HUD {
     const 近战文案 = 最佳 ? '' : 近战提示文本(this.近战可用);
     if (!最佳 && 近战文案) 最佳 = { 来源: 近战提示来源, 文本: 近战文案, 按键: '' };
     this.当前世界提示 = 最佳;
-    意图.设交互候选(Boolean(最佳 && 最佳.按键 === 世界交互按键.交互));
+    window.dispatchEvent(new CustomEvent('leonida:世界提示状态', { detail: { 有交互: Boolean(最佳 && 最佳.按键 && 最佳.按键 === 世界交互按键.交互) } }));
     if (!this.世界提示区域) return;
     if (!最佳) {
       this.世界提示区域.classList.add('hidden');
@@ -933,19 +1156,33 @@ export class 游戏HUD {
     this.世界提示区域.classList.remove('hidden');
     if (this.世界提示文字) this.世界提示文字.textContent = 最佳.文本;
     if (this.世界提示按键) {
-      this.世界提示按键.textContent = 最佳.按键 ? 按键显示名(最佳.按键) : '';
-      this.世界提示按键.classList.toggle('hidden', !最佳.按键);
+      const 键文 = 最佳.按键 ? this.提示键文案(最佳.按键) : '';
+      this.世界提示按键.textContent = 键文;
+      this.世界提示按键.classList.toggle('hidden', !键文);
     }
     if (this.世界提示触屏) {
-      this.世界提示触屏.hidden = !最佳.按键;
+      this.世界提示触屏.hidden = !最佳.按键 || !读取触屏参数().显示交互按钮;
       this.世界提示触屏.textContent = 最佳.文本;
     }
+  }
+
+  private 提示键文案(码: string): string {
+    const 触屏 = 当前设备态() === '触屏';
+    const 上下文 = 意图.取上下文();
+    const 交战码 = 码 === 世界交互按键.交互 && 上下文.has('战斗') ? 当前交互键(上下文) : '';
+    const 签名 = `${码}|${取绑定版本()}|${触屏}|${交战码}`;
+    if (this.提示键缓存?.签名 === 签名) return this.提示键缓存.文案;
+    let 文案 = 按键显示名(码);
+    if (码 === 世界交互按键.交互 && 触屏) 文案 = 动作键显示('交互', 取当前绑定() as Record<string, string[]>, '触屏') || 按键显示名(码);
+    else if (交战码) 文案 = 按键显示名(交战码) || 按键显示名(码);
+    this.提示键缓存 = { 签名, 文案 };
+    return 文案;
   }
 
   private 设置清单折叠(折叠: boolean): void {
     this.清单折叠 = 折叠;
     this.清单区域?.classList.toggle('dive-discoveries-collapsed', 折叠);
-    try { localStorage.setItem(清单折叠存储键, 折叠 ? '1' : '0'); } catch {}
+    写本地(清单折叠存储键, 折叠 ? '1' : '0');
     this.同步清单标题();
   }
 
@@ -1010,13 +1247,14 @@ export class 游戏HUD {
     this.上次状态 = 状态;
     this.上次模式 = 状态模式;
     this.近战可用 = 近战提示可用(状态, 状态模式);
-    document.body.dataset.gameState = 状态模式;
-    this.篮球区域?.classList.toggle('hidden', 状态模式 !== 'basketball');
-    this.玩家状态?.classList.toggle('hidden', 状态模式 === 'basketball');
-    this.潜水区域?.classList.toggle('hidden', 状态模式 !== 'diving');
+    const 现在 = performance.now();
+    if (document.body.dataset.gameState !== 状态模式) document.body.dataset.gameState = 状态模式;
+    切类(this.篮球区域, 'hidden', 状态模式 !== 'basketball');
+    切类(this.玩家状态, 'hidden', 状态模式 === 'basketball');
+    切类(this.潜水区域, 'hidden', 状态模式 !== 'diving');
     const 氧气 = Math.max(0, Math.min(60, Number(状态.氧气) || 0));
-    if (this.氧气条) this.氧气条.style.transform = `scaleX(${氧气 / 60})`;
-    if (this.氧气值) this.氧气值.textContent = String(Math.ceil(氧气));
+    写样式(this.氧气条, 'transform', `scaleX(${氧气 / 60})`);
+    写文本(this.氧气值, String(Math.ceil(氧气)));
     if (this.发现点容器 && 状态模式 === 'diving') {
       const 已发现 = new Set(Array.isArray(状态.水下发现) ? 状态.水下发现.map(String) : []);
       const 位置 = { x: Number(状态.positionX) || 0, z: Number(状态.positionZ) || 0 };
@@ -1031,14 +1269,16 @@ export class 游戏HUD {
     }
     const 飞行 = 状态模式 === 'flying';
     const 通缉 = Math.max(0, Math.min(6, Math.floor(Number(状态.wantedLevel) || 0)));
-    document.body.classList.toggle('wanted-active', 通缉 > 0);
-    this.小地图?.classList.toggle('wanted', 通缉 > 0);
+    切类(document.body, 'wanted-active', 通缉 > 0);
+    切类(this.小地图, 'wanted', 通缉 > 0);
     const 场景 = 雷达场景(状态模式);
+    const 常显雷达 = 状态模式 === 'driving' || 状态模式 === 'flying' || 状态模式 === 'wanted' || 状态模式 === 'diving';
     if (this.小地图) {
       if (this.小地图.dataset.雷达场景 !== 雷达场景键[场景]) this.小地图.dataset.雷达场景 = 雷达场景键[场景];
-      this.小地图.classList.toggle('radar-circle', this.雷达形状 === '圆');
-      this.小地图.classList.toggle('radar-square', this.雷达形状 === '方');
-      this.小地图.dataset.雷达视角 = this.雷达视角;
+      切类(this.小地图, 'radar-circle', this.雷达形状 === '圆');
+      切类(this.小地图, 'radar-square', this.雷达形状 === '方');
+      切类(this.小地图, 'radar-dynamic', !常显雷达);
+      if (this.小地图.dataset.雷达视角 !== this.雷达视角) this.小地图.dataset.雷达视角 = this.雷达视角;
     }
     this.渲染雷达可见(状态);
     this.渲染载具铭牌(状态);
@@ -1046,12 +1286,11 @@ export class 游戏HUD {
       const 文案 = 取文本(`雷达.场景.${场景}`);
       if (this.雷达模式文字.textContent !== 文案) this.雷达模式文字.textContent = 文案;
     }
-    this.雷达模式图标?.setAttribute('href', `#${雷达场景图标[场景]}`);
+    写属性(this.雷达模式图标, 'href', `#${雷达场景图标[场景]}`);
     this.渲染区域(状态);
-    if (通缉 > 0 && this.上次通缉 === 0) this.警察区域?.classList.remove('hidden');
     if (通缉 === 0 && this.上次通缉 > 0) this.显示通知(取文本('HUD.通缉清除'), '平字');
-    if (this.警察文字) this.警察文字.textContent = 通缉 > 0 ? 取文本('HUD.警察追捕').replace('{星}', String(通缉)) : '';
-    this.警察区域?.classList.toggle('hidden', 通缉 === 0);
+    写文本(this.警察文字, 通缉 > 0 ? 取文本('HUD.警察追捕').replace('{星}', String(通缉)) : '');
+    切类(this.警察区域, 'hidden', 通缉 === 0);
     const 星描述 = 状态.通缉识别 !== undefined ? 规范化识别(状态.通缉识别) : this.识别.描述;
     const 星态 = 判定通缉星态(typeof 状态.通缉状态 === 'string' ? 状态.通缉状态 : null, 通缉, 星描述);
     if (this.星星容器 && (this.星星容器.dataset.level !== String(通缉) || this.星星容器.dataset.通缉态 !== 星态)) {
@@ -1059,14 +1298,14 @@ export class 游戏HUD {
       this.星星容器.dataset.通缉态 = 星态;
       this.星星容器.replaceChildren(...通缉星列表按态(通缉, 星态));
     }
-    this.星星容器?.classList.toggle('hidden', 通缉 === 0);
-    this.快捷容器?.classList.toggle('hidden', 通缉 === 0);
+    切类(this.星星容器, 'hidden', 通缉 === 0);
+    切类(this.快捷容器, 'hidden', 通缉 === 0);
     this.同步识别(状态, 通缉);
     this.上次通缉 = 通缉;
     const 罗盘可见 = this.雷达视角 === '罗盘' || 罗盘应显示(状态模式, 通缉);
-    this.罗盘?.classList.toggle('hidden', !罗盘可见);
+    切类(this.罗盘, 'hidden', !罗盘可见);
     if (罗盘可见) this.渲染罗盘(Number(状态.headingDeg) || 0, 状态);
-    this.高度带?.classList.toggle('hidden', !飞行);
+    切类(this.高度带, 'hidden', !飞行);
     const 血量 = Math.max(0, Math.min(100, Number(状态.health) || 0));
     const 护甲 = Math.max(0, Math.min(100, Number(状态.armor) || 0));
     const 体力 = Math.max(0, Math.min(100, Number(状态.体力) || 0));
@@ -1075,46 +1314,58 @@ export class 游戏HUD {
     const 瞄准 = 状态.姿态?.瞄准 === true;
     const 条可见 = 状态条可见(战斗, 血量, 体力, 专注, 瞄准);
     this.设置状态条('health', 血量);
-    this.生命行?.classList.toggle('hidden', !条可见.生命);
-    this.生命行?.classList.toggle('status-armor-ring', 护甲 > 0);
+    切类(this.生命行, 'hidden', !条可见.生命);
+    切类(this.生命行, 'status-armor-ring', 护甲 > 0);
+    this.设置状态条('armor', 护甲);
+    切类(this.护甲行, 'hidden', !护甲可见(护甲));
     this.设置状态条('stamina', 体力);
-    this.体力行?.classList.toggle('hidden', !条可见.体力);
+    切类(this.体力行, 'hidden', !条可见.体力);
     this.设置状态条('focus', 专注);
-    if (this.专注薄条) this.专注薄条.style.width = `${专注}%`;
-    this.专注薄条框?.classList.toggle('hidden', !条可见.专注);
-    this.专注行?.classList.toggle('hidden', !条可见.专注 || 状态模式 === 'diving');
-    document.body.classList.toggle('player-injured', 血量 < 40);
+    写样式(this.专注薄条, 'width', `${专注}%`);
+    切类(this.专注薄条框, 'hidden', !条可见.专注);
+    切类(this.专注行, 'hidden', !条可见.专注 || 状态模式 === 'diving');
+    切类(document.body, 'player-injured', 血量 < 40);
     const 武器视图 = 武器显示条件(状态);
     if (this.弹药节点) {
-      if (this.弹匣节点) this.弹匣节点.textContent = String(武器视图.弹匣);
-      if (this.备弹节点) this.备弹节点.textContent = String(武器视图.备弹);
-      this.弹药节点.setAttribute('aria-label', 武器视图.弹药);
-      this.弹药节点.classList.toggle('hidden', !弹药应显示(武器视图.显示弹药, this.双持中));
+      写文本(this.弹匣节点, String(武器视图.弹匣));
+      写文本(this.备弹节点, String(武器视图.备弹));
+      写属性(this.弹药节点, 'aria-label', 武器视图.弹药);
+      切类(this.弹药节点, 'hidden', !弹药应显示(武器视图.显示弹药, this.双持中));
     }
-    this.武器节点?.classList.toggle('hidden', !武器视图.显示弹药);
+    切类(this.武器节点, 'hidden', !武器视图.显示弹药);
     if (this.武器名称节点) {
-      this.武器名称节点.textContent = 武器视图.武器名称;
-      this.武器名称节点.classList.toggle('hidden', !武器视图.显示武器名);
+      写文本(this.武器名称节点, 武器视图.武器名称);
+      切类(this.武器名称节点, 'hidden', !武器视图.显示武器名);
     }
-    if (this.投掷区域) {
-      this.投掷区域.classList.toggle('hidden', !武器视图.显示投掷);
-      if (this.投掷文字) this.投掷文字.textContent = 武器视图.投掷文字;
-    }
-    if (this.持物区域) {
-      this.持物区域.classList.toggle('hidden', !武器视图.显示持物);
-      if (this.持物文字) this.持物文字.textContent = 武器视图.持物文字;
-    }
-    this.雷达模式区域?.classList.toggle('hidden', 状态模式 === 'basketball');
+    切类(this.投掷区域, 'hidden', !武器视图.显示投掷);
+    写文本(this.投掷文字, 武器视图.投掷文字);
+    切类(this.持物区域, 'hidden', !武器视图.显示持物);
+    写文本(this.持物文字, 武器视图.持物文字);
+    切类(this.雷达模式区域, 'hidden', 状态模式 === 'basketball');
     this.刷新本地候选(状态, 状态模式);
-    this.交互?.classList.add('hidden');
-    if (this.高度读数) this.高度读数.textContent = 高度读数文本(状态.altitude, this.距离单位);
+    切类(this.交互, 'hidden', true);
+    写文本(this.高度读数, 高度读数文本(状态.altitude, this.距离单位));
     this.同步高度单位();
-    if (this.篮球得分节点) this.篮球得分节点.textContent = String(Math.max(0, Math.min(篮球投篮上限, Math.floor(Number(状态.篮球得分) || 0))));
-    if (this.篮球总数字点) this.篮球总数字点.textContent = `/ ${篮球投篮上限}`;
-    if (this.篮球时间节点) this.篮球时间节点.textContent = 篮球时间(状态.篮球剩余毫秒);
+    写文本(this.篮球得分节点, String(Math.max(0, Math.min(篮球投篮上限, Math.floor(Number(状态.篮球得分) || 0)))));
+    写文本(this.篮球总数字点, `/ ${篮球投篮上限}`);
+    写文本(this.篮球时间节点, 篮球时间(状态.篮球剩余毫秒));
+    this.渲染准星(状态, 状态模式, 瞄准);
+    this.分层.每帧(现在);
     this.渲染导航(Number(状态.headingDeg) || 0, { x: Number(状态.positionX) || 0, z: Number(状态.positionZ) || 0 }, 状态模式);
     this.刷新HUD活跃(状态, 状态模式);
   }
+
+  private 渲染准星(状态: 界面状态, 状态模式: 游戏模式, 瞄准: boolean): void {
+    if (!this.准星) return;
+    const 停用 = 状态模式 === 'driving' || 状态模式 === 'flying' || 状态模式 === 'basketball';
+    const 空手 = String(状态.weapon ?? 'fists') === 'fists';
+    const 形态 = 停用 ? '隐藏' : 瞄准 ? '瞄准' : 空手 ? '空手' : '隐藏';
+    if (形态 === this.上次准星状态) return;
+    this.上次准星状态 = 形态;
+    this.准星.dataset.状态 = 形态;
+  }
+
+
 
 
   private 同步识别(状态: 界面状态, 通缉: number): void {
@@ -1219,7 +1470,8 @@ export class 游戏HUD {
       this.活跃签名 = 签名;
       this.HUD活跃到 = 现在 + HUD静止淡出毫秒;
     }
-    document.body.dataset.hud活跃 = 现在 < this.HUD活跃到 ? '1' : '0';
+    const 活跃 = 现在 < this.HUD活跃到 ? '1' : '0';
+    if (document.body.dataset.hud活跃 !== 活跃) document.body.dataset.hud活跃 = 活跃;
   }
 
   private 刷新本地候选(状态: 界面状态, 状态模式: 游戏模式): void {
@@ -1270,6 +1522,9 @@ export class 游戏HUD {
 
   private 渲染罗盘(朝向: number, 状态: 界面状态): void {
     if (!this.罗盘字母 || !this.罗盘) return;
+    const 签名 = `${朝向.toFixed(1)}|${Number(状态.positionX) || 0}|${Number(状态.positionZ) || 0}|${this.航点 ? `${this.航点.x}|${this.航点.z}` : ''}`;
+    if (签名 === this.罗盘签名) return;
+    this.罗盘签名 = 签名;
     for (const 项 of this.罗盘字母项) {
       const 偏差 = 偏差角(Number(项.dataset.angle) || 0, 朝向);
       const 可见 = Math.abs(偏差) <= 罗盘可见半幅;

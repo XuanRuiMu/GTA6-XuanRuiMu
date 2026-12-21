@@ -94,7 +94,8 @@ test('置顶齿轮_页面节点在 HUD 之外且带对话框语义', () => {
   assert.ok(片段.includes('置顶设置齿轮'), '缺少置顶类');
   assert.ok(片段.includes('aria-haspopup="dialog"'));
   assert.ok(片段.includes('data-i18n-aria="界面.设置"'));
-  assert.ok(页面.includes('pause-menu-settings'), '官方暂停主菜单需保留设置入口（置顶齿轮可并存）');
+  assert.ok(页面.includes('id="pause-settings-open"'), '官方暂停菜单需保留设置入口（置顶齿轮可并存）');
+  assert.ok(页面.includes('id="pause-tab-settings"'), '暂停设置入口要有自己的页签');
 });
 
 test('置顶齿轮_样式固定右上角且高于一切界面并随拍照模式隐藏', () => {

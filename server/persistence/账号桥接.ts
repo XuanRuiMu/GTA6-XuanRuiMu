@@ -5,10 +5,9 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import type { 账号资料 } from '../网络/账号接口.js';
-import { 初始玩家存档, type 玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 判定撤回, 反馈列表上限, type 反馈存档记录, type 反馈记录, type 撤回反馈结果 } from '../../shared/domain/反馈领域.js';
-import { 自动存档槽位 } from '../../shared/domain/存档.js';
-import type { 存档库 } from './存档库.js';
+import type { 玩家存档 } from '../../shared/domain/玩家状态.js';
+import { 建存档库, 建规范快照, 本地权威库路径, 还原玩家存档, type 存档库 } from './存档库.js';
 
 const require = createRequire(import.meta.url);
 const { verify, sign } = require('jsonwebtoken') as typeof import('jsonwebtoken');
@@ -16,9 +15,9 @@ const { verify, sign } = require('jsonwebtoken') as typeof import('jsonwebtoken'
 export interface 会话用户 { id: string; name: string }
 export interface 账号桥 {
   验证(token: string): Promise<会话用户 | null>;
+  存档库?: 存档库;
   读取存档(id: string): Promise<unknown>;
   保存存档(id: string, save: 玩家存档): Promise<void>;
-  存档独立存储?: boolean;
   查资料(id: string, viewer: string): Promise<账号资料 | null>;
   查好友(id: string): Promise<账号资料[]>;
   保存签名(id: string, signature: string): Promise<void>;
@@ -49,11 +48,6 @@ function 打开数据库(): DatabaseSync {
   database.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 5000;
-    CREATE TABLE IF NOT EXISTS 玩家存档 (
-      用户ID TEXT PRIMARY KEY,
-      数据 TEXT NOT NULL,
-      更新时间 INTEGER NOT NULL
-    );
     CREATE TABLE IF NOT EXISTS 玩家资料 (
       用户ID TEXT PRIMARY KEY,
       用户名 TEXT NOT NULL,
@@ -119,33 +113,7 @@ function 是好友(database: DatabaseSync, a: string, b: string): boolean {
 export function 本地账号桥(options: { 存档库?: 存档库 } = {}): 账号桥 & { sign: (id: string, name: string) => string; signRefresh: (id: string) => string; 加好友: (a: string, b: string) => void } {
   const database = openDatabaseForBridge();
   const 固定密钥 = 密钥();
-  const 权威库 = options.存档库 ?? null;
-  const 读旧存档 = (id: string): unknown => {
-    const row = database.prepare('SELECT 数据 FROM 玩家存档 WHERE 用户ID = ?').get(id) as { 数据: string } | undefined;
-    if (!row) return null;
-    try { return JSON.parse(row.数据) as unknown; } catch { return null; }
-  };
-  const 保存旧存档 = (id: string, save: 玩家存档): void => {
-    database.exec('BEGIN IMMEDIATE');
-    try {
-      const row = database.prepare('SELECT 数据 FROM 玩家存档 WHERE 用户ID = ?').get(id) as { 数据: string } | undefined;
-      const 当前数据 = row ? JSON.parse(row.数据) as { version?: unknown; saveVersion?: unknown } : null;
-      const 当前修订 = Number(当前数据?.saveVersion ?? 0);
-      const 快照修订 = Number((save as typeof save & { saveVersion?: unknown }).saveVersion ?? 0);
-      if (当前修订 > 快照修订 || (当前数据?.version !== undefined && Number(当前数据.version) > Number(save.version))) {
-        console.warn('[存档] 存档被旧修订覆盖保护', JSON.stringify({ 用户: id, 当前修订, 快照修订 }));
-        database.exec('COMMIT');
-        return;
-      }
-      const 数据 = JSON.stringify({ ...初始玩家存档(), ...save, version: 2, saveVersion: Math.max(当前修订, 快照修订) + 1 });
-      database.prepare(`INSERT INTO 玩家存档(用户ID, 数据, 更新时间) VALUES(?, ?, ?)
-        ON CONFLICT(用户ID) DO UPDATE SET 数据 = excluded.数据, 更新时间 = excluded.更新时间`).run(id, 数据, Date.now());
-      database.exec('COMMIT');
-    } catch (error) {
-      database.exec('ROLLBACK');
-      throw error;
-    }
-  };
+  const 权威库 = options.存档库 ?? 建存档库({ 路径: 本地权威库路径() });
   const 验证令牌 = (token: string): 会话用户 | null => {
     if (!token || token.length > 4096) return null;
     try {
@@ -162,29 +130,17 @@ export function 本地账号桥(options: { 存档库?: 存档库 } = {}): 账号
     } catch { return null; }
   };
   const 构造桥: 账号桥 & { sign: (id: string, name: string) => string; signRefresh: (id: string) => string; 加好友: (a: string, b: string) => void } = {
-    存档独立存储: !权威库,
+    存档库: 权威库,
     sign: (id, name) => sign({ sub: id, name, tokenType: 'access', qianFaHaoMiao: Date.now() }, 固定密钥, { algorithm: 'HS256', expiresIn: '25m', jwtid: randomUUID() }),
     signRefresh: id => sign({ sub: id, tokenType: 'refresh' }, 固定密钥, { algorithm: 'HS256', expiresIn: '25m', jwtid: randomUUID() }),
     async 验证(token) { return 验证令牌(token); },
     async 读取存档(id) {
-      if (权威库) {
-        const 权威 = await 权威库.读取最新(id);
-        if (权威) return 权威;
-        const 旧 = 读旧存档(id);
-        if (旧 && typeof 旧 === 'object') {
-          await 权威库.写入(id, 自动存档槽位, 旧 as 玩家存档);
-          return 旧;
-        }
-        return null;
-      }
-      return 读旧存档(id);
+      const 文档 = await 权威库.读取(id);
+      return 文档 ? 还原玩家存档(文档) : null;
     },
     async 保存存档(id, save) {
-      if (权威库) {
-        await 权威库.写入(id, 自动存档槽位, { ...初始玩家存档(), ...save, version: 2, saveVersion: Math.max(0, Number((save as { saveVersion?: unknown }).saveVersion ?? 0)) } as 玩家存档);
-        return;
-      }
-      保存旧存档(id, save);
+      const 修订 = Number((save as { saveVersion?: unknown }).saveVersion ?? 0);
+      await 权威库.写入(id, 建规范快照(id, save, Number.isFinite(修订) ? 修订 : 0, Date.now()));
     },
     async 查资料(id, viewer) { return 本地资料(database, id, viewer); },
     async 查好友(id) {
@@ -235,7 +191,7 @@ export function 本地账号桥(options: { 存档库?: 存档库 } = {}): 账号
         WHERE 用户ID = ? AND 管理员回复 IS NOT NULL AND 玩家已读时间 IS NULL AND 编号 IN (${占位})`).run(时刻, id, ...列表);
       return Number(结果.changes);
     },
-    关闭() { database.close(); },
+    关闭() { database.close(); void 权威库.关闭(); },
   };
   return 构造桥;
 }

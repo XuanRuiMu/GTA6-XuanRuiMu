@@ -1,4 +1,5 @@
 import { 视角俯仰下限, 视角俯仰上限, 视角指针灵敏度, 夹视角俯仰 } from '../../../shared/domain/视角参数.js';
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 export const 指针灵敏度 = 视角指针灵敏度;
 export const 俯仰下限 = 视角俯仰下限;
@@ -129,7 +130,7 @@ export function 安装指针锁定({
     释放() {
       try {
         文档?.exitPointerLock?.();
-      } catch {}
+      } catch (错误) { 记录静默异常('输入', '退出指针锁失败', 错误, { 频控: 60 }); }
     },
     销毁() {
       文档?.removeEventListener?.('pointerlockchange', 锁定变化);

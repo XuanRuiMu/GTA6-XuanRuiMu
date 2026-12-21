@@ -2,6 +2,7 @@ import { 约束世界坐标, 是可行走陆地, 是水域坐标, 玩家出生�
 import { 发现注册表 } from './潜水领域.js';
 import { 商店表 } from './商店实体.js';
 import { 玩法定义表 } from './玩法领域.js';
+import { 室内场所表, 室内场所序列 } from './室内场所.js';
 import type { 设施类型 } from './任务数据.js';
 
 export type 派生规则编号 = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8';
@@ -351,3 +352,118 @@ export function 类型覆盖表(): readonly 类型覆盖[] {
     来源注册表: 现有来源声明[设施] ?? null
   }));
 }
+
+export const 场所设施类型表: Readonly<Record<string, 设施类型>> = Object.freeze({
+  'shang-dian-bianli': '便利店',
+  'shang-dian-DangPu': '古董店',
+  'shang-dian-zhubao': '珠宝店',
+  'shang-dian-yinhang': '银行',
+  'shang-dian-jinku': '银行',
+  'zhu-zhai-gongyu': '公寓',
+  'zhu-zhai-dudong': '住宅',
+  'zhu-zhai-motel': '酒店',
+  'ren-wu-cangku': '仓库',
+  'ren-wu-lvsuo': '律所',
+  'ren-wu-jiudian': '酒店',
+  'gong-gong-jing-cha-ju-ju-liu-qu': '监狱',
+  'gong-gong-yi-yuan-ji-zhen': '医院',
+  'gong-gong-yi-yuan-bing-fang': '医院',
+  'jin-rong-yin-hang-ying-ye-ting': '银行',
+  'jin-rong-jin-ku-qian-ting': '银行',
+  'yu-le-ye-dian-wu-chi': '夜店',
+  'yu-le-ye-dian-hou-tai': '夜店',
+  'shang-ye-li-fa-dian': '理发店',
+  'shang-ye-fu-zhuang-dian': '服装店',
+  'shang-ye-qiang-dian': '枪店',
+  'gong-ye-gai-che-hang': '改装店',
+  'shang-ye-qi-che-zhan-ting': '车行',
+  'shang-ye-can-ting': '餐厅',
+  'shang-ye-ka-fei-guan': '咖啡店',
+  'yu-le-jian-shen-fang': '健身房',
+  'zhu-su-jiu-dian-da-tang': '酒店',
+  'zhu-su-jiu-dian-zou-lang': '酒店',
+  'zhu-zhai-gong-yu-kai-jian': '公寓',
+  'zhu-zhai-gong-yu-liang-ju': '公寓',
+  'zhu-zhai-gong-yu-ding-ceng': '公寓',
+  'jiao-tong-di-xia-ting-che-chang': '停车楼',
+  'gong-ye-ma-tou-peng': '码头',
+  'gong-ye-chuan-wu': '船厂',
+  'jiao-tong-hou-ji-ting': '机场',
+  'ban-gong-kai-fang-ceng': '办公室',
+  'wen-hua-mei-shu-guan': '艺术博物馆',
+  'gong-ye-tuo-che-chang': '拖车',
+  'shang-ye-xi-yi-dian': '洗车店',
+  'yu-le-quan-guan': '地下拳场',
+  'shang-ye-ma-tou-jiu-ba': '酒吧'
+});
+
+export const 场所锚点容差 = 60;
+
+export type 场所锚点方式 = '同址' | '就近' | '缺锚点';
+
+export type 场所锚点对齐 = {
+  场所: string;
+  设施类型: 设施类型 | null;
+  锚点: string | null;
+  方式: 场所锚点方式;
+  距离: number;
+  类型一致: boolean;
+};
+
+export type 锚点场所对齐 = {
+  锚点: string;
+  设施类型: 设施类型;
+  场所: string | null;
+  距离: number;
+};
+
+export const 室内锚点表: readonly 地点锚点[] = Object.freeze(地点锚点表.filter((锚点) => 锚点.室内));
+
+const 锚点配对表: readonly { 场所: string; 锚点: 地点锚点; 距离: number; 同类: boolean }[] = Object.freeze(
+  室内场所序列.flatMap((编号) => {
+    const 场所 = 室内场所表[编号];
+    const 类型 = 场所设施类型表[编号] ?? null;
+    return 室内锚点表.map((锚点) => ({
+      场所: 编号,
+      锚点,
+      距离: Math.hypot(锚点.x - 场所.锚点.x, 锚点.z - 场所.锚点.z),
+      同类: 类型 !== null && 锚点.设施类型 === 类型
+    }));
+  }).sort((甲, 乙) => Number(乙.同类) - Number(甲.同类) || 甲.距离 - 乙.距离)
+);
+
+const 场所配对 = new Map<string, { 锚点: 地点锚点; 距离: number; 类型一致: boolean }>();
+const 已占锚点 = new Set<string>();
+for (const 配对 of 锚点配对表) {
+  if (配对.距离 > 场所锚点容差) continue;
+  if (场所配对.has(配对.场所) || 已占锚点.has(配对.锚点.id)) continue;
+  场所配对.set(配对.场所, { 锚点: 配对.锚点, 距离: 配对.距离, 类型一致: 配对.同类 });
+  已占锚点.add(配对.锚点.id);
+}
+
+export const 场所锚点对应表: readonly 场所锚点对齐[] = Object.freeze(
+  室内场所序列.map((编号) => {
+    const 配对 = 场所配对.get(编号);
+    if (!配对) return Object.freeze({ 场所: 编号, 设施类型: 场所设施类型表[编号] ?? null, 锚点: null, 方式: '缺锚点' as const, 距离: Infinity, 类型一致: false });
+    return Object.freeze({
+      场所: 编号,
+      设施类型: 场所设施类型表[编号] ?? null,
+      锚点: 配对.锚点.id,
+      方式: (配对.距离 <= 1 ? '同址' : '就近') as 场所锚点方式,
+      距离: 配对.距离,
+      类型一致: 配对.类型一致
+    });
+  })
+);
+
+export const 场所锚点缺口: readonly 场所锚点对齐[] = Object.freeze(场所锚点对应表.filter((项) => 项.方式 === '缺锚点'));
+
+export const 锚点场所对应表: readonly 锚点场所对齐[] = Object.freeze(
+  室内锚点表.map((锚点) => {
+    const 编号 = 场所锚点对应表.find((项) => 项.锚点 === 锚点.id)?.场所 ?? null;
+    const 距离 = 编号 ? (场所配对.get(编号)?.距离 ?? Infinity) : Infinity;
+    return Object.freeze({ 锚点: 锚点.id, 设施类型: 锚点.设施类型, 场所: 编号, 距离 });
+  })
+);
+
+export const 锚点场所缺口: readonly 锚点场所对齐[] = Object.freeze(锚点场所对应表.filter((项) => 项.场所 === null));

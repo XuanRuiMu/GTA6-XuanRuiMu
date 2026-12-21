@@ -7,14 +7,17 @@ import { 安装鼠标输入 } from '../../input/设备/鼠标.js';
 import * as 意图 from '../../input/意图.js';
 import { 读取鼠标参数, 镜头距离默认倍率, 手柄缩放系数, 夹镜头倍率, 推进镜头倍率, 跟随镜头参数默认 } from '../../input/输入参数.js';
 import { 灵敏度倍率, 夹俯仰 } from '../../input/灵敏度.js';
-import { 动作键 } from '../../input/绑定.js';
-import { 视角键位偏航速率, 视角注视前瞻, 视角默认俯仰, 视角回中默认 } from '../../../shared/domain/视角参数.js';
+import { 视角键位偏航速率, 视角默认俯仰, 视角回中默认, 归一化镜头设置 } from '../../../shared/domain/视角参数.js';
 import { 归一化角, 推进偏航 } from './移动朝向.js';
 import {
   瞄准过渡, 瞄准视野, 瞄准距离缩放, 肩位幅度, 肩位横移量, 切换肩位,
   跟随速率, 高度跟随, 贴地相机高度, 扇面遮挡比例, 遮挡逼近, 遮挡参数默认,
-  分级震动, 震动叠加, 回中权重, 回中逼近, 回中参数默认
+  分级震动, 震动叠加, 回中权重, 回中逼近, 回中参数默认,
+  弹簧轴, 三维弹簧, 速度滤波参数默认, 取前瞻偏移, 取转弯横移, 取车身偏移,
+  取翻覆目标, 翻覆逼近, 翻覆参数默认, 扶正回正参数默认, 扶正回正步, 遮挡采样间隔, 读取镜头设置,
+  弹簧角频率, 速度前馈秒数, 前馈参数默认
 } from './镜头手感.js';
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 
 const 镜头预设 = [
@@ -32,15 +35,19 @@ const 镜头预设 = [
 ];
 
 const 遮挡最小距离 = 遮挡参数默认.最小距离;
+const 视野逼近速率 = 7;
+const 视野更新阈值 = 0.02;
+const 锚点容量 = 40;
+const 视线跟随占比 = 1.15;
 
 function 默认取瞄准() {
   try {
     const 总线 = globalThis.__game?.战斗输入;
     if (总线 && typeof 总线.取状态 === 'function') return 总线.取状态()?.瞄准 === true;
-  } catch {}
+  } catch (错误) { 记录静默异常('摄像机', '瞄准状态读取失败', 错误, { 频控: 300 }); }
   try {
     return globalThis.__leonidaWorld?.正在瞄准?.() === true;
-  } catch {}
+  } catch (错误) { 记录静默异常('摄像机', '世界瞄准读取失败', 错误, { 频控: 300 }); }
   return false;
 }
 
@@ -78,9 +85,6 @@ class 摄像机系统 {
     this.initialized = false;
 
     this.followEntity = null;
-    this.followOffset = new THREE.Vector3();
-    this.followLookOffset = new THREE.Vector3();
-    this.followBaseY = 0;
     this.smoothedSpeed = 0;
     this.遮挡 = 0;
     this.时钟 = 0;
@@ -91,12 +95,39 @@ class 摄像机系统 {
     this._desiredLook = new THREE.Vector3();
     this._遮挡起点 = new THREE.Vector3();
 
+    this.镜头设置 = 归一化镜头设置(选项?.镜头设置 ?? 读取镜头设置());
+    this.速度弹簧 = new 弹簧轴(0);
+    this.纵向加速度 = 0;
+    this.横摆 = 0;
+    this.翻覆进度 = 0;
+    this._上帧翻覆进度 = 0;
+    this._扶正回正剩余 = 0;
+    this.前瞻偏移 = 0;
+    this.遮挡采样次数 = 0;
+    this.遮挡跳过次数 = 0;
+    this.视野重建次数 = 0;
+    this.视野连续 = 56;
+    this._已投影视野 = 56;
+    this._遮挡等待 = 0;
+    this._遮挡目标 = 0;
+    this._弹簧位 = new 三维弹簧();
+    this._弹簧视线 = new 三维弹簧();
+    this._锚点环 = Array.from({ length: 锚点容量 }, () => ({ t: 0, x: 0, y: 0, z: 0 }));
+    this._锚点写 = 0;
+    this._锚点数 = 0;
+    this._锚点 = { t: 0, x: 0, y: 0, z: 0 };
+    this._锚点Y = 0;
+    this._车辆感 = { 速度: 0, 纵向: 0, 侧向: 0, 横摆: 0 };
+    this._车身偏移 = { 前: 0, 右: 0 };
+    this._速度向量 = { x: 0, z: 0 };
+    this._上帧速度 = 0;
+    this._设置监听 = () => { this.镜头设置 = 归一化镜头设置(读取镜头设置()); };
+    try { window.addEventListener('leonida:镜头设置变更', this._设置监听); } catch (错误) { 记录静默异常('摄像机', '镜头设置订阅失败', 错误, { 频控: 1 }); }
+
     this.pointerLocked = false;
     this.回中启用 = 选项?.回中启用 ?? 视角回中默认.启用;
-    this.视角键 = new Set();
     this.鼠标 = 安装鼠标输入({ 画布: domElement, 设锁定: (锁定) => { this.pointerLocked = 锁定; } });
     this.bindShoulderSwitch();
-    this.绑定键位转向();
     this.bindCollisionShake();
   }
 
@@ -178,23 +209,6 @@ class 摄像机系统 {
     }
   }
 
-  消耗室内视角(dt) {
-    const 安全dt = Number.isFinite(dt) && dt > 0 ? dt : 0;
-    const 实体 = this.controllerManager?.getActiveEntity?.();
-    const 朝向 = Number.isFinite(实体?.heading) ? 实体.heading : 0;
-    this._偏航参照 = 朝向;
-    if (!Number.isFinite(this.相机偏航)) this.相机偏航 = 朝向;
-    this.同步指针状态();
-    const 键位转向 = this.取键位转向();
-    const 步长 = 视角键位偏航速率 * 安全dt;
-    if (键位转向.左) 意图.键位视角累加(步长, 0);
-    if (键位转向.右) 意图.键位视角累加(-步长, 0, true);
-    this.消耗视角增量();
-    this.zoomMultiplier = 推进镜头倍率(this.zoomMultiplier, this.目标镜距倍率, 安全dt);
-    if (this.userOrbitTimer > 0 && !this.isDragging) this.userOrbitTimer = Math.max(0, this.userOrbitTimer - 安全dt);
-    return { 偏航: this.取视角偏航(), 俯仰: this.orbitPitchOffset, 距离倍率: this.zoomMultiplier };
-  }
-
   切换肩位() {
     this.肩位 = 切换肩位(this.肩位);
     return this.肩位;
@@ -216,31 +230,14 @@ class 摄像机系统 {
     });
   }
 
-  绑定键位转向() {
-    const 视线键 = () => [...动作键('视角左转'), ...动作键('视角右转')];
-    const 记录 = (事件, 按下) => {
-      const 目标 = 事件?.target;
-      if (目标 && (目标.tagName === 'INPUT' || 目标.tagName === 'TEXTAREA' || 目标.isContentEditable)) return;
-      if (按下 && 意图.有打开面板()) return;
-      const 码 = typeof 事件?.code === 'string' ? 事件.code : '';
-      if (!码 || !视线键().includes(码)) return;
-      if (按下) this.视角键.add(码);
-      else this.视角键.delete(码);
-    };
-    const 按下 = (事件) => 记录(事件, true);
-    const 松开 = (事件) => 记录(事件, false);
-    const 清空 = () => this.视角键.clear();
-    window.addEventListener('keydown', 按下);
-    window.addEventListener('keyup', 松开);
-    window.addEventListener('blur', 清空);
-    this._视角键绑定 = { 按下, 松开, 清空 };
-  }
-
-  取键位转向() {
-    return {
-      左: 动作键('视角左转').some((码) => this.视角键.has(码)),
-      右: 动作键('视角右转').some((码) => this.视角键.has(码))
-    };
+  消耗角色转向(dt, 朝向, entity) {
+    if (!(dt > 0)) return;
+    if (this.controllerManager?.activeMode !== 'person') return;
+    const 转向 = 意图.取('右转') - 意图.取('左转');
+    if (转向 === 0) return;
+    const 步长 = 视角键位偏航速率 * 转向 * dt;
+    this.相机偏航 = 归一化角((Number.isFinite(this.相机偏航) ? this.相机偏航 : 朝向) + 步长);
+    if (Number.isFinite(entity?.heading)) entity.heading = 归一化角(entity.heading + 步长);
   }
 
   bindCollisionShake() {
@@ -248,14 +245,14 @@ class 摄像机系统 {
     if (typeof 控制?.reportCollision !== 'function' || 控制.__镜头碰撞包裹) return;
     const 原 = 控制.reportCollision.bind(控制);
     控制.reportCollision = (...参数) => {
-      try { 原(...参数); } catch {}
+      try { 原(...参数); } catch (错误) { 记录静默异常('摄像机', '碰撞上报失败', 错误, { 频控: 60 }); }
       try {
         const 实体 = 控制.getActiveEntity?.();
         if (!实体 || 参数[0] !== 实体) return;
         const 速 = Number(参数[9]) || 0;
         if (速 < 3) return;
         this.震动分级(速 >= 14 ? '碰撞' : '擦碰', Math.min(1, 速 / 22));
-      } catch {}
+      } catch (错误) { 记录静默异常('摄像机', '碰撞震动失败', 错误, { 频控: 60 }); }
     };
     控制.__镜头碰撞包裹 = true;
   }
@@ -266,6 +263,8 @@ class 摄像机系统 {
     this.activePresetId = preset.id;
     this.camera.fov = preset.fov;
     this.camera.updateProjectionMatrix();
+    this.视野连续 = preset.fov;
+    this._已投影视野 = preset.fov;
     if (snapImmediately) {
       this.initialized = false;
     }
@@ -337,22 +336,121 @@ class 摄像机系统 {
     });
   }
 
+  取姿态(entity) {
+    const 旋转 = entity?.mesh?.rotation;
+    const 横滚 = Number(旋转?.z);
+    const 俯仰 = Number(旋转?.x);
+    return { 横滚: Number.isFinite(横滚) ? 横滚 : 0, 俯仰: Number.isFinite(俯仰) ? 俯仰 : 0 };
+  }
+
+  取车辆感(entity, dt) {
+    const 感 = this._车辆感;
+    const 遥测 = entity?.车辆遥测;
+    if (遥测 && Number.isFinite(Number(遥测.速度))) {
+      感.速度 = Math.abs(Number(遥测.速度));
+      感.纵向 = Number(遥测.纵向加速度) || 0;
+      感.侧向 = Number(遥测.侧向加速度) || 0;
+      感.横摆 = Number(遥测.横摆角速度) || 0;
+      this._上帧速度 = 感.速度;
+      return 感;
+    }
+    感.速度 = Math.abs(Number(entity?.speed) || 0);
+    感.侧向 = 0;
+    感.横摆 = this.转向率;
+    if (dt > 0) {
+      const 估 = (感.速度 - this._上帧速度) / dt;
+      感.纵向 += (估 - 感.纵向) * (1 - Math.exp(-dt * 速度滤波参数默认.纵向滤波角频率));
+    }
+    this._上帧速度 = 感.速度;
+    return 感;
+  }
+
+  取速度向量(entity) {
+    const 向量 = this._速度向量;
+    const 遥测 = entity?.车辆遥测;
+    const 速度 = 遥测 && Number.isFinite(Number(遥测.速度)) ? Number(遥测.速度) : Number(entity?.speed) || 0;
+    const 朝向 = Number.isFinite(entity?.heading) ? entity.heading : 0;
+    向量.x = Math.sin(朝向) * 速度;
+    向量.z = Math.cos(朝向) * 速度;
+    return 向量;
+  }
+
+  取延迟锚点(位置, dt) {
+    const 锚 = this._锚点;
+    if (!(dt > 0)) {
+      锚.x = 位置.x; 锚.y = 位置.y; 锚.z = 位置.z; 锚.t = this.时钟;
+      return 锚;
+    }
+    const 样 = this._锚点环[this._锚点写];
+    样.t = this.时钟;
+    样.x = 位置.x;
+    样.y = 位置.y;
+    样.z = 位置.z;
+    this._锚点写 = (this._锚点写 + 1) % 锚点容量;
+    if (this._锚点数 < 锚点容量) this._锚点数 += 1;
+    const 延迟 = Math.max(0, Number(this.镜头设置.跟随延迟) || 0);
+    if (延迟 <= 0 || this._锚点数 < 2) {
+      锚.x = 位置.x; 锚.y = 位置.y; 锚.z = 位置.z; 锚.t = this.时钟;
+      return 锚;
+    }
+    const 目标 = this.时钟 - 延迟;
+    let 新 = null;
+    let 旧 = null;
+    for (let 序 = 0; 序 < this._锚点数; 序 += 1) {
+      const 项 = this._锚点环[(this._锚点写 - 1 - 序 + 锚点容量 * 2) % 锚点容量];
+      if (项.t <= 目标) { 旧 = 项; break; }
+      新 = 项;
+    }
+    if (!旧) {
+      旧 = this._锚点环[(this._锚点写 - this._锚点数 + 锚点容量 * 2) % 锚点容量];
+      锚.x = 旧.x; 锚.y = 旧.y; 锚.z = 旧.z; 锚.t = 旧.t;
+      return 锚;
+    }
+    if (!新) {
+      锚.x = 旧.x; 锚.y = 旧.y; 锚.z = 旧.z; 锚.t = 旧.t;
+      return 锚;
+    }
+    const 跨 = 新.t - 旧.t;
+    const 比 = 跨 > 1e-6 ? (目标 - 旧.t) / 跨 : 1;
+    const t = Math.max(0, Math.min(1, 比));
+    锚.x = 旧.x + (新.x - 旧.x) * t;
+    锚.y = 旧.y + (新.y - 旧.y) * t;
+    锚.z = 旧.z + (新.z - 旧.z) * t;
+    锚.t = 目标;
+    return 锚;
+  }
+
   resetForTeleport() {
     this.鼠标?.清空指针?.();
     this.isDragging = false;
     this.resetOrbit();
     this.smoothedSpeed = 0;
+    this.速度弹簧.设定(0);
+    this.纵向加速度 = 0;
+    this.横摆 = 0;
     this.followEntity = null;
-    this.followOffset.set(0, 0, 0);
-    this.followLookOffset.set(0, 0, 0);
-    this.followBaseY = 0;
+    this.初始弹簧();
     this.遮挡 = 0;
+    this._遮挡目标 = 0;
+    this._遮挡等待 = 0;
     this.瞄准进度 = 0;
     this.转向率 = 0;
     this.静止秒 = 0;
+    this.翻覆进度 = 0;
+    this._上帧翻覆进度 = 0;
+    this._扶正回正剩余 = 0;
+    this.前瞻偏移 = 0;
     this._上一朝向 = null;
     this.震动参数 = null;
     this.setCameraPreset('chase', true);
+  }
+
+  初始弹簧() {
+    this._弹簧位.设定(0, 0, 0);
+    this._弹簧视线.设定(0, 0, 0);
+    this._锚点写 = 0;
+    this._锚点数 = 0;
+    this._锚点Y = 0;
   }
 
   支持镜距调节() {
@@ -366,10 +464,12 @@ class 摄像机系统 {
   onResize(width, height) {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this._已投影视野 = this.camera.fov;
   }
 
   设置外部追随(目标) {
     this.外部追随 = 目标 && Number.isFinite(目标.x) && Number.isFinite(目标.y) && Number.isFinite(目标.z) ? 目标 : null;
+    if (!this.外部追随) this.followEntity = null;
   }
 
   update(dt, elapsed) {
@@ -391,10 +491,7 @@ class 摄像机系统 {
     const 朝向 = Number.isFinite(entity.heading) ? entity.heading : 0;
     this._偏航参照 = 朝向;
     if (!Number.isFinite(this.相机偏航)) this.相机偏航 = 朝向;
-    const 键位转向 = this.取键位转向();
-    const 键位步长 = 视角键位偏航速率 * 安全dt;
-    if (键位转向.左) 意图.键位视角累加(键位步长, 0);
-    if (键位转向.右) 意图.键位视角累加(-键位步长, 0, true);
+    this.消耗角色转向(安全dt, 朝向, entity);
     this.消耗视角增量();
     this.zoomMultiplier = 推进镜头倍率(this.zoomMultiplier, this.目标镜距倍率, 安全dt);
 
@@ -412,37 +509,62 @@ class 摄像机系统 {
 
     this.推进跟随镜头(安全dt, entity);
 
+    const 车辆感 = this.取车辆感(entity, 安全dt);
+    this.smoothedSpeed = this.速度弹簧.步进(车辆感.速度, 安全dt, 速度滤波参数默认.角频率).位置;
+    this.纵向加速度 += (车辆感.纵向 - this.纵向加速度) * (1 - Math.exp(-安全dt * 速度滤波参数默认.纵向滤波角频率));
+    this.横摆 = 车辆感.横摆;
+    const 姿态 = this.取姿态(entity);
+    this.翻覆进度 = 翻覆逼近(this.翻覆进度, 取翻覆目标(姿态.横滚, 姿态.俯仰), 安全dt);
+    if (this._上帧翻覆进度 >= 翻覆参数默认.锁定阈值 && this.翻覆进度 < 翻覆参数默认.锁定阈值) {
+      this._扶正回正剩余 = 扶正回正参数默认.时长;
+    } else if (this._扶正回正剩余 > 0) {
+      this._扶正回正剩余 = Math.max(0, this._扶正回正剩余 - 安全dt);
+    }
+    this._上帧翻覆进度 = this.翻覆进度;
+
     if (this.刚性跟随可用(entity)) {
-      let 偏移 = 归一化角(this.取视角偏航() - 朝向);
-      if (!this.isDragging && this.userOrbitTimer <= 0 && Math.abs(entity.speed) > 0.5) {
-        偏移 *= 1 - Math.exp(-dt * 2.2);
+      if (this.翻覆进度 < 翻覆参数默认.锁定阈值) {
+        let 偏移 = 归一化角(this.取视角偏航() - 朝向);
+        if (this._扶正回正剩余 > 0 && !this.isDragging) {
+          偏移 = 扶正回正步(偏移, 安全dt);
+        } else if (!this.isDragging && this.userOrbitTimer <= 0 && this.smoothedSpeed > 0.5) {
+          偏移 *= 1 - Math.exp(-dt * 2.2);
+        }
+        this.相机偏航 = 归一化角(朝向 + 偏移);
       }
-      this.相机偏航 = 归一化角(朝向 + 偏移);
     } else if (this.静止回中可用()) {
       const 速率 = 回中参数默认.回中速率 * 回中权重(this.静止秒);
       this.orbitYawOffset = 回中逼近(this.orbitYawOffset, 回中参数默认.偏航目标, 安全dt, 速率);
       this.orbitPitchOffset = 回中逼近(this.orbitPitchOffset, 回中参数默认.俯仰目标, 安全dt, 速率);
     }
 
-    this.smoothedSpeed += (Math.abs(entity.speed) - this.smoothedSpeed) * (1 - Math.exp(-dt * 3.0));
     const preset = this.getActivePreset();
     const 跟随预设 = this.activePresetId === 'chase' || this.activePresetId === 'action' || this.activePresetId === 'pov';
     const 速度视野 = this.activePresetId === 'chase' || this.activePresetId === 'action'
       ? 相机视野(preset.fov, this.smoothedSpeed) : preset.fov;
     const 目标视野 = 跟随预设 ? 瞄准视野(速度视野, this.瞄准进度) : 速度视野;
-    if (Math.abs(this.camera.fov - 目标视野) > 0.02) {
-      this.camera.fov = 目标视野;
+    this.视野连续 += (目标视野 - this.视野连续) * (1 - Math.exp(-安全dt * 视野逼近速率));
+    if (!Number.isFinite(this.视野连续)) this.视野连续 = 目标视野;
+    if (this.camera.fov !== this.视野连续) this.camera.fov = this.视野连续;
+    if (Math.abs(this.camera.fov - this._已投影视野) >= 视野更新阈值) {
       this.camera.updateProjectionMatrix();
+      this._已投影视野 = this.camera.fov;
+      this.视野重建次数 += 1;
     }
 
     const totalYaw = this.取视角偏航();
+    const 前瞻 = 取前瞻偏移(this.smoothedSpeed, this.横摆);
+    this.前瞻偏移 = 前瞻;
+    const 转弯横移 = this.刚性跟随可用(entity) ? 取转弯横移(this.横摆) : 0;
+    const 翻覆 = this.翻覆进度;
 
     switch (this.activePresetId) {
       case 'chase': {
         const 肩量 = 肩位横移量(this.肩位, 肩位幅度(this.瞄准进度));
         const 俯仰 = this.orbitPitchOffset;
+        const 抬升 = 翻覆参数默认.抬升 * 翻覆;
         const 摆位 = (距离) => {
-          const 高 = entity.chaseHeight * this.zoomMultiplier + Math.sin(俯仰) * 距离 * 0.85;
+          const 高 = entity.chaseHeight * this.镜头设置.相机高度 * this.zoomMultiplier + Math.sin(俯仰) * 距离 * 0.85 + 抬升;
           const 横 = Math.cos(俯仰) * 距离;
           desiredPos.set(
             entity.position.x - Math.sin(totalYaw) * 横 + Math.cos(totalYaw) * 肩量,
@@ -450,8 +572,7 @@ class 摄像机系统 {
             entity.position.z - Math.cos(totalYaw) * 横 - Math.sin(totalYaw) * 肩量
           );
         };
-
-        let dist = 相机距离(entity.chaseDistance, this.smoothedSpeed) * this.zoomMultiplier * 瞄准距离缩放(this.瞄准进度);
+        let dist = 相机距离(entity.chaseDistance, this.smoothedSpeed) * this.zoomMultiplier * 瞄准距离缩放(this.瞄准进度) * (1 + 翻覆参数默认.后退 * 翻覆);
         摆位(dist);
 
         if (this.演出参数) {
@@ -463,18 +584,34 @@ class 摄像机系统 {
           }
         }
         this._遮挡起点.set(entity.position.x, entity.position.y + entity.cameraTargetOffset.y + 0.35, entity.position.z);
-        this.遮挡 = 遮挡逼近(this.遮挡, this.遮挡比例(this._遮挡起点, desiredPos), 安全dt);
+        this._遮挡等待 -= 安全dt;
+        if (this._遮挡等待 <= 0) {
+          const 新遮挡 = this.遮挡比例(this._遮挡起点, desiredPos);
+          this._遮挡等待 = 遮挡采样间隔(this._遮挡目标, 新遮挡, this.smoothedSpeed);
+          this._遮挡目标 = 新遮挡;
+          this.遮挡采样次数 += 1;
+        } else {
+          this.遮挡跳过次数 += 1;
+        }
+        this.遮挡 = 遮挡逼近(this.遮挡, this._遮挡目标, 安全dt);
         if (this.遮挡 > 0.01) {
           dist = 遮挡距离(dist, 遮挡最小距离, this.遮挡);
           摆位(dist);
         }
+        const 车身 = this._车身偏移;
+        if (entity.type === 'car') 取车身偏移(this.纵向加速度, this.横摆, 车身);
+        else { 车身.前 = 0; 车身.右 = 0; }
+        if (车身.前 !== 0 || 车身.右 !== 0) {
+          desiredPos.x += Math.sin(totalYaw) * 车身.前 + Math.cos(totalYaw) * 车身.右;
+          desiredPos.z += Math.cos(totalYaw) * 车身.前 - Math.sin(totalYaw) * 车身.右;
+        }
 
         const 视线俯角 = Math.sin(俯仰);
-        const 视线水平 = Math.cos(俯仰) * 视角注视前瞻;
+        const 视线水平 = Math.cos(俯仰) * 前瞻;
         desiredLook.set(
-          entity.position.x + Math.sin(totalYaw) * 视线水平,
-          entity.position.y + entity.cameraTargetOffset.y - 视线俯角 * 视角注视前瞻,
-          entity.position.z + Math.cos(totalYaw) * 视线水平
+          entity.position.x + Math.sin(totalYaw) * 视线水平 + Math.cos(totalYaw) * 转弯横移,
+          entity.position.y + entity.cameraTargetOffset.y - 视线俯角 * 前瞻 + 翻覆参数默认.注视抬升 * 翻覆,
+          entity.position.z + Math.cos(totalYaw) * 视线水平 - Math.sin(totalYaw) * 转弯横移
         );
         break;
       }
@@ -488,13 +625,13 @@ class 摄像机系统 {
 
         desiredPos.set(
           entity.position.x - Math.sin(totalYaw) * 水平 + Math.cos(totalYaw) * sideOffset,
-          Math.max(0.55, lowY + Math.sin(俯仰) * backDist),
+          Math.max(0.55, lowY + Math.sin(俯仰) * backDist + 翻覆参数默认.抬升 * 翻覆),
           entity.position.z - Math.cos(totalYaw) * 水平 - Math.sin(totalYaw) * sideOffset
         );
         desiredLook.set(
-          entity.position.x + Math.sin(totalYaw) * Math.cos(俯仰) * 视角注视前瞻,
-          entity.position.y + 1.05 - Math.sin(俯仰) * 视角注视前瞻,
-          entity.position.z + Math.cos(totalYaw) * Math.cos(俯仰) * 视角注视前瞻
+          entity.position.x + Math.sin(totalYaw) * Math.cos(俯仰) * 前瞻 + Math.cos(totalYaw) * 转弯横移,
+          entity.position.y + 1.05 - Math.sin(俯仰) * 前瞻 + 翻覆参数默认.注视抬升 * 翻覆,
+          entity.position.z + Math.cos(totalYaw) * Math.cos(俯仰) * 前瞻 - Math.sin(totalYaw) * 转弯横移
         );
         break;
       }
@@ -594,21 +731,44 @@ class 摄像机系统 {
     if (!this.initialized || this.activePresetId === 'pov') {
       this.currentPos.copy(desiredPos);
       this.currentLookAt.copy(desiredLook);
+      this.初始弹簧();
+      this._锚点Y = entity.position.y;
+      this._弹簧位.设定(desiredPos.x, desiredPos.y, desiredPos.z);
+      this._弹簧视线.设定(desiredLook.x, desiredLook.y, desiredLook.z);
       this.initialized = true;
-      this.followEntity = null; 
+      this.followEntity = null;
     } else if (this.activePresetId === 'chase' || this.activePresetId === 'action') {
       if (this.followEntity !== entity) {
         this.followEntity = entity;
-        this.followBaseY = entity.position.y;
-        this.followOffset.subVectors(this.currentPos, entity.position);
-        this.followLookOffset.subVectors(this.currentLookAt, entity.position);
+        this._锚点Y = entity.position.y;
+        this._锚点写 = 0;
+        this._锚点数 = 0;
+        this._弹簧位.设定(this.currentPos.x, this.currentPos.y, this.currentPos.z);
+        this._弹簧视线.设定(this.currentLookAt.x, this.currentLookAt.y, this.currentLookAt.z);
       }
-      const k = 1 - Math.exp(-安全dt * 跟随速率(this.smoothedSpeed, this.转向率));
-      this.followBaseY = 高度跟随(this.followBaseY, entity.position.y, 安全dt);
-      this.followOffset.lerp(desiredPos.sub(entity.position), k);
-      this.followLookOffset.lerp(desiredLook.sub(entity.position), k);
-      this.currentPos.set(entity.position.x, this.followBaseY, entity.position.z).add(this.followOffset);
-      this.currentLookAt.set(entity.position.x, this.followBaseY, entity.position.z).add(this.followLookOffset);
+      const 锚 = this.取延迟锚点(entity.position, 安全dt);
+      this._锚点Y = 高度跟随(Number.isFinite(this._锚点Y) ? this._锚点Y : 锚.y, 锚.y, 安全dt);
+      锚.y = this._锚点Y;
+      const 角频率 = 弹簧角频率(跟随速率(this.smoothedSpeed, this.转向率), this.镜头设置.跟随速度);
+      const 速度向量 = this.取速度向量(entity);
+      const 前馈秒 = 速度前馈秒数(角频率, this.横摆);
+      const 速度前馈 = 前馈秒 * 前馈参数默认.视线占比;
+      this._弹簧位.步进(
+        锚.x + (desiredPos.x - entity.position.x) + 速度向量.x * 前馈秒,
+        锚.y + (desiredPos.y - entity.position.y),
+        锚.z + (desiredPos.z - entity.position.z) + 速度向量.z * 前馈秒,
+        安全dt,
+        角频率
+      );
+      this.currentPos.set(this._弹簧位.x.位置, this._弹簧位.y.位置, this._弹簧位.z.位置);
+      this._弹簧视线.步进(
+        desiredLook.x + 速度向量.x * 速度前馈,
+        desiredLook.y,
+        desiredLook.z + 速度向量.z * 速度前馈,
+        安全dt,
+        角频率 * 视线跟随占比
+      );
+      this.currentLookAt.set(this._弹簧视线.x.位置, this._弹簧视线.y.位置, this._弹簧视线.z.位置);
       this.currentPos.y = 贴地相机高度(this.currentPos.y, this.取地面高度(this.currentPos.x, this.currentPos.z, entity.type));
     } else {
       this.followEntity = null;
@@ -620,7 +780,7 @@ class 摄像机系统 {
     this.camera.position.copy(this.currentPos);
     this.camera.lookAt(this.currentLookAt);
     if (this.震动参数) {
-      const 峰 = 抖动强度(this.震动参数, this.时钟);
+      const 峰 = 抖动强度(this.震动参数, this.时钟) * this.镜头设置.抖动倍率;
       if (峰 <= 0) this.震动参数 = null;
       else {
         const 过 = this.时钟 - this.震动参数.起始;

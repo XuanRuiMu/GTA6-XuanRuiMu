@@ -1,8 +1,8 @@
 import { 可步入场所序列 } from './可步入楼栋.js';
-import { 室内场所表, 室外离开位置, type 室内场所定义 } from './室内场所.js';
+import { 室内场所表, 室外离开位置, 出入口规则表, type 室内场所定义 } from './室内场所.js';
 import { 目的地注册表 } from './罪恶都市世界.js';
 
-export const 场所入口离门米 = 1.6;
+export const 场所入口离门米 = 出入口规则表.正门.门外距离;
 
 export type 场所入口 = {
   id: string;

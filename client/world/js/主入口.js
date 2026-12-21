@@ -37,15 +37,18 @@ import { 摄像机系统, 镜头预设 } from './摄像机.js';
 import { 光照系统 } from './光照.js';
 import { 纽约地图系统 } from './纽约地图.js';
 import { 创建水下生态 } from './水下生态.js';
-import { 布置场景剔除, 更新场景剔除, 设置剔除档, 设置剔除预算 } from './场景剔除.js';
+import { 布置场景剔除, 更新场景剔除, 设置剔除档, 设置剔除预算, 设置实测三角形源 } from './场景剔除.js';
 import { 合批场景 } from './静态合批.js';
+import { 收敛材质, 材质收敛根表 } from './材质收敛.js';
+import { 性能实验 } from './性能实验.js';
 import { 分块剔除半径 } from '../../../shared/domain/距离剔除.js';
 import { 取楼体分块键, 取覆盖分块键 } from '../../../shared/domain/远景剔除.js';
 import { 世界飘字 } from './世界飘字.js';
+import { 反馈执行器 } from './反馈执行器.js';
 import { 音响引擎 } from '../../audio/音响引擎.js';
 import { 道路查询半径米, 默认人行道宽米 } from '../../audio/合成参数.js';
-import { 城市统一量, 设置各向异性上限, 设置程序化贴图边长 } from './TSL材质.js';
-import { 获取画质设置, 帧率间隔 } from '../../ui/画质设置.js';
+import { 城市统一量, 设置各向异性上限, 设置程序化贴图边长, 归并顶点色材质 } from './TSL材质.js';
+import { 获取画质设置, 帧率间隔, 应用运行期档位, 画质输入 } from '../../ui/画质设置.js';
 import { 取画质预设, 车辆密度系数, 行人密度系数 } from '../../../shared/domain/画质档.js';
 import { 启动设置同步 } from '../../ui/设置数据.js';
 import { 同步驾驶辅助到游戏 } from '../../ui/设置与引导.js';
@@ -54,6 +57,7 @@ import { 抢劫交互 } from './抢劫交互.js';
 import { 情景交互 } from './情景交互.js';
 import { 玩法交互 } from './玩法交互.js';
 import { 室内入口 } from './室内入口.js';
+import { 彩蛋呈现 } from './彩蛋呈现.js';
 import { 创建街道家具 } from './街道家具.js';
 import { 射击反馈, 命中部位喷溅强度 } from './射击反馈.js';
 import { 由服务端损伤, 触发项, 应爆炸, 空车况 } from './车辆损伤.js';
@@ -61,13 +65,14 @@ import { 任务演出 } from './任务演出.js';
 import { 射击靶呈现 } from './射击靶呈现.js';
 import { 无人机呈现 } from './无人机呈现.js';
 import { 派发每帧, 注册每帧回调 } from './帧回调.js';
+import { 模拟时钟, 应用实体渲染插值, 位置跳变, 取瞬移标记, 清除瞬移标记, 取帧推进秒 } from './模拟时钟.js';
 import { 行人群, 行人骨架, 行人肤色板, 组合行人外观, 写入行人外观 } from './行人.js';
 import { 按区域时段取外观 } from '../../../shared/domain/行人外观表.js';
 import { 取预设时段, 是夜间时段, 天气参数表 } from '../../../shared/domain/天气.js';
 import { 水面常量 } from '../../../shared/domain/水面.js';
 import { 取命中表面, 取近战音效, 路灯应亮, 钳制时间缩放, 世界帧间隔 } from '../../../shared/domain/材质族.js';
 import { 电台界面 } from '../../ui/电台界面.js';
-import { 建每帧画质, 应用画质预算, 建树木风速源, 建画质控制器 } from './画质接线.js';
+import { 建每帧画质, 应用画质预算, 建树木风速源, 建画质控制器, 同步控制器档位 } from './画质接线.js';
 import { 创建预编译调度 } from './预编译调度.js';
 import { 建首帧预热 } from './首帧预热.js';
 import { 读取人物资源 } from './人物资源.js';
@@ -76,11 +81,12 @@ import { 建长帧探针 } from './长帧探针.js';
 import { 创建街面细节任务 } from './街面细节任务.js';
 import { 绘制叶簇图集像素, 叶簇图集尺寸, 叶簇图集格数 } from './树木.js';
 import { 阶段文案, 阶段进度 } from '../../ui/加载阶段.js';
-import { 档位目标帧时间, 缩放写入预算, 地图刷新预算 } from '../../../shared/domain/性能预算.js';
+import { 档位目标帧时间, 缩放写入预算, 地图刷新预算, 阴影分摊表 } from '../../../shared/domain/性能预算.js';
 import { 建节流闸 } from './分帧调度.js';
 import { 设置树木风速源 } from './树木.js';
 import { 目的地注册表 } from '../../../shared/domain/罪恶都市世界.js';
 import { 登记探索 } from '../../gameplay/存档.js';
+import { 写本地, 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 const 航迹参数 = Object.freeze({
   最小速度米每秒: 0.6,
@@ -156,7 +162,7 @@ async function initApp() {
   const 叶簇图集承诺 = 街面任务.图集({ 像素: 叶簇绘制.像素, 尺寸: 叶簇图集尺寸, 格数: 叶簇图集格数 })
     .then((处理) => ({ ...处理, 瓦片米: 叶簇绘制.瓦片米 }))
     .catch((错) => {
-      console.warn('[街景] 叶簇图集 worker 失败，改在主线程处理', 错);
+      记录静默异常('街景', '叶簇图集 worker 降级', 错, { 频控: 20 });
       return null;
     });
 
@@ -168,7 +174,7 @@ async function initApp() {
     powerPreference: 'high-performance',
     reversedDepthBuffer: true
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 初始预设.渲染缩放));
+  renderer.setPixelRatio(1);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.lighting = new ClusteredLighting(256, 32, 28, 48);
@@ -217,7 +223,7 @@ async function initApp() {
   markInit('cityGrid');
   const 街面灯杆承诺 = 街面任务.布放灯杆({ 广场矩形: 铺装广场矩形 || [] })
     .catch((错) => {
-      console.warn('[街景] 灯杆布放 worker 失败，改在主线程计算', 错);
+      记录静默异常('街景', '灯杆布放 worker 降级', 错, { 频控: 20 });
       return null;
     });
   await showLoadingStage('boroughs');
@@ -304,6 +310,10 @@ async function initApp() {
     }
   });
   globalThis.__game = { renderer, scene, camera: cameraSystem.camera, cameraSystem, controllerManager, trafficSystem, highwayTraffic, mapSystem, audioSystem, quality: null, 设置: { 驾驶辅助: 同步驾驶辅助到游戏() } };
+  const 动作执行器 = new 反馈执行器({ 取自己id: () => globalThis.__leonidaSelfId ?? '' });
+  动作执行器.安装();
+  globalThis.__game.动作执行器 = 动作执行器;
+  注册每帧回调(() => 动作执行器.每帧());
   globalThis.__game.水面 = cityGrid.水面系统;
   const 手机音乐打开 = () => {
     const 手机 = document.getElementById('phone-system');
@@ -320,6 +330,8 @@ async function initApp() {
   const 室内系统 = new 室内入口({ 场景: scene, 控制器: controllerManager, 相机: cameraSystem });
   globalThis.__game.worldInteractions = { 抢劫: 抢劫交互系统, 玩法: 玩法交互系统, 情景: 情景交互系统 };
   globalThis.__game.室内 = 室内系统;
+  const 彩蛋系统 = new 彩蛋呈现({ 场景: scene, 控制器: controllerManager, 相机: cameraSystem });
+  globalThis.__game.彩蛋 = 彩蛋系统.校验接口();
   globalThis.__game.区域切片 = 区域切片;
   globalThis.__game.区域 = { 开关: 切片设置, 切片段数: 区域切片?.统计 ?? null };
   globalThis.__game.街道家具 = 街道家具系统;
@@ -328,7 +340,7 @@ async function initApp() {
   globalThis.__game.材质守护 = 创建材质守护({ 场景: scene });
   const 诊断 = 诊断开启() ? 创建诊断({ 渲染器: renderer, 取材质守护: () => globalThis.__game?.材质守护 }) : null;
   if (诊断) globalThis.__game.诊断 = 诊断;
-  window.addEventListener('pagehide', () => { 电台栏.销毁(); 抢劫交互系统.销毁(); 情景交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 街道家具系统.销毁(); 射击反馈系统.销毁(); 任务演出系统.销毁(); 战斗输入.销毁(); 街面涂鸦.销毁(); globalThis.__game.材质守护.停止(); 释放材质库(); }, { once: true });
+  window.addEventListener('pagehide', () => { 动作执行器.销毁(); 电台栏.销毁(); 抢劫交互系统.销毁(); 情景交互系统.销毁(); 玩法交互系统.销毁(); 室内系统.销毁(); 彩蛋系统.销毁(); 街道家具系统.销毁(); 射击反馈系统.销毁(); 任务演出系统.销毁(); 战斗输入.销毁(); 街面涂鸦.销毁(); globalThis.__game.材质守护.停止(); 释放材质库(); }, { once: true });
   globalThis.dispatchEvent(new CustomEvent('leonida:ready'));
   window.addEventListener('pagehide', (event) => { if (!event.persisted) audioSystem.销毁(); });
   markInit('controllers');
@@ -349,10 +361,17 @@ async function initApp() {
     if (对象.userData.cullDistance) return;
     if (/^(SurveyedBuildingChunk|RoadMarkingsChunk|TimesSquareBillboards|TimesSquareBillboardBases)/.test(对象.name)) 对象.userData.cullDistance = 分块剔除半径(初始预设.分块剔除半径米, Math.round(初始预设.视距米 * 0.5));
   });
+  const 收敛根表 = [...材质收敛根表, '区域切片_罪恶都市', '彩蛋物件', '街道家具'];
+  const 材质收敛统计 = 性能实验('材质收敛') ? 收敛材质(scene, { 根表: 性能实验('收敛扩面') ? 收敛根表 : 材质收敛根表 }) : { 合并前: 0, 合并后: 0, 合并数: 0, 跳过节点材质: 0, 关闭: true };
+  globalThis.__game.材质收敛 = 材质收敛统计;
+  console.info(`[材质收敛] ${材质收敛统计.合并前} → ${材质收敛统计.合并后}（合并 ${材质收敛统计.合并数}，跳过节点材质 ${材质收敛统计.跳过节点材质}${材质收敛统计.关闭 ? '，实验关闭' : ''}）`);
+  const 顶点色统计 = 性能实验('顶点色归并') ? 归并顶点色材质(scene, { 根表: 收敛根表 }) : { 关闭: true, 组: 0, 合并材质: 0, 影响网格: 0, 新增顶点: 0 };
+  globalThis.__game.顶点色归并 = 顶点色统计;
+  console.info(`[顶点色归并] ${顶点色统计.合并材质} 套材质 → ${顶点色统计.组} 套（${顶点色统计.影响网格} 网格，${顶点色统计.新增顶点} 顶点${顶点色统计.关闭 ? '，实验关闭' : ''}）`);
   合批场景({
     场景: scene,
     根组表: [
-      { 根: 'Boroughs', 格边长: 6000 },
+      { 根: 'Boroughs', 格边长: 6000, 剔除米: 1400 },
       { 根: 'ManhattanLandmarks', 格边长: 4000 },
       { 根: 'ManhattanCityGrid', 格边长: 4000 },
       { 根: 'ManhattanCityBlocks', 格边长: 3000 },
@@ -360,7 +379,7 @@ async function initApp() {
     ],
     排除网格: (对象) => Boolean(对象.isInstancedMesh && 对象.geometry?.attributes?.aTreeData)
   });
-  布置场景剔除(scene, cullingRoots, lightingSystem.sunLight.shadow);
+  布置场景剔除(scene, cullingRoots, lightingSystem.sunLight.shadow, cameraSystem.camera.position);
   const dynamicRoots = [
     trafficSystem.group,
     highwayTraffic.group,
@@ -386,8 +405,6 @@ async function initApp() {
   sceneMRT.setBlendMode('normal', new THREE.BlendMode(THREE.MaterialBlending));
   sceneMRT.setBlendMode('metalRough', new THREE.BlendMode(THREE.MaterialBlending));
   scenePass.setMRT(sceneMRT);
-  const RENDER_SCALE = 初始预设.渲染缩放;
-  scenePass.setResolutionScale(RENDER_SCALE);
 
   const 场景原始颜色 = scenePass.getTextureNode('output');
   const scenePassDepth = scenePass.getTextureNode('depth');
@@ -403,7 +420,6 @@ async function initApp() {
     roughnessNode: scenePassMetalRough.g,
     camera: cameraSystem.camera
   });
-  ssrPass.resolutionScale = RENDER_SCALE * 初始预设.后处理.反射分辨率;
   ssrPass.blurQuality = 1;
   ssrPass.maxDistance.value = 64;
   ssrPass.thickness.value = 0.85;
@@ -412,6 +428,44 @@ async function initApp() {
   ssrPass.intensity.value = 0.85;
   ssrPass.screenEdgeFadeBlack = true;
 
+  const _SSR尺寸 = new THREE.Vector2();
+  const SSR模糊层数期望 = 5;
+  let SSR上次尺寸键 = '';
+  let SSR纹理缺失已告警 = false;
+  const 夹SSR模糊层数 = () => {
+    const 纹理 = ssrPass._blurRenderTarget?.texture;
+    if (!纹理 || !Array.isArray(纹理.mipmaps)) {
+      if (!SSR纹理缺失已告警) {
+        SSR纹理缺失已告警 = true;
+        console.warn('[反射] 取不到 SSR 模糊纹理（SSRNode._blurRenderTarget 变动？），本轮跳过 mip 层数夹取');
+      }
+      return 0;
+    }
+    renderer.getDrawingBufferSize(_SSR尺寸);
+    const 缩放 = Math.max(0.01, Number(ssrPass.resolutionScale) || 1);
+    const 宽 = Math.max(1, Math.round(_SSR尺寸.x * 缩放));
+    const 高 = Math.max(1, Math.round(_SSR尺寸.y * 缩放));
+    const 允许 = Math.max(1, Math.floor(Math.log2(Math.max(宽, 高))) + 1);
+    const 目标 = Math.max(1, Math.min(SSR模糊层数期望, 允许));
+    const 尺寸键 = `${宽}x${高}`;
+    if (尺寸键 !== SSR上次尺寸键) {
+      SSR上次尺寸键 = 尺寸键;
+      ssrPass._blurRenderTarget.setSize(宽, 高);
+    }
+    if (目标 !== 纹理.mipmaps.length) {
+      const 旧层 = 纹理.mipmaps.length;
+      纹理.mipmaps.length = 目标;
+      for (let i = 旧层; i < 目标; i += 1) 纹理.mipmaps[i] = {};
+      纹理.needsUpdate = true;
+    }
+    const 记 = globalThis.__game.SSR模糊层数;
+    if (!记 || 记.宽 !== 宽 || 记.高 !== 高 || 记.实际 !== 纹理.mipmaps.length) {
+      globalThis.__game.SSR模糊层数 = { 宽, 高, 允许, 实际: 纹理.mipmaps.length };
+    }
+    return 纹理.mipmaps.length;
+  };
+  夹SSR模糊层数();
+
   const reflectionMask = scenePassMetalRough.r.mul(smoothstep(maxSSRRoughness, 0.55, scenePassMetalRough.g));
   const reflections = ssrPass.mul(reflectionMask);
   const 反射快照 = 创建场景颜色快照({ 渲染器: renderer, 源纹理: ssrPass.getTextureNode().value });
@@ -419,7 +473,6 @@ async function initApp() {
   cityGrid.水面系统.设置后处理({ 场景颜色: scenePassColor, 反射: 反射快照.全屏节点() });
 
   const aoPass = ao(scenePassDepth, scenePassNormal, cameraSystem.camera);
-  aoPass.resolutionScale = 初始预设.后处理.环境光遮蔽分辨率 * RENDER_SCALE;
   aoPass.radius.value = 2.0;
   let occlusion;
   try {
@@ -428,7 +481,7 @@ async function initApp() {
     occlusion = denoise(aoPass.getTextureNode(), scenePassDepth, scenePassNormal, cameraSystem.camera);
   }
   const sceneColor = fsr1(场景原始颜色).getTextureNode();
-  const colorGrade = 创建后处理(renderer, sceneColor, reflections, occlusion.r);
+  const colorGrade = 创建后处理(renderer, sceneColor, reflections, occlusion.r, cameraSystem.camera);
   const renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);
   const 已报帧异常 = new Set();
   const 安全调用 = (名称, 执行) => {
@@ -447,6 +500,7 @@ async function initApp() {
     const 色域 = renderer.outputColorSpace;
     try {
       const 起 = performance.now();
+      夹SSR模糊层数();
       renderPipeline.render();
       if (渲染分段) 渲染分段('渲染主体', performance.now() - 起);
     } finally {
@@ -458,6 +512,23 @@ async function initApp() {
     安全调用('水面反射快照', () => 反射快照.提交());
     if (渲染分段) 渲染分段('渲染快照', performance.now() - 快照起);
   };
+  const 遮蔽相关节点 = [aoPass, occlusion];
+  let 反射遮蔽上次 = { 反射: null, 遮蔽: null };
+  const 应用反射遮蔽 = (反射开, 遮蔽开) => {
+    if (反射遮蔽上次.反射 === 反射开 && 反射遮蔽上次.遮蔽 === 遮蔽开) return;
+    反射遮蔽上次 = { 反射: 反射开, 遮蔽: 遮蔽开 };
+    ssrPass.updateBeforeType = 反射开 ? THREE.NodeUpdateType.FRAME : THREE.NodeUpdateType.NONE;
+    for (const 节点 of 遮蔽相关节点) {
+      if (节点 && 'updateBeforeType' in 节点) 节点.updateBeforeType = 遮蔽开 ? THREE.NodeUpdateType.FRAME : THREE.NodeUpdateType.NONE;
+    }
+    colorGrade.设置输入权重?.({ 反射: 反射开 ? 1 : 0, 遮蔽: 遮蔽开 ? 1 : 0 });
+    cityGrid.水面系统.设置后处理({
+      场景颜色: scenePassColor,
+      反射: (反射开 ? 反射快照 : 场景快照).全屏节点()
+    });
+  };
+  globalThis.__game.反射遮蔽 = () => ({ ...反射遮蔽上次 });
+
   const 任务演出系统 = new 任务演出({ 相机系统: cameraSystem, 音频: audioSystem, 后期: colorGrade });
   globalThis.__game.任务演出 = 任务演出系统;
   let activeQuality = { frameInterval: 0, 档位: 初始预设.档位, 用户缩放: 1, 开关: null, 预设: 初始预设, 帧率上限: 初始画质.帧率上限 };
@@ -467,7 +538,7 @@ async function initApp() {
   安装绘制计数器(renderer, {
     每帧: (统计) => { 最近渲染统计 = { 绘制: 统计.绘制, 三角形: 统计.三角形 }; }
   });
-  let 画质基线 = { 档位: 初始预设.档位, 缩放: 初始预设.渲染缩放 };
+  设置实测三角形源(() => 最近渲染统计.三角形);
   let 应用画质 = () => {};
 
   const 应用渲染缩放 = (有效) => {
@@ -475,7 +546,10 @@ async function initApp() {
     const 后处理 = activeQuality.预设?.后处理 ?? {};
     ssrPass.resolutionScale = 有效 * (Number(后处理.反射分辨率) || 1);
     aoPass.resolutionScale = 有效 * (Number(后处理.环境光遮蔽分辨率) || 1);
+    夹SSR模糊层数();
   };
+  应用渲染缩放(初始预设.渲染缩放);
+  if (性能实验('调试钩子', false)) globalThis.__game.调试渲染缩放 = 应用渲染缩放;
   const 缩放闸 = 建节流闸({ ...缩放写入预算, 初始值: 初始预设.渲染缩放 });
   const 写入渲染缩放 = (缩放) => 缩放闸.请求(Math.max(0.5, Math.min(1, 缩放)));
 
@@ -488,6 +562,8 @@ async function initApp() {
   const 应用自适应状态 = (状态) => {
     if (!状态 || typeof 状态 !== 'object') return;
     const 用户缩放 = Number(activeQuality.用户缩放) || 1;
+    const 档分摊 = 阴影分摊表[状态.档位] ?? 阴影分摊表.medium;
+    const 阴影降载 = Number(状态.阴影刷新加) || 0;
     应用画质({
       档位: 状态.档位,
       帧率上限: activeQuality.帧率上限,
@@ -499,17 +575,31 @@ async function initApp() {
         雨粒子上限: Math.round(状态.预设.雨粒子上限 * (Number(状态.粒子倍率) || 1))
       },
       缩放比例: 用户缩放,
-      渲染缩放覆盖: 状态.渲染缩放 * 用户缩放
+      渲染缩放覆盖: 状态.渲染缩放 * 用户缩放,
+      阴影分摊: {
+        每帧预算毫秒: Math.max(0.5, 档分摊.每帧预算毫秒 / (1 + 阴影降载)),
+        最长间隔帧数: 档分摊.最长间隔帧数,
+        预估成本毫秒: 档分摊.预估成本毫秒
+      },
+      来源: '自适应'
     }, true);
-    colorGrade.应用后处理预算(状态.档位, 状态.降载级别);
+    colorGrade.应用后处理预算(状态.档位, 状态.后处理裁剪级);
+    if (状态.档位 !== 画质输入().档位) 应用运行期档位(状态.档位);
+  };
+
+  const 上报画质建议 = (建议) => {
+    try {
+      window.dispatchEvent(new CustomEvent('leonida:画质建议', { detail: 建议 }));
+    } catch (错误) { 记录静默异常('画质', '建议事件派发失败', 错误, { 频控: 30 }); }
   };
 
   const 建画质链路 = () => {
     画质自适应 = 建画质控制器({
-      初始档位: 画质基线.档位,
-      基础渲染缩放: 画质基线.缩放,
+      初始档位: activeQuality.档位,
+      允许降档: 画质输入().自适应 !== false,
       应用档位: 应用自适应状态,
-      应用降载: (状态) => { if (状态) colorGrade.应用后处理预算(状态.档位, 状态.降载级别); },
+      应用降载: (状态) => { if (状态) colorGrade.应用后处理预算(状态.档位, 状态.后处理裁剪级); },
+      应用建议: 上报画质建议,
       取渲染统计: () => ({ drawCall: 最近渲染统计.绘制, 可见三角形: 最近渲染统计.三角形 })
     });
     画质帧 = 建每帧画质(画质自适应.控制器, {
@@ -538,14 +628,16 @@ async function initApp() {
       预设
     };
     if (延迟缩放) 缩放闸.请求(有效缩放);
-    else renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 有效缩放));
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    else {
+      应用渲染缩放(有效缩放);
+      缩放闸.重置();
+    }
     const 阴影开 = 开关.阴影 !== false;
     renderer.shadowMap.enabled = 阴影开;
     lightingSystem.sunLight.castShadow = 阴影开;
     lightingSystem.sunLight.shadow.intensity = 阴影开 ? 1 : 0;
     lightingSystem.设置阴影档({ 贴图边长: 预设.阴影贴图边长, 范围米: 预设.阴影范围米 });
-    lightingSystem.设置阴影刷新档(预设.阴影刷新间隔);
+    lightingSystem.设置阴影刷新档(预设.阴影刷新间隔, settings.阴影分摊 ?? 阴影分摊表[预设.档位]);
     lightingSystem.设置雾密度倍率(预设.雾密度倍率);
     lightingSystem.设置画质({
       ...预设,
@@ -554,11 +646,13 @@ async function initApp() {
     });
     设置各向异性上限(Math.min(最大各向异性, 预设.各向异性级别));
     设置程序化贴图边长(预设.程序化贴图边长);
-    scenePass.setResolutionScale(有效缩放);
-    ssrPass.enabled = 开关.反射 !== false && 预设.反射;
-    ssrPass.resolutionScale = 有效缩放 * 预设.后处理.反射分辨率;
-    aoPass.enabled = 开关.环境光遮蔽 !== false && 预设.后处理.环境光遮蔽;
-    aoPass.resolutionScale = 预设.后处理.环境光遮蔽分辨率 * 有效缩放;
+    const 反射开 = 开关.反射 !== false && 预设.反射;
+    const 遮蔽开 = 开关.环境光遮蔽 !== false && 预设.后处理.环境光遮蔽;
+    ssrPass.enabled = 反射开;
+    aoPass.enabled = 遮蔽开;
+    应用反射遮蔽(反射开, 遮蔽开);
+    colorGrade.设置运动模糊(开关.运动模糊 !== false && 预设.运动模糊);
+    colorGrade.设置运动模糊档(预设.档位);
     colorGrade.设置后处理档({
       泛光: 开关.泛光 !== false ? 预设.后处理.泛光强度 : 0,
       颗粒: 预设.后处理.颗粒强度,
@@ -571,17 +665,13 @@ async function initApp() {
     if (streetDetails.treeField?.group) streetDetails.treeField.group.visible = 开关.植被 !== false;
     设置剔除档({ 视距米: 预设.视距米, 投影远平面米: lightingSystem.sunLight.shadow.camera.far, 投影放大系数: 预设.投影放大系数 });
     应用画质预算(预设, 画质预算依赖);
-    if (settings.自适应 === false) 画质自适应?.控制器.设置锁定(true);
-    else if (settings.自适应 === true && 画质自适应?.控制器.锁定) 画质自适应?.控制器.设置锁定(false);
-    if (settings.自适应 !== undefined && (画质基线.档位 !== 预设.档位 || 画质基线.缩放 !== 预设.渲染缩放)) {
-      画质基线 = { 档位: 预设.档位, 缩放: 预设.渲染缩放 };
-      建画质链路();
-      if (settings.自适应 === false) 画质自适应?.控制器.设置锁定(true);
-    }
+    画质自适应?.控制器.设置允许降档(settings.自适应 !== false);
+    同步控制器档位(画质自适应?.控制器, 预设.档位, settings.来源);
   };
   globalThis.__game.quality = {
     get 帧间隔() { return activeQuality.frameInterval; },
     get 档位() { return activeQuality.档位; },
+    get 建议() { return 画质自适应?.控制器.诊断().建议 ?? null; },
     应用设置: 应用画质
   };
   window.addEventListener('leonida:quality', event => globalThis.__game.quality.应用设置(event.detail));
@@ -975,7 +1065,6 @@ async function initApp() {
   dynamicRoots.push(射击反馈系统.组);
   globalThis.__game.射击反馈 = 射击反馈系统;
   globalThis.__game.相机系统 = cameraSystem;
-  const 取自己编号 = () => globalThis.__leonidaWorld?.快照?.self?.id;
   const 取通缉星级 = () => {
     const 自己 = globalThis.__leonidaWorld?.快照?.self;
     const 通缉 = 自己?.通缉;
@@ -1050,7 +1139,6 @@ async function initApp() {
     const 实体 = controllerManager.getActiveEntity();
     if (实体?.type !== 'person') return;
     audioSystem.拳头(实体);
-    controllerManager.播放上半身('fire');
   });
   const 近战音效事件表 = ['leonida:melee-hit', 'leonida:melee-blocked', 'leonida:melee-perfect', 'leonida:melee-counter',
     'leonida:melee-dodge', 'leonida:melee-guard', 'leonida:melee-grab', 'leonida:melee-release', 'leonida:melee-escape',
@@ -1081,7 +1169,6 @@ async function initApp() {
   window.addEventListener('leonida:reload', () => {
     const 实体 = controllerManager.getActiveEntity();
     if (实体?.type !== 'person') return;
-    audioSystem.换弹(实体);
     controllerManager.播放上半身('reload');
   });
   window.addEventListener('leonida:action-rejected', (事件) => {
@@ -1089,6 +1176,7 @@ async function initApp() {
     if (详情?.action !== 'combat:shoot' || 详情?.原因 !== '弹匣为空') return;
     射击反馈系统.干响(controllerManager.getActiveEntity());
   });
+  globalThis.__服务器载具网格 = 编号 => 按编号取载具模型(编号);
   const 载具车况 = new Map();
   const 按编号取载具模型 = 编号 => {
     const 记录 = 服务器船只.get(编号);
@@ -1214,7 +1302,7 @@ async function initApp() {
   });
   window.addEventListener('leonida:time-scale', (e) => { 时间缩放 = 钳制时间缩放(e?.detail?.值 ?? e?.detail); });
   window.addEventListener('leonida:sound-set', (e) => {
-    try { localStorage.setItem('leonida.sound', e.detail !== false ? '1' : '0'); } catch {   }
+    写本地('leonida.sound', e.detail !== false ? '1' : '0');
   });
   window.addEventListener('leonida:map-request', () => mapSystem.toggleFullMap(true));
 
@@ -1361,10 +1449,7 @@ async function initApp() {
         break;
       case '声音开关':
         audioSystem.设置启用(!audioSystem.启用);
-        try { localStorage.setItem('leonida.sound', audioSystem.启用 ? '1' : '0'); } catch {   }
-        break;
-      case '喇叭':
-        if (!mapSystem.isFullMapOpen) audioSystem.honk(controllerManager.getActiveEntity());
+        写本地('leonida.sound', audioSystem.启用 ? '1' : '0');
         break;
       default:
         return;
@@ -1397,7 +1482,7 @@ async function initApp() {
     场景: scene,
     相机: cameraSystem.camera,
     档位: 初始预设.档位,
-    签名: `${初始预设.档位}|${Math.round(cameraSystem.camera.position.x)}|${Math.round(cameraSystem.camera.position.z)}|${scene.children.length}`,
+    签名: 初始预设.档位,
     动态根表: dynamicRoots,
     准备: () => {
       renderer.setRenderTarget(scenePass.renderTarget);
@@ -1426,7 +1511,13 @@ async function initApp() {
     记录: console
   });
   globalThis.__GTA6首帧预热 = 首帧预热;
-  await 首帧预热.首屏编译((已, 总) => setLoadingProgress(阶段进度('warmup', 已 / Math.max(1, 总)), 0.3));
+  const 首屏进度 = (已, 总) => setLoadingProgress(阶段进度('warmup', 已 / Math.max(1, 总)), 0.3);
+  if (预编译.统计.缓存命中) {
+    console.info('[首帧预热] 预编译清单命中，按清单首屏键编译，跳过全场景 compileAsync');
+    await 预编译.编译首屏((已, 总) => 首屏进度(已, 总));
+  } else {
+    await 首帧预热.首屏编译((已, 总) => 首屏进度(已, 总));
+  }
   markInit('首屏编译');
 
   let lastTime = performance.now();
@@ -1445,6 +1536,17 @@ async function initApp() {
   };
 
   const 长帧探针 = 建长帧探针(globalThis.__GTA6长帧配置 || {});
+  let 接管载具预热状态 = 0;
+  const 预热接管载具模型 = () => {
+    if (接管载具预热状态 !== 0 || !性能实验('载具预热', true)) return;
+    const 资源 = controllerManager.entities?.car?.真实车辆;
+    if (!资源?.容器) return;
+    接管载具预热状态 = 1;
+    const 起 = performance.now();
+    renderer.compileAsync(资源.容器, cameraSystem.camera, scene)
+      .then(() => { 接管载具预热状态 = 2; console.info(`[预热] 接管载具模型 ${Math.round(performance.now() - 起)}ms`); })
+      .catch((错) => { 接管载具预热状态 = 0; 记录静默异常('主入口', '预热载具模型失败', 错, { 频控: 20 }); });
+  };
   globalThis.__GTA6长帧 = 长帧探针;
   渲染分段 = (名, 毫秒) => 长帧探针.记录段(名, 毫秒);
   let 段起点 = 0;
@@ -1520,6 +1622,48 @@ async function initApp() {
     }
   }
 
+  const 实体前态 = { 实体: null, x: 0, y: 0, z: 0, 朝向: 0, 朝向有效: false, 有效: false };
+
+  function 取世界帧间隔(rawDt, 时间缩放) {
+    const dt = 世界帧间隔(rawDt, 时间缩放);
+    return dt;
+  }
+
+  function 记录实体前态() {
+    const 实体 = controllerManager.getActiveEntity();
+    if (!实体 || !实体.position) {
+      实体前态.有效 = false;
+      return;
+    }
+    if (实体 !== 实体前态.实体) {
+      实体前态.实体 = 实体;
+      实体前态.有效 = false;
+    }
+    if (取瞬移标记(实体)) {
+      清除瞬移标记(实体);
+      实体前态.有效 = false;
+    } else if (位置跳变(实体前态, 实体.position)) {
+      实体前态.有效 = false;
+    }
+    实体前态.x = 实体.position.x;
+    实体前态.y = 实体.position.y;
+    实体前态.z = 实体.position.z;
+    const 朝向 = Number(实体.heading);
+    if (Number.isFinite(朝向)) {
+      实体前态.朝向 = 朝向;
+      实体前态.朝向有效 = true;
+    } else {
+      实体前态.朝向有效 = false;
+    }
+    实体前态.有效 = true;
+  }
+
+  function 应用渲染插值(alpha) {
+    const 实体 = controllerManager.getActiveEntity();
+    if (!实体 || 实体 !== 实体前态.实体) return;
+    if (!应用实体渲染插值(实体, 实体前态, alpha)) 实体前态.有效 = false;
+  }
+
   renderer.setAnimationLoop((now) => {
     const frameInterval = Number(globalThis.__game?.quality?.帧间隔) || 0;
     if (frameInterval > 0 && now - lastRenderedAt + 0.5 < frameInterval) return;
@@ -1533,8 +1677,9 @@ async function initApp() {
     画质帧?.每帧(帧dt, rawDt * 1000);
     缩放闸.冲刷(rawDt * 1000, 档位目标帧时间(globalThis.__game?.quality?.档位 ?? 初始预设.档位), 应用渲染缩放);
     段止('画质');
-    const dt = 世界帧间隔(rawDt, 时间缩放);
-    elapsed += dt;
+    const 帧间隔 = 取世界帧间隔(rawDt, 时间缩放);
+    const 帧 = 模拟时钟.推进(帧间隔);
+    诊断?.记录时钟(帧);
     游戏分钟 = 推进游戏分钟(游戏分钟, rawDt);
     globalThis.__leonidaGameMinute = 游戏分钟;
     const 时钟时段 = 游戏时钟时段(游戏分钟);
@@ -1542,25 +1687,50 @@ async function initApp() {
       上次时段 = 时钟时段;
       selectTime(时段对应预设[时钟时段]);
     }
-
-    段始();
-    gamepadControls.update(帧dt);
-    战斗输入.每帧(now);
-    controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
-    controllerManager.poseCharacters(dt, cameraSystem.initialized ? cameraSystem.currentPos : null);
-    安全调用('室内系统', () => 室内系统.每帧(dt));
-    段止('控制器');
     const 天气参数 = lightingSystem.天气?.取参数?.() ?? 天气参数表.晴;
     const 时段名 = 取预设时段(lightingSystem.activePresetId);
     const 夜间 = 是夜间时段(时段名);
+
+    trafficSystem.setEnvironment(天气参数.雨量, 夜间 ? 1 : 0, { 时段: 时段名, 区域: 行人区域, 档位: globalThis.__game?.quality?.档位 });
     段始();
-    街道家具系统.每帧(dt, cameraSystem.currentPos, 路灯应亮(夜间, 天气参数.雨量, 天气参数.光照压暗));
-    段止('街道家具');
+    gamepadControls.update(帧dt);
+    战斗输入.每帧(now);
+    let 街道毫秒 = 0;
+    let 交通毫秒 = 0;
+    for (let 步 = 0; 步 < 帧.步数; 步 += 1) {
+      const dt = 帧.步长秒;
+      elapsed += dt;
+      记录实体前态();
+      安全调用('室内系统', () => 室内系统.每帧(dt));
+      controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
+      controllerManager.poseCharacters(dt, cameraSystem.initialized ? cameraSystem.currentPos : null);
+      const 街道起 = performance.now();
+      街道家具系统.每帧(dt, cameraSystem.currentPos, 路灯应亮(夜间, 天气参数.雨量, 天气参数.光照压暗));
+      街道毫秒 += performance.now() - 街道起;
+      cityGrid.水面系统.更新(dt);
+      const 交通起 = performance.now();
+      trafficSystem.update(
+        dt,
+        elapsed,
+        cameraSystem.currentPos,
+        controllerManager.getActiveEntity(),
+        controllerManager.activeMode,
+        cameraSystem.camera
+      );
+      highwayTraffic.update(dt, cameraSystem.camera, controllerManager.getActiveEntity(), controllerManager.activeMode);
+      交通毫秒 += performance.now() - 交通起;
+      射击反馈系统.每帧(dt);
+      任务演出系统.每帧(dt);
+      水下生态.更新(dt, cameraSystem.camera);
+      globalThis.__leonidaRemotePlayers?.更新(globalThis.__leonidaLatestPlayers || [], globalThis.__leonidaSelfId || '', cameraSystem.camera, dt);
+    }
+    应用渲染插值(帧.alpha);
+    长帧探针.记录段('街道家具', 街道毫秒);
+    长帧探针.记录段('交通', 交通毫秒);
+    段止('控制器');
     const 自己位置 = controllerManager.getActiveEntity().position;
     段始();
     检测入水(自己位置, Number(自己位置.y) || 0);
-    cityGrid.水面系统.更新(dt);
-    trafficSystem.setEnvironment(天气参数.雨量, 夜间 ? 1 : 0, { 时段: 时段名, 区域: 行人区域, 档位: globalThis.__game?.quality?.档位 });
     const 新区域 = 取行人区域(自己位置.x, 自己位置.z);
     if (新区域 !== 行人区域 || 时段名 !== 行人时段) {
       行人区域 = 新区域;
@@ -1572,26 +1742,11 @@ async function initApp() {
     }
     audioSystem.设置室内(室内系统.在室内());
     audioSystem.设置水下(controllerManager.serverDiving === true);
-    射击反馈系统.每帧(dt);
-    任务演出系统.每帧(dt);
     检测篮球场();
-    水下生态.更新(dt, cameraSystem.camera);
-    globalThis.__leonidaRemotePlayers?.更新(globalThis.__leonidaLatestPlayers || [], globalThis.__leonidaSelfId || '', cameraSystem.camera, dt);
     安全调用('相机系统', () => cameraSystem.update(帧dt, elapsed));
-    派发每帧(dt, elapsed);
+    派发每帧(取帧推进秒(帧), elapsed, 帧);
     段止('世界杂项');
-    streetDetails.signalClock.value = elapsed;
-    段始();
-    trafficSystem.update(
-      dt,
-      elapsed,
-      cameraSystem.currentPos,
-      controllerManager.getActiveEntity(),
-      controllerManager.activeMode,
-      cameraSystem.camera
-    );
-    段止('交通');
-    highwayTraffic.update(dt, cameraSystem.camera, controllerManager.getActiveEntity(), controllerManager.activeMode);
+    streetDetails.signalClock.value = 帧.渲染秒;
     if (boroughs.update) boroughs.update(elapsed); 
     段始();
     cityBlocks.update(cameraSystem.currentPos.x, cameraSystem.currentPos.z);
@@ -1601,8 +1756,8 @@ async function initApp() {
     段始();
     if (streetDetails.update) streetDetails.update(cameraSystem.camera);
     段止('街面细节');
-    lightingSystem.update(cameraSystem.currentPos);
-    colorGrade.update();
+    lightingSystem.update(cameraSystem.currentPos, rawDt * 1000, 档位目标帧时间(globalThis.__game?.quality?.档位 ?? 初始预设.档位));
+    colorGrade.update(rawDt);
     段始();
     if (rawDt * 1000 <= 档位目标帧时间(globalThis.__game?.quality?.档位 ?? 初始预设.档位) * 地图刷新预算.帧倍率 &&
       performance.now() - 上次地图毫秒 >= 地图刷新预算.最小间隔毫秒) {
@@ -1615,7 +1770,7 @@ async function initApp() {
     globalThis.__game.环境状态 = { 时段: 时段名, 夜间, 雨量: 天气参数.雨量, 光照压暗: 天气参数.光照压暗 };
     audioSystem.设置时段(lightingSystem.activePresetId);
     audioSystem.设置通缉等级?.(取通缉星级());
-    audioSystem.更新(dt, elapsed, cameraSystem.camera, 夜间, { weather: 天气参数.雨量, coastal: 临海 });
+    audioSystem.更新(帧间隔, elapsed, cameraSystem.camera, 夜间, { weather: 天气参数.雨量, coastal: 临海 });
     电台栏.每帧();
     段始();
     if (warmedUp && 任务演出系统.降载?.更新场景剔除 !== false) 更新场景剔除(cameraSystem.camera.position);
@@ -1634,6 +1789,7 @@ async function initApp() {
     诊断?.记录渲染();
     if (warmedUp) 预编译.每帧(rawDt * 1000, 档位目标帧时间(globalThis.__game?.quality?.档位 ?? 初始预设.档位));
     长帧探针.结束帧();
+    预热接管载具模型();
 
     if (!warmedUp) {
       warmedUp = true;
@@ -1641,7 +1797,7 @@ async function initApp() {
       const device = renderer.backend.device;
       setLoadingProgress(1);
       if (loadingOverlay) loadingOverlay.classList.add('hidden');
-      Promise.resolve(device && device.queue.onSubmittedWorkDone()).catch(() => {}).then(() => {
+      Promise.resolve(device && device.queue.onSubmittedWorkDone()).catch((错误) => { 记录静默异常('主入口', 'GPU 提交等待失败', 错误, { 频控: 600 }); }).then(() => {
         markInit('gpu');
         console.log(`[init] ${initTimings.join(', ')}`);
         initTimings = null;

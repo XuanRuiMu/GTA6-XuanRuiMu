@@ -22,7 +22,6 @@ kbd, .gauge-label, .pop-title, .seg-label, .tool-label, .mode-label, .hint-label
 button:hover { color: var(--text); }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--vice-cyan); outline-offset: 3px; }
 ::selection { background: var(--vice-pink); color: var(--外观-字-01); }
-#auth-screen { background: linear-gradient(145deg, var(--外观-面-63), var(--外观-面-38)); }
 .character-select { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .character-select button { min-height: 44px; border: 1px solid var(--外观-线-03); background: var(--外观-面-74); color: var(--外观-字-100); font-weight: 800; letter-spacing: .08em; }
 .character-select button.active { border-color: var(--vice-cyan); background: var(--外观-面-150); color: var(--vice-cyan); }

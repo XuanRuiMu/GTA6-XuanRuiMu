@@ -1,6 +1,4 @@
-import { chromium } from 'playwright';
-import { spawn, execSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { execSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { 启动实机环境, 读参数 } from './实机环境.mjs';
@@ -62,7 +60,7 @@ const 采集脚本 = () => {
       诺.then(() => 记.管线.push({ 名: String(描述?.label ?? '').slice(0, 60), 毫秒: Number((performance.now() - 始).toFixed(1)), 时刻: Number(始.toFixed(1)), 异步: true }), () => {});
       return 诺;
     };
-  } catch (错) { 记.错误.push('管线钩子失败'); }
+  } catch { 记.错误.push('管线钩子失败'); }
   const 帧采样 = () => {
     let 上 = performance.now();
     const 走 = (现) => { 记.帧.push(Number((现 - 上).toFixed(1))); 上 = 现; if (记.帧.length < 4000) requestAnimationFrame(走); };

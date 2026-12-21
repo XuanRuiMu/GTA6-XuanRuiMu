@@ -33,3 +33,61 @@ export function 判靠近探针(探针记录: 探针条[] | null | undefined, �
   if (!位移.length) return { 通过: false, 定性: 'integration_zero_move', 收到条数: 收到.length, 入库条数: 入库.length, 积分条数: 积分.length, 挂载玩家 };
   return { 通过: true, 定性: '', 收到条数: 收到.length, 入库条数: 入库.length, 积分条数: 积分.length, 挂载玩家 };
 }
+
+export type 音乐页事实 = {
+  就绪?: boolean;
+  电台行数?: number;
+  曲目数?: number;
+  曲目缺轨数?: number;
+  曲目禁用数?: number;
+  状态行?: string;
+  每台曲目数?: Record<string, number> | null;
+};
+
+export type 音乐页期望 = {
+  电台数?: number;
+  每台曲目数?: Record<string, number> | null;
+};
+
+export type 音乐曲目事实 = {
+  按下数?: number;
+  开启?: string | null;
+  状态行?: string;
+};
+
+export function 判音乐页状态(事实: 音乐页事实 | null | undefined, 期望: 音乐页期望 | null | undefined) {
+  const 读 = 事实 ?? {};
+  const 应到 = 期望 ?? {};
+  const 电台行数 = Number(读.电台行数) || 0;
+  const 曲目数 = Number(读.曲目数) || 0;
+  const 每台曲目数 = 读.每台曲目数 ?? {};
+  const 应电台数 = Number(应到.电台数) || 0;
+  const 应每台曲目数 = 应到.每台曲目数 ?? {};
+  const 应曲目总数 = Object.values(应每台曲目数).reduce((合, 数) => 合 + (Number(数) || 0), 0);
+  const 缺项: string[] = [];
+  if (读.就绪 !== true) 缺项.push('音乐页没有标 ready');
+  if (!应电台数) 缺项.push('期望侧没给出电台数，判据无从比较');
+  if (电台行数 !== 应电台数) 缺项.push(`电台行 ${电台行数} 个、应为 ${应电台数} 个`);
+  if (曲目数 !== 应曲目总数) 缺项.push(`曲目按钮 ${曲目数} 个、应为 ${应曲目总数} 个（各台曲目数之和）`);
+  for (const [台, 应数] of Object.entries(应每台曲目数)) {
+    const 实到 = Number(每台曲目数[台]) || 0;
+    if (实到 !== 应数) 缺项.push(`第 ${台} 台曲目按钮 ${实到} 个、应为 ${应数} 个`);
+  }
+  for (const 台 of Object.keys(每台曲目数)) {
+    if (!(台 in 应每台曲目数)) 缺项.push(`多出一个不在电台表里的台 ${台}`);
+  }
+  if ((Number(读.曲目缺轨数) || 0) !== 0) 缺项.push(`${Number(读.曲目缺轨数)} 个曲目按钮没有 data-radio-track`);
+  if ((Number(读.曲目禁用数) || 0) !== 0) 缺项.push(`${Number(读.曲目禁用数)} 个曲目按钮被禁用（产品口径：电台曲目全部可播）`);
+  if (!String(读.状态行 ?? '').trim()) 缺项.push('状态行是空的');
+  return { 通过: 缺项.length === 0, 缺: 缺项.join('；'), 电台行数, 曲目数, 应电台数, 应曲目总数 };
+}
+
+export function 判音乐曲目状态(事实: 音乐曲目事实 | null | undefined) {
+  const 读 = 事实 ?? {};
+  const 按下数 = Number(读.按下数) || 0;
+  const 缺项: string[] = [];
+  if (按下数 !== 1) 缺项.push(`同时按下的曲目有 ${按下数} 个、应为 1 个`);
+  if (读.开启 !== 'true') 缺项.push(`点曲目后 radioOn 应为 true、实测 ${String(读.开启)}`);
+  if (!String(读.状态行 ?? '').trim()) 缺项.push('点曲目后状态行是空的');
+  return { 通过: 缺项.length === 0, 缺: 缺项.join('；'), 按下数 };
+}

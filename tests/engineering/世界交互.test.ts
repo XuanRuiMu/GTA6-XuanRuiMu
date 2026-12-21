@@ -11,7 +11,9 @@ import { 文本 as en文本 } from '../../client/locales/en-US.js';
 import { 查找最近玩法场地, 玩法回合文本, 玩法剩余时间, 构建玩法面板, 提取登车候选, 可登车优先 } from '../../client/world/js/玩法交互.js';
 import { 登车半径米 } from '../../shared/domain/登车载具.js';
 import { 规范化抢劫快照, 规范化玩法快照, 规范化商店快照, 规范化完成度 } from '../../client/gameplay/世界客户端.js';
-import { 取当前绑定 } from '../../client/input/绑定.js';
+import { 取当前绑定, 当前按键占位符 } from '../../client/input/绑定.js';
+import { 插值占位符 } from '../../client/input/按键文案.js';
+import { 墨镜位姿, 墨镜戴高位姿, 墨镜推头顶姿 } from '../../shared/domain/可步入楼栋.js';
 import { 世界交互按键 as 世界交互按键 } from '../../client/world/js/按键配置.js';
 
 const 页面 = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
@@ -142,7 +144,8 @@ test('世界交互_页面样式挂载与发送封装齐全', () => {
   assert.equal(主文件.includes('new 抢劫交互'), true);
   assert.equal(主文件.includes('new 玩法交互'), true);
   for (const 片段 of ["'rob:start'", "'rob:phase'", "'play:start'", "'play:act'", "'play:finish'", "'play:abort'", "'collect:take'", '完成度()']) assert.equal(客户端.includes(片段), true, 片段);
-  for (const 占位 of ['{sec}', '{shop}', '{count}']) assert.equal(抢劫文件.includes(占位), true, 占位);
+  for (const 占位 of ['{sec}', '{count}']) assert.equal(抢劫文件.includes(占位), true, 占位);
+  assert.equal(抢劫文件.includes('商店: 商店名'), true, '抢劫.开始 的 {商店} 必须走取文本参数而不是写死成字面量');
   assert.equal(客户端.includes('{amount}'), true);
   for (const 选择器 of ['.world-hint', '.robbery-hud', '.play-hud']) assert.equal(样式.includes(选择器), true, 选择器);
   for (const 动作 of ['交互', '玩法提交', '玩法结算', '玩法放弃']) assert.equal(按键.includes(`'${动作}'`), true, 动作);
@@ -283,6 +286,7 @@ test('世界交互_交互键只在提示表分发器里消费而不许各系统�
   assert.ok(分发器 > 0);
   const 分发块 = HUD文件.slice(分发器, 分发器 + 900);
   assert.ok(分发块.includes("意图.是按下(event, '交互')"));
+  assert.ok(分发块.includes('提示.按键 !== 世界交互按键.交互'), '提示键不是交互键时交互键不得越权触发，且不得吞键');
   assert.ok(分发块.includes('意图.有打开面板()'));
   assert.ok(分发块.includes('stopImmediatePropagation'));
   assert.ok(分发块.includes("new CustomEvent('leonida:world-action'"));
@@ -295,4 +299,38 @@ test('世界交互_交互键只在提示表分发器里消费而不许各系统�
   }
   assert.ok(街道源码.includes("window.addEventListener('leonida:world-action', 交互处理)"), '街道家具必须改成 world-action 消费者');
   assert.ok(玩法文件.includes('可登车优先()'));
+});
+
+test('世界交互_进室内墨镜推头顶出门戴回（P0-17）', () => {
+  const 戴好 = 墨镜位姿(0);
+  const 推上 = 墨镜位姿(1);
+  assert.deepEqual(戴好, 墨镜戴高位姿);
+  assert.deepEqual(推上, 墨镜推头顶姿);
+  assert.ok(推上.y - 戴好.y > 0.04, '推到头顶必须上移');
+  assert.ok(推上.z < 戴好.z, '推到头顶必须后收');
+  assert.ok(推上.俯仰 < -0.3, '推到头顶必须后仰');
+  const 半程 = 墨镜位姿(0.5);
+  assert.ok(半程.y > 戴好.y && 半程.y < 推上.y, '过渡必须单调');
+  const 入口 = readFileSync(new URL('../../client/world/js/室内入口.js', import.meta.url), 'utf8');
+  assert.match(入口, /this\.墨镜目标 = 1;/, '进入一体必须把墨镜推到头顶');
+  assert.match(入口, /this\.墨镜目标 = 0;/, '走出一体必须把墨镜戴回');
+  assert.match(入口, /墨镜位姿\(this\.墨镜进度\)/, '墨镜位姿必须走单一真源');
+  assert.match(入口, /'配饰\.墨镜'/, '只有戴着墨镜才推');
+});
+
+test('室内入口：门口提示渲染出真实按键，绝不能出现 [object Object]', () => {
+  const 占位 = 当前按键占位符();
+  assert.equal(typeof 占位, 'object', '占位符表是对象，必须整表交给 取文本/插值占位符');
+  const 渲染 = 插值占位符(zh文本['室内.进入'], 占位);
+  assert.ok(渲染.length > 0, '门口提示不得为空');
+  assert.equal(渲染.includes('[object'), false, `门口提示渲染出了 ${渲染}`);
+  assert.equal(渲染.includes('{交互键}'), false, `占位符没有被替换：${渲染}`);
+  const 源码 = readFileSync(new URL('../../client/world/js/室内入口.js', import.meta.url), 'utf8');
+  assert.equal(源码.includes("取文本('室内.进入').replace("), false, '占位符要走 取文本 参数，不许把占位符表对象塞进 String.replace');
+  assert.ok(源码.includes("取文本('室内.进入', 当前按键占位符())"), '门口提示必须用 取文本 的占位符参数');
+  for (const [键, 模板] of Object.entries(zh文本)) {
+    if (!模板.includes('{交互键}')) continue;
+    const 文 = 插值占位符(模板, 占位);
+    assert.equal(文.includes('[object'), false, `${键} 渲染出了 ${文}`);
+  }
 });

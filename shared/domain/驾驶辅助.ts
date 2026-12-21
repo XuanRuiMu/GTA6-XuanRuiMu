@@ -60,13 +60,18 @@ export const 稳定常量 = Object.freeze({
   最大力矩比: 0.35,
   偏差增益: 1.6,
   低速截止: 3,
-  参考速度: 20
+  参考速度: 20,
+  介入阈值: 0.12,
+  介入缓升: 0.12,
+  滑移起点: 0.85,
+  滑移满值: 1.35
 });
 
 export const 回正常量 = Object.freeze({
   横摆衰减每秒: 2.4,
   转向回中每秒: 6,
-  触发阈值: 0.05
+  触发阈值: 0.05,
+  转向死区: 0.08
 });
 
 export const 漂移常量 = Object.freeze({
@@ -150,6 +155,25 @@ export function 限制牵引力(需求: number, 滑移率: number, 峰值滑移�
   return Object.freeze({ 介入: true, 输出比例: 比例 });
 }
 
+export function 稳定介入量(偏差横摆: number, 档: 辅助档 = 辅助默认.车身稳定): number {
+  const 强度 = 夹辅助强度(档.强度, 0);
+  if (!档.开关 || 强度 <= 0) return 0;
+  const 偏差 = 有限数(偏差横摆, 0);
+  const 超 = Math.abs(偏差) - 稳定常量.介入阈值;
+  if (超 <= 0) return 0;
+  const 缓升 = Math.min(1, 超 / Math.max(1e-3, 稳定常量.介入缓升));
+  return Math.sign(偏差) * 超 * 缓升;
+}
+
+export function 稳定适用度(后侧偏角: number, 峰值滑移角: number, 档: 辅助档 = 辅助默认.车身稳定): number {
+  if (!档.开关 || 夹辅助强度(档.强度, 0) <= 0) return 0;
+  const 峰 = Math.max(1e-3, Math.abs(有限数(峰值滑移角, 默认峰值滑移率)));
+  const 比 = Math.abs(有限数(后侧偏角, 0)) / 峰;
+  const 起点 = 稳定常量.滑移起点;
+  const 满值 = Math.max(起点 + 1e-3, 稳定常量.滑移满值);
+  return Math.max(0, Math.min(1, (比 - 起点) / (满值 - 起点)));
+}
+
 export function 稳定修正系数(偏差横摆: number, 速度: number, 档: 辅助档 = 辅助默认.车身稳定): number {
   const 强度 = 夹辅助强度(档.强度, 0);
   const 速 = Math.abs(有限数(速度, 0));
@@ -171,6 +195,11 @@ export function 回正修正(前轮角: number, 横摆角速度: number, 档: �
     横摆衰减: -有限数(横摆角速度, 0) * 强度 * 回正常量.横摆衰减每秒,
     转向回中: 回中
   });
+}
+
+export function 回正可介入(转向输入: number, 档: 辅助档 = 辅助默认.自动回正): boolean {
+  if (!档.开关 || 夹辅助强度(档.强度, 0) <= 0) return false;
+  return Math.abs(有限数(转向输入, 0)) <= 回正常量.转向死区;
 }
 
 export function 漂移阈值(档: 辅助档 = 辅助默认.刹车漂移): number {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { 文本 as 中文表 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文表 } from '../../client/locales/en-US.js';
@@ -28,17 +28,276 @@ const 读 = (路径: string): string => readFileSync(`${项目根}${路径}`, 'u
 const 哈希 = (路径: string): string => createHash('sha256').update(readFileSync(`${项目根}${路径}`)).digest('hex');
 const 去空白 = (文本: string): string => 文本.replace(/\s+/g, '');
 
-test('三态切换_面板次序固定且动画方向随次序翻转', () => {
-  assert.equal(卡片.切换方向('登录', '注册'), '左');
-  assert.equal(卡片.切换方向('登录', '找回'), '左');
-  assert.equal(卡片.切换方向('注册', '找回'), '左');
-  assert.equal(卡片.切换方向('注册', '登录'), '右');
-  assert.equal(卡片.切换方向('找回', '登录'), '右');
-  assert.equal(卡片.切换方向('登录', '登录'), '左');
+const 找样式 = (目录: string): string[] => readdirSync(`${项目根}${目录}`, { withFileTypes: true })
+  .flatMap(项 => 项.isDirectory() ? 找样式(`${目录}/${项.name}`) : 项.name.endsWith('.css') ? [`${目录}/${项.name}`] : []);
+
+type 样式规则 = { 来源: string; 选择器: string; 声明: string };
+
+const 拆规则 = (来源: string, 文本: string): 样式规则[] => {
+  const 净 = 文本.replace(/\/\*[\s\S]*?\*\//g, '');
+  const 结果: 样式规则[] = [];
+  for (let 位 = 0; 位 < 净.length; 位 += 1) {
+    if (净[位] !== '{') continue;
+    let 起 = 位 - 1;
+    while (起 >= 0 && !'}{;'.includes(净[起] as string)) 起 -= 1;
+    const 选择器 = 净.slice(起 + 1, 位).trim();
+    let 深 = 0;
+    let 终 = 位;
+    for (; 终 < 净.length; 终 += 1) {
+      if (净[终] === '{') 深 += 1;
+      else if (净[终] === '}') { 深 -= 1; if (深 === 0) break; }
+    }
+    if (!选择器.startsWith('@')) 结果.push({ 来源, 选择器, 声明: 净.slice(位 + 1, 终) });
+  }
+  return 结果;
+};
+
+const 分组 = (选择器: string): string[] => {
+  const 组: string[] = [];
+  let 深 = 0;
+  let 起 = 0;
+  for (let 位 = 0; 位 < 选择器.length; 位 += 1) {
+    const 字 = 选择器[位];
+    if (字 === '(' || 字 === '[') 深 += 1;
+    else if (字 === ')' || 字 === ']') 深 -= 1;
+    else if (字 === ',' && 深 === 0) { 组.push(选择器.slice(起, 位).trim()); 起 = 位 + 1; }
+  }
+  组.push(选择器.slice(起).trim());
+  return 组.filter(Boolean);
+};
+
+const 主体段 = (单条: string): string => {
+  let 深 = 0;
+  let 起 = 0;
+  for (let 位 = 0; 位 < 单条.length; 位 += 1) {
+    const 字 = 单条[位];
+    if (字 === '(' || 字 === '[') 深 += 1;
+    else if (字 === ')' || 字 === ']') 深 -= 1;
+    else if (深 === 0 && ' >+~'.includes(字)) 起 = 位 + 1;
+  }
+  return 单条.slice(起).trim();
+};
+
+const 声明属性 = (块: string): string[] => {
+  const 项: string[] = [];
+  let 深 = 0;
+  let 起 = 0;
+  for (let 位 = 0; 位 < 块.length; 位 += 1) {
+    const 字 = 块[位];
+    if (字 === '(') 深 += 1;
+    else if (字 === ')') 深 -= 1;
+    else if (字 === ';' && 深 === 0) { 项.push(块.slice(起, 位)); 起 = 位 + 1; }
+  }
+  项.push(块.slice(起));
+  return 项.map(项 => 项.split(':')[0]?.trim().toLowerCase() ?? '').filter(Boolean);
+};
+
+const 加底属性 = (名: string): boolean => /^background(-[a-z-]+)?$/.test(名);
+const 模糊属性 = (名: string): boolean => /backdrop-filter$/.test(名);
+
+test('槽位切换_方向由内容槽位推导_双向成对', () => {
+  assert.equal(卡片.面板槽位('登录'), 0);
+  assert.equal(卡片.面板槽位('注册'), 1);
+  assert.equal(卡片.面板槽位('非大陆'), 1);
+  assert.equal(卡片.面板槽位('找回'), 1);
+  assert.equal(卡片.切换方向('登录', '注册'), '右');
+  assert.equal(卡片.切换方向('注册', '登录'), '左');
+  assert.equal(卡片.切换方向('登录', '找回'), '右');
+  assert.equal(卡片.切换方向('找回', '登录'), '左');
+  assert.equal(卡片.切换方向('登录', '非大陆'), '右');
+  assert.equal(卡片.切换方向('注册', '非大陆'), '同');
+  assert.equal(卡片.切换方向('非大陆', '注册'), '同');
+  assert.equal(卡片.切换方向('非大陆', '找回'), '同');
+  assert.equal(卡片.切换方向('登录', '登录'), '同');
+  assert.equal(卡片.内容移动('登录', '注册'), '左', '需求原文：登录→注册 是把登录内容向左扒拉');
+  assert.equal(卡片.内容移动('注册', '登录'), '右', '需求原文：注册→登录 是把注册内容向右扒拉');
+  assert.equal(卡片.内容移动('登录', '非大陆'), '左');
+  assert.equal(卡片.内容移动('非大陆', '登录'), '右');
+  assert.equal(卡片.内容移动('注册', '非大陆'), '无');
+  assert.equal(卡片.面板位置(0, 0, true), '中');
+  assert.equal(卡片.面板位置(1, 0, false), '右');
+  assert.equal(卡片.面板位置(0, 1, false), '左');
+  assert.equal(卡片.面板位置(1, 1, false), '同');
+  assert.equal(卡片.位置类(0, 1, false), '位-左');
+  assert.equal(卡片.位置类(1, 0, false), '位-右');
+  assert.deepEqual(卡片.切换成对('登录', '注册'), { 旧去向: '左', 新来向: '右' });
+  assert.deepEqual(卡片.切换成对('注册', '登录'), { 旧去向: '右', 新来向: '左' });
+  assert.deepEqual(卡片.切换成对('登录', '找回'), { 旧去向: '左', 新来向: '右' });
+  assert.deepEqual(卡片.切换成对('找回', '登录'), { 旧去向: '右', 新来向: '左' });
+  assert.deepEqual(卡片.切换成对('注册', '非大陆'), { 旧去向: '同', 新来向: '同' });
+  assert.deepEqual(卡片.切换成对('登录', '非大陆'), { 旧去向: '左', 新来向: '右' });
+  const 模式们 = ['登录', '注册', '非大陆', '找回'] as const;
+  for (const 从 of 模式们) {
+    for (const 到 of 模式们) {
+      const 对 = 卡片.切换成对(从, 到);
+      if (从 === 到) {
+        assert.equal(对.旧去向, '中');
+        assert.equal(对.新来向, '中');
+        continue;
+      }
+      assert.notEqual(对.旧去向, '中', `${从}→${到} 旧面板不许留在中位`);
+      assert.notEqual(对.新来向, '中', `${从}→${到} 新面板不许从中间冒出来`);
+      assert.equal(对.旧去向 !== '同', 对.新来向 !== '同', `${从}→${到} 横滑与淡化必须成对`);
+      if (对.旧去向 !== '同') assert.notEqual(对.旧去向, 对.新来向, `${从}→${到} 必须一进一出方向相反`);
+    }
+  }
+  const 源码 = 读('client/ui/认证卡片.ts');
+  assert.ok(!源码.includes('模式次序'), '模式次序必须删掉，方向只能来自槽位');
+  assert.ok(!/出-左|出-右|进-左|进-右|出-淡|进-淡/.test(源码), '不许再留一对写死的进出类名');
+  assert.ok(源码.includes('面.classList.add(位置类(面板槽位(钥匙), 活动槽, 钥匙 === 模式));'), '每个面的位置只能由槽位算出');
+  assert.ok(源码.includes('const 活动槽 = 面板槽位(模式);'), '活动槽是位置的唯一活动参照');
+});
+
+test('进出成对_两面同帧挂位置类_旧面收尾才隐藏_可中断', () => {
+  const 源码 = 读('client/ui/认证卡片.ts');
+  const 段 = 源码.slice(源码.indexOf('function 切面板'), 源码.indexOf('function 关闭浮层'));
+  assert.ok(!段.includes('面.hidden = 面 !== 活动') && !段.includes('hidden = true'), '切面板不许同帧把旧面板隐藏');
+  assert.ok(段.includes('旧面.hidden = false;'), '离场面板必须保持可见到收尾');
+  assert.ok(段.includes('新面.hidden = false;'), '新面板必须同帧可见');
+  assert.ok(段.indexOf('void 新面.offsetWidth;') < 段.indexOf('写位置(模式);'), '先让来向位置生效，再改状态触发过渡');
+  assert.ok(段.includes('排收尾(新面);'), '进场结束才收尾');
+  assert.ok(段.includes('撤销收尾();'), '切面板先撤销上一轮收尾，不许把半截状态叠上去');
+  assert.ok(!段.includes('切卡动画'), '高度动画已删，不许留第二套时序');
+  const 收尾段 = 源码.slice(源码.indexOf('function 收尾(): void'), 源码.indexOf('function 过渡毫秒'));
+  assert.ok(收尾段.includes('面.hidden = 面 !== 活动;'), '收尾只隐藏非活动面');
+  assert.ok(收尾段.includes('同步可交互();'), '收尾必须清掉离场面的 inert 与 aria-hidden');
+  const 可交互段 = 源码.slice(源码.indexOf('function 同步可交互'), 源码.indexOf('function 撤销收尾'));
+  assert.ok(可交互段.includes("面.toggleAttribute('inert', 离场中);"), '只有离场中的面才 inert');
+  assert.ok(可交互段.includes("面.removeAttribute('aria-hidden');"), '活动面必须摘 aria-hidden');
+  assert.ok(源码.includes('function 排收尾('), '必须有收尾');
+  assert.ok(源码.includes("面.addEventListener('transitionend', 监听)"), '收尾由过渡结束驱动');
+  assert.ok(源码.includes('收尾计时 = window.setTimeout(收尾,'), '收尾要有兜底计时');
+  assert.ok(源码.includes('function 过渡毫秒('), '时长必须从 CSS 读');
+  assert.ok(!源码.includes('切换毫秒'), '不许再留 JS 侧的 500ms 常量');
+  const 样式 = 读('client/ui/认证卡片.css');
+  for (const 类 of ['位-中', '位-左', '位-右', '位-同']) assert.ok(样式.includes(`.rz-面.${类}`), `缺 ${类} 位置类`);
+  assert.ok(/\.rz-面 \{[\s\S]*?transition:[\s\S]*?transform var\(--认证-切换时长\) var\(--认证-曲线\)[\s\S]*?opacity var\(--认证-切换时长\) var\(--认证-曲线\)/.test(样式), '横滑与淡化走同一条过渡');
+  assert.ok(!样式.includes('@keyframes rz-出'), '旧离场 keyframe 必须删');
+  assert.ok(!样式.includes('@keyframes rz-入'), '旧进场 keyframe 必须删');
+  assert.ok(!样式.includes('@keyframes rz-进淡'), '旧同槽进场 keyframe 必须删');
+  const 面块 = 样式.slice(样式.indexOf('.rz-面 {'), 样式.indexOf('.rz-面[hidden]'));
+  assert.ok(!面块.includes('position: absolute'), '面板必须留在槽位里，不许脱离文档流');
+  assert.ok(面块.includes('grid-row: 2;'), '面板同占槽位第 2 行');
+});
+
+test('高度统一_内容区槽位一次定高_切换不改高度', () => {
+  const 源码 = 读('client/ui/认证卡片.ts');
+  const 切段 = 源码.slice(源码.indexOf('function 切面板'), 源码.indexOf('function 关闭浮层'));
+  assert.ok(!切段.includes('.animate('), '切面板不许再跑高度动画');
+  assert.ok(!切段.includes('getBoundingClientRect().height'), '切面板不许在切换中量高');
+  assert.ok(!切段.includes('卡.style.height'), '切面板不许改卡片高度');
+  assert.ok(!切段.includes('overflow ='), '切面板不许临时锁 overflow');
+  const 定段 = 源码.slice(源码.indexOf('function 定槽高'), 源码.indexOf('function 排定槽高'));
+  assert.ok(定段.includes("卡.style.height = '';"), '定槽高先清旧钉高再量');
+  assert.ok(定段.includes('for (const 钥匙 of 面板钥匙们) 最高 = Math.max(最高, 量卡高(钥匙));'), '槽高取四个面板里的最大者');
+  assert.ok(定段.includes('卡.style.height = `${最高}px`'), '一次钉高');
+  assert.ok(定段.includes('if (!卡 || !状态.已开 || 收尾面) return;'), '未开或正在切换时不许重排高度');
+  const 量段 = 源码.slice(源码.indexOf('function 量卡高'), 源码.indexOf('function 定槽高'));
+  assert.ok(量段.includes('同步脚(模式);'), '量高必须带上该模式的按钮栏');
+  assert.ok(量段.includes('面.hidden = 钥匙 !== 模式;'), '量高时只留一个面，避免竖向叠高');
+  const 开起 = 源码.indexOf("打开(模式: 认证模式 = '登录'");
+  const 开段 = 源码.slice(开起, 源码.indexOf('关闭(): void', 开起));
+  assert.ok(开段.includes('定槽高();'), '打开时定槽高');
+  assert.ok(源码.includes('排定槽高();'), 'resize 重定槽高');
+  const 样式 = 读('client/ui/认证卡片.css');
+  assert.ok(/\.rz-卷 \{[\s\S]*?display: grid;/.test(样式), '内容区必须槽位化');
+  assert.ok(/\.rz-卷 \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\);/.test(样式));
+  assert.ok(/\.rz-错 \{[\s\S]*?grid-row: 1;/.test(样式), '错误条独占一行');
+  assert.ok(/\.rz-面 \{[\s\S]*?grid-row: 2;/.test(样式), '四个面板同占一格，槽高取最大者');
+  const 令牌 = 读('client/ui/认证令牌.css');
+  assert.ok(令牌.includes('--认证-切换时长: 0.5s;'), '横滑 0.5s 与参考同值');
+  assert.ok(令牌.includes('--认证-切换位移: 110%;'), '横滑位移 110% 与参考同值');
+  assert.ok(令牌.includes('--认证-曲线: cubic-bezier(0.4, 0, 0.2, 1);'), '曲线与参考同值');
+});
+
+test('透明认证层_认证层显式无底_入口背景不再被隐藏', () => {
+  const 样式 = 读('client/ui/认证卡片.css');
+  const 起 = 样式.indexOf('#auth-screen {');
+  assert.ok(起 >= 0, '缺认证层');
+  const 块 = 样式.slice(起, 样式.indexOf('}', 起));
+  assert.ok(!块.includes('background'), '认证层不许任何底色/渐变/遮罩');
+  assert.ok(!块.includes('backdrop-filter'), '认证层不许满屏模糊');
+  assert.ok(块.includes('z-index: 75;'), '认证层层级不变');
+  const 游戏 = 读('client/ui/gameplay.css');
+  assert.ok(!游戏.includes('#auth-screen'), 'gameplay.css 不许再有任何 #auth-screen 规则（不透明满屏渐变已按根因删除）');
+  const 账号 = 读('client/ui/账号界面.ts');
+  const 冻结段 = 账号.slice(账号.indexOf('function 冻结入口'), 账号.indexOf('function 隐藏入口'));
+  assert.ok(!冻结段.includes("'hidden'"), '打开认证不许把入口背景藏掉');
+  assert.ok(冻结段.includes("classList.add('冻结')"), '只暂停封面动画');
+  assert.ok(账号.includes('function 隐藏入口()'), '进游戏必须另走真隐藏');
+  const 隐藏段 = 账号.slice(账号.indexOf('function 隐藏入口'), 账号.indexOf('function 解冻入口'));
+  assert.ok(隐藏段.includes("classList.add('冻结', 'hidden')"), '进游戏要真隐藏入口');
+  const 入口样式 = 读('client/ui/入口.css');
+  assert.ok(入口样式.includes('body:has(#auth-screen:not(.hidden)) .entry-actions'), '认证层打开时入口按钮不许透出来抢焦点');
+});
+
+test('透明认证层_全站样式守卫_任何样式表都不许给认证层或伪元素挂底模糊', () => {
+  const 文件们 = 找样式('client');
+  assert.ok(文件们.length >= 15, `守卫必须扫遍 client 下全部样式表，只扫到 ${文件们.length} 个`);
+  const 规则们 = 文件们.flatMap(文件 => 拆规则(文件, 读(文件)));
+  const 编号 = (选择器: string): string[] => 分组(选择器).map(主体段).filter(段 => 段.includes('#auth-screen'));
+  const 主体块们 = 规则们.filter(规则 => 编号(规则.选择器).length > 0);
+  assert.ok(主体块们.some(规则 => 规则.来源 === 'client/ui/认证卡片.css' && 规则.选择器 === '#auth-screen'),
+    '守卫必须真的解析到认证层基础规则，否则等于没生效');
+  assert.ok(主体块们.length >= 3, `必须解析到全部认证层主体规则，只解析到 ${主体块们.length} 条`);
+  for (const 规则 of 主体块们) {
+    for (const 段 of 编号(规则.选择器)) {
+      assert.ok(!段.includes('*'), `${规则.来源} 用 "${规则.选择器}" 兜住了认证层全体子节点，会把底铺回来`);
+    }
+    for (const 名 of 声明属性(规则.声明)) {
+      assert.ok(!加底属性(名), `${规则.来源} 的 "${规则.选择器}" 给认证层或它的伪元素加了 ${名}`);
+    }
+  }
+  const 引用块们 = 规则们.filter(规则 => 规则.选择器.includes('#auth-screen'));
+  for (const 规则 of 引用块们) {
+    for (const 名 of 声明属性(规则.声明)) {
+      assert.ok(!模糊属性(名), `${规则.来源} 的 "${规则.选择器}" 在认证层相关选择器上挂了 ${名}`);
+    }
+  }
+  assert.ok(引用块们.length >= 主体块们.length, '引用认证层的规则块不得少于主体规则块');
+});
+
+test('初始可见面_只有登录一面_页签与脚钮同面', () => {
   const 页面 = 读('index.html');
-  for (const 编号 of ['rz-login', 'rz-register', 'rz-reset']) assert.ok(页面.includes(`id="${编号}"`), `缺少面板 ${编号}`);
-  assert.ok(/id="rz-register"[^>]*hidden/.test(页面));
-  assert.ok(/id="rz-reset"[^>]*hidden/.test(页面));
+  const 标签们 = (式: RegExp, 关键字: string): string[] => [...页面.matchAll(式)].map(匹配 => 匹配[0]).filter(标签 => 标签.includes(关键字));
+  const 编号 = (标签: string): string => /id="([^"]+)"/.exec(标签)?.[1] ?? '';
+  const 藏了 = (标签: string): boolean => /\shidden(?=[\s=>/])/.test(标签);
+  const 面们 = 标签们(/<form\b[^>]*>/g, 'rz-面');
+  assert.equal(面们.length, 卡片.面板钥匙们.length, '每个面板钥匙必须恰好有一个面板');
+  assert.deepEqual(面们.map(编号).sort(), ['rz-feidalu', 'rz-login', 'rz-register', 'rz-reset'], '面板集合与四把钥匙一一对应');
+  assert.deepEqual(面们.filter(标签 => !藏了(标签)).map(编号), ['rz-login'], '初始可见面只能是登录面板');
+  const 藏着的面 = 面们.filter(藏了).map(编号);
+  for (const 面板编号 of ['rz-register', 'rz-reset', 'rz-feidalu']) {
+    assert.ok(藏着的面.includes(面板编号), `${面板编号} 初始必须 hidden`);
+  }
+  const 签们 = 标签们(/<button\b[^>]*>/g, 'rz-签钮');
+  assert.deepEqual(签们.map(编号), ['rz-tab-login', 'rz-tab-register'], '页签只有登录/注册两枚');
+  assert.ok(/(^|\s)活(?=\s|")/.test(签们[0] as string), '登录签初始选中');
+  assert.ok(/aria-selected="true"/.test(签们[0] as string), '登录签初始 aria-selected=true');
+  assert.ok(!/(^|\s)活(?=\s|")/.test(签们[1] as string), '注册签初始未选中');
+  assert.ok(/aria-selected="false"/.test(签们[1] as string), '注册签初始 aria-selected=false');
+  for (const [脚编号, 藏] of [['rz-login-submit', false], ['rz-reg-submit', true], ['rz-feidalu-submit', true], ['rz-feidalu-back', true], ['rz-reset-foot', true]] as const) {
+    const 标签 = 标签们(/<(?:button|div)\b[^>]*>/g, `id="${脚编号}"`)[0];
+    assert.ok(标签, `缺元素 ${脚编号}`);
+    assert.equal(藏了(标签), 藏, `${脚编号} 初始${藏 ? '必须隐藏' : '必须可见'}`);
+  }
+  assert.ok(读('client/ui/认证卡片.ts').includes("打开(模式: 认证模式 = '登录'"), '卡片打开默认落在登录面，与初始可见面一致');
+});
+
+test('减动效双轨_位移归零_方向仍由槽位算', () => {
+  const 源码 = 读('client/ui/认证卡片.ts');
+  const 段 = 源码.slice(源码.indexOf('function 切面板'), 源码.indexOf('function 关闭浮层'));
+  assert.ok(段.includes('const 要动画 = 换面板 && !首开 && 动效开启();'), 'reduce 下不排动画');
+  assert.ok(段.includes('if (要动画 && 旧面 && 新面) {'), '两个轨道由同一个开关分流');
+  const 瞬切段 = 段.slice(段.indexOf('} else {'), 段.indexOf("元素('rz-scroll')"));
+  assert.ok(瞬切段.includes('写位置(模式);'), 'reduce 轨同样按槽位算位置，方向语义不写死');
+  assert.ok(瞬切段.includes('收尾();'), 'reduce 轨直接落位');
+  const 样式 = 读('client/ui/认证卡片.css');
+  const 减起 = 样式.indexOf('@media (prefers-reduced-motion: reduce)');
+  assert.ok(减起 >= 0, '必须有 reduce 媒体查询');
+  const 减块 = 样式.slice(减起, 样式.indexOf('body.touch-portrait-gate'));
+  assert.ok(/\{\s*transform: none !important;/.test(减块), 'reduce 下位移必须为 0');
+  assert.ok(/animation: none !important;/.test(减块) && /transition: none !important;/.test(减块), 'reduce 下必须关掉动画与过渡');
 });
 
 test('浮动标签_空值收起_有值上浮_聚焦上浮', () => {
@@ -150,12 +409,12 @@ test('找回密码_校验成对密码并回落到登录面板', () => {
   assert.equal(卡片.可重置('13800138000', '123456', ''), false);
   assert.equal(卡片.可重置('', '123456', 'a12345678'), false);
   assert.ok(读('client/ui/认证卡片.ts').includes('状态.找回密码 !== 状态.找回确认'));
-  assert.equal(卡片.切换方向('找回', '登录'), '右');
+  assert.equal(卡片.切换方向('找回', '登录'), '左');
   const 页面 = 读('index.html');
   assert.ok(页面.includes('id="rz-forgot"'));
   assert.ok(页面.includes('id="rz-reset-back"'));
   const 源码 = 读('client/ui/认证卡片.ts');
-  assert.ok(源码.includes("切面板('登录', 切换方向('找回', '登录'))"));
+  assert.ok(源码.includes("切面板('登录');"), '回落到登录面板不再由调用方传方向');
   assert.ok(源码.includes('认证.两次不一致'));
 });
 
@@ -254,20 +513,19 @@ test('悬浮卡片_遮罩半透明_打开时冻结登录页且按钮仍在', () 
   const 令牌样式 = 读('client/ui/认证令牌.css');
   const 账号源码 = 读('client/ui/账号界面.ts');
   assert.ok(/#auth-screen \{[\s\S]*?z-index: 75;/.test(样式));
-  assert.ok(/#auth-screen \{[\s\S]*?background-color: var\(--外观-面-54\);/.test(样式));
-  assert.ok(!/#auth-screen \{[\s\S]*?background: var\(--认证-遮罩-底\);/.test(样式), '认证底不许半透明露出游戏 HUD');
+  assert.ok(!/#auth-screen \{[\s\S]*?background: var\(--认证-遮罩-底\);/.test(样式), '认证底不许挂遮罩令牌');
   assert.ok(!令牌样式.includes('--认证-遮罩-底'), '死令牌必须删除');
   assert.ok(!令牌样式.includes('--认证-曲线-弹出'), '死令牌必须删除');
   assert.ok(/--认证-遮罩: rgba\(\d+, \d+, \d+, 0\.\d+\);/.test(令牌样式));
-  assert.ok(/#auth-screen \{[\s\S]*?background-image: radial-gradient\(120% 80% at 50% 0%/.test(样式), '认证底用主题面加局部光晕');
   assert.ok(!/#auth-screen \{[\s\S]*?radial-gradient\(circle at 50% 35%/.test(样式), '不许回到加载层的满屏径向渐变');
   assert.ok(!/#auth-screen \{[\s\S]*?backdrop-filter/.test(样式), '认证层不许满屏模糊');
   assert.ok(!/\.rz-模 \{[\s\S]*?backdrop-filter/.test(样式), '协议/人机浮层不许满屏模糊');
   assert.ok(!令牌样式.includes('--认证-模糊'), '模糊令牌必须删除，不许留死代码');
   const 打开账号段 = 账号源码.slice(账号源码.indexOf('function 打开账号'), 账号源码.indexOf('function 设置认证可见'));
   assert.ok(打开账号段.includes('冻结入口()'), '打开卡片先冻结登录页');
-  const 冻结段 = 账号源码.slice(账号源码.indexOf('function 冻结入口'), 账号源码.indexOf('function 解冻入口'));
-  assert.ok(冻结段.includes("classList.add('冻结', 'hidden')"), '底层登录页必须冻结并隐藏');
+  const 冻结段 = 账号源码.slice(账号源码.indexOf('function 冻结入口'), 账号源码.indexOf('function 隐藏入口'));
+  assert.ok(!冻结段.includes("'hidden'"), '底层登录页不许被藏掉，背景要透出');
+  assert.ok(冻结段.includes("classList.add('冻结')"), '底层登录页只暂停动画');
   assert.ok(!冻结段.includes('getAnimations'), '冻结不许枚举/暂停每个动画，那会在打开瞬间强制一次整页布局');
   const 解冻段 = 账号源码.slice(账号源码.indexOf('function 解冻入口'), 账号源码.indexOf('function 显示入口'));
   assert.ok(解冻段.includes("classList.remove('hidden', '冻结')"), '回到入口页必须恢复动画');
@@ -335,7 +593,7 @@ test('登录成功_先进加载层而不是直接进游戏', () => {
   const 进入段 = 源码.slice(源码.indexOf('function 进入游戏'), 源码.indexOf('function 退出登录'));
   assert.ok(进入段.includes("卡片?.关闭()"));
   assert.ok(进入段.includes('设置认证可见(false)'));
-  assert.ok(进入段.includes('冻结入口()'), '进入加载层时冻结并隐藏入口');
+  assert.ok(进入段.includes('隐藏入口()'), '进入加载层时隐藏入口背景');
   assert.ok(进入段.indexOf('leonida:authenticated') < 进入段.indexOf('启动加载()'), '先交给世界入口再显示加载');
   assert.ok(源码.includes("元素('loading-overlay')?.classList.remove('hidden')"));
   const 完成段 = 源码.slice(源码.indexOf('function 完成加载'), 源码.indexOf('function 进入游戏'));
@@ -515,9 +773,12 @@ test('遮罩点关闭_先阻止默认聚焦再回焦输入框', () => {
   assert.ok(/事件\.defaultPrevented|事件\.preventDefault\(\)/.test(日历段), '日历遮罩 pointerdown 必须先 preventDefault');
   assert.ok(/if \(事件\.target !== 遮\) return;\s*事件\.preventDefault\(\);\s*关闭浮层\(\);\s*钮\.focus\(\)/.test(日历段), '日历遮罩关掉后要回到出生日期钮');
   const 源码 = 读('client/ui/认证卡片.ts');
-  const 区号段 = 源码.slice(源码.indexOf("遮.id = 'rz-country-veil'"), 源码.indexOf("浮层.id = 'rz-country-pop'"));
-  assert.ok(/事件\.preventDefault\(\)/.test(区号段), '区号遮罩 pointerdown 同样要先 preventDefault');
-  assert.ok(/引用\.区号\?\.focus\(\)/.test(区号段), '区号遮罩关掉后要回到区号钮');
+  const 原语 = 读('client/ui/自绘下拉.ts');
+  const 遮罩段 = 原语.slice(原语.indexOf("document.addEventListener('pointerdown'"), 原语.indexOf("window.addEventListener('scroll'"));
+  assert.ok(/事件\.preventDefault\(\)/.test(遮罩段), '浮层遮罩 pointerdown 同样要先 preventDefault');
+  assert.ok(/关浮层\(点在遮罩\)/.test(遮罩段), '点遮罩要关掉浮层');
+  assert.ok(/触发器\.focus\(\)/.test(原语), '遮罩关掉后焦点要回到触发器');
+  assert.ok(源码.includes('外部触发器: 引用.区号'), '区号浮层的触发器就是区号钮，遮罩关闭后焦点回区号钮');
 });
 
 test('ESC_认证页只关浮层_不关认证卡', () => {

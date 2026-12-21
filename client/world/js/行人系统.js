@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { 取街块 } from './城市配置.js';
 import { 创建行人路线 } from './行人路线.js';
-import { 行人群, 行人骨架, 俯卧起身时序, 仰卧起身时序, 起身混合比例, 断肢池, 断肢码, 肢体挂点 } from './行人.js';
+import { 行人群, 行人骨架, 俯卧起身时序, 仰卧起身时序, 起身混合比例, 断肢池, 断肢码, 肢体挂点, 采样手势姿态, 手势时长秒, 是行人手势 } from './行人.js';
 import { 布娃娃, 布娃娃关节点, 受击冲量 } from './布娃娃.js';
 import { 取受击反应, 倒地时序 } from '../../../shared/domain/动画过渡.js';
 import { 载具撞人参数, 扫掠撞人, 计算撞人反应 } from '../../../shared/domain/载具撞人领域.js';
@@ -11,7 +11,17 @@ import { 线段穿体比例 } from './建筑碰撞.js';
 import { 判定命中部位, 可见断肢 } from '../../../shared/domain/战斗领域.js';
 import { 读取出血设置 } from './射击反馈.js';
 import { 按上下文选行为, 是否打伞, 行人环境默认 } from '../../../shared/domain/行人外观表.js';
-import { 行人反应参数, 选择行人反应, 反应冷却秒, 反应名额, 反应图标, 需要停留, 会逼近, 取行人性格 } from '../../../shared/domain/行人反应领域.js';
+import { 行人反应参数, 选择行人反应, 反应冷却秒, 反应名额, 反应图标, 需要停留, 会逼近, 取行人性格, 让行判定, 行为优先级判定 } from '../../../shared/domain/行人反应领域.js';
+import { 车道投影, 推进路权秒, 路权等级判定, 绕行横移 } from '../../../shared/domain/街面路权领域.js';
+import { 街面叙事参数 } from '../../../shared/domain/街面叙事参数.js';
+import { 挑衅参数, 挑衅反应判定, 挑衅分值, 挑衅半径米, 记恨推进, 三态判定, 三态保持秒, 台词可出, 台词键, 应升格, 是挑衅动作 } from '../../../shared/domain/挑衅领域.js';
+import { 取文本 } from '../../locales/index.js';
+import { 世界飘字 } from './世界飘字.js';
+import { 帧预算 } from './分帧调度.js';
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
+
+const 让行参数 = 街面叙事参数.路权.让行;
+const 逼近份额 = [1, 0.6, 0.3];
 
 const NUM_PEDS = 480; 
 const PED_BASE = 340;
@@ -125,6 +135,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
   let pedCursor = 0;
   let mode = '';
   let frame = 0;
+  let 寻路阶梯 = 帧预算.阶梯级('行人');
 
   for (const n of network.nodes) {
     n.walkers = []; 
@@ -182,6 +193,15 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       avoidSpeed: 0,
       avoidT: 0,
       resumeDir: 0,
+      让行: false,
+      让行到: 0,
+      让行秒: 0,
+      让行绕行: false,
+      让行横移: 0,
+      让行横移目标: 0,
+      让行横移上限: 0,
+      注视偏航: 0,
+      注视激活: false,
       shift: 0, 
       shiftTarget: 0,
       blocked: 0, 
@@ -195,6 +215,16 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       反应: null,
       反应冷却至: 0,
       反应中: false,
+      三态: '正常',
+      三态到: 0,
+      挑衅分: 0,
+      挑衅次数: 0,
+      挑衅时刻: Number.NEGATIVE_INFINITY,
+      台词数: 0,
+      台词时刻: Number.NEGATIVE_INFINITY,
+      挑衅走开到: Number.NEGATIVE_INFINITY,
+      挑衅面向到: Number.NEGATIVE_INFINITY,
+      手势: null,
       fall: null, 
       ragdoll: null,
       恐慌事件: 0,
@@ -462,9 +492,13 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
   }
 
   const 反应队列 = [];
-  const 反应计数 = { 事件数: 0, 评估次数: 0, 逃: 0, 反抗: 0, 报警: 0, 拍摄: 0, 围观: 0 };
-  const 反应耗时 = { 评估毫秒: 0, 图标毫秒: 0, 图标帧最大: 0, 出手次数: 0, 更新毫秒: 0, 更新帧数: 0, 更新最大毫秒: 0 };
-  const 图标池 = { 电话: [], 相机: [] };
+  const 反应计数 = { 事件数: 0, 评估次数: 0, 出手次数: 0, 逃: 0, 反抗: 0, 报警: 0, 拍摄: 0, 围观: 0 };
+  const 反应耗时 = { 评估毫秒: 0, 图标毫秒: 0, 图标帧最大: 0 };
+  const 图标采样 = new Float64Array(240);
+  let 图标采样数 = 0;
+  let 图标采样位 = 0;
+  const 图标类型表 = Object.freeze(['电话', '相机', '警惕', '激怒']);
+  const 图标池 = { 电话: [], 相机: [], 警惕: [], 激怒: [] };
   const 图标贴图集 = new Map();
   let 图标组 = null;
 
@@ -478,10 +512,10 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     return mode === 'car' || mode === 'cyclist' || mode === 'boat' || mode === 'helicopter';
   }
 
-  function 记录反应(p, 类型, 延迟秒, 持续秒, x, z) {
+  function 记录反应(p, 类型, 延迟秒, 持续秒, x, z, 事件 = null) {
     const 开始 = clock + 延迟秒;
     const 结束 = 开始 + 持续秒;
-    p.反应 = { 类型, 开始, 结束, x, z, 出手At: 0, 转向At: 0 };
+    p.反应 = { 类型, 事件, 开始, 结束, x, z, 出手At: 0, 转向At: 0 };
     p.反应冷却至 = 结束 + 反应冷却秒(类型);
     if (p.conversation) endConversation(p.conversation);
     if (需要停留(类型)) {
@@ -536,7 +570,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       if (类型 === '逃') {
         if (计划恐慌(p, 编号, x, z, 0, 距离)) p.反应冷却至 = p.恐慌结束 + 反应冷却秒('逃');
       } else {
-        记录反应(p, 类型, 结论.延迟秒, 结论.持续秒, x, z);
+        记录反应(p, 类型, 结论.延迟秒, 结论.持续秒, x, z, 事件);
       }
     }
     反应计数.事件数 += 1;
@@ -561,14 +595,204 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     let 数 = 0;
     for (const 项 of 候选) {
       if (数 >= 反应名额('报警')) break;
-      记录反应(项.p, '报警', 0.15 + 数 * 0.15, 持续, x, z);
+      记录反应(项.p, '报警', 0.15 + 数 * 0.15, 持续, x, z, '报案');
       数 += 1;
     }
     return 数;
   }
 
+  const 挑衅计数 = { 次数: 0, 台词: 0, 警惕: 0, 激怒: 0, 回嘴: 0, 走开: 0, 报警: 0, 叫同伴: 0, 拒绝: 0, 错位: 0 };
+  let 台词名额 = 0;
+  let 台词名额时刻 = 0;
+
+  function 取台词(分档, 性格, 序号) {
+    return 取文本(台词键(分档, 性格, 序号));
+  }
+
+  function 说话(p, 分档, 序号, 时长毫秒 = 2200) {
+    if (!台词可出(p.台词数, clock - p.台词时刻)) {
+      挑衅计数.拒绝 += 1;
+      return false;
+    }
+    if (clock - 台词名额时刻 > 0.6) {
+      台词名额 = 0;
+      台词名额时刻 = clock;
+    }
+    if (台词名额 >= 挑衅参数.行人.同时台词上限) {
+      挑衅计数.拒绝 += 1;
+      return false;
+    }
+    const 文本 = 取台词(分档, p.性格, 序号 + p.台词数);
+    if (!文本) return false;
+    台词名额 += 1;
+    p.台词数 += 1;
+    p.台词时刻 = clock;
+    挑衅计数.台词 += 1;
+    try {
+      世界飘字(文本, { 世界点: { x: p.x, y: pedGround(p, p.x, p.z) + 2.05, z: p.z }, 时长毫秒 });
+    } catch (错误) { 记录静默异常('行人', '飘字失败', 错误, { 频控: 120 }); }
+    return true;
+  }
+
+  function 摆手势(p, 名, 时长秒) {
+    if (!是行人手势(名)) return;
+    const 秒 = 时长秒 > 0 ? 时长秒 : 手势时长秒(名);
+    p.手势 = { 名, 开始: clock, 结束: clock + 秒 };
+    p.v = 0;
+    p.pause = Math.max(p.pause, 秒);
+  }
+
+  function 三态写入(p, 态) {
+    if (p.三态 === 态) {
+      p.三态到 = Math.max(p.三态到, clock + 三态保持秒(态));
+      return;
+    }
+    p.三态 = 态;
+    p.三态到 = clock + 三态保持秒(态);
+    if (态 === '警惕') 挑衅计数.警惕 += 1;
+    if (态 === '激怒') 挑衅计数.激怒 += 1;
+  }
+
+  function 挑衅同伴(p, x, z) {
+    const 半径平方 = 挑衅参数.行人.同伴召唤米 * 挑衅参数.行人.同伴召唤米;
+    let 数 = 0;
+    for (let i = 0; i < NUM_PEDS && 数 < 2; i++) {
+      const q = peds[i];
+      if (q === p || !q.placed || q.fall) continue;
+      const dx = q.x - p.x, dz = q.z - p.z;
+      if (dx * dx + dz * dz > 半径平方) continue;
+      if (q.三态 === '激怒') continue;
+      三态写入(q, '激怒');
+      q.挑衅分 = Math.max(q.挑衅分, 挑衅参数.行人.警惕阈值);
+      q.挑衅面向到 = clock + 挑衅参数.行人.回嘴秒;
+      q.注视激活 = true;
+      q.注视偏航 = Math.atan2(x - q.x, z - q.z);
+      摆手势(q, '叫同伴', 挑衅参数.行人.回嘴秒);
+      说话(q, '重', 1, 1800);
+      数 += 1;
+    }
+    return 数;
+  }
+
+  function 轻击挑衅(招式, 自称) {
+    if (招式 !== '轻击' || 自称 !== true || !player.active) return 0;
+    const 半径 = 挑衅参数.动作.轻击.半径米;
+    let 最近 = null;
+    let 最近平方 = 半径 * 半径;
+    for (let i = 0; i < NUM_PEDS; i++) {
+      const p = peds[i];
+      if (!p.placed || p.fall) continue;
+      const dx = p.x - player.x, dz = p.z - player.z;
+      const 前方 = dx * player.fx + dz * player.fz;
+      if (前方 < -0.3) continue;
+      const 平方 = dx * dx + dz * dz;
+      if (平方 > 最近平方) continue;
+      最近 = p;
+      最近平方 = 平方;
+    }
+    if (!最近) return 0;
+    const 挑衅 = globalThis.__leonida挑衅;
+    if (typeof 挑衅 === 'function') 挑衅('轻击');
+    摆手势(最近, '回嘴', 0.45);
+    最近.挑衅面向到 = clock + 0.6;
+    return 1;
+  }
+
+  function 挑衅反应(载荷) {
+    const 动作 = 载荷?.动作;
+    if (!是挑衅动作(动作)) return 0;
+    const 源X = Number(载荷?.x), 源Z = Number(载荷?.z);
+    if (!Number.isFinite(源X) || !Number.isFinite(源Z)) return 0;
+    const 等级 = 挑衅分值(动作);
+    const 半径 = Math.max(0.5, Math.min(挑衅半径米(动作), Number(载荷?.半径米) || 挑衅半径米(动作)));
+    const 半径平方 = 半径 * 半径;
+    let 数 = 0;
+    for (let i = 0; i < NUM_PEDS; i++) {
+      const p = peds[i];
+      if (!p.placed || p.fall) continue;
+      if (p.恐慌事件 > 0) continue;
+      const dx = p.x - 源X, dz = p.z - 源Z;
+      const 距平方 = dx * dx + dz * dz;
+      if (距平方 > 半径平方) continue;
+      数 += 1;
+      const 间隔 = clock - p.挑衅时刻;
+      p.挑衅分 = 记恨推进(p.挑衅分, 动作, 间隔);
+      const 升格 = 应升格(p.挑衅次数, 间隔);
+      p.挑衅次数 += 1;
+      p.挑衅时刻 = clock;
+      const 态 = 升格 || 等级 >= 3 ? '激怒' : 三态判定(p.挑衅分, p.性格);
+      三态写入(p, 态);
+      const 有同伴 = crowdAt(p.x, p.z, 挑衅参数.行人.同伴召唤米) > 1;
+      const 在走廊 = (dx * dx + dz * dz) <= 让行参数.走廊米 * 让行参数.走廊米;
+      const 结论 = 挑衅反应判定({
+        动作: 升格 ? '轻击' : 动作,
+        性格: p.性格,
+        三态: p.三态,
+        有同伴,
+        在走廊,
+        距玩家米: Math.sqrt(距平方)
+      });
+      p.挑衅面向到 = 结论.面向玩家 ? clock + 结论.时长秒 : Number.NEGATIVE_INFINITY;
+      if (结论.表现 === '侧目') {
+        p.注视激活 = true;
+        p.注视偏航 = Math.atan2(源X - p.x, 源Z - p.z);
+        if (p.性格 === '强硬') 说话(p, '轻', 0);
+      } else if (结论.表现 === '走开' || 结论.表现 === '绕行') {
+        挑衅计数.走开 += 1;
+        p.挑衅走开到 = clock + 结论.时长秒;
+        p.注视激活 = true;
+        p.注视偏航 = Math.atan2(源X - p.x, 源Z - p.z);
+        if (p.让行) p.让行到 = 0;
+        if (结论.表现 === '绕行') {
+          const 侧 = ((源X - p.x) * p.uz - (源Z - p.z) * p.ux) >= 0 ? -1 : 1;
+          p.让行横移目标 = 侧 * 让行参数.绕行间隙米;
+          p.让行横移上限 = p.让行横移目标;
+        }
+        说话(p, '中', 1);
+      } else {
+        挑衅计数.回嘴 += 1;
+        摆手势(p, 挑衅手势名(结论), 结论.时长秒);
+        说话(p, 结论.分档, 0);
+        if (结论.表现 === '叫同伴') {
+          挑衅计数.叫同伴 += 1;
+          挑衅同伴(p, 源X, 源Z);
+        }
+        if (结论.报警) {
+          挑衅计数.报警 += 1;
+          记录反应(p, '报警', 0.4, 3, 源X, 源Z, '挑衅');
+        }
+      }
+    }
+    if (数 > 0) 挑衅计数.次数 += 1;
+    return 数;
+  }
+
+  function 挑衅手势名(结论) {
+    if (结论.表现 === '叫同伴') return '叫同伴';
+    if (结论.报警) return '竖中指';
+    return '回嘴';
+  }
+
+  function 行人挑衅(p) {
+    if (p.手势 && clock >= p.手势.结束) p.手势 = null;
+    if (p.三态 !== '正常' && clock >= p.三态到) {
+      p.三态 = '正常';
+      p.挑衅分 = Math.max(0, p.挑衅分 - 挑衅参数.行人.警惕阈值);
+    }
+    if (clock < p.挑衅走开到) {
+      p.让行 = false;
+      p.让行绕行 = p.让行横移目标 !== 0;
+      p.注视激活 = true;
+    }
+    if (p.三态 === '激怒' && clock < p.挑衅面向到) {
+      p.注视激活 = true;
+      p.注视偏航 = Math.atan2(player.x - p.x, player.z - p.z);
+    }
+    return p.三态 !== '正常';
+  }
+
   function 派发出手(p) {
-    反应耗时.出手次数 += 1;
+    反应计数.出手次数 += 1;
     if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
     window.dispatchEvent(new CustomEvent('leonida:ped-swing', { detail: { index: p.index, x: p.x, z: p.z, 类型: p.反应?.类型 ?? '反抗' } }));
   }
@@ -633,7 +857,33 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     笔.quadraticCurveTo(20, 6, 26, 6);
     笔.closePath();
     笔.fill();
-    if (类型 === '相机') {
+    if (类型 === '警惕' || 类型 === '激怒') {
+      const 红 = 类型 === '激怒';
+      笔.fillStyle = 红 ? 'rgba(255,86,72,0.98)' : 'rgba(236,244,255,0.96)';
+      if (红) {
+        笔.fillRect(29, 14, 6, 24);
+        笔.beginPath();
+        笔.arc(32, 47, 4, 0, Math.PI * 2);
+        笔.fill();
+      } else {
+        笔.beginPath();
+        笔.moveTo(23, 24);
+        笔.quadraticCurveTo(23, 15, 32, 15);
+        笔.quadraticCurveTo(41, 15, 41, 24);
+        笔.quadraticCurveTo(41, 31, 32, 34);
+        笔.lineTo(32, 38);
+        笔.lineTo(27, 38);
+        笔.lineTo(27, 32);
+        笔.quadraticCurveTo(34, 30, 34, 24);
+        笔.quadraticCurveTo(34, 21, 32, 21);
+        笔.quadraticCurveTo(30, 21, 30, 24);
+        笔.closePath();
+        笔.fill();
+        笔.beginPath();
+        笔.arc(29.5, 47, 3.6, 0, Math.PI * 2);
+        笔.fill();
+      }
+    } else if (类型 === '相机') {
       笔.fillStyle = 'rgba(58,196,255,0.95)';
       笔.fillRect(24, 14, 16, 34);
       笔.fillStyle = 'rgba(255,72,72,0.98)';
@@ -668,7 +918,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     if (!场景 || typeof 场景.add !== 'function') return null;
     图标组 = new THREE.Group();
     图标组.name = '行人反应图标';
-    for (const 类型 of ['电话', '相机']) {
+    for (const 类型 of 图标类型表) {
       const 贴图 = 图标贴图(类型);
       for (let i = 0; i < 8; i++) {
         const 材质 = new THREE.SpriteMaterial({ map: 贴图 ?? null, transparent: true, depthWrite: false });
@@ -687,7 +937,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
   function 更新图标() {
     if (!图标组 && !挂图标组()) return;
     const 起 = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
-    const 占用 = { 电话: 0, 相机: 0 };
+    const 占用 = { 电话: 0, 相机: 0, 警惕: 0, 激怒: 0 };
     let 写 = 0;
     for (let i = 0; i < 反应队列.length; i++) {
       const p = 反应队列[i];
@@ -704,9 +954,24 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       const 精灵 = 组[占用[图]++];
       精灵.visible = true;
       精灵.position.set(p.x, pedGround(p, p.x, p.z) + 2.05, p.z);
+      p.图标占用 = true;
     }
     反应队列.length = 写;
-    for (const 类型 of ['电话', '相机']) {
+    let 态数 = 0;
+    for (let i = 0; i < NUM_PEDS && 态数 < 挑衅参数.行人.同时台词上限 * 4; i++) {
+      const p = peds[i];
+      if (!p.placed || p.fall || p.三态 === '正常' || p.图标占用) continue;
+      const dx = p.x - focusX, dz = p.z - focusZ;
+      if (dx * dx + dz * dz > 3600) continue;
+      const 组 = 图标池[p.三态 === '激怒' ? '激怒' : '警惕'];
+      if (占用[p.三态 === '激怒' ? '激怒' : '警惕'] >= 组.length) continue;
+      const 精灵 = 组[占用[p.三态 === '激怒' ? '激怒' : '警惕']++];
+      精灵.visible = true;
+      精灵.position.set(p.x, pedGround(p, p.x, p.z) + 2.05, p.z);
+      态数 += 1;
+    }
+    for (let i = 0; i < NUM_PEDS; i++) peds[i].图标占用 = false;
+    for (const 类型 of 图标类型表) {
       const 组 = 图标池[类型];
       for (let i = 占用[类型]; i < 组.length; i++) if (组[i].visible) 组[i].visible = false;
     }
@@ -714,7 +979,26 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       const 毫秒 = performance.now() - 起;
       反应耗时.图标毫秒 += 毫秒;
       if (毫秒 > 反应耗时.图标帧最大) 反应耗时.图标帧最大 = 毫秒;
+      图标采样[图标采样位] = 毫秒;
+      图标采样位 = (图标采样位 + 1) % 图标采样.length;
+      if (图标采样数 < 图标采样.length) 图标采样数 += 1;
     }
+  }
+
+  const 排序缓冲 = new Float64Array(240);
+  function 图标分位(分位) {
+    if (图标采样数 === 0) return 0;
+    for (let i = 0; i < 图标采样数; i += 1) 排序缓冲[i] = 图标采样[i];
+    const 切片 = 排序缓冲.subarray(0, 图标采样数);
+    切片.sort();
+    const 位 = Math.min(图标采样数 - 1, Math.max(0, Math.round((图标采样数 - 1) * 分位)));
+    return 切片[位];
+  }
+
+  function 手势计数() {
+    let 数 = 0;
+    for (let i = 0; i < NUM_PEDS; i++) if (peds[i].手势) 数 += 1;
+    return 数;
   }
 
   function 反应统计() {
@@ -724,24 +1008,43 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       if (p.反应 && clock < p.反应.结束) 活动[p.反应.类型] += 1;
     }
     let 图标数 = 0;
-    for (const 类型 of ['电话', '相机']) for (const 精灵 of 图标池[类型]) if (精灵.visible) 图标数 += 1;
+    let 三态图标数 = 0;
+    for (const 类型 of 图标类型表) {
+      for (const 精灵 of 图标池[类型]) {
+        if (!精灵.visible) continue;
+        图标数 += 1;
+        if (类型 === '警惕' || 类型 === '激怒') 三态图标数 += 1;
+      }
+    }
+    let 警惕 = 0, 激怒 = 0;
+    for (let i = 0; i < NUM_PEDS; i++) {
+      if (!peds[i].placed) continue;
+      if (peds[i].三态 === '警惕') 警惕 += 1;
+      else if (peds[i].三态 === '激怒') 激怒 += 1;
+    }
     let 行人 = 0;
     for (let i = 0; i < NUM_PEDS; i++) if (peds[i].placed) 行人 += 1;
-    const 帧数 = Math.max(1, 反应耗时.更新帧数);
+    const 帧数 = Math.max(1, frame);
     return {
       行人,
       事件数: 反应计数.事件数,
       评估次数: 反应计数.评估次数,
-      手势: 反应耗时.出手次数,
+      手势: 反应计数.出手次数,
       图标数,
+      三态图标数,
+      警惕,
+      激怒,
+      挑衅: { ...挑衅计数 },
+      手势中: 手势计数(),
       活动,
       累计: { 逃: 反应计数.逃, 反抗: 反应计数.反抗, 报警: 反应计数.报警, 拍摄: 反应计数.拍摄, 围观: 反应计数.围观 },
-      更新平均毫秒: 反应耗时.更新毫秒 / 帧数,
-      更新最大毫秒: 反应耗时.更新最大毫秒,
       图标平均毫秒: 反应耗时.图标毫秒 / 帧数,
       图标最大毫秒: 反应耗时.图标帧最大,
+      图标中位毫秒: 图标分位(0.5),
+      图标p95毫秒: 图标分位(0.95),
+      图标采样数,
       评估总毫秒: 反应耗时.评估毫秒,
-      帧数: 反应耗时.更新帧数
+      帧数
     };
   }
 
@@ -788,10 +1091,16 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       const 点 = 详情?.payload ?? {};
       if (类型 === 'combat:shot') 枪响(Number(点.x), Number(点.z));
       else if (类型 === 'rob:started' || 类型 === 'shop:alerted') 触发反应(player.x, player.z, '抢劫');
-      else if (类型 === 'combat:melee') 触发反应(player.x, player.z, '斗殴');
+      else if (类型 === 'combat:melee') {
+        触发反应(player.x, player.z, '斗殴');
+        const 自称 = globalThis.__leonidaWorld?.快照?.self?.id;
+        const 本人 = typeof 自称 !== 'string' || 自称.length === 0 || 详情.actorId === 自称;
+        轻击挑衅(点.招式, 本人);
+      }
       else if (类型 === 'vehicle:ped-hit') 触发反应(Number(点.x), Number(点.z), '撞人');
       else if (类型 === 'vehicle:carjacked') 触发反应(Number(点.x), Number(点.z), '抢劫');
       else if (类型 === 'witness:reporting') 标记报案观者(Number(点.x), Number(点.z), Number(点.完成毫秒));
+      else if (类型 === 'street:provoked') 挑衅反应(点);
     });
   }
 
@@ -865,6 +1174,101 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     p.waiting = false;
   }
 
+  const 让行走廊 = { 中心x: 0, 中心z: 0, 方向x: 0, 方向z: 1, 半宽米: 让行参数.走廊米, 半长米: 让行参数.走廊米 };
+  const 让行输入 = { 路权等级: 0, 距玩家米: 0, 玩家在前方米: 0, 冷却中: false, 让行中: false };
+  const 绕行输入 = { 玩家横向米: 0, 间隙米: 0, 当前横移米: 0, 步进米: 0 };
+  const 让行近平方 = (让行参数.走廊米 * 3) * (让行参数.走廊米 * 3);
+  const 让行远平方 = 让行参数.侧目米 * 让行参数.侧目米;
+  const 无让行结论 = Object.freeze({ 让行: false, 绕行: false, 侧目: false, 注视: false, 原因: Object.freeze(['走廊外']) });
+  function 让行横移可行(p, 目标) {
+    const 当前 = p.让行横移;
+    if (Math.abs(目标 - 当前) < 1e-6) return 当前;
+    const 同向 = 目标 * (p.让行横移上限 || 目标) > 0;
+    if (同向 && Math.abs(目标) <= Math.abs(p.让行横移上限)) return 目标;
+    if (p.node || !取街块(p.x, p.z)) {
+      p.让行横移上限 = 目标;
+      return 目标;
+    }
+    probe.ax = p.ax; probe.az = p.az; probe.ux = p.ux; probe.uz = p.uz;
+    probe.t = p.t; probe.x = p.x; probe.z = p.z;
+    if (pedRoutes.canDodge(probe, p.shift + 目标)) {
+      p.让行横移上限 = 目标;
+      return 目标;
+    }
+    p.让行横移上限 = 当前;
+    return 当前;
+  }
+  function 行人让行(p, dt) {
+    if (!player.active || clock < p.恐慌结束) {
+      p.让行 = false;
+      p.注视激活 = false;
+      p.注视偏航 = 0;
+      return false;
+    }
+    if (p.反应 && clock < p.反应.结束) {
+      p.让行 = false;
+      p.注视激活 = false;
+      p.注视偏航 = 0;
+      return false;
+    }
+    const dx = player.x - p.x, dz = player.z - p.z;
+    const 距平方 = dx * dx + dz * dz;
+    let 结论 = 无让行结论;
+    if (距平方 > 让行近平方 && !(p.让行秒 > 0 && 距平方 <= 让行远平方)) {
+      p.让行秒 = 推进路权秒(p.让行秒, false, dt);
+    } else {
+      让行走廊.中心x = p.x;
+      让行走廊.中心z = p.z;
+      让行走廊.方向x = p.ux;
+      让行走廊.方向z = p.uz;
+      const 在廊 = 车道投影(让行走廊, player.x, player.z).在内;
+      const 距玩家 = Math.sqrt(距平方);
+      const 前方米 = dx * p.ux + dz * p.uz;
+      const 保持中 = p.让行 === true && 前方米 > 0 && 距玩家 <= 让行参数.保持米;
+      p.让行秒 = 推进路权秒(p.让行秒, 在廊 || 保持中, dt);
+      让行输入.路权等级 = 路权等级判定(在廊, p.让行秒, false, false);
+      让行输入.距玩家米 = 距玩家;
+      让行输入.玩家在前方米 = 前方米;
+      让行输入.让行中 = p.让行;
+      结论 = 让行判定(让行输入);
+    }
+    const 优先级 = 行为优先级判定(p.反应?.事件 ?? null, 结论.让行);
+    if (优先级 === '恐惧') {
+      p.让行 = false;
+      p.注视激活 = false;
+      p.注视偏航 = 0;
+      return false;
+    }
+    if (结论.让行) {
+      p.让行 = true;
+      p.让行到 = clock + 让行参数.冷却秒;
+      p.注视激活 = 结论.注视;
+      p.注视偏航 = 结论.注视 ? Math.atan2(dx, dz) : 0;
+      if (结论.绕行) {
+        绕行输入.玩家横向米 = (player.x - p.x) * p.uz - (player.z - p.z) * p.ux;
+        绕行输入.间隙米 = 让行参数.绕行间隙米;
+        绕行输入.当前横移米 = p.让行横移;
+        绕行输入.步进米 = 让行参数.横移步进米 * dt;
+        const 横移 = 绕行横移(绕行输入);
+        const 可行 = 让行横移可行(p, 横移.横移米);
+        p.让行横移 = 可行;
+        p.让行横移目标 = 可行 === 横移.横移米 ? 横移.目标米 : 可行;
+        p.让行绕行 = true;
+      } else {
+        p.让行绕行 = false;
+        p.让行横移目标 = 0;
+      }
+      return true;
+    }
+    if (p.让行 && clock < p.让行到) return true;
+    p.让行 = false;
+    p.让行绕行 = false;
+    p.让行横移目标 = 0;
+    p.注视激活 = false;
+    p.注视偏航 = 0;
+    return false;
+  }
+
   function avoidPlayer(p) {
     if (clock < p.恐慌结束) {
       p.avoidUntil = 0;
@@ -883,7 +1287,6 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     const dx = p.x - player.x, dz = p.z - player.z;
     if (dx * dx + dz * dz > pedRange * pedRange || clock < p.avoidCheck) return;
     p.avoidCheck = clock + PED_AVOID_INTERVAL;
-    if (clock >= p.avoidUntil && player.vx * player.vx + player.vz * player.vz < SLOW_PLAYER * SLOW_PLAYER) return;
     const ahead = p.dir > 0 ? p.len - p.t : p.t;
     const normalSpeed = p.pause > 0 || p.conversation || p.waiting ? 0 : p.speed;
     const normalRoom = p.node && curbProgress(p) <= KERB + 1e-6 && !mayCross(p) ? Math.max(0, KERB - curbProgress(p)) : ahead;
@@ -976,6 +1379,13 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     return pedRoutes.canDodge(probe, shift);
   }
 
+  function 让行线(p, room, line) {
+    const side = (p.x - line.ax) * line.uz - (p.z - line.az) * line.ux;
+    const toward = (p.ux * line.uz - p.uz * line.ux) * p.dir;
+    if (side * toward >= 0) return room;
+    return Math.min(room, Math.max(0, (Math.abs(side) - QUEUE_GAP - 0.01) / Math.abs(toward)));
+  }
+
   function sameQueue(p, q) {
     if (!q._curbNode || q._curbNode !== p._curbNode) return false;
     const a = p.node ? null : nextCrossingLeg(p), b = q.node ? null : nextCrossingLeg(q);
@@ -1051,7 +1461,8 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
         if (clock >= p.steerAt) {
           p.steerAt = clock + 0.4;
           let step = 0;
-          for (const 部件 of [1, 0.6, 0.3]) {
+          for (let 份 = 0; 份 < 3; 份 += 1) {
+            const 部件 = 逼近份额[份];
             if (shiftFits(p, p.shift - p.dir * want * 部件, Math.min(blockF, 2), false)) { step = want * 部件; break; }
           }
           p.shiftTarget = p.shift - p.dir * step;
@@ -1065,7 +1476,8 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       if (clock >= p.steerAt) {
         p.steerAt = clock + 0.4;
         const wide = blockKind === 2 && mode !== 'person';
-        for (const l of right < -left - 0.3 ? [right, left] : [left, right]) {
+        for (let 侧 = 0; 侧 < 2; 侧 += 1) {
+          const l = (right < -left - 0.3 ? 侧 === 0 : 侧 === 1) ? right : left;
           const shift = p.shift - p.dir * l;
           if (laneFree(l, 0, blockF + 1.2, block) && shiftFits(p, shift, Math.min(blockF, 2), wide)) {
             target = l;
@@ -1172,7 +1584,8 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       p.pause = (1.5 + Math.random() * 3) * Math.sqrt(p.busy);
       p.restTime = clock + (35 + Math.random() * 55) / p.busy;
     }
-    let vMax = 恐慌中 ? 恐慌参数.失控速度 : avoiding ? p.avoidSpeed : p.pause > 0 || p.conversation ? 0 : p.speed * clamp(1.12 - 0.1 * p.busy, 0.72, 1);
+    let vMax = 恐慌中 ? 恐慌参数.失控速度 : avoiding ? p.avoidSpeed : p.让行绕行 ? p.speed * 0.6 : p.让行 ? 0 : p.pause > 0 || p.conversation ? 0 : p.speed * clamp(1.12 - 0.1 * p.busy, 0.72, 1);
+    if (!恐慌中 && clock < p.挑衅走开到) vMax = Math.max(vMax, p.speed * 挑衅参数.行人.走开加速);
     if (p.反应 && clock >= p.反应.开始 && 会逼近(p.反应.类型)) {
       const 到玩家 = player.active ? Math.hypot(player.x - p.x, player.z - p.z) : Infinity;
       if (到玩家 > 行人反应参数.反抗贴脸米) vMax = Math.max(vMax, 行人反应参数.反抗速度);
@@ -1201,14 +1614,9 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
           }
         }
         if (leader && leader !== p) {
-          const yieldToLine = (line) => {
-            const side = (p.x - line.ax) * line.uz - (p.z - line.az) * line.ux;
-            const toward = (p.ux * line.uz - p.uz * line.ux) * p.dir;
-            if (side * toward < 0) room = Math.min(room, Math.max(0, (Math.abs(side) - QUEUE_GAP - 0.01) / Math.abs(toward)));
-          };
-          yieldToLine(leader);
+          room = 让行线(p, room, leader);
           for (let i = leader.nextLeg; i < leader.nextRoute.length; i++) {
-            yieldToLine(leader.nextRoute[i].track);
+            room = 让行线(p, room, leader.nextRoute[i].track);
             if (leader.nextRoute[i].track.node) break;
           }
         }
@@ -1240,7 +1648,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     if (avoiding) room = Math.min(room, Math.max(0, (p.avoidT - p.t) * p.dir));
     if (!avoiding && vMax > 0 && !(p.node && curbProgress(p) <= KERB + 0.5)) {
       const fdx = p.x - focusX, fdz = p.z - focusZ;
-      if (fdx * fdx + fdz * fdz < 4900 || (frame + p.index) % 3 === 0) {
+      if (fdx * fdx + fdz * fdz < 4900 || (frame + p.index) % 寻路阶梯.行人轮转 === 0) {
         steer(p, dt, ahead);
         p.steerRoom = steerRoom;
         p.steerCap = steerCap;
@@ -1294,8 +1702,12 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     p.t = t;
     const shiftStep = (p.v > 0.2 ? SHIFT_RATE : 0.4) * dt;
     p.shift += clamp(p.shiftTarget - p.shift, -shiftStep, shiftStep);
-    p.x = p.ax + p.ux * t + p.uz * p.shift;
-    p.z = p.az + p.uz * t - p.ux * p.shift;
+    if (!p.让行绕行) {
+      const 回步 = 让行参数.横移步进米 * dt;
+      p.让行横移 += clamp(p.让行横移目标 - p.让行横移, -回步, 回步);
+    }
+    p.x = p.ax + p.ux * t + p.uz * (p.shift + p.让行横移);
+    p.z = p.az + p.uz * t - p.ux * (p.shift + p.让行横移);
     if (p.node && ((t > KERB && t < p.len - KERB) || (p.waiting && walkOn(p.side)))) {
       p.coord = p.side >= 2 ? p.x : p.z;
       if (!p.node.walkers.length) walkedNodes.push(p.node);
@@ -1405,21 +1817,31 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     const 反应朝向 = p.反应 && clock >= p.反应.开始 ? p.反应 : null;
     const 反应目标X = 反应朝向 ? (会逼近(反应朝向.类型) && player.active ? player.x : 反应朝向.x) : 0;
     const 反应目标Z = 反应朝向 ? (会逼近(反应朝向.类型) && player.active ? player.z : 反应朝向.z) : 0;
-    const heading = 反应朝向 ? Math.atan2(反应目标X - p.x, 反应目标Z - p.z) : partner ? Math.atan2(partner.x - p.x, partner.z - p.z) : Math.atan2(fx, fz);
+    const 挑衅朝向 = !反应朝向 && clock < p.挑衅面向到 && player.active;
+    const heading = 反应朝向 ? Math.atan2(反应目标X - p.x, 反应目标Z - p.z) : 挑衅朝向 ? Math.atan2(player.x - p.x, player.z - p.z) : partner ? Math.atan2(partner.x - p.x, partner.z - p.z) : Math.atan2(fx, fz);
+    p.rig.注视激活 = p.注视激活 === true;
+    p.rig.注视偏航 = p.注视激活 ? p.注视偏航 : 0;
     p.rig.update(dt, p.x, p.z, heading, pedGround, p, 0, draw);
+    const 手势 = p.手势;
+    if (手势) {
+      const 相位 = Math.max(0, Math.min(1, (clock - 手势.开始) / Math.max(0.001, 手势.结束 - 手势.开始)));
+      const 采样 = 采样手势姿态(手势.名, 相位);
+      if (采样) p.rig.应用姿态采样(采样, { x: p.x, z: p.z, 朝向: heading }, 0, 手势.名, 相位);
+      else p.手势 = null;
+    }
     if (!draw) return;
     pedCrowd.add(p.rig, Math.sqrt(distSq));
   }
 
   function update(dt, elapsed, x, z, jump, view, activeMode) {
-    const 帧起 = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
+    寻路阶梯 = 帧预算.阶梯级('行人');
     clock = elapsed;
     focusX = x;
     focusZ = z;
     hasView = view;
     mode = activeMode;
     frame++;
-    pedRange = player.active && (activeMode === 'car' || activeMode === 'cyclist') && player.entity.position.y > -1
+    pedRange = player.active && player.entity.position.y > -1
       ? Math.sqrt(player.vx * player.vx + player.vz * player.vz) * PED_LOOKAHEAD + player.halfL + 6 : 0;
     rebuildGrid();
 
@@ -1455,7 +1877,11 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
       const p = peds[i];
       if (!p.placed) continue;
       if (p.fall) fallen.push(p);
-      else if (!p.反应) avoidPlayer(p);
+      else {
+        行人让行(p, dt);
+        行人挑衅(p);
+        if (!p.反应) avoidPlayer(p);
+      }
     }
     for (let m = 0; m < movers.length; m++) movers[m].dt = dt;
     meet(dt);
@@ -1485,12 +1911,6 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     pedCrowd.end();
     断肢尸群.end();
     更新图标();
-    if (帧起) {
-      const 毫秒 = performance.now() - 帧起;
-      反应耗时.更新毫秒 += 毫秒;
-      反应耗时.更新帧数 += 1;
-      if (毫秒 > 反应耗时.更新最大毫秒) 反应耗时.更新最大毫秒 = 毫秒;
-    }
   }
 
   let world = {
@@ -1717,7 +2137,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
   const smoothstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
   if (typeof globalThis === 'object') {
-    globalThis.__leonida行人反应 = { 触发: 触发反应, 统计: 反应统计, 报案观者: 标记报案观者 };
+    globalThis.__leonida行人反应 = { 触发: 触发反应, 统计: 反应统计, 报案观者: 标记报案观者, 挑衅: 挑衅反应, 行人挑衅, 说话 };
   }
 
   return {
@@ -1726,6 +2146,9 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     触发反应,
     标记报案观者,
     反应统计,
+    挑衅反应,
+    行人挑衅,
+    轻击挑衅,
     枪响,
     断肢池: 断肢池实例,
     setWorld(w) { world = w; },

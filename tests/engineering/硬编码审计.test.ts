@@ -1,6 +1,6 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -70,6 +70,20 @@ test('硬编码_允许名单条目都写了原因', () => {
   assert.deepEqual(结果.格式问题, [], `允许名单格式问题：\n${结果.格式问题.join('\n')}`);
 });
 
+test('硬编码_语言包不含D28禁用词', () => {
+  const 禁用词 = /复刻|内测|待补充|非原版位置|仅供娱乐|本项目|联机版/;
+  const 命中: string[] = [];
+  for (const 相对 of ['client/locales/zh-CN.ts', 'client/locales/en-US.ts']) {
+    const 源 = readFileSync(join(根, 相对), 'utf8');
+    const 正则 = /'([^']*)'\s*:\s*'((?:[^'\\]|\\.)*)'/g;
+    let 匹;
+    while ((匹 = 正则.exec(源))) {
+      if (禁用词.test(匹[1]) || 禁用词.test(匹[2])) 命中.push(`${相对} ${匹[1]} => ${匹[2]}`);
+    }
+  }
+  assert.deepEqual(命中, [], `游戏内与玩家可见文本不得出现 D28 禁用的标注性表述：\n${命中.join('\n')}`);
+});
+
 test('硬编码_夹具_已登记命中不报红', () => {
   const 问题 = 问题清单(夹具结果);
   assert.ok(
@@ -105,6 +119,29 @@ test('硬编码_夹具_缺原因报红', () => {
   assert.equal(缺因[0].字面量, '无原因文案', `缺原因条目应为 无原因文案，实为 ${缺因[0].字面量}`);
   assert.equal(缺因[0].原因, '', `缺原因条目的原因应为空串，实为 ${JSON.stringify(缺因[0].原因)}`);
   assert.deepEqual(夹具结果.格式问题, [], `夹具允许名单不应有格式问题：\n${夹具结果.格式问题.join('\n')}`);
+});
+
+test('硬编码_允许名单_同上这类占位原因判缺原因', () => {
+  const 目录 = mkdtempSync(join(tmpdir(), '硬编码同上-'));
+  try {
+    mkdirSync(join(目录, 'docs'), { recursive: true });
+    mkdirSync(join(目录, '源码'), { recursive: true });
+    writeFileSync(join(目录, 允许名单路径), [
+      '# 允许名单（夹具）',
+      '## 放行条目',
+      '| 文件 | 字面量 | 原因 |',
+      '| --- | --- | --- |',
+      '| `源码/甲.js` | 命中文案 | 同上，真因写在上一行 |',
+      ''
+    ].join('\n'), 'utf8');
+    writeFileSync(join(目录, '源码/甲.js'), "const 甲 = document.createElement('div');\n甲.textContent = '命中文案';\n", 'utf8');
+    const 结果 = 审计硬编码(目录, ['源码']);
+    assert.deepEqual(结果.未登记, [], '已登记的命中不应报未登记');
+    assert.equal(结果.缺原因.length, 1, '「同上」这类占位原因必须判为缺原因');
+    assert.equal(结果.缺原因[0].字面量, '命中文案');
+  } finally {
+    rmSync(目录, { recursive: true, force: true });
+  }
 });
 
 test('硬编码_允许名单解析_只采信放行条目表', () => {

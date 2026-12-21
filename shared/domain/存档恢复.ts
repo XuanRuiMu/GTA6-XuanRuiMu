@@ -1,5 +1,5 @@
 import { 最大现金 } from './玩家状态.js';
-import { 校验和, 存档版本, 自动存档槽位, 是槽位, type 存档任务项 } from './存档.js';
+import { 校验和, 存档版本, 自动存档槽位, 是槽位, 越权字段上限, type 存档任务项 } from './存档.js';
 import { 城市边界 } from './罪恶都市世界.js';
 import { 武器表, 是武器编号, type 武器编号 } from './武器定义.js';
 import { 物品栏参数, type 物品栏 as 物品栏容器 } from './物品栏.js';
@@ -86,7 +86,7 @@ export type 存档加载结果 =
 
 export const 权威存档槽位默认 = 自动存档槽位;
 export const 位置权威偏差米 = 30;
-export const 恢复越权明细上限 = 32;
+export const 恢复越权明细上限 = 越权字段上限;
 export const 加载地名长度 = 64;
 export const 加载游玩秒数上限 = 1e12;
 
@@ -326,6 +326,13 @@ export function 越权字段明细(消息: unknown): string[] {
   const 内容 = 取加载内容(消息);
   const 字段: string[] = [];
   for (const 键 of 权威经济字段) if (内容[键] !== undefined && 内容[键] !== null) 字段.push(键);
+  const 上报 = 消息.越权字段;
+  if (Array.isArray(上报)) {
+    for (const 项 of 上报) {
+      if (typeof 项 !== 'string' || 字段.includes(项)) continue;
+      字段.push(项);
+    }
+  }
   return 字段.slice(0, 恢复越权明细上限);
 }
 

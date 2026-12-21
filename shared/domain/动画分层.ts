@@ -13,7 +13,7 @@ export function 轨道层(轨道名: string): 动画层 | null {
   return null;
 }
 
-export const 覆盖动作清单: readonly string[] = Object.freeze(['aim', 'fire', 'reload', 'hit', 'wave']);
+export const 覆盖动作清单: readonly string[] = Object.freeze(['aim', 'fire', 'reload', 'hit', 'wave', 'meleeLeft', 'meleeRight', 'meleeKick']);
 
 export function 是覆盖动作(名称: string): boolean {
   return 覆盖动作清单.includes(名称);
@@ -49,6 +49,7 @@ export function 覆盖保持秒数(名称: string, 片段时长: number): number
   if (名称 === 'fire') return Math.min(0.6, Math.max(0.18, 时长 * 0.9));
   if (名称 === 'hit') return Math.min(0.5, Math.max(0.16, 时长 * 0.8));
   if (名称 === 'reload') return Math.min(1.6, Math.max(0.5, 时长 * 0.92));
+  if (名称 === 'meleeLeft' || 名称 === 'meleeRight' || 名称 === 'meleeKick') return Math.min(0.35, Math.max(0.2, 时长 * 0.7));
   return 0;
 }
 

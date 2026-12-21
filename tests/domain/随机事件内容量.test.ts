@@ -23,8 +23,9 @@ import {
 import { 天气类型序 } from '../../shared/domain/天气.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 保底间隔毫秒, 生成概率 } from '../../shared/domain/随机事件参数.js';
+import { 文本 as zh文本 } from '../../client/locales/zh-CN.js';
+import { 文本 as en文本 } from '../../client/locales/en-US.js';
 
-const 文案路径 = new URL('../../临时文件/XHGC-GTA6还原/新增文案/随机事件扩充.md', import.meta.url);
 const 城区集 = ['市区', '海滨', '公园', '机场', '码头', '郊区'] as const;
 
 const 类型归属: Readonly<Record<string, string>> = Object.freeze({
@@ -85,15 +86,23 @@ const 类型归属: Readonly<Record<string, string>> = Object.freeze({
   烛光守夜: '宗教游行'
 });
 
-function 取文案(): Map<string, { 中文: string; 英文: string }> {
-  const 表 = new Map<string, { 中文: string; 英文: string }>();
-  for (const 行 of readFileSync(文案路径, 'utf8').split(/\r?\n/)) {
-    if (!行.startsWith('随机事件.') || !行.includes(' | ')) continue;
-    const [键, 中文, 英文] = 行.split(' | ');
-    if (!键 || 中文 === undefined || 英文 === undefined) continue;
-    表.set(键.trim(), { 中文: 中文.trim(), 英文: 英文.trim() });
+const 中文文案: Record<string, string> = zh文本;
+const 英文文案: Record<string, string> = en文本;
+
+function 语言包定义键(路径: URL): string[] {
+  const 源 = readFileSync(路径, 'utf8');
+  const 键正则 = /(?:^|,)\s*'((?:[^'\\]|\\.)*)'\s*:/gm;
+  const 键们: string[] = [];
+  let 匹 = 键正则.exec(源);
+  while (匹 !== null) {
+    键们.push(匹[1]);
+    匹 = 键正则.exec(源);
   }
-  return 表;
+  return 键们;
+}
+
+function 属于新增事件键(键: string): boolean {
+  return 随机事件新增表.some(定义 => 键.startsWith(`随机事件.${定义.id}.`) || 键.startsWith(`随机事件.${定义.类别}`));
 }
 
 function 事件文案键(定义: 任意随机事件定义): string[] {
@@ -170,7 +179,6 @@ test('随机事件内容量_id与类别在全表唯一', () => {
 });
 
 test('随机事件内容量_文案键在全表唯一且中英双语齐全', () => {
-  const 文案 = 取文案();
   const 键集 = new Set<string>();
   for (const 定义 of 全部随机事件定义表) {
     for (const 键 of 事件文案键(定义)) {
@@ -178,19 +186,38 @@ test('随机事件内容量_文案键在全表唯一且中英双语齐全', () =
       键集.add(键);
     }
   }
-  for (const 定义 of 随机事件新增表) {
-    for (const 键 of 事件文案键(定义)) {
-      const 项 = 文案.get(键);
-      assert.ok(项, `${定义.id} 缺文案 ${键}`);
-      assert.ok(项!.中文.length > 0 && 项!.英文.length > 0, `${键} 有空文案`);
-      assert.notEqual(项!.中文, 键);
-      assert.notEqual(项!.英文, 键);
-      assert.equal(/TODO|待补充|占位|lorem/i.test(项!.中文 + 项!.英文), false, `${键} 含占位词`);
-    }
+
+  const 新增键集 = new Set<string>();
+  for (const 定义 of 随机事件新增表) for (const 键 of 事件文案键(定义)) 新增键集.add(键);
+
+  const 中文定义 = 语言包定义键(new URL('../../client/locales/zh-CN.ts', import.meta.url));
+  const 英文定义 = 语言包定义键(new URL('../../client/locales/en-US.ts', import.meta.url));
+  assert.equal(中文定义.length, new Set(中文定义).size, 'zh-CN 语言包存在重复键定义');
+  assert.equal(英文定义.length, new Set(英文定义).size, 'en-US 语言包存在重复键定义');
+  assert.equal(中文定义.length, Object.keys(中文文案).length, 'zh-CN 语言包源码键数与导出表不一致');
+  assert.equal(英文定义.length, Object.keys(英文文案).length, 'en-US 语言包源码键数与导出表不一致');
+  assert.deepEqual([...Object.keys(英文文案)].sort(), [...Object.keys(中文文案)].sort(), '中英语言包键集不一致');
+
+  for (const 键 of 新增键集) {
+    assert.ok(Object.hasOwn(中文文案, 键), `${键} 缺中文文案`);
+    assert.ok(Object.hasOwn(英文文案, 键), `${键} 缺英文文案`);
+    assert.ok(中文文案[键].trim().length > 0, `${键} 中文文案为空`);
+    assert.ok(英文文案[键].trim().length > 0, `${键} 英文文案为空`);
+    assert.notEqual(中文文案[键], 键, `${键} 中文文案等于键名`);
+    assert.notEqual(英文文案[键], 键, `${键} 英文文案等于键名`);
+    assert.equal(/TODO|待补充|占位|lorem/i.test(中文文案[键] + 英文文案[键]), false, `${键} 含占位词`);
+    assert.equal(中文定义.filter(项 => 项 === 键).length, 1, `zh-CN 语言包里键 ${键} 定义了多次`);
+    assert.equal(英文定义.filter(项 => 项 === 键).length, 1, `en-US 语言包里键 ${键} 定义了多次`);
   }
+
   const 新增键数 = 随机事件新增表.reduce((和, 定义) => 和 + 事件文案键(定义).length, 0);
   assert.equal(新增键数, 随机事件新增表.length * 12);
-  assert.equal(文案.size, 新增键数, `文案表条目 ${文案.size} 与键数 ${新增键数} 不一致`);
+  assert.equal(新增键集.size, 新增键数, `新增事件文案键 ${新增键集.size} 与键数 ${新增键数} 不一致`);
+
+  const 中文新增键 = Object.keys(中文文案).filter(属于新增事件键);
+  const 英文新增键 = Object.keys(英文文案).filter(属于新增事件键);
+  assert.deepEqual([...中文新增键].sort(), [...新增键集].sort(), 'zh-CN 语言包里新增事件的文案键与期望键集不一致');
+  assert.deepEqual([...英文新增键].sort(), [...新增键集].sort(), 'en-US 语言包里新增事件的文案键与期望键集不一致');
 });
 
 test('随机事件内容量_同叙事同后果不得重复', () => {

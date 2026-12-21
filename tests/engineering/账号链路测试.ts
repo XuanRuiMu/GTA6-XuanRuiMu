@@ -74,7 +74,7 @@ test('限流_验证码冷却与登录退避按窗口收敛', () => {
   assert.equal(账号.验证码冷却毫秒, 60000);
   for (const 键 of ['验证码重发', '登录过于频繁']) {
     assert.ok(中文表[键].includes('{秒}'));
-    assert.ok(英文表[键].includes('{sec}'));
+    assert.ok(英文表[键].includes('{秒}'));
   }
 });
 
@@ -120,4 +120,21 @@ test('账号界面源码_使用白名单文案超时与退避且不硬编码提�
   const 数据源码 = readFileSync(`${项目根}client/ui/账号数据.ts`, 'utf8');
   assert.ok(数据源码.includes('认证错误键'));
   assert.ok(!数据源码.includes('miMa'));
+});
+
+test('网页端_记住账号密码与自动登录只存本地_换设备不同步', () => {
+  try {
+    账号.保存账号选项({ 记住账号: true, 记住密码: true, 自动登录: true }, '86', '13800138000');
+    assert.equal(本地存储.getItem('leonida.rememberAccount'), '1');
+    assert.equal(本地存储.getItem('leonida.rememberPassword'), '1');
+    assert.equal(本地存储.getItem('leonida.autoLogin'), '1');
+    assert.deepEqual(JSON.parse(本地存储.getItem('leonida.rememberedAccount') || 'null'), { 区号: '86', 本地号: '13800138000' });
+    assert.deepEqual(账号.读取账号选项(), { 记住账号: true, 记住密码: true, 自动登录: true });
+    assert.deepEqual(账号.读取记住账号(), { 区号: '86', 本地号: '13800138000' });
+    assert.equal(会话存储.getItem('leonida.rememberAccount'), null);
+    assert.equal(会话存储.getItem('leonida.rememberedAccount'), null);
+    for (const 值 of [...本地存储.值集(), ...会话存储.值集()]) assert.ok(!值.includes('password'));
+  } finally {
+    for (const 键 of ['leonida.rememberAccount', 'leonida.rememberPassword', 'leonida.autoLogin', 'leonida.rememberedAccount']) 本地存储.removeItem(键);
+  }
 });

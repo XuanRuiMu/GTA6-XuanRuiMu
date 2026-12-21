@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  行人反应表, 行人性格表, 反应事件表, 行人反应参数, 行人反应说明,
+  行人反应表, 行人性格表, 反应事件表, 恐惧事件表, 行人反应参数, 行人反应说明, 让行参数, 让行判定, 行为优先级判定, 是恐惧事件,
   取行人性格, 是行人反应, 是行人性格, 是反应事件,
   反应权重, 反应概率, 选择行人反应, 反应持续秒, 反应延迟秒, 反应冷却秒, 反应名额,
   反应图标, 需要停留, 会逼近, 反应表现, type 行人反应, type 行人性格, type 反应输入
@@ -252,4 +252,45 @@ test('行人反应_客户端只消费领域不另建权重表', () => {
     assert.ok(源.includes(名), `客户端缺少 ${名} 到手反应的接线`);
   }
   assert.ok(!/短裤|weight/i.test(源.slice(0, 200)), '客户端文件头不应出现权重常量');
+});
+
+test('行人反应_让行走廊触发停顿侧目且恐惧事件优先', () => {
+  const 走廊内 = 让行判定({ 路权等级: 1, 距玩家米: 让行参数.走廊米, 玩家在前方米: 1.2, 冷却中: false });
+  assert.equal(走廊内.让行, true, '玩家进入走廊必须让行');
+  assert.equal(走廊内.侧目, true, '走廊内必须侧目');
+  assert.equal(走廊内.注视, true);
+  const 走廊外 = 让行判定({ 路权等级: 1, 距玩家米: 让行参数.走廊米 + 0.5, 玩家在前方米: 1.2, 冷却中: false });
+  assert.equal(走廊外.让行, false, '走廊外不得让行');
+  const 身侧 = 让行判定({ 路权等级: 1, 距玩家米: 1.2, 玩家在前方米: -0.4, 冷却中: false });
+  assert.equal(身侧.让行, false, '玩家在身侧不算挡路');
+  const 冷却中 = 让行判定({ 路权等级: 3, 距玩家米: 1, 玩家在前方米: 1, 冷却中: true });
+  assert.equal(冷却中.让行, false, '冷却中不得反复横跳');
+  assert.equal(行为优先级判定('枪响', true), '恐惧', '枪响时让行让位');
+  assert.equal(行为优先级判定('抢劫', true), '恐惧');
+  assert.equal(行为优先级判定('斗殴', true), '恐惧');
+  assert.equal(行为优先级判定('撞人', true), '让行', '撞人不是恐惧，让行优先于日常');
+  assert.equal(行为优先级判定(null, false), '日常');
+  assert.equal(行为优先级判定('枪响', false, true), '恐惧', '恐惧永远压过挑衅');
+  assert.equal(行为优先级判定(null, true, true), '挑衅', '挑衅压过让行');
+  assert.equal(行为优先级判定(null, false, true), '挑衅');
+  assert.equal(行为优先级判定(null, true, false), '让行', '不挑衅时让行照旧');
+  assert.deepEqual([...恐惧事件表], ['枪响', '斗殴', '抢劫']);
+  assert.equal(是恐惧事件('枪响'), true);
+  assert.equal(是恐惧事件('撞人'), false);
+});
+test('行人反应_保持米让横移跑完_三级侧目到十二米', () => {
+  const 走廊外起步 = 让行判定({ 路权等级: 2, 距玩家米: 让行参数.走廊米 + 0.4, 玩家在前方米: 1.5, 冷却中: false });
+  assert.equal(走廊外起步.让行, false, '刚进入时不得从走廊外直接让行');
+  const 续行 = 让行判定({ 路权等级: 2, 距玩家米: 让行参数.保持米 - 0.1, 玩家在前方米: 1.5, 冷却中: false, 让行中: true });
+  assert.equal(续行.让行, true, '已在让行时必须按保持米续上，横移才跑得完');
+  assert.equal(续行.绕行, true);
+  assert.ok(让行参数.保持米 > 让行参数.走廊米, '保持米必须宽于走廊米');
+  const 断开 = 让行判定({ 路权等级: 2, 距玩家米: 让行参数.保持米 + 0.1, 玩家在前方米: 1.5, 冷却中: false, 让行中: true });
+  assert.equal(断开.让行, false, '超过保持米必须结束让行');
+  const 三级侧目 = 让行判定({ 路权等级: 3, 距玩家米: 让行参数.侧目米 - 1, 玩家在前方米: 1.5, 冷却中: false });
+  assert.equal(三级侧目.让行, false, '远处不挡路不必让行');
+  assert.equal(三级侧目.侧目, true, '三级在侧目米内必须看过来');
+  assert.equal(三级侧目.注视, true);
+  const 一级侧目 = 让行判定({ 路权等级: 1, 距玩家米: 让行参数.侧目米 - 1, 玩家在前方米: 1.5, 冷却中: false });
+  assert.equal(一级侧目.侧目, false, '一级不得远处盯着玩家');
 });

@@ -1,10 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+const { tsImport } = await import('tsx/esm/api');
+const { 引导测试密钥, 引导测试库路径 } = await tsImport(new URL('../tests/测试引导.ts', import.meta.url).href, import.meta.url);
 const files = readdirSync('tests', { recursive: true }).filter(file => file.endsWith('.test.ts') || file.endsWith('测试.ts')).map(file => join('tests', file));
 const 跳过 = process.env.GTA6_SKIP_TESTS;
-const 参数 = ['--import', 'tsx', '--test', '--test-timeout=60000'];
+const 参数 = ['--import', 'tsx', '--test', '--test-timeout=60000', '--test-force-exit'];
 if (跳过) 参数.push(`--test-skip-pattern=${跳过}`);
 参数.push(...files);
-const result = spawnSync(process.execPath, 参数, { stdio: 'inherit', env: { ...process.env, GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET || 'test-secret', GTA6_SQLITE_PATH: process.env.GTA6_SQLITE_PATH || ':memory:' } });
+const result = spawnSync(process.execPath, 参数, { stdio: 'inherit', env: { ...process.env, GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET || 引导测试密钥, GTA6_SQLITE_PATH: process.env.GTA6_SQLITE_PATH || 引导测试库路径 } });
 process.exit(result.status ?? 1);

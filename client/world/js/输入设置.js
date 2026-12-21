@@ -1,3 +1,4 @@
+import { 写本地 } from '../../../shared/domain/静默异常.js';
 export const 失焦释放存储键 = 'leonida.releaseOnBlur';
 
 export function 应清理失焦(原始值) {
@@ -14,9 +15,7 @@ export function 读取失焦释放() {
 }
 
 export function 保存失焦释放(开启) {
-  try {
-    localStorage.setItem(失焦释放存储键, 开启 ? '1' : '0');
-  } catch {}
+  写本地(失焦释放存储键, 开启 ? '1' : '0');
 }
 
 export function 绑定输入安全清理(清理, 目标 = typeof window === 'undefined' ? null : window) {

@@ -8,8 +8,6 @@
   align-items: center;
   justify-content: center;
   min-height: 0;
-  background-color: var(--外观-面-54);
-  background-image: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--认证-金) 10%, transparent), transparent 60%);
   overflow: hidden;
 }
 
@@ -261,6 +259,8 @@
 }
 
 .rz-错 {
+  grid-row: 1;
+  grid-column: 1;
   position: sticky;
   top: 0;
   z-index: 2;
@@ -408,6 +408,9 @@
   flex: 1;
   min-height: 0;
   margin-top: -7px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: none;
@@ -548,43 +551,42 @@
 }
 
 .rz-面 {
+  grid-row: 2;
+  grid-column: 1;
+  align-self: start;
   padding-top: 7px;
   padding-left: var(--认证-输入内距);
   padding-right: var(--认证-输入内距);
+  transition:
+    transform var(--认证-切换时长) var(--认证-曲线),
+    opacity var(--认证-切换时长) var(--认证-曲线);
 }
 
 .rz-面[hidden] {
   display: none !important;
 }
 
-.rz-面.进-右 {
-  animation: rz-入右 var(--认证-切换时长) var(--认证-曲线) both;
+.rz-面.位-中 {
+  transform: none;
+  opacity: 1;
 }
 
-.rz-面.进-左 {
-  animation: rz-入左 var(--认证-切换时长) var(--认证-曲线) both;
+.rz-面.位-左 {
+  transform: translateX(calc(var(--认证-切换位移) * -1));
+  opacity: 0;
+  pointer-events: none;
 }
 
-@keyframes rz-入右 {
-  from {
-    opacity: 0;
-    transform: translateX(var(--认证-切换位移));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+.rz-面.位-右 {
+  transform: translateX(var(--认证-切换位移));
+  opacity: 0;
+  pointer-events: none;
 }
 
-@keyframes rz-入左 {
-  from {
-    opacity: 0;
-    transform: translateX(calc(var(--认证-切换位移) * -1));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+.rz-面.位-同 {
+  transform: none;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .rz-组 {
@@ -1864,6 +1866,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .rz-面 {
+    transform: none !important;
+  }
+
   .rz-面,
   .rz-浮,
   .rz-签钮,

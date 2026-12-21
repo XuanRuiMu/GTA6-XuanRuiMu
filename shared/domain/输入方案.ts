@@ -22,9 +22,15 @@ export type 绑定失败原因 = '未知动作' | '无效按键' | '保留键' |
 
 export type 改绑结果 = { 成功: boolean; 方案: 键位方案; 冲突动作: string | null; 原因: 绑定失败原因 | null };
 
-export const 输入方案版本 = 1;
+export const 输入方案版本 = 3;
 export const 键鼠方案存储键 = 'leonida.input.scheme';
 export const 触屏方案存储键 = 'leonida.input.touch-scheme';
+
+export const 瞄准模式列表 = Object.freeze(['按住', '切换'] as const);
+export type 瞄准模式 = (typeof 瞄准模式列表)[number];
+
+export const 瞄准按钮语义列表 = Object.freeze(['点击切换', '长按按住', '混合'] as const);
+export type 瞄准按钮语义 = (typeof 瞄准按钮语义列表)[number];
 
 function 冻结动作(项: 动作元数据): 动作元数据 {
   return Object.freeze({ ...项, 上下文: Object.freeze([...项.上下文]) });
@@ -35,6 +41,8 @@ export const 动作元数据表: readonly 动作元数据[] = Object.freeze([
   冻结动作({ 动作: '后退', 名称键: '设置.动作.后退', 分组: '移动', 上下文: ['世界', '载具', '潜水', '游泳', '跳伞'], 优先级: 0, 类别: '按住', 接入: true }),
   冻结动作({ 动作: '左移', 名称键: '设置.动作.左移', 分组: '移动', 上下文: ['世界', '载具', '潜水', '游泳', '跳伞'], 优先级: 0, 类别: '按住', 接入: true }),
   冻结动作({ 动作: '右移', 名称键: '设置.动作.右移', 分组: '移动', 上下文: ['世界', '载具', '潜水', '游泳', '跳伞'], 优先级: 0, 类别: '按住', 接入: true }),
+  冻结动作({ 动作: '左转', 名称键: '设置.动作.左转', 分组: '移动', 上下文: ['世界', '载具'], 优先级: 0, 类别: '按住', 接入: true }),
+  冻结动作({ 动作: '右转', 名称键: '设置.动作.右转', 分组: '移动', 上下文: ['世界', '载具'], 优先级: 0, 类别: '按住', 接入: true }),
   冻结动作({ 动作: '跳跃', 名称键: '设置.动作.跳跃', 分组: '移动', 上下文: ['世界', '载具', '游泳'], 优先级: 0, 类别: '按住', 接入: true }),
   冻结动作({ 动作: '潜行', 名称键: '设置.动作.潜行', 分组: '移动', 上下文: ['世界'], 优先级: 0, 类别: '按住', 接入: true }),
   冻结动作({ 动作: '冲刺', 名称键: '设置.动作.冲刺', 分组: '移动', 上下文: ['世界'], 优先级: 0, 类别: '按住', 接入: true }),
@@ -43,16 +51,19 @@ export const 动作元数据表: readonly 动作元数据[] = Object.freeze([
   冻结动作({ 动作: '上浮', 名称键: '设置.动作.上浮', 分组: '移动', 上下文: ['潜水'], 优先级: 20, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '攻击', 名称键: '设置.动作.攻击', 分组: '战斗', 上下文: ['世界', '载具'], 优先级: 0, 类别: '按住', 接入: true }),
   冻结动作({ 动作: '瞄准', 名称键: '设置.动作.瞄准', 分组: '战斗', 上下文: ['战斗'], 优先级: 10, 类别: '按住', 接入: true }),
-  冻结动作({ 动作: '使用', 名称键: '设置.动作.使用', 分组: '战斗', 上下文: ['世界'], 优先级: 0, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '装填', 名称键: '设置.动作.装填', 分组: '战斗', 上下文: ['世界', '载具'], 优先级: 0, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '扶正', 名称键: '设置.动作.扶正', 分组: '战斗', 上下文: ['载具'], 优先级: 20, 类别: '按住', 接入: true }),
+  冻结动作({ 动作: '转向灯左', 名称键: '设置.动作.转向灯左', 分组: '载具', 上下文: ['载具'], 优先级: 12, 类别: '边沿', 接入: true }),
+  冻结动作({ 动作: '转向灯右', 名称键: '设置.动作.转向灯右', 分组: '载具', 上下文: ['载具'], 优先级: 12, 类别: '边沿', 接入: true }),
+  冻结动作({ 动作: '双闪', 名称键: '设置.动作.双闪', 分组: '载具', 上下文: ['载具'], 优先级: 12, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '格挡', 名称键: '设置.动作.格挡', 分组: '战斗', 上下文: ['战斗', '世界'], 优先级: 5, 类别: '按住', 接入: true }),
   冻结动作({ 动作: '闪避', 名称键: '设置.动作.闪避', 分组: '战斗', 上下文: ['战斗', '世界'], 优先级: 5, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '擒拿', 名称键: '设置.动作.擒拿', 分组: '战斗', 上下文: ['战斗'], 优先级: 6, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '挣脱', 名称键: '设置.动作.挣脱', 分组: '战斗', 上下文: ['战斗'], 优先级: 7, 类别: '按住', 接入: true }),
   冻结动作({ 动作: '处决', 名称键: '设置.动作.处决', 分组: '战斗', 上下文: ['战斗'], 优先级: 8, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '交互', 名称键: '设置.动作.交互', 分组: '世界', 上下文: ['世界', '载具'], 优先级: 0, 类别: '边沿', 接入: true }),
-  冻结动作({ 动作: '上车', 名称键: '设置.动作.上车', 分组: '世界', 上下文: ['载具'], 优先级: 0, 类别: '边沿', 接入: true }),
+  冻结动作({ 动作: '战斗交互', 名称键: '设置.动作.战斗交互', 分组: '世界', 上下文: ['战斗'], 优先级: 1, 类别: '边沿', 接入: true }),
+  冻结动作({ 动作: '上车', 名称键: '设置.动作.上车', 分组: '世界', 上下文: ['世界', '载具'], 优先级: 0, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '事件介入', 名称键: '设置.动作.事件介入', 分组: '世界', 上下文: ['世界'], 优先级: 0, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '背包', 名称键: '设置.动作.背包', 分组: '世界', 上下文: ['世界', '界面'], 优先级: 0, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '事件报警', 名称键: '设置.动作.事件报警', 分组: '世界', 上下文: ['世界'], 优先级: 0, 类别: '边沿', 接入: true }),
@@ -105,8 +116,6 @@ export const 动作元数据表: readonly 动作元数据[] = Object.freeze([
   冻结动作({ 动作: '相机光明广场', 名称键: '设置.动作.相机光明广场', 分组: '视角', 上下文: ['世界'], 优先级: 0, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '相机中央车站', 名称键: '设置.动作.相机中央车站', 分组: '视角', 上下文: ['世界'], 优先级: 0, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '纯净视图', 名称键: '设置.动作.纯净视图', 分组: '视角', 上下文: ['世界'], 优先级: 0, 类别: '边沿', 接入: true }),
-  冻结动作({ 动作: '视角左转', 名称键: '设置.动作.视角左转', 分组: '视角', 上下文: ['世界'], 优先级: 0, 类别: '按住', 接入: true, 软键: true }),
-  冻结动作({ 动作: '视角右转', 名称键: '设置.动作.视角右转', 分组: '视角', 上下文: ['世界'], 优先级: -10, 类别: '按住', 接入: true, 软键: true }),
   冻结动作({ 动作: '声音开关', 名称键: '设置.动作.声音开关', 分组: '世界', 上下文: ['世界'], 优先级: 0, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '喇叭', 名称键: '设置.动作.喇叭', 分组: '世界', 上下文: ['世界'], 优先级: 0, 类别: '边沿', 接入: true }),
   冻结动作({ 动作: '切模式人', 名称键: '设置.动作.切模式人', 分组: '模式', 上下文: ['世界'], 优先级: 0, 类别: '边沿', 接入: true }),
@@ -127,6 +136,23 @@ export function 存在动作(动作: string): boolean {
   return 动作索引.has(动作);
 }
 
+export const 交互动作列表: readonly string[] = Object.freeze(['交互', '战斗交互']);
+
+export function 是交互动作(动作: unknown): boolean {
+  return typeof 动作 === 'string' && 交互动作列表.includes(动作);
+}
+
+export const 世界动词动作列表: readonly string[] = Object.freeze(['交互', '战斗交互', '上车']);
+
+export function 是世界动词(动作: unknown): boolean {
+  return typeof 动作 === 'string' && 世界动词动作列表.includes(动作);
+}
+
+export function 交互动作(上下文: ReadonlySet<string> | readonly string[]): string {
+  const 集 = 上下文 instanceof Set ? 上下文 : new Set(上下文);
+  return 集.has('战斗') ? '战斗交互' : '交互';
+}
+
 export const 可改键动作列表: readonly string[] = Object.freeze(动作元数据表.filter((项) => 项.接入).map((项) => 项.动作));
 
 export const 快捷栏动作列表: readonly string[] = Object.freeze(动作元数据表.filter((项) => 项.分组 === '快捷栏').map((项) => 项.动作));
@@ -139,8 +165,10 @@ export function 快捷栏序号(动作: string): number {
 export const 默认键鼠绑定: Readonly<Record<string, readonly string[]>> = Object.freeze({
   前进: ['KeyW', 'ArrowUp'],
   后退: ['KeyS', 'ArrowDown'],
-  左移: ['KeyA', 'ArrowLeft'],
-  右移: ['KeyD', 'ArrowRight'],
+  左移: ['KeyQ'],
+  右移: ['KeyE'],
+  左转: ['KeyA', 'ArrowLeft'],
+  右转: ['KeyD', 'ArrowRight'],
   跳跃: ['Space'],
   潜行: ['ShiftLeft', 'ShiftRight'],
   冲刺: ['ControlLeft', 'ControlRight'],
@@ -149,15 +177,18 @@ export const 默认键鼠绑定: Readonly<Record<string, readonly string[]>> = O
   上浮: ['KeyX'],
   攻击: ['Mouse0'],
   瞄准: ['Mouse2'],
-  使用: ['Mouse2'],
   装填: ['KeyR'],
   扶正: ['KeyR'],
-  格挡: ['Mouse3'],
-  闪避: ['Mouse4'],
-  擒拿: ['Mouse1', 'KeyL'],
+  转向灯左: ['Comma'],
+  转向灯右: ['Period'],
+  双闪: ['Slash'],
+  格挡: ['Mouse5'],
+  闪避: ['Mouse1'],
+  擒拿: ['KeyL'],
   挣脱: ['KeyR'],
   处决: ['KeyE'],
-  交互: ['KeyE'],
+  交互: ['Mouse2'],
+  战斗交互: ['KeyF'],
   上车: ['KeyF'],
   事件介入: ['KeyY'],
   背包: ['KeyI'],
@@ -211,14 +242,17 @@ export const 默认键鼠绑定: Readonly<Record<string, readonly string[]>> = O
   相机光明广场: ['F10'],
   相机中央车站: ['F11'],
   纯净视图: ['KeyH'],
-  视角左转: ['KeyQ'],
-  视角右转: ['KeyE'],
   声音开关: ['KeyN'],
   喇叭: ['KeyB'],
   切模式人: ['F1'],
   切模式车: ['F2'],
   切模式自行车: ['F3'],
   切模式直升机: ['F4']
+});
+
+export const 载具转向别名表: Readonly<Record<string, string>> = Object.freeze({
+  左移: '左转',
+  右移: '右转'
 });
 
 export const 保留键表: readonly string[] = Object.freeze([
@@ -252,8 +286,93 @@ function 取键列表(值: unknown): string[] {
   return [];
 }
 
-function 上下文相交(甲: readonly string[], 乙: readonly string[]): boolean {
-  return 甲.some((项) => 乙.includes(项));
+export const 世界基线上下文 = '世界';
+
+export type 运行时状态 = ReadonlySet<string>;
+
+let 标签序缓存: readonly string[] | null = null;
+let 标签位缓存: ReadonlyMap<string, number> | null = null;
+let 运行时状态缓存: readonly 运行时状态[] | null = null;
+
+export function 运行时标签(): readonly string[] {
+  if (标签序缓存) return 标签序缓存;
+  const 标签 = new Set<string>([世界基线上下文]);
+  for (const 项 of 动作元数据表) for (const 名 of 项.上下文) 标签.add(名);
+  标签序缓存 = Object.freeze([...标签]);
+  标签位缓存 = new Map(标签序缓存.map((名, 位) => [名, 位]));
+  return 标签序缓存;
+}
+
+export function 上下文掩码(上下文: readonly string[]): number {
+  运行时标签();
+  let 码 = 0;
+  for (const 名 of 上下文) {
+    const 位 = 标签位缓存?.get(名) ?? -1;
+    if (位 >= 0) 码 |= 1 << 位;
+  }
+  return 码;
+}
+
+function 置位数(码: number): number {
+  let 数 = 0;
+  let 余 = 码;
+  while (余 !== 0) {
+    余 &= 余 - 1;
+    数 += 1;
+  }
+  return 数;
+}
+
+export function 运行时状态总数(): number {
+  return 1 << (运行时标签().length - 1);
+}
+
+export function 运行时状态集(): readonly 运行时状态[] {
+  if (运行时状态缓存) return 运行时状态缓存;
+  const 标签 = 运行时标签();
+  const 状态: 运行时状态[] = [];
+  for (let 掩码 = 0; 掩码 < 运行时状态总数(); 掩码 += 1) {
+    const 集 = new Set<string>([世界基线上下文]);
+    for (let 位 = 1; 位 < 标签.length; 位 += 1) if ((掩码 & (1 << (位 - 1))) !== 0) 集.add(标签[位]);
+    状态.push(集 as 运行时状态);
+  }
+  运行时状态缓存 = Object.freeze(状态);
+  return 运行时状态缓存;
+}
+
+export function 元在状态可用(元: 动作元数据, 状态: 运行时状态): boolean {
+  return 元.上下文.some((名) => 状态.has(名));
+}
+
+function 不可用状态数(码: number): number {
+  if ((码 & 1) !== 0) return 0;
+  return 1 << (运行时标签().length - 1 - 置位数(码));
+}
+
+export function 上下文可共存(甲: readonly string[], 乙: readonly string[]): boolean {
+  return 上下文掩码(甲) !== 0 && 上下文掩码(乙) !== 0;
+}
+
+export type 遮蔽统计 = { 低可用状态数: number; 被遮蔽状态数: number; 下层可赢状态数: number; 总遮蔽: boolean };
+
+export function 遮蔽统计(高: 动作元数据, 低: 动作元数据): 遮蔽统计 {
+  const 高码 = 上下文掩码(高.上下文);
+  const 低码 = 上下文掩码(低.上下文);
+  const 总数 = 运行时状态总数();
+  const 低可用 = 总数 - 不可用状态数(低码);
+  const 同时可用 = 总数 - 不可用状态数(高码) - 不可用状态数(低码) + 不可用状态数(高码 | 低码);
+  const 被遮蔽 = Math.max(0, Math.min(低可用, 同时可用));
+  return {
+    低可用状态数: 低可用,
+    被遮蔽状态数: 被遮蔽,
+    下层可赢状态数: 低可用 - 被遮蔽,
+    总遮蔽: 低可用 > 0 && 被遮蔽 === 低可用
+  };
+}
+
+function 上下文相同(甲: readonly string[], 乙: readonly string[]): boolean {
+  if (甲.length !== 乙.length) return false;
+  return 甲.every((名) => 乙.includes(名));
 }
 
 export function 是否绑定冲突(甲动作: string, 甲键: string, 乙动作: string, 乙键: string): boolean {
@@ -262,15 +381,78 @@ export function 是否绑定冲突(甲动作: string, 甲键: string, 乙动作:
   const 甲 = 取动作元数据(甲动作);
   const 乙 = 取动作元数据(乙动作);
   if (!甲 || !乙) return false;
-  if (!上下文相交(甲.上下文, 乙.上下文)) return false;
+  if (!上下文可共存(甲.上下文, 乙.上下文)) return false;
   if ((甲.软键 === true) !== (乙.软键 === true)) {
     const 软 = 甲.软键 === true ? 甲 : 乙;
     const 硬 = 甲.软键 === true ? 乙 : 甲;
     return !(硬.类别 === '边沿' || 硬.优先级 > 软.优先级);
   }
-  if (甲.优先级 === 乙.优先级) return true;
+  if (甲.优先级 === 乙.优先级) {
+    if (上下文相同(甲.上下文, 乙.上下文)) return true;
+    const 甲序 = 动作列表.indexOf(甲.动作);
+    const 乙序 = 动作列表.indexOf(乙.动作);
+    const 先 = 甲序 <= 乙序 ? 甲 : 乙;
+    const 后 = 甲序 <= 乙序 ? 乙 : 甲;
+    return 遮蔽统计(先, 后).总遮蔽;
+  }
   const 高 = 甲.优先级 > 乙.优先级 ? 甲 : 乙;
-  return 高.上下文.includes('世界');
+  const 低 = 甲.优先级 > 乙.优先级 ? 乙 : 甲;
+  return 遮蔽统计(高, 低).总遮蔽;
+}
+
+export function 解析优先(甲: 动作元数据, 乙: 动作元数据): number {
+  if (甲.优先级 !== 乙.优先级) return 乙.优先级 - 甲.优先级;
+  return 动作列表.indexOf(甲.动作) - 动作列表.indexOf(乙.动作);
+}
+
+export function 最佳动作<T extends 动作元数据>(候选: readonly T[]): T | null {
+  let 最佳: T | null = null;
+  for (const 项 of 候选) if (!最佳 || 解析优先(项, 最佳) < 0) 最佳 = 项;
+  return 最佳;
+}
+
+export type 同键分层项 = {
+  键: string;
+  上层动作: string;
+  下层动作: string;
+  低可用状态数: number;
+  被遮蔽状态数: number;
+  下层可赢状态数: number;
+};
+
+export function 取同键分层(方案: Record<string, unknown>): 同键分层项[] {
+  const 列表: 同键分层项[] = [];
+  const 键表 = new Map<string, string[]>();
+  for (const 动作 of 动作列表) {
+    for (const 码 of 取键列表(方案[动作])) {
+      const 已有 = 键表.get(码) ?? [];
+      已有.push(动作);
+      键表.set(码, 已有);
+    }
+  }
+  for (const [码, 动作们] of 键表) {
+    if (动作们.length < 2) continue;
+    for (let 甲 = 0; 甲 < 动作们.length; 甲 += 1) {
+      for (let 乙 = 甲 + 1; 乙 < 动作们.length; 乙 += 1) {
+        const 左 = 取动作元数据(动作们[甲]);
+        const 右 = 取动作元数据(动作们[乙]);
+        if (!左 || !右 || 左.优先级 === 右.优先级) continue;
+        const 高 = 左.优先级 > 右.优先级 ? 左 : 右;
+        const 低 = 左.优先级 > 右.优先级 ? 右 : 左;
+        const 统计 = 遮蔽统计(高, 低);
+        if (统计.总遮蔽 || 统计.下层可赢状态数 === 0) continue;
+        列表.push({
+          键: 码,
+          上层动作: 高.动作,
+          下层动作: 低.动作,
+          低可用状态数: 统计.低可用状态数,
+          被遮蔽状态数: 统计.被遮蔽状态数,
+          下层可赢状态数: 统计.下层可赢状态数
+        });
+      }
+    }
+  }
+  return 列表;
 }
 
 export function 检测方案冲突(方案: Record<string, unknown>): 方案冲突[] {
@@ -417,6 +599,33 @@ export function 导入方案(文本: unknown): 改绑结果 {
   }
 }
 
+export const 迁移重置动作列表: readonly string[] = Object.freeze(['左移', '右移', '左转', '右转', '交互']);
+
+const 迁移重置动作集 = new Set(迁移重置动作列表);
+
+export const 迁移新增动作列表: readonly string[] = Object.freeze(['战斗交互']);
+
+const 迁移新增动作集 = new Set(迁移新增动作列表);
+
+export type 方案迁移结果 = { 版本: number; 方案: 键位方案; 已迁移: boolean };
+
+export function 迁移方案存档(存档: unknown): 方案迁移结果 {
+  const 来源 = 存档 && typeof 存档 === 'object' && !Array.isArray(存档) ? 存档 as Record<string, unknown> : {};
+  const 版本 = Number(来源.版本);
+  const 数值 = Number.isFinite(版本) ? 版本 : 1;
+  const 容器 = 来源.方案 ?? 来源.绑定;
+  const 表 = 容器 && typeof 容器 === 'object' && !Array.isArray(容器) ? 容器 as Record<string, unknown> : 来源;
+  if (数值 >= 输入方案版本) return { 版本: 输入方案版本, 方案: 归一化方案(表), 已迁移: false };
+  const 新表: 键位方案 = {};
+  for (const 动作 of 动作列表) {
+    let 键 = 取键列表(表[动作]);
+    if (数值 < 2 && 迁移重置动作集.has(动作)) 键 = [...(默认键鼠绑定[动作] ?? [])];
+    if (数值 < 3 && 迁移新增动作集.has(动作) && 键.length === 0) 键 = [...(默认键鼠绑定[动作] ?? [])];
+    新表[动作] = 键;
+  }
+  return { 版本: 输入方案版本, 方案: 归一化方案(新表), 已迁移: true };
+}
+
 export function 方案转键位存档(方案: Record<string, unknown>): Record<string, string[]> {
   const 归一 = 归一化方案(方案);
   const 结果: Record<string, string[]> = {};
@@ -494,7 +703,7 @@ export const 手柄提示表: readonly 手柄提示项[] = Object.freeze([
   Object.freeze({ 动作键: '设置.地图', 键位: Object.freeze(['BACK']) })
 ]);
 
-export const 触屏动作列表 = Object.freeze(['移动', '视角', '跳跃', '潜行', '交互', '攻击', '冲刺', '武器轮盘', '暂停', '快捷栏', '格挡', '闪避', '擒拿', '后备箱', '成就面板'] as const);
+export const 触屏动作列表 = Object.freeze(['移动', '视角', '跳跃', '潜行', '交互', '攻击', '瞄准', '冲刺', '武器轮盘', '暂停', '快捷栏', '格挡', '闪避', '擒拿', '后备箱', '成就面板'] as const);
 
 export type 触屏动作 = (typeof 触屏动作列表)[number];
 
@@ -503,8 +712,9 @@ export const 触屏默认绑定: Readonly<Record<触屏动作, readonly string[]
   视角: Object.freeze(['右半屏']),
   跳跃: Object.freeze(['跳跃键']),
   潜行: Object.freeze(['潜行键']),
-  交互: Object.freeze(['交互键']),
+  交互: Object.freeze(['攻击键长按']),
   攻击: Object.freeze(['攻击键']),
+  瞄准: Object.freeze(['瞄准键']),
   冲刺: Object.freeze(['冲刺键']),
   武器轮盘: Object.freeze(['轮盘键']),
   暂停: Object.freeze(['暂停键']),
@@ -523,6 +733,7 @@ export const 触屏显示名: Readonly<Record<触屏动作, string>> = Object.fr
   潜行: '⇩',
   交互: '✋',
   攻击: '⤓',
+  瞄准: '◉',
   冲刺: '»',
   武器轮盘: '◈',
   暂停: '⏸',
@@ -534,14 +745,44 @@ export const 触屏显示名: Readonly<Record<触屏动作, string>> = Object.fr
   成就面板: '★'
 });
 
+export type 触屏补充动作 = '上车' | '处决' | '挣脱' | '地图';
+
+export const 触屏补充动作列表 = Object.freeze(['上车', '处决', '挣脱', '地图'] as const);
+
+export const 触屏表述表: Readonly<Record<触屏动作 | 触屏补充动作, string>> = Object.freeze({
+  移动: '左下摇杆',
+  视角: '右半屏拖动',
+  跳跃: '跳跃键',
+  潜行: '潜行键',
+  交互: '长按攻击键',
+  攻击: '短按攻击键',
+  瞄准: '瞄准键',
+  冲刺: '冲刺键',
+  武器轮盘: '轮盘键',
+  暂停: '暂停键',
+  快捷栏: '快捷栏',
+  格挡: '格挡键',
+  闪避: '闪避键',
+  擒拿: '擒拿键',
+  后备箱: '储物键',
+  成就面板: '成就键',
+  上车: '长按攻击键',
+  处决: '长按攻击键',
+  挣脱: '连点攻击键',
+  地图: '地图键'
+});
+
 export type 触屏提示项 = { 动作键: string; 键位: readonly string[] };
 
 export const 触屏提示表: readonly 触屏提示项[] = Object.freeze([
-  Object.freeze({ 动作键: '设置.移动', 键位: Object.freeze([触屏显示名.移动]) }),
-  Object.freeze({ 动作键: '设置.视角', 键位: Object.freeze([触屏显示名.视角]) }),
-  Object.freeze({ 动作键: '设置.跳跃', 键位: Object.freeze([触屏显示名.跳跃]) }),
-  Object.freeze({ 动作键: '设置.潜行', 键位: Object.freeze([触屏显示名.潜行]) }),
-  Object.freeze({ 动作键: '设置.快捷栏', 键位: Object.freeze([触屏显示名.快捷栏]) })
+  Object.freeze({ 动作键: '设置.移动', 键位: Object.freeze([触屏表述表.移动]) }),
+  Object.freeze({ 动作键: '设置.视角', 键位: Object.freeze([触屏表述表.视角]) }),
+  Object.freeze({ 动作键: '设置.动作.攻击', 键位: Object.freeze([触屏表述表.攻击]) }),
+  Object.freeze({ 动作键: '设置.动作.交互', 键位: Object.freeze([触屏表述表.交互]) }),
+  Object.freeze({ 动作键: '设置.动作.瞄准', 键位: Object.freeze([触屏表述表.瞄准]) }),
+  Object.freeze({ 动作键: '设置.跳跃', 键位: Object.freeze([触屏表述表.跳跃]) }),
+  Object.freeze({ 动作键: '设置.潜行', 键位: Object.freeze([触屏表述表.潜行]) }),
+  Object.freeze({ 动作键: '设置.快捷栏', 键位: Object.freeze([触屏表述表.快捷栏]) })
 ]);
 
 export function 设备提示表(设备: 输入设备): readonly 手柄提示项[] {

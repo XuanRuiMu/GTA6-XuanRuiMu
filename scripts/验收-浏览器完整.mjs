@@ -2,10 +2,10 @@ import { chromium } from 'playwright';
 import sharp from 'sharp';
 import net from 'node:net';
 import { createRequire } from 'node:module';
-import { pathToFileURL, fileURLToPath } from 'node:url';
-import { spawn, execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, writeFile, readFile, stat } from 'node:fs/promises';
+import { mkdir, writeFile, stat } from 'node:fs/promises';
 import { existsSync, readFileSync, appendFileSync, rmSync, openSync, closeSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { 浏览器锁路径, 浏览器锁陈旧毫秒, 等待世界就绪, 唤醒帧循环 } from './实机环境.mjs';
@@ -421,7 +421,7 @@ async function 转向(页, 视口, 虚拟X, 虚拟Y, 方向, 方式) {
   return { 虚拟X: 中心X, 虚拟Y: 中心Y, 方式 };
 }
 
-async function 跑视口({ 名称, 宽, 高, 页面地址, 票, 世界端口, 预览端口, 基址 }) {
+async function 跑视口({ 名称, 宽, 高, 页面地址, 票 }) {
   const 容器 = { 错误: [], 警告: [], 页面错误: [], 网络失败: [] };
   const 结果 = { 名称, 视口: { 宽, 高, deviceScaleFactor: 1 }, 页面地址, 进门: null, 登录界面: null, 就绪: null, HUD: null, 移动: null, FPS: null, 画面: null, 错误: null, 判定: null };
   let 浏览器 = null;
@@ -655,7 +655,8 @@ async function 跑视口({ 名称, 宽, 高, 页面地址, 票, 世界端口, �
         文件 = `临时文件/验收/浏览器-${名称}-${角色}.png`;
         await writeFile(join(输出目录, `浏览器-${名称}-${角色}.png`), 截图.缓冲);
       }
-      const { 缓冲, ...其余 } = 截图;
+      const 其余 = { ...截图 };
+      delete 其余.缓冲;
       画面结果.push({ ...其余, 文件, 保留: 需保留 });
     }
     结果.画面 = 画面结果;

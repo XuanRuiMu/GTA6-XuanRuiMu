@@ -9,18 +9,21 @@ import { readFile } from 'node:fs/promises';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { 解析客户端消息, 协议版本, 协议兼容, type 服务端消息 } from '../../shared/protocol/消息协议.js';
 import { 反馈不存在原因, 反馈列表上限, 反馈已处理原因, 反馈频繁原因, 生成反馈列表, 统计未读 } from '../../shared/domain/反馈领域.js';
-import { 世界房间 } from '../world/世界房间.js';
+import { 世界房间, 乘车拒绝文案键, type 快照恢复, type 乘车拒绝码 } from '../world/世界房间.js';
 import { 区域天气引擎, 解析天气覆盖 } from '../../shared/domain/区域天气.js';
 import { 取预设起始分钟 } from '../../shared/domain/世界时钟.js';
+import { 自动存档槽位 } from '../../shared/domain/存档.js';
 import { 登车拒绝文本键 } from '../../shared/domain/登车载具.js';
 import { 转账拒绝文案键 } from '../../shared/domain/转账领域.js';
 import { 队伍拒绝文案键 } from '../../shared/domain/队伍领域.js';
 import { type 账号桥, type 会话用户 } from '../persistence/账号桥接.js';
 import { 装配持久化 } from '../persistence/持久化装配.js';
-import { 取较新存档, type 存档库 } from '../persistence/存档库.js';
+import { 建规范快照, 还原玩家存档, type 存档库 } from '../persistence/存档库.js';
 import type { 玩家存档 } from '../../shared/domain/玩家状态.js';
+import { 入账 as 账户入账 } from '../../shared/domain/经济领域.js';
 import { 创建账号应用, type 账号接口依赖 } from './账号接口.js';
 import { 创建账号事件处理器 } from './账号事件.js';
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 const 语音合成超时毫秒 = 15000;
 const 语音合成最大输出字节 = 1024 * 1024;
@@ -156,12 +159,15 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     语音缓存.set(键, 音频);
     语音缓存字节 += 音频.byteLength;
   };
+  const 清理临时文件 = (文件: string): void => {
+    try { unlinkSync(文件); } catch (错误) { 记录静默异常('语音', '临时文件清理失败', 错误, { 频控: 20 }); }
+  };
   const 默认合成语音 = (文本: string, 音色: string): Promise<Buffer> => new Promise<Buffer>((resolve, reject) => {
     const 文件 = join(语音目录, `${randomUUID().replaceAll('-', '')}.mp3`);
     const 脚本 = `import asyncio,edge_tts;async def m():c=edge_tts.Communicate(${JSON.stringify(文本)},${JSON.stringify(音色)});await c.save(${JSON.stringify(文件)});asyncio.run(m())`;
     execFile('python', ['-c', 脚本], { timeout: 语音合成超时毫秒, maxBuffer: 语音合成最大输出字节 }, 错误 => {
-      if (错误) { try { unlinkSync(文件); } catch {} reject(new Error('TTS_FAILED')); return; }
-      readFile(文件).then(音频 => { try { unlinkSync(文件); } catch {} resolve(音频); }, () => { try { unlinkSync(文件); } catch {} reject(new Error('TTS_FAILED')); });
+      if (错误) { 清理临时文件(文件); reject(new Error('TTS_FAILED')); return; }
+      readFile(文件).then(音频 => { 清理临时文件(文件); resolve(音频); }, () => { 清理临时文件(文件); reject(new Error('TTS_FAILED')); });
     });
   });
   const 合成语音 = options.语音合成 ?? 默认合成语音;
@@ -247,8 +253,8 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     const 在线玩家 = room.玩家.get(用户.id);
     if (在线玩家) return res.status(200).json({ cheng_gong: true, shu_ju: 在线玩家.设置 });
     try {
-      const 存档 = await 桥.读取存档(用户.id);
-      const 设置 = 世界房间.规范化设置((存档 as { 设置?: unknown } | null)?.设置) ?? null;
+      const 文档 = await 存档库.读取(用户.id);
+      const 设置 = 世界房间.规范化设置(文档?.设置) ?? null;
       return res.status(200).json({ cheng_gong: true, shu_ju: 设置 });
     } catch (错误) {
       玩法日志('warn', '设置读取失败', { 用户: 用户.id, 错误码: 存档错误码(错误) });
@@ -271,7 +277,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
       for (const [键, 时刻] of 设置写入时刻) if (现在 - 时刻 > 60000) 设置写入时刻.delete(键);
     }
     玩家.设置 = 设置;
-    持久化(用户.id);
+    标脏(用户.id);
     return res.status(200).json({ cheng_gong: true, shu_ju: 设置 });
   });
   const sockets = new Map<WebSocket, 连接状态>();
@@ -305,7 +311,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     if (已在线(id)) return Promise.resolve();
     return 写入在线状态(id, false);
   };
-  const 账号接口 = 创建账号应用({ 验证令牌: 桥.验证, 查资料: 桥.查资料, 查好友: 桥.查好友, 保存签名: 桥.保存签名, 读存档: 桥.读取存档, 在线查询: 已在线, ...options.账号接口 });
+  const 账号接口 = 创建账号应用({ 验证令牌: 桥.验证, 查资料: 桥.查资料, 查好友: 桥.查好友, 保存签名: 桥.保存签名, 读存档: id => 存档库.读取(id), 在线查询: 已在线, ...options.账号接口 });
   app.use(账号接口.app);
   const 存档错误码 = (错误: unknown): string => {
     const 码 = (错误 as { code?: unknown } | null)?.code;
@@ -329,9 +335,23 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     快照.room = { ...(快照.room ?? {}), 区域天气: 区域天气.快照() };
     return 快照;
   };
-  if (options.存档库 === undefined) {
-    存档库.准备().catch(() => 玩法日志('warn', '权威存档建表失败', { 表: 'GTA6权威存档' }));
-  }
+  const 写世界文档 = async (): Promise<void> => {
+    await 存档库.写入世界(room.id, room.世界载具快照());
+  };
+  const 写世界若脏 = async (): Promise<void> => {
+    if (!room.世界载具需保存()) return;
+    room.取并清除世界载具脏();
+    await 写世界文档();
+  };
+  const 世界就绪 = (async () => {
+    try {
+      await 存档库.准备();
+      const 文档 = await 存档库.读取世界(room.id);
+      if (文档) room.应用世界载具(文档.载具);
+    } catch (错误) {
+      玩法日志('warn', '世界载具快照加载失败', { 房间: room.id, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+    }
+  })();
   if (process.env.GTA6_MOVE_PROBE) app.get('/debug/move-probe', (_req, res) => res.status(200).json({ status: 'ok', 记录: room.取移动探针() }));
   if (process.env.GTA6_天气调度) app.post('/debug/weather', (req, res) => {
     const 体 = (req.body ?? {}) as Record<string, unknown>;
@@ -344,8 +364,8 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     else if (typeof 体.飓风 === 'string' && 体.飓风) 区域天气.启用飓风(体.飓风 as Parameters<typeof 区域天气.启用飓风>[0], Number.isFinite(体.强度) ? Number(体.强度) : 1);
     return res.status(200).json({ status: 'ok', 快照: 区域天气.快照() });
   });
-  room.离线存档保存 = (id, save) => { 入队(async () => { await 桥.保存存档(id, save); }, '存档失败', { 用户: id, 来源: '离线' }); };
-  room.资金变动提交 = ids => { for (const id of ids) 持久化(id); };
+  room.离线存档保存 = (id, save) => { 入队(async () => { await 落库离线(id, save); }, '存档失败', { 用户: id, 来源: '离线' }); };
+  room.资金变动提交 = ids => { for (const id of ids) 标脏(id); };
   const 保存反馈 = 桥.保存反馈 ? 桥.保存反馈.bind(桥) : null;
   const 读取反馈 = 桥.读取反馈 ? 桥.读取反馈.bind(桥) : null;
   const 撤回反馈 = 桥.撤回反馈 ? 桥.撤回反馈.bind(桥) : null;
@@ -408,31 +428,85 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
   const 入队 = (任务: () => Promise<void>, 事件 = '存档失败', 细节: Record<string, unknown> = {}, 计入失败 = 事件 === '存档失败') => {
     持久化队列 = 持久化队列.then(任务).catch(错误 => { if (计入失败) 记录存档失败(错误, 事件, 细节); else 玩法日志('error', 事件, { 错误码: 存档错误码(错误), 原因: 错误 instanceof Error ? 错误.message : '未知错误', ...细节 }); });
   };
-  const 持久化 = (id: string) => {
-    const save = room.存档(id);
-    if (!save) return;
-    const 槽位 = room.取存档槽位(id);
-    入队(async () => {
-      const 写入们: Array<Promise<void>> = [存档库.写入(id, 槽位, save as 玩家存档)];
-      if (桥.存档独立存储 !== false) 写入们.push(桥.保存存档(id, save));
-      const 结果 = await Promise.allSettled(写入们);
-      const 失败 = 结果.find(项 => 项.status === 'rejected');
-      if (失败) throw (失败 as PromiseRejectedResult).reason;
-    }, '存档失败', { 用户: id, 槽位 });
+  const 脏账号 = new Set<string>();
+  const 标脏 = (id: string): void => { if (id) 脏账号.add(id); };
+  const 写账号 = async (id: string, 冻结槽位?: string): Promise<void> => {
+    const 存档 = room.存档(id);
+    if (!存档) return;
+    const 文档 = await 存档库.读取(id);
+    const 元数据 = room.取存档元数据(id);
+    const 修订 = 文档?.修订号 ?? 0;
+    const 载荷: Record<string, unknown> = {
+      ...存档,
+      slots: 文档?.slots ?? {},
+      saveVersion: 修订,
+      游玩秒数: 元数据?.游玩秒数 ?? 0,
+      地名: 元数据?.地名 ?? '',
+      存档槽位: room.取存档槽位(id)
+    };
+    if (冻结槽位) {
+      const 冻结 = 建规范快照(id, 载荷, 修订, Date.now());
+      载荷.slots = {
+        ...(文档?.slots ?? {}),
+        [冻结槽位]: { 槽位: 冻结槽位, 名称: '', 保存时间: Date.now(), 修订号: 修订, 快照: { ...冻结, slots: {} } }
+      };
+    }
+    await 桥.保存存档(id, 载荷 as unknown as 玩家存档);
   };
-  const 读取恢复存档 = async (id: string): Promise<玩家存档 | null> => {
-    let 桥存档: 玩家存档 | null = null;
-    let 权威存档: 玩家存档 | null = null;
-    try { 桥存档 = await 桥.读取存档(id) as 玩家存档 | null; } catch (错误) {
-      玩法日志('warn', '账号库存档读取失败', { 用户: id, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+  const 落库离线 = async (id: string, save: 玩家存档): Promise<void> => {
+    const 文档 = await 存档库.读取(id);
+    if (!文档) throw new Error(`离线奖励落库失败：账号没有规范快照，拒绝静默丢弃离线奖励（账号=${id}）`);
+    const 新完成任务 = Object.entries(save.missionProgress ?? {}).filter(([任务id, 进度]) => 进度 === 2 && 文档.任务进度[任务id] !== 2);
+    if (新完成任务.length === 0) return;
+    const 奖励 = Math.max(0, Number(save.cash ?? 0)) + Math.max(0, Number(save.bank ?? 0));
+    const 账户 = 账户入账({ 现金: 文档.现金, 银行: 文档.银行 }, 奖励);
+    const 合并: typeof 文档 = {
+      ...structuredClone(文档),
+      现金: 账户.现金,
+      银行: 账户.银行,
+      任务进度: { ...文档.任务进度, ...(save.missionProgress ?? {}) },
+      任务步骤: { ...文档.任务步骤, ...(save.任务步骤 ?? {}) }
+    };
+    await 存档库.写入(id, 合并);
+  };
+  const 写并记账 = async (id: string, 冻结槽位?: string): Promise<void> => {
+    try { await 写账号(id, 冻结槽位); } catch (错误) { 记录存档失败(错误, '存档失败', { 用户: id }); }
+  };
+  const 落库 = (id: string, 冻结槽位?: string): void => {
+    入队(async () => { await 写账号(id, 冻结槽位); }, '存档失败', { 用户: id, 槽位: 冻结槽位 ?? '' });
+  };
+  const 读取恢复存档 = async (id: string): Promise<{ 存档: 玩家存档 | null; 补充: 快照恢复 | null }> => {
+    try {
+      const 文档 = await 存档库.读取(id);
+      if (!文档) return { 存档: null, 补充: null };
+      const 补充: 快照恢复 = {
+        位置: { ...文档.位置 },
+        朝向: 文档.朝向,
+        室内: 文档.室内,
+        本地模式: 文档.本地模式,
+        载具: 文档.载具,
+        载具座位: 文档.载具座位,
+        存档槽位: 文档.存档槽位,
+        游玩秒数: 文档.游玩秒数,
+        地名: 文档.地名
+      };
+      return { 存档: 还原玩家存档(文档), 补充 };
+    } catch (错误) {
+      玩法日志('warn', '规范快照读取失败', { 用户: id, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+      return { 存档: null, 补充: null };
     }
-    try { 权威存档 = await 存档库.读取最新(id); } catch (错误) {
-      玩法日志('warn', '权威存档读取失败', { 用户: id, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
-    }
-    return 取较新存档(桥存档, 权威存档);
   };
   const interval = setInterval(() => { room.推进(); flush(); }, 50);
-  const 存档定时器 = setInterval(() => { for (const state of sockets.values()) if (state.id) 持久化(state.id); }, 1000);
+  const 存档定时器 = setInterval(() => {
+    if (room.世界载具需保存()) {
+      room.取并清除世界载具脏();
+      入队(async () => { await 写世界文档(); }, '世界存档失败', { 房间: room.id }, false);
+    }
+    if (脏账号.size === 0) return;
+    const 账号们 = [...脏账号];
+    脏账号.clear();
+    入队(async () => { for (const id of 账号们) await 写并记账(id); }, '存档失败', { 批量: 账号们.length });
+  }, 1000);
   存档定时器.unref();
   interval.unref();
   wss.on('connection', socket => {
@@ -462,9 +536,11 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
             const resumed = message.resumeToken ? room.有会话(message.resumeToken, user.id) : false;
             const sessionToken = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
             const expiresAt = Date.now() + 10 * 60 * 1000;
-            const save = resumed || 已有连接 ? null : await 读取恢复存档(user.id);
+            await 世界就绪;
+            const 恢复 = resumed || 已有连接 ? null : await 读取恢复存档(user.id);
             if (已关闭 || socket.readyState !== socket.OPEN) return;
-            room.加入(user.id, user.name, save, sessionToken);
+            room.加入(user.id, user.name, 恢复?.存档 ?? null, sessionToken, 恢复?.补充 ?? undefined);
+            标脏(user.id);
             state.id = user.id;
             state.会话令牌 = sessionToken;
             state.已认证 = true;
@@ -485,6 +561,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
           }
         }
         if (!state.已认证 || !state.id) return send(socket, { type: 'error', code: 'NOT_AUTHENTICATED', messageKey: '认证失败' });
+        标脏(state.id);
         if (message.type === 'join' || message.type === 'session:resume') return;
         if (message.type === 'input') {
           if (!room.提交输入(state.id, message)) {
@@ -507,12 +584,13 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
             const 载具拒绝 = room.动作拒绝信息(state.id!);
             const 载具码 = 载具拒绝 && 载具拒绝.动作 === 动作 ? 载具拒绝.码 : null;
             const 转账码 = 动作 === 'bank:transfer' ? room.转账拒绝(state.id!) : null;
+            const 乘车码 = 动作 === 'ride:pay' ? room.乘车拒绝(state.id!) : null;
             const 重开码 = 动作 === 'mission:restart' ? room.重开拒绝(state.id!) : null;
             const 队伍码 = 队伍动作表.has(动作) ? room.队伍拒绝(state.id!) : null;
-            const 码 = 转账码 ?? 重开码 ?? 队伍码 ?? 登车?.码 ?? 抢车码 ?? 载具码 ?? (近战原因 !== null ? 'MELEE_REJECTED' : 射击原因 === null ? 'ACTION_REJECTED' : 'SHOT_REJECTED');
+            const 码 = 转账码 ?? 乘车码 ?? 重开码 ?? 队伍码 ?? 登车?.码 ?? 抢车码 ?? 载具码 ?? (近战原因 !== null ? 'MELEE_REJECTED' : 射击原因 === null ? 'ACTION_REJECTED' : 'SHOT_REJECTED');
             const 原因 = 近战原因 ?? 射击原因 ?? 物品原因 ?? 载具码;
             玩法日志('warn', '动作拒绝', { 用户: state.id, 动作, 码, ...(射击原因 === null ? {} : { 射击原因 }), ...(近战原因 === null ? {} : { 近战原因 }), ...(物品原因 === null ? {} : { 物品原因 }), ...(typeof 登车?.距离米 === 'number' ? { 平面距离: Number(登车.距离米.toFixed(2)) } : {}) });
-            const 键 = 转账码 ? 转账拒绝文案键[转账码] : 重开码 ? 重开拒绝文本键[重开码] ?? '操作失败' : 队伍码 ? 队伍拒绝文案键[队伍码] : 登车 ? 登车拒绝文本键(登车.码) : 抢车码 !== null ? 载具动作键[抢车码] ?? '操作失败' : 载具码 !== null ? 载具动作键[载具码] ?? '操作失败' : 近战原因 !== null ? `战斗.近战.${近战原因}` : 物品原因 !== null ? `物品.原因.${物品原因}` : 射击原因 === null ? '操作失败' : `战斗.${射击原因}`;
+            const 键 = 转账码 ? 转账拒绝文案键[转账码] : 乘车码 ? 乘车拒绝文案键[乘车码 as 乘车拒绝码] : 重开码 ? 重开拒绝文本键[重开码] ?? '操作失败' : 队伍码 ? 队伍拒绝文案键[队伍码] : 登车 ? 登车拒绝文本键(登车.码) : 抢车码 !== null ? 载具动作键[抢车码] ?? '操作失败' : 载具码 !== null ? 载具动作键[载具码] ?? '操作失败' : 近战原因 !== null ? `战斗.近战.${近战原因}` : 物品原因 !== null ? `物品.原因.${物品原因}` : 射击原因 === null ? '操作失败' : `战斗.${射击原因}`;
             send(socket, { type: 'action:rejected', code: 码, messageKey: 键, action: 动作, ...(原因 === null || 原因 === undefined ? {} : { 原因 }) });
           }
           return 成功;
@@ -538,6 +616,14 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
           room.街面撞击(state.id!, message.x, message.z, message.speed);
           return;
         }
+        if (message.type === 'street:observe') {
+          room.街面观察上报(state.id!, message);
+          return;
+        }
+        if (message.type === 'street:provoke') {
+          room.街面挑衅(state.id!, message);
+          return;
+        }
         if (message.type === 'traffic:street-kill') {
           room.街面击杀(state.id!, message.x, message.z);
           return;
@@ -554,6 +640,8 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         }
         if (message.type === 'player:respawn') return void 执行动作('respawn');
         if (message.type === 'vehicle:enter') return void 执行动作('enter', message.vehicleId, message.seat === 'passenger' ? 1 : 0);
+        if (message.type === 'vehicle:seat') return void 执行动作('seat', message.seat);
+        if (message.type === 'vehicle:lights') return void 执行动作('lights', message.转向 ?? '关', message.双闪 === true ? 1 : 0);
         if (message.type === 'vehicle:carjack') return void 执行动作('carjack', message.vehicleId);
         if (message.type === 'vehicle:exit') return void 执行动作('exit');
         if (message.type === 'vehicle:parachute') return void 执行动作('vehicle:parachute');
@@ -595,6 +683,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'mod:remove') return void 执行动作('mod:remove', message.vehicleId, message.类别);
         if (message.type === 'bank:deposit') return void 执行动作('bank:deposit', message.amount);
         if (message.type === 'bank:withdraw') return void 执行动作('bank:withdraw', message.amount);
+        if (message.type === 'ride:pay') return void 执行动作('ride:pay', message.服务, message.金额, message.目的地id, message.跳过 === true ? 1 : 0);
         if (message.type === 'bank:transfer') return void 执行动作('bank:transfer', message.targetId, message.amount, message.requestId);
         if (message.type === 'play:start') return void 执行动作('play:start', `${message.gameId}|${message.venueId}`);
         if (message.type === 'play:act') return void 执行动作('play:act', message.value);
@@ -618,21 +707,19 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
         if (message.type === 'save:load') {
           const id = state.id;
           void (async () => {
-            let 权威: 玩家存档 | null = null;
-            try { 权威 = await 存档库.读取(id, message.槽位); } catch (错误) {
-              玩法日志('warn', '权威存档读取失败', { 用户: id, 槽位: message.槽位, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
+            let 槽位快照: 玩家存档 | null = null;
+            try {
+              const 文档 = await 存档库.读取(id);
+              const 槽位文档 = 文档 ? (message.槽位 === 自动存档槽位 ? 文档 : 文档.slots[message.槽位]?.快照 ?? null) : null;
+              槽位快照 = 槽位文档 ? 还原玩家存档(槽位文档) : null;
+            } catch (错误) {
+              玩法日志('warn', '存档槽位读取失败', { 用户: id, 槽位: message.槽位, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
             }
             if (已关闭 || socket.readyState !== socket.OPEN) return;
-            const 结果 = room.恢复权威存档(id, message, 权威);
+            const 结果 = room.查看存档槽位(id, message.槽位, 槽位快照);
             if (!结果.ok) {
-              玩法日志('warn', '存档恢复拒绝', { 用户: id, 原因: 结果.原因 });
+              玩法日志('warn', '存档槽位只读拒绝', { 用户: id, 原因: 结果.原因 });
               return send(socket, { type: 'action:rejected', code: 'SAVE_REJECTED', messageKey: '操作失败', action: 'save:load', 原因: 结果.原因, 说明: 结果.说明 });
-            }
-            const 快照 = room.存档(id);
-            if (快照) {
-              try { await 存档库.写入(id, message.槽位, 快照 as 玩家存档); } catch (错误) {
-                玩法日志('warn', '权威存档写入失败', { 用户: id, 槽位: message.槽位, 原因: 错误 instanceof Error ? 错误.message : '未知错误' });
-              }
             }
           })();
           return;
@@ -644,10 +731,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
             玩法日志('warn', '存档保存拒绝', { 用户: id, 原因: 结果.原因 });
             return send(socket, { type: 'action:rejected', code: 'SAVE_REJECTED', messageKey: '操作失败', action: 'save:save', 原因: 结果.原因, 说明: 结果.说明 });
           }
-          const 快照 = room.存档(id);
-          if (快照) {
-            入队(async () => { await 存档库.写入(id, message.槽位, 快照 as 玩家存档); }, '存档失败', { 用户: id, 槽位: message.槽位 });
-          }
+          落库(id, message.槽位 === 自动存档槽位 ? undefined : message.槽位);
           return;
         }
         if (message.type === '反馈:提交') {
@@ -750,8 +834,9 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
       state.id = undefined;
       if (!id) return;
       const 仍在线 = (): boolean => [...sockets.values()].some(其他 => 其他.id === id);
-      持久化(id);
       const 完成 = 持久化队列.then(async () => {
+        await 写并记账(id);
+        await 写世界若脏();
         if (仍在线()) return;
         room.离开(id);
         await 标记离线(id);
@@ -769,6 +854,14 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
     关闭Promise = (async () => {
       clearInterval(interval);
       clearInterval(存档定时器);
+      const 在线快照 = 在线账号();
+      if (在线快照.length > 0) {
+        入队(async () => { for (const id of 在线快照) await 写并记账(id); }, '存档失败', { 批量: 在线快照.length });
+        await 持久化队列;
+      }
+      room.取并清除世界载具脏();
+      入队(async () => { await 写世界文档(); }, '世界存档失败', { 房间: room.id }, false);
+      await 持久化队列;
       for (const socket of sockets.keys()) socket.terminate();
       await Promise.all([new Promise<void>(resolve => wss.close(() => resolve())), new Promise<void>(resolve => server.close(() => resolve()))]);
         await 持久化队列;

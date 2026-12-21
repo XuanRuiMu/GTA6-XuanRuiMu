@@ -9,22 +9,23 @@ export type 地图标记 = {
   编号: string;
   名称键: string;
   颜色: string;
+  场所?: boolean;
   x: number;
   z: number;
 };
 
 export type 地图数据 = {
-  岸线: readonly (readonly number[])[];
-  公园: readonly (readonly number[])[];
-  街区: readonly (readonly number[])[];
-  道路: readonly (readonly number[])[];
   标记: readonly 地图标记[];
-  室内入口: readonly { 编号: string; 名称键: string; x: number; z: number }[];
   玩家: { x: number; z: number; 朝向: number } | null;
   航点: { x: number; z: number } | null;
   选中: string;
   显示标记: boolean;
 };
+
+export type 底图绘制器 = (
+  上下文: CanvasRenderingContext2D,
+  参数: { 中心X: number; 中心Z: number; 缩放: number; 宽: number; 高: number }
+) => boolean | void;
 
 export const 最小缩放 = 0.05;
 export const 最大缩放 = 3.2;
@@ -94,79 +95,25 @@ export function 世界距离(甲: { x: number; z: number }, 乙: { x: number; z:
   return Math.hypot(甲.x - 乙.x, 甲.z - 乙.z);
 }
 
-function 绘制折线(ctx: CanvasRenderingContext2D, 视图: 地图视图, 宽: number, 高: number, 点列: readonly number[], 闭合: boolean): void {
-  if (点列.length < 4) return;
-  ctx.beginPath();
-  for (let 序 = 0; 序 + 1 < 点列.length; 序 += 2) {
-    const 屏幕 = 世界转屏幕(视图, 宽, 高, 点列[序], 点列[序 + 1]);
-    if (序 === 0) ctx.moveTo(屏幕.x, 屏幕.y);
-    else ctx.lineTo(屏幕.x, 屏幕.y);
-  }
-  if (闭合) ctx.closePath();
-}
+export const 手机地图底色 = '#0d1e26';
 
-function 绘制矩形(ctx: CanvasRenderingContext2D, 视图: 地图视图, 宽: number, 高: number, 点列: readonly number[]): void {
-  if (点列.length < 8) return;
-  const 屏幕 = 世界转屏幕(视图, 宽, 高, 点列[0], 点列[1]);
-  let 最小X = 屏幕.x;
-  let 最小Y = 屏幕.y;
-  let 最大X = 屏幕.x;
-  let 最大Y = 屏幕.y;
-  for (let 序 = 2; 序 + 1 < 点列.length; 序 += 2) {
-    const 点 = 世界转屏幕(视图, 宽, 高, 点列[序], 点列[序 + 1]);
-    最小X = Math.min(最小X, 点.x);
-    最小Y = Math.min(最小Y, 点.y);
-    最大X = Math.max(最大X, 点.x);
-    最大Y = Math.max(最大Y, 点.y);
-  }
-  if (最大X < 0 || 最大Y < 0 || 最小X > 宽 || 最小Y > 高) return;
-  ctx.rect(最小X, 最小Y, Math.max(1, 最大X - 最小X), Math.max(1, 最大Y - 最小Y));
-}
-
-export function 绘制手机地图(ctx: CanvasRenderingContext2D, 宽: number, 高: number, 视图: 地图视图, 数据: 地图数据): void {
+export function 绘制手机地图(ctx: CanvasRenderingContext2D, 宽: number, 高: number, 视图: 地图视图, 数据: 地图数据, 绘制底图?: 底图绘制器): void {
+  const 缩放 = 钳制缩放(视图.缩放);
+  const 视图值 = { ...视图, 缩放 };
   ctx.clearRect(0, 0, 宽, 高);
-  ctx.fillStyle = '#08161f';
+  ctx.fillStyle = 手机地图底色;
   ctx.fillRect(0, 0, 宽, 高);
 
-  const 缩放 = 钳制缩放(视图.缩放);
-  ctx.fillStyle = '#12222c';
-  for (const 岸线 of 数据.岸线) {
-    绘制折线(ctx, 视图, 宽, 高, 岸线, true);
-    ctx.fill();
-  }
-
-  ctx.fillStyle = '#16302a';
-  for (const 公园 of 数据.公园) {
-    绘制折线(ctx, 视图, 宽, 高, 公园, true);
-    ctx.fill();
-  }
-
-  if (缩放 >= 0.16) {
-    ctx.fillStyle = '#1d2f3a';
+  let 已绘底图 = false;
+  if (绘制底图) 已绘底图 = 绘制底图(ctx, { 中心X: 视图值.中心X, 中心Z: 视图值.中心Z, 缩放, 宽, 高 }) !== false;
+  if (!已绘底图) {
+    ctx.fillStyle = 'rgba(122, 156, 170, .18)';
     ctx.beginPath();
-    for (const 街区 of 数据.街区) 绘制矩形(ctx, 视图, 宽, 高, 街区);
+    ctx.arc(宽 / 2, 高 / 2, Math.min(宽, 高) * 0.34, 0, Math.PI * 2);
     ctx.fill();
-  }
-
-  if (缩放 >= 0.1) {
-    ctx.strokeStyle = 'rgba(146, 214, 232, .34)';
-    ctx.lineWidth = Math.min(3, Math.max(0.6, 缩放 * 2.2));
-    for (const 道路 of 数据.道路) {
-      绘制折线(ctx, 视图, 宽, 高, 道路, false);
-      ctx.stroke();
-    }
   }
 
   if (数据.显示标记) {
-    for (const 入口 of 数据.室内入口) {
-      const 屏幕 = 世界转屏幕(视图, 宽, 高, 入口.x, 入口.z);
-      if (屏幕.x < -8 || 屏幕.y < -8 || 屏幕.x > 宽 + 8 || 屏幕.y > 高 + 8) continue;
-      ctx.fillStyle = '#ffb45c';
-      ctx.fillRect(屏幕.x - 3.5, 屏幕.y - 3.5, 7, 7);
-      ctx.strokeStyle = 'rgba(6, 20, 28, .9)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(屏幕.x - 3.5, 屏幕.y - 3.5, 7, 7);
-    }
     for (const 标记 of 数据.标记) {
       const 屏幕 = 世界转屏幕(视图, 宽, 高, 标记.x, 标记.z);
       if (屏幕.x < -10 || 屏幕.y < -10 || 屏幕.x > 宽 + 10 || 屏幕.y > 高 + 10) continue;

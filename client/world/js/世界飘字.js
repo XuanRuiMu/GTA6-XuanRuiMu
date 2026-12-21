@@ -1,9 +1,136 @@
+import { 投影到屏幕 } from './画面标记.js';
+import { 注册每帧回调 } from './帧回调.js';
+
 const 层表 = { 下方: null, 上方: null };
 
 const 层样式 = {
   下方: { bottom: '13%' },
   上方: { top: '15%' }
 };
+
+export const 锚定飘字类名 = 'world-float-anchor';
+export const 锚定最小缩放 = 0.62;
+export const 锚定最大缩放 = 1.15;
+export const 锚定衰减距离米 = 60;
+
+export function 世界点有效(点) {
+  return Boolean(点) && Number.isFinite(点.x) && Number.isFinite(点.y) && Number.isFinite(点.z);
+}
+
+export function 飘字缩放(距离) {
+  const 米 = Number.isFinite(距离) ? Math.max(0, 距离) : 0;
+  return Math.max(锚定最小缩放, Math.min(锚定最大缩放, 锚定最大缩放 - 米 / 锚定衰减距离米));
+}
+
+export function 锚定屏幕位置(世界点, 相机, 宽, 高) {
+  if (!世界点有效(世界点)) return null;
+  return 投影到屏幕(世界点, 相机, 宽, 高);
+}
+
+const 锚定项表 = new Set();
+let 锚定泵 = null;
+
+function 取相机(相机) {
+  if (相机 && typeof 相机.project === 'function') return 相机;
+  return globalThis.__game?.camera ?? null;
+}
+
+export function 推进锚定项(项, 相机, 宽, 高, 现在) {
+  if (!项 || !项.元素) return false;
+  const 时刻 = Number.isFinite(现在) ? 现在 : 0;
+  if (时刻 >= 项.到期毫秒) {
+    if (typeof 项.完成 === 'function') 项.完成();
+    return false;
+  }
+  const 取用相机 = 取相机(相机);
+  const 屏幕 = 锚定屏幕位置(项.世界点, 取用相机, 宽, 高);
+  if (!屏幕) {
+    项.可见 = false;
+    if (项.元素.style) 项.元素.style.visibility = 'hidden';
+    return false;
+  }
+  const 距离 = 项.世界点 && 取用相机?.position && typeof 取用相机.position.distanceTo === 'function'
+    ? 取用相机.position.distanceTo(项.世界点)
+    : 0;
+  const 缩 = 飘字缩放(距离);
+  项.可见 = true;
+  if (项.元素.style) {
+    项.元素.style.visibility = 'visible';
+    项.元素.style.transform = `translate(-50%, -50%) translate(${屏幕.x.toFixed(1)}px, ${屏幕.y.toFixed(1)}px) scale(${缩.toFixed(3)})`;
+  }
+  项.屏幕 = 屏幕;
+  项.缩放 = 缩;
+  return true;
+}
+
+export function 锚定项数量() {
+  return 锚定项表.size;
+}
+
+export function 清空锚定项() {
+  for (const 项 of 锚定项表) 项.元素?.remove();
+  锚定项表.clear();
+  if (锚定泵) { 锚定泵(); 锚定泵 = null; }
+}
+
+function 安装锚定泵() {
+  if (锚定泵 || typeof window === 'undefined') return;
+  锚定泵 = 注册每帧回调(() => {
+    const 现在 = typeof performance === 'undefined' ? Date.now() : performance.now();
+    const 宽 = window.innerWidth;
+    const 高 = window.innerHeight;
+    for (const 项 of [...锚定项表]) 推进锚定项(项, null, 宽, 高, 现在);
+  });
+}
+
+function 建锚定项(文本, 选项, 世界点) {
+  const 项 = document.createElement('div');
+  项.className = `${锚定飘字类名} world-float`;
+  项.dataset.worldFloat = '锚定';
+  项.textContent = 文本.slice(0, 40);
+  const 配色 = typeof 选项.配色 === 'string' && 选项.配色 ? 选项.配色 : null;
+  if (配色) 项.dataset.配色 = 配色;
+  Object.assign(项.style, {
+    position: 'fixed',
+    left: '0px',
+    top: '0px',
+    pointerEvents: 'none',
+    zIndex: '60',
+    whiteSpace: 'nowrap',
+    fontSize: 选项.强调 === true ? '26px' : '20px',
+    fontWeight: 选项.强调 === true ? '800' : '700',
+    letterSpacing: '0.02em',
+    color: 选项.颜色 || '#f4f8ff',
+    textShadow: '0 2px 8px rgba(0,0,0,0.85)',
+    visibility: 'hidden'
+  });
+  项.animate?.(
+    [
+      { opacity: 0, offset: 0 },
+      { opacity: 1, offset: 0.18 },
+      { opacity: 1, offset: 0.7 },
+      { opacity: 0, offset: 1 }
+    ],
+    { duration: Math.max(600, Math.min(4000, Number(选项.时长毫秒) || 1200)), easing: 'ease-out', fill: 'forwards' }
+  );
+  document.body.appendChild(项);
+  const 时长 = Math.max(600, Math.min(4000, Number(选项.时长毫秒) || 1200));
+  const 现在 = typeof performance === 'undefined' ? Date.now() : performance.now();
+  const 记录 = {
+    元素: 项,
+    世界点: { x: 世界点.x, y: 世界点.y, z: 世界点.z },
+    到期毫秒: 现在 + 时长,
+    可见: false,
+    完成: () => {
+      锚定项表.delete(记录);
+      项.remove();
+      if (锚定项表.size === 0 && 锚定泵) { 锚定泵(); 锚定泵 = null; }
+    }
+  };
+  锚定项表.add(记录);
+  安装锚定泵();
+  return 记录;
+}
 
 function 建层(位置) {
   const 容器 = document.createElement('div');
@@ -28,6 +155,7 @@ function 建层(位置) {
 export function 世界飘字(文本, 选项 = {}) {
   if (typeof 文本 !== 'string' || 文本.trim().length === 0) return null;
   if (typeof document === 'undefined' || !document.body) return null;
+  if (世界点有效(选项.世界点)) return 建锚定项(文本, 选项, 选项.世界点);
   const 位置 = 选项.位置 === '上方' ? '上方' : '下方';
   if (!层表[位置] || !层表[位置].isConnected) 层表[位置] = 建层(位置);
   const 强调 = 选项.强调 === true;
@@ -118,6 +246,7 @@ export function 世界飘字(文本, 选项 = {}) {
 }
 
 export function 清空世界飘字() {
+  清空锚定项();
   for (const 位置 of Object.keys(层表)) {
     const 容器 = 层表[位置];
     if (容器 && 容器.isConnected) 容器.replaceChildren();

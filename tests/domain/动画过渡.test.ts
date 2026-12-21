@@ -13,7 +13,7 @@ import {
 import { 动作时长毫秒 } from '../../shared/domain/角色动作.js';
 
 test('状态表_覆盖二十九个状态且片段名与速率规则合法', () => {
-  assert.equal(状态名清单.length, 29);
+  assert.equal(状态名清单.length, 33);
   for (const 名 of 状态名清单) {
     const 定义 = 状态表[名];
     assert.ok(定义, `${名} 缺定义`);
@@ -24,6 +24,29 @@ test('状态表_覆盖二十九个状态且片段名与速率规则合法', () =
     if (定义.速率.随速度) assert.ok(定义.速率.基准速度 > 0, `${名} 随速度但基准速度非正`);
     assert.ok(['脚步', '命中', '破门'].every(键 => 键 in 定义.事件帧), `${名} 事件帧缺键`);
   }
+});
+
+test('状态表_新增抓取追打推摔投掷四态且片段分层与转移合法', () => {
+  for (const 名 of ['抓取', '追打', '推摔', '投掷'] as const) {
+    assert.ok(状态名清单.includes(名), 名);
+    assert.ok(是动作状态(动作名转状态(名)), 名);
+    const 定义 = 状态表[名];
+    assert.ok(定义.片段.length > 0, 名);
+    assert.ok(['全身', '上半身覆盖'].includes(定义.层), 名);
+    assert.equal(定义.循环, false, 名);
+    assert.equal(是全身状态(名), 定义.层 === '全身', 名);
+    assert.ok(定义.事件帧.命中 !== null, 名 + ' 必须有命中事件帧');
+  }
+  assert.equal(状态表.抓取.片段, 'meleeLeft');
+  assert.equal(状态表.追打.片段, 'meleeKick');
+  assert.equal(状态表.推摔.片段, 'meleeRight');
+  assert.equal(状态表.投掷.片段, 'meleeLeft');
+  assert.equal(状态表.抓取.层, '上半身覆盖');
+  for (const 名 of ['追打', '推摔', '投掷'] as const) assert.equal(状态表[名].层, '全身', 名);
+  assert.ok(可转移('待机', '抓取'));
+  assert.ok(可转移('抓取', '待机'));
+  assert.ok(可转移('瞄准', '推摔'));
+  assert.ok(可转移('投掷', '受击重'));
 });
 
 test('状态表_分层分类与循环自洽', () => {

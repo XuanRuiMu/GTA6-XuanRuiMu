@@ -53,6 +53,18 @@ test('画质档_阴影刷新间隔隔帧生效且不越界', () => {
   assert.ok(画质预设表.low.阴影刷新间隔 >= 画质预设表.high.阴影刷新间隔);
 });
 
+test('画质档_阴影刷新间隔按档位差异化且高档最勤', () => {
+  assert.equal(画质预设表.high.阴影刷新间隔, 2);
+  assert.equal(画质预设表.medium.阴影刷新间隔, 3);
+  assert.equal(画质预设表.low.阴影刷新间隔, 4);
+});
+
+test('画质档_运动模糊高档全开低档关闭', () => {
+  assert.equal(画质预设表.high.运动模糊, true);
+  assert.equal(画质预设表.medium.运动模糊, true);
+  assert.equal(画质预设表.low.运动模糊, false);
+});
+
 test('画质档_预设表只读防篡改', () => {
   assert.ok(Object.isFrozen(画质预设表));
   assert.ok(Object.isFrozen(画质预设表.high));

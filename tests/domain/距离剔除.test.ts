@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 投影剔除半径, 分块剔除半径, 切片区间, 剔除判定 } from '../../shared/domain/距离剔除.js';
+import { 投影剔除半径, 分块剔除半径, 切片区间, 剔除判定, 扫掠帧数, 扫掠切片上限, 扫掠帧数阶梯 } from '../../shared/domain/距离剔除.js';
 
 test('投影剔除半径按阴影远平面放大', () => {
   assert.equal(投影剔除半径(220, 1.25), 275);
@@ -55,4 +55,34 @@ test('剔除判定遇到非有限值不做改动', () => {
 test('剔除边界：恰好等于半径视为范围外', () => {
   assert.equal(剔除判定(250 * 250, 250 * 250, true), false);
   assert.equal(剔除判定(250 * 250 - 1, 250 * 250, true), null);
+});
+
+test('扫掠帧数随降级级阶梯放大', () => {
+  assert.deepEqual(扫掠帧数阶梯, [30, 45, 60]);
+  assert.equal(扫掠帧数(0), 30);
+  assert.equal(扫掠帧数(1), 45);
+  assert.equal(扫掠帧数(2), 60);
+  assert.equal(扫掠帧数(9), 60);
+  assert.equal(扫掠帧数(-3), 30);
+  assert.equal(扫掠帧数(Number.NaN), 30);
+});
+
+test('扫掠切片上限按总数折算且非空至少一片', () => {
+  assert.equal(扫掠切片上限(0, 0), 0);
+  assert.equal(扫掠切片上限(6000, 0), 200);
+  assert.equal(扫掠切片上限(6000, 1), 134);
+  assert.equal(扫掠切片上限(6000, 2), 100);
+  assert.equal(扫掠切片上限(1, 2), 1);
+  assert.equal(扫掠切片上限(-5, 1), 0);
+});
+
+test('扫掠切片上限保证每帧落在预算阶梯内不越界', () => {
+  for (const 总数 of [1, 137, 5000, 12000]) {
+    for (let 级 = 0; 级 < 3; 级 += 1) {
+      const 上限 = 扫掠切片上限(总数, 级);
+      const 片 = 切片区间(总数, 上限, 0);
+      assert.ok(片.终点 - 片.起点 <= 上限);
+      assert.ok(Math.ceil(总数 / 上限) <= 扫掠帧数(级) + 1);
+    }
+  }
 });

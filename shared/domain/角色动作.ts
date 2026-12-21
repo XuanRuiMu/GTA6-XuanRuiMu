@@ -1,13 +1,13 @@
-export const 动作清单 = ['idle', 'walk', 'run', 'sprint', 'jump', 'crouch', 'aim', 'fire', 'reload', 'hit', 'death', 'enterVehicle', 'exitVehicle', 'swim', 'climb', 'wave', 'vehicleDrive', 'vehiclePassenger'] as const;
+export const 动作清单 = ['idle', 'walk', 'run', 'sprint', 'jump', 'crouch', 'aim', 'fire', 'reload', 'hit', 'death', 'enterVehicle', 'exitVehicle', 'swim', 'climb', 'wave', 'vehicleDrive', 'vehiclePassenger', 'meleeLeft', 'meleeRight', 'meleeKick'] as const;
 export type 角色动作 = typeof 动作清单[number];
 export type 角色 = 'lucia' | 'jason';
-export const 短动作时长毫秒: Readonly<Partial<Record<角色动作, number>>> = { fire: 200, reload: 900, hit: 320, jump: 650, wave: 1050, enterVehicle: 1200, exitVehicle: 1200 };
-export const 动作播放映射: Readonly<Record<角色动作, string>> = { idle: 'idle', walk: 'walk', run: 'run', sprint: 'sprint', jump: 'jump', crouch: 'crouch', aim: 'aim', fire: 'fire', reload: 'reload', hit: 'hit', death: 'death', enterVehicle: 'enterVehicle', exitVehicle: 'exitVehicle', swim: 'swim', climb: 'climb', wave: 'wave', vehicleDrive: 'vehicleDrive', vehiclePassenger: 'vehiclePassenger' };
+export const 短动作时长毫秒: Readonly<Partial<Record<角色动作, number>>> = { fire: 200, reload: 900, hit: 320, jump: 650, wave: 1050, enterVehicle: 1200, exitVehicle: 1200, meleeLeft: 600, meleeRight: 600, meleeKick: 1000 };
+export const 动作播放映射: Readonly<Record<角色动作, string>> = { idle: 'idle', walk: 'walk', run: 'run', sprint: 'sprint', jump: 'jump', crouch: 'crouch', aim: 'aim', fire: 'fire', reload: 'reload', hit: 'hit', death: 'death', enterVehicle: 'enterVehicle', exitVehicle: 'exitVehicle', swim: 'swim', climb: 'climb', wave: 'wave', vehicleDrive: 'vehicleDrive', vehiclePassenger: 'vehiclePassenger', meleeLeft: 'meleeLeft', meleeRight: 'meleeRight', meleeKick: 'meleeKick' };
 export const 动作白名单: ReadonlySet<string> = new Set(动作清单);
 export const 白名单动作 = 动作白名单;
-export const 一次性动作清单: ReadonlySet<string> = new Set(['enterVehicle', 'exitVehicle', 'jump', 'hit', 'wave', 'reload', 'fire']);
+export const 一次性动作清单: ReadonlySet<string> = new Set(['enterVehicle', 'exitVehicle', 'jump', 'hit', 'wave', 'reload', 'fire', 'meleeLeft', 'meleeRight', 'meleeKick']);
 export const 状态覆盖动作: ReadonlySet<string> = new Set(['death', 'enterVehicle', 'exitVehicle', 'vehicleDrive', 'vehiclePassenger', 'swim', 'climb']);
-export const 状态互斥组 = Object.freeze([{ 标签: 'lock', 成员: ['death'] }, { 标签: 'vehicle', 成员: ['vehicleDrive', 'vehiclePassenger', 'enterVehicle', 'exitVehicle'] }, { 标签: 'gait', 成员: ['walk', 'run', 'sprint', 'crouch', 'swim'] }]);
+export const 状态互斥组 = Object.freeze([{ 标签: 'lock', 成员: ['death'] }, { 标签: 'vehicle', 成员: ['vehicleDrive', 'vehiclePassenger', 'enterVehicle', 'exitVehicle'] }, { 标签: 'gait', 成员: ['walk', 'run', 'sprint', 'crouch', 'swim'] }, { 标签: 'melee', 成员: ['meleeLeft', 'meleeRight', 'meleeKick'] }]);
 export const 动作时长毫秒 = 短动作时长毫秒;
 export const 播放映射 = 动作播放映射;
 export const 步行速度阈值 = Object.freeze({ walking: 1.5, running: 4, sprinting: 6 });
@@ -23,7 +23,7 @@ export function 取地面速度档(请求速度: unknown): number {
 }
 export const 上限速度 = 52;
 export const 角色清单 = ['lucia', 'jason'] as const;
-export const 动作优先级: Readonly<Record<角色动作, number>> = { death: 100, enterVehicle: 90, exitVehicle: 90, vehicleDrive: 85, vehiclePassenger: 85, swim: 80, climb: 78, fire: 70, reload: 65, wave: 56, jump: 55, crouch: 40, aim: 30, hit: 34, sprint: 10, run: 9, walk: 8, idle: 1 };
+export const 动作优先级: Readonly<Record<角色动作, number>> = { death: 100, enterVehicle: 90, exitVehicle: 90, vehicleDrive: 85, vehiclePassenger: 85, swim: 80, climb: 78, meleeKick: 74, meleeLeft: 72, meleeRight: 72, fire: 70, reload: 65, wave: 56, jump: 55, crouch: 40, aim: 30, hit: 34, sprint: 10, run: 9, walk: 8, idle: 1 };
 export type 动作输入 = { moveX: number; moveY: number; speed: number; vehicleMode: 'person' | 'car' | 'cyclist' | 'helicopter' | 'boat' | 'swim' | 'diving' | 'parachute'; actions: readonly (角色动作 | 'exitSwim')[]; character?: 角色; health?: number; reloadUntil?: number; lastFireAt?: number; vehicleId?: string | null; vehicleSeat?: 'driver' | 'passenger' };
 export type 动作状态 = { 动作: 角色动作; 角色: 角色; speed: number; 锁到: number; 短动作开始: number; 已上车: boolean; 已潜泳: boolean };
 const 白名单 = new Set(动作清单);
@@ -59,7 +59,7 @@ export function 求解角色动作(input: 动作输入, 当前: Readonly<动作�
   const 离开潜泳 = 在持续(input, 'exitSwim');
   if (潜泳 || 当前.已潜泳 && !离开潜泳) return { ...创建('swim'), 已潜泳: 当前.已潜泳 || 潜泳 };
   if (离开潜泳) return { ...创建('idle'), 已潜泳: false };
-  const 强制动作: readonly 角色动作[] = ['hit', 'reload', 'fire', 'jump', 'wave'];
+  const 强制动作: readonly 角色动作[] = ['meleeLeft', 'meleeRight', 'meleeKick', 'hit', 'reload', 'fire', 'jump', 'wave'];
   const 强制 = 强制动作.find(action => 在持续(input, action));
   if (强制 && (!短动作(当前.动作) || 动作优先级[强制] > 动作优先级[当前.动作] || 时间 >= 当前.锁到)) return 创建(强制, 时间 + (短动作时长毫秒[强制] ?? 0), 时间);
   if (短动作(当前.动作) && 时间 < 当前.锁到) return 创建(当前.动作, 当前.锁到, 当前.短动作开始);

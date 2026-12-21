@@ -124,8 +124,14 @@ test('统一账号_真实仓库对账号库只有展示列更新', () => {
   const 结果 = 审计(根);
   assert.equal(结果.放行写入.length, 1, `账号库展示列更新应只有一处，实测：${JSON.stringify(结果.放行写入)}`);
   assert.equal(结果.放行写入[0].文件, 'server/persistence/共享账号桥.ts');
-  assert.equal(结果.放行写入[0].行, 191);
-  assert.deepEqual(结果.放行写入[0].列们, ['签名', '更新时间']);
+  assert.equal(结果.放行写入[0].类别, 'UPDATE', '放行写入必须是展示列更新语句');
+  assert.equal(结果.放行写入[0].表, '用户', '放行写入必须落在账号库用户表上');
+  assert.deepEqual(结果.放行写入[0].列们, ['签名', '更新时间'], '放行写入只许更新签名与更新时间两列');
+  const 桥源码 = readFileSync(join(根, 结果.放行写入[0].文件), 'utf8');
+  const 用户表更新们 = [...桥源码.matchAll(/UPDATE\s+"\$\{用户表\}"\s+SET\s+([\s\S]*?)\s+WHERE\s+"ID"\s*=\s*\$2/gu)];
+  assert.equal(用户表更新们.length, 1, `账号库放行写入必须只有一处，实测 ${用户表更新们.length} 处：${JSON.stringify(用户表更新们.map(项 => 项[0]))}`);
+  const 更新列们 = [...(用户表更新们[0]?.[1] ?? '').matchAll(/"([^"]+)"\s*=/gu)].map(项 => 项[1]);
+  assert.deepEqual(更新列们, ['签名', '更新时间'], `放行写入只许更新签名与更新时间两列，实测：${用户表更新们[0]?.[0] ?? ''}`);
 });
 
 test('统一账号_账号服务地址只在认证反代一处出现', () => {

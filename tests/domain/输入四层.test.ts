@@ -38,7 +38,7 @@ test('输入绑定_默认表把 1-9 给快捷栏、F1-F4 给切模式、Shift �
   assert.deepEqual(默认.潜行, ['ShiftLeft', 'ShiftRight']);
   assert.deepEqual(默认.冲刺, ['ControlLeft', 'ControlRight']);
   assert.deepEqual(默认.跳跃, ['Space']);
-  assert.deepEqual(默认.交互, ['KeyE']);
+  assert.deepEqual(默认.交互, ['Mouse2']);
   assert.deepEqual(默认.攻击, ['Mouse0']);
   assert.deepEqual(默认.瞄准, ['Mouse2']);
   assert.deepEqual(默认.手机, ['KeyP']);
@@ -52,40 +52,55 @@ test('输入绑定_默认表无冲突且所有键码合法', () => {
   }
 });
 
-test('输入绑定_视角转向键不被归一化丢弃且与交互共存', () => {
+test('输入绑定_移动组按 D42 朝向相对绑定且交互落在鼠标右键', () => {
   const 默认 = 装表(绑定.恢复默认绑定());
-  assert.deepEqual(默认.视角左转, ['KeyQ']);
-  assert.deepEqual(默认.视角右转, ['KeyE']);
-  assert.deepEqual(默认.交互, ['KeyE']);
+  assert.deepEqual(默认.前进, ['KeyW', 'ArrowUp']);
+  assert.deepEqual(默认.后退, ['KeyS', 'ArrowDown']);
+  assert.deepEqual(默认.左转, ['KeyA', 'ArrowLeft']);
+  assert.deepEqual(默认.右转, ['KeyD', 'ArrowRight']);
+  assert.deepEqual(默认.左移, ['KeyQ']);
+  assert.deepEqual(默认.右移, ['KeyE']);
+  assert.deepEqual(默认.交互, ['Mouse2']);
   assert.deepEqual(默认.下降, ['KeyC']);
   assert.deepEqual(绑定.检测冲突(默认), []);
   绑定.设置当前绑定(默认);
-  assert.equal(解析为('KeyQ', []), '视角左转');
-  assert.equal(解析为('KeyE', []), '交互');
-  assert.equal(绑定.是否冲突('视角右转', 'KeyE', '交互', 'KeyE'), false);
-  assert.equal(绑定.是否冲突('视角左转', 'KeyQ', '攻击', 'KeyQ'), true);
+  assert.equal(解析为('KeyA', []), '左转');
+  assert.equal(解析为('KeyD', []), '右转');
+  assert.equal(解析为('KeyQ', []), '左移');
+  assert.equal(解析为('KeyE', []), '右移');
+  assert.equal(解析为('Mouse2', []), '交互');
+  assert.equal(解析为('Mouse2', ['战斗']), '瞄准');
+  assert.equal(绑定.是否冲突('交互', 'Mouse2', '瞄准', 'Mouse2'), false, '战斗中右键归瞄准，世界中右键归交互');
+  assert.equal(绑定.是否冲突('右移', 'KeyE', '处决', 'KeyE'), false, '世界与战斗上下文不相交');
 });
 
-test('输入绑定_键位视角通道按按键粒度受交互候选门控', () => {
+test('交互分离_未持枪右键是交互_持枪右键归瞄准而左键开火', () => {
+  绑定.设置当前绑定(绑定.恢复默认绑定());
   意图.重置();
-  意图.设交互候选(false);
-  assert.equal(意图.键位视角累加(0.05, 0), true);
-  assert.ok(Math.abs(意图.取视角增量().偏航 - 0.05) < 1e-12);
-  意图.设交互候选(true);
-  assert.equal(意图.有交互候选(), true);
-  assert.equal(意图.键位视角累加(0.05, 0), true, '左转键不受交互候选影响');
-  assert.ok(Math.abs(意图.取视角增量().偏航 - 0.05) < 1e-12);
-  assert.equal(意图.键位视角累加(-0.05, 0, true), false, '右转键在有交互候选时让位');
-  const 增量 = 意图.取视角增量();
-  assert.equal(增量.偏航, 0);
-  assert.equal(增量.源, null);
-  意图.设交互候选(false);
-  意图.键位视角累加(0.02, -0.01);
-  意图.视角累加(意图.输入源.键盘, 0.03, 0);
-  const 合并 = 意图.取视角增量();
-  assert.ok(Math.abs(合并.偏航 - 0.05) < 1e-12);
-  assert.ok(Math.abs(合并.俯仰 + 0.01) < 1e-12);
-  assert.equal(意图.取视角增量().偏航, 0);
+  let 持枪 = false;
+  const 退出上下文 = 意图.注册上下文(() => (持枪 ? ['战斗'] : []));
+  const 右键 = { type: 'pointerdown', button: 2, pointerId: 1 };
+  const 左键 = { type: 'pointerdown', button: 0, pointerId: 2 };
+  try {
+    assert.equal(意图.命中动作(右键), '交互');
+    assert.equal(意图.是交互输入(右键), true, '未持枪时右键必须能触发世界交互');
+    持枪 = true;
+    assert.equal(意图.命中动作(右键), '瞄准', '持枪时右键必须归瞄准');
+    assert.equal(意图.是交互输入(右键), false, '持枪时右键不得被交互抢走');
+    assert.equal(意图.命中动作(左键), '攻击', '持枪时左键仍是开火');
+    assert.equal(意图.命中动作({ code: 'KeyF' }), '战斗交互', '持枪时 F 解析到战斗交互');
+    assert.equal(意图.是交互输入({ code: 'KeyF' }), true, '持枪时 F 必须能触发交互');
+    assert.equal(意图.命中动作({ type: 'pointerdown', button: 5 }), '格挡', '侧键3 归格挡：侧键1/2 是浏览器后退/前进，不能让页面跳走');
+    assert.equal(意图.命中动作({ code: 'KeyF', repeat: true }), '战斗交互');
+    assert.equal(意图.是交互输入({ code: 'KeyF', repeat: true }), false, '长按重复不得反复触发交互');
+  } finally {
+    退出上下文();
+    持枪 = false;
+  }
+  assert.equal(意图.命中动作({ code: 'KeyF' }), '上车', '未持枪时 F 回到世界动作（上车）');
+  assert.equal(意图.是世界动词('上车'), true, '未持枪按 F 仍走世界动词分发，进车不再哑火');
+  assert.equal(意图.是世界动词('战斗交互'), true);
+  assert.equal(意图.是世界动词('跳跃'), false);
 });
 
 test('输入绑定_解析按上下文与优先级选动作', () => {
@@ -94,7 +109,7 @@ test('输入绑定_解析按上下文与优先级选动作', () => {
   assert.equal(解析为('KeyR', []), '装填');
   assert.equal(解析为('KeyR', ['潜水']), '下潜');
   assert.equal(解析为('KeyR', ['载具']), '扶正');
-  assert.equal(解析为('KeyF', []), null);
+  assert.equal(解析为('KeyF', []), '上车', '上车补上世界上下文后，站在地面也能解析');
   assert.equal(解析为('KeyF', ['潜水']), '出入水');
   assert.equal(解析为('KeyF', ['玩法']), '玩法结算');
   assert.equal(解析为('KeyF', ['抢劫']), '控场');
@@ -108,14 +123,14 @@ test('输入绑定_解析按上下文与优先级选动作', () => {
   assert.equal(解析为('KeyX', []), null);
   assert.equal(解析为('KeyX', ['跳伞']), '开伞');
   assert.equal(解析为('KeyX', ['潜水']), '上浮');
-  assert.equal(解析为('KeyQ', []), '视角左转');
-  assert.equal(解析为('KeyQ', ['载具']), '视角左转');
+  assert.equal(解析为('KeyQ', []), '左移');
+  assert.equal(解析为('KeyQ', ['载具']), '左移');
   assert.equal(解析为('KeyQ', ['玩法']), '玩法放弃');
-  assert.equal(解析为('KeyE', []), '交互');
+  assert.equal(解析为('KeyE', []), '右移');
   assert.equal(解析为('KeyC', []), null);
   assert.equal(解析为('KeyC', ['载具']), '下降');
   assert.equal(解析为('Mouse2', ['战斗']), '瞄准');
-  assert.equal(解析为('Mouse2', []), '使用');
+  assert.equal(解析为('Mouse2', []), '交互');
   assert.equal(解析为('Digit3', []), '快捷栏3');
   assert.equal(解析为('F1', []), '切模式人');
   assert.equal(解析为('F2', []), '切模式车');
@@ -137,8 +152,8 @@ test('输入绑定_解析按上下文与优先级选动作', () => {
 
 test('输入绑定_上下文门让一键不多义', () => {
   绑定.设置当前绑定(绑定.恢复默认绑定());
-  assert.equal(解析为('KeyE', []), '交互');
-  assert.notEqual(解析为('KeyE', ['篮球']), '交互');
+  assert.equal(解析为('KeyE', []), '右移');
+  assert.notEqual(解析为('KeyE', ['篮球']), '右移');
   assert.notEqual(解析为('KeyF', []), '攻击');
   assert.equal(解析为('Key', []), null);
 });
@@ -160,15 +175,19 @@ test('输入绑定_尝试绑定被占键失败并给出占用动作', () => {
   const 成功 = 绑定.尝试绑定(甲, '跳跃', ['KeyJ']);
   assert.equal(成功.成功, false);
   assert.equal(成功.冲突动作, '挑战面板');
-  const 可用 = 绑定.尝试绑定(甲, '跳跃', ['F12']);
+  const 保留 = 绑定.尝试绑定(甲, '跳跃', ['F12']);
+  assert.equal(保留.成功, false);
+  assert.equal(保留.原因, '保留键');
+  const 可用 = 绑定.尝试绑定(甲, '跳跃', ['Equal']);
   assert.equal(可用.成功, true);
-  assert.deepEqual(可用.绑定.跳跃, ['F12']);
+  assert.deepEqual(可用.绑定.跳跃, ['Equal']);
 });
 
 test('输入绑定_归一化丢弃非法键码与未知动作并补默认', () => {
   const 归一 = 装表(绑定.归一化绑定({ 绑定: { 前进: ['KeyZ'], 未知动作: ['KeyU'], 跳跃: [''] } }));
   assert.deepEqual(归一.前进, ['KeyZ']);
   assert.deepEqual(归一.跳跃, ['Space']);
+  assert.deepEqual(绑定.归一化绑定({ 绑定: { 跳跃: ['F12'] } }).跳跃, ['Space'], '保留键不得进入归一化结果');
   assert.equal(Object.hasOwn(归一, '未知动作'), false);
 });
 
@@ -254,12 +273,12 @@ test('摇杆_八向满推幅度接近一且方向不偏', () => {
 test('摇杆_意图分量互斥且分量和不超过一', () => {
   const 右上 = 摇杆.摇杆向量(70, -70, 100, 0.15);
   const 分量 = 摇杆.摇杆意图(右上);
-  assert.ok(分量.前进 >= 0 && 分量.右移 >= 0);
+  assert.ok(分量.前进 >= 0 && 分量.右转 >= 0);
   assert.equal(分量.后退, 0);
-  assert.equal(分量.左移, 0);
-  assert.ok(分量.前进 <= 1 && 分量.右移 <= 1);
+  assert.equal(分量.左转, 0);
+  assert.ok(分量.前进 <= 1 && 分量.右转 <= 1);
   const 静止 = 摇杆.摇杆意图({ x: 0, y: 0 });
-  assert.deepEqual(静止, { 前进: 0, 后退: 0, 右移: 0, 左移: 0 });
+  assert.deepEqual(静止, { 前进: 0, 后退: 0, 右转: 0, 左转: 0 });
 });
 
 test('输入参数_范围夹紧与默认值', () => {
@@ -271,6 +290,12 @@ test('输入参数_范围夹紧与默认值', () => {
   assert.equal(参数.归一化触屏参数({}).摇杆直径, 124);
   assert.equal(参数.归一化鼠标参数({}).指针锁, true);
   assert.equal(参数.归一化触屏参数({ 摇杆左手: '0' }).摇杆左手, false);
+  assert.equal(参数.归一化触屏参数({}).长按阈值毫秒, 350);
+  assert.equal(参数.归一化触屏参数({}).长按位移像素, 12);
+  assert.equal(参数.归一化触屏参数({ 长按阈值毫秒: 5000 }).长按阈值毫秒, 1000);
+  assert.equal(参数.归一化触屏参数({ 长按阈值毫秒: 1 }).长按阈值毫秒, 150);
+  assert.equal(参数.归一化触屏参数({ 长按位移像素: 500 }).长按位移像素, 48);
+  assert.equal(参数.归一化触屏参数({ 长按位移像素: 0 }).长按位移像素, 4);
   assert.equal(参数.灵敏度百分比(1.5), 150);
 });
 
@@ -293,16 +318,109 @@ test('输入参数_写入后重新读取仍生效', () => {
 test('输入绑定_写入后重新读取仍生效', () => {
   const 存储 = 假存储();
   const 甲 = 装表(绑定.恢复默认绑定());
-  const 结果 = 绑定.尝试绑定(甲, '跳跃', ['F12']);
+  const 结果 = 绑定.尝试绑定(甲, '跳跃', ['Equal']);
   assert.equal(结果.成功, true);
   绑定.保存绑定(结果.绑定, 存储);
   const 读回 = 装表(绑定.读取绑定(存储));
-  assert.deepEqual(读回.跳跃, ['F12']);
+  assert.deepEqual(读回.跳跃, ['Equal']);
   绑定.设置当前绑定(读回);
-  assert.equal(解析为('F12', []), '跳跃');
+  assert.equal(解析为('Equal', []), '跳跃');
   assert.equal(解析为('Space', []), null);
   绑定.设置当前绑定(绑定.恢复默认绑定());
   assert.equal(解析为('Space', []), '跳跃');
+});
+
+test('输入绑定_绑定版本随保存与设置自增供提示文案缓存失效', () => {
+  const 存储 = 假存储();
+  const 起 = 绑定.取绑定版本();
+  const 结果 = 绑定.尝试绑定(装表(绑定.恢复默认绑定()), '跳跃', ['Equal']);
+  assert.equal(结果.成功, true);
+  绑定.保存绑定(结果.绑定, 存储);
+  assert.equal(绑定.取绑定版本(), 起 + 1, '保存绑定必须让绑定版本自增');
+  绑定.设置当前绑定(绑定.恢复默认绑定());
+  assert.equal(绑定.取绑定版本(), 起 + 2, '设置当前绑定必须让绑定版本自增');
+  绑定.重新读取绑定();
+  assert.equal(绑定.取绑定版本(), 起 + 3, '重新读取绑定必须让绑定版本自增');
+  绑定.设置当前绑定(绑定.恢复默认绑定());
+});
+
+test('输入绑定_老版本存档按 D42/D43 迁移且保留其余自定义键', () => {
+  const 旧方案 = {
+    版本: 1,
+    方案: {
+      左移: ['KeyA', 'ArrowLeft'],
+      右移: ['KeyD', 'ArrowRight'],
+      交互: ['KeyE'],
+      视角左转: ['KeyQ'],
+      视角右转: ['KeyE'],
+      使用: ['Mouse2'],
+      跳跃: ['Equal'],
+      手机: ['KeyP'],
+      组队: ['F13']
+    }
+  };
+  const 存储 = 假存储({ [绑定.绑定存储键]: JSON.stringify(旧方案) });
+  const 读回 = 装表(绑定.读取绑定(存储));
+  assert.deepEqual(读回.左转, ['KeyA', 'ArrowLeft']);
+  assert.deepEqual(读回.右转, ['KeyD', 'ArrowRight']);
+  assert.deepEqual(读回.左移, ['KeyQ']);
+  assert.deepEqual(读回.右移, ['KeyE']);
+  assert.deepEqual(读回.交互, ['Mouse2']);
+  assert.deepEqual(读回.跳跃, ['Equal'], '只有语义变化过的动作回默认，其余保留');
+  assert.deepEqual(读回.手机, ['KeyP']);
+  assert.deepEqual(读回.组队, ['F13'], '移动组以外的自定义键必须保留');
+  assert.equal(Object.hasOwn(读回, '视角左转'), false);
+  assert.equal(Object.hasOwn(读回, '使用'), false);
+  const 回写 = JSON.parse(存储.读取(绑定.绑定存储键) as string);
+  assert.equal(回写.版本, 3, '迁移后必须把新版本号写回存储');
+  assert.equal(绑定.迁移旧绑定(回写).已迁移, false, '已迁移存档不得重复迁移');
+  绑定.设置当前绑定(读回);
+  assert.equal(解析为('Mouse2', []), '交互');
+  assert.equal(解析为('KeyA', []), '左转');
+  assert.equal(解析为('KeyQ', []), '左移');
+  绑定.设置当前绑定(绑定.恢复默认绑定());
+});
+
+test('输入绑定_旧存储键的存档同样迁移到新键', () => {
+  const 旧 = JSON.stringify({ 绑定: { 交互: ['KeyE'], 组队: ['F13'] } });
+  const 存储 = 假存储({ [绑定.旧绑定存储键]: 旧 });
+  const 读回 = 装表(绑定.读取绑定(存储));
+  assert.deepEqual(读回.交互, ['Mouse2']);
+  assert.deepEqual(读回.组队, ['F13']);
+  assert.equal(存储.读取(绑定.绑定存储键) !== null, true, '旧键存档必须升级写到新存储键');
+});
+
+test('按键文案_键名与设备态表述单一真源', async () => {
+  const 文案 = await import('../../client/input/按键文案.js');
+  const 共享 = await import('../../shared/domain/输入方案.js');
+  assert.equal(文案.按键显示名('Mouse2'), '右键');
+  assert.equal(文案.按键显示名('KeyA'), 'A');
+  assert.equal(文案.设备态表述('键鼠', '按住', 'A'), 'A');
+  assert.equal(文案.设备态表述('触屏', '长按'), '长按');
+  assert.equal(文案.触屏表述('交互'), 共享.触屏表述表.交互);
+  assert.equal(文案.触屏表述('攻击'), 共享.触屏表述表.攻击);
+  assert.equal(文案.触屏表述('不存在的动作'), '');
+  const 源码 = await import('node:fs').then((模块) => 模块.readFileSync(new URL('../../client/input/按键文案.ts', import.meta.url), 'utf8'));
+  assert.equal(源码.includes('触屏动作表述'), false, '触屏表述不得在按键文案里再存一份');
+});
+
+test('按键文案_占位符通用替换且缺参原样保留', async () => {
+  const 文案 = await import('../../client/input/按键文案.js');
+  const 共享 = await import('../../shared/domain/输入方案.js');
+  assert.equal(文案.插值占位符('按 {交互键} 交互', { 交互键: '右键' }), '按 右键 交互');
+  assert.equal(文案.插值占位符('{甲}{乙}', { 甲: 1, 乙: 2 }), '12');
+  assert.equal(文案.插值占位符('按住 {交互键}', {}), '按住 {交互键}');
+  assert.equal(文案.插值占位符('按住 {交互键}', { 交互键: null }), '按住 {交互键}');
+  assert.equal(文案.插值占位符('长按攻击键', {}), '长按攻击键');
+  const 绑定表 = 装表(绑定.恢复默认绑定());
+  const 键表 = 文案.按键占位符表(绑定表);
+  assert.equal(键表.交互键, '右键');
+  assert.equal(键表.攻击键, '左键');
+  assert.equal(键表.前进键, 'W');
+  assert.equal(键表.挥手键, 键表.双持键);
+  const 触屏键表 = 文案.按键占位符表(绑定表, '触屏');
+  assert.equal(触屏键表.交互键, 共享.触屏表述表.交互);
+  assert.equal(触屏键表.攻击键, 共享.触屏表述表.攻击);
 });
 
 test('输入绑定_改键后切模式与相机预设立即生效', () => {

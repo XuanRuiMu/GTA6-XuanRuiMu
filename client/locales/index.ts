@@ -1,4 +1,6 @@
 import { 文本 as zh文本 } from './zh-CN.js';
+import { 插值占位符 } from '../input/按键文案.js';
+import { 写本地, 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 const 语言键 = 'leonida.language';
 const 默认语言 = 'zh-CN';
@@ -12,6 +14,15 @@ const 语言变更订阅: Array<() => void> = [];
 export function 当前语言(): string {
   try { return localStorage.getItem(语言键) || 默认语言; } catch { return 默认语言; }
 }
+
+function 同步文档语言(语言: string = 当前语言()): void {
+  try {
+    if (typeof document === 'undefined') return;
+    document.documentElement?.setAttribute('lang', 语言 === 'en-US' ? 'en' : 'zh-CN');
+  } catch (错误) { 记录静默异常('界面', '文档语言设置失败', 错误, { 频控: 1 }); }
+}
+
+同步文档语言();
 
 function 语言已载入(语言: string = 当前语言()): boolean {
   return 语言表[语言] !== undefined;
@@ -32,7 +43,8 @@ export function 确保语言载入(语言: string = 当前语言()): Promise<voi
 }
 
 export async function 设置语言(语言: string): Promise<void> {
-  try { localStorage.setItem(语言键, 语言); } catch {}
+  写本地(语言键, 语言);
+  同步文档语言(语言);
   await 确保语言载入(语言);
   填充界面();
   通知语言变更();
@@ -47,9 +59,9 @@ function 通知语言变更(): void {
   for (const 回调 of 语言变更订阅) 回调();
 }
 
-export function 取文本(key: string): string {
+export function 取文本(key: string, 参数?: Record<string, string | number>): string {
   const 表 = 语言表[当前语言()] || zh文本;
-  return 表[key] ?? key;
+  return 插值占位符(表[key] ?? key, 参数);
 }
 
 export function 填充界面(根: ParentNode = document): void {

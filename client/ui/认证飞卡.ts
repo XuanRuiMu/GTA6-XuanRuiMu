@@ -1,3 +1,4 @@
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 const 收束高 = 28;
 const 收束圆角 = 14;
 const 收束时长 = 520;
@@ -83,7 +84,7 @@ export async function 飞行定格层(层: HTMLElement, 目标: 飞卡目标): P
 
 export function 清理定格层(层: HTMLElement): void {
   for (const 动画 of 层.getAnimations({ subtree: true })) {
-    try { 动画.cancel(); } catch {}
+    try { 动画.cancel(); } catch (错误) { 记录静默异常('认证', '动画取消失败', 错误, { 频控: 60 }); }
   }
   层.remove();
 }

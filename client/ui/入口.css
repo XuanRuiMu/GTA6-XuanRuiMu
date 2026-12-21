@@ -1,16 +1,18 @@
 body:has(#entry-screen:not(.hidden)) #loading-overlay,
 body:has(#auth-screen:not(.hidden)) #loading-overlay { display: none !important; }
 #entry-screen { position: fixed; inset: 0; z-index: 70; overflow: hidden; display: block; background: var(--外观-面-06); }
-.entry-stage { position: absolute; inset: 0; width: 100%; height: 100%; container-type: size; }
+.entry-backdrop { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; object-position: 50% 50%; filter: blur(2.2vw) brightness(.85) saturate(1.05); pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.entry-stage { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(100%, 177.7778vh); height: min(100%, 56.25vw); container-type: size; }
 .entry-picture { display: contents; }
-.entry-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; user-select: none; pointer-events: none; -webkit-user-drag: none; }
+.entry-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: 50% 50%; user-select: none; pointer-events: none; -webkit-user-drag: none; }
 #entry-screen.冻结,
 #entry-screen.冻结 * { animation-play-state: paused !important; }
+body:has(#auth-screen:not(.hidden)) .entry-actions { visibility: hidden; }
 .entry-actions { position: absolute; inset: 0; pointer-events: none; }
-.entry-actions button { position: absolute; display: block; border: 0; padding: 0; margin: 0; background: transparent; cursor: pointer; pointer-events: auto; }
-.entry-button-art { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; pointer-events: none; -webkit-user-drag: none; }
-.entry-wechat { left: 25.1453488cqw; top: 70.0520833cqh; width: 24.7819767cqw; height: 9.5052083cqh; }
-.entry-qq { left: 50.2172791cqw; top: 70.0520833cqh; width: 24.7093023cqw; height: 9.5052083cqh; }
+.entry-actions button { position: absolute; display: block; border: 0; padding: 0; margin: 0; background: transparent; cursor: pointer; pointer-events: auto; aspect-ratio: 330 / 70; }
+.entry-wechat { left: 25.1453488cqw; top: 70.0520833cqh; width: 24.7819767cqw; }
+.entry-qq { left: 50.2172791cqw; top: 70.0520833cqh; width: 24.7819767cqw; }
+.entry-button-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; user-select: none; pointer-events: none; -webkit-user-drag: none; }
 .entry-actions button:focus-visible { outline: 2px solid var(--外观-字-04); outline-offset: 2px; }
 #loading-overlay { background: radial-gradient(circle at 50% 35%, var(--外观-面-83), var(--外观-面-59) 62%, var(--外观-面-09)); }
 #loading-overlay .loader { width: min(680px, 86vw); }

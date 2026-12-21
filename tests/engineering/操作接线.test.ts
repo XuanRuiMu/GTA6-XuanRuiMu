@@ -15,7 +15,7 @@ const 页面 = 读('index.html');
 
 test('触屏_攻击键接进战斗输入总线而不是一律发 held=true', () => {
   assert.ok(!触屏文件.includes('held: true'), '触屏不许再无条件发 held=true');
-  assert.ok(触屏文件.includes('设置键鼠({ 射击: 按下 === true })'), '触屏攻击必须走战斗输入总线的按下/松开');
+  assert.ok(触屏文件.includes('总线.设置键鼠({ 射击: true })') && 触屏文件.includes('总线.设置键鼠({ 射击: false })'), '触屏攻击必须走战斗输入总线的按下/松开');
   assert.ok(触屏文件.includes('held: 武器可连发(武器)'), '总线缺席时的兜底也要按武器是否连发决定 held');
   assert.ok(主入口文件.includes('touchControls.设置战斗输入(战斗输入)'), '主入口必须把战斗输入总线交给触屏控制');
 });

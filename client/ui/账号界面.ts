@@ -8,6 +8,7 @@ import 用户协议中文 from './条款/用户协议.txt?raw';
 import 隐私政策中文 from './条款/隐私政策.txt?raw';
 import 用户协议英文 from './条款/用户协议.en.txt?raw';
 import 隐私政策英文 from './条款/隐私政策.en.txt?raw';
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 const 元素 = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
 const 令牌 = () => 读取登录凭据()?.token || '';
@@ -40,12 +41,20 @@ function 隐藏认证层(): void {
 function 冻结入口(): void {
   const 屏 = 元素<HTMLElement>('entry-screen');
   if (!屏) return;
+  屏.classList.add('冻结');
+  屏.setAttribute('inert', '');
+}
+function 隐藏入口(): void {
+  const 屏 = 元素<HTMLElement>('entry-screen');
+  if (!屏) return;
   屏.classList.add('冻结', 'hidden');
+  屏.setAttribute('inert', '');
 }
 function 解冻入口(): void {
   const 屏 = 元素<HTMLElement>('entry-screen');
   if (!屏) return;
   屏.classList.remove('hidden', '冻结');
+  屏.removeAttribute('inert');
 }
 function 显示入口(): void {
   卡片?.关闭();
@@ -113,7 +122,7 @@ function 启动加载(): void {
 function 完成加载(): void {
   if (!已认证 || !场景已就绪 || !玩家已就绪) return;
   隐藏加载();
-  冻结入口();
+  隐藏入口();
   设置认证可见(false);
   卡片?.关闭();
   启动世界();
@@ -123,7 +132,7 @@ function 进入游戏(): void {
   window.dispatchEvent(new Event('leonida:settings-sync-start'));
   设置认证可见(false);
   卡片?.关闭();
-  冻结入口();
+  隐藏入口();
   window.dispatchEvent(new Event('leonida:authenticated'));
   启动加载();
 }
@@ -148,7 +157,7 @@ function 取响应(data: Record<string, unknown>): Record<string, unknown> {
 }
 async function 请求(url: string, body?: unknown): Promise<Record<string, unknown>> {
   const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(令牌() ? { authorization: `Bearer ${令牌()}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(认证超时毫秒) });
-  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  const data = await response.json().catch((错误) => { 记录静默异常('账号', '响应解析失败', 错误, { 频控: 20 }); return {}; }) as Record<string, unknown>;
   return { ...data, ok: response.ok, status: response.status };
 }
 function 错误文案(data: Record<string, unknown>, fallback: string): string {
@@ -250,7 +259,7 @@ async function 恢复会话(): Promise<void> {
   try {
     const data = await 请求(接口地址('认证/刷新'), { refreshToken: 凭据.refreshTokenId || 凭据.refreshToken });
     if (data.ok && 接收登录(data, true, false).成功) { 进入游戏(); return; }
-  } catch {}
+  } catch (错误) { 记录静默异常('账号', '刷新鉴权失败', 错误, { 频控: 1 }); }
   已认证 = false;
   清除登录凭据();
   显示入口();

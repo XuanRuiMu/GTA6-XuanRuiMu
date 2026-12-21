@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { clone as 骨骼克隆 } from 'three/addons/utils/SkeletonUtils.js';
 import { 容错加载, 命中故障, 占位人物 } from './资产容错.js';
 import { 按档加载模型, 模型档位表, 模型文件地址, 模型加载器 } from './载具资源.js';
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 const 缓存 = new Map();
 
@@ -194,7 +195,7 @@ export async function 读取人物资源(角色, 档 = 近景档) {
         if (!试衣网格?.skeleton || !源网格?.skeleton) throw new Error('SKIN_MISSING');
         for (const clip of 源.gltf.animations) 片段.push(生成重定向片段(源网格, clip, 试衣网格, clip.name));
         试衣网格.skeleton.pose();
-      } catch (错误) { console.warn('[人物] 动画重定向失败', 错误); }
+      } catch (错误) { 记录静默异常('人物', '动画重定向失败', 错误); }
       if (片段.length) gltf.animations = 片段;
       return { gltf, 资源, 档, 回退: gltf.userData?.回退 === true };
     })());

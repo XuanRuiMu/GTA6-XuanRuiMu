@@ -114,15 +114,19 @@ test('情景交互效果_威胁注入恐慌且安抚把恐慌清零', async () =
   环境.还原();
 });
 
-test('情景交互效果_挑衅与威胁的恐慌半径按结算区分', async () => {
+test('情景交互效果_挑衅走上行挑衅通道而不再本地恐慌', async () => {
   const 环境 = await 建环境();
   const 近 = 造行人(2);
   const 远 = [{ index: 90, placed: true, fall: null, x: 5.2, z: 1, 恐慌事件: 0, 恐慌起始: 0, 恐慌结束: 0, 恐慌激活: 0, 恐慌X: 0, 恐慌Z: 0, 恐慌跳: 0, 恐慌传播到: 0, 恐慌折返At: 0, restTime: 0, socialTime: 0 }];
   (globalThis as unknown as { __game: { trafficSystem: { peds: unknown[] } } }).__game.trafficSystem.peds = [...近, ...远];
-  const 挑衅 = 结算情景('挑衅', 路人, { 随机值: 0.1 });
+  const 发送: string[] = [];
+  (globalThis as unknown as { __leonida挑衅?: (动作: string) => void }).__leonida挑衅 = (动作: string) => { 发送.push(动作); };
+  const 挑衅 = 结算情景('挑衅', 路人);
   环境.系统.施加(挑衅, { ...路人, 位置: { x: 1, z: 1 } });
-  assert.equal(近[0].恐慌事件 > 0, true);
-  assert.equal(远[0].恐慌事件 > 0, false, `挑衅半径 ${挑衅.半径} 不应波及 4.2 米外的行人`);
+  assert.deepEqual(发送, ['嘴炮'], '情景挑衅必须交给挑衅通道上行，由服务端认可');
+  assert.equal(近[0].恐慌事件 > 0, false, '挑衅不再本地注入恐慌（恐慌是威胁/枪响的语义）');
+  assert.equal(远[0].恐慌事件 > 0, false);
+  delete (globalThis as unknown as { __leonida挑衅?: unknown }).__leonida挑衅;
   环境.还原();
 });
 

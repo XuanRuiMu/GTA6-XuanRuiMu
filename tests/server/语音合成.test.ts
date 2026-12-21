@@ -1,3 +1,4 @@
+import '../测试引导.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 创建应用 } from '../../server/网络/世界服务.js';
@@ -8,8 +9,8 @@ const 默认音色 = 'zh-CN-XiaoxiaoNeural';
 
 function token(): string {
   const previous = process.env.GTA6_JWT_SECRET;
-  process.env.GTA6_JWT_SECRET ??= 'test-secret';
-  try { return 本地账号桥().sign(用户甲, '测试玩家'); } finally { if (previous === undefined) delete process.env.GTA6_JWT_SECRET; }
+  process.env.GTA6_JWT_SECRET = 'test-secret';
+  try { return 本地账号桥().sign(用户甲, '测试玩家'); } finally { if (previous === undefined) delete process.env.GTA6_JWT_SECRET; else process.env.GTA6_JWT_SECRET = previous; }
 }
 
 async function 启动(配置: { 语音合成?: (文本: string, 音色: string) => Promise<Buffer>; 语音限流上限?: number } = {}) {

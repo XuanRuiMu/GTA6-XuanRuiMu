@@ -5,6 +5,8 @@ import {
   避让参数, 默认帧率, 过场参数
 } from '../../../shared/domain/镜头语言.js';
 import { 演出通用键 } from '../../../shared/domain/演出脚本.js';
+import * as THREE from 'three/webgpu';
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 export const 过场类名 = '过场进行中';
 export const 过场遮罩编号 = '过场遮罩';
@@ -12,6 +14,7 @@ export const 过场提示编号 = '过场跳过提示';
 export const 过场样式路径 = '../../styles/过场.css';
 
 const 最快节拍秒 = 0.05;
+const 临时朝向 = new THREE.Vector3();
 
 function 夹取(值, 最小, 最大) {
   const 数 = Number.isFinite(值) ? 值 : 最小;
@@ -115,7 +118,7 @@ export class 过场镜头 {
     if (this.接管标志) return;
     const 相机 = this.相机();
     const 位置 = 拷贝位置(相机?.position ?? { x: 0, y: 1.7, z: 0 });
-    const 朝向 = 相机?.getWorldDirection ? 相机.getWorldDirection({ x: 0, y: 0, z: 0 }) : null;
+    const 朝向 = 相机?.getWorldDirection ? 相机.getWorldDirection(临时朝向) : null;
     const 注视 = 朝向
       ? { x: 位置.x + 朝向.x * 10, y: 位置.y + 朝向.y * 10, z: 位置.z + 朝向.z * 10 }
       : (this.相机系统?.currentLookAt ? 拷贝位置(this.相机系统.currentLookAt) : { x: 位置.x, y: 位置.y + 1, z: 位置.z - 10 });
@@ -153,7 +156,7 @@ export class 过场镜头 {
       this.相机系统?.currentPos?.copy?.(相机.position);
     }
     if (前?.预设 && typeof this.相机系统?.setCameraPreset === 'function') {
-      try { this.相机系统.setCameraPreset(前.预设, true); } catch {}
+      try { this.相机系统.setCameraPreset(前.预设, true); } catch (错误) { 记录静默异常('镜头', '预设恢复失败', 错误, { 频控: 1 }); }
     }
     this.接管标志 = false;
     this.接管前 = null;

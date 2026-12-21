@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { 日志实例 } from '../../../shared/domain/日志.js';
 import { 取文本 } from '../../locales/index.js';
+import { 写本地, 删本地, 读本地 } from '../../../shared/domain/静默异常.js';
 
 const 故障键 = 'leonida.fault';
 let 标识节点 = null;
@@ -38,18 +39,11 @@ function 读会话开关() {
 }
 
 function 迁移遗留开关() {
-  let 原始 = null;
-  try {
-    原始 = globalThis.localStorage?.getItem(故障键);
-  } catch {
-    原始 = null;
-  }
+  const 原始 = 读本地(故障键);
   if (!原始) return {};
   const 开关 = 解析开关(原始);
-  try {
-    globalThis.sessionStorage?.setItem(故障键, JSON.stringify(开关));
-    globalThis.localStorage?.removeItem(故障键);
-  } catch {}
+  写本地(故障键, JSON.stringify(开关), globalThis.sessionStorage);
+  删本地(故障键, globalThis.localStorage);
   if (有效类目(开关).length > 0) {
     日志实例().警告('资产', '发现遗留故障开关，已清理并迁移到会话存储', { 键: 故障键, 类目: 有效类目(开关) });
   }
@@ -118,19 +112,15 @@ export function 启动自清故障开关() {
 
 export function 设置故障开关(开关) {
   const 值 = 开关 && typeof 开关 === 'object' && !Array.isArray(开关) ? 开关 : {};
-  try {
-    globalThis.sessionStorage?.setItem(故障键, JSON.stringify(值));
-    globalThis.localStorage?.removeItem(故障键);
-  } catch {}
+  写本地(故障键, JSON.stringify(值), globalThis.sessionStorage);
+  删本地(故障键, globalThis.localStorage);
   更新故障标识(值);
   return 值;
 }
 
 export function 清除故障开关() {
-  try {
-    globalThis.sessionStorage?.removeItem(故障键);
-    globalThis.localStorage?.removeItem(故障键);
-  } catch {}
+  删本地(故障键, globalThis.sessionStorage);
+  删本地(故障键, globalThis.localStorage);
   更新故障标识({});
 }
 

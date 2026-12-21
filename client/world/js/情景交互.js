@@ -245,7 +245,7 @@ export class 情景交互 {
       return;
     }
     const 目标 = this.目标;
-    const 结算 = 结算情景(选项.动作, 目标, { 随机值: Math.random() });
+    const 结算 = 结算情景(选项.动作, 目标);
     this.施加(结算, 目标);
   }
 
@@ -255,7 +255,10 @@ export class 情景交互 {
       const 名称 = 目标.显示名 ?? 取文本(目标.名称键);
       文案 = 文案.replace('{名称}', 名称).replace('{商店}', 名称);
     }
-    if (结算.效果 === '恐慌' || 结算.效果 === '回骂') {
+    if (结算.效果 === '回骂') {
+      const 挑衅 = globalThis.__leonida挑衅;
+      if (typeof 挑衅 === 'function') 挑衅('嘴炮');
+    } else if (结算.效果 === '恐慌') {
       const 中心 = 目标?.位置 ?? this.取自己();
       if (中心) this.恐慌注入(中心, 结算.半径, 结算.持续秒);
     } else if (结算.效果 === '平静') {

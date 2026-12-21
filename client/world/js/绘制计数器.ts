@@ -1,3 +1,4 @@
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 export type 计数分组 = '场景' | '阴影' | '后期';
 
 export type 帧统计 = {
@@ -94,7 +95,7 @@ export function 安装绘制计数器(渲染器: unknown, 选项: { 每帧?: (�
     累计.帧数 += 1;
     const 快照 = 当前;
     当前 = 建空统计(++帧号);
-    try { 选项.每帧?.(快照); } catch {}
+    try { 选项.每帧?.(快照); } catch (错误) { 记录静默异常('绘制', '每帧钩子失败', 错误, { 频控: 300 }); }
     句柄 = 环境.requestAnimationFrame?.(收帧) ?? 0;
   };
   句柄 = 环境.requestAnimationFrame?.(收帧) ?? 0;

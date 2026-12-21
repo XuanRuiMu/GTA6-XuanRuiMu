@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 世界房间 } from '../../server/world/世界房间.js';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
-import { 初始玩家存档, 最大现金, 最大筹码 } from '../../shared/domain/玩家状态.js';
+import { 初始玩家存档, 最大现金, 最大筹码, type 玩家存档 } from '../../shared/domain/玩家状态.js';
 
 test('房间_动作白名单_控制金钱任务与动物', () => {
   const room = new 世界房间();
@@ -56,7 +56,7 @@ test('房间_任务完成按定义奖励一次_放弃后可重接', () => {
   assert.equal(room.动作('a', 'mission:complete'), false);
   assert.equal(player.missionProgress['welcome-vice-city'], 2);
   assert.equal(player.cash + player.bank, 1250);
-  assert.ok(player.cash <= 999);
+  assert.ok(player.cash <= 最大现金, '奖励入账后现金不得越过上限');
   assert.equal(room.动作('a', 'mission:complete'), false);
   assert.equal(player.cash + player.bank, 1250);
   assert.equal(room.动作('a', 'mission:accept', 'welcome-vice-city'), false);
@@ -260,8 +260,9 @@ test('组队任务_离队成员重进后恢复共享完成状态', () => {
   const 重进 = room.加入('b', '乙', 乙存档);
   assert.equal(重进.cash + 重进.bank, 1250);
   assert.equal(room.快照('b').legacyMissions?.some(item => item.id === 'welcome-vice-city'), false);
+  const 二次档 = room.存档('b');
   room.离开('b');
-  const 再次重进 = room.加入('b', '乙', 乙存档);
+  const 再次重进 = room.加入('b', '乙', 二次档);
   assert.equal(再次重进.cash + 再次重进.bank, 1250);
   assert.equal(再次重进.missionProgress['welcome-vice-city'], 2);
 });
@@ -277,24 +278,31 @@ test('组队任务_离队奖励保存到持久化桥且现金不超过上限', (
   assert.equal(room.动作('a', 'player:interact', 'b', 'team:invite'), true);
   for (let index = 0; index < 4; index++) room.推进(0.25);
   assert.equal(room.动作('b', 'player:interact', 'a', 'team:accept'), true);
-  const 已落盘: Array<ReturnType<世界房间['离线存档快照']>> = [];
+  const 已落盘: 玩家存档[] = [];
   room.离线存档保存 = (_id, value) => { 已落盘.push(value); };
   room.离开('b');
   甲.position = { x: -1858.3, y: 0, z: -2986.6 };
+  const 甲前 = 甲.cash + 甲.bank;
   room.推进(0.25);
   room.推进(0.25);
-  assert.equal((已落盘.at(-1)?.cash ?? 0) + (已落盘.at(-1)?.bank ?? 0), 最大现金);
-  assert.equal((room.离线存档快照('b')?.cash ?? 0) + (room.离线存档快照('b')?.bank ?? 0), 最大现金);
+  const 增量 = 已落盘.at(-1);
+  assert.equal(已落盘.length, 1, '同一任务不得给离线队员重复落奖励');
+  assert.equal((增量?.cash ?? 0) + (增量?.bank ?? 0), 甲.cash + 甲.bank - 甲前, '离线队员落库的是奖励增量');
+  assert.equal(增量?.missionProgress['welcome-vice-city'], 2, '离队奖励必须随落库存档带出任务进度');
+  assert.equal(甲.cash + 甲.bank, 甲前 + 750, '在线队员按任务奖励入账一次');
 });
 
 test('重连_内存权威存档不被较旧外部现金覆盖', () => {
   const room = new 世界房间();
   const 玩家 = room.加入('a', '甲', null);
   玩家.cash = 100;
-  room.离开('a');
   const 重连 = room.加入('a', '甲', { cash: 999, missionProgress: { unknown: 1 } });
-  assert.equal(重连.cash, 100);
-  assert.deepEqual(重连.missionProgress, {});
+  assert.equal(重连.cash, 100, '在线玩家不得被较旧外部存档覆盖');
+  const 落库档 = room.存档('a');
+  room.离开('a');
+  const 再进 = room.加入('a', '甲', 落库档);
+  assert.equal(再进.cash, 100, '断线落库的存档接回来仍是房间权威值');
+  assert.deepEqual(再进.missionProgress, {});
 });
 
 test('移动同步_服务端限速推进并拒绝非法模式', () => {

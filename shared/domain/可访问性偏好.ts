@@ -1,3 +1,4 @@
+import { 写本地, 记录静默异常 } from './静默异常.js';
 export type 色盲模式 = '无' | '红绿' | '蓝黄' | '低对比度';
 
 export type 字号档 = '小' | '中' | '大';
@@ -103,8 +104,10 @@ export function 保存可访问性偏好(偏好: unknown, 存储?: { 保存(键:
   try {
     const 文本 = JSON.stringify({ 版本: 可访问性偏好版本, ...归一 });
     if (存储) 存储.保存(可访问性存储键, 文本);
-    else globalThis.localStorage?.setItem(可访问性存储键, 文本);
-  } catch {}
+    else 写本地(可访问性存储键, 文本);
+  } catch (错误) {
+    记录静默异常('可访问性', '偏好保存失败', 错误);
+  }
   return 归一;
 }
 

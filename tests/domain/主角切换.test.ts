@@ -7,6 +7,23 @@ import {
   type 主角档案, type 切换条件, type 主角档案表
 } from '../../shared/domain/主角切换领域.js';
 import { 检测方案冲突, 默认方案, 默认键鼠绑定 } from '../../shared/domain/输入方案.js';
+import { 文本 as zh文本 } from '../../client/locales/zh-CN.js';
+import { 文本 as en文本 } from '../../client/locales/en-US.js';
+
+const 中文文案: Record<string, string> = zh文本;
+const 英文文案: Record<string, string> = en文本;
+
+function 语言包定义键(路径: URL): string[] {
+  const 源 = readFileSync(路径, 'utf8');
+  const 键正则 = /(?:^|,)\s*'((?:[^'\\]|\\.)*)'\s*:/gm;
+  const 键们: string[] = [];
+  let 匹 = 键正则.exec(源);
+  while (匹 !== null) {
+    键们.push(匹[1]);
+    匹 = 键正则.exec(源);
+  }
+  return 键们;
+}
 
 const 露西亚档案: 主角档案 = Object.freeze({
   位置: Object.freeze({ x: 1, y: 2, z: 3 }),
@@ -162,14 +179,30 @@ test('接线_世界客户端按键走意图解析并落到领域判定', () => {
   assert.doesNotMatch(源码, /闪烁提示\('(?:通缉中|任务中|车内|冷却中|目标不存在|已是当前|死亡中)/);
 });
 
-test('文案_新增键全部登记在新增文案文件', () => {
-  const 文案源 = readFileSync(new URL('../../临时文件/XHGC-GTA6还原/新增文案/双主角.md', import.meta.url), 'utf8');
-  const 键集 = new Set(文案源.split('\n').map(行 => 行.split('|')[0].trim()).filter(Boolean));
+test('文案_必需键在语言包真源里齐全双语唯一且非空', () => {
   const 必需 = [
     '双主角.切换成功', '设置.动作.切换主角',
     ...主角代号列表.map(代号 => 主角名称键(代号)),
     ...(['通缉中', '任务中', '车内', '冷却中', '目标不存在', '已是当前', '死亡中'] as const).map(码 => 切换拒绝提示键(码))
   ];
-  for (const 键 of 必需) assert.ok(键集.has(键), `缺文案键 ${键}`);
-  for (const 行 of 文案源.split('\n').filter(Boolean)) assert.equal(行.split('|').length, 3, `格式应为 键 | 中文 | English：${行}`);
+  assert.equal(new Set(必需).size, 必需.length, '必需键清单自身有重复');
+
+  const 中文定义 = 语言包定义键(new URL('../../client/locales/zh-CN.ts', import.meta.url));
+  const 英文定义 = 语言包定义键(new URL('../../client/locales/en-US.ts', import.meta.url));
+  assert.equal(中文定义.length, new Set(中文定义).size, 'zh-CN 语言包存在重复键定义');
+  assert.equal(英文定义.length, new Set(英文定义).size, 'en-US 语言包存在重复键定义');
+  assert.equal(中文定义.length, Object.keys(中文文案).length, 'zh-CN 语言包源码键数与导出表不一致');
+  assert.equal(英文定义.length, Object.keys(英文文案).length, 'en-US 语言包源码键数与导出表不一致');
+  assert.deepEqual([...Object.keys(英文文案)].sort(), [...Object.keys(中文文案)].sort(), '中英语言包键集不一致');
+
+  for (const 键 of 必需) {
+    assert.ok(Object.hasOwn(中文文案, 键), `zh-CN 语言包缺文案键 ${键}`);
+    assert.ok(Object.hasOwn(英文文案, 键), `en-US 语言包缺文案键 ${键}`);
+    assert.ok(中文文案[键].trim().length > 0, `zh-CN 文案键 ${键} 值为空`);
+    assert.ok(英文文案[键].trim().length > 0, `en-US 文案键 ${键} 值为空`);
+    assert.notEqual(中文文案[键], 键, `zh-CN 文案键 ${键} 的值等于键名`);
+    assert.notEqual(英文文案[键], 键, `en-US 文案键 ${键} 的值等于键名`);
+    assert.equal(中文定义.filter(项 => 项 === 键).length, 1, `zh-CN 语言包里键 ${键} 定义了多次`);
+    assert.equal(英文定义.filter(项 => 项 === 键).length, 1, `en-US 语言包里键 ${键} 定义了多次`);
+  }
 });

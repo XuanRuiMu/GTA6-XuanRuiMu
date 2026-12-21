@@ -1,3 +1,4 @@
+import { 写本地, 记录静默异常 } from '../../shared/domain/静默异常.js';
 export type 手柄参数 = {
   摇杆死区: number;
   扳机死区: number;
@@ -57,8 +58,10 @@ export function 保存手柄参数(参数: unknown, 存储?: { 保存(键: strin
   try {
     const 文本 = JSON.stringify(归一化手柄参数(参数));
     if (存储) 存储.保存(手柄参数存储键, 文本);
-    else globalThis.localStorage?.setItem(手柄参数存储键, 文本);
-  } catch {}
+    else 写本地(手柄参数存储键, 文本);
+  } catch (错误) {
+    记录静默异常('手柄', '参数保存失败', 错误);
+  }
 }
 
 export function 死区映射(值: unknown, 死区: number): number {

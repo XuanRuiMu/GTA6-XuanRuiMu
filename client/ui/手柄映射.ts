@@ -4,6 +4,7 @@ import {
   手柄按键名表,
   type 手柄动作 as 共享手柄动作
 } from '../../shared/domain/输入方案.js';
+import { 写本地, 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 export const 手柄动作列表 = 共享手柄动作列表;
 
@@ -95,8 +96,10 @@ export function 保存手柄映射(映射: unknown, 存储?: { 保存(键: strin
   try {
     const 文本 = JSON.stringify(归一化手柄映射(映射));
     if (存储) 存储.保存(手柄映射存储键, 文本);
-    else globalThis.localStorage?.setItem(手柄映射存储键, 文本);
-  } catch {}
+    else 写本地(手柄映射存储键, 文本);
+  } catch (错误) {
+    记录静默异常('手柄', '映射保存失败', 错误);
+  }
 }
 
 export function 按键名(按键: number): string {

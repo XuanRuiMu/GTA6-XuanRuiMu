@@ -1,14 +1,18 @@
 import { 取文本 } from '../locales/index.js';
 import { 动效开启 } from './动效偏好.js';
+import { 创建自绘下拉, 有展开下拉, type 自绘下拉控制器 } from './自绘下拉.js';
 import { 大陆区号, 区号列表, 区号最长字符, 国际手机号, 本地数字, 归一本号码, 应用选项联动, 保存账号选项, 读取账号选项, 读取记住账号, 验证码冷却毫秒, type 账号选项 } from './账号数据.js';
 import { 挂载出生日期选择器, 计算周龄, type 出生日期控制器 } from './出生日期选择器.js';
 import { 挂载认证滚动条, type 认证滚动条控制器 } from './认证滚动条.js';
 import { 克隆定格层, 飞行定格层, 清理定格层 } from './认证飞卡.js';
+import { 写本地, 读本地, 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 export { 生日最早, 月内天数, 生日最晚, 生日键, 内合生日, 夹进生日范围, 六周月历, 月推移, 生日串, 解析生日串, 解析粘贴生日, 格式化日期, 计算周龄 } from './出生日期选择器.js';
 export type { 生日日, 生日三段, 生日格 } from './出生日期选择器.js';
 
 export type 认证模式 = '登录' | '注册' | '非大陆' | '找回';
+export type 切换方向型 = '左' | '右' | '同';
+export type 面板位置型 = '中' | '左' | '右' | '同';
 export type 验证码用途 = 'zhuCe' | 'chongZhiMiMa';
 export type 认证结果 = { 成功: boolean; 文案: string };
 export type 人机挑战 = { 票据: string; 图形: string; 有效期秒: number };
@@ -29,7 +33,6 @@ export type 认证卡片控制器 = { 绑定(): void; 打开(模式?: 认证模�
 export const 最小注册年龄 = 18;
 const 进场毫秒 = 300;
 const 退场毫秒 = 220;
-const 切卡毫秒 = 450;
 const 进场位移 = 10;
 const 退场位移 = 80;
 const 退场缩放 = 0.95;
@@ -93,10 +96,42 @@ export function 可重置(本地号: string, 验证码: string, 密码: string):
   return 号码位数合理(本地号) && 验证码.length > 0 && 密码.length > 0;
 }
 
-const 模式次序: readonly 认证模式[] = ['登录', '注册', '非大陆', '找回'];
+export const 面板槽位表: Readonly<Record<认证模式, number>> = { 登录: 0, 注册: 1, 非大陆: 1, 找回: 1 };
+export const 面板钥匙们 = ['登录', '注册', '非大陆', '找回'] as const;
+export const 位置类名 = ['位-中', '位-左', '位-右', '位-同'] as const;
 
-export function 切换方向(从: 认证模式, 到: 认证模式): '左' | '右' {
-  return 模式次序.indexOf(到) >= 模式次序.indexOf(从) ? '左' : '右';
+export function 面板槽位(模式: 认证模式): number {
+  return 面板槽位表[模式];
+}
+
+export function 面板位置(面板槽: number, 活动槽: number, 是否活动: boolean): 面板位置型 {
+  if (是否活动) return '中';
+  if (面板槽 > 活动槽) return '右';
+  if (面板槽 < 活动槽) return '左';
+  return '同';
+}
+
+export function 位置类(面板槽: number, 活动槽: number, 是否活动: boolean): string {
+  return `位-${面板位置(面板槽, 活动槽, 是否活动)}`;
+}
+
+export function 切换方向(从: 认证模式, 到: 认证模式): 切换方向型 {
+  const 源 = 面板槽位(从);
+  const 目标 = 面板槽位(到);
+  if (目标 === 源) return '同';
+  return 目标 > 源 ? '右' : '左';
+}
+
+export function 内容移动(从: 认证模式, 到: 认证模式): '左' | '右' | '无' {
+  const 方向 = 切换方向(从, 到);
+  if (方向 === '同') return '无';
+  return 方向 === '右' ? '左' : '右';
+}
+
+export function 切换成对(从: 认证模式, 到: 认证模式): { 旧去向: 面板位置型; 新来向: 面板位置型 } {
+  const 源 = 面板槽位(从);
+  const 目标 = 面板槽位(到);
+  return { 旧去向: 面板位置(源, 目标, 从 === 到), 新来向: 面板位置(目标, 源, 从 === 到) };
 }
 
 export function 密码类型(当前: string): 'text' | 'password' {
@@ -216,9 +251,12 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     计时器: 0 as number
   };
 
-  let 切卡动画: Animation | null = null;
   let 滚动条: 认证滚动条控制器 | null = null;
   let 退场序号 = 0;
+  let 收尾计时 = 0;
+  let 收尾面: HTMLElement | null = null;
+  let 收尾监听: ((事件: TransitionEvent) => void) | null = null;
+  let 定高帧 = 0;
   const 面板表: Record<面板钥匙, string> = { 登录: 'rz-login', 注册: 'rz-register', 非大陆: 'rz-feidalu', 找回: 'rz-reset' };
   const 区号表: Record<面板钥匙, string> = { 登录: 'rz-login-quhao', 注册: 'rz-reg-quhao', 非大陆: 'rz-feidalu-quhao', 找回: 'rz-reset-quhao' };
   const 电话表: Record<面板钥匙, string> = { 登录: 'rz-login-tel', 注册: 'rz-reg-tel', 非大陆: 'rz-feidalu-tel', 找回: 'rz-reset-tel' };
@@ -391,29 +429,20 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     }
   }
 
-  function 切面板(模式: 认证模式, 方向: '左' | '右', 首开 = false): void {
-    const 卡 = 元素('rz-card');
-    const 旧模式 = 状态.模式;
-    const 动高 = !首开 && 模式 !== 旧模式 && 动效开启();
-    const 起高 = 动高 ? 卡?.getBoundingClientRect().height ?? 0 : 0;
-    状态.模式 = 模式;
-    清错误();
-    关闭浮层();
-    for (const 钥匙 of ['登录', '注册', '非大陆', '找回'] as const) {
-      const 面 = 元素(面板表[钥匙]);
+  function 面板们(): [面板钥匙, HTMLElement | null][] {
+    return 面板钥匙们.map(钥匙 => [钥匙, 元素(面板表[钥匙])] as [面板钥匙, HTMLElement | null]);
+  }
+
+  function 写位置(模式: 认证模式): void {
+    const 活动槽 = 面板槽位(模式);
+    for (const [钥匙, 面] of 面板们()) {
       if (!面) continue;
-      面.hidden = 钥匙 !== 模式;
-      面.classList.remove('进-左', '进-右');
-      if (钥匙 === 模式) {
-        if (!首开) void 面.offsetWidth;
-        面.classList.add(方向 === '左' ? '进-左' : '进-右');
-      }
+      面.classList.remove(...位置类名);
+      面.classList.add(位置类(面板槽位(钥匙), 活动槽, 钥匙 === 模式));
     }
-    元素('rz-login-submit')?.toggleAttribute('hidden', 模式 !== '登录');
-    元素('rz-reg-submit')?.toggleAttribute('hidden', 模式 !== '注册');
-    元素('rz-feidalu-submit')?.toggleAttribute('hidden', 模式 !== '非大陆');
-    元素('rz-feidalu-back')?.toggleAttribute('hidden', 模式 !== '非大陆');
-    元素('rz-reset-foot')?.toggleAttribute('hidden', 模式 !== '找回');
+  }
+
+  function 同步页签(模式: 认证模式): void {
     const 注册签活 = 模式 === '注册' || 模式 === '非大陆';
     const 登录签 = 元素('rz-tab-login');
     const 注册签 = 元素('rz-tab-register');
@@ -422,36 +451,129 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     登录签?.setAttribute('aria-selected', 注册签活 ? 'false' : 'true');
     注册签?.setAttribute('aria-selected', 注册签活 ? 'true' : 'false');
     元素('rz-tabs')?.classList.toggle('注', 注册签活);
+  }
+
+  function 同步脚(模式: 认证模式): void {
+    元素('rz-login-submit')?.toggleAttribute('hidden', 模式 !== '登录');
+    元素('rz-reg-submit')?.toggleAttribute('hidden', 模式 !== '注册');
+    元素('rz-feidalu-submit')?.toggleAttribute('hidden', 模式 !== '非大陆');
+    元素('rz-feidalu-back')?.toggleAttribute('hidden', 模式 !== '非大陆');
+    元素('rz-reset-foot')?.toggleAttribute('hidden', 模式 !== '找回');
+  }
+
+  function 同步可交互(): void {
+    const 活动 = 元素(面板表[状态.模式]);
+    for (const [, 面] of 面板们()) {
+      if (!面) continue;
+      const 离场中 = 面 !== 活动 && !面.hidden;
+      面.toggleAttribute('inert', 离场中);
+      if (离场中) 面.setAttribute('aria-hidden', 'true');
+      else 面.removeAttribute('aria-hidden');
+    }
+  }
+
+  function 撤销收尾(): void {
+    window.clearTimeout(收尾计时);
+    收尾计时 = 0;
+    if (收尾面 && 收尾监听) 收尾面.removeEventListener('transitionend', 收尾监听);
+    收尾面 = null;
+    收尾监听 = null;
+  }
+
+  function 收尾(): void {
+    撤销收尾();
+    const 活动 = 元素(面板表[状态.模式]);
+    for (const [, 面] of 面板们()) {
+      if (!面) continue;
+      面.hidden = 面 !== 活动;
+    }
+    同步可交互();
+  }
+
+  function 过渡毫秒(面: HTMLElement | null): number {
+    if (!面) return 0;
+    const 值 = getComputedStyle(面).transitionDuration.split(',')[0]?.trim() ?? '';
+    const 数 = Number.parseFloat(值);
+    if (!Number.isFinite(数)) return 0;
+    return 值.endsWith('ms') ? 数 : 数 * 1000;
+  }
+
+  function 排收尾(面: HTMLElement | null): void {
+    撤销收尾();
+    const 毫秒 = 过渡毫秒(面);
+    if (!面 || 毫秒 <= 0) { 收尾(); return; }
+    const 监听 = (事件: TransitionEvent): void => {
+      if (事件.target !== 面 || 事件.propertyName !== 'opacity') return;
+      收尾();
+    };
+    收尾面 = 面;
+    收尾监听 = 监听;
+    面.addEventListener('transitionend', 监听);
+    收尾计时 = window.setTimeout(收尾, 毫秒 + 120);
+  }
+
+  function 量卡高(模式: 认证模式): number {
+    const 卡 = 元素('rz-card');
+    if (!卡) return 0;
+    同步脚(模式);
+    for (const [钥匙, 面] of 面板们()) if (面) 面.hidden = 钥匙 !== 模式;
+    return 卡.getBoundingClientRect().height;
+  }
+
+  function 定槽高(): void {
+    const 卡 = 元素('rz-card');
+    if (!卡 || !状态.已开 || 收尾面) return;
+    const 模式 = 状态.模式;
+    const 原隐藏 = 面板们().map(([钥匙, 面]) => [钥匙, 面?.hidden ?? true] as const);
+    卡.style.height = '';
+    let 最高 = 0;
+    for (const 钥匙 of 面板钥匙们) 最高 = Math.max(最高, 量卡高(钥匙));
+    for (const [钥匙, 隐藏] of 原隐藏) { const 面 = 元素(面板表[钥匙]); if (面) 面.hidden = 隐藏; }
+    同步脚(模式);
+    if (最高 > 0) 卡.style.height = `${最高}px`;
+  }
+
+  function 排定槽高(): void {
+    if (定高帧) return;
+    定高帧 = window.requestAnimationFrame(() => {
+      定高帧 = 0;
+      定槽高();
+      更新滚动条();
+    });
+  }
+
+  function 切面板(模式: 认证模式, 首开 = false): void {
+    const 旧模式 = 状态.模式;
+    const 换面板 = 模式 !== 旧模式;
+    const 要动画 = 换面板 && !首开 && 动效开启();
+    const 旧面 = 元素(面板表[旧模式]);
+    const 新面 = 元素(面板表[模式]);
+    撤销收尾();
+    状态.模式 = 模式;
+    清错误();
+    关闭浮层();
+    同步页签(模式);
+    同步脚(模式);
+    if (要动画 && 旧面 && 新面) {
+      旧面.hidden = false;
+      新面.hidden = false;
+      void 新面.offsetWidth;
+      写位置(模式);
+      同步可交互();
+      排收尾(新面);
+    } else {
+      写位置(模式);
+      收尾();
+    }
     元素('rz-scroll')?.scrollTo({ top: 0 });
     同步卷轴杆(模式);
     同步浮动();
     同步提交钮();
-    if (卡 && 动高) {
-      切卡动画?.cancel();
-      切卡动画 = null;
-      卡.style.height = '';
-      卡.style.overflow = '';
-      const 终高 = 卡.getBoundingClientRect().height;
-      if (Math.abs(终高 - 起高) > 1) {
-        卡.style.height = `${起高}px`;
-        卡.style.overflow = 'hidden';
-        const 动画 = 卡.animate([{ height: `${起高}px` }, { height: `${终高}px` }], { duration: 切卡毫秒, easing: 标准曲线, fill: 'forwards' });
-        切卡动画 = 动画;
-        void 等动画(动画).then(() => {
-          if (切卡动画 !== 动画) return;
-          动画.cancel();
-          切卡动画 = null;
-          卡.style.height = '';
-          卡.style.overflow = '';
-        });
-      }
-    }
     window.requestAnimationFrame(更新滚动条);
   }
 
   function 关闭浮层(): void {
-    for (const 编号 of ['rz-country-pop', 'rz-country-veil']) 元素(编号)?.remove();
-    for (const 编号 of ['rz-login-quhao', 'rz-feidalu-quhao', 'rz-reset-quhao']) 元素(编号)?.setAttribute('aria-expanded', 'false');
+    for (const 控件 of 区号下拉表.values()) 控件.收起();
     注册生日.关闭浮层();
     非大陆生日.关闭浮层();
   }
@@ -471,97 +593,42 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     钮.title = 取文本(键);
   }
 
-  function 定位浮层(浮层: HTMLElement, 锚: HTMLElement): void {
-    const 位 = 锚.getBoundingClientRect();
-    const 视宽 = document.documentElement.clientWidth;
-    const 视高 = document.documentElement.clientHeight;
-    const 边距 = 8;
-    const 缝 = 4;
-    const 下可用 = 视高 - 位.bottom - 缝 - 边距;
-    const 上可用 = 位.top - 缝 - 边距;
-    const 高上限 = Math.min(Math.max(下可用, 上可用, 160), 视高 - 边距 * 2);
-    浮层.style.maxHeight = `${Math.max(160, 高上限)}px`;
-    const 宽 = 浮层.offsetWidth;
-    const 高 = 浮层.offsetHeight;
-    const 左 = Math.max(边距, Math.min(位.left, 视宽 - 宽 - 边距));
-    const 放上 = 上可用 >= 高 && 下可用 < 高;
-    const 顶 = 放上 ? 位.top - 高 - 缝 : 位.bottom + 缝;
-    浮层.style.left = `${左}px`;
-    浮层.style.top = `${Math.max(边距, Math.min(顶, 视高 - 高 - 边距))}px`;
-  }
+  const 区号下拉表 = new Map<面板钥匙, 自绘下拉控制器>();
 
-  function 打开区号列表(钥匙: 面板钥匙): void {
+  function 建区号下拉(钥匙: 面板钥匙): void {
     const 引用 = 面板(钥匙);
     if (!引用 || !引用.区号) return;
-    const 已开 = 元素('rz-country-pop');
-    const 已开钥匙 = 已开?.dataset.钥匙;
-    关闭浮层();
-    if (已开 && 已开钥匙 === 钥匙) return;
     const 可用 = 钥匙 === '非大陆' ? 区号列表.filter(项 => 项.区号 !== 大陆区号) : 区号列表;
-    const 遮 = document.createElement('div');
-    遮.id = 'rz-country-veil';
-    遮.className = 'rz-遮';
-    遮.addEventListener('pointerdown', 事件 => {
-      if (事件.target !== 遮) return;
-      事件.preventDefault();
-      关闭浮层();
-      引用.区号?.focus();
+    引用.区号.addEventListener('click', () => {
+      注册生日.关闭浮层();
+      非大陆生日.关闭浮层();
     });
-    const 浮层 = document.createElement('div');
-    浮层.id = 'rz-country-pop';
-    浮层.className = 'rz-浮层 rz-列';
-    浮层.dataset.钥匙 = 钥匙;
-    浮层.setAttribute('role', 'listbox');
-    浮层.setAttribute('aria-label', 取文本('认证.区号列表'));
-    const 搜 = document.createElement('input');
-    搜.id = 'rz-country-search';
-    搜.className = 'rz-搜';
-    搜.type = 'text';
-    搜.autocomplete = 'off';
-    搜.placeholder = 取文本('认证.区号搜索');
-    搜.setAttribute('aria-label', 取文本('认证.区号搜索'));
-    const 列表 = document.createElement('div');
-    列表.id = 'rz-country-list';
-    列表.className = 'rz-项';
-    const 当前 = 取值(钥匙, '区号');
-    const 渲染 = (词: string): void => {
-      const 过滤 = 词.trim().toLowerCase();
-      const 候选 = 可用.filter(项 => 过滤 === '' || 项.名称.toLowerCase().includes(过滤) || 项.区号.includes(过滤));
-      列表.replaceChildren();
-      for (const 项 of 候选.slice(0, 200)) {
-        const 钮 = document.createElement('button');
-        钮.type = 'button';
-        钮.className = 项.区号 === 当前 ? 'rz-项钮 活' : 'rz-项钮';
-        钮.dataset.区号 = 项.区号;
-        钮.dataset.国家 = 项.国家;
-        钮.setAttribute('role', 'option');
-        钮.setAttribute('aria-selected', 项.区号 === 当前 ? 'true' : 'false');
-        钮.textContent = 项.名称;
-        钮.addEventListener('click', () => {
-          置区号(钥匙, 项.区号);
-          同步区号钮();
-          同步提交钮();
-          同步发码钮('zhuCe');
-          同步发码钮('chongZhiMiMa');
-          关闭浮层();
-          引用.电话.focus();
-        });
-        列表.append(钮);
+    const 控件 = 创建自绘下拉({
+      编号: `rz-${钥匙}-区号`,
+      皮肤: 'rz-下拉',
+      外部触发器: 引用.区号,
+      遮罩: true,
+      无障碍标签: () => 取文本('认证.区号列表'),
+      取选项: () => 可用.map(项 => ({ 值: 项.区号, 文案: 项.名称 })),
+      取值: () => 取值(钥匙, '区号'),
+      变更: (选择) => {
+        置区号(钥匙, 选择.值);
+        同步区号钮();
+        同步提交钮();
+        同步发码钮('zhuCe');
+        同步发码钮('chongZhiMiMa');
+      },
+      选中后: () => { 引用.电话.focus(); },
+      搜索: {
+        占位: 取文本('认证.区号搜索'),
+        无匹配: 取文本('认证.区号无匹配'),
+        过滤: (项, 词) => {
+          const 键 = 词.trim().toLowerCase();
+          return 项.文案.toLowerCase().includes(键) || 项.值.includes(键);
+        }
       }
-      if (候选.length === 0) {
-        const 空 = document.createElement('p');
-        空.className = 'rz-项空';
-        空.textContent = 取文本('认证.区号无匹配');
-        列表.append(空);
-      }
-    };
-    渲染('');
-    搜.addEventListener('input', () => 渲染(搜.value));
-    浮层.append(搜, 列表);
-    document.body.append(遮, 浮层);
-    引用.区号.setAttribute('aria-expanded', 'true');
-    定位浮层(浮层, 引用.区号);
-    搜.focus();
+    });
+    区号下拉表.set(钥匙, 控件);
   }
 
   function 必有元素<T extends HTMLElement>(编号: string): T {
@@ -712,14 +779,14 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     const 卡 = 元素('rz-card');
     let 层: HTMLElement | null = null;
     if (卡 && 动效开启()) {
-      try { 层 = 克隆定格层(卡); } catch (错误) { console.warn('GTA6_AUTH_FLY_CLONE_FAILED', 错误); }
+      try { 层 = 克隆定格层(卡); } catch (错误) { 记录静默异常('认证', '定格层克隆失败', 错误); }
     }
     if (!进入游戏或报错()) { if (层) 清理定格层(层); return; }
     if (!层) return;
     try {
       await 飞行定格层(层, () => document.querySelector<HTMLElement>('#loading-progress') ?? document.querySelector<HTMLElement>('#loading-overlay .loader') ?? document.querySelector<HTMLElement>('#hud-money'));
     } catch (错误) {
-      console.warn('GTA6_AUTH_FLY_FAILED', 错误);
+      记录静默异常('认证', '飞卡动画失败', 错误);
     } finally {
       清理定格层(层);
     }
@@ -807,7 +874,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     状态.登录电话 = 状态.找回电话;
     const 电话输入 = 元素<HTMLInputElement>('rz-login-tel');
     if (电话输入) 电话输入.value = 状态.登录电话;
-    切面板('登录', 切换方向('找回', '登录'));
+    切面板('登录');
     同步区号钮();
     同步浮动();
     显示提示(结果.文案);
@@ -879,7 +946,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
 
   function 回填角色(): void {
     let 值 = 'lucia';
-    try { 值 = localStorage.getItem('leonida.character') === 'jason' ? 'jason' : 'lucia'; } catch {}
+    值 = 读本地('leonida.character') === 'jason' ? 'jason' : 'lucia';
     for (const [编号, 角色值] of [['rz-character-lucia', 'lucia'], ['rz-character-jason', 'jason']] as const) {
       const 钮 = 元素(编号);
       钮?.classList.toggle('活', 角色值 === 值);
@@ -938,22 +1005,22 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   }
 
   function 绑定按钮(): void {
-    元素('rz-tab-login')?.addEventListener('click', () => 切面板('登录', 切换方向(状态.模式, '登录')));
-    元素('rz-tab-register')?.addEventListener('click', () => 切面板('注册', 切换方向(状态.模式, '注册')));
+    元素('rz-tab-login')?.addEventListener('click', () => 切面板('登录'));
+    元素('rz-tab-register')?.addEventListener('click', () => 切面板('注册'));
     元素('rz-forgot')?.addEventListener('click', () => {
       状态.找回区号 = 状态.登录区号;
       状态.找回电话 = 状态.登录电话;
       const 电话 = 元素<HTMLInputElement>('rz-reset-tel');
       if (电话) 电话.value = 状态.找回电话;
       同步区号钮();
-      切面板('找回', 切换方向(状态.模式, '找回'));
+      切面板('找回');
     });
-    元素('rz-reset-back')?.addEventListener('click', () => 切面板('登录', 切换方向(状态.模式, '登录')));
-    元素('rz-login-quhao')?.addEventListener('click', event => { event.stopPropagation(); 打开区号列表('登录'); });
-    元素('rz-reg-quhao')?.addEventListener('click', () => 切面板('非大陆', 切换方向(状态.模式, '非大陆')));
-    元素('rz-feidalu-quhao')?.addEventListener('click', event => { event.stopPropagation(); 打开区号列表('非大陆'); });
-    元素('rz-feidalu-back')?.addEventListener('click', () => 切面板('注册', 切换方向(状态.模式, '注册')));
-    元素('rz-reset-quhao')?.addEventListener('click', event => { event.stopPropagation(); 打开区号列表('找回'); });
+    元素('rz-reset-back')?.addEventListener('click', () => 切面板('登录'));
+    元素('rz-reg-quhao')?.addEventListener('click', () => 切面板('非大陆'));
+    元素('rz-feidalu-back')?.addEventListener('click', () => 切面板('注册'));
+    建区号下拉('登录');
+    建区号下拉('非大陆');
+    建区号下拉('找回');
     for (const [钮编号, 输入编号] of [['rz-login-eye', 'rz-login-pwd'], ['rz-reg-eye', 'rz-reg-pwd'], ['rz-feidalu-eye', 'rz-feidalu-pwd']] as const) {
       const 钮 = 元素<HTMLButtonElement>(钮编号);
       const 输入 = 元素<HTMLInputElement>(输入编号);
@@ -1021,15 +1088,15 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
           钮?.classList.toggle('活', 另一个值 === 值);
           钮?.setAttribute('aria-checked', 另一个值 === 值 ? 'true' : 'false');
         }
-        try { localStorage.setItem('leonida.character', 值); } catch {}
+        写本地('leonida.character', 值);
       });
     }
-    window.addEventListener('resize', () => { 关闭浮层(); 更新滚动条(); });
+    window.addEventListener('resize', () => { 关闭浮层(); 排定槽高(); });
     document.addEventListener('keydown', event => {
       if (!状态.已开 || event.key !== 'Escape') return;
       if (元素('rz-terms')?.classList.contains('开')) { 关条款(); return; }
       if (元素('rz-captcha')?.classList.contains('开')) { 关人机(); return; }
-      if (元素('rz-country-pop') ?? 元素('rz-calendar-pop')) { 关闭浮层(); return; }
+      if (有展开下拉() || 元素('rz-calendar-pop')) { 关闭浮层(); return; }
       event.preventDefault();
       event.stopPropagation();
       请求关闭();
@@ -1040,6 +1107,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   return {
     绑定(): void {
       元素<HTMLInputElement>('rz-feidalu-tel')?.setAttribute('maxlength', String(15 + 区号最长字符()));
+      写位置(状态.模式);
       挂载滚动条();
       绑定输入();
       绑定按钮();
@@ -1062,7 +1130,8 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       状态.已开 = true;
       清错误();
       if (模式 === '找回') 清空找回表单();
-      切面板(模式, '右', 首开);
+      切面板(模式, 首开);
+      定槽高();
       回填记住账号();
       if (模式 === '找回') 回填找回电话();
       回填角色();
@@ -1081,6 +1150,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       关人机();
       关条款();
       清错误();
+      收尾();
       const 屏 = 元素('auth-screen');
       const 卡 = 元素('rz-card');
       if (屏 && 卡 && !屏.classList.contains('hidden') && 动效开启()) {

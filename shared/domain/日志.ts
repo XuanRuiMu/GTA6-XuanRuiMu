@@ -157,11 +157,13 @@ function 读取环境开关(): 日志开关 {
   const 全局对象 = globalThis as { process?: { env?: Record<string, string | undefined> } };
   const 环境值 = 全局对象.process?.env?.LEONIDA_LOG;
   if (typeof 环境值 === 'string' && 环境值.length > 0) return 解析日志开关(环境值);
+  let 本地值: string | null = null;
   try {
-    const 本地值 = globalThis.localStorage?.getItem('leonida.log');
-    if (typeof 本地值 === 'string' && 本地值.length > 0) return 解析日志开关(本地值);
-  } catch {}
-  return 解析日志开关(null);
+    本地值 = globalThis.localStorage?.getItem('leonida.log') ?? null;
+  } catch {
+    return 解析日志开关(null);
+  }
+  return 本地值 ? 解析日志开关(本地值) : 解析日志开关(null);
 }
 
 const 全局键 = '__leonida日志实例';

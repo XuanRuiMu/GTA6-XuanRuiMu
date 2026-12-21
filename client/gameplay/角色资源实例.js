@@ -129,7 +129,11 @@ export class 角色资源实例 {
     this.装载条目(type, 条目);
   }
 
-  播放(name) {
+  /**
+   * @param {string} name
+   * @param {number} [相位]
+   */
+  播放(name, 相位) {
     if (!this.mixer) return;
     const 期望 = 是动作状态(name) ? 状态表[name].片段 : 当前动作播放(清洗动作(name));
     const 播放名 = 决定回退(期望, this.actions);
@@ -154,6 +158,11 @@ export class 角色资源实例 {
       previous.fadeOut(时长);
     }
     next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(时长).play();
+    if (Number.isFinite(相位) && typeof next.getClip === 'function') {
+      const 片段 = next.getClip();
+      const 片段时长 = 片段 && Number.isFinite(片段.duration) ? 片段.duration : 0;
+      if (片段时长 > 0) next.time = Math.max(0, Math.min(1, 相位)) * 片段时长;
+    }
     const 定义 = 状态表[状态];
     const 循环 = 定义 ? 定义.循环 : 程序化循环(播放名);
     next.setLoop(循环 ? THREE.LoopRepeat : THREE.LoopOnce, 循环 ? Infinity : 1);
@@ -177,7 +186,14 @@ export class 角色资源实例 {
     this.更新频率 = 取动画更新频率(距离);
   }
 
-  更新(dt, speed = 0, action = '', 距离 = 0) {
+  /**
+   * @param {number} dt
+   * @param {number} [speed]
+   * @param {string} [action]
+   * @param {number} [距离]
+   * @param {number} [相位]
+   */
+  更新(dt, speed = 0, action = '', 距离 = 0, 相位) {
     if (距离 > 0) this.设置距离(距离);
     const waving = this.waveUntil > performance.now();
     if (waving && this.waveArm) {
@@ -187,7 +203,7 @@ export class 角色资源实例 {
     } else if (this.兜底动画) 置零手臂(this);
     const 期望 = action || (waving ? 'idle' : 速度取步态(speed));
     this.兜底动画 = 期望;
-    this.播放(期望);
+    this.播放(期望, 相位);
     const 步 = Math.max(0, Math.min(dt, 0.1));
     const 结果 = 累加动画步长(this.待更新秒, 步, this.更新频率);
     if (!this.已更新过 && 结果.应用步长 <= 0) {

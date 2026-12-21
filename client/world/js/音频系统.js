@@ -6,9 +6,11 @@ import { 取岛屿边界纵坐标, 最近道路, 取街块 } from './城市配�
 import {
   判定地面材质, 事件分组, 分组增益, 脚步参数
 } from '../../../shared/domain/手感参数.js';
+import { 部件音效档 } from '../../../shared/domain/车辆损伤.js';
 import { 惊呼概率, 闲聊间隔 } from '../../../shared/domain/动画分层.js';
 import { 日志实例 } from '../../../shared/domain/日志.js';
 import { 命中故障, 容错执行 } from './资产容错.js';
+import { 写本地, 读本地, 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smooth = (param, value, now, time = 0.035, immediate = false) => {
@@ -108,6 +110,14 @@ const 事件空间 = {
   pickup: { 参考: 1, 距离: 30, 湿: 0.4 }
 };
 
+const 细节音表 = {
+  转向灯: { 距离: 12, 时长: 0.06, 频率: 1750, 类型: 'square', 音量: 0.16 },
+  车窗: { 距离: 18, 时长: 0.6, 频率: 720, 类型: 'noise', 音量: 0.22 },
+  爆胎: { 距离: 45, 时长: 0.38, 频率: 160, 类型: 'noise', 音量: 0.5 },
+  玻璃碎: { 距离: 32, 时长: 0.5, 频率: 3600, 类型: 'noise', 音量: 0.34 },
+  部件闷响: { 距离: 26, 时长: 0.3, 频率: 240, 类型: 'triangle', 音量: 0.34 }
+};
+
 class 城市音频系统 {
   constructor(simulation, { onStateChange = () => {} } = {}) {
     this.sources = new 城市声源(simulation);
@@ -118,9 +128,9 @@ class 城市音频系统 {
     this.disposed = false;
     this.supported = !!(globalThis.AudioContext || globalThis.webkitAudioContext);
     this.enabled = true;
-    try { this.enabled = localStorage.getItem('nyc-sound') !== 'off'; } catch {   }
+    this.enabled = 读本地('nyc-sound') !== 'off';
     this.音效开 = true;
-    try { this.音效开 = localStorage.getItem('leonida.sound') !== '0'; } catch {   }
+    this.音效开 = 读本地('leonida.sound') !== '0';
     const smallDevice = navigator.hardwareConcurrency <= 4 || matchMedia('(pointer: coarse)').matches;
     this.limits = smallDevice ? { motors: 6, sirens: 1, events: 5 } : { motors: 8, sirens: 2, events: 8 };
     this.motors = new Map();
@@ -132,7 +142,7 @@ class 城市音频系统 {
     this.haveListener = false;
     this.accumulator = 0;
     if (this.室内环境部) {
-      try { this.室内环境部.噪声.stop(); } catch {}
+      try { this.室内环境部.噪声.stop(); } catch (错误) { 记录静默异常('音频', '室内噪声停止失败', 错误, { 频控: 100 }); }
       this.室内环境部 = null;
     }
     this.混响设定 = null;
@@ -162,11 +172,11 @@ class 城市音频系统 {
       }
       this.刷新分组增益();
     };
-    try { this.应用设置(JSON.parse(localStorage.getItem('leonida.audio') || '{}')); } catch {}
+    try { this.应用设置(JSON.parse(读本地('leonida.audio') || '{}')); } catch (错误) { 记录静默异常('音频', '本地设置解析失败', 错误); }
     globalThis.addEventListener('leonida:audio-settings', event => this.应用设置(event.detail));
     globalThis.addEventListener('leonida:sound-set', event => {
       this.音效开 = event.detail !== false;
-      try { localStorage.setItem('leonida.sound', this.音效开 ? '1' : '0'); } catch {   }
+      写本地('leonida.sound', this.音效开 ? '1' : '0');
       this.刷新分组增益();
     });
     this.footPosition = { x: 0, y: 0, z: 0, seed: 0 };
@@ -189,7 +199,8 @@ class 城市音频系统 {
     const now = this.context.currentTime;
     const 用户 = { 环境: this.音量.ambient, 事件: this.音量.events, 引擎: this.音量.vehicles, 音乐: this.音量.music, 对白: this.音量.people };
     for (const 组 of Object.keys(this.buses)) {
-      const 目标 = this.音效开 || !音效分组.has(组) ? 分组增益(组, 用户[组]) : 0;
+      const 基础 = this.音效开 || !音效分组.has(组) ? 分组增益(组, 用户[组]) : 0;
+      const 目标 = 组 === '引擎' ? 基础 * (1 - 0.3 * clamp(this.车况闷度 ?? 0, 0, 1)) : 基础;
       smooth(this.buses[组].gain, 目标, now, 0.08);
     }
   }
@@ -206,12 +217,12 @@ class 城市音频系统 {
         this.context.resume().then(() => {
           if (!this.enabled || document.hidden || this.disposed) return this.suspend();
           this.onStateChange();
-        }).catch(() => {});
+        }).catch((错误) => { 记录静默异常('音频', '恢复上下文失败', 错误, { 频控: 200 }); });
       }
     } catch (error) {
-      console.warn('[audio] Unable to initialize sound', error);
+      记录静默异常('音频', '初始化失败', error);
       this.supported = false;
-      this.context?.close().catch(() => {});
+      this.context?.close().catch((错误) => { 记录静默异常('音频', '关闭上下文失败', 错误, { 频控: 200 }); });
       this.onStateChange();
     }
   }
@@ -243,6 +254,23 @@ class 城市音频系统 {
       总线.connect(this.mix);
       this.buses[组] = 总线;
     }
+    this.车况滤波 = context.createBiquadFilter();
+    this.车况滤波.type = 'lowpass';
+    this.车况滤波.frequency.value = 18000;
+    this.车况滤波.Q.value = 0.7;
+    this.buses['引擎'].disconnect();
+    this.buses['引擎'].connect(this.车况滤波).connect(this.mix);
+    this.车况风噪部 = context.createGain();
+    this.车况风噪部.gain.value = 0;
+    const 风噪源 = context.createBufferSource();
+    风噪源.buffer = this.噪声缓冲();
+    风噪源.loop = true;
+    const 风噪滤波 = context.createBiquadFilter();
+    风噪滤波.type = 'highpass';
+    风噪滤波.frequency.value = 900;
+    风噪源.connect(风噪滤波).connect(this.车况风噪部).connect(this.分组('事件'));
+    try { 风噪源.start(); } catch (错误) { 记录静默异常('音频', '风噪启动失败', 错误, { 频控: 100 }); }
+    this.风噪源 = 风噪源;
     this.reflections = context.createGain();
     this.reflections.gain.value = 0.02;
     this.reverb = context.createConvolver();
@@ -262,7 +290,7 @@ class 城市音频系统 {
 
   setEnabled(enabled) {
     this.enabled = !!enabled;
-    try { localStorage.setItem('nyc-sound', this.enabled ? 'on' : 'off'); } catch {   }
+    写本地('nyc-sound', this.enabled ? 'on' : 'off');
     if (this.enabled) this.unlock();
     else {
       this.reset();
@@ -275,7 +303,7 @@ class 城市音频系统 {
     if (!this.context || this.context.state === 'closed') return;
     return this.context.suspend().then(() => {
       if (this.enabled && !document.hidden && !this.disposed) this.unlock();
-    }).catch(() => {});
+    }).catch((错误) => { 记录静默异常('音频', '挂起上下文失败', 错误, { 频控: 200 }); });
   }
 
   reset() {
@@ -290,6 +318,11 @@ class 城市音频系统 {
     this.collisionPairs = new WeakMap();
     this.haveListener = false;
     this.accumulator = 0;
+    this.车况闷度 = 0;
+    this.车况风噪 = 0;
+    if (this.车况风噪部) {
+      try { this.车况风噪部.gain.cancelScheduledValues(this.context.currentTime); this.车况风噪部.gain.setValueAtTime(0, this.context.currentTime); } catch (错误) { 记录静默异常('音频', '车况风噪复位失败', 错误, { 频控: 100 }); }
+    }
     if (this.master) {
       this.master.gain.cancelScheduledValues(this.context.currentTime);
       this.master.gain.setValueAtTime(0, this.context.currentTime);
@@ -422,7 +455,7 @@ class 城市音频系统 {
         try {
           voice = 创建引擎声部(this.context, this.resources, siren ? 'siren' : source.kind, emitter.input);
         } catch (错误) {
-          console.warn('[音频] 引擎音源不可用', { 类型: source.kind, 原因: String(错误 && 错误.message ? 错误.message : 错误) });
+          记录静默异常('音频', '引擎音源不可用', 错误, { 字段: { 类型: source.kind } });
         }
         if (!voice) continue;
         slot = { emitter, voice, distance: 0, x: source.x, y: source.y, z: source.z, fresh: true, 上一速度: 0 };
@@ -598,6 +631,94 @@ class 城市音频系统 {
     return this.单次('reload', { x: 实体.position.x, y: 实体.position.y + 1.2, z: 实体.position.z, id: 实体 }, { priority: true });
   }
 
+  噪声缓冲() {
+    if (this.细节噪声) return this.细节噪声;
+    const 长 = Math.floor(this.context.sampleRate * 0.5);
+    const 缓冲 = this.context.createBuffer(1, 长, this.context.sampleRate);
+    const 数据 = 缓冲.getChannelData(0);
+    for (let 序 = 0; 序 < 长; 序++) 数据[序] = Math.random() * 2 - 1;
+    this.细节噪声 = 缓冲;
+    return 缓冲;
+  }
+
+  细节音(类型, 位置, 选项 = {}) {
+    const 参数 = 细节音表[类型];
+    if (!参数) return false;
+    if (!this.context || !this.ready || !this.enabled || this.context.state !== 'running') return false;
+    const now = this.context.currentTime;
+    const 强度 = clamp(Number(选项?.强度) || 1, 0.05, 1);
+    const 增益 = this.context.createGain();
+    const 滤波 = this.context.createBiquadFilter();
+    const 点 = 位置 && Number.isFinite(位置.x) && Number.isFinite(位置.z) ? 位置 : null;
+    const 输出 = 增益;
+    let 音源 = null;
+    滤波.type = 参数.类型 === 'noise' ? 'bandpass' : 'lowpass';
+    滤波.frequency.setValueAtTime(参数.频率, now);
+    滤波.Q.value = 参数.类型 === 'noise' ? 1.1 : 0.7;
+    增益.gain.setValueAtTime(0, now);
+    增益.gain.linearRampToValueAtTime(参数.音量 * 强度, now + 0.008);
+    增益.gain.exponentialRampToValueAtTime(0.0001, now + 参数.时长);
+    if (参数.类型 === 'noise') {
+      const 缓冲源 = this.context.createBufferSource();
+      缓冲源.buffer = this.噪声缓冲();
+      缓冲源.playbackRate.value = 0.8 + Math.random() * 0.4;
+      滤波.frequency.exponentialRampToValueAtTime(Math.max(120, 参数.频率 * 0.35), now + 参数.时长);
+      音源 = 缓冲源;
+    } else {
+      const 振荡 = this.context.createOscillator();
+      振荡.type = 参数.类型;
+      振荡.frequency.setValueAtTime(参数.频率, now);
+      振荡.frequency.exponentialRampToValueAtTime(Math.max(90, 参数.频率 * 0.62), now + 参数.时长);
+      音源 = 振荡;
+    }
+    音源.connect(滤波).connect(增益);
+    if (点) {
+      const 声像 = this.context.createPanner();
+      声像.panningModel = 'HRTF';
+      声像.distanceModel = 'inverse';
+      声像.refDistance = 2.4;
+      声像.rolloffFactor = 1.2;
+      声像.maxDistance = 200;
+      if (Number.isFinite(声像.positionX?.value)) {
+        声像.positionX.value = 点.x;
+        声像.positionY.value = Number.isFinite(点.y) ? 点.y : 1;
+        声像.positionZ.value = 点.z;
+      } else if (typeof 声像.setPosition === 'function') {
+        声像.setPosition(点.x, Number.isFinite(点.y) ? 点.y : 1, 点.z);
+      }
+      输出.connect(声像).connect(this.分组('事件'));
+    } else {
+      输出.connect(this.分组('事件'));
+    }
+    音源.onended = () => {
+      try { 增益.disconnect(); } catch (错误) { 记录静默异常('音频', '音源断开失败', 错误, { 频控: 200 }); }
+      try { 滤波.disconnect(); } catch (错误) { 记录静默异常('音频', '音源断开失败', 错误, { 频控: 200 }); }
+    };
+    音源.start(now);
+    音源.stop(now + 参数.时长 + 0.02);
+    this.统计.细节音 = (this.统计.细节音 ?? 0) + 1;
+    return true;
+  }
+
+  部件损毁(部件, 位置) {
+    const 类型 = 部件 === '轮胎' ? '爆胎' : 部件 === '玻璃' ? '玻璃碎' : 部件 === '引擎' ? '部件闷响' : '部件闷响';
+    return this.细节音(类型, 位置 ?? null, { 强度: 0.9 });
+  }
+
+  设置本车车况(车况) {
+    const 音效 = 部件音效档(车况?.部件 ?? 车况 ?? {});
+    this.车况闷度 = 音效.发动机闷度;
+    this.车况风噪 = 音效.风噪;
+    if (!this.context || this.context.state !== 'running') return;
+    const now = this.context.currentTime;
+    if (this.车况滤波) {
+      smooth(this.车况滤波.frequency, 18000 - 音效.发动机闷度 * 13500, now, 0.12);
+      smooth(this.车况滤波.Q, 0.7 + 音效.发动机闷度 * 2.4, now, 0.12);
+    }
+    if (this.车况风噪部) smooth(this.车况风噪部.gain, 音效.风噪 * 0.09, now, 0.2);
+    this.刷新分组增益();
+  }
+
   弹壳(位置) {
     return this.单次('shell', { x: 位置.x, y: 位置.y, z: 位置.z }, { intensity: 0.9 });
   }
@@ -662,11 +783,13 @@ class 城市音频系统 {
     return true;
   }
 
-  honk(entity) {
+  honk(entity, 选项 = {}) {
     if (!this.ready || !this.enabled || this.context?.state !== 'running' || entity?.type !== 'car') return;
     const now = this.context.currentTime;
     if (now - this.lastHorn < 0.8) return;
-    if (this.emit('horn', { id: entity, ...entity.position, heading: entity.heading, seed: 4 }, { intensity: 0.7 })) this.lastHorn = now;
+    const 强度值 = Number(选项?.强度);
+    const 强度 = Number.isFinite(强度值) ? Math.max(0.1, Math.min(1, 强度值)) : 0.7;
+    if (this.emit('horn', { id: entity, ...entity.position, heading: entity.heading, seed: 4 }, { intensity: 强度 })) this.lastHorn = now;
   }
 
   拳头(entity) {
@@ -819,7 +942,7 @@ class 城市音频系统 {
     for (const node of [this.mix, this.compressor, this.master, this.reflections, this.reverb, this.reflectionFilter, ...Object.values(this.buses)]) node?.disconnect();
     if (this.context) {
       this.context.onstatechange = null;
-      this.context.close().catch(() => {});
+      this.context.close().catch((错误) => { 记录静默异常('音频', '销毁上下文失败', 错误, { 频控: 200 }); });
     }
   }
 }

@@ -1,5 +1,6 @@
 const http = require('node:http');
 const https = require('node:https');
+const { 记录静默异常 } = require('./静默异常.cjs');
 
 const 代理参数 = Object.freeze({ keepAlive: true, keepAliveMsecs: 15000, maxSockets: 8, maxFreeSockets: 8, scheduling: 'lifo' });
 const 预热路径 = '/api/settings';
@@ -18,7 +19,7 @@ function 记会话(表, 主机, 套接字) {
   try {
     const 会话 = 套接字.getSession();
     if (会话 && 会话.length > 0) 表.会话.set(主机, 会话);
-  } catch {}
+  } catch (错误) { 记录静默异常('上游连接', '会话记录失败', 错误, { 频控: 20 }); }
 }
 
 function 取会话(表, 主机) {

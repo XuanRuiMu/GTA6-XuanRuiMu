@@ -1,3 +1,5 @@
+import { 街面叙事参数 } from './街面叙事参数.js';
+
 export const 行人反应表 = Object.freeze(['逃', '反抗', '报警', '拍摄', '围观', '无视'] as const);
 export type 行人反应 = (typeof 行人反应表)[number];
 
@@ -6,6 +8,65 @@ export type 行人性格 = (typeof 行人性格表)[number];
 
 export const 反应事件表 = Object.freeze(['枪响', '斗殴', '抢劫', '撞人', '报案'] as const);
 export type 反应事件 = (typeof 反应事件表)[number];
+
+export const 恐惧事件表 = Object.freeze(['枪响', '斗殴', '抢劫'] as const);
+export type 恐惧事件 = (typeof 恐惧事件表)[number];
+
+export type 行为优先级 = '恐惧' | '挑衅' | '让行' | '日常';
+
+export const 让行参数 = 街面叙事参数.路权.让行;
+
+export interface 让行输入 {
+  路权等级: number;
+  距玩家米: number;
+  玩家在前方米: number;
+  冷却中: boolean;
+  让行中?: boolean;
+}
+
+export interface 让行结论 {
+  让行: boolean;
+  绕行: boolean;
+  侧目: boolean;
+  注视: boolean;
+  原因: string[];
+}
+
+function 无让行结论(原因: string[]): 让行结论 {
+  return { 让行: false, 绕行: false, 侧目: false, 注视: false, 原因 };
+}
+
+const 走廊外结论: 让行结论 = Object.freeze({ 让行: false, 绕行: false, 侧目: false, 注视: false, 原因: Object.freeze(['不在走廊']) } as 让行结论);
+const 走廊外侧目结论: 让行结论 = Object.freeze({ 让行: false, 绕行: false, 侧目: true, 注视: true, 原因: Object.freeze(['不在走廊', '侧目']) } as 让行结论);
+
+export function 是恐惧事件(值: unknown): 值 is 恐惧事件 {
+  return typeof 值 === 'string' && (恐惧事件表 as readonly string[]).includes(值);
+}
+
+export function 行为优先级判定(事件: unknown, 让行中: boolean, 挑衅中 = false): 行为优先级 {
+  if (是恐惧事件(事件)) return '恐惧';
+  if (挑衅中 === true) return '挑衅';
+  return 让行中 === true ? '让行' : '日常';
+}
+
+export function 让行判定(输入: 让行输入): 让行结论 {
+  const 等级 = Math.max(0, Math.min(4, Math.floor(有限(输入?.路权等级, 0))));
+  const 距 = 有限(输入?.距玩家米, Number.POSITIVE_INFINITY);
+  const 前方米 = 有限(输入?.玩家在前方米, 0);
+  if (输入?.冷却中 === true) return 无让行结论(['冷却中']);
+  const 侧目 = 距 <= 让行参数.侧目米;
+  const 远处侧目 = 侧目 && 等级 >= 3;
+  const 让行中 = 输入?.让行中 === true;
+  const 界 = 让行中 ? 让行参数.保持米 : 让行参数.走廊米;
+  if (!(距 >= 0) || 距 > 界) return 远处侧目 ? 走廊外侧目结论 : 走廊外结论;
+  if (!(前方米 > 0)) return 远处侧目 ? 走廊外侧目结论 : 走廊外结论;
+  if (等级 < 让行参数.压力门槛) return 无让行结论(['压力不足']);
+  const 绕行 = 等级 >= 2;
+  const 原因 = [让行中 ? '保持让行' : '走廊内'];
+  if (绕行) 原因.push('绕行');
+  if (侧目) 原因.push('侧目');
+  return { 让行: true, 绕行, 侧目, 注视: 侧目, 原因 };
+}
 
 export type 反应图标 = '电话' | '相机';
 

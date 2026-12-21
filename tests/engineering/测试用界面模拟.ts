@@ -164,6 +164,7 @@ export type 界面模拟 = {
   按键: (code: string, 额外?: Partial<未知事件>) => void;
   帧: () => void;
   手柄按键: (按下: readonly number[]) => void;
+  跑定时器: () => void;
   设置资产: (资产: { cash: number; bank: number } | undefined) => void;
   世界客户端: (客户端: Record<string, unknown>) => void;
   恢复: () => void;
@@ -272,6 +273,7 @@ export function 安装界面模拟(): 界面模拟 {
     按键: (code: string, 额外: Partial<未知事件> = {}) => 派发({ type: 'keydown', code, target: body, preventDefault: () => {}, stopImmediatePropagation() { this.停止 = true; }, ...额外 }),
     帧: () => { for (const 项 of [...帧表.values()]) 项(); },
     手柄按键: (按下: readonly number[]) => { 手柄.按下 = [...按下]; },
+    跑定时器: () => { const 快照 = [...定时器表.values()]; 定时器表.clear(); for (const 函数 of 快照) 函数(); },
     设置资产: (资产: { cash: number; bank: number } | undefined) => {
       (全局.window as Record<string, unknown>).__leonidaSelfAssets = 资产;
     },

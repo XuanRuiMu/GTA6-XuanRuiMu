@@ -141,5 +141,8 @@ test('材质_新族材质齐全且同族参数取规格表', () => {
 
 test('街道细节_路灯灯罩统计可读出', () => {
   assert.ok(街道细节源.includes('路灯灯罩: lampHeadMatrices.length'));
-  assert.ok(街道细节源.includes('return { group, footprints, signalClock, signalIntersections, audioSignals, treeField, update, 统计 }'));
+  const 返回段 = 街道细节源.slice(街道细节源.indexOf('scene.add(group);'));
+  for (const 名 of ['group', 'footprints', 'signalClock', 'signalIntersections', 'audioSignals', 'treeField', 'update', '统计']) {
+    assert.ok(new RegExp(`(^|[\\s{,])\\s*${名}(?=[\\s,}])`, 'm').test(返回段), `街道细节返回对象缺 ${名}`);
+  }
 });

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { 计算车灯状态, 取光晕强度, 自动开灯 } from '../../../shared/domain/载具零件表.js';
+import { 安装载具细节 } from './载具细节.js';
 
 const 前照灯配置 = {
   color: 0xfff8ec,
@@ -81,4 +82,8 @@ function 取车辆光晕(档位) {
 
 function 按天气自动开灯(时段, 雨量) {
   return 自动开灯(时段, 雨量);
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  安装载具细节();
 }

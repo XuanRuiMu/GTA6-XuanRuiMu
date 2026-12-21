@@ -1,20 +1,21 @@
 import { 事件键码, 解析 } from './绑定.js';
+import { 载具转向别名表, 是交互动作, 是世界动词, 交互动作 as 取交互动作 } from '../../shared/domain/输入方案.js';
 import { 有模态面板 } from '../ui/模态面板.js';
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
+
+export { 是交互动作, 是世界动词, 取交互动作 };
 
 export const 输入源 = Object.freeze({
   键盘: '键盘',
   触屏: '触屏',
   手柄: '手柄',
-  双击: '双击',
-  键位: '键位'
+  双击: '双击'
 });
 
 const 动作降低 = new Map();
 const 数值表 = new Map();
 const 写入时刻 = new Map();
 const 视角 = { 偏航: 0, 俯仰: 0, 缩放: 0, 源: null };
-const 键位视角 = { 偏航: 0, 俯仰: 0 };
-let 交互候选 = false;
 const 边沿表 = [];
 const 动作监听 = new Map();
 const 上下文提供者 = new Set();
@@ -69,13 +70,13 @@ export function 取上下文() {
       const 值 = 提供者();
       if (Array.isArray(值)) for (const 项 of 值) 集.add(项);
       else if (typeof 值 === 'string') 集.add(值);
-    } catch {}
+    } catch (错误) { 记录静默异常('输入', '意图提供者失败', 错误, { 频控: 300 }); }
   }
   try {
     const 游戏 = globalThis.__game;
     const 模式 = 游戏?.controllerManager?.activeMode;
     if (typeof 模式 === 'string' && 模式 !== 'person') 集.add('载具');
-  } catch {}
+  } catch (错误) { 记录静默异常('输入', '载具意图探测失败', 错误, { 频控: 300 }); }
   if (有打开面板()) 集.add('界面');
   return 集;
 }
@@ -105,11 +106,27 @@ export function 清动作(源, 动作) {
   if (表) 表.delete(动作);
 }
 
+function 在载具() {
+  try {
+    const 模式 = globalThis.__game?.controllerManager?.activeMode;
+    return typeof 模式 === 'string' && 模式 !== 'person';
+  } catch {
+    return false;
+  }
+}
+
 export function 取(动作) {
   let 最大 = 0;
   for (const 表 of 数值表.values()) {
     const 值 = 表.get(动作);
     if (typeof 值 === 'number' && 值 > 最大) 最大 = 值;
+  }
+  const 别名 = 在载具() ? 载具转向别名表[动作] : undefined;
+  if (别名) {
+    for (const 表 of 数值表.values()) {
+      const 值 = 表.get(别名);
+      if (typeof 值 === 'number' && 值 > 最大) 最大 = 值;
+    }
   }
   return 最大;
 }
@@ -145,40 +162,17 @@ export function 视角累加(源, 偏航, 俯仰, 缩放 = 0) {
   写入时刻.set(源名, 现在());
 }
 
-export function 设交互候选(存在) {
-  交互候选 = Boolean(存在);
-}
-
-export function 有交互候选() {
-  return 交互候选;
-}
-
-export function 键位视角累加(偏航, 俯仰, 受交互门控 = false) {
-  const 横 = Number(偏航) || 0;
-  const 纵 = Number(俯仰) || 0;
-  if (横 === 0 && 纵 === 0) return false;
-  if (受交互门控 && 交互候选) return false;
-  键位视角.偏航 += 横;
-  键位视角.俯仰 += 纵;
-  活跃源 = 输入源.键位;
-  写入时刻.set(输入源.键位, 现在());
-  return true;
-}
-
 export function 取视角增量() {
-  const 键位 = 键位视角.偏航 !== 0 || 键位视角.俯仰 !== 0;
   const 结果 = {
-    偏航: 视角.偏航 + 键位视角.偏航,
-    俯仰: 视角.俯仰 + 键位视角.俯仰,
+    偏航: 视角.偏航,
+    俯仰: 视角.俯仰,
     缩放: 视角.缩放,
-    源: 视角.源 ?? (键位 ? 输入源.键位 : null)
+    源: 视角.源
   };
   视角.偏航 = 0;
   视角.俯仰 = 0;
   视角.缩放 = 0;
   视角.源 = null;
-  键位视角.偏航 = 0;
-  键位视角.俯仰 = 0;
   return 结果;
 }
 
@@ -206,6 +200,11 @@ export function 命中动作(事件) {
   return 解析(码, 取上下文());
 }
 
+export function 是交互输入(事件) {
+  if (事件 && 事件.repeat === true) return false;
+  return 是交互动作(命中动作(事件));
+}
+
 export function 标记锁定请求(事件) {
   锁定点击时刻 = Number.isFinite(Number(事件?.timeStamp)) ? Number(事件.timeStamp) : 现在();
   锁定点击指针 = Number.isInteger(事件?.pointerId) ? 事件.pointerId : null;
@@ -230,7 +229,7 @@ export function 推入边沿(动作) {
   if (监听列表) for (const 函数 of [...监听列表]) {
     try {
       函数();
-    } catch {}
+    } catch (错误) { 记录静默异常('输入', '意图回调失败', 错误, { 频控: 60 }); }
   }
 }
 
@@ -270,9 +269,6 @@ export function 重置() {
   视角.俯仰 = 0;
   视角.缩放 = 0;
   视角.源 = null;
-  键位视角.偏航 = 0;
-  键位视角.俯仰 = 0;
-  交互候选 = false;
   边沿表.length = 0;
   动作降低.clear();
 }

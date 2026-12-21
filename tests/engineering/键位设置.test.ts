@@ -220,3 +220,34 @@ test('可访问性_键位设置源码走输入方案且文案键已备好', () =
     '设置.键位.持握.左手'
   ]) assert.ok(文案已备(键), `文案缺少 ${键}`);
 });
+
+test('键位与输入设置_原生select清零并走共用下拉原语', () => {
+  const 键位源码 = readFileSync(`${项目根}client/ui/键位设置.ts`, 'utf8');
+  const 输入源码 = readFileSync(`${项目根}client/ui/输入设置界面.ts`, 'utf8');
+  const 反馈源码 = readFileSync(`${项目根}client/ui/意见反馈.ts`, 'utf8');
+  const 原语源码 = readFileSync(`${项目根}client/ui/自绘下拉.ts`, 'utf8');
+  for (const [名, 源码] of [['键位设置', 键位源码], ['输入设置界面', 输入源码], ['意见反馈', 反馈源码]] as const) {
+    assert.equal(/createElement\(\s*['"]select['"]\s*\)/.test(源码), false, `${名} 仍有原生 select 创建点`);
+    assert.equal(/createElement\(\s*['"]option['"]\s*\)/.test(源码), false, `${名} 仍有原生 option`);
+    assert.equal(/['"`]select['"`]/.test(源码), false, `${名} 仍在造 select 节点`);
+    assert.equal(/<select/i.test(源码), false, `${名} 仍在拼 select 标签`);
+    assert.equal(/new\s+Option\s*\(/.test(源码), false, `${名} 仍在用 new Option`);
+  }
+  assert.ok(键位源码.includes("from './自绘下拉.js'"));
+  assert.ok(输入源码.includes("from './自绘下拉.js'"));
+  assert.ok(反馈源码.includes("from './自绘下拉.js'"));
+  assert.ok(键位源码.includes('建选择行'));
+  assert.ok(原语源码.includes('export function 创建自绘下拉'));
+});
+
+test('输入设置_长按阈值与位移阈值有滑杆且写回触屏参数', () => {
+  const 源码 = readFileSync(`${项目根}client/ui/输入设置界面.ts`, 'utf8');
+  assert.ok(源码.includes("id: 'settings-input-longpress-ms'"), '长按阈值必须有设置滑杆');
+  assert.ok(源码.includes("id: 'settings-input-longpress-px'"), '长按位移阈值必须有设置滑杆');
+  assert.ok(源码.includes('值: 触屏.长按阈值毫秒') && 源码.includes('值: 触屏.长按位移像素'), '滑杆初值必须取当前触屏参数');
+  assert.ok(源码.includes('最小: 输入参数范围.长按阈值毫秒.最小') && 源码.includes('最大: 输入参数范围.长按位移像素.最大'), '滑杆范围必须取输入参数范围');
+  assert.ok(源码.includes('变更: (值) => 保存触屏({ 长按阈值毫秒: 值 })'), '长按阈值必须写回触屏参数');
+  assert.ok(源码.includes('变更: (值) => 保存触屏({ 长按位移像素: 值 })'), '长按位移必须写回触屏参数');
+  assert.ok(源码.includes('显示: (值) => `${Math.round(值)} ms`') && 源码.includes('显示: (值) => `${Math.round(值)} px`'), '滑杆必须显示毫秒与像素单位');
+  for (const 键 of ['设置.输入.长按阈值', '设置.输入.长按位移']) assert.ok(文案已备(键), `文案缺少 ${键}`);
+});

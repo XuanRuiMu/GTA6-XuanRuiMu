@@ -243,9 +243,7 @@ test('世界房间_成就领取发放现金且一次性', () => {
 
 test('世界房间_旧权威存档缺字段按空处理', () => {
   const 房间 = new 世界房间('旧档房', () => 1_700_000_000_000);
-  房间.加入('a', '甲', null);
-  const 结果 = 房间.恢复权威存档('a', { 槽位: '1' }, 初始玩家存档());
-  assert.equal(结果.ok, true);
+  房间.加入('a', '甲', 初始玩家存档());
   const 存档 = 房间.存档('a') as unknown as Record<string, unknown>;
   assert.equal(存档.成就, undefined);
   assert.equal(存档.室内探索, undefined);
@@ -260,9 +258,7 @@ test('世界房间_权威存档跨房间恢复成就', () => {
   const 源档 = 源房.存档('a') as unknown as Record<string, unknown>;
 
   const 目标房 = new 世界房间('目标房', () => 1_700_000_000_000);
-  目标房.加入('a', '甲', null);
-  const 结果 = 目标房.恢复权威存档('a', { 槽位: '1' }, 源档 as never);
-  assert.equal(结果.ok, true);
+  目标房.加入('a', '甲', 源档);
   const 存档 = 目标房.存档('a') as unknown as Record<string, unknown>;
   assert.ok(存档.成就);
   assert.deepEqual(存档.地名探索, ['haibin']);

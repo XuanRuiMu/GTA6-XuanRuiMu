@@ -29,6 +29,19 @@ export function 切片区间(总数: number, 每帧上限: number, 起点: numbe
   return { 起点: 起始, 终点, 下一帧起点: 终点 >= 总 ? 0 : 终点 };
 }
 
+export const 扫掠帧数阶梯: readonly number[] = Object.freeze([30, 45, 60]);
+
+export function 扫掠帧数(降级级: unknown): number {
+  const 级 = Math.min(扫掠帧数阶梯.length - 1, Math.max(0, Math.floor(Number(降级级) || 0)));
+  return 扫掠帧数阶梯[级];
+}
+
+export function 扫掠切片上限(总数: unknown, 降级级: unknown): number {
+  const 总 = Math.max(0, Math.floor(Number(总数) || 0));
+  if (总 === 0) return 0;
+  return Math.max(1, Math.ceil(总 / 扫掠帧数(降级级)));
+}
+
 export function 剔除判定(距平方: number, 半径平方: number, 当前在范围内: boolean): boolean | null {
   if (!Number.isFinite(距平方) || !Number.isFinite(半径平方)) return null;
   const 命中 = 距平方 < 半径平方;

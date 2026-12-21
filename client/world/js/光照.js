@@ -42,24 +42,60 @@ import {
   闪光环境增益
 } from '../../../shared/domain/天气.js';
 import { 取画质预设 } from '../../../shared/domain/画质档.js';
+import { 建阴影调度状态, 推进阴影调度, 记录阴影刷新成本, 阴影分摊表 } from '../../../shared/domain/性能预算.js';
 
-let 阴影刷新间隔 = 1;
-let 阴影帧序 = 0;
+const 阴影调度 = 建阴影调度状态();
+let 阴影最小间隔帧数 = 1;
+let 阴影分摊 = 阴影分摊表.medium;
+let 阴影应刷新 = true;
 const 原渲染阴影 = SunShadowNode.prototype.renderShadow;
-if (SunShadowNode.prototype.__带阴影刷新间隔 !== true) {
+if (SunShadowNode.prototype.__带阴影分摊 !== true) {
   SunShadowNode.prototype.renderShadow = function (帧) {
-    if (阴影刷新间隔 > 1 && 阴影帧序++ % 阴影刷新间隔 !== 0) return;
+    if (!阴影应刷新) return;
+    const 起 = performance.now();
     原渲染阴影.call(this, 帧);
+    记录阴影刷新成本(阴影调度, performance.now() - 起);
   };
-  SunShadowNode.prototype.__带阴影刷新间隔 = true;
+  SunShadowNode.prototype.__带阴影分摊 = true;
 }
 
 export function 设置阴影刷新间隔(值) {
-  阴影刷新间隔 = Math.max(1, Math.min(4, Math.floor(Number(值) || 1)));
+  阴影最小间隔帧数 = Math.max(1, Math.min(6, Math.floor(Number(值) || 1)));
 }
 
 export function 取阴影刷新间隔() {
-  return 阴影刷新间隔;
+  return 阴影最小间隔帧数;
+}
+
+export function 设置阴影分摊(配置) {
+  if (!配置) return;
+  阴影分摊 = {
+    每帧预算毫秒: Math.max(0, Number(配置.每帧预算毫秒) || 0),
+    最长间隔帧数: Math.max(1, Math.floor(Number(配置.最长间隔帧数) || 1)),
+    预估成本毫秒: Math.max(0, Number(配置.预估成本毫秒) || 0)
+  };
+}
+
+export function 取阴影分摊状态() {
+  return 阴影调度;
+}
+
+export function 重置阴影调度() {
+  阴影调度.刷新次数 = 0;
+  阴影调度.距刷新帧数 = 0;
+  阴影调度.余量毫秒 = 0;
+  阴影调度.顺延帧数 = 0;
+  阴影应刷新 = true;
+}
+
+export function 刷新阴影调度(帧时间毫秒, 目标帧时间毫秒) {
+  阴影应刷新 = 推进阴影调度(阴影调度, {
+    帧时间毫秒,
+    目标帧时间毫秒,
+    最小间隔帧数: 阴影最小间隔帧数,
+    配置: 阴影分摊
+  });
+  return 阴影应刷新;
 }
 
 const MIE_DIRECTIONAL_G = 0.7;
@@ -357,7 +393,8 @@ class 光照系统 {
     if (this.天气?.设置画质) this.天气.设置画质(预设);
   }
 
-  update(focusPos) {
+  update(focusPos, 帧时间毫秒 = 0, 目标帧时间毫秒 = 0) {
+    刷新阴影调度(帧时间毫秒, 目标帧时间毫秒);
     if (this.transition) {
       const now = performance.now();
       const t = Math.min(1, (now - this.transition.start) / (this.transition.seconds * 1000));
@@ -384,6 +421,7 @@ class 光照系统 {
     if (阴影.mapSize.x !== 边长 || 阴影.mapSize.y !== 边长) {
       阴影.mapSize.set(边长, 边长);
       阴影.needsUpdate = true;
+      重置阴影调度();
     }
     阴影.camera.near = 0.5;
     阴影.camera.far = Math.max(范围 * 0.4, 200);
@@ -391,8 +429,9 @@ class 光照系统 {
     this.设置画质(边长 >= 2048 ? 'high' : 边长 >= 1536 ? 'medium' : 'low');
   }
 
-  设置阴影刷新档(间隔) {
+  设置阴影刷新档(间隔, 分摊) {
     设置阴影刷新间隔(间隔);
+    设置阴影分摊(分摊);
   }
 
   设置雾密度倍率(倍率) {

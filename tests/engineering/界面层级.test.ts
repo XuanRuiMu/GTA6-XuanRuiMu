@@ -76,3 +76,12 @@ test('样式表实测层级跟表一致，且都压过游戏浮层', () => {
     }
   }
 });
+
+test('认证层压住入口层且打开认证时入口层保持可见', () => {
+  const 认证层 = 取层(读('client/ui/认证卡片.css'), 'z-index');
+  const 入口层 = 取层(读('client/ui/入口.css'), '#entry-screen');
+  assert.ok(认证层 > 入口层, `认证层 ${认证层} 必须压住入口层 ${入口层}`);
+  const 账号 = 读('client/ui/账号界面.ts');
+  const 冻结段 = 账号.slice(账号.indexOf('function 冻结入口'), 账号.indexOf('function 隐藏入口'));
+  assert.ok(!冻结段.includes("'hidden'"), '打开认证不许把入口层藏掉，背景要透出');
+});

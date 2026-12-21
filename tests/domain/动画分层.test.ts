@@ -30,7 +30,18 @@ test('骨骼分层_上下半身骨名不重叠且覆盖十七根主骨', () => {
 test('覆盖动作_瞄准开火换弹挥手受击', () => {
   for (const 名 of ['aim', 'fire', 'reload', 'wave', 'hit']) assert.ok(是覆盖动作(名), 名);
   for (const 名 of ['idle', 'walk', 'run', 'sprint', 'jump', 'swim']) assert.ok(!是覆盖动作(名), 名);
-  assert.deepEqual([...覆盖动作清单].sort(), ['aim', 'fire', 'hit', 'reload', 'wave']);
+  assert.deepEqual([...覆盖动作清单].sort(), ['aim', 'fire', 'hit', 'meleeKick', 'meleeLeft', 'meleeRight', 'reload', 'wave']);
+});
+
+test('覆盖动作_近战三片段入清单且保持落在零点二到零点三五秒', () => {
+  for (const 名 of ['meleeLeft', 'meleeRight', 'meleeKick']) {
+    assert.ok(是覆盖动作(名), 名);
+    const 保持 = 覆盖保持秒数(名, 0.42);
+    assert.ok(保持 >= 0.2 && 保持 <= 0.35, 名 + ' 保持 ' + 保持);
+  }
+  assert.equal(覆盖保持秒数('meleeKick', 0.55) <= 0.35, true);
+  assert.equal(覆盖保持秒数('meleeLeft', 0.1), 0.2, '过短片段保底零点二秒');
+  assert.equal(覆盖保持秒数('meleeLeft', 2), 0.35, '过长片段封顶零点三五秒');
 });
 
 test('循环动作_识别行走跑冲刺蹲泳', () => {

@@ -5,6 +5,7 @@ const net = require('node:net');
 const tls = require('node:tls');
 const fs = require('node:fs');
 const path = require('node:path');
+const { 记录静默异常 } = require('./静默异常.cjs');
 
 const { 模式表, 默认模式, 归一模式, 下一模式, 读取模式, 写入模式 } = require('./窗口模式.cjs');
 const { 建登录存储 } = require('./登录存储.cjs');
@@ -79,7 +80,7 @@ function 写入本地端口(端口) {
   try {
     fs.mkdirSync(path.dirname(本地端口路径()), { recursive: true });
     fs.writeFileSync(本地端口路径(), JSON.stringify({ 端口 }), { encoding: 'utf8' });
-  } catch {}
+  } catch (错误) { 记录静默异常('主进程', '端口文件写入失败', 错误); }
 }
 
 let 登录存储 = null;
@@ -99,7 +100,7 @@ function 读取版本() {
     try {
       const 清单 = JSON.parse(fs.readFileSync(path.join(根, 'package.json'), 'utf8'));
       if (typeof 清单.version === 'string' && 清单.version.length > 0) return 清单.version;
-    } catch {}
+    } catch (错误) { 记录静默异常('主进程', '版本清单读取失败', 错误, { 频控: 20 }); }
   }
   return app.getVersion();
 }
@@ -261,7 +262,7 @@ function 处理请求(请求, 响应) {
   let 路由 = 地址.pathname;
   try {
     路由 = decodeURIComponent(地址.pathname);
-  } catch {}
+  } catch (错误) { 记录静默异常('主进程', '路由解码失败', 错误, { 频控: 200 }); }
   if (路由 === '/健康检查' || 路由 === '/healthz') {
     响应.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
     响应.end(JSON.stringify({ 状态: 'ok', 版本: 读取版本() }));
@@ -300,7 +301,7 @@ function 尝端口(端口) {
     服务 = http.createServer(处理请求);
     服务.on('upgrade', 代理升级);
     服务.once('error', (错误) => {
-      try { 服务.close(); } catch {}
+      try { 服务.close(); } catch (错误) { 记录静默异常('主进程', '服务关闭失败', 错误, { 频控: 20 }); }
       if (错误 && 错误.code === 'EADDRINUSE') { 失败(错误); return; }
       失败(错误);
     });
@@ -330,7 +331,7 @@ async function 启动服务() {
 }
 
 function 拦截快捷键(窗口) {
-  窗口.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
+  窗口.webContents.setVisualZoomLevelLimits(1, 1).catch((错误) => { 记录静默异常('主进程', '缩放级别限制失败', 错误); });
   窗口.webContents.on('before-input-event', (事件, 输入) => {
     const 键 = String(输入.key).toLowerCase();
     const 控制 = 输入.control || 输入.meta;

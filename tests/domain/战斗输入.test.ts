@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 创建战斗输入总线, 合并战斗输入, 扳机判定开火, 武器可连发, 武器连发间隔毫秒, 开火事件名, 是枪械武器, 战斗视角灵敏度, 开火扳机阈值, 瞄准续命毫秒, type 战斗派发事件 } from '../../client/ui/战斗输入.js';
+import { 创建战斗输入总线, 合并战斗输入, 扳机判定开火, 武器可连发, 武器连发间隔毫秒, 开火事件名, 是枪械武器, 战斗视角灵敏度, 开火扳机阈值, 瞄准续命毫秒, 近战长按阈值毫秒, type 战斗派发事件 } from '../../client/ui/战斗输入.js';
 import { 默认手柄参数 } from '../../client/ui/手柄参数.js';
 
 function 建总线(武器 = 'smg', 事件: 战斗派发事件[] = [], 取弹药?: () => unknown) {
@@ -243,4 +243,99 @@ test('战斗输入_空弹匣松开再按可再次干响且始终不出枪', () =
   弹匣 = 2;
   总线.设置键鼠({ 射击: true });
   assert.deepEqual(事件.map(事 => 事.类型), ['空弹匣', '开火']);
+});
+
+test('战斗输入_瞄准模式按住与切换两态都按设置生效', async () => {
+  const { 安装键鼠战斗输入 } = await import('../../client/ui/战斗输入.js');
+  const { 注册上下文 } = await import('../../client/input/意图.js');
+  const 环境 = 假战斗环境();
+  const 总线 = 创建战斗输入总线({ 派发: () => {}, 现在: () => 0, 取武器: () => 'pistol' });
+  const 注销 = 注册上下文(() => ['战斗']);
+  const 按下 = (时间: number) => 环境.派发('pointerdown', { type: 'pointerdown', button: 2, target: 环境.画布, timeStamp: 时间 });
+  const 松开 = (时间: number) => 环境.派发('pointerup', { type: 'pointerup', button: 2, target: 环境.画布, timeStamp: 时间 });
+  let 模式 = '按住';
+  try {
+    const 手柄 = 安装键鼠战斗输入({ 总线, 文档: 环境.文档 as unknown as Document, 窗口: 环境.窗口 as unknown as Window, 取指针降级: () => true, 取瞄准模式: () => 模式 });
+    按下(1);
+    assert.equal(总线.取状态().瞄准, true, '按住模式：按下即开镜');
+    松开(2);
+    assert.equal(总线.取状态().瞄准, false, '按住模式：松手收镜');
+
+    模式 = '切换';
+    按下(3);
+    assert.equal(总线.取状态().瞄准, true, '切换模式：点一次持续瞄准');
+    松开(4);
+    assert.equal(总线.取状态().瞄准, true, '切换模式：抬手不解除');
+    按下(5);
+    assert.equal(总线.取状态().瞄准, false, '切换模式：再点一次解除');
+    松开(6);
+    assert.equal(总线.取状态().瞄准, false);
+    手柄.销毁();
+  } finally {
+    注销();
+  }
+});
+
+test('战斗输入_瞄准模式缺省为按住且非法值回落到按住', async () => {
+  const 参数 = await import('../../client/input/输入参数.js');
+  assert.equal(参数.默认鼠标参数.瞄准模式, '按住');
+  assert.equal(参数.归一化鼠标参数({}).瞄准模式, '按住');
+  assert.equal(参数.归一化鼠标参数({ 瞄准模式: '切换' }).瞄准模式, '切换');
+  assert.equal(参数.归一化鼠标参数({ 瞄准模式: '胡说' }).瞄准模式, '按住');
+  assert.equal(参数.归一化触屏参数({}).瞄准按钮语义, '混合');
+  assert.equal(参数.归一化触屏参数({ 瞄准按钮语义: '点击切换' }).瞄准按钮语义, '点击切换');
+  assert.equal(参数.归一化触屏参数({ 瞄准按钮语义: '胡说' }).瞄准按钮语义, '混合');
+  assert.equal(参数.归一化触屏参数({}).显示瞄准按钮, true);
+  assert.equal(参数.归一化触屏参数({}).一键开镜开火, false);
+  assert.equal(参数.归一化触屏参数({}).显示交互按钮, true);
+  assert.equal(参数.归一化触屏参数({}).瞄准长按毫秒, 180);
+});
+
+test('战斗输入_空手按住给出蓄力环所需的按住毫秒', () => {
+  const { 总线, 走 } = 建总线('fists');
+  assert.deepEqual(总线.取近战蓄力(), { 按住: false, 按住毫秒: 0 });
+  总线.设置键鼠({ 射击: true });
+  assert.deepEqual(总线.取近战蓄力(), { 按住: true, 按住毫秒: 0 });
+  走(110);
+  assert.deepEqual(总线.取近战蓄力(), { 按住: true, 按住毫秒: 110 });
+  走(110);
+  assert.deepEqual(总线.取近战蓄力(), { 按住: true, 按住毫秒: 220 });
+  总线.设置键鼠({ 射击: false });
+  assert.deepEqual(总线.取近战蓄力(), { 按住: false, 按住毫秒: 0 }, '抬手即收环');
+});
+
+test('战斗输入_蓄力到点先出重击再收环且不补轻击', () => {
+  const { 总线, 事件, 走 } = 建总线('fists');
+  总线.设置键鼠({ 射击: true });
+  走(近战长按阈值毫秒 - 1);
+  总线.每帧();
+  assert.equal(事件.filter(事 => 事.类型 === '近战').length, 0);
+  走(1);
+  总线.每帧();
+  assert.deepEqual(事件.filter(事 => 事.类型 === '近战'), [{ 类型: '近战', 来源: '键鼠', 招式: '重击' }]);
+  总线.设置键鼠({ 射击: false });
+  assert.equal(事件.filter(事 => 事.类型 === '近战').length, 1, '重击后抬手不得补轻击');
+  assert.deepEqual(总线.取近战蓄力(), { 按住: false, 按住毫秒: 0 });
+});
+
+test('战斗输入_短按只出轻击且蓄力窗口随销毁归零', () => {
+  const { 总线, 事件, 走 } = 建总线('fists');
+  总线.设置键鼠({ 射击: true });
+  走(近战长按阈值毫秒 - 60);
+  总线.设置键鼠({ 射击: false });
+  assert.deepEqual(事件.filter(事 => 事.类型 === '近战'), [{ 类型: '近战', 来源: '键鼠', 招式: '轻击' }]);
+  assert.deepEqual(总线.取近战蓄力(), { 按住: false, 按住毫秒: 0 });
+  总线.设置键鼠({ 射击: true });
+  走(30);
+  总线.销毁();
+  assert.deepEqual(总线.取近战蓄力(), { 按住: false, 按住毫秒: 0 });
+});
+
+test('战斗输入_持枪按枪械计时不进入近战蓄力', () => {
+  const { 总线, 事件, 走 } = 建总线('pistol');
+  总线.设置键鼠({ 射击: true });
+  走(近战长按阈值毫秒 + 40);
+  总线.每帧();
+  assert.equal(事件.filter(事 => 事.类型 === '近战').length, 0);
+  assert.deepEqual(总线.取近战蓄力(), { 按住: false, 按住毫秒: 0 });
 });

@@ -27,7 +27,10 @@ test('回边_软锁_认证卡有明确关闭入口且按来源分流', () => {
   assert.ok(源码.includes("元素('rz-close')?.addEventListener('click', 请求关闭);"));
   assert.ok(源码.includes("const 键 = 来源 === '游戏' ? '暂停.返回游戏' : '认证.关闭';"), '两种来源语义必须区分');
   const 键段 = 源码.slice(源码.indexOf("document.addEventListener('keydown', event => {"), 源码.indexOf('元素(\'rz-close\')'));
-  assert.ok(/if \(元素\('rz-country-pop'\) \?\? 元素\('rz-calendar-pop'\)\) \{ 关闭浮层\(\); return; \}[\s\S]*?请求关闭\(\);/.test(键段), 'Esc 先关浮层再关整卡');
+  assert.ok(/if \(有展开下拉\(\) \|\| 元素\('rz-calendar-pop'\)\) \{ 关闭浮层\(\); return; \}[\s\S]*?请求关闭\(\);/.test(键段), 'Esc 先关浮层再关整卡');
+  const 原语 = 读('client/ui/自绘下拉.ts');
+  assert.ok(/export function 有展开下拉\(\): boolean/.test(原语), '浮层是否展开由共用原语如实报告');
+  assert.ok(原语.includes('展开集合.size > 0'), '原语要如实报告是否有浮层展开');
   const 账号 = 读('client/ui/账号界面.ts');
   assert.ok(账号.includes("卡片?.打开('登录', '入口')"));
   assert.ok(账号.includes("卡片?.打开(模式, '游戏')"));
@@ -58,8 +61,9 @@ test('回边_成功收场_不许空 catch 吞异常', () => {
   const 段 = 源码.slice(源码.indexOf('function 进入游戏或报错'), 源码.indexOf('async function 提交登录'));
   assert.ok(!/catch\s*\{\s*\}/.test(段), '空 catch 一律不许留');
   assert.ok(段.includes("console.error('GTA6_AUTH_ENTER_GAME_FAILED'"), '进入游戏失败必须报错级日志');
-  assert.ok(段.includes("console.warn('GTA6_AUTH_FLY_CLONE_FAILED'"), '克隆失败必须告警级日志');
-  assert.ok(段.includes("console.warn('GTA6_AUTH_FLY_FAILED'"), '飞行动画失败必须告警级日志');
+  assert.ok(段.includes("记录静默异常('认证', '定格层克隆失败'"), '克隆失败必须错误级日志并计数');
+  assert.ok(段.includes("记录静默异常('认证', '飞卡动画失败'"), '飞行动画失败必须错误级日志并计数');
+  assert.ok(!/console\.warn\('[A-Z_]+'/.test(段), '装饰动画失败不许只打警告（警告会被当成 0 error 漏掉）');
   assert.ok(段.includes("显示错误(取文本('操作失败'))"), '失败必须给用户可见错误');
   assert.ok(段.indexOf('进入游戏或报错()') > 0 && 段.indexOf('飞行定格层') > 段.indexOf('进入游戏或报错()'), '先确保进入再跑装饰动画');
 });
@@ -108,12 +112,17 @@ test('回边_断点外距单调收窄', () => {
   }
 });
 
-test('回边_区号浮层不出视口', () => {
-  const 源码 = 读('client/ui/认证卡片.ts');
-  const 段 = 源码.slice(源码.indexOf('function 定位浮层'), 源码.indexOf('function 打开区号列表'));
-  assert.ok(段.includes('浮层.style.maxHeight'), '浮层必须按可用空间限高');
-  assert.ok(/Math\.max\(边距, Math\.min\(顶, 视高 - 高 - 边距\)\)/.test(段), '顶部必须夹在视口内');
-  assert.ok(段.includes('放上'), '下方放不下时要翻到上方');
+test('回边_区号浮层不出视口', async () => {
+  const 原语 = 读('client/ui/自绘下拉.ts');
+  assert.ok(原语.includes('浮层.style.maxHeight'), '浮层必须按可用空间限高');
+  assert.ok(/Math\.max\(浮层边距, Math\.min\(顶, 视口\.高 - 高 - 浮层边距\)\)/.test(原语), '顶部必须夹在视口内');
+  assert.ok(原语.includes('放上'), '下方放不下时要翻到上方');
+  const 定位 = await import('../../client/ui/自绘下拉.js');
+  const 翻上 = 定位.计算浮层位置({ 上: 500, 下: 540, 左: 20, 宽: 180 }, { 宽: 200, 高: 150 }, { 宽: 800, 高: 600 });
+  assert.equal(翻上.方向, '上', '下方放不下时要翻到上方');
+  assert.ok(翻上.顶 >= 8 && 翻上.顶 <= 600 - 150 - 8, '顶部必须夹在视口内');
+  const 侧边 = 定位.计算浮层位置({ 上: 100, 下: 140, 左: 790, 宽: 180 }, { 宽: 200, 高: 150 }, { 宽: 800, 高: 600 });
+  assert.ok(侧边.左 >= 8 && 侧边.左 + 200 <= 800, '浮层不得横向出视口');
 });
 
 test('回边_双指缩放不当键盘', () => {
@@ -148,4 +157,25 @@ test('回边_离线缓存只预缓存轻量封面', () => {
   assert.ok(源码.includes("'./images/login-cover-1376.webp'"));
   assert.ok(源码.includes("'./images/login-cover-688.webp'"));
   assert.ok(!源码.includes("login-cover.jpg"), '738KB JPEG 不许再进预缓存');
+});
+
+test('回边_收尾不残留inert且面板不靠绝对定位', () => {
+  const 源码 = 读('client/ui/认证卡片.ts');
+  const 收尾 = 源码.slice(源码.indexOf('function 收尾(): void'), 源码.indexOf('function 过渡毫秒'));
+  assert.ok(收尾.includes('面.hidden = 面 !== 活动;'), '收尾才隐藏旧面板');
+  assert.ok(收尾.includes('同步可交互();'), '收尾必须摘 inert 与 aria-hidden');
+  const 可交互 = 源码.slice(源码.indexOf('function 同步可交互'), 源码.indexOf('function 撤销收尾'));
+  assert.ok(可交互.includes("面.toggleAttribute('inert', 离场中);"), '只有离场中的面才 inert');
+  assert.ok(可交互.includes("面.removeAttribute('aria-hidden');"), '活动面必须摘 aria-hidden');
+  assert.ok(源码.includes('撤销收尾();'), '每次切面板先撤销上一轮收尾，不许叠半截状态');
+  assert.ok(源码.includes("面.addEventListener('transitionend', 监听)"), '收尾由过渡结束驱动');
+  assert.ok(!源码.includes('切换毫秒'), 'JS 不再另存一份时长，时长只从 CSS 读');
+  const 样式 = 读('client/ui/认证卡片.css');
+  const 面块 = 样式.slice(样式.indexOf('.rz-面 {'), 样式.indexOf('.rz-面[hidden]'));
+  assert.ok(!面块.includes('position: absolute'), '面板留在槽位里参与布局');
+  for (const 位置 of ['位-中', '位-左', '位-右', '位-同']) {
+    const 起 = 样式.indexOf(`.rz-面.${位置} {`);
+    assert.ok(起 >= 0, `缺 ${位置} 规则`);
+    assert.ok(!样式.slice(起, 样式.indexOf('}', 起)).includes('position: absolute'), `${位置} 不许绝对定位`);
+  }
 });

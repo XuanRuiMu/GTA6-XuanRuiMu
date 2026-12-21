@@ -23,7 +23,9 @@ export default tseslint.config(
         CustomEvent: 'readonly', Event: 'readonly', Image: 'readonly', getComputedStyle: 'readonly',
         history: 'readonly', innerHeight: 'readonly', innerWidth: 'readonly', location: 'readonly',
         matchMedia: 'readonly', requestAnimationFrame: 'readonly', sessionStorage: 'readonly',
-        OffscreenCanvas: 'readonly', btoa: 'readonly', atob: 'readonly'
+        OffscreenCanvas: 'readonly', btoa: 'readonly', atob: 'readonly',
+        KeyboardEvent: 'readonly', PerformanceObserver: 'readonly', GPUDevice: 'readonly',
+        createImageBitmap: 'readonly', devicePixelRatio: 'readonly'
       }
     },
     rules: { 'no-undef': 'error', 'no-use-before-define': ['error', { variables: true, functions: false, classes: true }] }

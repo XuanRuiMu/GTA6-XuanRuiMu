@@ -1,5 +1,6 @@
 import { 取文本 } from '../locales/index.js';
 import { 建元素, 建统计行, 确保玩法样式, 格式化毫秒 } from './玩法样式.js';
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 export type 街机快照视图 = {
   场地id?: unknown;
@@ -163,7 +164,7 @@ export class 电子游戏界面 {
     const 相对 = (事件.clientX - 边界.left) / Math.max(1, 边界.width);
     this.左 = 相对 < 0.45;
     this.右 = 相对 > 0.55;
-    try { 目标.setPointerCapture(事件.pointerId); } catch {}
+    try { 目标.setPointerCapture(事件.pointerId); } catch (错误) { 记录静默异常('界面', '指针捕获失败', 错误, { 频控: 300 }); }
   }
 
   private 处理指针松开(): void {

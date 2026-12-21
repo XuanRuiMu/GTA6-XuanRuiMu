@@ -22,7 +22,9 @@ import {
   轻击段表,
   重击定义,
   近战基础表,
-  连段窗口毫秒
+  连段窗口毫秒,
+  体力输出系数,
+  体力输出参数
 } from '../../shared/domain/近战领域.js';
 
 const 动作名 = ['格挡', '闪避', '反击', '擒拿', '锁喉'] as const;
@@ -181,6 +183,28 @@ test('锁喉连打_统一伤害值_八次致昏_体力不足与非有限输入�
   assert.equal(锁喉连打({ 体力: 100, 连打次数: -1 }).通过, false);
   assert.equal(锁喉连打({ 体力: Number.NaN }).通过, false);
   assert.equal(锁喉连打({ 体力: 100, 连打次数: '二' as unknown as number }).通过, false);
+});
+
+test('体力输出系数_数值表口径且边界夹取与单调不增', () => {
+  assert.equal(体力输出参数.体力上限, 100);
+  assert.equal(体力输出参数.最低系数, 0.6);
+  assert.equal(体力输出系数(体力输出参数.体力上限), 1);
+  assert.equal(体力输出系数(体力输出参数.体力上限 * 2), 1);
+  assert.equal(体力输出系数(0), 体力输出参数.最低系数);
+  assert.equal(体力输出系数(-1), 体力输出参数.最低系数);
+  assert.equal(体力输出系数(Number.NaN), 体力输出参数.最低系数);
+  let 上次 = Number.NEGATIVE_INFINITY;
+  for (let 体力 = 0; 体力 <= 体力输出参数.体力上限; 体力 += 1) {
+    const 系数 = 体力输出系数(体力);
+    assert.ok(系数 >= 上次 - 1e-12, '体力上升时输出系数不得下降');
+    上次 = 系数;
+  }
+  let 倒上次 = Number.POSITIVE_INFINITY;
+  for (let 体力 = 体力输出参数.体力上限; 体力 >= 0; 体力 -= 1) {
+    const 系数 = 体力输出系数(体力);
+    assert.ok(系数 <= 倒上次 + 1e-12, '体力下降时输出系数不得上升');
+    倒上次 = 系数;
+  }
 });
 
 test('连段循环_第四击回到第一段而不是无限终结技', () => {

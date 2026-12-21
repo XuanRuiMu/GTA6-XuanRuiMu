@@ -1,349 +1,307 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 世界房间 } from '../../server/world/世界房间.js';
-import { 校验和 } from '../../shared/domain/存档.js';
-import { 原生任务表 } from '../../shared/domain/任务数据.js';
-import { 商店表 } from '../../shared/domain/商店实体.js';
+import { 世界位置转局部, 室内场所表 } from '../../shared/domain/室内场所.js';
+import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
+import { 建规范快照, 还原玩家存档 } from '../../server/persistence/存档库.js';
+import { 导出玩家存档, 初始玩家存档, type 玩家存档, type 玩家状态 } from '../../shared/domain/玩家状态.js';
+import type { 玩家全量快照 } from '../../shared/domain/快照校验.js';
+import { 车库点位表 } from '../../shared/domain/车库领域.js';
 
 const 玩家编号 = '读档';
 
-function 建房() {
+function 建房(种子: Partial<玩家存档> | null = null) {
   const 现在 = { 值: 4_000_000 };
-  const 房间 = new 世界房间('读档测试房', () => 现在.值, () => 0.5, () => {});
-  const 玩家 = 房间.加入(玩家编号, '测试者', { cash: 1000, bank: 2000 });
-  return { 现在, 房间, 玩家 };
+  const 日志: Array<{ 级别: string; 事件: string; 细节: Record<string, unknown> }> = [];
+  const 房间 = new 世界房间('读档测试房', () => 现在.值, () => 0.5, (级别, 事件, 细节) => { 日志.push({ 级别, 事件, 细节: 细节 ?? {} }); });
+  const 玩家 = 房间.加入(玩家编号, '测试者', 种子 ? { ...初始玩家存档(), ...种子 } : null);
+  return { 现在, 房间, 玩家, 日志 };
 }
 
-const 首个任务 = 原生任务表[0];
-const 第二个任务 = 原生任务表[1];
-
-function 空任务存档(): Record<string, unknown> {
-  return { 版本: 1, 活动任务: null, 任务: {}, 已错过: [] };
+function 快照(房间: 世界房间, id = 玩家编号): 玩家全量快照 {
+  const 存档 = 房间.存档(id);
+  assert.ok(存档);
+  return 建规范快照(id, 存档, 0, 4_000_000);
 }
 
-function 任务存档() {
-  return {
-    版本: 1,
-    活动任务: 首个任务.id,
-    任务: {
-      [首个任务.id]: { 状态: '进行中', 步骤: 2, 检查点: 2, 步骤开始: 4_000_000, 任务开始: 4_000_000, 失败次数: 0, 死亡次数: 0, 失败原因: null, 已领奖: false, 跳过次数: 0 },
-      [第二个任务.id]: { 状态: '已完成', 步骤: 第二个任务.步骤.length, 检查点: 第二个任务.步骤.length, 步骤开始: 4_000_000, 任务开始: 4_000_000, 失败次数: 0, 死亡次数: 0, 失败原因: null, 已领奖: true, 跳过次数: 0 }
-    },
-    已错过: []
-  };
+function 按快照加入(房间: 世界房间, id: string, 快照值: 玩家全量快照): 玩家状态 {
+  return 房间.加入(id, '测试者', 还原玩家存档(快照值), undefined, {
+    位置: 快照值.位置,
+    朝向: 快照值.朝向,
+    室内: 快照值.室内,
+    本地模式: 快照值.本地模式,
+    载具: 快照值.载具,
+    存档槽位: 快照值.存档槽位,
+    游玩秒数: 快照值.游玩秒数,
+    地名: 快照值.地名
+  });
 }
 
-function 构造内容(覆盖: Record<string, unknown> = {}) {
-  return {
-    位置: { x: 120.5, y: 1.2, z: -340.25 },
-    朝向: 1.57,
-    现金: 48250,
-    银行: 12000,
-    武器: { fists: { magazine: 0, reserve: 0 }, pistol: { magazine: 7, reserve: 40 } },
-    收藏: ['收藏卡-01', '杂志-01'],
-    载具: 'car-1',
-    原生任务存档: 空任务存档(),
-    ...覆盖
-  };
+function 布置来源(玩家: 玩家状态) {
+  玩家.position = { x: 120.5, y: 1.2, z: -340.25 };
+  玩家.heading = 1.57;
+  玩家.cash = 800;
+  玩家.bank = 7200;
+  玩家.weapons = { fists: { magazine: 0, reserve: 0 }, pistol: { magazine: 7, reserve: 40 } };
+  玩家.weapon = 'pistol';
+  玩家.物品栏 = { 槽: [{ 物品id: 'food', 数量: 2 }], 修订: 玩家.物品栏.修订 + 1 };
+  玩家.收藏条目 = ['收藏卡-01', '杂志-01'];
+  玩家.missionProgress = { 'welcome-vice-city': 1 };
+  玩家.任务步骤 = { 'welcome-vice-city': 2 };
 }
 
-function 消息(内容: Record<string, unknown>, 覆盖: Record<string, unknown> = {}) {
-  return { 版本: 1, 校验: 校验和(JSON.stringify(内容)), 内容, ...覆盖 };
-}
+test('读档_按全量快照唯一还原位置朝向经济武器收藏与任务', () => {
+  const 来源 = 建房();
+  布置来源(来源.玩家);
+  const 值 = 快照(来源.房间);
 
-function 记住(player: { position: { x: number; y: number; z: number }; cash: number; bank: number; weapons: Record<string, unknown>; 收藏条目: string[] }) {
-  return { 位置: { ...player.position }, 现金: player.cash, 银行: player.bank, 武器: structuredClone(player.weapons), 收藏: [...player.收藏条目] };
-}
-
-test('读档_完整恢复把位置现金武器收藏载具和任务一起落地', () => {
-  const { 房间 } = 建房();
-  const 内容 = 构造内容({ 原生任务存档: 任务存档() });
-  const 结果 = 房间.恢复存档(玩家编号, 消息(内容));
-  assert.equal(结果.ok, true);
-  if (!结果.ok) return;
-  assert.deepEqual(结果.回执.恢复, ['位置', '朝向', '现金', '银行存款', '武器', '收藏', '任务进度', '载具']);
-  assert.deepEqual(结果.回执.降级, []);
-  const 自身 = 房间.快照(玩家编号).self!;
-  assert.deepEqual(自身.position, { x: 120.5, y: 1.2, z: -340.25 });
-  assert.equal(自身.heading, 1.57);
-  assert.equal(自身.cash, 999);
-  assert.equal(自身.bank, 12000 + 48250 - 999);
-  assert.equal(自身.vehicleId, 'car-1');
-  assert.deepEqual([...自身.收藏!].sort(), ['收藏卡-01', '杂志-01'].sort());
-  assert.equal(结果.回执.任务.进行中, 首个任务.id);
-  assert.equal(结果.回执.任务.已完成, 1);
+  const 目标 = new 世界房间('读档目标房', () => 4_000_000, () => 0.5);
+  const 恢复 = 按快照加入(目标, 玩家编号, 值);
+  assert.deepEqual(恢复.position, 值.位置);
+  assert.equal(恢复.heading, 值.朝向);
+  assert.equal(恢复.cash, 800);
+  assert.equal(恢复.bank, 7200);
+  assert.deepEqual(恢复.weapons.pistol, { magazine: 7, reserve: 40 });
+  assert.equal(恢复.weapon, 'pistol');
+  assert.deepEqual(恢复.物品栏.槽, [{ 物品id: 'food', 数量: 2 }]);
+  assert.deepEqual([...恢复.收藏条目].sort(), ['收藏卡-01', '杂志-01'].sort());
+  assert.equal(恢复.missionProgress['welcome-vice-city'], 1);
+  assert.equal(恢复.任务步骤['welcome-vice-city'], 2);
 });
 
-test('读档_恢复后位置与现金精确等于存档值', () => {
-  const { 房间 } = 建房();
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({ 位置: { x: -1858.3, y: 0, z: -2986.6 }, 现金: 3, 银行: 0, 载具: '', 朝向: 0 })));
+test('读档_客户端载荷里的位置现金武器与任务不参与还原', () => {
+  const 来源 = 建房();
+  布置来源(来源.玩家);
+  const 值 = 快照(来源.房间);
+  const 目标 = new 世界房间('读档目标房', () => 4_000_000, () => 0.5);
+  按快照加入(目标, 玩家编号, 值);
+  const 解析 = 解析客户端消息(JSON.stringify({
+    type: 'save:load',
+    槽位: '1',
+    内容: {
+      位置: { x: 999, y: 0, z: 999 },
+      朝向: 3.1,
+      现金: 1e12,
+      银行: 1e12,
+      武器: { pistol: { magazine: 999, reserve: 100000 } },
+      收藏: ['不存在'],
+      载具: 'car-1',
+      原生任务存档: { 版本: 1, 活动任务: null, 任务: {}, 已错过: [] }
+    }
+  }));
+  assert.ok(解析);
+  const 结果 = 目标.查看存档槽位(玩家编号, '1', 还原玩家存档(值));
   assert.equal(结果.ok, true);
-  const 自身 = 房间.快照(玩家编号).self!;
-  assert.deepEqual(自身.position, { x: -1858.3, y: 0, z: -2986.6 });
-  assert.equal(自身.cash, 3);
-  assert.equal(自身.bank, 0);
-  assert.equal(结果.ok && 结果.回执.现金, 3);
+  const 玩家 = 目标.玩家.get(玩家编号)!;
+  assert.deepEqual(玩家.position, 值.位置);
+  assert.equal(玩家.heading, 值.朝向);
+  assert.equal(玩家.cash, 800);
+  assert.equal(玩家.bank, 7200);
+  assert.deepEqual(玩家.weapons.pistol, { magazine: 7, reserve: 40 });
+  assert.deepEqual(玩家.收藏条目.sort(), ['收藏卡-01', '杂志-01'].sort());
+  assert.deepEqual(结果.ok ? 结果.回执.越权 : null, []);
 });
 
-test('读档_恢复后物品栏数量与存档逐把武器一致', () => {
-  const { 房间 } = 建房();
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({ 武器: { fists: { magazine: 0, reserve: 0 }, pistol: { magazine: 7, reserve: 40 }, smg: { magazine: 30, reserve: 90 } } })));
-  assert.equal(结果.ok, true);
-  const 武器 = 房间.快照(玩家编号).self!.weapons as Record<string, { magazine: number; reserve: number }>;
-  assert.deepEqual(武器.pistol, { magazine: 7, reserve: 40 });
-  assert.deepEqual(武器.smg, { magazine: 30, reserve: 90 });
-  assert.equal(结果.ok && 结果.回执.武器, 3);
-});
-
-test('读档_物品栏数组形式按备弹恢复', () => {
-  const { 房间 } = 建房();
-  const 内容 = 构造内容({ 物品栏: [{ 物品: 'pistol', 数量: 42 }, { 物品: 'pistol', 数量: 8 }] });
-  delete (内容 as Record<string, unknown>).武器;
-  const 结果 = 房间.恢复存档(玩家编号, 消息(内容));
-  assert.equal(结果.ok, true);
-  const 武器 = 房间.快照(玩家编号).self!.weapons as Record<string, { magazine: number; reserve: number }>;
-  assert.deepEqual(武器.pistol, { magazine: 0, reserve: 50 });
-});
-
-test('读档_恢复后任务进度与存档一致且能继续推进', () => {
-  const { 房间 } = 建房();
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({ 原生任务存档: 任务存档() })));
-  assert.equal(结果.ok, true);
-  const 任务 = 房间.快照(玩家编号).missions ?? [];
-  const 进行中 = 任务.find(项 => 项[0] === 首个任务.id);
-  assert.ok(进行中);
-  assert.equal(进行中![1], 2);
-  assert.equal(进行中![2], 2);
-  const 已完成 = 任务.find(项 => 项[0] === 第二个任务.id);
-  assert.ok(已完成);
-  assert.equal(已完成![1], 3);
-  assert.equal(已完成![2], 第二个任务.步骤.length);
-});
-
-test('读档_缺字段明确拒绝且不改动任何状态', () => {
+test('读档_手动槽只读回执不移动玩家且权威标记为服务端', () => {
   const { 房间, 玩家 } = 建房();
-  const 恢复前 = 记住(玩家);
-  const 内容 = 构造内容();
-  delete (内容 as Record<string, unknown>).位置;
-  const 结果 = 房间.恢复存档(玩家编号, 消息(内容));
-  assert.equal(结果.ok, false);
-  assert.equal(结果.ok === false && 结果.原因, '缺少位置');
-  assert.equal(结果.ok === false && 结果.说明, '存档缺少有效的角色位置');
-  assert.deepEqual(记住(玩家), 恢复前);
-});
-
-test('读档_越界字段逐项明确拒绝', () => {
-  const { 房间, 玩家 } = 建房();
-  const 恢复前 = 记住(玩家);
-  const 用例: Array<[Record<string, unknown>, string]> = [
-    [{ 现金: 2_000_000_000 }, '现金越界'],
-    [{ 银行: -1 }, '银行越界'],
-    [{ 位置: { x: 9000, y: 1, z: 0 } }, '位置越界'],
-    [{ 位置: { x: 0, y: 9000, z: 0 } }, '位置越界'],
-    [{ 武器: { pistol: { magazine: 99, reserve: 0 } } }, '武器越界'],
-    [{ 武器: { 火箭筒: { magazine: 1, reserve: 1 } } }, '武器越界'],
-    [{ 收藏: ['不存在的收藏'] }, '收藏越界'],
-    [{ 载具: 'x'.repeat(80) }, '载具越界'],
-    [{ 原生任务存档: { 版本: 9, 活动任务: null, 任务: {}, 已错过: [] } }, '任务存档越界']
-  ];
-  for (const [覆盖, 原因] of 用例) {
-    const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容(覆盖)));
-    assert.equal(结果.ok, false, JSON.stringify(覆盖));
-    assert.equal(结果.ok === false && 结果.原因, 原因, JSON.stringify(覆盖));
-  }
-  assert.deepEqual(记住(玩家), 恢复前);
-});
-
-test('读档_版本不符三种情况各自给出原因', () => {
-  const { 房间 } = 建房();
-  const 内容 = 构造内容();
-  const 缺版本 = 房间.恢复存档(玩家编号, { 校验: 校验和(JSON.stringify(内容)), 内容 });
-  assert.equal(缺版本.ok === false && 缺版本.原因, '缺少版本');
-  const 过新 = 房间.恢复存档(玩家编号, 消息(内容, { 版本: 2 }));
-  assert.equal(过新.ok === false && 过新.原因, '版本过新');
-  assert.equal(过新.ok === false && 过新.说明, '存档来自更新的版本，无法读取');
-  const 过旧 = 房间.恢复存档(玩家编号, 消息(内容, { 版本: 0 }));
-  assert.equal(过旧.ok === false && 过旧.原因, '版本过旧');
-});
-
-test('读档_校验不符拒绝且不改动任何状态', () => {
-  const { 房间, 玩家 } = 建房();
-  const 恢复前 = 记住(玩家);
-  const 内容 = 构造内容();
-  const 消息体 = 消息(内容);
-  (内容 as Record<string, unknown>).现金 = 999999;
-  const 结果 = 房间.恢复存档(玩家编号, 消息体);
-  assert.equal(结果.ok === false && 结果.原因, '校验不符');
-  assert.equal(结果.ok === false && 结果.说明, '存档校验不通过');
-  assert.deepEqual(记住(玩家), 恢复前);
-});
-
-test('读档_任务存档不合法时整体回滚', () => {
-  const { 房间, 玩家 } = 建房();
-  const 恢复前 = 记住(玩家);
-  const 坏任务 = 任务存档();
-  (坏任务.任务 as Record<string, Record<string, unknown>>)[首个任务.id].步骤 = 99;
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({ 原生任务存档: 坏任务 })));
-  assert.equal(结果.ok === false && 结果.原因, '任务存档不合法');
-  assert.deepEqual(记住(玩家), 恢复前);
-  assert.equal(房间.快照(玩家编号).self!.vehicleId, null);
-});
-
-test('读档_载具不存在时退回步行并在回执写明降级', () => {
-  const { 房间 } = 建房();
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({ 载具: 'ghost-9' })));
+  玩家.position = { x: 12, y: 0, z: 34 };
+  玩家.heading = 0.4;
+  const 槽位快照 = 建规范快照(玩家编号, { ...导出玩家存档(玩家), 位置: { x: 500, y: 0, z: 600 }, cash: 4321 }, 0, 4_000_000);
+  const 结果 = 房间.查看存档槽位(玩家编号, '1', 还原玩家存档(槽位快照));
   assert.equal(结果.ok, true);
-  if (!结果.ok) return;
-  assert.equal(结果.回执.载具, null);
-  assert.equal(结果.回执.降级.length, 1);
-  assert.match(结果.回执.降级[0], /载具不存在/);
-  assert.equal(房间.快照(玩家编号).self!.vehicleId, null);
-  assert.equal(结果.回执.恢复.includes('载具'), false);
+  assert.equal(结果.ok && 结果.回执.权威, '服务端');
+  assert.deepEqual(结果.ok && 结果.回执.位置, { x: 500, y: 0, z: 600 });
+  assert.deepEqual(玩家.position, { x: 12, y: 0, z: 34 });
+  assert.equal(玩家.cash, 500);
 });
 
-test('读档_船在陆地上恢复时降级为步行', () => {
-  const { 房间 } = 建房();
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({ 载具: 'boat-1' })));
-  assert.equal(结果.ok, true);
-  assert.equal(结果.ok && 结果.回执.载具, null);
-  assert.match(结果.ok ? 结果.回执.降级[0] : '', /不匹配/);
-});
-
-test('读档_玩法进行中拒绝恢复', () => {
+test('读档_空槽位回执权威为空槽位且不谎报已恢复', () => {
   const { 房间, 玩家 } = 建房();
-  const 商店 = 商店表.BianLiDian;
-  const 开店前 = 房间.恢复存档(玩家编号, 消息(构造内容({ 位置: { x: 商店.x, y: 0, z: 商店.z }, 载具: '' })));
-  assert.equal(开店前.ok, true);
-  assert.equal(房间.动作(玩家编号, 'rob:start', 'BianLiDian'), true);
-  const 恢复前 = 记住(玩家);
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容()));
-  assert.equal(结果.ok === false && 结果.原因, '进行中玩法');
-  assert.equal(结果.ok === false && 结果.说明, '正在进行玩法或抢劫，结束后才能读档');
-  assert.deepEqual(记住(玩家), 恢复前);
-});
-
-test('读档_成功时向该玩家推送带回执的存档事件', () => {
-  const { 房间 } = 建房();
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({ 原生任务存档: 任务存档() })));
+  玩家.cash = 777;
+  const 结果 = 房间.查看存档槽位(玩家编号, '3', null);
   assert.equal(结果.ok, true);
+  assert.equal(结果.ok && 结果.回执.权威, '空槽位');
+  assert.deepEqual(结果.ok && 结果.回执.恢复, []);
+  assert.equal(Object.hasOwn(结果.ok ? 结果.回执 : {}, '快照'), false);
   const 事件 = 房间.取出事件(玩家编号).filter(项 => 项.type === 'save:loaded');
   assert.equal(事件.length, 1);
-  assert.deepEqual(事件[0].payload?.恢复, ['位置', '朝向', '现金', '银行存款', '武器', '收藏', '任务进度', '载具']);
-  assert.equal(事件[0].payload?.现金, 999);
-  assert.deepEqual(房间.取出事件('别人'), []);
+  assert.equal(事件[0].payload?.权威, '空槽位');
+  assert.equal(玩家.cash, 777);
 });
 
-test('读档_拒绝时不推送存档事件', () => {
-  const { 房间 } = 建房();
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({ 现金: 2_000_000_000 })));
-  assert.equal(结果.ok, false);
-  assert.deepEqual(房间.取出事件(玩家编号).filter(项 => 项.type === 'save:loaded'), []);
-});
-
-test('读档_快照只在任务存档变化时下发完整存档', () => {
-  const { 房间 } = 建房();
-  const 首帧 = 房间.快照(玩家编号).self as Record<string, unknown>;
-  assert.equal(Object.hasOwn(首帧, '原生任务存档'), true);
-  const 次帧 = 房间.快照(玩家编号).self as Record<string, unknown>;
-  assert.equal(Object.hasOwn(次帧, '原生任务存档'), false);
-  assert.equal(次帧.原生任务修订, 首帧.原生任务修订);
-  const 恢复 = 房间.恢复存档(玩家编号, 消息(构造内容({ 原生任务存档: 任务存档() })));
-  assert.equal(恢复.ok, true);
-  const 变更帧 = 房间.快照(玩家编号).self as Record<string, unknown>;
-  assert.equal(Object.hasOwn(变更帧, '原生任务存档'), true);
-  assert.ok(Number(变更帧.原生任务修订) > Number(首帧.原生任务修订));
-  const 存档 = 变更帧.原生任务存档 as { 任务: Record<string, { 状态: string }> };
-  assert.equal(存档.任务[首个任务.id].状态, '进行中');
-  房间.快照(玩家编号);
-  const 稳定帧 = 房间.快照(玩家编号).self as Record<string, unknown>;
-  assert.equal(Object.hasOwn(稳定帧, '原生任务存档'), false);
-});
-
-test('读档_快照下发的任务存档能原样通过读档校验', () => {
+test('保存_客户端位置即使只差九米也不被采纳', () => {
   const { 房间, 玩家 } = 建房();
-  const 首帧 = 房间.快照(玩家编号).self as Record<string, unknown>;
-  const 下发 = 首帧.原生任务存档 as Record<string, unknown>;
-  const 内容 = 构造内容({ 原生任务存档: 下发 });
-  const 结果 = 房间.恢复存档(玩家编号, 消息(内容));
+  玩家.position = { x: 120, y: 0, z: -340 };
+  玩家.heading = 0.5;
+  const 结果 = 房间.保存玩家进度(玩家编号, {
+    槽位: '1',
+    位置: { x: 129, y: 0, z: -340 },
+    朝向: 1.2,
+    当前武器: 'pistol',
+    任务进度: [{ id: 'welcome-vice-city', 状态: '进行中', 步骤: 1 }]
+  });
   assert.equal(结果.ok, true);
-  assert.deepEqual(玩家.position, { x: 120.5, y: 1.2, z: -340.25 });
+  assert.deepEqual(玩家.position, { x: 120, y: 0, z: -340 });
+  assert.equal(玩家.heading, 0.5);
+  assert.equal(玩家.missionProgress['welcome-vice-city'], undefined);
+  assert.equal(房间.取存档槽位(玩家编号), '1');
+  assert.ok(结果.ok && 结果.接受.length === 0);
 });
 
-test('读档_自拟任务接取后读档回到可接', () => {
-  const { 房间 } = 建房();
-  assert.equal(房间.动作(玩家编号, 'mission:accept', 'welcome-vice-city'), true);
-  assert.equal(房间.快照(玩家编号).legacyMissions?.find(项 => 项.id === 'welcome-vice-city')?.status, 'active');
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({
-    任务进度: [{ id: 'welcome-vice-city', 状态: '可接', 步骤: 0 }]
-  })));
+test('保存_旧客户端整包载荷不改变服务端权威经济与武器', () => {
+  const { 房间, 玩家, 日志 } = 建房();
+  玩家.cash = 800;
+  玩家.bank = 7200;
+  玩家.weapons = { fists: { magazine: 0, reserve: 0 }, pistol: { magazine: 7, reserve: 35 } };
+  const 结果 = 房间.保存玩家进度(玩家编号, {
+    槽位: '1',
+    现金: 1e12,
+    银行: 1e12,
+    武器: { pistol: { magazine: 999, reserve: 100000 } },
+    物品栏: [{ 物品: 'food', 数量: 999 }],
+    收藏: ['不存在-99']
+  });
   assert.equal(结果.ok, true);
-  assert.deepEqual(结果.ok && 结果.回执.降级, []);
-  const 任务 = 房间.快照(玩家编号).legacyMissions?.find(项 => 项.id === 'welcome-vice-city');
-  assert.equal(任务?.status, 'available');
-  assert.equal(任务?.step, 0);
-  assert.equal(房间.动作(玩家编号, 'mission:accept', 'welcome-vice-city'), true);
+  assert.equal(玩家.cash, 800);
+  assert.equal(玩家.bank, 7200);
+  assert.deepEqual(玩家.weapons.pistol, { magazine: 7, reserve: 35 });
+  assert.deepEqual(玩家.收藏条目, []);
+  assert.ok(结果.ok && 结果.越权.includes('现金'));
+  assert.ok(日志.some(项 => 项.事件 === '存档保存越权字段已忽略'));
 });
 
-test('读档_存档里没有的进行中任务读档后消失', () => {
-  const { 房间 } = 建房();
-  assert.equal(房间.动作(玩家编号, 'mission:accept', 'welcome-vice-city'), true);
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({
-    任务进度: [{ id: 'ocean-drive-run', 状态: '进行中', 步骤: 1 }]
-  })));
-  assert.equal(结果.ok, true);
-  const 快照 = 房间.快照(玩家编号).legacyMissions ?? [];
-  assert.equal(快照.find(项 => 项.id === 'welcome-vice-city')?.status, 'available');
-  assert.equal(快照.find(项 => 项.id === 'ocean-drive-run')?.status, 'active');
-  assert.equal(快照.find(项 => 项.id === 'ocean-drive-run')?.step, 1);
+test('读档_载具快照重建实体并恢复世界位置与座位', () => {
+  const 来源 = 建房();
+  const 点 = 车库点位表[0];
+  来源.玩家.position = { x: 点.x, y: 0, z: 点.z };
+  assert.equal(来源.房间.动作(玩家编号, 'garage:store', 'car-1'), true);
+  assert.equal(来源.房间.动作(玩家编号, 'garage:take', 'car-1'), true);
+  assert.equal(来源.房间.动作(玩家编号, 'enter', 'car-1'), true);
+  const 车 = (来源.房间 as unknown as { 车辆: Map<string, { position: { x: number; y: number; z: number }; heading: number }> }).车辆.get('car-1')!;
+  车.position = { x: 311.5, y: 0, z: -902.25 };
+  车.heading = 2.25;
+  来源.玩家.position = { ...车.position };
+  来源.玩家.heading = 2.25;
+  const 值 = 快照(来源.房间);
+  assert.ok(值.载具['car-1']);
+  assert.deepEqual(值.载具['car-1'].座位占用, [{ 座位: 'driver', 玩家id: 玩家编号 }]);
+
+  const 目标 = new 世界房间('读档目标房', () => 4_000_000, () => 0.5);
+  const 恢复 = 按快照加入(目标, 玩家编号, 值);
+  const 新车 = (目标 as unknown as { 车辆: Map<string, { position: { x: number; y: number; z: number }; heading: number }> }).车辆.get('car-1');
+  assert.ok(新车);
+  assert.equal(新车!.position.x, 311.5);
+  assert.equal(新车!.position.z, -902.25);
+  assert.equal(新车!.heading, 2.25);
+  assert.equal(恢复.vehicleId, 'car-1');
+  assert.equal(恢复.vehicleSeat, 'driver');
+  assert.deepEqual(恢复.position, { x: 311.5, y: 0, z: -902.25 });
 });
 
-test('读档_自拟任务步骤对不上时归零并记降级', () => {
-  const { 房间 } = 建房();
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({
-    任务进度: [{ id: 'welcome-vice-city', 状态: '进行中', 步骤: 99 }]
-  })));
-  assert.equal(结果.ok, true);
-  if (!结果.ok) return;
-  assert.ok(结果.回执.降级.some(项 => 项.includes('welcome-vice-city') && 项.includes('归零')), JSON.stringify(结果.回执.降级));
-  const 任务 = 房间.快照(玩家编号).legacyMissions?.find(项 => 项.id === 'welcome-vice-city');
-  assert.equal(任务?.status, 'active');
-  assert.equal(任务?.step, 0);
+test('读档_自有载具损伤储物改装随账号快照往返', () => {
+  const 来源 = 建房();
+  const 点 = 车库点位表[0];
+  来源.玩家.position = { x: 点.x, y: 0, z: 点.z };
+  assert.equal(来源.房间.动作(玩家编号, 'garage:store', 'car-1'), true);
+  const 来源内部 = 来源.房间 as unknown as {
+    车辆: Map<string, { 损伤: Record<string, number> }>;
+    载具储物表: Map<string, { 槽: Array<{ 物品id: string; 数量: number }> }>;
+    载具改装表: Map<string, Record<string, number>>;
+  };
+  来源内部.车辆.get('car-1')!.损伤 = { 前: 0.45, 后: 0, 左: 0.2, 右: 0, 顶: 0 };
+  来源内部.载具储物表.set('car-1', { 槽: [{ 物品id: 'food', 数量: 4 }] });
+  来源内部.载具改装表.set('car-1', { 引擎: 2 });
+
+  const 值 = 快照(来源.房间);
+  const 块 = 值.载具['car-1'];
+  assert.ok(块, '自有载具必须进账号快照');
+  assert.equal(块.损伤.前, 45);
+  assert.equal(块.损伤.左, 20);
+  assert.deepEqual(块.储物, [{ 物品id: 'food', 数量: 4 }]);
+  assert.equal(块.改装.引擎, 2);
+
+  const 目标 = new 世界房间('读档目标房', () => 4_000_000, () => 0.5);
+  按快照加入(目标, 玩家编号, 值);
+  const 目标内部 = 目标 as unknown as {
+    车辆: Map<string, { 损伤: Record<string, number> }>;
+    载具储物表: Map<string, { 槽: Array<{ 物品id: string; 数量: number }> }>;
+    载具改装表: Map<string, Record<string, number>>;
+  };
+  const 新车 = 目标内部.车辆.get('car-1');
+  assert.ok(新车, '装载具块必须重建实体');
+  assert.equal(新车!.损伤.前, 0.45);
+  assert.equal(新车!.损伤.左, 0.2);
+  assert.deepEqual(目标内部.载具储物表.get('car-1')?.槽, [{ 物品id: 'food', 数量: 4 }]);
+  assert.equal(目标内部.载具改装表.get('car-1')?.引擎, 2);
 });
 
-test('读档_原生任务与任务进度冲突以任务存档为准并记降级', () => {
-  const { 房间 } = 建房();
-  const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({
-    原生任务存档: 任务存档(),
-    任务进度: [
-      { id: 首个任务.id, 状态: '已完成', 步骤: 首个任务.步骤.length },
-      { id: 第二个任务.id, 状态: '可接', 步骤: 0 }
-    ]
-  })));
-  assert.equal(结果.ok, true);
-  if (!结果.ok) return;
-  assert.ok(结果.回执.降级.some(项 => 项.includes(首个任务.id) && 项.includes('按任务存档恢复')), JSON.stringify(结果.回执.降级));
-  assert.ok(结果.回执.降级.some(项 => 项.includes(第二个任务.id) && 项.includes('按任务存档恢复')));
-  const 任务 = 房间.快照(玩家编号).missions ?? [];
-  assert.equal(任务.find(项 => 项[0] === 首个任务.id)![1], 2);
-  assert.equal(任务.find(项 => 项[0] === 第二个任务.id)![1], 3);
-  assert.equal(结果.回执.任务.进行中, 首个任务.id);
-  assert.equal(结果.回执.任务.已完成, 1);
+test('读档_停放载具不作为世界实体落位但保留车库车位', () => {
+  const 来源 = 建房();
+  const 点 = 车库点位表[0];
+  来源.玩家.position = { x: 点.x, y: 0, z: 点.z };
+  assert.equal(来源.房间.动作(玩家编号, 'garage:store', 'car-1'), true);
+  const 值 = 快照(来源.房间);
+  assert.equal(值.载具['car-1'].停放状态, '停放');
+  const 目标 = new 世界房间('读档目标房', () => 4_000_000, () => 0.5);
+  按快照加入(目标, 玩家编号, 值);
+  assert.equal(目标.车库快照(玩家编号).车位[0].载具id, 'car-1');
+  assert.equal(目标.车库快照(玩家编号).车位[0].状态, '停放');
 });
 
-test('读档_任务进度列不合法时明确拒绝', () => {
-  const { 房间, 玩家 } = 建房();
-  const 恢复前 = 记住(玩家);
-  const 用例: Array<[unknown, string]> = [
-    [[{ id: '', 状态: '进行中', 步骤: 0 }], '任务进度越界'],
-    [[{ id: 'welcome-vice-city', 状态: '', 步骤: 0 }], '任务进度越界'],
-    [[{ id: 'welcome-vice-city', 状态: '进行中', 步骤: -1 }], '任务进度越界'],
-    [[{ id: 'a'.repeat(49), 状态: '进行中', 步骤: 0 }], '任务进度越界'],
-    ['不是数组', '任务进度越界']
-  ];
-  for (const [值, 原因] of 用例) {
-    const 结果 = 房间.恢复存档(玩家编号, 消息(构造内容({ 任务进度: 值 })));
-    assert.equal(结果.ok, false, JSON.stringify(值));
-    assert.equal(结果.ok === false && 结果.原因, 原因);
-    assert.deepEqual(记住(玩家), 恢复前);
-  }
+test('读档_座位落在已停放载具时按快照位置落地并记录原因', () => {
+  const 来源 = 建房();
+  布置来源(来源.玩家);
+  const 值 = 快照(来源.房间);
+  值.载具['幽灵车'] = {
+    型号: 'sedan', 归属玩家: 玩家编号, 位置: { x: 0, y: -400, z: 0 }, 朝向: 0,
+    损伤: {}, 储物: [], 改装: {}, 停放状态: '停放',
+    座位占用: [{ 座位: 'driver', 玩家id: 玩家编号 }], 最后有人At: 4_000_000
+  };
+  const 日志: Array<{ 级别: string; 事件: string; 细节: Record<string, unknown> }> = [];
+  const 房间 = new 世界房间('读档座位房', () => 4_000_000, () => 0.5, (级别, 事件, 细节) => { 日志.push({ 级别, 事件, 细节: 细节 ?? {} }); });
+  const 恢复 = 按快照加入(房间, 玩家编号, 值);
+  assert.deepEqual(恢复.position, 值.位置);
+  assert.equal(恢复.vehicleId, null);
+  assert.ok(日志.some(项 => 项.事件 === '快照座位未恢复' && String(项.细节.原因).includes('不在世界')));
+});
+
+test('读档_室内快照按场所表现算几何且局部坐标跟权威位置一致', () => {
+  const 来源 = 建房();
+  布置来源(来源.玩家);
+  const 场所 = 室内场所表['shang-dian-bianli'];
+  const 房内 = { x: 场所.门.x - Math.sin(场所.门.朝向) * 1.2, y: 0, z: 场所.门.z - Math.cos(场所.门.朝向) * 1.2 };
+  来源.玩家.position = { ...房内 };
+  来源.玩家.室内 = { ...(来源.玩家.室内 ?? ({} as never)), 场所: 场所.id, x: 1.5, z: -2.5, heading: 0.75, 旋转: -1.5, 半宽: 19.5, 半深: 19.5, 中心: { x: -1851, z: -2980 }, 上次更新: 4_000_000 } as never;
+  const 值 = 快照(来源.房间);
+  assert.ok(值.室内);
+  const 目标 = new 世界房间('读档目标房', () => 4_000_000, () => 0.5);
+  const 恢复 = 按快照加入(目标, 玩家编号, 值);
+  assert.equal(恢复.室内?.场所, 场所.id);
+  assert.deepEqual({ x: 恢复.position.x, z: 恢复.position.z }, { x: 房内.x, z: 房内.z }, '读档位置必须保持快照里的权威世界位置');
+  const 局部 = 世界位置转局部(场所, 恢复.position.x, 恢复.position.z);
+  assert.ok(Math.abs((恢复.室内?.x ?? 0) - 局部.x) < 1e-9, '局部 x 必须从权威位置重算，不许沿用快照里的旧值');
+  assert.ok(Math.abs((恢复.室内?.z ?? 0) - 局部.z) < 1e-9, '局部 z 必须从权威位置重算，不许沿用快照里的旧值');
+  assert.equal(恢复.室内?.半宽, 场所.房间.宽 / 2, '半宽必须来自场所表，不许沿用快照里的 19.5');
+  assert.equal(恢复.室内?.半深, 场所.房间.深 / 2, '半深必须来自场所表');
+  assert.ok(Math.abs((恢复.室内?.旋转 ?? 0) - (场所.门.朝向 + Math.PI)) < 1e-9, '旋转必须来自场所表');
+});
+
+test('读档_快照室内块与位置不符时不保留室内标记', () => {
+  const 来源 = 建房();
+  布置来源(来源.玩家);
+  来源.玩家.position = { x: 4, y: 0, z: 480 };
+  来源.玩家.室内 = { 场所: 'shang-dian-bianli', x: 0, z: -4, heading: 0, 旋转: 0, 半宽: 6, 半深: 6, 中心: { x: 0, z: 0 }, 上次更新: 4_000_000 };
+  const 值 = 快照(来源.房间);
+  const 目标 = new 世界房间('读档错位房', () => 4_000_000, () => 0.5);
+  const 恢复 = 按快照加入(目标, 玩家编号, 值);
+  assert.equal(恢复.室内, null, '世界位置不在该场所里就不许声称在室内');
+  assert.deepEqual({ x: 恢复.position.x, z: 恢复.position.z }, { x: 4, z: 480 });
+});
+
+test('读档_旧客户端恢复方法与旧权威恢复方法已删除', () => {
+  const 房间 = new 世界房间();
+  const 旧接口 = 房间 as unknown as Record<string, unknown>;
+  assert.equal(旧接口.恢复存档, undefined);
+  assert.equal(旧接口.恢复权威存档, undefined);
+  assert.equal(旧接口.权威快照, undefined);
 });

@@ -1,4 +1,5 @@
 import { 订阅语言变更, 取文本 } from '../locales/index.js';
+import { 写本地, 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 type 安装提示 = Event & {
   prompt: () => Promise<void>;
@@ -44,9 +45,7 @@ const 已提示过 = (): boolean => {
 };
 
 const 标记已提示 = (): void => {
-  try {
-    localStorage.setItem(提示存储键, '1');
-  } catch {}
+  写本地(提示存储键, '1');
 };
 
 function 图例路径(路径: string): SVGSVGElement {
@@ -112,7 +111,7 @@ export async function 触发安装(): Promise<void> {
   try {
     await 事件.prompt();
     await 事件.userChoice;
-  } catch {}
+  } catch (错误) { 记录静默异常('主屏安装', '安装提示失败', 错误, { 频控: 1 }); }
 }
 
 function 世界已进入(): boolean {

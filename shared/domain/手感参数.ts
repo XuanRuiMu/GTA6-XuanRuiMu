@@ -304,6 +304,88 @@ export function 夹取抓地参数(源: Partial<抓地参数> & { 型号?: 抓�
   });
 }
 
+export type 车辆操作输入 = Readonly<{
+  油门: number;
+  刹车: number;
+  转向: number;
+  手刹: boolean;
+  倒车: boolean;
+}>;
+
+export type 输入斜坡参数 = Readonly<{
+  油门升起: number;
+  油门释放: number;
+  刹车升起: number;
+  刹车释放: number;
+  转向升起: number;
+  转向回中: number;
+}>;
+
+export const 输入斜坡默认: 输入斜坡参数 = Object.freeze({
+  油门升起: 3.6,
+  油门释放: 6.5,
+  刹车升起: 6,
+  刹车释放: 9,
+  转向升起: 4.2,
+  转向回中: 9
+});
+
+export const 输入斜坡范围: Readonly<Record<keyof 输入斜坡参数, Readonly<{ 最小: number; 最大: number }>>> = Object.freeze({
+  油门升起: Object.freeze({ 最小: 1, 最大: 20 }),
+  油门释放: Object.freeze({ 最小: 1, 最大: 30 }),
+  刹车升起: Object.freeze({ 最小: 1, 最大: 30 }),
+  刹车释放: Object.freeze({ 最小: 1, 最大: 30 }),
+  转向升起: Object.freeze({ 最小: 1, 最大: 30 }),
+  转向回中: Object.freeze({ 最小: 1, 最大: 40 })
+});
+
+function 夹零一到一(值: number): number {
+  return Math.max(0, Math.min(1, 有限数(值, 0)));
+}
+
+function 夹负一到一(值: number): number {
+  return Math.max(-1, Math.min(1, 有限数(值, 0)));
+}
+
+function 斜坡逼近(当前: number, 目标: number, 升起: number, 释放: number, 间隔秒: number): number {
+  const 差 = 目标 - 当前;
+  if (差 === 0) return 目标;
+  const 加力 = 目标 * 当前 < 0 || Math.abs(目标) < Math.abs(当前);
+  const 速率 = Math.max(0, 有限数(加力 ? 释放 : 升起, 0));
+  const 步 = 速率 * 间隔秒;
+  if (Math.abs(差) <= 步) return 目标;
+  return 当前 + Math.sign(差) * 步;
+}
+
+export function 塑造车辆输入(
+  前: Partial<车辆操作输入> | null | undefined,
+  目标: Partial<车辆操作输入> | null | undefined,
+  间隔秒: number,
+  参数: 输入斜坡参数 = 输入斜坡默认,
+  输出?: { 油门: number; 刹车: number; 转向: number; 手刹: boolean; 倒车: boolean } | null
+): 车辆操作输入 {
+  const 表 = 目标 && typeof 目标 === 'object' ? 目标 : {};
+  const 源 = 前 && typeof 前 === 'object' ? 前 : {};
+  const 步 = Math.max(0, 有限数(Number(间隔秒), 0));
+  const 油现 = 夹零一到一(Number(源.油门));
+  const 刹现 = 夹零一到一(Number(源.刹车));
+  const 转现 = 夹负一到一(Number(源.转向));
+  const 油门 = 斜坡逼近(油现, 夹零一到一(Number(表.油门)), 参数.油门升起, 参数.油门释放, 步);
+  const 刹车 = 斜坡逼近(刹现, 夹零一到一(Number(表.刹车)), 参数.刹车升起, 参数.刹车释放, 步);
+  const 转向 = 斜坡逼近(转现, 夹负一到一(Number(表.转向)), 参数.转向升起, 参数.转向回中, 步);
+  const 手刹 = 表.手刹 === true;
+  const 倒车 = 表.倒车 === true;
+  if (输出) {
+    输出.油门 = 油门;
+    输出.刹车 = 刹车;
+    输出.转向 = 转向;
+    输出.手刹 = 手刹;
+    输出.倒车 = 倒车;
+    return 输出 as 车辆操作输入;
+  }
+  return { 油门, 刹车, 转向, 手刹, 倒车 };
+}
+
 export type 过弯结算结果 = Readonly<{
   需求: number;
   上限: number;

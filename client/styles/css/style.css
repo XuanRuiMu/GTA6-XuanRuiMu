@@ -1434,9 +1434,16 @@ body[data-mode='helicopter'] .gauge-alt {
 }
 
 .touch-actions {
+  position: relative;
   display: flex;
   gap: 8px;
   padding-bottom: 6px;
+}
+.touch-aim {
+  position: absolute;
+  z-index: 2;
+  min-width: 0;
+  padding: 0;
 }
 .touch-action {
   width: 60px;

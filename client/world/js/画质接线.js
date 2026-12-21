@@ -1,9 +1,10 @@
 import { 创建自适应画质, 安装性能诊断 } from './自适应画质.js';
 import { 天气参数表 } from '../../../shared/domain/天气.js';
+import { 分辨率缩放范围 } from '../../../shared/domain/性能预算.js';
 
 const 画质接线常量 = Object.freeze({
-  最小渲染缩放: 0.5,
-  最大渲染缩放: 1,
+  最小渲染缩放: 分辨率缩放范围.最小,
+  最大渲染缩放: 分辨率缩放范围.最大,
   缩放写回步进: 0.004
 });
 
@@ -48,6 +49,12 @@ export function 建每帧画质(控制器, 依赖 = {}) {
     已写缩放: () => 上次写入,
     重置() { 上次写入 = null; }
   };
+}
+
+export function 同步控制器档位(控制器, 档位, 来源 = '用户') {
+  if (!控制器 || 来源 === '自适应') return false;
+  if (控制器.档位 === 档位) return false;
+  return 控制器.设置档位(档位) === true;
 }
 
 export function 建画质控制器(选项 = {}) {

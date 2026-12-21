@@ -13,6 +13,7 @@ import {
   服装存储键,
   type 服装存档
 } from '../../shared/domain/服装领域.js';
+import { 写本地 } from '../../shared/domain/静默异常.js';
 
 export { 服装存储键 };
 export function 衣柜按键列表(): readonly string[] {
@@ -33,7 +34,7 @@ export function 读取服装存档(): 服装存档 {
 
 export function 写入服装存档(原始: unknown): 服装存档 {
   const 规范 = 规范化服装存档(原始);
-  try { localStorage.setItem(服装存储键, JSON.stringify(规范)); } catch {}
+  写本地(服装存储键, JSON.stringify(规范));
   return 规范;
 }
 

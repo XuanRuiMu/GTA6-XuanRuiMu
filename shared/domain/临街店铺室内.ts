@@ -1,3 +1,4 @@
+import { 房间门宽, 门洞深度, 门洞高度 } from './室内场所.js';
 import type { 陈设块, 室内布局, 房间尺寸 } from './室内场所.js';
 
 export const 同时激活上限 = 1;
@@ -14,6 +15,16 @@ export const 最小房间宽 = 6;
 export const 最小房间深 = 7;
 export const 临街路距上限 = 10;
 export const 门前路距取样 = 2.5;
+
+export interface 门洞规格 {
+  宽: number;
+  深: number;
+  高: number;
+}
+
+export function 程序化门洞规格(): 门洞规格 {
+  return { 宽: 房间门宽, 深: 门洞深度, 高: 门洞高度 };
+}
 
 export interface 建筑视图 {
   高: number;

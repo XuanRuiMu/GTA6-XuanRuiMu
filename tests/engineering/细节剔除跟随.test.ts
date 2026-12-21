@@ -125,3 +125,27 @@ test('细节剔除跟随_建筑.js 的细节填充接入同一套剔除参数', 
     assert.ok(部件行.includes(部件), `${部件} 必须挂上同一套剔除参数`);
   }
 });
+
+const 街道细节源 = 读(new URL('../../client/world/js/街道细节.js', import.meta.url));
+
+test('细节剔除跟随_街道设施每族都挂实例剔除半径且进实例裁剪', () => {
+  const 行 = 街道细节源.split('\n').find((项) => 项.includes('const 剔除米表'));
+  assert.ok(行, '必须集中声明街道设施的实例剔除半径');
+  assert.ok(/行人灯: 240/.test(行), '行人灯球/灯杆 240m');
+  assert.ok(/路灯: 280/.test(行), '路灯杆/灯头 280m');
+  assert.ok(/信号灯: 320/.test(行), '信号灯壳/透镜/行人灯箱 320m');
+  for (const 调用 of [
+    "pedLampPostGeo, poleMetalMat, pedPostMatrices, true, '行人灯'",
+    "pedGlobeGeo, pedGlobeGlow, pedPostMatrices, false, '行人灯'",
+    "unitCyl, poleMetalMat, poleMatrices, true, '路灯'",
+    "lampHousingGeo, poleMetalMat, lampHeadMatrices, true, '路灯'",
+    "signalHousingGeo, signalHousingMat, yellowBoxMatrices, true, '信号灯'",
+    "walkPanelGeo, walkSignalGlow, walkBoxMatrices, false, '信号灯'"
+  ]) {
+    assert.ok(街道细节源.includes(调用), `灯族 ${调用} 必须挂上实例剔除半径`);
+  }
+  assert.ok(/inst\.userData\.cullDistance = 剔除米/.test(街道细节源), '实例剔除半径必须落到 cullDistance');
+  assert.ok(/inst\.userData\.实例裁剪 = true/.test(街道细节源), '灯族必须同时声明走实例级距离裁剪');
+  assert.ok(/标记实例剔除\(pit, 130\)/.test(街道细节源), '树坑从 950m 收到 130m');
+  assert.ok(!/userData\.cullDistance = 950/.test(街道细节源), '树坑不得再挂 950m');
+});

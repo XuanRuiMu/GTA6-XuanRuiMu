@@ -1,17 +1,22 @@
 import * as THREE from 'three/webgpu';
 import { 构建路网 } from './路网.js';
 import { 创建行人系统 } from './行人系统.js';
-import { 行人群, 行人骨架 } from './行人.js';
+import { 帧预算 } from './分帧调度.js';
+import { 行人群, 行人骨架, 行人站姿骨盆高, 程序化时长秒, 登记司机姿态, 司机姿态数, 清理过期司机姿态 } from './行人.js';
 import { 街面叙事参数 } from '../../../shared/domain/街面叙事参数.js';
 import { 日志实例 } from '../../../shared/domain/日志.js';
 import { 世界飘字 } from './世界飘字.js';
-import { 推进拦路秒, 应下车, 推进行走, 理论站位, 离车位, 上车位 } from '../../../shared/domain/街面叙事领域.js';
+import { 推进拦路秒, 应下车, 推进行走, 理论站位, 上车位 } from '../../../shared/domain/街面叙事领域.js';
 import { 近景人物池 } from './真实行人.js';
 import { 车辆接触, 解算车辆接触, 扫掠车辆接触 } from './车辆物理.js';
 import { 施加损伤, 判定部位, 应爆炸, 空车况 } from './车辆损伤.js';
 import { 创建移动体, 车辆外形 } from './布娃娃.js';
 import { 信号灯相位, 行人过街信号, 黄灯剩余秒 } from './城市配置.js';
 import { 取文本 } from '../../locales/index.js';
+import * as 意图 from '../../input/意图.js';
+import { 是否在输入框打字 } from './城市配置.js';
+import { 挑衅参数, 挑衅分值, 动作提示键, 是挑衅动作 } from '../../../shared/domain/挑衅领域.js';
+import { 预约权重系数 as 预约加权, 预约到位, 清预约 } from '../../../shared/domain/预约车领域.js';
 import {
   跟车参数表,
   跟车交互加速度,
@@ -31,6 +36,7 @@ import {
 import { 城市统一量, 创建接触阴影材质, 创建车灯光斑材质 } from './TSL材质.js';
 import { 射线命中车体, 街面命中参数, 归一化方向 } from '../../../shared/domain/街面命中领域.js';
 import { 路面行人警戒, 街面行人警戒参数, 停止距离米 } from '../../../shared/domain/街面行人警戒.js';
+import { 车道投影, 推进路权秒, 推进占道秒, 路权评估, 路权等级判定, 路权阶段名, 绕行决策 } from '../../../shared/domain/街面路权领域.js';
 import {
   前照灯配置,
   布置车辆前照灯,
@@ -67,6 +73,7 @@ import {
   创建公交车轮材质,
   创建公交车放样材质
 } from './公交车.js';
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 
 const NUM_CARS = 200;
@@ -88,7 +95,8 @@ const AVOID_BRAKE = 1.5;
 const CRASH_SPEED = 2;
 const SLIDE_FRICTION = 7.5;
 const SPIN_FRICTION = 6;
-const SHOVE_REACH = 6; 
+const SHOVE_REACH = 6;
+const 鸣笛间隔 = 2.4; 
 const 街面撞人最低速度 = 2.2;
 const 行人最大速度 = 8;
 const 街面撞人车速上限 = 60;
@@ -97,11 +105,76 @@ export function 街面撞人车速(载具速度) {
   const 值 = Math.abs(Number(载具速度));
   return Number.isFinite(值) ? Math.min(街面撞人车速上限, 值) : 0;
 }
+
+export function 街面观察载荷(参数) {
+  return {
+    观察id: 参数.观察id,
+    等级: 参数.等级,
+    持续秒: Math.round(参数.持续秒),
+    位置: { x: Math.round(参数.位置.x), y: 0, z: Math.round(参数.位置.z) },
+    发生于: Math.round(参数.发生于),
+    ...(参数.对象id ? { 对象id: 参数.对象id } : {})
+  };
+}
 const 街面撞人上报冷却 = 1.6;
-const 鸣笛间隔 = 2.4;
+const 按有效距离 = (甲, 乙) => 甲._effDist - 乙._effDist;
 const 事故持续秒 = 12;
 const 街面撞人上报键 = 'traffic:struck';
 const 无线警戒 = Object.freeze({ 级别: '无', 制动距离米: Infinity, 鸣笛: false });
+
+const 驾驶上车秒 = Math.max(0.4, 程序化时长秒('enterVehicle') || 1.2);
+const 驾驶座椅骨盆高米 = 0.55;
+const 拽司机落点偏移米 = 1.6;
+const 被拽司机片段 = 'draggedOut';
+
+export function 最近街车(车辆表, 点, 半径米 = 街面叙事参数.接管扫描半径米 * 2) {
+  if (!Array.isArray(车辆表) || !点) return null;
+  const x = Number(点.x);
+  const z = Number(点.z);
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  let 最优 = null;
+  let 最近 = 半径米;
+  for (const 车 of 车辆表) {
+    if (!车 || !车.edge) continue;
+    const 距 = Math.hypot(车.x - x, 车.z - z);
+    if (!(距 <= 最近)) continue;
+    最近 = 距;
+    最优 = 车;
+  }
+  return 最优;
+}
+
+export function 反推拽司机起点(落点, 玩家) {
+  const 玩家x = Number(玩家?.x);
+  const 玩家z = Number(玩家?.z);
+  if (!Number.isFinite(玩家x) || !Number.isFinite(玩家z)) return { x: 落点.x, z: 落点.z };
+  const dx = 落点.x - 玩家x;
+  const dz = 落点.z - 玩家z;
+  const 长 = Math.hypot(dx, dz);
+  if (!(长 > 0.01)) return { x: 落点.x, z: 落点.z };
+  return { x: 落点.x - (dx / 长) * 拽司机落点偏移米, z: 落点.z - (dz / 长) * 拽司机落点偏移米 };
+}
+
+export function 拽司机姿态请求(详情, { 车辆表 = null, 玩家 = null } = {}) {
+  if (!详情 || typeof 详情 !== 'object' || 详情.动作状态 !== '被拽出') return null;
+  const 目标id = typeof 详情.目标id === 'string' ? 详情.目标id : '';
+  if (!目标id) return null;
+  const 点 = 详情.世界点;
+  const x = Number(点?.x);
+  const z = Number(点?.z);
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  const 落点 = { x, z };
+  const 车 = 最近街车(车辆表, 落点);
+  const 片段 = typeof 详情.片段 === 'string' && 详情.片段 ? 详情.片段 : 被拽司机片段;
+  return {
+    目标id,
+    片段,
+    起手毫秒: Number(详情.起手毫秒),
+    时长毫秒: Number.isFinite(Number(详情.时长毫秒)) ? Number(详情.时长毫秒) : 程序化时长秒(片段) * 1000,
+    起点: 车 ? { x: 车.x, z: 车.z } : 反推拽司机起点(落点, 玩家),
+    落点
+  };
+}
 
 const CAR_KINDS = {
   taxi: { half: 2.25, halfWidth: 0.86, axle: 1.38, halfL: 2.18, mass: 1600, engine: 'sedan' },
@@ -264,7 +337,8 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       停靠: null, 停靠目标: 0, 停靠到站: false, 决策帧: 0,
       x: 0, z: 0, prevX: 0, prevZ: 0, tx: 0, tz: 1, nose: 0, yaw: 0, yawRate: 0, steer: 0, delta: 0,
       pitch: 0, roll: 0, pitchVel: 0, rollVel: 0, vx: 0, vz: 0, yawOffset: 0, yawVel: 0, impactTime: 0,
-      pAhead: Infinity, pRight: 0, pSpeed: 0, wheelSpin: Math.random() * Math.PI * 2
+      pAhead: Infinity, pRight: 0, pSpeed: 0, wheelSpin: Math.random() * Math.PI * 2,
+      路权秒: 0, 路权等级: 0, 路权绕行: false, 预约: null
     };
   }
 
@@ -521,36 +595,77 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   group.add(...pedestrianSystem.meshes);
   const realPedestrians = new 近景人物池(scene);
 
+  let 玩家挑衅到 = Number.NEGATIVE_INFINITY;
+  const 服务端挑衅 = { 动作: '', 分档: '', 分数: 0, 时刻: Number.NEGATIVE_INFINITY, x: 0, z: 0, 次数: 0 };
+  const 挑衅冷却 = new Map();
+  const 鸣笛按住 = { 起: 0, 已升格: false, 按住: false };
+  const 毫秒 = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+  let 上次观察上报 = Number.NEGATIVE_INFINITY;
+  let 观察序号 = 0;
+  let 玩家路权等级 = 0;
+  let 玩家路权秒 = 0;
+  let 玩家在车道 = false;
+  let 玩家被撞到 = Number.NEGATIVE_INFINITY;
+  const 街面计数 = { 鸣笛: 0, 下车: 0, 上车: 0, 被拽司机: 0 };
+  const 服务端街面 = { 等级: 0, 阶段: '', 时刻: Number.NEGATIVE_INFINITY };
+  const 零速度 = () => 0;
+
+  function syncInst(inst, n, hideEmpty) {
+    inst.visible = n > 0 || !hideEmpty;
+    if (n === 0) {
+      if (!hideEmpty) {
+        inst.setMatrixAt(0, zero);
+        inst.count = 1;
+        flagRange(inst.instanceMatrix, 1);
+      } else {
+        inst.count = 0;
+      }
+      return;
+    }
+    inst.count = n;
+    flagRange(inst.instanceMatrix, n);
+  }
   const 司机群 = new 行人群(Math.max(1, 街面叙事参数.司机上限), { farDistance: 140 });
   group.add(...司机群.meshes);
   const 司机们 = [];
 
   function 建司机(车, 位置, 朝向) {
     const 骨架 = new 行人骨架({ seed: (车.slot ?? 0) * 1.7 + 0.31, female: false, scale: 1, girth: 1, hair: 0.2, armSwing: 1, stride: 1 });
-    骨架.reset(位置.x, 位置.z, 朝向, () => 0, null);
-    return { 车, 骨架, x: 位置.x, z: 位置.z, 朝向, 阶段: '走向', 计时: 0, 目标: { ...位置 }, 车位: { ...位置 } };
+    骨架.reset(位置.x, 位置.z, 朝向, 零速度, null);
+    return { 车, 骨架, x: 位置.x, z: 位置.z, 朝向, 阶段: '走向', 计时: 0, 目标: { ...位置 }, 车位: { ...位置 }, 座位: { x: 位置.x, z: 位置.z } };
   }
 
   function 移除司机(序号) {
     司机们.splice(序号, 1);
   }
 
-  function 司机下车(车, 被拽) {
+  function 司机下车(车) {
     if (!车 || !车.edge || 车.已下车 || 司机们.length >= 街面叙事参数.司机上限) return false;
     const 车门 = 上车位({ x: 车.x, z: 车.z, yaw: 车.yaw });
-    const 目标 = 被拽 ? 离车位(车门, { yaw: 车.yaw }) : 理论站位({ x: player.x, z: player.z }, 车门);
+    const 目标 = 理论站位({ x: player.x, z: player.z }, 车门);
     const 司机 = 建司机(车, 车门, Math.atan2(目标.x - 车门.x, 目标.z - 车门.z));
-    司机.阶段 = 被拽 ? '离车' : '走向';
     司机.目标 = 目标;
     司机们.push(司机);
     车.已下车 = true;
     车.拦路秒 = 0;
-    if (!被拽) 世界飘字(取文本('交通.路怒'), { 位置: '上方', 时长毫秒: 2600 });
-    日志实例().信息('交通', 被拽 ? '司机被拽下车' : '司机下车', { 车: 车.slot, 到玩家米: Number(Math.hypot(player.x - 车门.x, player.z - 车门.z).toFixed(2)), 人数: 司机们.length });
+    街面计数.下车 += 1;
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('leonida:street-driver-exit', { detail: { 车: 车.slot ?? -1, x: 车门.x, z: 车门.z, 朝向: 车.yaw, 拽: false } }));
+    }
+    世界飘字(取文本('交通.路怒'), { 位置: '上方', 时长毫秒: 2600 });
+    日志实例().信息('交通', '司机下车', { 车: 车.slot, 到玩家米: Number(Math.hypot(player.x - 车门.x, player.z - 车门.z).toFixed(2)), 人数: 司机们.length });
     return true;
   }
 
+  function 开始上车(司机) {
+    司机.阶段 = '上车';
+    司机.计时 = 0;
+    司机.座位 = { x: 司机.车.x, z: 司机.车.z };
+    司机.朝向 = Math.atan2(司机.座位.x - 司机.x, 司机.座位.z - 司机.z);
+  }
+
   function 推进司机们(dt) {
+    清理过期司机姿态();
     if (司机们.length === 0) return;
     司机群.begin();
     for (let 序 = 司机们.length - 1; 序 >= 0; 序 -= 1) {
@@ -559,6 +674,20 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       if (司机.阶段 === '理论') {
         if (player.active) 司机.朝向 = Math.atan2(player.x - 司机.x, player.z - 司机.z);
         if (司机.计时 >= 街面叙事参数.理论秒) { 司机.阶段 = '回车'; 司机.计时 = 0; }
+      } else if (司机.阶段 === '上车') {
+        const 相位 = Math.min(1, 司机.计时 / 驾驶上车秒);
+        const 缓 = 相位 * 相位 * (3 - 2 * 相位);
+        司机.x = 司机.车位.x + (司机.座位.x - 司机.车位.x) * 缓;
+        司机.z = 司机.车位.z + (司机.座位.z - 司机.车位.z) * 缓;
+        司机.骨架.摆姿('enterVehicle', 相位, { x: 司机.x, z: 司机.z, 朝向: 司机.朝向 }, 驾驶座椅骨盆高米 + (行人站姿骨盆高 - 驾驶座椅骨盆高米) * 缓);
+        if (相位 >= 1) {
+          司机.车.已下车 = false;
+          街面计数.上车 += 1;
+          移除司机(序);
+          continue;
+        }
+        司机群.add(司机.骨架, 0);
+        continue;
       } else {
         const 目标 = 司机.阶段 === '回车' ? 司机.车位 : 司机.目标;
         const 步进 = 推进行走({ x: 司机.x, z: 司机.z }, 目标, dt);
@@ -567,30 +696,288 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
         司机.朝向 = 步进.朝向;
         if (步进.到达) {
           if (司机.阶段 === '走向') { 司机.阶段 = '理论'; 司机.计时 = 0; }
-          else if (司机.阶段 === '回车') { 司机.车.已下车 = false; 移除司机(序); continue; }
-          else { 移除司机(序); continue; }
+          else if (司机.阶段 === '回车') {
+            if (!司机.车.edge) { 移除司机(序); continue; }
+            开始上车(司机);
+          } else { 移除司机(序); continue; }
         }
       }
-      司机.骨架.update(dt, 司机.x, 司机.z, 司机.朝向, () => 0, null, 0, true);
+      司机.骨架.update(dt, 司机.x, 司机.z, 司机.朝向, 零速度, null, 0, true);
       司机群.add(司机.骨架, 0);
     }
     司机群.end();
   }
 
+  const 车道采样点 = { x: 0, z: 0, dx: 0, dz: 0 };
+  const 车道视图 = { 中心x: 0, 中心z: 0, 方向x: 0, 方向z: 0, 半宽米: 0, 半长米: 0 };
+  const 路权目标 = { x: 0, z: 0, 速度米每秒: 0 };
+  const 路权输入 = { 目标: 路权目标, 车道: 车道视图, 持续秒: 0, 挑衅: false };
+  function 车道路权(车, dt) {
+    if (!player.active || !车.edge) {
+      车.路权秒 = 0;
+      车.路权等级 = 0;
+      return null;
+    }
+    lanePoint(车.edge, 车.lane, 车.s, 车道采样点);
+    const 车道 = 车道视图;
+    车道.中心x = 车道采样点.x;
+    车道.中心z = 车道采样点.z;
+    车道.方向x = 车道采样点.dx;
+    车道.方向z = 车道采样点.dz;
+    车道.半宽米 = 街面叙事参数.路权.车道半宽米;
+    车道.半长米 = 车.edge.len;
+    const 投影 = 车道投影(车道, player.x, player.z);
+    if (投影.在内) 玩家在车道 = true;
+    const 横向偏移 = Math.abs(车.dl + 车.pRight);
+    const 走廊 = 横向偏移 <= 街面叙事参数.路权.车道半宽米 + 街面叙事参数.路权.走廊余量米;
+    const 阻挡 = 投影.在内 && 走廊 && 车.pAhead > 0 && 车.pAhead <= 街面行人警戒参数.留意前方米;
+    车.路权秒 = 推进路权秒(车.路权秒, 阻挡, dt);
+    路权目标.x = player.x;
+    路权目标.z = player.z;
+    路权目标.速度米每秒 = Math.hypot(player.vx, player.vz);
+    路权输入.目标 = 路权目标;
+    路权输入.车道 = 车道;
+    路权输入.持续秒 = 车.路权秒;
+    路权输入.挑衅 = 挑衅成立();
+    const 结论 = 路权评估(路权输入);
+    车.路权等级 = 结论.等级;
+    return 结论;
+  }
+
+  function 服务端挑衅有效() {
+    return clock - 服务端挑衅.时刻 <= 挑衅参数.行人.记恨保持秒;
+  }
+
+  function 发送挑衅(动作) {
+    if (!是挑衅动作(动作)) return false;
+    const 上次 = 挑衅冷却.get(动作) ?? Number.NEGATIVE_INFINITY;
+    if (clock - 上次 < 挑衅参数.动作[动作].冷却秒) return false;
+    const 世界 = globalThis.__leonidaWorld;
+    if (!世界 || typeof 世界.发送 !== 'function') return false;
+    挑衅冷却.set(动作, clock);
+    try {
+      世界.发送('street:provoke', { 动作, 发生于: Date.now() });
+    } catch {
+      return false;
+    }
+    if (动作 === '嘴炮' || 动作 === '竖中指') 世界飘字(取文本(动作提示键(动作)), { 时长毫秒: 1400 });
+    return true;
+  }
+
+  function 在载具中() {
+    if (!player.active) return false;
+    const 模式 = globalThis.__game?.controllerManager?.activeMode;
+    return typeof 模式 === 'string' && 模式 !== 'person';
+  }
+
+  function 鸣笛音(强度) {
+    const 音频 = globalThis.__game?.audioSystem;
+    if (!音频 || typeof 音频.honk !== 'function') return;
+    try { 音频.honk(controllerEntity(), { 强度 }); } catch (错误) { 记录静默异常('交通', '鸣笛失败', 错误, { 频控: 120 }); }
+  }
+
+  function controllerEntity() {
+    const 管理器 = globalThis.__game?.controllerManager;
+    if (管理器 && typeof 管理器.getActiveEntity === 'function') return 管理器.getActiveEntity();
+    return { id: 'local', x: player.x, y: 0.7, z: player.z, heading: player.heading ?? 0 };
+  }
+
+  function 鸣笛按下() {
+    if (鸣笛按住.按住) return;
+    鸣笛按住.按住 = true;
+    鸣笛按住.起 = 毫秒();
+    鸣笛按住.已升格 = false;
+    if (在载具中()) 鸣笛音(0.7);
+  }
+
+  function 鸣笛松开() {
+    if (!鸣笛按住.按住) return;
+    鸣笛按住.按住 = false;
+    const 按住秒 = (毫秒() - 鸣笛按住.起) / 1000;
+    if (鸣笛按住.已升格) return;
+    if (在载具中()) 发送挑衅('鸣笛短');
+    else if (按住秒 < 挑衅参数.长按秒) 发送挑衅('嘴炮');
+    else 发送挑衅('竖中指');
+  }
+
+  function 推进鸣笛按住() {
+    if (!鸣笛按住.按住 || 鸣笛按住.已升格) return;
+    if ((毫秒() - 鸣笛按住.起) / 1000 < 挑衅参数.长按秒) return;
+    鸣笛按住.已升格 = true;
+    if (在载具中()) {
+      鸣笛音(1);
+      发送挑衅('鸣笛长');
+      return;
+    }
+    发送挑衅('竖中指');
+  }
+
+  function 安装挑衅输入() {
+    if (typeof globalThis === 'object') globalThis.__leonida挑衅 = 发送挑衅;
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    window.addEventListener('keydown', (事件) => {
+      if (事件.repeat || 事件.ctrlKey || 事件.metaKey || 事件.altKey) return;
+      if (是否在输入框打字(事件)) return;
+      const 动作 = 意图.命中动作(事件);
+      if (动作 === '喇叭') {
+        鸣笛按下();
+        事件.preventDefault();
+      }
+    });
+    window.addEventListener('keyup', (事件) => {
+      if (意图.命中动作(事件) !== '喇叭') return;
+      鸣笛松开();
+    });
+    window.addEventListener('blur', () => { 鸣笛按住.按住 = false; });
+  }
+
+  function 挑衅成立() {
+    if (服务端挑衅有效() && 挑衅分值(服务端挑衅.动作) >= 2) return true;
+    if (clock < 玩家挑衅到) return true;
+    return false;
+  }
+
+  function 放弃绕行(车) {
+    if (车.路权绕行) {
+      车.evade = 0;
+      车.evadeSide = 0;
+    }
+    车.路权绕行 = false;
+    return false;
+  }
+
+  function 车道绕行(车, 路权) {
+    if (路权 === null || 路权.等级 < 2) return 放弃绕行(车);
+    if (车.speed <= 0.8 || 车.pAhead <= 0 || 车.pAhead > 街面叙事参数.路权.绕行决策米) return 放弃绕行(车);
+    const 玩家横向 = 车.dl + 车.pRight;
+    if (Math.abs(玩家横向) > 街面叙事参数.路权.车道半宽米 + 街面叙事参数.路权.走廊余量米) return 放弃绕行(车);
+    const 需要 = player.halfW + 车.halfWidth + AVOID_MARGIN;
+    const 时距 = Math.max(0.5, 车.pAhead / Math.max(车.speed, 1));
+    const 基 = 车.edge.lanes[车.lane];
+    const 可用 = 绕行可用;
+    可用.length = 0;
+    for (let 邻 = -1; 邻 <= 1; 邻 += 2) {
+      const 序 = 车.lane + 邻;
+      if (序 < 0 || 序 >= 车.edge.lanes.length) continue;
+      const 车道偏移 = 车.edge.lanes[序];
+      if (基 * 车道偏移 < 0) continue;
+      const 目标 = 车道偏移 - 基;
+      if (!clearTo(车, 目标, 时距)) continue;
+      可用.push(目标);
+    }
+    绕行输入.玩家横向米 = 玩家横向;
+    绕行输入.需要横向米 = 需要;
+    绕行输入.当前偏移米 = 车.dl;
+    绕行输入.可用偏移米 = 可用;
+    绕行输入.最大偏移米 = 街面叙事参数.路权.绕行最大偏移米;
+    const 决策 = 绕行决策(绕行输入);
+    if (!决策.绕行) return 放弃绕行(车);
+    车.evade = 决策.目标偏移米;
+    车.evadeSide = Math.sign(决策.目标偏移米 - 车.dl) || 1;
+    车.路权绕行 = true;
+    车.panicAcc = -AVOID_BRAKE;
+    return true;
+  }
+
+  function 街面状态() {
+    let 减速车 = 0, 排队车 = 0, 绕行车 = 0, 最近车距 = Infinity;
+    for (const v of vehicles) {
+      if (!v.edge) continue;
+      if (v.路权等级 >= 1) 减速车 += 1;
+      if (v.路权等级 >= 2 && !v.路权绕行) 排队车 += 1;
+      if (v.路权绕行) 绕行车 += 1;
+      const 距 = Math.hypot(v.x - player.x, v.z - player.z);
+      if (v.pAhead > 0 && v.pAhead <= 街面行人警戒参数.留意前方米 && 距 < 最近车距) 最近车距 = 距;
+    }
+    return {
+      等级: 玩家路权等级,
+      阶段: 路权阶段名(玩家路权等级),
+      持续秒: Number(玩家路权秒.toFixed(2)),
+      在车道: 玩家在车道,
+      服务端等级: 服务端确认等级(),
+      服务端阶段: 服务端街面.阶段,
+      司机数: 司机们.length,
+      被拽司机: 司机姿态数(),
+      被拽次数: 街面计数.被拽司机,
+      下车次数: 街面计数.下车,
+      上车次数: 街面计数.上车,
+      鸣笛次数: 街面计数.鸣笛,
+      挑衅次数: 服务端挑衅.次数,
+      挑衅动作: 服务端挑衅.动作,
+      挑衅分档: 服务端挑衅.分档,
+      挑衅有效: 服务端挑衅有效(),
+      减速车,
+      排队车,
+      绕行车,
+      最近车距: Number.isFinite(最近车距) ? Number(最近车距.toFixed(2)) : null
+    };
+  }
+
+  function 上报街面观察(等级, 持续秒) {
+    if (等级 < 2) return;
+    if (clock - 上次观察上报 < 街面叙事参数.路权.观察上报间隔秒) return;
+    const 世界 = globalThis.__leonidaWorld;
+    if (!世界 || typeof 世界.发送 !== 'function') return;
+    上次观察上报 = clock;
+    观察序号 = Math.min(1e9, 观察序号 + 1);
+    try {
+      世界.发送('street:observe', 街面观察载荷({
+        观察id: `街面-${观察序号}`,
+        等级,
+        持续秒,
+        位置: { x: player.x, z: player.z },
+        发生于: clock * 1000
+      }));
+    } catch (错误) { 记录静默异常('交通', '街面观察上报失败', 错误, { 频控: 20 }); }
+  }
+
+  function 推进玩家路权(dt) {
+    const 挑衅 = 挑衅成立();
+    const 碰撞 = clock - 玩家被撞到 <= 街面叙事参数.路权.挑衅持续秒;
+    玩家路权秒 = 推进占道秒(玩家路权秒, 玩家在车道, Math.hypot(player.vx, player.vz), dt);
+    玩家路权等级 = 路权等级判定(玩家在车道, 玩家路权秒, 挑衅, 碰撞);
+  }
+
+  function 服务端确认等级() {
+    if (clock - 服务端街面.时刻 > 街面叙事参数.路权.观察上报有效期秒 * 2) return 0;
+    return 服务端街面.等级;
+  }
+
+  function 处理街面路权事件(event) {
+    const 消息 = event?.detail;
+    if (!消息 || 消息.type !== 'street:right-of-way') return;
+    const 载荷 = 消息.payload ?? {};
+    const 自称 = globalThis.__leonidaWorld?.快照?.self?.id;
+    if (typeof 自称 === 'string' && 自称.length > 0 && 消息.actorId && 消息.actorId !== 自称) return;
+    const 等级 = Math.max(0, Math.min(4, Math.floor(Number(载荷.等级) || 0)));
+    服务端街面.等级 = 等级;
+    服务端街面.阶段 = typeof 载荷.阶段 === 'string' && 载荷.阶段 ? 载荷.阶段 : 路权阶段名(等级);
+    服务端街面.时刻 = clock;
+  }
+
+  function 有效警戒级别(车, 警戒) {
+    if (警戒.级别 === '刹不住') return '刹不住';
+    if (警戒.级别 === '刹停') return '刹停';
+    return 车.路权等级 >= 2 ? '刹停' : 警戒.级别;
+  }
+
   function 看拦路(车, 警戒, dt) {
-    const 拦 = 警戒.级别 === '刹停' && player.active && 车.pAhead > 0 && 车.pAhead < 街面叙事参数.最远理论距离米;
-    车.拦路秒 = 推进拦路秒(车.拦路秒 ?? 0, 拦, dt);
+    const 拦 = 警戒.级别 !== '无' && 警戒.走廊内 && player.active && 车.pAhead > 0 && 车.pAhead < 街面叙事参数.最远理论距离米;
+    const 停在你后面 = 车.路权等级 >= 2 && !车.路权绕行 && player.active
+      && 车.pAhead > 0 && 车.pAhead < 街面叙事参数.最远理论距离米 && 车.speed <= 街面叙事参数.停车速度阈值;
+    车.拦路秒 = 推进拦路秒(车.拦路秒 ?? 0, 拦 || 停在你后面, dt);
+    if (玩家路权等级 < 3 && 服务端确认等级() < 3) return;
     if (!应下车({
-      拦路秒: 车.拦路秒,
+      拦路秒: Math.max(车.拦路秒, 玩家路权秒),
       车速: 车.speed,
-      警戒级别: 警戒.级别,
+      警戒级别: 停在你后面 ? '刹停' : 有效警戒级别(车, 警戒),
       玩家前方米: 车.pAhead,
       已下车: 车.已下车 === true,
       距上次下车秒: clock - (车.上次下车 ?? Number.NEGATIVE_INFINITY),
       在场司机数: 司机们.length
     })) return;
     车.上次下车 = clock;
-    司机下车(车, false);
+    司机下车(车);
   }
 
   function 取可接管车辆(点) {
@@ -616,9 +1003,19 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     if (!Number.isInteger(槽)) return;
     const v = vehicles.find(项 => 项.slot === 槽);
     if (!v || !v.edge) return;
-    if (消息.payload?.拽 === true) 司机下车(v, true);
+    清预约(v);
     移除街车(v, false);
-    日志实例().信息('交通', '街面车被接管', { 槽, 载具: 消息.payload?.vehicleId });
+    日志实例().信息('交通', '街面车被接管', { 槽, 载具: 消息.payload?.vehicleId, 拽: 消息.payload?.拽 === true });
+  }
+
+  function 处理司机姿态(event) {
+    const 请求 = 拽司机姿态请求(event?.detail, { 车辆表: vehicles, 玩家: { x: player.x, z: player.z } });
+    if (!请求) return null;
+    const 条目 = 登记司机姿态(请求);
+    if (!条目) return null;
+    街面计数.被拽司机 += 1;
+    日志实例().信息('交通', '司机被拽出姿态', { 目标: 请求.目标id, 起点米: Number(Math.hypot(请求.起点.x - 请求.落点.x, 请求.起点.z - 请求.落点.z).toFixed(2)), 姿态条目: 司机姿态数() });
+    return 条目;
   }
   function 处理抢车QTE事件(event) {
     const 消息 = event?.detail;
@@ -633,7 +1030,32 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     日志实例().信息('交通', '街面车抢车QTE结束', { 槽, 阶段, 原因: 消息.payload?.失败原因 ?? '' });
   }
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('leonida:world-event', 处理接管事件);
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('leonida:npc-action', 处理司机姿态);
+  function 处理挑衅事件(event) {
+    const 消息 = event?.detail;
+    if (!消息 || 消息.type !== 'street:provoked') return;
+    const 载荷 = 消息.payload ?? {};
+    const 动作 = 载荷.动作;
+    if (!是挑衅动作(动作)) return;
+    const x = Number(载荷.x), z = Number(载荷.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    const 自称 = globalThis.__leonidaWorld?.快照?.self?.id;
+    const 本人 = typeof 自称 !== 'string' || 自称.length === 0 || 消息.actorId === 自称;
+    服务端挑衅.动作 = 动作;
+    服务端挑衅.分档 = typeof 载荷.分档 === 'string' ? 载荷.分档 : '';
+    服务端挑衅.分数 = 挑衅分值(动作);
+    服务端挑衅.时刻 = clock;
+    服务端挑衅.x = x;
+    服务端挑衅.z = z;
+    if (本人) {
+      服务端挑衅.次数 += 1;
+      玩家挑衅到 = clock + 街面叙事参数.路权.挑衅持续秒;
+    }
+  }
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('leonida:world-event', 处理抢车QTE事件);
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('leonida:world-event', 处理挑衅事件);
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('leonida:world-event', 处理街面路权事件);
+  安装挑衅输入();
 
   group.add(carShadowInst, busShadowInst);
 
@@ -714,6 +1136,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     return e;
   };
   function claim(v) {
+    if (!v.move) return;
     if (v.claimed) return;
     v.claimed = true;
     const e = v.edge;
@@ -726,6 +1149,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   }
 
   function cross(v) {
+    if (!v.move) return;
     const e = v.edge;
     if (v.move.turn === 'L') touchEdge(e).lefts++;
     touchNode(e.to).crossing[v.move.to.outSide]++;
@@ -905,10 +1329,17 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   const 转向名 = (turn) => (turn === 'L' ? '左转' : turn === 'R' ? '右转' : '直行');
   function chooseMove(v, fromLane) {
     const e = v.edge;
+    const 预约 = v.预约 && v.预约.阶段 === '前往' ? v.预约 : null;
     let total = 0;
     for (let k = 0; k < e.moves.length; k++) {
       const m = e.moves[k];
       let w = m.turn === 'S' ? (v.bus ? 8 : 3) : 1;
+      if (预约) {
+        const t = m.to;
+        const ex = t.x0 + t.dx * t.len * 0.5;
+        const ez = t.z0 + t.dz * t.len * 0.5;
+        w *= 预约加权(v.x, v.z, ex, ez, 预约.目标.x, 预约.目标.z);
+      }
       if (v.bus && m.turn !== 'S' && m.to.lanes.length < 2) w *= 0.05;
       if (!车道转向许可(e.lanes.length, m.to.lanes.length, 转向名(m.turn))) w *= 0.02;
       if (fromLane) {
@@ -1073,6 +1504,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   }
 
   function mayEnter(v, d) {
+    if (!v.move) return false;
     const e = v.edge;
     const n = e.to;
     const phase = n.signal ? phaseOf(e) : 'green';
@@ -1179,6 +1611,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   const bendSpeed = (v, c) => 曲率限速(c.curv, v.driver.aLat);
 
   function accelerate(v) {
+    if (v.预约 && v.预约.阶段 === '停车') { v.acc = -v.driver.bMax; v.gap = Infinity; return; }
     if (v.已下车) { v.acc = -v.driver.bMax; return; }
     const e = v.edge;
     let worst = 0;
@@ -1245,7 +1678,8 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
         v.leaderSpeed = v.pSpeed;
       }
     }
-    if (警戒.级别 === '刹停') {
+    const 排队 = v.路权等级 >= 2 && 警戒.级别 !== '无' && 警戒.级别 !== '刹不住' && !v.路权绕行;
+    if (!v.路权绕行 && (警戒.级别 === '刹停' || 排队)) {
       worst = Math.min(worst, brake(v, 警戒.制动距离米, 0));
       if (警戒.制动距离米 < v.gap) {
         v.gap = 警戒.制动距离米;
@@ -1263,6 +1697,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       }
     }
     let 限速 = v.v0 * 环境系数;
+    if (v.路权绕行) 限速 = Math.min(限速, 街面叙事参数.路权.绕行巡航速度);
     if (事故点 && 事故剩余秒 > 0) 限速 *= 事故围观速度系数(Math.hypot(v.x - 事故点.x, v.z - 事故点.z));
     const acc = Math.min(freeAcc(v) + worst, (cap - v.speed) * 2, Math.max(-v.driver.bMax, (限速 - v.speed) * 2));
     v.acc = clamp(acc, -9, v.driver.a);
@@ -1282,9 +1717,16 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     }
     const d = assess(v);
     const 警戒 = 路面警示(v);
+    const 路权 = 车道路权(v, dt);
     看拦路(v, 警戒, dt);
-    const 危险 = d.time < AVOID_NOTICE || 警戒.级别 !== '无';
+    车道绕行(v, 路权);
+    if (路权 !== null) {
+      if (路权.等级 > 玩家路权等级) 玩家路权等级 = 路权.等级;
+      if (路权.持续秒 > 玩家路权秒) 玩家路权秒 = 路权.持续秒;
+    }
+    const 危险 = d.time < AVOID_NOTICE || 警戒.级别 !== '无' || (路权 !== null && 路权.等级 >= 2);
     if (危险) v.lastDanger = clock;
+    if (警戒.鸣笛 && 路权 !== null && 路权.等级 >= 2 && clock >= (v.nextHonk ?? 0)) 街面鸣笛(v);
     if (!v.panic) {
       if (!危险) {
         v.alarm = 0;
@@ -1298,8 +1740,9 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       calm(v);
       return;
     }
-    if (v.warning && 警戒.鸣笛 && clock >= (v.nextHonk ?? 0)) 街面鸣笛(v);
     if (d.time < AVOID_NOTICE && v.speed > 0.8 && 警戒.级别 !== '刹不住' && d.time * Math.max(1, v.speed) > 停止距离米(v.speed)) dodge(v, d);
+    if (路权 !== null && 路权.等级 >= 3 && v.speed > 0.8 && 警戒.级别 !== '刹不住') dodge(v, d);
+    if (v.路权绕行) 车道绕行(v, 路权);
   }
 
   function calm(v) {
@@ -1325,6 +1768,9 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     return out;
   }
 
+  const AVOID_FRACTIONS = [1, 0.75, 0.5, 0.25];
+  const 绕行可用 = [];
+  const 绕行输入 = { 玩家横向米: 0, 需要横向米: 0, 当前偏移米: 0, 可用偏移米: 绕行可用, 最大偏移米: 0 };
   const danger = { time: Infinity, front: true, crossing: false, lo: 0, hi: 0 };
   function assess(v) {
     danger.time = Infinity;
@@ -1365,11 +1811,13 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     const reach = Math.min(0.35 * v.driver.grip * steering * steering, 0.45 * v.speed * steering);
     const middle = (d.lo + d.hi) / 2;
     let side = 0, move = 0, room = 0, best = Infinity;
-    for (const s of [1, -1]) {
+    for (let 侧 = 0; 侧 < 2; 侧 += 1) {
+      const s = 侧 === 0 ? 1 : -1;
       const m = s > 0 ? Math.max(0, right - v.dl) : Math.max(0, v.dl - left);
       if ((middle - v.dl) * s > 0.4 && m >= reach) continue; 
       let r = 0;
-      for (const f of [1, 0.75, 0.5, 0.25]) {
+      for (let 份 = 0; 份 < 4; 份 += 1) {
+        const f = AVOID_FRACTIONS[份];
         if (m * f < AVOID_REACH && clearTo(v, v.dl + s * m * f, t)) {
           r = m * f;
           break;
@@ -1402,7 +1850,8 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   function clearTo(v, target, t) {
     const ox = v.x + v.tz * v.dl, oz = v.z - v.tx * v.dl;
     const outer = target + Math.sign(target - v.dl || 1) * (v.halfWidth + 0.4);
-    for (const a of [0, v.half, v.half + v.speed * t]) {
+    for (let 点 = 0; 点 < 3; 点 += 1) {
+      const a = 点 === 0 ? 0 : 点 === 1 ? v.half : v.half + v.speed * t;
       if (!network.isRoadClear(ox + v.tx * a - v.tz * outer, oz + v.tz * a + v.tx * outer, 0.2)) return false;
     }
     for (const o of vehicles) {
@@ -1412,7 +1861,8 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       const heading = o.yaw + o.yawOffset;
       const fx = Math.sin(heading), fz = Math.cos(heading);
       const c = Math.abs(fx * v.tx + fz * v.tz), s = Math.abs(fz * v.tx - fx * v.tz);
-      for (const tt of [0, t * 0.5, t]) {
+      for (let 点 = 0; 点 < 3; 点 += 1) {
+        const tt = 点 === 0 ? 0 : 点 === 1 ? t * 0.5 : t;
         const x = rx + (fx * o.speed + o.vx) * tt, z = rz + (fz * o.speed + o.vz) * tt;
         const along = x * v.tx + z * v.tz - v.speed * tt;
         const across = z * v.tx - x * v.tz;
@@ -1722,13 +2172,15 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     const 音频 = globalThis.__game?.audioSystem;
     if (!音频 || typeof 音频.honk !== 'function') return;
     v.nextHonk = clock + 鸣笛间隔;
-    try { 音频.honk({ type: 'car', id: '街面车流', position: { x: v.x, y: 0.7, z: v.z }, heading: v.yaw + (v.yawOffset || 0) }); } catch {}
+    街面计数.鸣笛 += 1;
+    const 强度 = v.路权等级 >= 3 ? 1 : 0.7;
+    try { 音频.honk({ type: 'car', id: '街面车流', position: { x: v.x, y: 0.7, z: v.z }, heading: v.yaw + (v.yawOffset || 0) }, { 强度 }); } catch (错误) { 记录静默异常('交通', '街面车流鸣笛失败', 错误, { 频控: 120 }); }
   }
 
   function 镜头撞击(speed) {
     const 相机 = globalThis.__game?.cameraSystem;
     if (!相机 || typeof 相机.震动分级 !== 'function') return;
-    try { 相机.震动分级(speed >= 14 ? '碰撞' : '擦碰', Math.min(1, Math.max(0.12, speed / 28))); } catch {}
+    try { 相机.震动分级(speed >= 14 ? '碰撞' : '擦碰', Math.min(1, Math.max(0.12, speed / 28))); } catch (错误) { 记录静默异常('交通', '撞击震动失败', 错误, { 频控: 120 }); }
   }
 
   function collideWithPlayer(v, 步长秒) {
@@ -1789,6 +2241,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     if (pe.type !== 'person') crunch(pe, v, 0.58, speed);
     else {
       镜头撞击(speed);
+      玩家被撞到 = clock;
       reportCollision(v, pe, hit.bx, 0.9, hit.bz, hit.nx, hit.nz, speed, 'pedestrian');
       if (speed >= 街面撞人最低速度 && clock - 上次撞人上报 >= 街面撞人上报冷却) {
         const 上报车速 = 街面撞人车速(v.speed);
@@ -1850,6 +2303,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
 
   function place(v, e, lane, s) {
     v.edge = e;
+    清预约(v);
     v.lane = lane;
     v.s = s;
     v.conn = null;
@@ -2047,7 +2501,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   function updateTrafficLights() {
     litVehicles.length = litVehicleCount;
     if (litVehicleCount > 1) {
-      litVehicles.sort((a, b) => a._effDist - b._effDist);
+      litVehicles.sort(按有效距离);
     }
 
     const glow = 城市统一量 && 城市统一量.uInteriorGlow ? 城市统一量.uInteriorGlow.value : 0.48;
@@ -2154,11 +2608,15 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   let trafficDensity = 1;
   let 环境系数 = 1;
   const 环境 = { 雨量: 0, 夜间系数: 0, 时段: '白天', 区域: '住宅区', 档位: 'medium', 开灯: false };
-  let 行人环境签名 = '';
+  let 行人环境区域 = null;
+  let 行人环境时段 = null;
+  let 行人环境雨量千分 = -1;
   let 事故点 = null;
   let 事故剩余秒 = 0;
 
   function update(dt, elapsed, focusPos = null, playerEntity = null, activeMode = 'car', camera = null) {
+    const 交通起 = performance.now();
+    const 车流阶梯 = 帧预算.阶梯级('车流');
     clock = elapsed;
     if (事故剩余秒 > 0) {
       事故剩余秒 -= dt;
@@ -2195,7 +2653,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     player.halfW = activeMode === 'cyclist' ? 0.35 : activeMode === 'person' ? 0.32 : 0.86;
     player.halfL = activeMode === 'cyclist' ? 0.85 : activeMode === 'person' ? 0.32 : 2.18;
 
-    let budget = jump ? vehicles.length : 4;
+    let budget = jump ? vehicles.length : Math.max(1, 4 - 车流阶梯.级 * 2);
     for (let scanned = 0; scanned < vehicles.length && budget > 0; scanned++) {
       const v = vehicles[vehicleCursor];
       vehicleCursor = (vehicleCursor + 1) % vehicles.length;
@@ -2206,6 +2664,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       spawnVehicle(v, jump ? 0 : 100, NEAR_RADIUS, !jump);
     }
     buildOccupancy();
+    玩家在车道 = false;
     for (const m of bodyMeshes) m.count = 0;
     dirtyWheelStyles = false;
     litVehicleCount = 0;
@@ -2221,8 +2680,11 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       v.prevX = v.x;
       v.prevZ = v.z;
       relateToPlayer(v);
-      react(v, dt);
-      const 间隔 = 决策间隔帧(Math.hypot(v.x - focusX, v.z - focusZ));
+      if (v.预约 && v.预约.阶段 === '前往' && 预约到位(v, v.预约.目标)) v.预约 = { ...v.预约, 阶段: '停车' };
+      const 距焦 = Math.hypot(v.x - focusX, v.z - focusZ);
+      if (车流阶梯.级 < 2 || 距焦 < 420) react(v, dt);
+      const 基间隔 = 决策间隔帧(距焦);
+      const 间隔 = 基间隔 <= 1 ? 1 : Math.min(64, 基间隔 * (基间隔 <= 4 ? 车流阶梯.中距倍率 : 车流阶梯.远距倍率));
       v.决策帧 = (v.决策帧 + 1) % 间隔;
       drive(v, dt, jump || v.决策帧 === 0);
       locate(v);
@@ -2233,6 +2695,9 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       for (const v of vehicles) if (v.edge) collideWithPlayer(v, dt);
     }
     collideTraffic();
+    推进鸣笛按住();
+    推进玩家路权(dt);
+    上报街面观察(玩家路权等级, 玩家路权秒);
     for (const v of vehicles) {
       if (!v.edge) continue;
       if (v.bus) renderBus(v);
@@ -2253,44 +2718,36 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       carAttributes.upload(m, n);
     }
     carAttributes.clear();
-    const syncInst = (inst, n) => {
-      inst.visible = n > 0 || !hideEmpty;
-      if (n === 0) {
-        if (!hideEmpty) {
-          inst.setMatrixAt(0, zero);
-          inst.count = 1;
-          flagRange(inst.instanceMatrix, 1);
-        } else {
-          inst.count = 0;
-        }
-        return;
-      }
-      inst.count = n;
-      flagRange(inst.instanceMatrix, n);
-    };
-    syncInst(carWheelLeftInst, wheelCars * 2);
-    syncInst(carWheelRightInst, wheelCars * 2);
+    syncInst(carWheelLeftInst, wheelCars * 2, hideEmpty);
+    syncInst(carWheelRightInst, wheelCars * 2, hideEmpty);
     if (dirtyWheelStyles && wheelCars > 0) flagRange(carWheelStyles, wheelCars * 2);
-    syncInst(policeLightbars.sedan, policeDrawn.sedan);
-    syncInst(policeLightbars.suv, policeDrawn.suv);
-    syncInst(carShadowInst, visibleCars);
-    syncInst(busBodyInst, visibleBuses);
-    syncInst(busHeaderInst, visibleBuses);
-    syncInst(busWheelLeftInst, visibleBuses * 2);
-    syncInst(busWheelRightInst, visibleBuses * 2);
-    syncInst(busShadowInst, visibleBuses);
+    syncInst(policeLightbars.sedan, policeDrawn.sedan, hideEmpty);
+    syncInst(policeLightbars.suv, policeDrawn.suv, hideEmpty);
+    syncInst(carShadowInst, visibleCars, hideEmpty);
+    syncInst(busBodyInst, visibleBuses, hideEmpty);
+    syncInst(busHeaderInst, visibleBuses, hideEmpty);
+    syncInst(busWheelLeftInst, visibleBuses * 2, hideEmpty);
+    syncInst(busWheelRightInst, visibleBuses * 2, hideEmpty);
+    syncInst(busShadowInst, visibleBuses, hideEmpty);
     if (visibleBuses > 0) flagRange(busStates, visibleBuses);
     updateTrafficLights();
 
     gatherMovers(dt, playerEntity, activeMode);
-    const 行人签名 = `${环境.区域}|${环境.时段}|${环境.雨量.toFixed(3)}`;
-    if (行人签名 !== 行人环境签名) {
-      行人环境签名 = 行人签名;
+    const 雨量千分 = Math.round(环境.雨量 * 1000);
+    if (环境.区域 !== 行人环境区域 || 环境.时段 !== 行人环境时段 || 雨量千分 !== 行人环境雨量千分) {
+      行人环境区域 = 环境.区域;
+      行人环境时段 = 环境.时段;
+      行人环境雨量千分 = 雨量千分;
       pedestrianSystem.设置行人环境({ 区域: 环境.区域, 时段: 环境.时段, 雨量: 环境.雨量 });
     }
+    帧预算.记账('车流', performance.now() - 交通起, true);
+    const 行人起 = performance.now();
     pedestrianSystem.update(dt, elapsed, focusX, focusZ, jump, hasView, activeMode);
+    帧预算.记账('行人', performance.now() - 行人起, true);
     for (const mesh of pedestrianSystem.meshes) mesh.visible = false;
-    realPedestrians.更新(pedestrianSystem.peds, camera, dt);
+    const 外观起 = performance.now();
+    realPedestrians.更新(pedestrianSystem.peds, camera, dt, 帧预算.阶梯级('行人外观').外观远槽);
+    帧预算.记账('行人外观', performance.now() - 外观起, true);
     feelFallen(playerEntity);
 
     if (playerEntity && playerEntity.lastCollisionSpark) {
@@ -2334,9 +2791,11 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     peds: pedestrianSystem.peds,
     fallen: pedestrianSystem.fallen,
     setWorld: pedestrianSystem.setWorld,
+    行人外观统计: () => ({ 槽: realPedestrians.槽.length, 可见: realPedestrians.可见槽 }),
     network,
     街面射击,
-    取可接管车辆
+    取可接管车辆,
+    街面状态
   };
 }
 
@@ -2628,7 +3087,7 @@ function 创建高速车流(scene, lanes) {
 
     hwyLitCars.length = hwyLitCount;
     if (hwyLitCount > 1) {
-      hwyLitCars.sort((a, b) => a._effDist - b._effDist);
+      hwyLitCars.sort(按有效距离);
     }
     const glow = 城市统一量 && 城市统一量.uInteriorGlow ? 城市统一量.uInteriorGlow.value : 0.48;
     const beamScale = 前照灯光束缩放(glow);

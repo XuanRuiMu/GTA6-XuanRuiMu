@@ -58,6 +58,19 @@ test('动作状态机_移动后切回 idle', () => {
   assert.equal(机.当前状态().动作, 'idle');
 });
 
+test('非法近战动作_不入白名单且回退为idle', () => {
+  const 输入 = 解析角色动作输入({ actions: ['meleeFly'] });
+  assert.deepEqual(输入.actions, []);
+  const 机 = new 角色动作状态机('lucia');
+  机.推进(输入, 16);
+  assert.equal(机.当前状态().动作, 'idle');
+});
+
+test('近战动作_合法名进入解析结果', () => {
+  const 输入 = 解析角色动作输入({ actions: ['meleeKick'] });
+  assert.deepEqual(输入.actions, ['meleeKick']);
+});
+
 test('动作状态机_冲刺优先', () => {
   const 机 = new 角色动作状态机('lucia');
   机.推进(解析角色动作输入({ 移动: true, 冲刺: true, speed: 8 }), 16);

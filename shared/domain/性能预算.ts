@@ -106,9 +106,185 @@ export const 地图刷新预算: Readonly<{ 最小间隔毫秒: number; 帧倍�
 export type 预编译任务输入 = { 可见: boolean; 距离米: number; 动态: boolean };
 
 export const 档位目标帧率: Readonly<Record<预算档位, number>> = Object.freeze({
-  low: 50,
-  medium: 42,
-  high: 35
+  low: 60,
+  medium: 60,
+  high: 45
+});
+
+export type 帧时间硬指标 = {
+  p50毫秒: number;
+  p95毫秒: number;
+  p99毫秒: number;
+  长帧毫秒: number;
+  长帧占比上限: number;
+  最差中位比上限: number;
+  观察秒数: number;
+  严重长帧毫秒: number;
+  渲染提交毫秒上限: number;
+  堆斜率MB每十秒上限: number;
+};
+
+export const 帧时间硬指标表: Readonly<帧时间硬指标> = Object.freeze({
+  p50毫秒: 10,
+  p95毫秒: 16.7,
+  p99毫秒: 25,
+  长帧毫秒: 50,
+  长帧占比上限: 0.005,
+  最差中位比上限: 2.5,
+  观察秒数: 60,
+  严重长帧毫秒: 80,
+  渲染提交毫秒上限: 8,
+  堆斜率MB每十秒上限: 1
+});
+
+export type 帧时间评估 = {
+  样本数: number;
+  p50: number;
+  p95: number;
+  p99: number;
+  最差: number;
+  最差中位比: number;
+  长帧数: number;
+  长帧占比: number;
+  严重长帧数: number;
+  观察秒数: number;
+  达标: boolean;
+  未达标项: string[];
+};
+
+function 取分位(排序样本: readonly number[], 分位: number): number {
+  if (!排序样本.length) return 0;
+  const 位置 = Math.min(排序样本.length - 1, Math.max(0, Math.ceil(分位 * 排序样本.length) - 1));
+  return 排序样本[位置];
+}
+
+export function 评估帧时间(样本: readonly number[], 指标: 帧时间硬指标 = 帧时间硬指标表, 观察秒数: number = 0): 帧时间评估 {
+  const 有效: number[] = [];
+  for (const 值 of 样本) {
+    const 数 = Number(值);
+    if (Number.isFinite(数) && 数 > 0) 有效.push(数);
+  }
+  有效.sort((甲, 乙) => 甲 - 乙);
+  const 数 = 有效.length;
+  const p50 = 取分位(有效, 0.5);
+  const p95 = 取分位(有效, 0.95);
+  const p99 = 取分位(有效, 0.99);
+  const 最差 = 数 ? 有效[数 - 1] : 0;
+  const 最差中位比 = p50 > 0 ? 最差 / p50 : 0;
+  let 长帧数 = 0;
+  let 严重长帧数 = 0;
+  for (const 值 of 有效) {
+    if (值 > 指标.长帧毫秒) 长帧数 += 1;
+    if (值 > 指标.严重长帧毫秒) 严重长帧数 += 1;
+  }
+  const 长帧占比 = 数 ? 长帧数 / 数 : 0;
+  const 观察 = Number(观察秒数);
+  const 观察时长 = Number.isFinite(观察) && 观察 > 0 ? 观察 : 0;
+  const 未达标项: string[] = [];
+  if (数 === 0) 未达标项.push('样本不足');
+  if (观察时长 < 指标.观察秒数) 未达标项.push('观察时长');
+  if (p50 > 指标.p50毫秒) 未达标项.push('p50');
+  if (p95 > 指标.p95毫秒) 未达标项.push('p95');
+  if (p99 > 指标.p99毫秒) 未达标项.push('p99');
+  if (长帧占比 >= 指标.长帧占比上限) 未达标项.push('长帧占比');
+  if (最差中位比 > 指标.最差中位比上限) 未达标项.push('最差中位比');
+  if (严重长帧数 > 0) 未达标项.push('严重长帧');
+  return {
+    样本数: 数,
+    p50,
+    p95,
+    p99,
+    最差,
+    最差中位比,
+    长帧数,
+    长帧占比,
+    严重长帧数,
+    观察秒数: 观察时长,
+    达标: 未达标项.length === 0,
+    未达标项
+  };
+}
+
+export const 分辨率缩放范围: Readonly<{ 最小: number; 最大: number }> = Object.freeze({ 最小: 0.5, 最大: 1 });
+
+export type 阴影分摊配置 = {
+  每帧预算毫秒: number;
+  最长间隔帧数: number;
+  预估成本毫秒: number;
+};
+
+export const 阴影分摊表: Readonly<Record<预算档位, 阴影分摊配置>> = Object.freeze({
+  low: Object.freeze({ 每帧预算毫秒: 2, 最长间隔帧数: 12, 预估成本毫秒: 10 }),
+  medium: Object.freeze({ 每帧预算毫秒: 3, 最长间隔帧数: 10, 预估成本毫秒: 12 }),
+  high: Object.freeze({ 每帧预算毫秒: 4, 最长间隔帧数: 8, 预估成本毫秒: 14 })
+});
+
+export type 阴影调度状态 = {
+  余量毫秒: number;
+  距刷新帧数: number;
+  实测成本毫秒: number;
+  顺延帧数: number;
+  刷新次数: number;
+};
+
+export type 阴影调度输入 = {
+  帧时间毫秒: number;
+  目标帧时间毫秒: number;
+  最小间隔帧数: number;
+  配置: 阴影分摊配置;
+};
+
+export function 建阴影调度状态(): 阴影调度状态 {
+  return { 余量毫秒: 0, 距刷新帧数: 0, 实测成本毫秒: 0, 顺延帧数: 0, 刷新次数: 0 };
+}
+
+export function 阴影刷新成本(状态: 阴影调度状态, 配置: 阴影分摊配置): number {
+  return 状态.实测成本毫秒 > 0 ? 状态.实测成本毫秒 : Math.max(0, 配置.预估成本毫秒);
+}
+
+export function 推进阴影调度(状态: 阴影调度状态, 输入: 阴影调度输入): boolean {
+  const 配置 = 输入.配置;
+  const 成本 = 阴影刷新成本(状态, 配置);
+  const 余量上限 = Math.max(配置.每帧预算毫秒 * 配置.最长间隔帧数, 成本);
+  状态.余量毫秒 = Math.min(状态.余量毫秒 + 配置.每帧预算毫秒, 余量上限);
+  状态.距刷新帧数 += 1;
+  const 帧时间 = Number(输入.帧时间毫秒);
+  const 目标 = Number(输入.目标帧时间毫秒);
+  const 超预算 = Number.isFinite(帧时间) && Number.isFinite(目标) && 目标 > 0 && 帧时间 > 目标;
+  const 强制 = 状态.刷新次数 === 0 || 状态.距刷新帧数 >= 配置.最长间隔帧数;
+  const 就绪 = 状态.距刷新帧数 >= Math.max(1, Math.floor(输入.最小间隔帧数)) && 状态.余量毫秒 >= 成本;
+  const 刷新 = 强制 || (就绪 && !超预算);
+  if (刷新) {
+    状态.余量毫秒 = Math.max(0, 状态.余量毫秒 - 成本);
+    状态.距刷新帧数 = 0;
+    状态.顺延帧数 = 0;
+    状态.刷新次数 += 1;
+  } else if (超预算) {
+    状态.顺延帧数 += 1;
+  }
+  return 刷新;
+}
+
+export function 记录阴影刷新成本(状态: 阴影调度状态, 毫秒: number): void {
+  const 值 = Number(毫秒);
+  if (Number.isFinite(值) && 值 > 0) 状态.实测成本毫秒 = 值;
+}
+
+export type 运动模糊参数 = {
+  径向速度阈值: number;
+  径向强度每米秒: number;
+  径向强度上限: number;
+  旋转强度上限: number;
+  焦点系数: number;
+  曝光秒: number;
+};
+
+export const 运动模糊采样数 = 6;
+
+export const 运动模糊参数表: Readonly<Record<预算档位, 运动模糊参数>> = Object.freeze({
+  low: Object.freeze({ 径向速度阈值: 18, 径向强度每米秒: 0, 径向强度上限: 0, 旋转强度上限: 0.006, 焦点系数: 0.9, 曝光秒: 0.012 }),
+  medium: Object.freeze({ 径向速度阈值: 12, 径向强度每米秒: 0.024, 径向强度上限: 0.004, 旋转强度上限: 0.01, 焦点系数: 1, 曝光秒: 0.0167 }),
+  high: Object.freeze({ 径向速度阈值: 8, 径向强度每米秒: 0.036, 径向强度上限: 0.006, 旋转强度上限: 0.014, 焦点系数: 1, 曝光秒: 0.02 })
 });
 
 export type 帧预算 = {
@@ -183,14 +359,15 @@ export const 子系统配额表: Readonly<Record<预算档位, 子系统配额>>
 
 export type 自适应参数表 = {
   采样窗口帧数: number;
+  采样窗口毫秒: number;
   滑动窗口容量: number;
   判定窗口数: number;
   升档额外窗口数: number;
   升档滞回毫秒: number;
   预算容差倍率: number;
   目标帧率: number;
-  降档冷却帧数: number;
-  升档冷却帧数: number;
+  降档冷却毫秒: number;
+  升档冷却毫秒: number;
   最多连续降档次数: number;
   最多降档档数: number;
   最小渲染缩放: number;
@@ -202,15 +379,16 @@ export type 自适应参数表 = {
 };
 
 export const 自适应参数: Readonly<自适应参数表> = Object.freeze({
-  采样窗口帧数: 90,
-  滑动窗口容量: 90,
+  采样窗口帧数: 20,
+  采样窗口毫秒: 800,
+  滑动窗口容量: 120,
   判定窗口数: 2,
   升档额外窗口数: 1,
   升档滞回毫秒,
   预算容差倍率: 1.1,
   目标帧率: 帧目标帧率,
-  降档冷却帧数: 90,
-  升档冷却帧数: 240,
+  降档冷却毫秒: 1500,
+  升档冷却毫秒: 8000,
   最多连续降档次数: 3,
   最多降档档数: 2,
   最小渲染缩放: 0.55,
@@ -231,38 +409,42 @@ export type 降载步 = {
   远景物距倍率: number;
   阴影刷新加: number;
   云层减: number;
+  后处理裁剪级: number;
   渲染缩放倍率: number;
 };
 
 export const 降载阶梯: readonly 降载步[] = Object.freeze([
   Object.freeze({
     级别: 1,
-    名称: '粒子与远景',
-    作用: Object.freeze(['粒子', '远景']),
-    粒子倍率: 0.55,
-    远景物距倍率: 0.82,
-    阴影刷新加: 0,
+    名称: '阴影分摊',
+    作用: Object.freeze(['阴影']),
+    粒子倍率: 1,
+    远景物距倍率: 1,
+    阴影刷新加: 1,
     云层减: 0,
+    后处理裁剪级: 0,
     渲染缩放倍率: 1
   }),
   Object.freeze({
     级别: 2,
-    名称: '阴影与云层',
-    作用: Object.freeze(['阴影', '云层']),
-    粒子倍率: 1,
-    远景物距倍率: 1,
-    阴影刷新加: 1,
+    名称: '后处理与远景',
+    作用: Object.freeze(['后处理', '远景', '粒子']),
+    粒子倍率: 0.55,
+    远景物距倍率: 0.82,
+    阴影刷新加: 0,
     云层减: 1,
+    后处理裁剪级: 1,
     渲染缩放倍率: 1
   }),
   Object.freeze({
     级别: 3,
-    名称: '分辨率缩放',
+    名称: '分辨率',
     作用: Object.freeze(['分辨率']),
     粒子倍率: 1,
     远景物距倍率: 1,
     阴影刷新加: 0,
     云层减: 0,
+    后处理裁剪级: 1,
     渲染缩放倍率: 0.85
   })
 ]);
@@ -272,6 +454,7 @@ export type 降载结果 = {
   远景物距倍率: number;
   阴影刷新加: number;
   云层减: number;
+  后处理裁剪级: number;
   渲染缩放倍率: number;
 };
 
@@ -289,6 +472,7 @@ export function 累加降载(级别: unknown): 降载结果 {
   let 远景物距倍率 = 1;
   let 阴影刷新加 = 0;
   let 云层减 = 0;
+  let 后处理裁剪级 = 0;
   let 渲染缩放倍率 = 1;
   for (const 步 of 降载阶梯) {
     if (步.级别 > 上限) break;
@@ -296,6 +480,7 @@ export function 累加降载(级别: unknown): 降载结果 {
     远景物距倍率 *= 步.远景物距倍率;
     阴影刷新加 += 步.阴影刷新加;
     云层减 += 步.云层减;
+    后处理裁剪级 = Math.max(后处理裁剪级, 步.后处理裁剪级);
     渲染缩放倍率 *= 步.渲染缩放倍率;
   }
   return {
@@ -303,8 +488,13 @@ export function 累加降载(级别: unknown): 降载结果 {
     远景物距倍率: Math.max(降载下限.远景物距倍率, 远景物距倍率),
     阴影刷新加,
     云层减,
+    后处理裁剪级,
     渲染缩放倍率: Math.max(降载下限.渲染缩放倍率, 渲染缩放倍率)
   };
+}
+
+export function 后处理裁剪级(降载级别: unknown): number {
+  return 累加降载(降载级别).后处理裁剪级;
 }
 
 export type 后处理通道 = 'SSR' | 'SSAO' | '景深' | '泛光' | '颗粒' | '抗锯齿';
@@ -383,10 +573,10 @@ export function 取子系统配额(档位: unknown): 子系统配额 {
   return 子系统配额表[解析预算档位(档位)];
 }
 
-export function 裁剪后处理(档位: unknown, 降载级别: unknown = 0): 后处理裁剪 {
+export function 裁剪后处理(档位: unknown, 裁剪级: unknown = 0): 后处理裁剪 {
   const 归一档位 = 解析预算档位(档位);
   const 源 = 后处理预算表[归一档位];
-  const 级别 = 归一降载级别(降载级别);
+  const 级别 = Math.max(0, Math.min(后处理降载顺序.length, Math.floor(Number(裁剪级) || 0)));
   const 标志: 后处理预算 = { ...源 };
   for (let i = 0; i < 级别 && i < 后处理降载顺序.length; i++) {
     const 通道 = 后处理降载顺序[i];

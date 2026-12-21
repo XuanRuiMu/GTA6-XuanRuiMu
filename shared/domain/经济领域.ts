@@ -36,7 +36,7 @@ export const 存取参数 = Object.freeze({
   窗口金额上限: 250000
 });
 
-export const 口袋现金上限 = 999;
+export const 口袋现金上限 = 9999;
 export const 分层账户上限 = 1000000000;
 
 export const 死亡掉落参数 = Object.freeze({

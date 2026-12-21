@@ -6,13 +6,58 @@ import { 解析场所入口 } from '../domain/场所入口.js';
 import { 是近战招式 } from '../domain/武器定义.js';
 import { 是闪避方向 } from '../domain/近战领域.js';
 import type { 介入方式 } from '../domain/随机事件.js';
-import { 是槽位 as 是存档槽位, 自动存档槽位 } from '../domain/存档.js';
+import { 是槽位 as 是存档槽位, 自动存档槽位, 客户端越权字段, 越权字段上限 } from '../domain/存档.js';
+import {
+  校验街面观察载荷,
+  校验街面挑衅载荷,
+  type 动作编排阶段,
+  type 动作编排结果,
+  type 街面观察载荷,
+  type 街面报案载荷,
+  type 街面挑衅载荷,
+  type 街面事件等级
+} from '../domain/快照校验.js';
 
 export type 敌人战术快照字段 = Readonly<{
   战术状态?: string;
   压制值: number;
   投降: boolean;
 }>;
+
+export const 近战快照字段集 = Object.freeze([
+  '阶段', '连段', '格挡', '无敌', '倒地', '被擒', '可反击', '剩余毫秒', '连段窗口剩余'
+] as const);
+
+export type 近战快照字段 = Readonly<{
+  阶段: string;
+  连段: number;
+  格挡: boolean;
+  无敌: boolean;
+  倒地: boolean;
+  被擒: boolean;
+  可反击: boolean;
+  剩余毫秒: number;
+  连段窗口剩余: number;
+}>;
+
+export function 读取近战快照(源: unknown): 近战快照字段 {
+  const 表 = 源 && typeof 源 === 'object' ? 源 as Record<string, unknown> : {};
+  const 数 = (值: unknown): number => {
+    const 结果 = Number(值);
+    return Number.isFinite(结果) ? Math.max(0, Math.round(结果)) : 0;
+  };
+  return Object.freeze({
+    阶段: typeof 表.阶段 === 'string' ? 表.阶段 : '待机',
+    连段: Math.max(0, Math.min(3, 数(表.连段))),
+    格挡: 表.格挡 === true,
+    无敌: 表.无敌 === true,
+    倒地: 表.倒地 === true,
+    被擒: 表.被擒 === true,
+    可反击: 表.可反击 === true,
+    剩余毫秒: 数(表.剩余毫秒),
+    连段窗口剩余: 数(表.连段窗口剩余)
+  });
+}
 
 export function 读取敌人战术快照(源: unknown): 敌人战术快照字段 {
   const 表 = 源 && typeof 源 === 'object' ? 源 as Record<string, unknown> : {};
@@ -26,8 +71,8 @@ export function 读取敌人战术快照(源: unknown): 敌人战术快照字段
 }
 
 export const 模拟步长 = 1 / 20;
-export const 协议版本 = 18;
-export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+export const 协议版本 = 20;
+export const 兼容协议版本: readonly number[] = Object.freeze([9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
 
 const 连接级错误码 = new Set(['AUTH_FAILED', 'SESSION_REPLACED', 'NOT_AUTHENTICATED', 'PROTOCOL_MISMATCH']);
 
@@ -80,6 +125,8 @@ export type 客户端消息 =
   | { type: 'traffic:qte'; 槽: number; 键: string }
   | { type: 'player:respawn' }
   | { type: 'vehicle:enter'; vehicleId: string; seat?: 'driver' | 'passenger' }
+  | { type: 'vehicle:seat'; seat?: 'driver' | 'passenger' }
+  | { type: 'vehicle:lights'; 转向?: '左' | '右' | '关'; 双闪?: boolean }
   | { type: 'vehicle:carjack'; vehicleId: string }
   | { type: 'vehicle:exit' }
   | { type: 'vehicle:parachute' }
@@ -133,6 +180,7 @@ export type 客户端消息 =
   | { type: 'bank:deposit'; amount: number }
   | { type: 'bank:withdraw'; amount: number }
   | { type: 'bank:transfer'; targetId: string; amount: number; requestId: string }
+  | { type: 'ride:pay'; 服务: string; 金额: number; 目的地id: string; 跳过: boolean }
   | { type: 'casino:buy'; amount: number }
   | { type: 'casino:cashout'; amount: number }
   | { type: 'casino:play'; gameId: 'blackjack' | 'roulette' | 'slots' | 'wheel'; bet?: number; roundId?: string }
@@ -144,21 +192,38 @@ export type 客户端消息 =
   | { type: 'room:kick'; targetId: string }
   | { type: 'room:transfer'; targetId: string }
   | { type: 'player:interact'; targetId: string; action: 'wave' | 'team:invite' | 'team:accept' }
-  | { type: 'save:load'; 槽位: string; 位置?: unknown; 朝向?: number; 当前武器?: string; 任务进度?: unknown; 原生任务存档?: unknown; 版本?: number; 校验?: string; 内容?: unknown }
-  | { type: 'save:save'; 槽位: string; 位置?: unknown; 朝向?: number; 当前武器?: string; 任务进度?: unknown; 游玩秒数?: number; 地名?: string }
+  | { type: 'save:load'; 槽位: string; 越权字段: string[] }
+  | { type: 'save:save'; 槽位: string; 越权字段: string[] }
   | { type: 'basketball:start' }
   | { type: 'basketball:shoot'; release: number }
   | { type: '反馈:提交'; 类别: string; 正文: string; 联系?: string; 画面?: string; 客户端时间: number }
   | { type: '反馈:列表' }
   | { type: '反馈:撤回'; 编号: string }
   | { type: '反馈:已读'; 编号们: string[] }
+  | ({ type: 'street:observe' } & 街面观察载荷)
+  | ({ type: 'street:provoke' } & 街面挑衅载荷)
   | { type: 'ping'; clientTime: number };
+
+export type { 动作编排阶段, 动作编排结果, 街面事件等级, 街面挑衅载荷 };
+
+export const 下线快照端点 = '/api/下线快照';
+export const 下线快照最大字节 = 2048;
+
+export type 下线快照请求 = { 请求id: string; 会话令牌: string };
+
+export type 下线快照请求结果 =
+  | { 成功: true; 请求: 下线快照请求 }
+  | { 成功: false; 原因: '格式' | '缺少请求id' | '缺少会话令牌' | '携带权威字段' | '载荷过大' };
 
 export type 服务端消息 =
   | { type: 'welcome'; playerId: string; sessionToken: string; expiresAt: number; tickRate: number; snapshot: unknown; missionCatalog: unknown[]; 协议版本: number }
   | { type: 'snapshot'; tick: number; serverTime: number; self?: unknown; players: unknown[]; entities: unknown[]; room?: Record<string, unknown>; missions?: unknown[]; casino?: unknown; events?: unknown[] }
   | { type: 'event'; event: string; actorId?: string; payload?: Record<string, unknown> }
   | { type: 'action:rejected'; code: string; messageKey: string; action: string; 原因?: string; 说明?: string; 编号?: string }
+  | { type: 'action:started'; 编排id: string; 动作: string; 发起者: string; 目标?: string; 阶段: 动作编排阶段; 开始于: number }
+  | { type: 'action:resolved'; 编排id: string; 动作: string; 发起者: string; 目标?: string; 结果: 动作编排结果; 命中帧: number; 收招: number }
+  | ({ type: 'street:observe' } & 街面观察载荷)
+  | ({ type: 'street:report' } & 街面报案载荷)
   | { type: 'pong'; clientTime: number; serverTime: number }
   | { type: '反馈:已收'; 编号: string; 状态: string; 时间: number }
   | { type: '反馈:列表结果'; 记录: 反馈视图[]; 未读: number; 时间: number }
@@ -182,6 +247,43 @@ function 是件数(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= 72;
 }
 
+function 收集客户端越权字段(data: Record<string, unknown>): string[] {
+  const 目标: Record<string, unknown>[] = [data];
+  if (data.内容 && typeof data.内容 === 'object' && !Array.isArray(data.内容)) 目标.push(data.内容 as Record<string, unknown>);
+  const 字段: string[] = [];
+  for (const 键 of 客户端越权字段) {
+    if (字段.length >= 越权字段上限) break;
+    for (const 源 of 目标) {
+      if (源[键] === undefined || 源[键] === null) continue;
+      if (!字段.includes(键)) 字段.push(键);
+      break;
+    }
+  }
+  return 字段;
+}
+
+export function 下线快照请求体(会话令牌: string, 请求id: string): 下线快照请求 {
+  return { 请求id, 会话令牌 };
+}
+
+export function 解析下线快照请求(原始: unknown): 下线快照请求结果 {
+  if (!原始 || typeof 原始 !== 'object' || Array.isArray(原始)) return { 成功: false, 原因: '格式' };
+  const 源 = 原始 as Record<string, unknown>;
+  const 载荷 = JSON.stringify(源);
+  if (载荷.length > 下线快照最大字节) return { 成功: false, 原因: '载荷过大' };
+  for (const 键 of Object.keys(源)) {
+    if (键 !== '请求id' && 键 !== '会话令牌') return { 成功: false, 原因: '携带权威字段' };
+  }
+  for (const 键 of 客户端越权字段) {
+    if (源[键] !== undefined && 源[键] !== null) return { 成功: false, 原因: '携带权威字段' };
+  }
+  const 请求id = 源.请求id;
+  if (typeof 请求id !== 'string' || 请求id.length === 0 || 请求id.length > 128) return { 成功: false, 原因: '缺少请求id' };
+  const 会话令牌 = 源.会话令牌;
+  if (typeof 会话令牌 !== 'string' || 会话令牌.length === 0 || 会话令牌.length > 4096) return { 成功: false, 原因: '缺少会话令牌' };
+  return { 成功: true, 请求: { 请求id, 会话令牌 } };
+}
+
 export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (typeof raw !== 'string' || raw.length > 65536) return null;
   let value: unknown;
@@ -189,7 +291,7 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const data = value as Record<string, unknown>;
   if (typeof data.type !== 'string') return null;
-  if (data.type !== 'save:load' && raw.length > 8192) return null;
+  if (data.type !== 'save:load' && data.type !== 'save:save' && raw.length > 8192) return null;
   if (data.type === 'hello') {
     if (!是字符串(data.token, 4096)) return null;
     if (data.resumeToken !== undefined && !是字符串(data.resumeToken, 256)) return null;
@@ -260,8 +362,18 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
     if (typeof data.键 !== 'string' || !['W', 'A', 'S', 'D'].includes(data.键)) return null;
     return { type: 'traffic:qte', 槽: Number(data.槽), 键: data.键 };
   }
+  if (data.type === 'street:observe') {
+    const 结果 = 校验街面观察载荷(data);
+    return 结果.ok ? { type: 'street:observe', ...结果.载荷 } : null;
+  }
+  if (data.type === 'street:provoke') {
+    const 结果 = 校验街面挑衅载荷(data);
+    return 结果.ok ? { type: 'street:provoke', ...结果.载荷 } : null;
+  }
   if (data.type === 'player:respawn') return { type: 'player:respawn' };
   if (data.type === 'vehicle:enter') return 是字符串(data.vehicleId, 64) && (data.seat === undefined || data.seat === 'driver' || data.seat === 'passenger') ? { type: 'vehicle:enter', vehicleId: data.vehicleId, ...(data.seat === undefined ? {} : { seat: data.seat }) } : null;
+  if (data.type === 'vehicle:seat') return data.seat === undefined || data.seat === 'driver' || data.seat === 'passenger' ? { type: 'vehicle:seat', ...(data.seat === undefined ? {} : { seat: data.seat }) } : null;
+  if (data.type === 'vehicle:lights') return (data.转向 === undefined || data.转向 === '左' || data.转向 === '右' || data.转向 === '关') && (data.双闪 === undefined || typeof data.双闪 === 'boolean') ? { type: 'vehicle:lights', ...(data.转向 === undefined ? {} : { 转向: data.转向 }), ...(data.双闪 === undefined ? {} : { 双闪: data.双闪 }) } : null;
   if (data.type === 'vehicle:carjack') return 是字符串(data.vehicleId, 64) ? { type: 'vehicle:carjack', vehicleId: data.vehicleId } : null;
   if (data.type === 'vehicle:exit') return { type: 'vehicle:exit' };
   if (data.type === 'vehicle:parachute') return { type: 'vehicle:parachute' };
@@ -355,6 +467,11 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
     if (!是数量(data.amount) || data.amount <= 0) return null;
     return { type: 'bank:transfer', targetId: data.targetId, amount: data.amount, requestId: data.requestId };
   }
+  if (data.type === 'ride:pay') {
+    if (!是字符串(data.服务, 16) || !是字符串(data.目的地id, 64)) return null;
+    if (!是数量(data.金额) || data.金额 <= 0) return null;
+    return { type: 'ride:pay', 服务: data.服务, 金额: data.金额, 目的地id: data.目的地id, 跳过: data.跳过 === true };
+  }
   if (data.type === 'room:invite' || data.type === 'room:accept') return 是字符串(data.targetId ?? data.inviteId, 128) ? data.type === 'room:invite' ? { type: 'room:invite', targetId: data.targetId as string } : { type: 'room:accept', inviteId: data.inviteId as string } : null;
   if (data.type === 'room:decline') return 是字符串(data.inviteId, 128) ? { type: 'room:decline', inviteId: data.inviteId } : null;
   if (data.type === 'room:leave') return Object.keys(data).every(key => key === 'type') ? { type: 'room:leave' } : null;
@@ -364,24 +481,9 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
   if (data.type === 'save:load' || data.type === 'save:save') {
     const 槽位 = typeof data.槽位 === 'string' && 是存档槽位(data.槽位) ? data.槽位 : data.type === 'save:load' && data.内容 && typeof data.内容 === 'object' && !Array.isArray(data.内容) ? 自动存档槽位 : null;
     if (!槽位) return null;
-    const 载荷 = {
-      ...(data.位置 === undefined ? {} : { 位置: data.位置 }),
-      ...(typeof data.朝向 === 'number' && Number.isFinite(data.朝向) ? { 朝向: data.朝向 } : {}),
-      ...(typeof data.当前武器 === 'string' && data.当前武器.length <= 32 ? { 当前武器: data.当前武器 } : {}),
-      ...(data.任务进度 === undefined ? {} : { 任务进度: data.任务进度 }),
-      ...(data.type === 'save:load' && data.原生任务存档 !== undefined ? { 原生任务存档: data.原生任务存档 } : {}),
-      ...(data.type === 'save:save' && typeof data.游玩秒数 === 'number' && Number.isFinite(data.游玩秒数) ? { 游玩秒数: data.游玩秒数 } : {}),
-      ...(data.type === 'save:save' && typeof data.地名 === 'string' ? { 地名: data.地名.slice(0, 64) } : {})
-    };
-    if (data.type === 'save:save') return { type: 'save:save', 槽位, ...载荷 };
-    return {
-      type: 'save:load',
-      槽位,
-      ...载荷,
-      ...(typeof data.版本 === 'number' && Number.isFinite(data.版本) ? { 版本: data.版本 } : {}),
-      ...(typeof data.校验 === 'string' && data.校验.length <= 64 ? { 校验: data.校验 } : {}),
-      ...(data.内容 === undefined ? {} : { 内容: data.内容 })
-    };
+    const 越权字段 = 收集客户端越权字段(data);
+    if (data.type === 'save:save') return { type: 'save:save', 槽位, 越权字段 };
+    return { type: 'save:load', 槽位, 越权字段 };
   }
   if (data.type === 'basketball:start') return { type: 'basketball:start' };
   if (data.type === 'basketball:shoot') return typeof data.release === 'number' && Number.isFinite(data.release) && data.release >= 0 && data.release <= 1 ? { type: 'basketball:shoot', release: data.release } : null;

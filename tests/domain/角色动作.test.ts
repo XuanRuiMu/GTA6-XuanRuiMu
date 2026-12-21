@@ -152,6 +152,32 @@ test('游泳退出_独立动作且不触发下车', () => {
   assert.equal(机.当前状态().动作, 'idle');
 });
 
+test('近战动作_进白名单与播放映射并互为一组', () => {
+  for (const 名 of ['meleeLeft', 'meleeRight', 'meleeKick'] as const) {
+    assert.ok(白名单动作.has(名), 名);
+    assert.ok(动作清单.includes(名), 名);
+    assert.equal(播放映射[名], 名);
+    assert.ok((动作时长毫秒[名] ?? 0) > 0, 名 + ' 缺时长');
+    assert.ok(一次性动作清单.has(名), 名 + ' 应为一次性动作');
+  }
+  const 近战组 = 状态互斥组.find(组 => 组.标签 === 'melee');
+  assert.ok(近战组, '缺近战互斥组');
+  assert.deepEqual([...近战组.成员].sort(), ['meleeKick', 'meleeLeft', 'meleeRight']);
+});
+
+test('近战动作_一次性且期间不被走路打断', () => {
+  const 钟 = 时钟造();
+  const 机 = new 角色动作状态机('lucia', 钟.now);
+  机.推进(解析角色动作输入({ actions: ['meleeLeft'] }), 16);
+  assert.equal(机.当前状态().动作, 'meleeLeft');
+  钟.前进(100);
+  机.推进(解析角色动作输入({ 移动: true }), 16);
+  assert.equal(机.当前状态().动作, 'meleeLeft', '近战期间不得被走路打断');
+  钟.前进(动作时长毫秒.meleeLeft ?? 0);
+  机.推进(解析角色动作输入({ 移动: true }), 16);
+  assert.equal(机.当前状态().动作, 'walk');
+});
+
 test('地面速度_只有走跑冲刺三档_伪造高速按冲刺夹取', () => {
   assert.equal(取地面速度档(1.5), 步行速度阈值.walking);
   assert.equal(取地面速度档(1.4), 步行速度阈值.walking);

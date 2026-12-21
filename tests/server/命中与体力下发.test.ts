@@ -21,6 +21,11 @@ function 命中回执(room: 世界房间, id: string) {
   return room.取出事件(id).filter(项 => 项.type === 'combat:hit');
 }
 
+function 推进到命中帧(room: 世界房间, 毫秒: number): void {
+  const 次数 = Math.max(1, Math.ceil(毫秒 / 50));
+  for (let 序 = 0; 序 < 次数; 序 += 1) room.推进(0.05);
+}
+
 test('命中回执_躯干命中给白档与躯干部位', () => {
   const room = new 世界房间('命中档位房', () => 现在起, () => 0);
   const 甲 = room.加入('a', '甲', 持枪());
@@ -142,6 +147,9 @@ test('近战_拳头走独立事件并结算伤害与档位', () => {
   乙.position = { x: 0, y: 0, z: 1.2 };
   甲.heading = 0;
   assert.equal(room.动作('a', 'combat:melee', '轻击'), true);
+  assert.equal(room.取出事件('a').filter(项 => 项.type === 'combat:melee').length, 0, '起手帧只起编排，挥拳在命中帧落地');
+  assert.equal(乙.health, 100, '起手帧不得扣血');
+  推进到命中帧(room, 200);
   const 事件 = room.取出事件('a');
   const 挥拳 = 事件.filter(项 => 项.type === 'combat:melee');
   assert.equal(挥拳.length, 1);
@@ -163,8 +171,10 @@ test('近战_重击更疼且冷却更长_持枪不能近战', () => {
   乙.position = { x: 0, y: 0, z: 1.2 };
   甲.heading = 0;
   assert.equal(room.动作('a', 'combat:melee', '重击'), true);
-  assert.equal(乙.health, 73);
+  assert.equal(乙.health, 100, '起手帧不得扣血，重击伤害在命中帧结算');
   assert.equal(room.动作('a', 'combat:melee', '重击'), false, '冷却内不得连打');
+  推进到命中帧(room, 300);
+  assert.equal(乙.health, 73);
   甲.weapons.pistol = { magazine: 12, reserve: 12 };
   甲.weapon = 'pistol';
   assert.equal(room.动作('a', 'combat:melee', '轻击'), false, '持枪不得走拳头判定');

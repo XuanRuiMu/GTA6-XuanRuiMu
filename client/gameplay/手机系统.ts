@@ -4,22 +4,29 @@ import { 出行地点表, 解析出行地点 } from '../../shared/domain/场所�
 import { 接口地址 } from '../network/接口地址.js';
 import { 读取登录凭据 } from '../ui/账号数据.js';
 import { 报告会话失效, 响应认证失效 } from '../ui/会话失效.js';
+import { 买价文本 as 金额文本 } from '../ui/经济界面.js';
 import { 解析资产明细, type 资产窗口 } from './资产桥.js';
 import {
   手机存储, 夹, 最近地点, 相册分组, 相册按日分组,
   新闻类别列表, 生成新闻, 筛选新闻, 事件转新闻类别, type 新闻类别, type 新闻条目, type 新闻事件输入,
-  出行方式表, 估算行程, 规整行程, 行程历史上限, type 行程记录,
+  估算行程, 规整行程, 行程历史上限, type 行程记录,
   铃声表, 播放合成铃声, type 铃声定义, type 音频上下文接口,
   短信线程表, 短信线程视图, 线程消息列表, 当前线程选项, 推进线程, 规范化线程存档, 取线程存档, type 短信线程存档, type 短信线程定义,
   信件表,
   流水上限, 规整流水, 追加流水, 推断流水种类, type 流水条目,
   规整自定义标记, 新增标记, 删除标记, 自定义标记上限, type 自定义标记,
-  规范化好友列表, 建好友行, 默认应用顺序, 规整应用顺序, 移动应用, 移动应用到, 分页应用, 搜索应用, 聚合通知, 未读通知数, type 好友来源, type 在线玩家, type 好友行, type 通知条目,
+  规范化好友列表, 建好友行, 默认应用顺序, 规整应用顺序, 移动应用, 移动应用到, 分页应用, 每页应用数, 搜索应用, 聚合通知, 未读通知数, type 好友来源, type 在线玩家, type 好友行, type 通知条目,
   生成短视频, type 短视频条目, 电台视图列表, 镜头滤镜表, 默认镜头设置, 规整镜头设置, 滤镜样式, 取滤镜, 滤镜像素, type 镜头设置,
   相册容量, 相册总量上限, 规整相册, 相册占用, 相册可新增, 图片数据可用, 哈希文本, type 相册条目,
   镜头变焦档位, 自拍姿势表,
   取应用品牌, type 应用品牌,
-  钱包分层, 待领成就现金, 应用未读通知数, 相册容量文案键
+  钱包分层, 待领成就现金, 应用未读通知数, 相册容量文案键,
+  解析天气快照, 天气展示, 天气文案键,
+  规整社交联系人, 追加社交联系人, 社交动态列表, type 社交联系人, type 社交动态,
+  公告类别表, 公告表, 筛选公告, type 公告类别,
+  杂志期号表, 取杂志期号, 规整编号列表,
+  扫车结果表, type 扫车候选, 海报扫描点表, 扫描海报,
+  出行服务表, 取出行服务, 计算服务车费, type 出行服务, type 拉黑记录, 规整拉黑, 剩余拉黑毫秒
 } from './手机数据.js';
 import { 规整邮件状态, 切换集合, 未读信件数, 可见信件, 规整信件状态, type 邮件状态 } from './手机消息.js';
 import { 取成就状态 } from './存档.js';
@@ -27,22 +34,23 @@ import { 成就注册表 } from '../../shared/domain/成就领域.js';
 import { 格式化游戏时钟 } from '../../shared/domain/世界时钟.js';
 import { 建节点, 建按钮 as 界面按钮, 建搜索框, 设置文本, 跟随主题 } from './手机前端.js';
 import * as 意图 from '../input/意图.js';
+import { 插值占位符 } from '../input/按键文案.js';
+import { 当前按键占位符 } from '../input/绑定.js';
 import { 镜头预设 } from '../world/js/摄像机.js';
 import { 电台表 } from '../audio/合成参数.js';
 import { 任务定义表 } from '../../shared/domain/任务领域.js';
 import { 存取参数, 口袋取款上限, 口袋现金上限 } from '../../shared/domain/经济领域.js';
 import { 转账参数 } from '../../shared/domain/转账领域.js';
 import { 资源地址 } from '../../shared/domain/资源地址.js';
-import { 地图兴趣点列表 } from '../world/js/地图兴趣点.js';
-import { 地图类别定义 } from '../world/js/地图筛选.js';
-import { 纽约地理 } from '../world/js/纽约地理数据.js';
-import { 室内场所表 } from '../../shared/domain/室内场所.js';
+import { 可见兴趣点列表 } from '../world/js/地图兴趣点.js';
+import { 地图类别定义, 类别定义, 当前筛选, 应用筛选, 订阅筛选, 切换筛选, 启用类别数量 } from '../world/js/地图筛选.js';
 import { 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃声设置, 银行资产状态, 资讯条目, 计算任务进度, 任务类型键, 银行金额档位, 计算银行档位金额, 银行档位可用, 取款机点位, 最近取款机, 取款校验, 短视频播放器, 判定数据状态, 状态文案键, 状态可重试, type 手机应用编号, type 手机页面, type 手机数据状态, type 取款问题 } from './手机应用.js';
 import { 归一化短信, 归并短信, 未读总数, 标记联系人已读, 应当推送, 初始短信, 时间日期, type 短信条目 } from './手机消息.js';
-import { 绘制手机地图, 拖动视图, 缩放视图, 钳制视图, 命中标记, 屏幕外标记数量, 世界距离, type 地图视图, type 地图标记, type 地图数据 } from './手机地图.js';
+import { 绘制手机地图, 拖动视图, 缩放视图, 钳制视图, 命中标记, 屏幕外标记数量, 世界距离, type 地图视图, type 地图标记, type 地图数据, type 底图绘制器 } from './手机地图.js';
 import { 选最近登车候选, type 登车候选 } from '../../shared/domain/登车载具.js';
 import { 世界交互按键 } from '../world/js/按键配置.js';
 import type { 任务快照项, 完成度明细 } from './世界客户端.js';
+import { 写本地, 读本地, 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 function 取状态栏通缉(): HTMLElement | null {
   const 已有 = document.getElementById('phone-wanted');
@@ -128,9 +136,9 @@ let 手机界面样式已加载 = false;
 function 确保手机界面样式(): void {
   if (手机界面样式已加载 || typeof document === 'undefined') return;
   手机界面样式已加载 = true;
-  void import('../ui/手机界面.css').catch(() => {
+  void import('../ui/手机界面.css').catch((错误) => {
     手机界面样式已加载 = false;
-    console.warn('手机.界面样式加载失败');
+    记录静默异常('手机', '界面样式加载失败', 错误);
   });
 }
 
@@ -248,6 +256,7 @@ export class 手机系统 {
   private 状态定时器 = 0;
   private 分享状态 = '';
   private readonly 取消语言订阅: () => void;
+  private 取消筛选订阅: () => void = () => {};
   private 位置 = { x: 0, z: 0 };
   private 载具候选: 登车候选[] = [];
   private 载具签名 = '';
@@ -265,6 +274,12 @@ export class 手机系统 {
   private 地图视图: 地图视图 = { 中心X: 0, 中心Z: 0, 缩放: 0.32 };
   private 地图选中 = '';
   private 地图显示标记 = true;
+  private 地图显示自定义 = true;
+  private 地图显示好友 = true;
+  private 地图筛选: Record<string, boolean> = 当前筛选();
+  private 地图底图缓存: { canvas?: HTMLCanvasElement; 键?: string } = {};
+  private 地图像素比 = 1;
+  private 最近地图标记数 = 0;
   private 地图画布: HTMLCanvasElement | null = null;
   private 地图拖动: { 编号: number; x: number; y: number; 位移: number } | null = null;
   private 待确认取款: { 金额: number; 存款: number; 现金: number; 提交毫秒: number } | null = null;
@@ -364,6 +379,19 @@ export class 手机系统 {
     if (详情.action === 'mission:restart') {
       this.好友提示 = 取文本或(typeof 详情.messageKey === 'string' ? 详情.messageKey : '', 取文本('任务.重开.不支持'));
       if (this.可见() && this.页面栈.当前().应用 === 'missions') this.渲染();
+      return;
+    }
+    if (详情.action === 'ride:pay') {
+      const 会话 = this.叫车会话;
+      if (详情.code === 'RIDE_UNDERPAID' && 会话?.状态 === '到达' && 会话.付费尝试 < 3) {
+        会话.付费尝试 += 1;
+        this.结算行程(false);
+        return;
+      }
+      this.出行状态 = 取文本或(typeof 详情.messageKey === 'string' ? 详情.messageKey : '', 取文本('手机.出行.支付失败'));
+      this.叫车会话 = null;
+      this.停止叫车定时();
+      if (this.可见() && this.页面栈.当前().应用 === 'travel') this.渲染();
       return;
     }
     if (详情.action !== 'bank:deposit' && 详情.action !== 'bank:withdraw') return;
@@ -493,8 +521,8 @@ export class 手机系统 {
     if (选项.好友刷新间隔毫秒 !== undefined && 选项.好友刷新间隔毫秒 > 0) this.好友刷新间隔毫秒 = 选项.好友刷新间隔毫秒;
     if (选项.好友空列表重试毫秒 !== undefined && 选项.好友空列表重试毫秒 > 0) this.好友空列表重试毫秒 = 选项.好友空列表重试毫秒;
     const 存储: 铃声存储适配 = {
-      读取: 键 => { try { return localStorage.getItem(键); } catch { return null; } },
-      保存: (键, 值) => { try { localStorage.setItem(键, 值); } catch { console.warn('手机.铃声保存失败'); } },
+      读取: 键 => 读本地(键),
+      保存: (键, 值) => { 写本地(键, 值); },
     };
     this.铃声 = new 铃声设置(存储);
     this.短信铃声 = new 铃声设置(存储, 手机存储.短信铃声);
@@ -509,6 +537,10 @@ export class 手机系统 {
       if (this.可见()) this.渲染();
       if (this.取款机打开) this.构建取款机面板();
       else this.刷新取款机提示();
+    });
+    this.取消筛选订阅 = 订阅筛选((状态: Record<string, boolean>) => {
+      this.地图筛选 = 状态;
+      if (this.可见() && this.页面栈.当前().应用 === 'map') this.渲染();
     });
     window.addEventListener('leonida:phone', this.打开);
     window.addEventListener('keydown', this.按键, true);
@@ -531,10 +563,12 @@ export class 手机系统 {
   }
 
   销毁(): void {
+    this.取消筛选订阅();
     cancelAnimationFrame(this.手柄帧);
     clearInterval(this.短视频定时器);
     clearInterval(this.电台定时器);
     clearTimeout(this.取款机提示定时);
+    this.停止到达监护();
     window.removeEventListener('leonida:phone', this.打开);
     window.removeEventListener('keydown', this.按键, true);
     window.removeEventListener('keydown', this.取款机按键, true);
@@ -676,11 +710,15 @@ export class 手机系统 {
       if (页面.应用 === 'news') this.渲染新闻(页面, 页面创建按钮, body);
       if (页面.应用 === 'ringtones') this.渲染铃声(页面创建按钮, body);
       if (页面.应用 === 'bank') this.渲染银行(页面创建按钮, body);
-      if (页面.应用 === 'shorts') this.渲染短视频(body);
+      if (页面.应用 === 'shorts') this.渲染社交(页面创建按钮, body);
       if (页面.应用 === 'music') this.渲染音乐(body);
       if (页面.应用 === 'map') this.渲染地图(页面创建按钮, body);
       if (页面.应用 === 'messages') this.渲染短信(页面, 页面创建按钮, body);
       if (页面.应用 === 'mail') this.渲染邮件(页面, 页面创建按钮, body);
+      if (页面.应用 === 'weather') this.渲染天气(body);
+      if (页面.应用 === 'bulletin') this.渲染公告(页面, 页面创建按钮, body);
+      if (页面.应用 === 'magazine') this.渲染杂志(页面, 页面创建按钮, body);
+      if (页面.应用 === 'waink') this.渲染WAiNK(页面创建按钮, body);
       const 返回按钮 = 页面创建按钮(取文本('返回'), () => this.返回(), 'phone-back');
       返回按钮.dataset.phoneAction = 'back';
       启用按钮(返回按钮);
@@ -712,7 +750,7 @@ export class 手机系统 {
   }
 
   private 写入本地(键: string, 值: unknown): void {
-    try { localStorage.setItem(键, JSON.stringify(值)); } catch {}
+    写本地(键, JSON.stringify(值));
   }
 
   private 保存短信(): void {
@@ -771,57 +809,47 @@ export class 手机系统 {
     this.上次现金 = 现金;
     this.上次存款 = 存款;
     if (首次 || 变化 === 0) return;
-    const 金额 = `${变化 > 0 ? '+' : '-'}$${Math.abs(变化).toLocaleString('en-US')}`;
+    const 金额 = `${变化 > 0 ? '+' : '-'}${金额文本(Math.abs(变化))}`;
     this.推送短信('银行变动', '手机.短信.联系人.银行', '手机.短信.银行变动', { 金额, 预览: 金额 });
   }
 
   private 地图标记表(): 地图标记[] {
     const 结果: 地图标记[] = [];
-    const 匹配筛选 = (类别: string): boolean => this.地图筛选 === '全部' || this.地图筛选 === 类别;
-    for (const 点 of 地图兴趣点列表()) {
-      if (!匹配筛选(点.类别)) continue;
-      const 类别 = 地图类别定义.find(定义 => 定义.编号 === 点.类别);
+    for (const 点 of 可见兴趣点列表(this.地图筛选)) {
+      const 类别 = 类别定义(点.类别);
       if (!类别) continue;
-      结果.push({ 类别: 点.类别, 编号: `${点.类别}:${点.id}`, 名称键: 点.名称键, 颜色: 类别.颜色, x: 点.x, z: 点.z });
+      结果.push({ 类别: 点.类别, 编号: `${点.类别}:${点.id}`, 名称键: 点.名称键, 颜色: 类别.颜色, 场所: 类别.场所 === true, x: 点.x, z: 点.z });
     }
-    if (匹配筛选('自定义')) {
+    if (this.地图显示自定义) {
       for (const 标记 of this.自定义标记) 结果.push({ 类别: '自定义', 编号: `自定义:${标记.编号}`, 名称键: 标记.名称, 颜色: '#ff5aa5', x: 标记.x, z: 标记.z });
     }
-    if (匹配筛选('好友')) {
+    if (this.地图显示好友) {
       const 名字表 = new Map(this.建好友行数据().filter(项 => !项.已屏蔽).map(项 => [项.id, 项.名称]));
       for (const 玩家 of this.在线玩家) 结果.push({ 类别: '好友', 编号: `好友:${玩家.id}`, 名称键: 名字表.get(玩家.id) ?? 玩家.id, 颜色: '#62e6e2', x: 玩家.x, z: 玩家.z });
     }
+    this.最近地图标记数 = 结果.length;
     return 结果;
   }
 
   private 建地图数据(): 地图数据 {
-    const 岸线: number[][] = ([纽约地理.manhattan, 纽约地理.upperManhattan, 纽约地理.innerShore] as unknown as number[][]).filter(环 => Array.isArray(环) && 环.length >= 6);
-    for (const 岛 of Object.values(纽约地理.islands || {})) if (Array.isArray(岛) && 岛.length >= 6) 岸线.push(岛 as number[]);
-    for (const 区 of Object.values(纽约地理.boroughs || {})) {
-      if (!Array.isArray(区)) continue;
-      for (const 环 of 区) if (Array.isArray(环) && 环.length >= 6) 岸线.push(环 as number[]);
-    }
-    const 公园: number[][] = [];
-    for (const 园 of 纽约地理.parks || []) for (const 环 of (园.rings || []) as unknown as number[][]) if (Array.isArray(环) && 环.length >= 6) 公园.push(环);
-    const 街区: number[][] = ((纽约地理.blocks || []) as unknown as number[][][]).map(块 => 块[0]).filter(环 => Array.isArray(环) && 环.length >= 8);
-    const 道路: number[][] = ((纽约地理.roads || []) as unknown as unknown[][]).map(路 => 路[5]).filter(线 => Array.isArray(线) && 线.length >= 4) as number[][];
     const 实体 = (window as { __game?: { controllerManager?: { getActiveEntity?: () => { position?: { x?: number; z?: number }; heading?: number } | null } } }).__game?.controllerManager?.getActiveEntity?.() ?? null;
     const 玩家x = Number(实体?.position?.x);
     const 玩家z = Number(实体?.position?.z);
     const 航点 = (globalThis as { __leonidaWaypoint?: { x: number; z: number } | null }).__leonidaWaypoint ?? null;
     return {
-      岸线,
-      公园,
-      街区,
-      道路,
       标记: this.地图显示标记 ? this.地图标记表() : [],
-      室内入口: this.地图显示标记
-        ? Object.entries(室内场所表).map(([编号, 场所]) => ({ 编号, 名称键: 场所.名称键, x: 场所.门.x, z: 场所.门.z }))
-        : [],
       玩家: Number.isFinite(玩家x) && Number.isFinite(玩家z) ? { x: 玩家x, z: 玩家z, 朝向: Number(实体?.heading) || 0 } : null,
       航点,
       选中: this.地图选中,
       显示标记: this.地图显示标记
+    };
+  }
+
+  private 绘制地图底图(): 底图绘制器 {
+    return (上下文, 参数) => {
+      const 地图系统 = (window as { __game?: { mapSystem?: { 绘制底图到?: (上下文: CanvasRenderingContext2D, 参数: Record<string, unknown>) => boolean } } }).__game?.mapSystem;
+      if (!地图系统?.绘制底图到) return false;
+      return 地图系统.绘制底图到(上下文, { ...参数, 缓存: this.地图底图缓存, 标签: true, 像素比: this.地图像素比 || 1 });
     };
   }
 
@@ -837,8 +865,11 @@ export class 手机系统 {
     }
     const 上下文 = 画布.getContext('2d');
     if (!上下文) return;
+    this.地图像素比 = 比例;
     上下文.setTransform(比例, 0, 0, 比例, 0, 0);
-    绘制手机地图(上下文, 宽, 高, this.地图视图, this.建地图数据());
+    const 数据 = this.建地图数据();
+    绘制手机地图(上下文, 宽, 高, this.地图视图, 数据, this.绘制地图底图());
+    画布.dataset.兴趣点 = String(数据.标记.length);
   }
 
   private 地图缩放(倍率: number): void {
@@ -922,21 +953,33 @@ export class 手机系统 {
       图层.dataset.phoneMapAction = 'layer';
       工具.append(放大, 缩小, 居中, 图层);
       body.appendChild(工具);
-      const 筛选条 = 建节点('div', 'phone-segment');
-      for (const 类别 of ['全部', ...地图类别定义.map(项 => 项.编号), '自定义', '好友']) {
-        const 按钮 = 界面按钮(类别 === '自定义' ? 取文本('手机.地图.自定义') : 类别 === '好友' ? 取文本('手机.地图.好友') : 类别 === '全部' ? 取文本('手机.地图.全部') : 取文本或(地图类别定义.find(项 => 项.编号 === 类别)?.标题键 ?? 类别, 类别), () => {
-          this.地图筛选 = 类别;
+      const 筛选条 = 建节点('div', 'phone-segment phone-map-filters');
+      筛选条.setAttribute('role', 'group');
+      筛选条.setAttribute('aria-label', 取文本('地图.筛选'));
+      for (const 类别 of 地图类别定义) {
+        const 按钮 = 界面按钮(取文本或(类别.标题键, 类别.编号), () => {
+          应用筛选(切换筛选(this.地图筛选, 类别.编号));
+        }, 'phone-segment-item');
+        按钮.dataset.mapFilter = 类别.编号;
+        按钮.setAttribute('aria-pressed', String(this.地图筛选[类别.编号] !== false));
+        筛选条.appendChild(按钮);
+      }
+      for (const [编号, 键] of [['自定义', '手机.地图.自定义'], ['好友', '手机.地图.好友']] as const) {
+        const 按钮 = 界面按钮(取文本(键), () => {
+          if (编号 === '自定义') this.地图显示自定义 = !this.地图显示自定义;
+          else this.地图显示好友 = !this.地图显示好友;
           this.渲染();
         }, 'phone-segment-item');
-        按钮.dataset.mapFilter = 类别;
-        按钮.setAttribute('aria-selected', String(this.地图筛选 === 类别));
+        按钮.dataset.mapLayer = 编号;
+        按钮.setAttribute('aria-pressed', String(编号 === '自定义' ? this.地图显示自定义 : this.地图显示好友));
         筛选条.appendChild(按钮);
       }
       body.appendChild(筛选条);
       const 数据 = this.建地图数据();
       const 信息 = 建节点('p', 'phone-map-info');
       const 屏外 = 屏幕外标记数量(数据.标记, this.地图视图, 画布.clientWidth || 320, 画布.clientHeight || 280);
-      信息.textContent = 取文本('手机.地图.统计').split('{标记}').join(String(数据.标记.length)).split('{入口}').join(String(数据.室内入口.length)).split('{屏外}').join(String(屏外));
+      信息.textContent = 取文本('手机.地图.统计').split('{标记}').join(String(数据.标记.length)).split('{入口}').join(String(启用类别数量(this.地图筛选))).split('{屏外}').join(String(屏外));
+      信息.dataset.mapPoiCount = String(this.最近地图标记数);
       body.appendChild(信息);
       const 工具行 = 建节点('div', 'phone-map-marker-tools');
       const 放置 = 界面按钮(取文本('手机.地图.放置标记'), () => {
@@ -1149,7 +1192,7 @@ export class 手机系统 {
       article.append(
         建节点('h3', 'phone-mail-title', 取文本(信件.标题键)),
         建节点('p', 'phone-mail-from', `${取文本('手机.邮件.发件人')}：${取文本(信件.发件人键)}`),
-        建节点('p', 'phone-mail-body', this.线程正文(信件.正文键, {}))
+        建节点('p', 'phone-mail-body', this.线程正文(信件.正文键, 信件.参数 ?? {}))
       );
       if (信件.附件) {
         const 附件 = 建节点('section', 'phone-mail-attachment');
@@ -1161,7 +1204,7 @@ export class 手机系统 {
           图.alt = 取文本(信件.附件.名称键);
           附件.appendChild(图);
         } else {
-          附件.appendChild(建节点('p', '', `${取文本(信件.附件.名称键)} · $${(信件.附件.数值 ?? 0).toLocaleString('en-US')}`));
+          附件.appendChild(建节点('p', '', `${取文本(信件.附件.名称键)} · ${金额文本(信件.附件.数值)}`));
         }
         附件.appendChild(建节点('span', '', 取文本(信件.附件.名称键)));
         article.appendChild(附件);
@@ -1249,7 +1292,7 @@ export class 手机系统 {
     });
     const 命中 = this.应用关键词.trim() ? new Set(搜索应用(条目, this.应用关键词).map(项 => 项.编号)) : null;
     const 顺序 = this.应用顺序.filter(编号 => !命中 || 命中.has(编号));
-    const 页列表 = 分页应用(顺序, 8);
+    const 页列表 = 分页应用(顺序, 每页应用数);
     const 页码 = Math.max(0, Math.min(this.应用页, 页列表.length - 1));
     this.应用页 = 页码;
     const 网格 = 建节点('div', 'phone-grid');
@@ -1394,37 +1437,86 @@ export class 手机系统 {
   }
 
   private 渲染出行(_创建按钮: (文本: string, 动作: () => void) => HTMLButtonElement, body: HTMLElement): void {
-    const 方式条 = 建节点('div', 'phone-segment');
-    for (const 方式 of 出行方式表) {
-      const 按钮 = 界面按钮(取文本(方式.名称键), () => {
-        this.出行方式值 = 方式.编号;
+    const 服务条 = 建节点('div', 'phone-segment phone-ride-services');
+    服务条.setAttribute('role', 'tablist');
+    for (const 服务 of 出行服务表) {
+      const 按钮 = 界面按钮(取文本(服务.名称键), () => {
+        this.出行方式值 = 服务.编号;
+        this.保存偏好();
         this.渲染();
       }, 'phone-segment-item');
-      按钮.dataset.rideMode = 方式.编号;
-      按钮.setAttribute('aria-selected', String(方式.编号 === this.出行方式值));
-      方式条.appendChild(按钮);
+      按钮.dataset.rideService = 服务.编号;
+      按钮.setAttribute('aria-selected', String(服务.编号 === this.出行方式值));
+      服务条.appendChild(按钮);
     }
-    body.appendChild(方式条);
-    const 加价 = 出行方式表.find(项 => 项.编号 === this.出行方式值)?.加价 ?? 1;
-    const 终点 = 解析出行地点(this.出行目的地);
+    body.appendChild(服务条);
+    const 服务 = 取出行服务(this.出行方式值);
+    const 拉黑剩余 = 剩余拉黑毫秒(this.拉黑);
+    if (服务.可拉黑 && 拉黑剩余 > 0) {
+      const 提示 = 建节点('p', 'phone-share-status', 取文本('手机.出行.拉黑中').split('{分钟}').join(String(Math.ceil(拉黑剩余 / 60000))));
+      提示.dataset.rideBan = '1';
+      body.appendChild(提示);
+    }
     if (this.出行状态) body.appendChild(建节点('p', 'phone-share-status', this.出行状态));
+    const 终点 = 解析出行地点(this.出行目的地);
     if (终点) {
-      const 估算 = 估算行程(this.位置, 终点, 加价);
+      const 估算 = 估算行程(this.位置, 终点, 服务.加价);
+      const 车费 = 计算服务车费(服务, 估算);
       const 卡片 = 建节点('section', 'phone-ride-summary');
       卡片.dataset.rideSummary = 终点.id;
       卡片.append(
         建节点('h4', '', 取文本(终点.titleKey)),
-        建节点('p', '', `${取文本('手机.出行.车费')} $${估算.车费} · ${取文本('手机.出行.时间')} ${估算.分钟} min · ${估算.距离米} m`)
+        建节点('p', '', `${取文本(服务.名称键)} · ${取文本('手机.出行.车费')} ${金额文本(车费)} · ${取文本('手机.出行.时间')} ${估算.分钟} min · ${估算.距离米} m`),
+        建节点('small', 'phone-ride-channel', `${取文本('手机.出行.渠道')} ${取文本(服务.渠道 === 'BuckMe' ? '手机.出行.渠道.BuckMe' : '手机.出行.渠道.现金')}`)
       );
-      const 下单 = 界面按钮(取文本('手机.出行.下单'), () => this.下单车(终点.id), 'phone-ride-order');
+      const 会话 = this.叫车会话;
+      const 下单键 = 会话?.状态 === '到达' ? '手机.出行.已到达' : 会话 && (会话.状态 === '派车' || 会话.状态 === '在途') ? '手机.出行.叫车中' : '手机.出行.下单';
+      const 下单 = 界面按钮(取文本(下单键), () => this.叫车(终点.id), 'phone-ride-order');
       下单.dataset.rideOrder = 终点.id;
+      下单.disabled = Boolean(会话 && (会话.状态 === '派车' || 会话.状态 === '在途')) || (服务.可拉黑 && 拉黑剩余 > 0);
       卡片.appendChild(下单);
       body.appendChild(卡片);
     }
+    if (this.叫车会话) {
+      const 会话 = this.叫车会话;
+      const 进度 = 建节点('section', 'phone-ride-progress');
+      进度.dataset.rideStatus = 会话.状态;
+      进度.dataset.rideSlot = String(会话.车槽);
+      进度.dataset.rideDistance = String(Math.round(会话.距离米));
+      进度.dataset.rideFare = String(会话.车费);
+      进度.append(
+        建节点('h4', '', 取文本(`手机.出行.状态.${会话.状态}`)),
+        建节点('p', '', `${取文本('手机.出行.来车距离')} ${Math.round(会话.距离米)} m${会话.剩余毫秒 > 0 && 会话.状态 !== '到达' ? ` · ${Math.ceil(会话.剩余毫秒 / 1000)}s` : ''}`),
+        建节点('small', 'phone-ride-fare', `${取文本('手机.出行.应付')} ${金额文本(会话.车费 + (会话.跳过费 || 0))}`)
+      );
+      if (会话.状态 === '无车') {
+        const 重派 = 界面按钮(取文本('手机.出行.重新派车'), () => this.叫车(会话.目的地id), 'phone-ride-order');
+        重派.dataset.rideRetry = '1';
+        进度.appendChild(重派);
+      }
+      if (会话.状态 === '到达') {
+        const 跳过 = 界面按钮(
+          取文本('手机.出行.跳过行程').split('{车费}').join(金额文本(会话.跳过费)),
+          () => this.结算行程(true),
+          'phone-ride-skip'
+        );
+        跳过.dataset.rideSkip = '1';
+        if (会话.跳过费 > 0) 进度.appendChild(跳过);
+        const 支付 = 界面按钮(
+          取文本('手机.出行.支付车费').split('{车费}').join(金额文本(会话.车费)),
+          () => this.结算行程(false),
+          'phone-ride-pay'
+        );
+        支付.dataset.ridePay = '1';
+        进度.appendChild(支付);
+      }
+      body.appendChild(进度);
+    }
     const 列表 = 建节点('div', 'phone-travel-destinations');
     for (const 目的地 of 出行地点表) {
-      const 估算 = 估算行程(this.位置, 目的地, 加价);
-      const 按钮 = 界面按钮(`${取文本(目的地.titleKey)} · $${估算.车费} · ${估算.分钟} min`, () => {
+      const 估算 = 估算行程(this.位置, 目的地, 服务.加价);
+      const 车费 = 计算服务车费(服务, 估算);
+      const 按钮 = 界面按钮(`${取文本(目的地.titleKey)} · ${金额文本(车费)} · ${估算.分钟} min`, () => {
         this.出行目的地 = 目的地.id;
         this.渲染();
       }, 'phone-travel-row');
@@ -1443,27 +1535,554 @@ export class 手机系统 {
       模式行.appendChild(按钮);
     }
     body.appendChild(模式行);
-    body.dataset.phoneTravelCount = '5';
+    body.dataset.phoneTravelCount = '4';
     if (this.出行历史.length) {
       const 历史 = 建节点('section', 'phone-ride-history');
       历史.appendChild(建节点('h4', '', 取文本('手机.出行.历史')));
       for (const 记录 of this.出行历史.slice(0, 6)) {
-        const 方式 = 出行方式表.find(项 => 项.编号 === 记录.方式);
-        历史.appendChild(建节点('p', 'phone-ride-record', `${时间日期(记录.时间)} · ${取文本(记录.目的地键)} · $${记录.车费} · ${取文本(方式?.名称键 ?? '手机.出行.出租车')}`));
+        历史.appendChild(建节点('p', 'phone-ride-record', `${时间日期(记录.时间)} · ${取文本(记录.目的地键)} · ${金额文本(记录.车费)} · ${取文本(取出行服务(记录.方式).名称键)}`));
       }
       body.appendChild(历史);
     }
   }
 
-  private 下单车(目的地id: string): void {
+  private 叫车(目的地id: string): void {
+    this.清除预约();
     const 目的地 = 目的地注册表.find(项 => 项.id === 目的地id);
     if (!目的地) return;
-    const 方式 = 出行方式表.find(项 => 项.编号 === this.出行方式值) ?? 出行方式表[0];
-    const 估算 = 估算行程(this.位置, 目的地, 方式.加价);
-    this.出行历史 = [{ 时间: Date.now(), 目的地键: 目的地.titleKey, 方式: 方式.编号, 车费: 估算.车费, 分钟: 估算.分钟 }, ...this.出行历史].slice(0, 行程历史上限);
+    const 服务 = 取出行服务(this.出行方式值);
+    if (服务.可拉黑 && 剩余拉黑毫秒(this.拉黑) > 0) {
+      this.出行状态 = 取文本('手机.出行.拉黑中').split('{分钟}').join(String(Math.ceil(剩余拉黑毫秒(this.拉黑) / 60000)));
+      this.渲染();
+      return;
+    }
+    const 估算 = 估算行程(this.位置, 目的地, 服务.加价);
+    const 车费 = 计算服务车费(服务, 估算);
+    const 可用 = 服务.渠道 === 'BuckMe' ? this.银行.可见存款() : this.银行.可见金额();
+    if (可用 !== null && 可用 < 车费) {
+      this.出行状态 = 取文本('手机.出行.余额不足');
+      this.渲染();
+      return;
+    }
+    this.叫车会话 = { 服务: 服务.编号, 目的地id, 目的地键: 目的地.titleKey, 车费, 跳过费: 服务.跳过费, 分钟: 估算.分钟, 车槽: -1, 状态: '派车', 距离米: Number.POSITIVE_INFINITY, 剩余毫秒: 40000, 上次距离: Number.POSITIVE_INFINITY, 缩短毫秒: 0, 付费尝试: 0, 搜索次数: 0, 排除车槽: [], 排除时刻: {}, 上车点: { x: this.位置.x, z: this.位置.z }, 到达时刻: 0 };
+    this.出行状态 = '';
+    this.查找来车();
+    this.启动叫车定时();
+    this.渲染();
+  }
+
+  private 取交通系统(): { cars?: unknown[]; network?: { edges?: unknown[] }; 取可接管车辆?: (点: { x: number; z: number }) => unknown } | undefined {
+    return (globalThis as unknown as { __game?: { trafficSystem?: { cars?: unknown[]; network?: { edges?: unknown[] }; 取可接管车辆?: (点: { x: number; z: number }) => unknown } } }).__game?.trafficSystem;
+  }
+
+  private 查找来车(): boolean {
+    const 会话 = this.叫车会话;
+    if (!会话) return false;
+    const 车表 = this.取交通系统()?.cars;
+    if (!Array.isArray(车表)) return false;
+    let 最佳: Record<string, unknown> | null = null;
+    let 最佳距 = Infinity;
+    for (const 原始 of 车表) {
+      if (!原始 || typeof 原始 !== 'object') continue;
+      const 车 = 原始 as Record<string, unknown>;
+      const 边 = 车.edge as { sx?: number; sz?: number; dx?: number; dz?: number; rx?: number; rz?: number; len?: number } | null;
+      if (!边 || !Number.isFinite(边.sx) || !Number.isFinite(边.sz)) continue;
+      if (会话.服务 === 'bus' && 车.bodyType !== 'bus' && 车.bus !== true) continue;
+      if (会话.服务 !== 'bus' && 车.bodyType !== 'taxi') continue;
+      const x = Number(车.x);
+      const z = Number(车.z);
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      const 槽号 = Number(车.slot);
+      const 现在毫秒 = Date.now();
+      if (会话.排除车槽.some(旧 => 旧 === 槽号 && 现在毫秒 - (会话.排除时刻[旧] ?? 0) < 120000)) continue;
+      const 距车 = Math.hypot(x - this.位置.x, z - this.位置.z);
+      const 分数 = 距车 + (Number(车.speed) > 1 ? 0 : 200);
+      if (分数 < 最佳距) { 最佳距 = 分数; 最佳 = 车; }
+    }
+    if (!最佳 || 最佳距 > 250) return false;
+    最佳.预约 = { 目标: { x: this.位置.x, z: this.位置.z }, 阶段: '前往' };
+    const 槽 = Number(最佳.slot);
+    会话.车槽 = Number.isInteger(槽) ? 槽 : -1;
+    会话.状态 = '在途';
+    会话.距离米 = 最佳距;
+    会话.上次距离 = Number.POSITIVE_INFINITY;
+    会话.缩短毫秒 = 0;
+    return true;
+  }
+
+  private 清除预约(): void {
+    const 会话 = this.叫车会话;
+    if (!会话 || 会话.车槽 < 0) return;
+    const 车表 = this.取交通系统()?.cars;
+    if (!Array.isArray(车表)) return;
+    const 车 = 车表.map(项 => 项 as Record<string, unknown>).find(项 => Number(项.slot) === 会话.车槽);
+    if (车) 车.预约 = null;
+  }
+
+  private 取消会话(原因键: string): void {
+    if (!this.叫车会话) return;
+    this.清除预约();
+    this.叫车会话 = null;
+    this.停止叫车定时();
+    this.停止到达监护();
+    this.出行状态 = 取文本(原因键);
+    if (this.可见() && this.页面栈.当前().应用 === 'travel') this.渲染();
+  }
+
+  private 启动到达监护(): void {
+    if (this.到达监护定时) return;
+    this.到达监护定时 = window.setInterval(() => this.推进到达监护(), 1000);
+  }
+
+  private 停止到达监护(): void {
+    if (!this.到达监护定时) return;
+    window.clearInterval(this.到达监护定时);
+    this.到达监护定时 = 0;
+  }
+
+  private 推进到达监护(): void {
+    const 会话 = this.叫车会话;
+    if (!会话 || 会话.状态 !== '到达') { this.停止到达监护(); return; }
+    if (Date.now() - 会话.到达时刻 >= 60000) { this.取消会话('手机.出行.已超时'); return; }
+    if (Math.hypot(this.位置.x - 会话.上车点.x, this.位置.z - 会话.上车点.z) > 80) { this.取消会话('手机.出行.已离开'); return; }
+    const 车表 = this.取交通系统()?.cars;
+    const 车 = Array.isArray(车表) ? 车表.map(项 => 项 as Record<string, unknown>).find(项 => Number(项.slot) === 会话.车槽) : undefined;
+    if (!车 || !车.edge) { this.取消会话('手机.出行.车辆离开'); return; }
+  }
+
+  private 启动叫车定时(): void {
+    if (this.叫车定时) return;
+    this.叫车定时 = window.setInterval(() => this.推进叫车(), 400);
+  }
+
+  private 停止叫车定时(): void {
+    if (this.叫车会话 && this.叫车会话.状态 !== '到达') this.清除预约();
+    if (!this.叫车定时) return;
+    window.clearInterval(this.叫车定时);
+    this.叫车定时 = 0;
+  }
+
+  private 推进叫车(): void {
+    const 会话 = this.叫车会话;
+    if (!会话) { this.停止叫车定时(); return; }
+    会话.剩余毫秒 = Math.max(0, 会话.剩余毫秒 - 400);
+    if (会话.状态 === '派车') {
+      会话.搜索次数 += 1;
+      if (!this.查找来车() && 会话.搜索次数 >= 3) {
+        会话.状态 = '无车';
+        this.停止叫车定时();
+        if (this.可见()) this.渲染();
+        return;
+      }
+    }
+    const 车表 = this.取交通系统()?.cars;
+    const 车 = Array.isArray(车表) ? 车表.map(项 => 项 as Record<string, unknown>).find(项 => Number(项.slot) === 会话.车槽) : undefined;
+    if (车 && 车.edge) {
+      const 距离 = Math.hypot(Number(车.x) - this.位置.x, Number(车.z) - this.位置.z);
+      if (Number.isFinite(距离)) {
+        if (会话.状态 === '在途' && 距离 < 会话.上次距离 - 1) 会话.缩短毫秒 = 0;
+        else if (会话.状态 === '在途') 会话.缩短毫秒 += 400;
+        会话.上次距离 = 会话.距离米;
+        会话.距离米 = 距离;
+      }
+      if (会话.状态 === '在途' && 会话.距离米 <= 12) { 会话.状态 = '到达'; 会话.到达时刻 = Date.now(); this.启动到达监护(); }
+      if (会话.状态 === '在途' && (会话.剩余毫秒 <= 0 || 会话.缩短毫秒 > 10000)) 会话.状态 = '失败';
+    } else if (会话.状态 === '在途') {
+      会话.状态 = '失败';
+    }
+    if (会话.状态 === '失败' && 会话.剩余毫秒 > 0) { if (会话.车槽 >= 0) { 会话.排除车槽 = [...new Set([...会话.排除车槽, 会话.车槽])].slice(-8); 会话.排除时刻[会话.车槽] = Date.now(); } 会话.状态 = '派车'; 会话.车槽 = -1; 会话.缩短毫秒 = 0; 会话.上次距离 = Number.POSITIVE_INFINITY; this.查找来车(); }
+    if (会话.状态 === '到达' || 会话.剩余毫秒 <= 0) this.停止叫车定时();
+    if (this.可见()) this.渲染();
+  }
+
+  private 结算行程(跳过: boolean): void {
+    const 会话 = this.叫车会话;
+    if (!会话 || 会话.状态 !== '到达') return;
+    this.清除预约();
+    const 服务 = 取出行服务(会话.服务);
+    const 实付下限 = 会话.车费 + (跳过 ? 会话.跳过费 : 0);
+    const 费用 = Math.min(200000, Math.ceil(实付下限 * (1.1 + 会话.付费尝试 * 2) / 5) * 5);
+    const 世界 = this.取世界客户端() as (世界接口 & { 发送动作?: (动作: string, 参数?: Record<string, unknown>) => void }) | undefined;
+    if (typeof 世界?.发送动作 !== 'function') {
+      this.出行状态 = 取文本('手机.出行.离线');
+      this.渲染();
+      return;
+    }
+    const 发送动作 = 世界.发送动作.bind(世界);
+    this.出行状态 = 取文本('手机.出行.等待服务端');
+    this.渲染();
+    const 令牌 = 会话;
+    window.setTimeout(() => {
+      if (this.叫车会话 !== 令牌 || this.叫车会话?.状态 !== '到达') return;
+      发送动作('ride:pay', { 服务: 会话.服务, 金额: 费用, 目的地id: 会话.目的地id, 跳过, 渠道: 服务.渠道 });
+    }, 260);
+  }
+
+  private 渲染社交(_创建按钮: (文本: string, 动作: () => void, 类名?: string) => HTMLButtonElement, body: HTMLElement): void {
+    const 页签 = 建节点('div', 'phone-segment phone-social-tabs');
+    页签.setAttribute('role', 'tablist');
+    for (const [键, 文案键] of [['动态', '手机.社交.动态'], ['视频', '手机.社交.视频']] as const) {
+      const 按钮 = 界面按钮(取文本(文案键), () => {
+        this.社交页签 = 键;
+        this.渲染();
+      }, 'phone-segment-item');
+      按钮.dataset.socialTab = 键;
+      按钮.setAttribute('aria-selected', String(this.社交页签 === 键));
+      页签.appendChild(按钮);
+    }
+    body.appendChild(页签);
+    if (this.社交状态) body.appendChild(建节点('p', 'phone-share-status', this.社交状态));
+    if (this.社交页签 === '视频') {
+      this.渲染短视频(body);
+      return;
+    }
+    const 动态列表 = 社交动态列表();
+    const 列表 = 建节点('div', 'phone-social-feed');
+    列表.dataset.socialCount = String(动态列表.length);
+    列表.dataset.socialContacts = String(this.社交联系人.length);
+    for (const 动态 of 动态列表) {
+      const 卡片 = 建节点('article', 'phone-social-post');
+      卡片.dataset.socialPost = 动态.编号;
+      const 头部 = 建节点('header', 'phone-social-head');
+      头部.append(
+        建节点('strong', '', 取文本或(动态.作者键, 动态.作者键)),
+        建节点('span', 'phone-social-handle', 动态.句柄),
+        建节点('small', '', 时间日期(动态.时间))
+      );
+      卡片.appendChild(头部);
+      卡片.appendChild(建节点('p', 'phone-social-body', 取文本或(动态.正文键, 动态.正文键)));
+      if (动态.话题.length) 卡片.appendChild(建节点('p', 'phone-social-tags', 动态.话题.join('  ')));
+      const 互动 = 建节点('div', 'phone-social-meta');
+      互动.append(
+        建节点('span', 'phone-social-likes', `♡ ${动态.点赞基数 >= 1000 ? `${(动态.点赞基数 / 1000).toFixed(1)}K` : String(动态.点赞基数)}`),
+        建节点('span', 'phone-social-comments', `💬 ${动态.评论键.length}`)
+      );
+      卡片.appendChild(互动);
+      for (const 评论键 of 动态.评论键.slice(0, 2)) {
+        卡片.appendChild(建节点('small', 'phone-social-comment', 取文本或(评论键, 评论键)));
+      }
+      const 动作 = 建节点('div', 'phone-social-actions');
+      if (动态.联系人) {
+        const 已加 = this.社交联系人.some(项 => 项.编号 === 动态.联系人?.编号);
+        const 加 = 界面按钮(取文本(已加 ? '手机.社交.已是联系人' : '手机.社交.加联系人'), () => this.添加社交联系人(动态), 'phone-social-contact');
+        加.dataset.socialContact = 动态.联系人.编号;
+        加.disabled = 已加;
+        动作.appendChild(加);
+      }
+      if (动态.活动) {
+        const 标 = 界面按钮(取文本('手机.社交.标注活动'), () => this.标注地点(动态.活动 as string, 取文本或(动态.地点键, 动态.地点键)), 'phone-social-mark');
+        标.dataset.socialMark = 动态.活动;
+        动作.appendChild(标);
+      }
+      if (动作.children.length) 卡片.appendChild(动作);
+      列表.appendChild(卡片);
+    }
+    body.appendChild(列表);
+    if (this.社交联系人.length) {
+      const 联系人区 = 建节点('section', 'phone-social-contacts');
+      联系人区.appendChild(建节点('h4', '', 取文本('手机.社交.联系人列表')));
+      for (const 联系人 of this.社交联系人.slice(0, 8)) {
+        联系人区.appendChild(建节点('p', '', `${取文本或(联系人.名称键, 联系人.名称键)} · ${联系人.句柄}`));
+      }
+      body.appendChild(联系人区);
+    }
+  }
+
+  private 添加社交联系人(动态: 社交动态): void {
+    if (!动态.联系人) return;
+    this.社交联系人 = 追加社交联系人(this.社交联系人, { 编号: 动态.联系人.编号, 名称键: 动态.联系人.名称键, 句柄: 动态.句柄, 时间: Date.now() });
     this.保存偏好();
-    try { window.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: 目的地.id })); } catch { console.warn('手机.叫车失败'); }
-    this.出行状态 = 取文本('手机.出行.已下单').split('{目的地}').join(取文本(目的地.titleKey));
+    this.社交状态 = 取文本('手机.社交.已加联系人').split('{名称}').join(取文本或(动态.联系人.名称键, 动态.联系人.名称键));
+    this.渲染();
+  }
+
+  private 标注地点(地点id: string, 名称: string): void {
+    const 目的地 = 目的地注册表.find(项 => 项.id === 地点id);
+    if (!目的地) return;
+    if (this.自定义标记.length >= 自定义标记上限) {
+      this.社交状态 = 取文本('手机.地图.标记已满');
+      this.渲染();
+      return;
+    }
+    this.自定义标记 = 新增标记(this.自定义标记, { 编号: `mark-${Date.now()}`, 名称, x: 目的地.x, z: 目的地.z, 时间: Date.now() });
+    this.保存偏好();
+    const 提示 = 取文本('手机.社交.已标注').split('{名称}').join(名称);
+    this.社交状态 = 提示;
+    this.情报状态 = 提示;
+    this.渲染();
+  }
+
+  private 渲染天气(body: HTMLElement): void {
+    const 世界 = (window as unknown as { __leonidaWorld?: { 快照?: { room?: { 区域天气?: unknown } } } }).__leonidaWorld;
+    const 快照 = 解析天气快照(世界?.快照?.room?.区域天气);
+    const 相机区域 = (globalThis as unknown as { __game?: { 区域天气?: { 相机区域?: unknown } } }).__game?.区域天气?.相机区域;
+    const 展示 = 天气展示(快照, this.位置, typeof 相机区域 === 'string' ? 相机区域 : undefined);
+    const 区 = 建节点('section', 'phone-weather');
+    if (!展示) {
+      区.dataset.weatherState = '离线';
+      区.append(
+        建节点('h3', 'phone-weather-city', 取文本('手机.天气.离线')),
+        建节点('p', 'phone-empty-hint', 取文本('手机.天气.等待'))
+      );
+      body.appendChild(区);
+      return;
+    }
+    区.dataset.weatherState = '就绪';
+    区.dataset.weatherCurrent = 展示.当前天气;
+    区.dataset.weatherNext = 展示.次日天气;
+    区.dataset.weatherHigh = String(展示.最高温);
+    区.dataset.weatherLow = String(展示.最低温);
+    区.dataset.weatherHumidity = String(展示.湿度);
+    区.dataset.weatherRain = String(展示.降水概率);
+    const 当前 = 建节点('div', 'phone-weather-now');
+    当前.dataset.weatherNow = 展示.当前天气;
+    当前.append(
+      建节点('strong', '', 取文本(天气文案键(展示.当前天气))),
+      建节点('span', 'phone-weather-temp', `${展示.最高温}° / ${展示.最低温}°`),
+      建节点('small', 'phone-weather-place', 取文本或(展示.区域键, 展示.区域键))
+    );
+    区.appendChild(当前);
+    const 指标 = 建节点('dl', 'phone-weather-metrics');
+    for (const [标签键, 值] of [
+      ['手机.天气.湿度', `${展示.湿度}%`],
+      ['手机.天气.风', `${展示.风速} m/s · ${展示.风向度}°`],
+      ['手机.天气.降水', `${展示.降水概率}%`]
+    ] as const) {
+      const 行 = 建节点('div', 'phone-weather-metric');
+      行.append(建节点('dt', '', 取文本(标签键)), 建节点('dd', '', 值));
+      指标.appendChild(行);
+    }
+    区.appendChild(指标);
+    const 预报 = 建节点('div', 'phone-weather-forecast');
+    预报.dataset.weatherForecast = 展示.次日天气;
+    预报.append(
+      建节点('h4', '', 取文本('手机.天气.次日')),
+      建节点('p', 'phone-weather-tomorrow', `${取文本(天气文案键(展示.次日天气))} · ${取文本('手机.天气.降水')} ${展示.次日降水概率}%`),
+      建节点('small', '', 取文本('手机.天气.次日说明'))
+    );
+    if (展示.飓风) 预报.appendChild(建节点('p', 'phone-weather-hurricane', 取文本('手机.天气.飓风')));
+    区.appendChild(预报);
+    if (this.情报状态) 区.appendChild(建节点('p', 'phone-share-status', this.情报状态));
+    const 刷新 = 界面按钮(取文本('手机.天气.刷新'), () => { this.情报状态 = ''; this.渲染(); }, 'phone-weather-refresh');
+    刷新.dataset.weatherRefresh = '1';
+    区.appendChild(刷新);
+    body.appendChild(区);
+  }
+
+  private 渲染公告(页面: 手机页面, _创建按钮: (文本: string, 动作: () => void, 类名?: string) => HTMLButtonElement, body: HTMLElement): void {
+    const 详情 = 页面.参数 ? 公告表.find(项 => 项.编号 === 页面.参数) : undefined;
+    if (详情) {
+      const 区 = 建节点('section', 'phone-bulletin-detail');
+      区.dataset.bulletinDetail = 详情.编号;
+      区.append(
+        建节点('h3', '', 取文本或(详情.标题键, 详情.标题键)),
+        建节点('small', 'phone-bulletin-source', 取文本或(详情.来源键, 详情.来源键)),
+        建节点('p', '', 取文本或(详情.正文键, 详情.正文键))
+      );
+      if (详情.地点id) {
+        const 标 = _创建按钮(取文本('手机.公告.标注'), () => this.标注地点(详情.地点id as string, 取文本或(详情.标题键, 详情.标题键)), 'phone-bulletin-mark');
+        标.dataset.bulletinMark = 详情.编号;
+        标.appendChild(建节点('span', 'phone-bulletin-marker', ''));
+        区.appendChild(标);
+      }
+      if (this.情报状态) 区.appendChild(建节点('p', 'phone-share-status', this.情报状态));
+      body.appendChild(区);
+      return;
+    }
+    const 筛选条 = 建节点('div', 'phone-segment phone-bulletin-filters');
+    for (const 类别 of ['全部', ...公告类别表.map(项 => 项.类别)] as const) {
+      const 标题键 = 类别 === '全部' ? '手机.公告.类别.全部' : (公告类别表.find(项 => 项.类别 === 类别)?.标题键 ?? 类别);
+      const 按钮 = _创建按钮(取文本(标题键), () => {
+        this.公告类别 = 类别 as typeof this.公告类别;
+        this.渲染();
+      }, 'phone-segment-item');
+      按钮.dataset.bulletinCategory = 类别;
+      按钮.setAttribute('aria-pressed', String(this.公告类别 === 类别));
+      筛选条.appendChild(按钮);
+    }
+    body.appendChild(筛选条);
+    const 列表 = 筛选公告(公告表, this.公告类别);
+    const 区 = 建节点('div', 'phone-bulletin-list');
+    区.dataset.bulletinCount = String(列表.length);
+    for (const 条目 of 列表) {
+      const 卡 = _创建按钮('', () => this.打开应用('bulletin', 条目.编号), 'phone-bulletin-row');
+      卡.dataset.bulletin = 条目.编号;
+      卡.append(
+        建节点('strong', '', 取文本或(条目.标题键, 条目.标题键)),
+        建节点('span', '', 取文本或(条目.来源键, 条目.来源键)),
+        建节点('small', '', this.公告已读.includes(条目.编号) ? 取文本('手机.公告.已读') : 取文本(公告类别表.find(项 => 项.类别 === 条目.类别)?.标题键 ?? 条目.类别))
+      );
+      区.appendChild(卡);
+    }
+    body.appendChild(区);
+  }
+
+  private 渲染杂志(页面: 手机页面, _创建按钮: (文本: string, 动作: () => void, 类名?: string) => HTMLButtonElement, body: HTMLElement): void {
+    const [期号id, 文章id] = (页面.参数 ?? '').split('/');
+    const 期号 = 期号id ? 取杂志期号(期号id) : undefined;
+    if (期号) {
+      const 文章 = 文章id ? 期号.目录.find(项 => 项.编号 === 文章id) : undefined;
+      if (文章) {
+        const 区 = 建节点('section', 'phone-magazine-article');
+        区.dataset.magazineArticle = 文章.编号;
+        区.append(
+          建节点('h3', '', 取文本或(文章.标题键, 文章.标题键)),
+          建节点('small', '', `${取文本或(期号.名称键, 期号.名称键)} · ${期号.期号}`),
+          建节点('p', '', 取文本或(文章.正文键, 文章.正文键))
+        );
+        if (文章.情报) {
+          const 情报 = 建节点('div', 'phone-magazine-intel');
+          情报.dataset.magazineIntel = 文章.情报.地点id ?? 文章.情报.电台id ?? '';
+          情报.append(建节点('strong', '', 取文本('手机.杂志.情报')), 建节点('p', '', 取文本或(文章.情报.标题键, 文章.情报.标题键)));
+          if (文章.情报.地点id) {
+            const 标 = _创建按钮(取文本('手机.杂志.标注'), () => this.标注地点(文章.情报?.地点id as string, 取文本或(文章.情报?.标题键 ?? '', '')), 'phone-magazine-mark');
+            标.dataset.magazineMark = 文章.情报.地点id;
+            情报.appendChild(标);
+          } else if (文章.情报.电台id) {
+            情报.appendChild(建节点('small', 'phone-magazine-radio', 取文本('手机.杂志.调频').split('{台}').join(取文本(电台表.find(台 => 台.id === 文章.情报?.电台id)?.台标键 ?? ''))));
+          }
+          区.appendChild(情报);
+        }
+        if (this.情报状态) 区.appendChild(建节点('p', 'phone-share-status', this.情报状态));
+        body.appendChild(区);
+        return;
+      }
+      const 目录 = 建节点('div', 'phone-magazine-toc');
+      目录.dataset.magazineIssue = 期号.编号;
+      目录.appendChild(建节点('h3', '', 取文本或(期号.名称键, 期号.名称键)));
+      for (const 项 of 期号.目录) {
+        const 按钮 = _创建按钮(取文本或(项.标题键, 项.标题键), () => this.打开应用('magazine', `${期号.编号}/${项.编号}`), 'phone-magazine-toc-row');
+        按钮.dataset.magazineToc = 项.编号;
+        目录.appendChild(按钮);
+      }
+      body.appendChild(目录);
+      return;
+    }
+    const 区 = 建节点('div', 'phone-magazine-covers');
+    区.dataset.magazineCount = String(杂志期号表.length);
+    for (const 期 of 杂志期号表) {
+      const 封面 = _创建按钮('', () => this.打开应用('magazine', 期.编号), 'phone-magazine-cover');
+      封面.dataset.magazineCover = 期.编号;
+      封面.style.setProperty('--phone-magazine-hue', String(期.封面色相));
+      封面.append(
+        建节点('strong', '', 取文本或(期.名称键, 期.名称键)),
+        建节点('span', '', 期.期号),
+        建节点('small', '', 期.目录.map(项 => 取文本或(项.标题键, 项.标题键)).join(' · '))
+      );
+      区.appendChild(封面);
+    }
+    body.appendChild(区);
+  }
+
+  private 渲染WAiNK(_创建按钮: (文本: string, 动作: () => void, 类名?: string) => HTMLButtonElement, body: HTMLElement): void {
+    const 区 = 建节点('section', 'phone-waink');
+    const 候选表 = this.取扫车候选();
+    const 车库 = this.取车库();
+    const 已登记 = new Set((车库?.车位 ?? []).filter(项 => 项.已装追踪器).map(项 => 项.载具id));
+    const 结果 = 扫车结果表(候选表, 已登记);
+    区.dataset.wainkScan = String(结果.length);
+    区.dataset.wainkPosters = String(this.海报扫描.length);
+    区.appendChild(建节点('h3', 'phone-waink-brand', 取文本('手机.WAiNK')));
+    区.appendChild(建节点('p', 'phone-waink-hint', 取文本('手机.WAiNK.说明')));
+    if (!结果.length) {
+      区.appendChild(建节点('p', 'phone-empty-hint', 取文本('手机.WAiNK.无车')));
+    }
+    for (const 项 of 结果) {
+      const 卡 = 建节点('article', 'phone-waink-car');
+      卡.dataset.wainkCar = 项.编号;
+      卡.dataset.wainkModel = 项.型号;
+      卡.append(
+        建节点('strong', '', 取文本或(项.车种键, 项.型号)),
+        建节点('span', '', `${取文本('手机.WAiNK.锁')} ${取文本(项.锁 === '已锁' ? '手机.WAiNK.已锁' : '手机.WAiNK.未锁')}`),
+        建节点('span', '', `${取文本('手机.WAiNK.追踪器')} ${取文本(项.追踪器 ? '手机.WAiNK.有追踪器' : '手机.WAiNK.无追踪器')}`),
+        建节点('span', '', `${取文本('手机.WAiNK.售价')} ${金额文本(项.售价)}`),
+        建节点('span', '', `${取文本('手机.WAiNK.登记费')} ${金额文本(项.登记费)}`),
+        建节点('small', '', `${Math.round(项.距离米)} m`)
+      );
+      区.appendChild(卡);
+    }
+    const 车库区 = 建节点('section', 'phone-waink-garage');
+    if (车库 && 车库.车位.length) {
+      车库区.appendChild(建节点('h4', '', 取文本('手机.WAiNK.我的车库')));
+      for (const 车 of 车库.车位.slice(0, 6)) {
+        const 行 = 建节点('div', 'phone-waink-garage-row');
+        行.dataset.wainkGarage = 车.载具id;
+        行.append(
+          建节点('span', '', `${车.车型名} · ${取文本(车.已装追踪器 ? '手机.WAiNK.有追踪器' : '手机.WAiNK.无追踪器')}`),
+          建节点('small', '', `${取文本('手机.WAiNK.登记费')} ${金额文本(车.登记费)}`)
+        );
+        if (!车.已装追踪器) {
+          const 登记 = 界面按钮(取文本('手机.WAiNK.登记'), () => this.登记载具(车.载具id), 'phone-waink-register');
+          登记.dataset.wainkRegister = 车.载具id;
+          行.appendChild(登记);
+        }
+        车库区.appendChild(行);
+      }
+    } else {
+      车库区.appendChild(建节点('p', 'phone-empty-hint', 取文本('手机.WAiNK.车库空')));
+    }
+    区.appendChild(车库区);
+    const 海报区 = 建节点('div', 'phone-waink-posters');
+    海报区.appendChild(建节点('h4', '', 取文本('手机.WAiNK.海报')));
+    for (const 点 of 海报扫描点表) {
+      const 已 = this.海报扫描.includes(点.编号);
+      const 扫 = 界面按钮(`${取文本或(点.名称键, 点.名称键)} · ${取文本(已 ? '手机.WAiNK.已扫描' : '手机.WAiNK.扫描')}`, () => this.扫描海报点(点.编号), 'phone-waink-poster');
+      扫.dataset.wainkPoster = 点.编号;
+      扫.disabled = 已;
+      海报区.appendChild(扫);
+    }
+    区.appendChild(海报区);
+    const 刷新 = 界面按钮(取文本('手机.WAiNK.刷新'), () => { this.情报状态 = ''; this.渲染(); }, 'phone-waink-refresh');
+    刷新.dataset.wainkRefresh = '1';
+    区.appendChild(刷新);
+    if (this.情报状态) 区.appendChild(建节点('p', 'phone-share-status', this.情报状态));
+    body.appendChild(区);
+  }
+
+  private 取扫车候选(): 扫车候选[] {
+    const 交通 = this.取交通系统();
+    const 直接 = typeof 交通?.取可接管车辆 === 'function' ? 交通.取可接管车辆(this.位置) : [];
+    const 列表 = Array.isArray(直接) ? [...直接 as 扫车候选[]] : [];
+    const 车表 = Array.isArray(交通?.cars) ? 交通.cars as Array<Record<string, unknown>> : [];
+    for (const 车 of 车表) {
+      if (!车 || typeof 车 !== 'object' || !车.edge) continue;
+      const x = Number(车.x);
+      const z = Number(车.z);
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      const 距离 = Math.hypot(x - this.位置.x, z - this.位置.z);
+      if (距离 > 250) continue;
+      const 编号 = `traffic:${Number(车.slot)}`;
+      if (列表.some(项 => 项.id === 编号)) continue;
+      列表.push({ id: 编号, x, z, 有司机: 车.已下车 !== true, 行驶中: Number(车.speed) > 1, 型号: typeof 车.bodyType === 'string' ? 车.bodyType : 'sedan', 距离 });
+    }
+    return 列表;
+  }
+
+  private 取车库(): { 现金: number; 上限: number; 车位: Array<{ 载具id: string; 车型名: string; 车种: string; 状态: string; 状态文本: string; 改装摘要: string; 已投保: boolean; 已装追踪器: boolean; 售价: number; 登记费: number }> } | null {
+    const 世界 = this.取世界客户端() as (世界接口 & { 车库快照?: () => unknown }) | undefined;
+    const 原始 = 世界?.车库快照?.();
+    if (!原始 || typeof 原始 !== 'object') return null;
+     return 原始 as { 现金: number; 上限: number; 车位: Array<{ 载具id: string; 车型名: string; 车种: string; 状态: string; 状态文本: string; 改装摘要: string; 已投保: boolean; 已装追踪器: boolean; 售价: number; 登记费: number }> };
+  }
+
+  private 登记载具(载具id: string): void {
+    const 世界 = this.取世界客户端() as (世界接口 & { 登记载具?: (id: string) => boolean }) | undefined;
+    const 成功 = 世界?.登记载具?.(载具id) === true;
+    this.情报状态 = 取文本(成功 ? '手机.WAiNK.登记已提交' : '手机.WAiNK.登记失败');
+    this.渲染();
+  }
+
+  private 扫描海报点(编号: string): void {
+    const 结果 = 扫描海报(this.海报扫描, 编号);
+    if (!结果.ok) {
+      this.情报状态 = 取文本('手机.WAiNK.扫描失败');
+      this.渲染();
+      return;
+    }
+    this.海报扫描 = [...结果.已扫描];
+    this.保存偏好();
+    const 台 = 电台表.find(项 => 项.id === 结果.电台id);
+    this.情报状态 = 取文本('手机.WAiNK.解锁').split('{台}').join(台 ? 取文本(台.台标键) : '');
     this.渲染();
   }
 
@@ -1710,7 +2329,7 @@ export class 手机系统 {
       return;
     }
     let 图片: string;
-    try { 图片 = this.应用滤镜拍照(画布); } catch { console.warn('手机.截图失败'); this.相册错误 = true; this.渲染(); return; }
+    try { 图片 = this.应用滤镜拍照(画布); } catch (错误) { 记录静默异常('手机', '截图失败', 错误); this.相册错误 = true; this.渲染(); return; }
     const 检查 = 相册可新增(this.截图, 图片.length);
     if (!检查.ok) {
       this.相册提示 = 检查.原因 === '单张过大' ? 取文本('手机.相册.单张过大') : 取文本('手机.相册.空间不足');
@@ -1843,7 +2462,7 @@ export class 手机系统 {
   }
 
   private 保存相册(): boolean {
-    try { localStorage.setItem(手机存储.相册, JSON.stringify(this.截图)); return true; } catch { console.warn('手机.相册保存失败'); return false; }
+    return 写本地(手机存储.相册, JSON.stringify(this.截图));
   }
 
   private 渲染好友(_创建按钮: (文本: string, 动作: () => void, 类名?: string) => HTMLButtonElement, body: HTMLElement): void {
@@ -1937,7 +2556,7 @@ export class 手机系统 {
       meta.className = 'mission-meta';
       meta.dataset.missionMeta = '1';
       meta.append(
-        建节点('span', '', `$${mission.reward.toLocaleString('en-US')}`),
+        建节点('span', '', 金额文本(mission.reward)),
         建节点('span', 'mission-difficulty', '★'.repeat(难度))
       );
       card.appendChild(meta);
@@ -2068,9 +2687,7 @@ export class 手机系统 {
   }
 
   private 线程正文(正文键: string, 参数: Record<string, string>): string {
-    let 文本 = 取文本或(正文键, 正文键);
-    for (const [键, 值] of Object.entries(参数)) 文本 = 文本.split(`{${键}}`).join(值);
-    return 文本;
+    return 插值占位符(取文本或(正文键, 正文键), 参数);
   }
 
   private 渲染铃声(_创建按钮: (文本: string, 动作: () => void) => HTMLButtonElement, body: HTMLElement): void {
@@ -2119,7 +2736,7 @@ export class 手机系统 {
         停止();
         this.停止试听 = null;
       };
-    } catch { console.warn('手机.铃声试听失败'); }
+    } catch (错误) { 记录静默异常('手机', '铃声试听失败', 错误); }
   }
 
   private 停止铃声(): void {
@@ -2169,7 +2786,7 @@ export class 手机系统 {
     if (信号) 设置文本(信号, this.银行在线 ? 取文本('手机.在线') : 取文本('手机.离线'));
     if (通缉) 设置文本(通缉, this.上次通缉 > 0 ? '★'.repeat(this.上次通缉) : '');
     const 电池 = (navigator as Navigator & { getBattery?: () => Promise<{ level: number; charging: boolean }> }).getBattery;
-    if (电量 && 电池) 电池.call(navigator).then(状态 => { if (电量.isConnected) 设置文本(电量, `${Math.round(状态.level * 100)}%${状态.charging ? '⚡' : ''}`); }).catch(() => {});
+    if (电量 && 电池) 电池.call(navigator).then(状态 => { if (电量.isConnected) 设置文本(电量, `${Math.round(状态.level * 100)}%${状态.charging ? '⚡' : ''}`); }).catch((错误) => { 记录静默异常('手机', '电量读取失败', 错误, { 频控: 60 }); });
     this.更新通知角标();
   }
 
@@ -2213,12 +2830,12 @@ export class 手机系统 {
       for (const [名称键, 值, 类名] of [['银行.现金', 现金, 'cash'], ['银行.余额', 存款, 'bank'], ['手机.钱包.待领取', this.银行在线 ? this.待领取现金 : null, 'pending']] as const) {
         const 项 = document.createElement('div');
         项.className = `phone-bank-asset ${类名}`;
-        项.append(建节点('dt', '', 取文本(名称键)), 建节点('dd', '', 值 === null ? '—' : `$${值.toLocaleString('en-US')}`));
+        项.append(建节点('dt', '', 取文本(名称键)), 建节点('dd', '', 值 === null ? '—' : 金额文本(值)));
         资产.appendChild(项);
       }
       const 合计 = 建节点('div', 'phone-bank-total');
       合计.dataset.walletTotal = String(钱包.总资产);
-      合计.append(建节点('dt', '', 取文本('手机.钱包.总资产')), 建节点('dd', '', this.银行在线 ? `$${钱包.总资产.toLocaleString('en-US')}` : '—'));
+      合计.append(建节点('dt', '', 取文本('手机.钱包.总资产')), 建节点('dd', '', this.银行在线 ? 金额文本(钱包.总资产) : '—'));
       资产.appendChild(合计);
       const 结算 = 界面按钮(取文本('手机.钱包.结算'), () => this.结算待领取(), 'phone-wallet-claim');
       结算.dataset.walletClaim = String(this.待领取编号.length);
@@ -2230,8 +2847,8 @@ export class 手机系统 {
       状态行.textContent = this.银行状态文案();
       const 上限 = document.createElement('p');
       上限.className = 'phone-bank-limit';
-      上限.textContent = 取文本('银行.单笔上限提示').split('{金额}').join(`$${存取参数.单笔上限.toLocaleString('en-US')}`);
-      const 口袋提示 = 建节点('p', 'phone-hint', 取文本('银行.口袋上限').replace('{金额}', `$${口袋现金上限.toLocaleString('en-US')}`));
+      上限.textContent = 取文本('银行.单笔上限提示').split('{金额}').join(金额文本(存取参数.单笔上限));
+      const 口袋提示 = 建节点('p', 'phone-hint', 取文本('银行.口袋上限').replace('{金额}', 金额文本(口袋现金上限)));
       口袋提示.dataset.bankPocket = '1';
       const 操作区 = 建节点('div', 'phone-bank-actions');
       for (const [动作, 标题键] of [['deposit', '银行.存款'], ['withdraw', '银行.取款']] as const) {
@@ -2264,13 +2881,13 @@ export class 手机系统 {
       目标输入.max = '1000000000';
       目标输入.step = '100';
       let 已存目标 = 0;
-      try { 已存目标 = Number(localStorage.getItem(手机存储.银行目标) || 0); } catch {}
+      已存目标 = Number(读本地(手机存储.银行目标) || 0);
       目标输入.value = String(Number.isFinite(已存目标) ? 已存目标 : 0);
       const 目标说明 = 建节点('p', 'phone-hint', 取文本('手机.银行.目标说明'));
       const 保存目标 = 界面按钮(取文本('手机.银行.保存目标'), () => {
         const 金额 = Number(目标输入.value);
         if (!Number.isSafeInteger(金额) || 金额 < 0 || 金额 > 1000000000) return;
-        try { localStorage.setItem(手机存储.银行目标, String(金额)); 目标说明.textContent = 取文本('手机.银行.目标说明'); } catch { 目标说明.textContent = 取文本('手机.分享失败'); }
+        目标说明.textContent = 写本地(手机存储.银行目标, String(金额)) ? 取文本('手机.银行.目标说明') : 取文本('手机.分享失败');
       }, 'phone-bank-goal');
       保存目标.dataset.bankGoal = '1';
       const 刷新 = 界面按钮(取文本('手机.银行.刷新'), () => {
@@ -2291,7 +2908,7 @@ export class 手机系统 {
         行.append(
           建节点('span', '', 时间日期(条目.时间)),
           建节点('span', '', 取文本(`银行.流水.${条目.种类}`)),
-          建节点('strong', '', `$${条目.金额.toLocaleString('en-US')}`)
+          建节点('strong', '', 金额文本(条目.金额))
         );
         流水区.appendChild(行);
       }
@@ -2331,7 +2948,7 @@ export class 手机系统 {
       const 档位 = (按钮.dataset.bankTier === '全部' ? '全部' : Number(按钮.dataset.bankTier)) as 银行金额档位;
       const 可用 = 动作 === 'deposit' ? this.银行.可见金额() : this.取款可用();
       const 金额 = 计算银行档位金额(档位, 可用 ?? 0, 存取参数.单笔上限);
-      按钮.textContent = `${动作 === 'deposit' ? 取文本('银行.存款按钮') : 取文本('银行.取款按钮')} $${金额.toLocaleString('en-US')}`;
+      按钮.textContent = `${动作 === 'deposit' ? 取文本('银行.存款按钮') : 取文本('银行.取款按钮')} ${金额文本(金额)}`;
       按钮.disabled = 状态 !== 'ready' || !银行档位可用(金额, 可用 ?? 0);
     }
   }
@@ -2547,7 +3164,7 @@ export class 手机系统 {
     this.最近取款机项 = 最近取款机(this.位置);
     const 项 = this.最近取款机项;
     const 可提示 = Boolean(this.银行在线 && 项 && this.取款机可用() && !选最近登车候选(this.位置, this.载具候选));
-    const 文本 = 可提示 && 项 ? 取文本('取款机.靠近').replace('{名称}', 取文本(项.点位.名称键)) : '';
+    const 文本 = 可提示 && 项 ? 取文本('取款机.靠近', { ...当前按键占位符(), 名称: 取文本(项.点位.名称键) }) : '';
     this.发布取款机提示(文本, 项?.距离);
     const 提示 = document.getElementById('atm-hint');
     if (!提示) return;
@@ -2565,6 +3182,7 @@ export class 手机系统 {
     const 提示 = document.getElementById('atm-hint');
     if (!提示) return;
     clearTimeout(this.取款机提示定时);
+    this.停止到达监护();
     提示.dataset.来源 = '临时';
     提示.textContent = 文案;
     提示.setAttribute('aria-label', 文案);
@@ -2623,7 +3241,7 @@ export class 手机系统 {
     资产.append(现金名, 现金值, 存款名, 存款值);
     const 限额 = document.createElement('p');
     限额.className = 'atm-note';
-    限额.textContent = `${取文本('银行.单笔上限提示').replace('{金额}', `$${存取参数.单笔上限.toLocaleString('en-US')}`)} · ${取文本('取款机.每分钟上限').replace('{金额}', `$${存取参数.窗口金额上限.toLocaleString('en-US')}`)}`;
+    限额.textContent = `${取文本('银行.单笔上限提示').replace('{金额}', 金额文本(存取参数.单笔上限))} · ${取文本('取款机.每分钟上限').replace('{金额}', 金额文本(存取参数.窗口金额上限))}`;
     const 标签 = document.createElement('label');
     标签.textContent = 取文本('取款机.金额');
     const 输入 = document.createElement('input');
@@ -2640,7 +3258,7 @@ export class 手机系统 {
     for (const 值 of [100, 1000, 10000, '全部'] as const) {
       const 按钮 = document.createElement('button');
       按钮.type = 'button';
-      按钮.textContent = 值 === '全部' ? 取文本('取款机.全部') : `$${值.toLocaleString('en-US')}`;
+      按钮.textContent = 值 === '全部' ? 取文本('取款机.全部') : 金额文本(值);
       按钮.addEventListener('click', () => {
         const 金额 = 值 === '全部' ? Math.min(this.取款可用(), 存取参数.单笔上限) : 值;
         this.取款金额 = String(金额);
@@ -2672,8 +3290,8 @@ export class 手机系统 {
     const 存款 = 面板.querySelector<HTMLElement>('[data-atm-bank]');
     const 现金数 = this.银行.可见金额();
     const 存款数 = this.银行.可见存款();
-    if (现金) 现金.textContent = 现金数 === null ? '—' : `$${现金数.toLocaleString('en-US')}`;
-    if (存款) 存款.textContent = 存款数 === null ? '—' : `$${存款数.toLocaleString('en-US')}`;
+    if (现金) 现金.textContent = 现金数 === null ? '—' : 金额文本(现金数);
+    if (存款) 存款.textContent = 存款数 === null ? '—' : 金额文本(存款数);
     const 状态 = 面板.querySelector<HTMLElement>('[data-atm-status]');
     if (状态) 状态.textContent = this.取款机文案();
     const 提交 = 面板.querySelector<HTMLButtonElement>('.atm-submit');
@@ -2690,7 +3308,7 @@ export class 手机系统 {
   }
 
   private 取款机问题文案(问题: 取款问题): string {
-    if (问题 === '单笔超限') return 取文本('取款机.单笔超限').replace('{金额}', `$${存取参数.单笔上限.toLocaleString('en-US')}`);
+    if (问题 === '单笔超限') return 取文本('取款机.单笔超限').replace('{金额}', 金额文本(存取参数.单笔上限));
     if (问题 === '余额不足') return 取文本('取款机.余额不足');
     if (问题 === '窗口超限') return 取文本('取款机.窗口超限');
     return 取文本('取款机.金额无效');
@@ -2715,7 +3333,7 @@ export class 手机系统 {
     const 可用 = this.取款可用();
     if (检查.金额 > 可用) {
       this.取款机状态 = 可用 === 0 ? '口袋已满' : '口袋不足';
-      this.取款机结果 = 可用 === 0 ? 取文本('取款机.口袋已满').replace('{金额}', `$${口袋现金上限.toLocaleString('en-US')}`) : 取文本('取款机.口袋不足').replace('{金额}', `$${可用.toLocaleString('en-US')}`);
+      this.取款机结果 = 可用 === 0 ? 取文本('取款机.口袋已满').replace('{金额}', 金额文本(口袋现金上限)) : 取文本('取款机.口袋不足').replace('{金额}', 金额文本(可用));
       this.更新取款机面板();
       return;
     }
@@ -2750,7 +3368,7 @@ export class 手机系统 {
       this.取款记录.push({ 时间: Date.now(), 金额: 待.金额 });
       this.待确认取款 = null;
       this.取款机状态 = '成功';
-      this.取款机结果 = 取文本('取款机.成功').replace('{金额}', `$${待.金额.toLocaleString('en-US')}`);
+      this.取款机结果 = 取文本('取款机.成功').replace('{金额}', 金额文本(待.金额));
     } else {
       this.待确认取款 = null;
       this.取款机状态 = '失败';
@@ -2839,13 +3457,13 @@ export class 手机系统 {
     const 金额 = 面板.querySelectorAll('dd');
     const 现金 = this.银行.可见金额();
     const 存款 = this.银行.可见存款();
-    if (金额[0]) 金额[0].textContent = 现金 === null ? '—' : `$${现金.toLocaleString('en-US')}`;
-    if (金额[1]) 金额[1].textContent = 存款 === null ? '—' : `$${存款.toLocaleString('en-US')}`;
+    if (金额[0]) 金额[0].textContent = 现金 === null ? '—' : 金额文本(现金);
+    if (金额[1]) 金额[1].textContent = 存款 === null ? '—' : 金额文本(存款);
     this.刷新待领取();
     const 钱包 = 钱包分层(现金 ?? 0, 存款 ?? 0, this.待领取现金);
-    if (金额[2]) 金额[2].textContent = this.银行在线 ? `$${钱包.待领取.toLocaleString('en-US')}` : '—';
+    if (金额[2]) 金额[2].textContent = this.银行在线 ? 金额文本(钱包.待领取) : '—';
     const 合计 = 面板.querySelector<HTMLElement>('.phone-bank-total dd');
-    if (合计) 合计.textContent = this.银行在线 ? `$${钱包.总资产.toLocaleString('en-US')}` : '—';
+    if (合计) 合计.textContent = this.银行在线 ? 金额文本(钱包.总资产) : '—';
     面板.dataset.walletPending = String(钱包.待领取);
     面板.dataset.walletTotal = String(钱包.总资产);
     const 结算按钮 = 面板.querySelector<HTMLButtonElement>('.phone-wallet-claim');
@@ -2905,7 +3523,6 @@ export class 手机系统 {
   private 邮件视图: '收件' | '归档' = '收件';
   private 流水: 流水条目[] = [];
   private 自定义标记: 自定义标记[] = [];
-  private 地图筛选 = '全部';
   private 好友: 好友来源[] = [];
   private 好友请求时刻 = 0;
   private 好友请求中 = false;
@@ -2925,10 +3542,22 @@ export class 手机系统 {
   private 通知已读: string[] = [];
   private 通知打开 = false;
   private 镜头设置值: 镜头设置 = { ...默认镜头设置 };
-  private 出行方式值: 'taxi' | 'ride' = 'taxi';
+  private 出行方式值: 'taxi' | 'zhaowo' | 'rydeme' | 'bus' = 'taxi';
   private 出行目的地 = '';
   private 出行状态 = '';
   private 出行历史: 行程记录[] = [];
+  private 社交页签: '动态' | '视频' = '视频';
+  private 社交联系人: 社交联系人[] = [];
+  private 社交状态 = '';
+  private 公告类别: 公告类别 | '全部' = '全部';
+  private 公告已读: string[] = [];
+  private 杂志已读: string[] = [];
+  private 海报扫描: string[] = [];
+  private 情报状态 = '';
+  private 拉黑: 拉黑记录 | null = null;
+  private 叫车会话: { 服务: 出行服务['编号']; 目的地id: string; 目的地键: string; 车费: number; 跳过费: number; 分钟: number; 车槽: number; 状态: '派车' | '在途' | '到达' | '失败' | '无车'; 距离米: number; 剩余毫秒: number; 上次距离: number; 缩短毫秒: number; 付费尝试: number; 搜索次数: number; 排除车槽: number[]; 排除时刻: Record<number, number>; 上车点: { x: number; z: number }; 到达时刻: number } | null = null;
+  private 叫车定时 = 0;
+  private 到达监护定时 = 0;
   private 电台收藏: number[] = [];
   private 电台开始毫秒 = 0;
   private 电台定时器 = 0;
@@ -2948,6 +3577,7 @@ export class 手机系统 {
     const x = Number(载荷.x);
     const z = Number(载荷.z);
     const 地点键 = Number.isFinite(x) && Number.isFinite(z) ? 最近地点(x, z).键 : '';
+    if (类型 === 'player:died' && this.叫车会话?.状态 === '到达') { this.取消会话('手机.出行.已离开'); return; }
     if (事件转新闻类别(类型) || 类型 === 'player:died') this.追加事件({ type: 类型, 时间: Date.now(), 地点键 });
     const 自己id = (window as { __leonidaSelfId?: string }).__leonidaSelfId;
     const 本人事件 = typeof 详情.actorId !== 'string' || !自己id || 详情.actorId === 自己id;
@@ -2957,6 +3587,17 @@ export class 手机系统 {
       this.刷新待领取();
       this.钱包结算提示 = 取文本('手机.钱包.已结算');
       if (this.可见() && this.页面栈.当前().应用 === 'bank') this.渲染();
+    }
+    if (类型 === 'ride:paid' && 本人事件 && this.叫车会话?.状态 === '到达') {
+      const 会话 = this.叫车会话;
+      const 服务端金额 = Number(载荷.金额);
+      this.出行历史 = [{ 时间: Date.now(), 目的地键: 会话.目的地键, 方式: 会话.服务, 车费: Number.isSafeInteger(服务端金额) && 服务端金额 > 0 ? 服务端金额 : 会话.车费, 分钟: 会话.分钟 }, ...this.出行历史].slice(0, 行程历史上限);
+      this.保存偏好();
+      this.叫车会话 = null;
+      this.停止到达监护();
+      this.出行状态 = 取文本('手机.出行.已支付');
+      if (this.可见() && this.页面栈.当前().应用 === 'travel') this.渲染();
+      return;
     }
     this.刷新新闻();
     if (!this.可见()) return;
@@ -2988,6 +3629,13 @@ export class 手机系统 {
     this.电台收藏 = Array.isArray(电台) ? 电台.filter(项 => Number.isSafeInteger(项) && Number(项) >= 0 && Number(项) < 8).map(Number) : [];
     const 音量 = Number(this.读取本地(手机存储.音量));
     this.音量 = Number.isFinite(音量) && 音量 >= 0 && 音量 <= 1 ? 音量 : 0.5;
+    this.社交联系人 = 规整社交联系人(this.读取本地(手机存储.社交联系人));
+    this.公告已读 = 规整编号列表(this.读取本地(手机存储.公告已读));
+    this.杂志已读 = 规整编号列表(this.读取本地(手机存储.杂志已读));
+    this.海报扫描 = 规整编号列表(this.读取本地(手机存储.海报扫描));
+    const 服务 = this.读取本地(手机存储.出行服务);
+    this.出行方式值 = 出行服务表.some(项 => 项.编号 === 服务) ? 服务 as typeof this.出行方式值 : 'taxi';
+    this.拉黑 = 规整拉黑(this.读取本地(手机存储.拉黑));
   }
 
   private 保存偏好(): void {
@@ -3001,6 +3649,12 @@ export class 手机系统 {
     this.写入本地(手机存储.同玩, this.同玩);
     this.写入本地(手机存储.音乐收藏, this.电台收藏);
     this.写入本地(手机存储.音量, this.音量);
+    this.写入本地(手机存储.社交联系人, this.社交联系人);
+    this.写入本地(手机存储.公告已读, this.公告已读);
+    this.写入本地(手机存储.杂志已读, this.杂志已读);
+    this.写入本地(手机存储.海报扫描, this.海报扫描);
+    this.写入本地(手机存储.出行服务, this.出行方式值);
+    this.写入本地(手机存储.拉黑, this.拉黑);
   }
 
   private 读取成就结算(): void {
@@ -3069,7 +3723,7 @@ export class 手机系统 {
       const 上下文 = (this.铃声上下文 ??= new AudioContext()) as unknown as 音频上下文接口;
       const 停止 = 播放合成铃声(上下文, this.短信铃声.当前定义(), 0.1);
       window.setTimeout(停止, 4000);
-    } catch { console.warn('手机.短信提示音失败'); }
+    } catch (错误) { 记录静默异常('手机', '短信提示音失败', 错误); }
   }
 
   private DOM好友(): 好友来源[] {

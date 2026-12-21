@@ -55,11 +55,14 @@ test('账号接口_签名_拒绝无令牌和超长文本', async () => {
   } finally { await new Promise<void>(resolve => instance.server.close(() => resolve())); }
 });
 
-test('账号接口_存档_仅按令牌身份读取', async () => {
-  const { instance, port } = await 启动({ 读存档: async id => id === 'a' ? { cash: 321 } : null });
+test('账号接口_存档_仅按令牌身份读取且原样返回Store规范快照', async () => {
+  const 规范快照 = { schemaVersion: 1, 修订号: 3, 更新时间: 1700000000000, 账号: 'a', 现金: 321, 银行: 0 };
+  const { instance, port } = await 启动({ 读存档: async id => id === 'a' ? 规范快照 : null });
   try {
     assert.equal((await 请求(port, '/api/账号/资料', 'bad-token')).status, 401);
-    assert.equal((await 请求(port, '/api/账号/存档')).status, 200);
+    const 存档 = await 请求(port, '/api/账号/存档');
+    assert.equal(存档.status, 200);
+    assert.deepEqual(存档.body.shu_ju, 规范快照);
     assert.equal((await 请求(port, '/api/账号/存档', 'token-a', 'PUT', { cash: 777, injectedId: 'b' })).status, 404);
   } finally { await new Promise<void>(resolve => instance.server.close(() => resolve())); }
 });

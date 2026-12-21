@@ -37,6 +37,7 @@ Object.defineProperty(globalThis, 'document', {
 const 属性表 = new Map<string, string>();
 
 const 主题 = await import('../../client/ui/主题.js');
+const 设置模块 = await import('../../client/ui/设置与引导.js');
 
 test('外观模式_三档规范化与持久化', () => {
   assert.equal(主题.规范外观模式('深色'), '深色');
@@ -159,9 +160,33 @@ test('外观设置_走两套 locales 且设置面板含三档', () => {
   }
   const 设置 = 读('client/ui/设置与引导.ts');
   assert.ok(设置.includes('this.创建外观行('), '设置面板没有外观行');
-  assert.ok(/保存外观模式\(选择\.value/.test(设置), '外观下拉没有写回');
+  assert.ok(设置.includes('创建外观下拉('), '外观行没走共用的自绘下拉原语');
+  assert.ok(设置.includes('外观模式列表'), '外观下拉没有走外观三档表');
   assert.ok(设置.includes('同步外观控件'), '外观下拉没有订阅外部变更');
+  const 原 = 主题.读取外观模式();
+  const 目标 = 原 === '浅色' ? '深色' : '浅色';
+  try {
+    设置模块.写回外观模式({ 值: 目标, 文案: 目标 });
+    assert.equal(主题.读取外观模式(), 目标, '外观下拉必须真实写回外观模式');
+    assert.equal(localStorage.getItem(主题.外观键), 目标, '写回后的外观模式必须落到存储里');
+  } finally {
+    设置模块.写回外观模式({ 值: 原, 文案: 原 });
+  }
+  assert.equal(主题.读取外观模式(), 原, '写回入口必须可复原外观模式');
   const 页面 = 读('index.html');
   assert.ok(页面.includes('./client/ui/主题令牌.css'), '样式表没有引入主题令牌');
   assert.ok(页面.includes("localStorage.getItem('leonida.theme')"), '缺少首帧前的主题引导，会闪一下深色');
+});
+
+test('设置页右栏说明与导航体验_建在主题令牌之上', () => {
+  const 设置样式 = 读('client/ui/设置与引导.css');
+  const 裸色 = /(?<![\w-])#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z_-])|rgba?\([^)]*\)|(?<![\w-])(?:white|black)(?![\w-])/g;
+  const 命中 = [...设置样式.matchAll(裸色)].map(匹配 => 匹配[0]);
+  assert.deepEqual(命中, [], `设置与引导.css 里还有裸色值：${命中.slice(0, 5).join(' ')}`);
+  assert.ok(设置样式.includes('.settings-detail'), '设置页右栏说明必须存在');
+  assert.ok(设置样式.includes('var(--外观-面-184)'), '右栏分隔线跟随外观令牌');
+  assert.ok(设置样式.includes('body[data-导航体验'), '导航体验必须作用到指南针');
+  assert.ok(设置样式.includes('html[data-亮度]'), '亮度必须作用到根元素');
+  const 页面 = 读('index.html');
+  assert.ok(!页面.includes('启动向导.css'), '向导已撤，页面不得再引用');
 });

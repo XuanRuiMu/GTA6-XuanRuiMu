@@ -15,6 +15,13 @@ const { 共享账号桥 } = await tsImport(pathToFileURL(resolve('server/persist
 const { 初始玩家存档 } = await tsImport(pathToFileURL(resolve('shared/domain/玩家状态.ts')).href, import.meta.url);
 const { 世界房间 } = await tsImport(pathToFileURL(resolve('server/world/世界房间.ts')).href, import.meta.url);
 const { 创建应用 } = await tsImport(pathToFileURL(resolve('server/网络/世界服务.ts')).href, import.meta.url);
+const { 校验备份门禁, 备份路径环境变量 } = await tsImport(pathToFileURL(resolve('server/persistence/数据库迁移.ts')).href, import.meta.url);
+
+const 备份门禁 = 校验备份门禁({ 备份路径: process.env[备份路径环境变量], 环境: process.env });
+if (!备份门禁.通过) {
+  console.error(`备份门禁未通过，已拒绝执行数据库实库联调：${备份门禁.原因}`);
+  process.exit(2);
+}
 
 const 连接串 = process.env.GTA6_DATABASE_URL;
 const 密钥 = process.env.GTA6_JWT_SECRET;

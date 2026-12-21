@@ -50,6 +50,16 @@ export const 轻击段表 = Object.freeze([
 
 export const 重击定义 = Object.freeze({ 伤害: 27, 硬直毫秒: 620, 位移米: 0.4, 体力消耗: 12, 击倒: false, 击退米: 0.55, 破防: true });
 
+export const 体力输出参数 = Object.freeze({ 体力上限: 100, 最低系数: 0.6 });
+
+export function 体力输出系数(体力: number): number {
+  const 值 = Number(体力);
+  if (!Number.isFinite(值)) return 体力输出参数.最低系数;
+  if (值 <= 0) return 体力输出参数.最低系数;
+  if (值 >= 体力输出参数.体力上限) return 1;
+  return 体力输出参数.最低系数 + (1 - 体力输出参数.最低系数) * (值 / 体力输出参数.体力上限);
+}
+
 export const 连段窗口毫秒 = 420;
 
 export const 锁喉连打伤害 = Math.round(轻击段表[0].伤害 * 近战动作数值表.锁喉.伤害倍率);
@@ -644,6 +654,7 @@ export function 近战快照(状态: 近战状态, 现在: number): Record<strin
     倒地: 处于倒地(当前, 现在),
     被擒: 当前.阶段 === '被擒' || 当前.阶段 === '锁喉',
     可反击: 当前.反击到 > 现在,
-    剩余毫秒: Math.max(0, Math.round(Math.min(当前.阶段到, 当前.出招冷却到) - 现在))
+    剩余毫秒: Math.max(0, Math.round(Math.min(当前.阶段到, 当前.出招冷却到) - 现在)),
+    连段窗口剩余: Math.max(0, Math.round(当前.连段窗口到 - 现在))
   };
 }

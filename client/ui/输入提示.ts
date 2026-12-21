@@ -1,24 +1,43 @@
 import { 按键名, 默认手柄映射, type 手柄动作, type 手柄映射表 } from './手柄映射.js';
-import { 取文本, 订阅语言变更 } from '../locales/index.js';
+import { 订阅语言变更 } from '../locales/index.js';
+import { 取当前绑定 } from '../input/绑定.js';
+import { 动作键显示 } from '../input/按键文案.js';
+import * as 意图 from '../input/意图.js';
 
 export type 输入设备 = '键盘' | '手柄';
 
+export const 键盘提示动作表: Readonly<Record<string, string>> = Object.freeze({
+  射击: '攻击',
+  瞄准: '瞄准',
+  上车: '上车',
+  跳跃: '跳跃',
+  换弹: '装填',
+  手机: '手机',
+  地图: '地图',
+  奔跑: '冲刺',
+  投掷: '攻击',
+  下潜: '下潜',
+  上浮: '上浮',
+  返回: '返回',
+  交互: '交互',
+  控场: '控场',
+  玩法提交: '玩法提交',
+  玩法结算: '玩法结算',
+  玩法放弃: '玩法放弃'
+});
+
 export function 键盘提示表(): Readonly<Record<string, string>> {
-  return Object.freeze({
-    射击: 取文本('按键.左键'),
-    瞄准: 取文本('按键.右键'),
-    上车: 'E',
-    跳跃: 取文本('按键.空格'),
-    换弹: 'R',
-    切武器: '1-9',
-    手机: '↑',
-    地图: 'M',
-    奔跑: 'Shift',
-    投掷: 'F',
-    下潜: 'R',
-    上浮: 'X',
-    返回: 'Esc'
-  });
+  const 绑定 = 取当前绑定() as Record<string, string[]>;
+  const 结果: Record<string, string> = {};
+  const 交互动作 = 意图.取交互动作(意图.取上下文());
+  for (const [提示动作, 动作] of Object.entries(键盘提示动作表)) {
+    const 显示 = 动作键显示(动作 === '交互' ? 交互动作 : 动作, 绑定, '键鼠');
+    if (显示) 结果[提示动作] = 显示;
+  }
+  const 首 = 动作键显示('快捷栏1', 绑定, '键鼠');
+  const 末 = 动作键显示('快捷栏9', 绑定, '键鼠');
+  if (首 && 末) 结果.切武器 = `${首}-${末}`;
+  return Object.freeze(结果);
 }
 
 export const 手柄固定提示表: Readonly<Record<string, string>> = Object.freeze({

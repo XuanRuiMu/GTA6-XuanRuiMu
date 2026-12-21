@@ -71,8 +71,21 @@ test('首页_六套字效可切换且默认组合为扫光加逐字', () => {
   assert.equal(默认, true, '默认动效必须是扫光 + 逐字组合');
   const 页面 = 读('index.html');
   assert.equal(/class="首页标题 字效-扫光 字效-逐字"/.test(页面), true);
-  assert.ok(样式.includes('@keyframes 扫光') && 样式.includes('@keyframes 逐字入场') && 样式.includes('@keyframes 呼吸光晕'));
-  assert.equal(源码.includes('localStorage.setItem(存储键'), true, '动效选择必须持久化');
+  for (const 名 of ['扫光', '逐字入场', '呼吸光晕']) assert.equal(样式.includes(`@keyframes ${名}`), false, `逐字装饰已由整块液态银取代，不得残留 @keyframes ${名}`);
+  assert.ok(样式.includes('@keyframes 液态流银'), '整块液态银动画缺失');
+  assert.equal(源码.includes('写本地(存储键, 归一)'), true, '动效选择必须持久化（写入失败要记错误级计数）');
+});
+
+test('首页_液态流银只动背景位移且无逐字延迟', () => {
+  const 样式 = 读('client/ui/首页英雄.css').replace(/\r\n/g, '\n');
+  const 起 = 样式.indexOf('@keyframes 液态流银 {');
+  assert.ok(起 >= 0, '缺少 @keyframes 液态流银');
+  const 块 = 样式.slice(起, 样式.indexOf('\n}\n', 起) + 2);
+  const 属性 = [...块.matchAll(/([a-z-]+)\s*:/g)].map(匹 => 匹[1]);
+  assert.deepEqual([...new Set(属性)], ['background-position'], `液态流银 只能声明 background-position，实测 ${[...new Set(属性)].join('/')}`);
+  assert.equal(样式.includes('animation-delay'), false, '不得出现逐字延迟');
+  assert.equal(样式.includes('--序'), false, '逐字顺序变量不得残留');
+  assert.ok(样式.includes("html[data-reduce-motion='reduce'] .首页标题 { animation: none; }"), '应用内减少动效开关必须能关掉标题动画');
 });
 
 test('首页_系统动效偏好关闭时全部关键帧都不生效', () => {
@@ -91,17 +104,26 @@ test('首页_适龄提示与底部声明落位且文案进语言包', () => {
   const 页面 = 读('index.html');
   assert.equal(页面.includes('src="./images/适龄提示.png"'), true);
   assert.equal(页面.includes('data-i18n-alt="首页.适龄提示"'), true);
-  assert.equal(页面.includes('data-i18n="首页.声明"'), true);
+  assert.equal(页面.includes('data-i18n="首页.声明.一"'), true);
+  assert.equal(页面.includes('data-i18n="首页.声明.二"'), true);
+  assert.ok(页面.includes('<p class="首页声明"><span class="首页声明行" data-i18n="首页.声明.一"></span><span class="首页声明行" data-i18n="首页.声明.二"></span></p>'), '底部声明必须是两个块级行，不能是一个会被自动折行的段落');
   const 样式 = 读('client/ui/首页英雄.css');
   const 声明 = 取规则(样式, '.首页声明');
-  assert.ok(/font-size:\s*12\.5px/.test(声明));
-  assert.ok(/line-height:\s*1\.6/.test(声明));
+  assert.ok(/font-size:\s*17\.5px/.test(声明), '底部声明基础字号必须放大到 17.5px');
+  assert.ok(/line-height:\s*1\.45/.test(声明));
+  for (const 旧 of ['font-size: 9px', 'font-size: 10.5px']) assert.equal(样式.includes(旧), false, `底部声明不得退回 ${旧}：三档断点都要跟着放大`);
   const 适龄 = 取规则(样式, '.首页适龄');
   assert.ok(/height:\s*clamp\(96px, 16\.5cqh, 120px\)/.test(适龄));
   assert.ok(/drop-shadow/.test(适龄));
-  const 文案 = '抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。';
-  assert.equal(中文表['首页.声明' as keyof typeof 中文表], 文案);
-  assert.ok((英文表['首页.声明' as keyof typeof 英文表] as string).length > 40);
+  const 行一 = '抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。';
+  const 行二 = '适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。';
+  assert.equal(中文表['首页.声明.一' as keyof typeof 中文表], 行一);
+  assert.equal(中文表['首页.声明.二' as keyof typeof 中文表], 行二);
+  assert.ok((英文表['首页.声明.一' as keyof typeof 英文表] as string).endsWith('scams.'), '英文第一行也必须在同一处断句');
+  assert.ok((英文表['首页.声明.二' as keyof typeof 英文表] as string).endsWith('healthy life.'));
+  assert.equal(Object.hasOwn(中文表, '首页.声明'), false, '旧键必须删干净，断行只由两条行键决定');
+  assert.equal(Object.hasOwn(英文表, '首页.声明'), false);
+  assert.ok(/.首页声明行 { display: block;/.test(样式), '两行必须各自成块，断行点才不被视口宽度改变');
   assert.equal(中文表['首页.标题' as keyof typeof 中文表], '侠盗猎车手');
   assert.ok(existsSync(`${项目根}public/images/适龄提示.png`));
   const 徽标 = png尺寸('public/images/适龄提示.png');
@@ -151,8 +173,8 @@ test('图标_全尺寸产物齐备且清单引用一致', () => {
   assert.equal(png尺寸('public/图标/图标-512.png').宽, 512);
   assert.equal(png尺寸('public/图标/图标-512-maskable.png').宽, 512);
   assert.equal(png尺寸('public/图标/apple-touch-icon.png').宽, 180);
-  assert.deepEqual(ico尺寸('public/图标/图标.ico'), [16, 32, 48, 64, 128, 256]);
-  assert.deepEqual(ico尺寸('desktop/图标.ico'), [16, 32, 48, 64, 128, 256]);
+  assert.deepEqual(ico尺寸('public/图标/图标.ico'), [16, 24, 32, 48, 64, 128, 256]);
+  assert.deepEqual(ico尺寸('desktop/图标.ico'), [16, 24, 32, 48, 64, 128, 256]);
   assert.equal(readFileSync(`${项目根}public/图标/图标.ico`).equals(readFileSync(`${项目根}desktop/图标.ico`)), true);
   const 清单文件 = JSON.parse(读('public/manifest.webmanifest'));
   const 源 = 清单文件.icons.map((项: { src: string }) => 项.src).sort();
@@ -167,4 +189,27 @@ test('图标_全尺寸产物齐备且清单引用一致', () => {
   assert.ok(桌面.includes("nativeImage.createFromPath(path.join(__dirname, '图标.ico'))"));
   const 离线 = 读('public/service-worker.js');
   assert.ok(离线.includes('./图标/图标-512-maskable.png'));
+});
+
+test('首页_语言切换同时写入文档语言，:lang(en) 规则才能在真页命中', async () => {
+  const 原文档 = globalThis.document;
+  const 原存储 = globalThis.localStorage;
+  const 桩文档 = { 语言: 'zh-CN', documentElement: { setAttribute(名: string, 值: string) { if (名 === 'lang') 桩文档.语言 = 值; }, getAttribute(名: string) { return 名 === 'lang' ? 桩文档.语言 : null; } }, querySelectorAll: () => [] };
+  const 桩存储 = new Map<string, string>([['leonida.language', 'en-US']]);
+  try {
+    Object.defineProperty(globalThis, 'document', { value: 桩文档, configurable: true, writable: true });
+    Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (键: string) => 桩存储.get(键) ?? null, setItem: (键: string, 值: string) => void 桩存储.set(键, 值) }, configurable: true, writable: true });
+    const 模块地址 = '../../client/locales/index.js?文档语言桩';
+    const { 当前语言, 设置语言 } = await import(模块地址) as typeof import('../../client/locales/index.js');
+    assert.equal(当前语言(), 'en-US');
+    assert.equal(桩文档.语言, 'en', '模块载入后文档语言必须与当前语言一致');
+    await 设置语言('zh-CN');
+    assert.equal(桩文档.语言, 'zh-CN', '设置语言后文档语言必须跟着改');
+    assert.equal(桩存储.get('leonida.language'), 'zh-CN');
+    await 设置语言('en-US');
+    assert.equal(桩文档.语言, 'en', '选英文后文档语言必须是 en，否则 :lang(en) 规则永不命中');
+  } finally {
+    Object.defineProperty(globalThis, 'document', { value: 原文档, configurable: true, writable: true });
+    Object.defineProperty(globalThis, 'localStorage', { value: 原存储, configurable: true, writable: true });
+  }
 });

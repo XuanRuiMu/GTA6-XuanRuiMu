@@ -133,7 +133,9 @@ test('退出游戏_三种宿主入口文案中英齐全', () => {
   assert.equal(中文表['暂停.离开'], undefined, '旧的离开文案已删干净');
   const 页面 = 读('index.html');
   assert.ok(页面.includes('id="pause-exit"'), '暂停菜单缺少显眼退出入口');
-  assert.ok(页面.includes('data-主菜单项="退出"'), '暂停菜单退出入口要能执行');
+  const 暂停源码 = 读('client/ui/暂停菜单.ts');
+  assert.ok(暂停源码.includes("getElementById('pause-exit')"), '暂停菜单退出入口要能取到');
+  assert.ok(暂停源码.includes('挂载退出确认(按钮)'), '暂停菜单退出入口要能执行');
   assert.ok(页面.includes('id="i-exit"'), '退出入口需要图标');
   const 设置源码 = 读('client/ui/设置与引导.ts');
   assert.ok(设置源码.includes("quit.id = 'settings-quit'"), '设置页首屏缺少退出入口');
@@ -174,5 +176,6 @@ test('设置面板_页签条与头部不再挤压', () => {
   assert.ok(头部.includes('gap: 16px'), '头部按 8px 栅格留间距');
   const 源码 = 读('client/ui/设置与引导.ts');
   assert.ok(源码.includes('header.append(title, actions, close);'), '标题在前、操作在右、关闭最右');
-  assert.ok(源码.includes('root.append(header, tabs, pages, footer);'));
+  assert.ok(源码.includes('root.append(header, tabs, body, footer);'), '页签条在正文之上、退出固定在最下');
+  assert.ok(源码.includes('body.append(pages, this.创建说明栏());'), '正文是页签内容在左、说明栏在右');
 });

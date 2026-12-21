@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 从存档创建玩家, 初始玩家存档, 导出玩家存档 } from '../../shared/domain/玩家状态.js';
+import { 从存档创建玩家, 初始玩家存档, 导出玩家存档, 导出玩家快照字段 } from '../../shared/domain/玩家状态.js';
 import { 规范化玩家设置 } from '../../shared/domain/存档.js';
 
 test('存档往返_位置与朝向进入存档并在重建时恢复', () => {
@@ -65,6 +65,21 @@ test('设置存档_非法值被丢弃而不是进入存档', () => {
   assert.equal(设置.触屏?.摇杆左手, true);
   assert.deepEqual(设置.画质, { 帧率: 240, 开关: { 反射: true, 环境光遮蔽: false, 泛光: true } });
   assert.equal(设置.声音, undefined);
+});
+
+test('快照投影_位置朝向与设置随玩家状态进入快照字段', () => {
+  const 玩家 = 从存档创建玩家('快照甲', '测试', 初始玩家存档());
+  玩家.position = { x: -1858.3, y: 0, z: -2986.6 };
+  玩家.heading = 1.234;
+  玩家.设置 = 规范化玩家设置({ 音频: { ambient: 0.6 }, 画质: { 档位: 'high' }, 声音: false })!;
+  const 字段 = 导出玩家快照字段(玩家);
+  assert.deepEqual(字段.位置, { x: -1858.3, y: 0, z: -2986.6 });
+  assert.equal(字段.朝向, 1.234);
+  assert.deepEqual(字段.设置, 玩家.设置);
+  assert.equal(字段.生命, 100);
+  assert.equal(字段.现金, 500);
+  assert.deepEqual(字段.物品栏.槽, []);
+  assert.equal(字段.室内, null);
 });
 
 test('设置存档_空对象与超大载荷返回未定义', () => {

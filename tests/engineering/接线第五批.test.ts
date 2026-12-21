@@ -5,7 +5,7 @@ import {
   可访问性存储键,
   字幕字号像素表
 } from '../../shared/domain/可访问性偏好.js';
-import { 归一化方案, 键鼠方案存储键 } from '../../shared/domain/输入方案.js';
+import { 输入方案版本, 归一化方案, 键鼠方案存储键 } from '../../shared/domain/输入方案.js';
 import { 初始化可访问性 } from '../../client/ui/主题.js';
 import {
   触屏按钮边长,
@@ -205,7 +205,7 @@ test('字幕_可访问性与语言变更后重新应用样式', () => {
 test('绑定_迁移旧格式输出合法方案并忽略未识别键位', () => {
   const 旧 = { 版本: 1, 绑定: { 前进: ['KeyZ'], 跳跃: ['F12', ''], 不存在的动作: ['KeyU'], 攻击: ['Mouse9'] } };
   const 迁移 = 迁移旧绑定(旧) as { 版本: number; 方案: Record<string, string[]> };
-  assert.equal(迁移.版本, 1);
+  assert.equal(迁移.版本, 输入方案版本, '迁移必须把存档版本推到当前输入方案版本');
   assert.deepEqual(迁移.方案.前进, ['KeyZ']);
   assert.equal('不存在的动作' in 迁移.方案, false);
   const 归一 = 归一化方案(迁移.方案);

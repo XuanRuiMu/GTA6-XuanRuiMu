@@ -1,8 +1,15 @@
 import {
   布局陈设表,
   布局房间表,
-  取缩放布局
+  取缩放布局,
+  房间墙厚,
+  房间门宽,
+  房间门高,
+  门厅深度,
+  type 缩放布局
 } from './室内陈设表.js';
+
+export { 房间墙厚, 房间门宽, 房间门高, 门厅深度 };
 
 export type 室内类别 = '商店' | '住宅' | '公共' | '工业' | '娱乐';
 export type 室内用途 = '商业' | '住宅' | '办公' | '金融' | '医疗' | '治安' | '交通' | '娱乐' | '文化' | '宗教' | '工业' | '住宿';
@@ -54,11 +61,26 @@ export interface 灯位 {
 
 export type 出入口种类 = '正门' | '后门' | '消防梯';
 
+export interface 出入口规则 {
+  种类: 出入口种类;
+  可通行: boolean;
+  门外距离: number;
+  需要楼层: boolean;
+}
+
+export const 出入口规则表: Readonly<Record<出入口种类, 出入口规则>> = Object.freeze({
+  正门: Object.freeze({ 种类: '正门' as const, 可通行: true, 门外距离: 1.6, 需要楼层: false }),
+  后门: Object.freeze({ 种类: '后门' as const, 可通行: true, 门外距离: 1.2, 需要楼层: false }),
+  消防梯: Object.freeze({ 种类: '消防梯' as const, 可通行: false, 门外距离: 0, 需要楼层: true })
+});
+
 export interface 室内出口 {
   种类: 出入口种类;
   x: number;
   z: number;
   世界: { x: number; z: number };
+  可通行: boolean;
+  门外距离: number;
 }
 
 export type 交互种类 = '店员' | '柜台' | '货架' | 'ATM' | '电梯' | '厕所' | '后门' | '座位';
@@ -95,6 +117,7 @@ export interface 门定义 {
   x: number;
   z: number;
   朝向: number;
+  宽?: number;
 }
 
 export interface 陈设块 {
@@ -119,6 +142,7 @@ export interface 室内场所定义 {
   名称键: string;
   门: 门定义;
   房间: 房间尺寸;
+  房间偏移: number;
   锚点: { x: number; z: number };
   楼序: number | null;
   楼高: number | null;
@@ -133,18 +157,58 @@ export interface 室内场所定义 {
   NPC: readonly NPC编制[];
   台词: 室内台词集;
   陈设: readonly 陈设块[];
+  内墙: readonly 阻挡矩形[];
   布局缩放: number;
+  归属: 归属方式;
 }
 
-export const 房间墙厚 = 0.24;
-export const 房间门宽 = 1.9;
-export const 房间门高 = 2.4;
 export const 出口容差 = 1.5;
-export const 门厅深度 = 2.4;
 export const 人物半径 = 0.48;
 export const 门口判定距离 = 3.4;
 export const 室内相机贴墙余量 = 0.8;
 export const 室内相机最近距离 = 1.0;
+export const 门洞深度 = 房间墙厚 + 门厅深度;
+export const 门洞高度 = 房间门高;
+export const 归属方式集 = Object.freeze(['公共', '剧情解锁'] as const);
+export type 归属方式 = '公共' | '剧情解锁';
+export const 可拥有布局表: readonly 场所布局[] = Object.freeze(['公寓', '公寓开间', '公寓两居', '公寓顶层']);
+
+export function 布局归属(布局: 场所布局): 归属方式 {
+  return 可拥有布局表.includes(布局) ? '剧情解锁' : '公共';
+}
+
+export function 场所归属(场所: 室内场所定义): 归属方式 {
+  return 场所.归属;
+}
+
+export function 场所可拥有(场所: 室内场所定义): boolean {
+  return 场所归属(场所) !== '公共';
+}
+
+export function 场所可进入(场所: 室内场所定义, 已解锁: ReadonlySet<string> = new Set()): boolean {
+  return !场所可拥有(场所) || 已解锁.has(场所.id);
+}
+
+export function 场所门宽(场所: 室内场所定义): number {
+  const 宽 = 场所.门.宽;
+  return typeof 宽 === 'number' && Number.isFinite(宽) && 宽 > 0 ? 宽 : 房间门宽;
+}
+
+export function 场所门半宽(场所: 室内场所定义, 半径 = 人物半径): number {
+  return Math.max(0.1, 场所门宽(场所) / 2 - Math.min(半径, 0.2));
+}
+
+export function 门内判定(场所: 室内场所定义, 局部x: number, 半径 = 人物半径): boolean {
+  return Math.abs(局部x + (场所.房间偏移 ?? 0)) <= 场所门半宽(场所, 半径);
+}
+
+export function 门平面深(场所: 室内场所定义): number {
+  return -(房间内净半深(场所.房间) + 房间墙厚 / 2);
+}
+
+export function 门在门外(场所: 室内场所定义, 局部z: number): boolean {
+  return 局部z <= 门平面深(场所);
+}
 
 export const 室内输入参数 = Object.freeze({
   最大半宽: 20,
@@ -312,8 +376,265 @@ function 调整锚点(场所: 室内场所定义, 网格: 可行走网格, 锚: 
   return 最佳;
 }
 
+const 房间适配表: Readonly<Record<string, { 宽: number; 深: number; 偏移X: number }>> = Object.freeze({
+  'shang-dian-bianli': { 宽: 8.6, 深: 12, 偏移X: -3 },
+  'shang-dian-yinhang': { 宽: 13, 深: 14, 偏移X: -5.4 },
+  'shang-dian-jinku': { 宽: 12.2, 深: 14.3, 偏移X: 0 },
+  'zhu-zhai-dudong': { 宽: 12, 深: 5.9, 偏移X: -4.7 },
+  'zhu-zhai-motel': { 宽: 10, 深: 11, 偏移X: -3.7 },
+  'ren-wu-cangku': { 宽: 12, 深: 13, 偏移X: 4.7 },
+  'gong-gong-jing-cha-ju-da-ting': { 宽: 11.2, 深: 16, 偏移X: 2.3 },
+  'gong-gong-yi-yuan-ji-zhen': { 宽: 8.4, 深: 16, 偏移X: 1.7 },
+  'gong-gong-yi-yuan-bing-fang': { 宽: 12, 深: 14, 偏移X: 1.5 },
+  'shang-ye-shang-chang-er-ceng': { 宽: 10.4, 深: 15, 偏移X: -2.1 },
+  'jin-rong-yin-hang-ying-ye-ting': { 宽: 7.4, 深: 15, 偏移X: 0 },
+  'jin-rong-jin-ku-qian-ting': { 宽: 5, 深: 14, 偏移X: 1 },
+  'yu-le-ye-dian-wu-chi': { 宽: 15, 深: 16, 偏移X: 0.8 },
+  'shang-ye-fu-zhuang-dian': { 宽: 9.4, 深: 11.7, 偏移X: 0.4 },
+  'shang-ye-qiang-dian': { 宽: 4.4, 深: 12, 偏移X: -0.9 },
+  'shang-ye-qi-che-zhan-ting': { 宽: 16, 深: 16, 偏移X: -0.9 },
+  'shang-ye-ka-fei-guan': { 宽: 8, 深: 12, 偏移X: -0.1 },
+  'yu-le-tai-qiu-ting': { 宽: 6.4, 深: 16, 偏移X: -1.3 },
+  'yu-le-du-chang-da-ting': { 宽: 7.8, 深: 16, 偏移X: 1.6 },
+  'zhu-su-jiu-dian-da-tang': { 宽: 5.8, 深: 15.3, 偏移X: 1.2 },
+  'zhu-su-jiu-dian-zou-lang': { 宽: 7.8, 深: 16, 偏移X: 1.6 },
+  'zhu-zhai-gong-yu-kai-jian': { 宽: 8.8, 深: 10, 偏移X: -0.1 },
+  'jiao-tong-di-xia-ting-che-chang': { 宽: 5.6, 深: 12.3, 偏移X: 1.7 },
+  'jiao-tong-di-tie-zhan-ting': { 宽: 6.4, 深: 14, 偏移X: 1.3 },
+  'gong-ye-ma-tou-peng': { 宽: 13, 深: 16, 偏移X: -2.2 },
+  'gong-ye-chuan-wu': { 宽: 8.6, 深: 16, 偏移X: -0.2 },
+  'jiao-tong-hou-ji-ting': { 宽: 15.8, 深: 9.7, 偏移X: 1 },
+  'ban-gong-kai-fang-ceng': { 宽: 7.8, 深: 16, 偏移X: -1.6 },
+  'wen-hua-yin-yue-ting': { 宽: 12, 深: 8.9, 偏移X: -2.5 },
+  'wen-hua-tu-shu-guan': { 宽: 8, 深: 16, 偏移X: 1.5 },
+  'zong-jiao-jiao-tang': { 宽: 6.2, 深: 16, 偏移X: 1.2 }
+});
+
+function 收敛分区(分区: readonly 分区块[], 净半宽: number, 净半深: number): readonly 分区块[] {
+  const 可住下限 = 1.2;
+  const 贴边 = (a: 分区块, b: 分区块): number => {
+    const 横贴 = Math.abs(a.x1 - b.x0) < 1e-6 || Math.abs(b.x1 - a.x0) < 1e-6;
+    const 纵贴 = Math.abs(a.z1 - b.z0) < 1e-6 || Math.abs(b.z1 - a.z0) < 1e-6;
+    const 纵共 = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0);
+    const 横共 = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+    if (横贴 && 纵共 > 1e-6) return 纵共;
+    if (纵贴 && 横共 > 1e-6) return 横共;
+    return 0;
+  };
+  let 结果 = 分区.map((区) => ({ ...区 }));
+  for (let 轮 = 0; 轮 < 4; 轮++) {
+    const 窄 = 结果.findIndex((区) => 区.用途 !== '主厅' && 区.用途 !== '走廊' && Math.min(区.x1 - 区.x0, 区.z1 - 区.z0) < 可住下限);
+    if (窄 < 0) break;
+    const 区 = 结果[窄];
+    let 并入 = -1;
+    let 共边 = 0;
+    for (let i = 0; i < 结果.length; i++) {
+      if (i === 窄) continue;
+      const 值 = 贴边(区, 结果[i]);
+      if (值 > 共边) {
+        共边 = 值;
+        并入 = i;
+      }
+    }
+    if (并入 < 0) break;
+    结果[并入] = {
+      ...结果[并入],
+      x0: Math.min(结果[并入].x0, 区.x0),
+      x1: Math.max(结果[并入].x1, 区.x1),
+      z0: Math.min(结果[并入].z0, 区.z0),
+      z1: Math.max(结果[并入].z1, 区.z1)
+    };
+    结果 = 结果.filter((_, i) => i !== 窄);
+  }
+  return 结果.map((区) => ({
+    ...区,
+    x0: Math.max(-净半宽, 区.x0),
+    x1: Math.min(净半宽, 区.x1),
+    z0: Math.max(-净半深, 区.z0),
+    z1: Math.min(净半深, 区.z1)
+  }));
+}
+
+function 陈设足迹(项: 陈设块): { 横: number; 纵: number } {
+  const 转 = Math.abs(Math.cos(项.朝向 ?? 项.旋转)) > 0.5;
+  return { 横: 转 ? 项.宽 : 项.深, 纵: 转 ? 项.深 : 项.宽 };
+}
+
+function 可行比例(陈设: readonly 陈设块[], 房间: 房间尺寸, 门心: number): number {
+  const 半径 = 人物半径 + 0.04;
+  const 半宽 = 房间.宽 / 2 - 房间墙厚 / 2;
+  const 半深 = 房间.深 / 2 - 房间墙厚 / 2;
+  const 步 = 0.3;
+  const 列 = Math.max(1, Math.floor((半宽 * 2) / 步));
+  const 行 = Math.max(1, Math.floor((半深 * 2) / 步));
+  const 阻挡 = 陈设.filter((项) => 项.阻挡 && 项.底 <= 0.35).map((项) => {
+    const { 横, 纵 } = 陈设足迹(项);
+    return { x0: 项.x - 横 / 2 - 半径, x1: 项.x + 横 / 2 + 半径, z0: 项.z - 纵 / 2 - 半径, z1: 项.z + 纵 / 2 + 半径 };
+  });
+  const 可站 = new Uint8Array(列 * 行);
+  for (let j = 0; j < 行; j++) {
+    for (let i = 0; i < 列; i++) {
+      const x = -半宽 + 步 * (i + 0.5);
+      const z = -半深 + 步 * (j + 0.5);
+      if (Math.abs(x) > 半宽 - 半径 || Math.abs(z) > 半深 - 半径) continue;
+      if (阻挡.some((矩) => x > 矩.x0 && x < 矩.x1 && z > 矩.z0 && z < 矩.z1)) continue;
+      可站[j * 列 + i] = 1;
+    }
+  }
+  const 总数 = 可站.reduce((和, 值) => 和 + 值, 0);
+  if (!总数) return 0;
+  const 起 = { i: Math.round((门心 + 半宽) / 步 - 0.5), j: Math.round(((-半深 + 门厅深度) + 半深) / 步 - 0.5) };
+  let 始 = -1;
+  let 最近 = Infinity;
+  for (let j = 0; j < 行; j++) {
+    for (let i = 0; i < 列; i++) {
+      if (可站[j * 列 + i] !== 1) continue;
+      const 距 = (i - 起.i) ** 2 + (j - 起.j) ** 2;
+      if (距 < 最近) {
+        最近 = 距;
+        始 = j * 列 + i;
+      }
+    }
+  }
+  if (始 < 0) return 0;
+  const 达 = new Uint8Array(列 * 行);
+  达[始] = 1;
+  const 队 = [始];
+  for (let 头 = 0; 头 < 队.length; 头++) {
+    const 当前 = 队[头];
+    const i = 当前 % 列;
+    const j = (当前 - i) / 列;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ni = i + di;
+      const nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= 列 || nj >= 行) continue;
+      const 号 = nj * 列 + ni;
+      if (达[号] || !可站[号]) continue;
+      达[号] = 1;
+      队.push(号);
+    }
+  }
+  return 队.length / 总数;
+}
+
+function 摆放陈设(陈设: readonly 陈设块[], 房间: 房间尺寸, 门心: number, 内墙: readonly 阻挡矩形[]): readonly 陈设块[] {
+  const 净半宽 = 房间.宽 / 2 - 房间墙厚 / 2;
+  const 净半深 = 房间.深 / 2 - 房间墙厚 / 2;
+  const 出口末 = -净半深 + 门厅深度 + 0.4;
+  const 落地阻挡 = (项: 陈设块): boolean => 项.阻挡 && 项.底 <= 0.35;
+  const 墙占: 阻挡矩形[] = 内墙.map((墙) => ({ ...墙 }));
+  const 占位: 阻挡矩形[] = [];
+  const 相交 = (a: 阻挡矩形, b: 阻挡矩形): number => {
+    const 宽 = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+    const 深 = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0);
+    return 宽 > 0.06 && 深 > 0.06 ? 宽 * 深 : 0;
+  };
+  const 矩 = (项: 陈设块, x: number, z: number): 阻挡矩形 => {
+    const { 横, 纵 } = 陈设足迹(项);
+    return { x0: x - 横 / 2, x1: x + 横 / 2, z0: z - 纵 / 2, z1: z + 纵 / 2 };
+  };
+  const 可放 = (项: 陈设块, x: number, z: number): boolean => {
+    const { 横, 纵 } = 陈设足迹(项);
+    if (Math.abs(x) + 横 / 2 > 净半宽 + 0.02 || Math.abs(z) + 纵 / 2 > 净半深 + 0.02) return false;
+    if (!落地阻挡(项)) return true;
+    const 前缘 = 门心 - 出口容差 - 人物半径;
+    const 后缘 = 门心 + 出口容差 + 人物半径;
+    if (x + 横 / 2 > 前缘 && x - 横 / 2 < 后缘 && z - 纵 / 2 <= 出口末 + 人物半径) return false;
+    const 面 = 横 * 纵;
+    const 自身 = 矩(项, x, z);
+    if (墙占.some((墙) => 相交(自身, 墙) > 0.02)) return false;
+    return !占位.some((另) => 相交(自身, 另) > Math.min(面, (另.x1 - 另.x0) * (另.z1 - 另.z0)) * 0.25);
+  };
+  const 结果: 陈设块[] = [];
+  const 待放: 陈设块[] = [];
+  for (const 项 of 陈设) {
+    const 横 = Math.min(项.宽, 净半宽 * 2);
+    const 深 = Math.min(项.深, 净半深 * 2);
+    const 整 = 横 === 项.宽 && 深 === 项.深 ? 项 : Object.freeze({ ...项, 宽: 横, 深 });
+    if (可放(整, 整.x, 整.z)) {
+      结果.push(整);
+      if (落地阻挡(整)) 占位.push(矩(整, 整.x, 整.z));
+    } else if (落地阻挡(整)) {
+      待放.push(整);
+    } else {
+      const 夹 = (值: number, 下限: number, 上限: number) => Math.max(下限, Math.min(上限, 值));
+      const { 横: 横足, 纵: 纵足 } = 陈设足迹(整);
+      结果.push(Object.freeze({ ...整, x: 夹(整.x, -净半宽 + 横足 / 2, 净半宽 - 横足 / 2), z: 夹(整.z, -净半深 + 纵足 / 2, 净半深 - 纵足 / 2) }));
+    }
+  }
+  for (const 项 of 待放) {
+    const { 横, 纵 } = 陈设足迹(项);
+    const 候选: { x: number; z: number; 距: number }[] = [];
+    for (let x = -净半宽 + 横 / 2; x <= 净半宽 - 横 / 2 + 1e-9; x += 0.35) {
+      for (let z = -净半深 + 纵 / 2; z <= 净半深 - 纵 / 2 + 1e-9; z += 0.35) {
+        候选.push({ x: +x.toFixed(3), z: +z.toFixed(3), 距: (x - 项.x) ** 2 + (z - 项.z) ** 2 });
+      }
+    }
+    候选.sort((a, b) => a.距 - b.距);
+    const 落点 = 候选.find((点) => 点.距 <= 6.25 && 可放(项, 点.x, 点.z));
+    if (!落点) continue;
+    结果.push(Object.freeze({ ...项, x: 落点.x, z: 落点.z }));
+    占位.push(矩(项, 落点.x, 落点.z));
+  }
+  let 收口 = 结果;
+  for (let 轮 = 0; 轮 < 12 && 可行比例(收口, 房间, 门心) < 0.75; 轮++) {
+    let 最大号 = -1;
+    let 最大面 = 0;
+    for (let i = 0; i < 收口.length; i++) {
+      const 项 = 收口[i];
+      if (!落地阻挡(项)) continue;
+      const 面 = 陈设足迹(项).横 * 陈设足迹(项).纵;
+      if (面 > 最大面) {
+        最大面 = 面;
+        最大号 = i;
+      }
+    }
+    if (最大号 < 0) break;
+    收口 = 收口.filter((_, i) => i !== 最大号);
+  }
+  return 收口;
+}
+
+function 适配布局(布局: 缩放布局, 适配: { 宽: number; 深: number; 偏移X: number }): 缩放布局 {
+  const 房间: 房间尺寸 = { 宽: 适配.宽, 深: 适配.深, 层高: 布局.房间.层高 };
+  const 旧净半宽 = 布局.房间.宽 / 2 - 房间墙厚 / 2;
+  const 旧净半深 = 布局.房间.深 / 2 - 房间墙厚 / 2;
+  const 净半宽 = 房间.宽 / 2 - 房间墙厚 / 2;
+  const 净半深 = 房间.深 / 2 - 房间墙厚 / 2;
+  const 门心 = -适配.偏移X;
+  const 左因 = 旧净半宽 > 0 ? (门心 + 净半宽) / 旧净半宽 : 1;
+  const 右因 = 旧净半宽 > 0 ? (净半宽 - 门心) / 旧净半宽 : 1;
+  const 深因 = 旧净半深 > 0 ? 净半深 / 旧净半深 : 1;
+  const 横 = (x: number): number => 门心 + x * (x < 0 ? 左因 : 右因);
+  const 横宽 = (x: number, 宽: number): number => Math.min(宽, Math.max(宽 * Math.min(1, x < 0 ? 左因 : 右因), 0.5));
+  const 纵 = (z: number): number => z * 深因;
+  const 内墙 = 布局.内墙.map((墙) => ({ ...墙, x0: 横(墙.x0), x1: 横(墙.x1), z0: 纵(墙.z0), z1: 纵(墙.z1) }));
+  return {
+    房间,
+    陈设: 摆放陈设(
+      布局.陈设.map((项) => ({ ...项, x: 横(项.x), z: 纵(项.z), 宽: 横宽(项.x, 项.宽), 深: 项.深 * 深因 })),
+      房间,
+      门心,
+      内墙
+    ),
+    分区: 收敛分区(
+      布局.分区.map((区) => ({ ...区, x0: 横(区.x0), x1: 横(区.x1), z0: 纵(区.z0), z1: 纵(区.z1) })),
+      净半宽,
+      净半深
+    ),
+    灯位: 布局.灯位.map((灯) => ({ ...灯, x: 横(灯.x), z: 纵(灯.z) })),
+    锚点: 布局.锚点.map((锚) => ({ ...锚, x: 横(锚.x), z: 纵(锚.z) })),
+    混响: 布局.混响,
+    内墙
+  };
+}
+
 function 建场所(输入: 场所输入): 室内场所定义 {
-  const 布局 = 取缩放布局(输入.布局, 输入.布局缩放 ?? 1);
+  const 原布局 = 取缩放布局(输入.布局, 输入.布局缩放 ?? 1);
+  const 适配 = 房间适配表[输入.id];
+  const 已适配 = 适配 ? 适配布局(原布局, 适配) : 原布局;
+  const 房间偏移 = 适配?.偏移X ?? 0;
+  const 布局: 缩放布局 = 适配 ? 已适配 : { ...已适配, 陈设: 摆放陈设(已适配.陈设, 已适配.房间, -房间偏移, 已适配.内墙) };
   const 房间 = 布局.房间;
   const 净宽 = 房间.宽 / 2 - 房间墙厚 / 2;
   const 净深 = 房间.深 / 2 - 房间墙厚 / 2;
@@ -321,20 +642,26 @@ function 建场所(输入: 场所输入): 室内场所定义 {
   const 基础 = {
     ...输入,
     房间,
+    房间偏移,
     陈设: 布局.陈设,
     分区: 布局.分区,
     灯位: 布局.灯位,
     混响环境: 布局.混响,
-    台词
+    台词,
+    内墙: 布局.内墙,
+    归属: 布局归属(输入.布局)
   } as unknown as 室内场所定义;
-  const 出入口: 室内出口[] = [{ 种类: '正门', x: 0, z: -净深, 世界: 局部位置转世界(基础, 0, -净深) }];
+  const 正门规则 = 出入口规则表.正门;
+  const 出入口: 室内出口[] = [{ 种类: '正门', x: -房间偏移, z: -净深, 世界: 局部位置转世界(基础, -房间偏移, -净深), 可通行: 正门规则.可通行, 门外距离: 正门规则.门外距离 }];
   const 后门锚 = 布局.锚点.find((锚) => 锚.种类 === '后门');
   if (后门锚) {
+    const 后门规则 = 出入口规则表.后门;
     const 后门 = Math.abs(后门锚.z) >= Math.abs(后门锚.x) ? { x: 后门锚.x, z: 净深 } : { x: 净宽, z: 后门锚.z };
-    出入口.push({ 种类: '后门', x: 后门.x, z: 后门.z, 世界: 局部位置转世界(基础, 后门.x, 后门.z) });
+    出入口.push({ 种类: '后门', x: 后门.x, z: 后门.z, 世界: 局部位置转世界(基础, 后门.x, 后门.z), 可通行: 后门规则.可通行, 门外距离: 后门规则.门外距离 });
   }
   if (布局.分区.some((区) => 区.用途 === '楼梯')) {
-    出入口.push({ 种类: '消防梯', x: 净宽, z: 净深 - 1.6, 世界: 局部位置转世界(基础, 净宽, 净深 - 1.6) });
+    const 梯规则 = 出入口规则表.消防梯;
+    出入口.push({ 种类: '消防梯', x: 净宽, z: 净深 - 1.6, 世界: 局部位置转世界(基础, 净宽, 净深 - 1.6), 可通行: 梯规则.可通行, 门外距离: 梯规则.门外距离 });
   }
   const 网格 = 建可行走网格(基础);
   const 交互点 = 布局.锚点.map((锚) => {
@@ -357,7 +684,7 @@ function 建场所(输入: 场所输入): 室内场所定义 {
 export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Object.freeze({
   'shang-dian-bianli': 建场所({
     id: 'shang-dian-bianli', 类别: '商店', 用途: '商业', 布局: '便利店', 名称键: '商店.便利店',
-    门: { x: -1816.92, z: -2969.26, 朝向: -1.759 }, 锚点: { x: -1851, z: -2980 }, 楼序: 9446, 楼高: 36,
+    门: { x: -1816.743, z: -2969.226, 朝向: -1.759 }, 锚点: { x: -1851, z: -2980 }, 楼序: 9446, 楼高: 36,
     来源: '商店表 BianLiDian 锚点 + building-geodata 楼序 9446 最近外墙',
     营业时段: [6, 24], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 2 }],
     台词: ['室内.shang-dian-bianli.介绍', '室内.shang-dian-bianli.店员', '室内.shang-dian-bianli.闲逛', '室内.shang-dian-bianli.告示']
@@ -378,7 +705,7 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
   }),
   'shang-dian-yinhang': 建场所({
     id: 'shang-dian-yinhang', 类别: '商店', 用途: '金融', 布局: '小银行', 名称键: '商店.小银行',
-    门: { x: -291.7, z: 468.16, 朝向: 0.0179 }, 锚点: { x: -296, z: 477 }, 楼序: 20673, 楼高: 87,
+    门: { x: -291.703, z: 467.977, 朝向: 0.0179 }, 锚点: { x: -296, z: 477 }, 楼序: 20673, 楼高: 87,
     来源: '商店表 XiaoYinHang 锚点 + building-geodata 楼序 20673 最近外墙',
     营业时段: [9, 17], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 2 }, { 行为: '保安', 数量: 1 }],
     台词: ['室内.shang-dian-yinhang.介绍', '室内.shang-dian-yinhang.店员', '室内.shang-dian-yinhang.闲逛', '室内.shang-dian-yinhang.告示']
@@ -399,21 +726,21 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
   }),
   'zhu-zhai-dudong': 建场所({
     id: 'zhu-zhai-dudong', 类别: '住宅', 用途: '住宅', 布局: '独栋', 名称键: '室内.独栋',
-    门: { x: -52.77, z: 3806.29, 朝向: -1.6374 }, 锚点: { x: -0.2257, z: 3741.99 }, 楼序: 26802, 楼高: 11,
+    门: { x: -52.587, z: 3806.302, 朝向: -1.6374 }, 锚点: { x: -0.2257, z: 3741.99 }, 楼序: 26802, 楼高: 11,
     来源: '地点.码头 锚点 + building-geodata 楼序 26802 最近外墙',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 1 }],
     台词: ['室内.zhu-zhai-dudong.介绍', '室内.zhu-zhai-dudong.店员', '室内.zhu-zhai-dudong.闲逛', '室内.zhu-zhai-dudong.告示']
   }),
   'zhu-zhai-motel': 建场所({
     id: 'zhu-zhai-motel', 类别: '住宅', 用途: '住宿', 布局: '汽车旅馆', 名称键: '室内.汽车旅馆',
-    门: { x: -1576.32, z: -5309.3, 朝向: 1.5708 }, 锚点: { x: -1683.2, z: -5269 }, 楼序: 2465, 楼高: 15,
+    门: { x: -1576.5, z: -5309.3, 朝向: 1.5708 }, 锚点: { x: -1683.2, z: -5269 }, 楼序: 2465, 楼高: 15,
     来源: '地点.机场 锚点 + building-geodata 楼序 2465 最近外墙',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '清洁', 数量: 1 }, { 行为: '闲逛', 数量: 1 }],
     台词: ['室内.zhu-zhai-motel.介绍', '室内.zhu-zhai-motel.店员', '室内.zhu-zhai-motel.闲逛', '室内.zhu-zhai-motel.告示']
   }),
   'ren-wu-cangku': 建场所({
     id: 'ren-wu-cangku', 类别: '商店', 用途: '工业', 布局: '仓库', 名称键: '室内.仓库',
-    门: { x: 14.82, z: -1380.3, 朝向: -1.5708 }, 锚点: { x: 10.4, z: -1379.9 }, 楼序: 18319, 楼高: 162,
+    门: { x: 15, z: -1380.3, 朝向: -1.5708 }, 锚点: { x: 10.4, z: -1379.9 }, 楼序: 18319, 楼高: 162,
     来源: '地点注册表 cangKu02 锚点 + building-geodata 楼序 18319 最近外墙',
     营业时段: [5, 23], 允许武器: false, NPC: [{ 行为: '值班', 数量: 1 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.ren-wu-cangku.介绍', '室内.ren-wu-cangku.店员', '室内.ren-wu-cangku.闲逛', '室内.ren-wu-cangku.告示']
@@ -758,12 +1085,20 @@ export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Obj
 
 export const 室内场所序列: readonly string[] = Object.freeze(Object.keys(室内场所表));
 
+export const 可拥有场所表: readonly 室内场所定义[] = Object.freeze(
+  室内场所序列.filter((编号) => 场所可拥有(室内场所表[编号])).map((编号) => 室内场所表[编号])
+);
+
 export function 取室内场所(id: unknown): 室内场所定义 | null {
   return typeof id === 'string' && Object.hasOwn(室内场所表, id) ? 室内场所表[id] : null;
 }
 
 export function 陈设列表(布局: 场所布局): readonly 陈设块[] {
   return 布局陈设表[布局] ?? Object.freeze([]);
+}
+
+export function 房间适配(id: string): { 宽: number; 深: number; 偏移X: number } | null {
+  return 房间适配表[id] ?? null;
 }
 
 export function 房间尺寸表(布局: 场所布局): 房间尺寸 {
@@ -785,7 +1120,11 @@ export function 房间旋转(场所: 室内场所定义): number {
 export function 房间中心(场所: 室内场所定义): { x: number; z: number } {
   const 角 = 房间旋转(场所);
   const 半深 = 场所.房间.深 / 2;
-  return { x: 场所.门.x + Math.sin(角) * 半深, z: 场所.门.z + Math.cos(角) * 半深 };
+  const 偏移 = 场所.房间偏移 ?? 0;
+  return {
+    x: 场所.门.x + Math.sin(角) * 半深 + Math.cos(角) * 偏移,
+    z: 场所.门.z + Math.cos(角) * 半深 - Math.sin(角) * 偏移
+  };
 }
 
 export function 世界位置转局部(场所: 室内场所定义, x: number, z: number): { x: number; z: number } {
@@ -841,12 +1180,12 @@ export function 室内后撤距离(场所: 室内场所定义, x: number, z: num
 }
 
 export function 出生位置(场所: 室内场所定义): { x: number; z: number; 朝向: number } {
-  const 局部 = 局部位置转世界(场所, 0, -房间内净半深(场所.房间) + 门厅深度);
+  const 局部 = 局部位置转世界(场所, -(场所.房间偏移 ?? 0), -房间内净半深(场所.房间) + 门厅深度);
   return { x: 局部.x, z: 局部.z, 朝向: 房间旋转(场所) };
 }
 
 export function 出口位置(场所: 室内场所定义): { x: number; z: number } {
-  return 局部位置转世界(场所, 0, -房间内净半深(场所.房间) + 1.1);
+  return 局部位置转世界(场所, -(场所.房间偏移 ?? 0), -房间内净半深(场所.房间) + 1.1);
 }
 
 export function 室外离开位置(场所: 室内场所定义, 距离 = 1.6): { x: number; z: number; 朝向: number } {
@@ -858,7 +1197,7 @@ export function 室外离开位置(场所: 室内场所定义, 距离 = 1.6): { 
 export function 在出口区域(场所: 室内场所定义, x: number, z: number): boolean {
   const 局部 = 世界位置转局部(场所, x, z);
   const 半深 = 房间内净半深(场所.房间);
-  return Math.abs(局部.x) <= 出口容差 && 局部.z <= -半深 + 门厅深度 + 0.4;
+  return Math.abs(局部.x + (场所.房间偏移 ?? 0)) <= 出口容差 && 局部.z <= -半深 + 门厅深度 + 0.4;
 }
 
 export function 在门口(场所: 室内场所定义, x: number, z: number, 容差 = 门口判定距离): boolean {
@@ -892,6 +1231,36 @@ export function 场所阻挡(场所: 室内场所定义): readonly 阻挡矩形[
   return 陈设转阻挡(场所陈设(场所));
 }
 
+export function 场所内墙(场所: 室内场所定义): readonly 阻挡矩形[] {
+  return 场所.内墙 ?? [];
+}
+
+export function 场所碰撞(场所: 室内场所定义): readonly 阻挡矩形[] {
+  return Object.freeze([...场所阻挡(场所), ...场所内墙(场所)]);
+}
+
+export interface 房间盒 {
+  场所: string;
+  中心: { x: number; z: number };
+  旋转: number;
+  半宽: number;
+  半深: number;
+  层高: number;
+  内墙: readonly 阻挡矩形[];
+}
+
+export function 建房间盒(场所: 室内场所定义): 房间盒 {
+  return Object.freeze({
+    场所: 场所.id,
+    中心: 房间中心(场所),
+    旋转: 房间旋转(场所),
+    半宽: 房间内净半宽(场所.房间),
+    半深: 房间内净半深(场所.房间),
+    层高: 场所.房间.层高,
+    内墙: 场所内墙(场所)
+  });
+}
+
 export function 阻挡矩形(布局: 场所布局): readonly 阻挡矩形[] {
   const 结果: 阻挡矩形[] = [];
   for (const 项 of 陈设列表(布局)) {
@@ -908,7 +1277,7 @@ export function 解算房间移动(场所: 室内场所定义, x: number, z: num
   const 半深 = 房间内净半深(场所.房间) - 半径;
   let lx = Math.max(-半宽, Math.min(半宽, 局部.x));
   let lz = Math.max(-半深, Math.min(半深, 局部.z));
-  const 矩形表 = (障碍 ?? 场所阻挡(场所)).map((矩形) => ({
+  const 矩形表 = (障碍 ?? 场所碰撞(场所)).map((矩形) => ({
     x0: 矩形.x0 - 半径,
     x1: 矩形.x1 + 半径,
     z0: 矩形.z0 - 半径,

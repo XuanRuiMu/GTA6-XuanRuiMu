@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   镜头类型表, 镜头参数表, 镜头参数合法性, 切换时长, 切换遮罩, 缓动,
   正反打机位, 轴侧, 视线匹配, 追车机位参数, 选择追车机位,
-  采样机位, 采样序列, 生成避让备选, 选择可用机位, 种子随机, 过场参数, 避让参数
+  采样机位, 采样序列, 生成避让备选, 选择可用机位, 种子随机, 过场参数, 避让参数,
+  相机二阶差分, 相机晃动均方根, 步行平稳判据, 步行平稳阈值
 } from '../../shared/domain/镜头语言.js';
 import type { 机位 } from '../../shared/domain/镜头语言.js';
 import { 过场镜头, 取过场轨迹 } from '../../client/world/js/过场镜头.js';
@@ -198,4 +200,43 @@ test('镜头避让_抬高备选始终有净空', () => {
   const 原始: 机位 = 采样机位({ 类型: '低角', 主体: { x: 0, y: 0, z: 0 }, 朝向: 0, 种子: 2, 时长: 2 }, 0.4, 5);
   const 候选 = 生成避让备选(原始, { x: 0, y: 0, z: 0 });
   assert.ok(候选[1].位置.y - 原始.位置.y >= 避让参数.抬高 - 0.001);
+});
+
+test('相机二阶差分_恒速为零_匀加速为二倍步距', () => {
+  const 匀速 = [0, 1, 2, 3, 4].map(值 => ({ x: 值 * 0.5, y: 值, z: 0 }));
+  assert.deepEqual(相机二阶差分(匀速).map(点 => [点.x, 点.y, 点.z]), [[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
+  const 加速 = [0, 1, 4, 9].map(值 => ({ x: 0, y: 0, z: 值 }));
+  assert.deepEqual(相机二阶差分(加速).map(点 => 点.z), [2, 2]);
+});
+
+test('相机晃动均方根_按三轴合并且与二阶差分一致', () => {
+  const 轨迹 = [
+    { x: 0, y: 0, z: 0 },
+    { x: 0.004, y: 0, z: 0 },
+    { x: 0, y: 0, z: 0 }
+  ];
+  assert.ok(Math.abs(相机晃动均方根(轨迹) - 0.008) < 1e-12);
+  assert.equal(相机晃动均方根([]), 0);
+  assert.equal(相机晃动均方根([{ x: 1, y: 1, z: 1 }, { x: 2, y: 2, z: 2 }]), 0);
+});
+
+test('步行平稳判据_上限取绝对上限与基线倍数的较小者', () => {
+  const 大 = 步行平稳判据(0.002, 0.02);
+  assert.equal(大.上限, 步行平稳阈值.绝对上限);
+  assert.equal(大.通过, true);
+  const 小 = 步行平稳判据(0.0013, 0.001);
+  assert.ok(Math.abs(小.上限 - 0.001 * 步行平稳阈值.基线倍数) < 1e-12);
+  assert.equal(小.通过, false);
+  assert.equal(步行平稳判据(0.0039, 0).通过, true);
+  assert.equal(步行平稳判据(0.0041, 0).通过, false);
+});
+
+test('过场接管_F324_向getWorldDirection传Vector3且不吞错', () => {
+  const 源 = readFileSync(new URL('../../client/world/js/过场镜头.js', import.meta.url), 'utf8');
+  assert.match(源, /const\s+临时朝向\s*=\s*new THREE\.Vector3\(\)/, '必须有模块级 Vector3 临时向量');
+  assert.match(源, /getWorldDirection\(\s*临时朝向\s*\)/, 'getWorldDirection 必须传 Vector3 实例（模块级 临时朝向），不能传 {x,y,z} 平对象');
+  const 起 = 源.indexOf('接管()');
+  const 止 = 源.indexOf('交还()');
+  assert.ok(起 >= 0 && 止 > 起, '定位不到 接管()/交还() 段');
+  assert.equal(/try\s*\{/.test(源.slice(起, 止)), false, '接管() 里不许用 try/catch 吞掉 getWorldDirection 的 TypeError');
 });

@@ -48,7 +48,7 @@ import { 多边形包含点, 多边形与盒相交 } from './建筑碰撞.js';
 import { 铺装广场矩形, 公园树位, 人行道街块 } from './城市网格.js';
 import { 立面贴图族 } from '../../../shared/domain/立面规格.js';
 import { 桑葚32随机 } from './随机.js';
-import { 应用可步入门洞 } from '../../../shared/domain/可步入楼栋.js';
+import { 应用可步入门洞, 房内碰撞体 } from '../../../shared/domain/可步入楼栋.js';
 import { 室内场所表 } from '../../../shared/domain/室内场所.js';
 
 
@@ -354,6 +354,19 @@ function 构建城市街块(scene, landmarkColliders = []) {
       const xs = polygon.outer.map((p) => p.x), zs = polygon.outer.map((p) => p.z);
       const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
       colliders.push({ minX, maxX, minZ, maxZ, minY: 0, maxY: top, polygon, 细节: detail, 立面: mat, ...(b.可步入 ? { 可步入: b.可步入 } : {}) });
+      if (b.可步入) {
+        const 场所 = 室内场所表[b.可步入];
+        if (场所) {
+          for (const 墙 of 房内碰撞体(场所)) {
+            colliders.push({
+              minX: 墙.最小X, maxX: 墙.最大X, minZ: 墙.最小Z, maxZ: 墙.最大Z,
+              minY: 墙.最小Y, maxY: 墙.最大Y,
+              polygon: { outer: 墙.多边形, holes: [] },
+              房间墙: b.可步入
+            });
+          }
+        }
+      }
       detail.footprints.push({ h: top, pts: polygon.outer, holes: polygon.holes });
     }
     const neighbours = nearbyReserves(b, 6);

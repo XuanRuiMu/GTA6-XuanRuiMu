@@ -1,0 +1,329 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { 写文本, 写样式, 切类, 写属性, 护甲可见, 反馈层容器, 反馈层根id, 反馈层容器id } from '../../client/ui/游戏HUD.js';
+import { 蓄力档位, 推断出招, 建挥招编排, 挥招阶段, 连段点, 窗口符号集, 蓄力档阈值毫秒, 连段点数, 近战指引容器id, 快照有效毫秒, 推进毫秒, 由快照取挥招, 由快照取连段窗口剩余 } from '../../client/ui/近战指引.js';
+import { 近战快照, 新建近战状态, 连段窗口毫秒 } from '../../shared/domain/近战领域.js';
+import { 读取近战快照, 近战快照字段集 } from '../../shared/protocol/消息协议.js';
+import { 反馈定义表, 反馈类别清单, 可关闭通道清单, 通知通道清单, 投递反馈 } from '../../shared/domain/反馈编排.js';
+import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
+
+const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
+const 读 = (相对: string): string => readFileSync(`${项目根}${相对}`, 'utf8');
+const 页面 = 读('index.html');
+const 样式 = 读('client/ui/实机HUD.css');
+const HUD源码 = 读('client/ui/游戏HUD.ts');
+const 指引源码 = 读('client/ui/近战指引.ts');
+const 双持源码 = 读('client/ui/双持HUD.ts');
+
+type 计数节点 = {
+  节点: {
+    textContent: string;
+    style: Record<string, unknown>;
+    classList: { contains(名: string): boolean; toggle(名: string, 开?: boolean): unknown; add(名: string): unknown; remove(名: string): unknown };
+    setAttribute(名: string, 值: string): unknown;
+    getAttribute(名: string): string | null;
+  };
+  写次(): number;
+};
+
+function 造计数节点(): 计数节点 {
+  let 文本 = '';
+  let 写次 = 0;
+  const 样式表: Record<string, unknown> = {};
+  const 类表 = new Set<string>();
+  const 属性表 = new Map<string, string>();
+  const 节点 = {
+    get textContent(): string { return 文本; },
+    set textContent(值: string) { 文本 = 值; 写次 += 1; },
+    style: new Proxy(样式表, {
+      set(目标, 键, 值) { 目标[String(键)] = 值; 写次 += 1; return true; }
+    }),
+    classList: {
+      contains: (名: string) => 类表.has(名),
+      toggle: (名: string, 开?: boolean) => { 写次 += 1; if (开 === true) 类表.add(名); else if (开 === false) 类表.delete(名); else if (类表.has(名)) 类表.delete(名); else 类表.add(名); return 开 ?? true; },
+      add: (名: string) => { 写次 += 1; 类表.add(名); },
+      remove: (名: string) => { 写次 += 1; 类表.delete(名); }
+    },
+    setAttribute: (名: string, 值: string) => { 写次 += 1; 属性表.set(名, 值); },
+    getAttribute: (名: string) => 属性表.get(名) ?? null
+  };
+  return { 节点, 写次: () => 写次 };
+}
+
+test('HUD脏写守卫_同值重复写不再触碰DOM', () => {
+  const { 节点, 写次 } = 造计数节点();
+  assert.equal(写文本(节点, '$1200'), true);
+  assert.equal(写文本(节点, '$1200'), false);
+  assert.equal(写文本(节点, '$1300'), true);
+  assert.equal(写次(), 2);
+  assert.equal(写样式(节点, 'transform', 'scaleX(0.5)'), true);
+  assert.equal(写样式(节点, 'transform', 'scaleX(0.5)'), false);
+  assert.equal(写次(), 3);
+  assert.equal(切类(节点, 'hidden', true), true);
+  assert.equal(切类(节点, 'hidden', true), false);
+  assert.equal(写属性(节点, 'aria-label', '12 / 48'), true);
+  assert.equal(写属性(节点, 'aria-label', '12 / 48'), false);
+  assert.equal(写次(), 5);
+});
+
+test('HUD脏写守卫_空节点不抛错也不计入写入', () => {
+  assert.equal(写文本(null, 'x'), false);
+  assert.equal(写样式(undefined, 'width', '1px'), false);
+  assert.equal(切类(null, 'hidden', true), false);
+  assert.equal(写属性(null, 'href', '#i-walk'), false);
+  assert.equal(写属性({ textContent: '' }, 'href', '#i-walk'), false);
+});
+
+test('HUD结构_左上五条细条含护甲行且由服务端字段驱动', () => {
+  for (const 键 of ['health', 'armor', 'stamina', 'focus']) {
+    assert.ok(页面.includes(`data-status="${键}"`), `状态行缺 ${键}`);
+  }
+  assert.ok(页面.includes('id="dive-oxygen-fill"'), '氧气细条');
+  assert.ok(页面.includes('id="dive-oxygen-value"'), '氧气读数');
+  assert.ok(HUD源码.includes("private readonly 护甲行 = document.querySelector<HTMLElement>('.status-row[data-status=\"armor\"]')"));
+  assert.ok(HUD源码.includes("this.设置状态条('armor', 护甲)"));
+  assert.ok(HUD源码.includes('切类(this.护甲行, \'hidden\', !护甲可见(护甲))'));
+  assert.ok(样式.includes("[data-status='armor'] .status-seg-fill"));
+  assert.equal(护甲可见(0), false);
+  assert.equal(护甲可见(12), true);
+  assert.equal(护甲可见('8'), true);
+  assert.equal(护甲可见(NaN), false);
+});
+
+test('HUD结构_资产行现金银行由同一容器生成', () => {
+  assert.ok(页面.includes('id="hud-money"'), '现金行挂点');
+  assert.ok(HUD源码.includes("容器.id = 'hud-assets'"));
+  assert.ok(HUD源码.includes("['bank', 'HUD.资产.银行']"), '银行行');
+  assert.ok(HUD源码.includes("['cash', 'HUD.资产.现金']"), '现金行');
+  assert.ok(HUD源码.includes('行.dataset.asset = 种类'));
+  assert.equal(中文['HUD.资产.银行']?.length > 0, true);
+  assert.equal(中文['HUD.资产.现金']?.length > 0, true);
+});
+
+test('HUD结构_通缉0到6星灰星与证据图标同源', () => {
+  assert.ok(页面.includes('id="wanted-stars"'), '星条挂点');
+  assert.ok(HUD源码.includes('Math.max(0, Math.min(6, Math.floor(Number(状态.wantedLevel) || 0)))'), '0到6夹取');
+  assert.ok(HUD源码.includes('通缉星列表按态(通缉, 星态)'), '灰星/空心/警告按领域态出星');
+  assert.ok(HUD源码.includes("容器.id = 'wanted-heat'"), '证据图标容器');
+  assert.ok(HUD源码.includes('识别图标(类别, 取文本(识别标题键[类别]))'));
+  assert.ok(样式.includes('.wanted-star.wanted-star-grey {'));
+});
+
+test('HUD结构_小地图动态淡出与准星状态节点', () => {
+  assert.ok(HUD源码.includes("切类(this.小地图, 'radar-dynamic', !常显雷达)"));
+  assert.ok(样式.includes('#minimap-card.panel.radar.radar-dynamic'));
+  assert.ok(样式.includes("body[data-hud活跃='0'] #minimap-card.panel.radar.radar-dynamic"));
+  assert.ok(页面.includes('id="aim-reticle"'), '准星节点复用既有瞄准十字');
+  assert.ok(页面.includes('data-状态="隐藏"'));
+  assert.ok(HUD源码.includes("this.准星.dataset.状态 = 形态"));
+  for (const 态 of ['空手', '瞄准', '隐藏']) {
+    assert.ok(样式.includes(`#aim-reticle[data-状态='${态}']`), `准星缺 ${态} 形态`);
+  }
+});
+
+test('HUD结构_上下文按钮提示按键独立成节点', () => {
+  assert.ok(页面.includes('id="world-hint"'));
+  assert.ok(页面.includes('id="world-hint-text"'));
+  assert.ok(页面.includes('id="world-hint-key"'));
+  assert.ok(HUD源码.includes('this.提示键文案(最佳.按键)'), '按键文案经解析器渲染');
+});
+
+test('反馈分层_三通道与系统错误各落独立容器', () => {
+  assert.ok(页面.includes(`id="${反馈层根id}"`), '分层根容器');
+  const 容器们 = new Set<string>();
+  for (const 通道 of 通知通道清单) {
+    assert.equal(容器们.has(反馈层容器id[通道]), false, `容器重复：${通道}`);
+    容器们.add(反馈层容器id[通道]);
+    assert.ok(页面.includes(`id="${反馈层容器(通道)}"`), `缺容器 ${通道}`);
+  }
+  assert.equal(反馈层容器('系统错误'), 'game-toast');
+  for (const 通道 of 可关闭通道清单) assert.notEqual(反馈层容器(通道), 'game-toast', `${通道} 不得复用系统横幅`);
+  for (const 类别 of 反馈类别清单) {
+    const 定义 = 反馈定义表[类别];
+    assert.ok(通知通道清单.includes(定义.通道), `${类别} 通道非法`);
+    if (类别 !== '系统错误') assert.notEqual(定义.通道, '系统错误', `${类别} 不得走系统通道`);
+  }
+});
+
+test('反馈分层_同类合并与系统错误只在系统槽', () => {
+  const 轻击 = 投递反馈({ 类别: '轻击命中' });
+  const 重击 = 投递反馈({ 类别: '重击命中' });
+  const 系统 = 投递反馈({ 类别: '系统错误' });
+  assert.equal(轻击?.通道, '弹出提示');
+  assert.equal(重击?.通道, '弹出提示');
+  assert.equal(轻击?.堆叠, '同类计数合并');
+  assert.equal(系统?.通道, '系统错误');
+  assert.equal(投递反馈({ 类别: '轻击命中', 偏好: { 帮助文本: true, 滚动播报: true, 弹出提示: false } }), null);
+  assert.ok(HUD源码.includes('const 投递 = this.分层.显示(类别, 文本)'));
+  assert.equal(HUD源码.includes("元素('game-toast')"), false, 'HUD 不得再直写横幅节点');
+});
+
+test('反馈分层_旧横幅样式已由分层槽取代', () => {
+  assert.ok(样式.includes('#hud-layers {'), '分层根');
+  assert.ok(样式.includes('.hud-layer-help {'));
+  assert.ok(样式.includes('.hud-notice.hud-layer-ticker {'));
+  assert.ok(样式.includes('.hud-layer-popup {'));
+  assert.ok(样式.includes('#game-toast.hidden { display: none; }'));
+  assert.equal(样式.includes('top: 38vh;'), false, '旧右侧大字横幅规则应已删除');
+  assert.equal(样式.includes('.hud-notice.hud-notice-平字'), false, '旧平字变体应已删除');
+});
+
+test('近战指引_蓄力环档位与服务端一致的重击阈值', () => {
+  assert.equal(蓄力档阈值毫秒, 220);
+  assert.deepEqual({ ...蓄力档位(0) }, { 档: 0, 比例: 0 });
+  assert.deepEqual({ ...蓄力档位(110) }, { 档: 0, 比例: 0.5 });
+  assert.deepEqual({ ...蓄力档位(219) }, { 档: 0, 比例: 219 / 220 });
+  assert.deepEqual({ ...蓄力档位(220) }, { 档: 1, 比例: 1 });
+  assert.deepEqual({ ...蓄力档位(900) }, { 档: 1, 比例: 1 });
+  assert.deepEqual({ ...蓄力档位('bad') }, { 档: 0, 比例: 0 });
+  assert.ok(指引源码.includes("import { 近战长按阈值毫秒"));
+});
+
+test('近战指引_由服务端近战快照推断出招段与命中帧', () => {
+  assert.equal(推断出招(null), null);
+  assert.equal(推断出招({ 阶段: '待机' }), null);
+  const 段二 = 推断出招({ 阶段: '挥招', 连段: 2, 剩余毫秒: 120 });
+  assert.equal(段二?.动作, '轻击');
+  assert.equal(段二?.段, 2);
+  assert.equal(段二?.起手偏移毫秒, 80);
+  const 重击起手 = 推断出招({ 阶段: '挥招', 连段: 0, 剩余毫秒: 320 });
+  assert.equal(重击起手?.动作, '重击');
+  assert.equal(重击起手?.起手偏移毫秒, 0);
+  const 重击中途 = 推断出招({ 阶段: '挥招', 连段: 0, 剩余毫秒: 100 });
+  assert.equal(重击中途?.起手偏移毫秒, 220);
+  const 编排 = 建挥招编排(段二);
+  assert.equal(编排?.命中帧毫秒, 189, '轻击命中帧来自动作编排领域');
+  assert.equal(挥招阶段(编排, 120)?.阶段, '前摇');
+  assert.equal(挥招阶段(编排, 189)?.阶段, '命中帧');
+  assert.equal(挥招阶段(编排, 400)?.阶段, '收招');
+  assert.equal(挥招阶段(null, 0), null);
+  const 重编排 = 建挥招编排(重击起手);
+  assert.equal(重编排?.命中帧毫秒, 275, '重击命中帧来自动作编排领域');
+  assert.equal(指引源码.includes('建动作编排('), true);
+  assert.equal(指引源码.includes('编排当前阶段('), true);
+  assert.equal(指引源码.includes('189'), false, '不得在指引层硬编码轻击命中帧');
+  assert.equal(指引源码.includes('275'), false, '不得在指引层硬编码重击命中帧');
+});
+
+test('近战指引_连段点三格与下一段窗口按快照窗口剩余收口', () => {
+  assert.equal(连段点数, 3);
+  const 空 = 连段点(0, 0);
+  assert.equal(空.已用, 0);
+  assert.equal(空.窗口内, false);
+  const 一段冷却中 = 连段点(1, 0);
+  assert.equal(一段冷却中.已用, 1);
+  assert.equal(一段冷却中.窗口内, false, '窗口剩余为 0 时不亮下一段');
+  assert.equal(连段点(1, 连段窗口毫秒 + 200).窗口内, false, '冷却还没走完时窗口未开');
+  assert.equal(连段点(1, 连段窗口毫秒 + 200).窗口比例, 0);
+  const 一段可接 = 连段点(1, 连段窗口毫秒);
+  assert.equal(一段可接.窗口内, true);
+  assert.equal(一段可接.下一段, 2);
+  assert.equal(一段可接.窗口比例, 1);
+  const 窗口中段 = 连段点(2, 连段窗口毫秒 / 2);
+  assert.equal(窗口中段.窗口内, true);
+  assert.equal(窗口中段.窗口比例, 0.5);
+  const 窗口将闭 = 连段点(2, 1);
+  assert.equal(窗口将闭.窗口内, true);
+  assert.ok(窗口将闭.窗口比例 < 0.01, '窗口快关时比例趋 0');
+  const 三段满 = 连段点(3, 连段窗口毫秒);
+  assert.equal(三段满.下一段, 1);
+  assert.equal(三段满.窗口内, false);
+  assert.equal(连段点(9, 连段窗口毫秒).已用, 3, '越界夹到三格');
+});
+
+test('连段窗口_服务端快照给出窗口剩余且随时刻收窄', () => {
+  assert.ok((近战快照字段集 as readonly string[]).includes('连段窗口剩余'), '协议规格表必须登记该字段');
+  const 状态 = 新建近战状态();
+  const 起手 = 1_000;
+  状态.阶段 = '待机';
+  状态.连段段数 = 1;
+  状态.出招冷却到 = 起手 + 600;
+  状态.连段窗口到 = 起手 + 600 + 连段窗口毫秒;
+  const 快照 = 近战快照(状态, 起手 + 600);
+  const 读 = Number(快照.连段窗口剩余);
+  assert.equal(读, 连段窗口毫秒);
+  assert.equal(Number(近战快照(状态, 起手 + 600 + 200).连段窗口剩余), 连段窗口毫秒 - 200);
+  assert.equal(Number(近战快照(状态, 起手 + 600 + 连段窗口毫秒).连段窗口剩余), 0);
+  assert.equal(读取近战快照({ 连段窗口剩余: 210, 连段: 2 }).连段窗口剩余, 210);
+  assert.equal(读取近战快照(null).连段窗口剩余, 0);
+  assert.deepEqual({ ...读取近战快照({ 连段: 9, 阶段: 5 }) }, { 阶段: '待机', 连段: 3, 格挡: false, 无敌: false, 倒地: false, 被擒: false, 可反击: false, 剩余毫秒: 0, 连段窗口剩余: 0 });
+  const 比例序列 = [连段窗口毫秒 + 500, 连段窗口毫秒, 353, 210, 90, 20, 1].map(值 => Number(连段点(1, 值).窗口比例.toFixed(2)));
+  assert.deepEqual(比例序列, [0, 1, 0.84, 0.5, 0.21, 0.05, 0]);
+  assert.equal(由快照取连段窗口剩余({ 阶段: '待机', 连段: 1, 连段窗口剩余: 400 }, 100), 300);
+  assert.equal(由快照取连段窗口剩余({ 阶段: '待机', 连段: 1, 连段窗口剩余: 40 }, 100), 0);
+});
+
+test('近战指引_接线只看快照阶段且本地时间空跑不前进', () => {
+  const 挥招快照 = { 阶段: '挥招', 连段: 1, 剩余毫秒: 160 };
+  const 起手 = 由快照取挥招(挥招快照, 0);
+  assert.equal(起手?.阶段, '前摇');
+  assert.ok((起手?.进度 ?? 0) > 0 && (起手?.进度 ?? 0) < 0.3);
+  const 中段 = 由快照取挥招({ 阶段: '挥招', 连段: 1, 剩余毫秒: 60 }, 0);
+  assert.ok((中段?.进度 ?? 0) > (起手?.进度 ?? 0), '快照前进，进度必须跟着前进');
+  assert.equal(由快照取挥招({ 阶段: '挥招', 连段: 1, 剩余毫秒: 20 }, 0)?.阶段, '前摇');
+  assert.equal(由快照取挥招({ 阶段: '待机', 连段: 1, 剩余毫秒: 0 }, 0), null);
+  assert.equal(推进毫秒(1_000, 1_060), 60);
+  assert.equal(推进毫秒(1_000, 4_000), 快照有效毫秒, '本地钟走得再久也只推进一个快照有效期');
+  assert.equal(推进毫秒(1_000, 900), 0, '时钟回退不推进');
+  const 冻结 = 由快照取挥招(挥招快照, 推进毫秒(1_000, 9_000));
+  assert.equal(冻结?.阶段, '前摇', '快照不动时指引不得走到命中帧/收招');
+  assert.ok((冻结?.进度 ?? 0) < 1);
+  assert.ok(指引源码.includes('return 由快照取挥招(快照.近战, 推进毫秒(快照.采样时刻, 时刻));'), '接线必须经快照采样推进');
+  assert.ok(指引源码.includes('由快照取挥招(快照.近战'), '接线必须由快照取挥招');
+  assert.ok(指引源码.includes('由快照取连段窗口剩余(快照.近战'), '连段窗口必须读服务端窗口剩余');
+  assert.equal(指引源码.includes('-剩余 < 连段窗口毫秒'), false, '不得再用夹零后的剩余毫秒反推窗口');
+});
+
+test('近战指引_容器单实时刻与接管', () => {
+  assert.ok(指引源码.includes('const 既有 = document.getElementById(近战指引容器id);'), '挂载必须查已有容器');
+  assert.ok(指引源码.includes('this.接管(既有)'), '已有容器必须接管而不是再建一份');
+  assert.ok(指引源码.includes('private 接管(容器: HTMLElement): void {'));
+  assert.equal(HUD源码.includes('new 近战指引('), false, '游戏HUD 不得再挂第二份指引');
+  assert.equal(HUD源码.includes('渲染近战指引'), false);
+  assert.ok(双持源码.includes('this.指引.更新快照(视图.近战, 视图.可处决)'), '唯一所有者是近战状态HUD');
+});
+
+test('反馈分层_战斗类别接到分层且图形配色齐全', () => {
+  for (const 监听 of ['leonida:melee-hit', 'leonida:melee-blocked', 'leonida:melee-perfect', 'leonida:execute-finished']) {
+    assert.ok(HUD源码.includes(`'${监听}',`), `缺接线 ${监听}`);
+  }
+  assert.ok(HUD源码.includes("this.显示分层(String(详情.招式) === '重击' ? '重击命中' : '轻击命中', String(段))"));
+  assert.ok(HUD源码.includes("this.显示分层('击倒'"));
+  assert.ok(HUD源码.includes("this.显示分层('完美格挡'"));
+  assert.ok(HUD源码.includes("this.显示分层('被格挡'"));
+  assert.ok(HUD源码.includes("this.显示分层('处决'"));
+  for (const 图形 of ['弧', '环', '爆裂', '盾裂', '闪', '箭头', '图标', '字']) {
+    assert.ok(样式.includes(`.hud-layer-item[data-图形='${图形}']`), `图形样式缺 ${图形}`);
+  }
+  for (const 配色 of ['白', '黄', '金', '红', '蓝', '白金', '橙', '中性']) {
+    assert.ok(样式.includes(`.hud-layer-item[data-配色='${配色}']`), `配色样式缺 ${配色}`);
+  }
+});
+
+test('近战指引_窗口符号只认服务端可反击与可处决', () => {
+  assert.deepEqual(窗口符号集({ 阶段: '待机' }, false), []);
+  const 反击 = 窗口符号集({ 阶段: '待机', 可反击: true }, false);
+  assert.equal(反击.length, 1);
+  assert.equal(反击[0].类别, '反击窗口');
+  assert.equal(反击[0].文案, 中文['战斗.近战.反击窗口']);
+  const 可处决 = 窗口符号集({ 阶段: '待机' }, true);
+  assert.equal(可处决[0].类别, '处决');
+  assert.ok(可处决[0].文案.includes('处决'));
+  assert.equal(窗口符号集({ 阶段: '格挡' })[0].类别, '格挡');
+  assert.equal(窗口符号集({ 阶段: '擒拿' })[0].类别, '擒拿');
+  assert.equal(窗口符号集({ 阶段: '倒地', 倒地: true })[0].类别, '倒地');
+  assert.equal(窗口符号集({ 阶段: '被擒', 被擒: true })[0].类别, '被擒');
+  assert.equal(窗口符号集({ 阶段: '硬直' }).length, 0, '硬直不弹符号');
+});
+
+test('近战指引_文本标签旧实现已由视觉指引取代', () => {
+  assert.equal(双持源码.includes('data-melee-label'), false, '旧文字标签 HUD 已删除');
+  assert.equal(双持源码.includes('data-melee-prompt'), false, '旧提示 HUD 已删除');
+  assert.ok(双持源码.includes('this.指引.更新快照(视图.近战, 视图.可处决)'));
+  assert.equal(双持源码.includes('体力条') && 双持源码.includes('meleeStamina'), false, '旧体力条重复实现已删除');
+  assert.ok(页面.includes('id="dive-oxygen-fill"'));
+  assert.ok(指引源码.includes(`export const 近战指引容器id = '${近战指引容器id}'`));
+  assert.ok(样式.includes(`#${近战指引容器id}[data-visible='1'] { display: block; }`));
+});

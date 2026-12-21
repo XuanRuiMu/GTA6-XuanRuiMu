@@ -5,6 +5,7 @@ import { 取动作定义 } from '../动作.js';
 import { 滚轮键码, 解析 as 解析键 } from '../绑定.js';
 import * as 意图 from '../意图.js';
 import { 取文本 } from '../../locales/index.js';
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 function 显示提示(文本) {
   if (typeof document === 'undefined' || !document.body) return;
@@ -104,7 +105,7 @@ export function 安装鼠标输入(选项 = {}) {
     if (指针表.size && (事件.pointerType !== 'touch' || 指针表.values().next().value.type !== 'touch')) return;
     事件.preventDefault();
     指针表.set(事件.pointerId, { x: 事件.clientX, y: 事件.clientY, type: 事件.pointerType });
-    try { 画布.setPointerCapture(事件.pointerId); } catch {}
+    try { 画布.setPointerCapture(事件.pointerId); } catch (错误) { 记录静默异常('输入', '指针捕获失败', 错误, { 频控: 300 }); }
     拖拽中 = true;
     意图.设活跃源(意图.输入源.键盘);
   });
@@ -128,6 +129,7 @@ export function 安装鼠标输入(选项 = {}) {
       ? 触屏视角增量(dx, dy, 读取触屏参数())
       : 鼠标视角增量(dx, dy, 读取鼠标参数());
     意图.视角累加(意图.输入源.键盘, 增量.偏航, 增量.俯仰);
+    if (增量.偏航 !== 0 || 增量.俯仰 !== 0) window.dispatchEvent(new CustomEvent('leonida:视角拖拽'));
   });
 
   const 释放 = (id) => {

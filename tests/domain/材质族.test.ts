@@ -7,6 +7,8 @@ import {
   同族一致性,
   取族贴图边长,
   取族各向异性,
+  模拟步长边界,
+  模拟补偿边界,
   type 材质族样本
 } from '../../shared/domain/材质族.js';
 import { 画质预设表, 画质档序 } from '../../shared/domain/画质档.js';
@@ -100,4 +102,13 @@ test('材质族_按画质档取各向异性不超过族上限', () => {
   }
   assert.equal(取族各向异性('混凝土', 'low'), 2);
   assert.equal(取族各向异性('混凝土', 'high'), 4);
+});
+
+test('材质族_模拟步长与补偿边界固定', () => {
+  assert.equal(模拟步长边界.默认秒, 1 / 60);
+  assert.ok(模拟步长边界.最小秒 <= 模拟步长边界.默认秒);
+  assert.ok(模拟步长边界.默认秒 <= 模拟步长边界.最大秒);
+  assert.ok(模拟补偿边界.最大补偿步数 >= 1);
+  assert.ok(Object.isFrozen(模拟步长边界));
+  assert.ok(Object.isFrozen(模拟补偿边界));
 });

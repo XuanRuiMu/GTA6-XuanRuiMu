@@ -1,4 +1,5 @@
 import { 取文本 } from '../locales/index.js';
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 export const 离线缓存配置 = Object.freeze({
   缓存前缀: 'gta6-离线',
@@ -47,7 +48,7 @@ function 监听更新(注册: ServiceWorkerRegistration): void {
     });
   });
   const 原本受控 = Boolean(navigator.serviceWorker.controller);
-  if (原本受控) 注册.update().catch(() => {});
+  if (原本受控) 注册.update().catch((错误) => { 记录静默异常('离线缓存', '更新检查失败', 错误, { 频控: 600 }); });
   let 已提示 = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!原本受控 || 已提示) return;
@@ -63,7 +64,7 @@ export function 注册离线缓存(): void {
   const 注册 = (): void => {
     navigator.serviceWorker.register(地址, { scope: import.meta.env.BASE_URL, updateViaCache: 'none' })
       .then((注册项) => { 监听更新(注册项); })
-      .catch(() => {});
+      .catch((错误) => { 记录静默异常('离线缓存', '注册失败', 错误, { 频控: 20 }); });
   };
   if (document.readyState === 'complete') 注册();
   else window.addEventListener('load', 注册, { once: true });

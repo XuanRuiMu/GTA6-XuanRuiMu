@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { 记录静默异常 } = require('./静默异常.cjs');
 
 const 令牌键 = Object.freeze(['令牌', '刷新令牌', '刷新令牌ID']);
 const 开关键 = Object.freeze(['自动登录', '记住账号', '记住密码']);
@@ -90,10 +91,10 @@ function 建登录存储({ 路径, 告警 = () => {} }) {
     const 目录 = path.dirname(路径);
     const 前缀 = `${path.basename(路径)}.`;
     let 名单;
-    try { 名单 = fs.readdirSync(目录); } catch { return; }
+    try { 名单 = fs.readdirSync(目录); } catch (错误) { 记录静默异常('登录存储', '临时目录读取失败', 错误, { 频控: 20 }); return; }
     for (const 名 of 名单) {
       if (!名.startsWith(前缀) || !名.endsWith('.tmp')) continue;
-      try { fs.rmSync(path.join(目录, 名), { force: true }); } catch {}
+      try { fs.rmSync(path.join(目录, 名), { force: true }); } catch (错误) { 记录静默异常('登录存储', '残留临时文件删除失败', 错误, { 频控: 20 }); }
     }
   }
 
@@ -109,8 +110,8 @@ function 建登录存储({ 路径, 告警 = () => {} }) {
       句柄 = null;
       return { 临时, 码: '' };
     } catch (错误) {
-      if (句柄 !== null) { try { fs.closeSync(句柄); } catch {} }
-      try { fs.rmSync(临时, { force: true }); } catch {}
+      if (句柄 !== null) { try { fs.closeSync(句柄); } catch (错误) { 记录静默异常('登录存储', '临时句柄关闭失败', 错误, { 频控: 20 }); } }
+      try { fs.rmSync(临时, { force: true }); } catch (错误) { 记录静默异常('登录存储', '临时文件删除失败', 错误, { 频控: 20 }); }
       return { 临时: '', 码: (错误 && 错误.code) || 'EUNKNOWN' };
     }
   }
@@ -120,7 +121,7 @@ function 建登录存储({ 路径, 告警 = () => {} }) {
       fs.renameSync(临时, 路径);
       return { 成功: true, 码: '' };
     } catch (错误) {
-      try { fs.rmSync(临时, { force: true }); } catch {}
+      try { fs.rmSync(临时, { force: true }); } catch (错误) { 记录静默异常('登录存储', '临时文件删除失败', 错误, { 频控: 20 }); }
       return { 成功: false, 码: (错误 && 错误.code) || 'EUNKNOWN' };
     }
   }
@@ -169,7 +170,7 @@ function 建登录存储({ 路径, 告警 = () => {} }) {
     }
     const 备份 = 备份旧(原因, 字节);
     通知('登录文件损坏', { 原因, 备份 }, 'warn');
-    try { fs.chmodSync(路径, 0o666); } catch {}
+    try { fs.chmodSync(路径, 0o666); } catch (错误) { 记录静默异常('登录存储', '权限放宽失败', 错误, { 频控: 20 }); }
     const 定 = 落定(临时.临时);
     if (!定.成功) {
       通知('登录文件修复失败', { 阶段: '替换', 码: 定.码 }, 'error');
@@ -202,7 +203,7 @@ function 建登录存储({ 路径, 告警 = () => {} }) {
         通知('登录文件损坏', { 原因, 备份 }, 'warn');
         磁盘原文 = null;
         if (字节 === 0) {
-          try { fs.rmSync(路径, { force: true }); } catch {}
+          try { fs.rmSync(路径, { force: true }); } catch (错误) { 记录静默异常('登录存储', '损坏空文件删除失败', 错误, { 频控: 20 }); }
         }
       }
       return 快照.信息;
@@ -252,7 +253,7 @@ function 建登录存储({ 路径, 告警 = () => {} }) {
   }
 
   function 删除文件() {
-    try { fs.chmodSync(路径, 0o666); } catch {}
+    try { fs.chmodSync(路径, 0o666); } catch (错误) { 记录静默异常('登录存储', '权限放宽失败', 错误, { 频控: 20 }); }
     try {
       fs.rmSync(路径, { force: true });
       磁盘原文 = null;
@@ -264,7 +265,7 @@ function 建登录存储({ 路径, 告警 = () => {} }) {
 
   function 隔离文件() {
     const 隔离 = `${路径}.未清除-${Date.now()}`;
-    try { fs.chmodSync(路径, 0o666); } catch {}
+    try { fs.chmodSync(路径, 0o666); } catch (错误) { 记录静默异常('登录存储', '权限放宽失败', 错误, { 频控: 20 }); }
     try {
       fs.renameSync(路径, 隔离);
     } catch (错误) {
@@ -279,7 +280,7 @@ function 建登录存储({ 路径, 告警 = () => {} }) {
 
   function 清备份() {
     const 备份 = `${路径}.bak`;
-    try { fs.chmodSync(备份, 0o666); } catch {}
+    try { fs.chmodSync(备份, 0o666); } catch (错误) { 记录静默异常('登录存储', '备份权限放宽失败', 错误, { 频控: 20 }); }
     try {
       fs.rmSync(备份, { force: true });
     } catch (错误) {

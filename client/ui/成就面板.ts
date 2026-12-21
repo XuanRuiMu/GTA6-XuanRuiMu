@@ -5,7 +5,7 @@ import {
   空成就状态,
   计算成就汇总,
   构建成就面板数据,
-  领取奖励,
+  取成就定义,
   隐藏成就标题键,
   type 成就分类,
   type 成就奖励,
@@ -34,9 +34,18 @@ export function 确保成就样式(): void {
   });
 }
 export const 成就角标编号 = 'achievement-toast';
+export const 成就结算等待毫秒 = 8000;
+
+export type 领取按钮呈现 = { 文案键: string; 禁用: boolean; 显示已领取: boolean };
+
+export function 领取按钮状态(已领取: boolean, 待结算: boolean): 领取按钮呈现 {
+  if (已领取) return { 文案键: '成就.已领取', 禁用: true, 显示已领取: true };
+  if (待结算) return { 文案键: '成就.结算中', 禁用: false, 显示已领取: false };
+  return { 文案键: '成就.领取', 禁用: false, 显示已领取: false };
+}
 
 export interface 成就面板选项 {
-  领取处理?: (id: string, 奖励: 成就奖励) => void;
+  领取处理?: (id: string, 奖励: 成就奖励) => boolean | void;
 }
 
 export function 奖励文案(奖励: 成就奖励): string {
@@ -83,6 +92,8 @@ export class 成就面板 {
   private 根: HTMLElement | null = null;
   private 状态: 成就状态 | null = null;
   private 分类: 成就分类 | '全部' = '全部';
+  private readonly 待结算 = new Set<string>();
+  private readonly 待结算计时 = new Map<string, number>();
   private readonly 选项: 成就面板选项;
 
   constructor(选项: 成就面板选项 = {}) {
@@ -101,6 +112,9 @@ export class 成就面板 {
 
   设置(状态: 成就状态 | null): void {
     this.状态 = 状态;
+    for (const id of [...this.待结算]) {
+      if (状态?.已领取?.includes(id)) this.清除待结算(id);
+    }
     if (this.可见()) this.渲染();
   }
 
@@ -125,10 +139,39 @@ export class 成就面板 {
 
   领取(id: string): boolean {
     if (!this.状态) return false;
-    const 结果 = 领取奖励(this.状态, id);
-    if (结果.ok && 结果.奖励) this.选项.领取处理?.(id, 结果.奖励);
+    if (this.状态.已领取.includes(id)) return false;
+    if (this.待结算.has(id)) return false;
+    if (!this.状态.已解锁.includes(id)) return false;
+    const 定义 = 取成就定义(id);
+    const 处理 = this.选项.领取处理;
+    if (!定义 || !处理) return false;
+    if (处理(id, 定义.奖励) === false) return false;
+    this.待结算.add(id);
+    this.待结算计时.set(id, setTimeout(() => {
+      this.待结算.delete(id);
+      this.待结算计时.delete(id);
+      if (this.可见()) this.渲染();
+    }, 成就结算等待毫秒) as unknown as number);
     if (this.可见()) this.渲染();
-    return 结果.ok;
+    return true;
+  }
+
+  结算结果(id: string, 成功: boolean): void {
+    this.清除待结算(id);
+    if (!成功 && this.可见()) this.渲染();
+  }
+
+  结算失败(): void {
+    for (const id of [...this.待结算]) this.清除待结算(id);
+    if (this.可见()) this.渲染();
+  }
+
+  private 清除待结算(id: string): void {
+    this.待结算.delete(id);
+    const 计时 = this.待结算计时.get(id);
+    if (计时 === undefined) return;
+    clearTimeout(计时);
+    this.待结算计时.delete(id);
   }
 
   private 渲染(): void {
@@ -185,8 +228,9 @@ export class 成就面板 {
       节点.appendChild(建元素('div', 'achievement-row__state', 进度文本));
       节点.appendChild(建元素('div', 'achievement-row__reward', 奖励文案(行.奖励)));
       if (行.可领取 || 行.已领取) {
-        const 按钮 = 建按钮('achievement-row__claim', 取文本(行.已领取 ? '成就.已领取' : '成就.领取'));
-        按钮.disabled = 行.已领取;
+        const 呈现 = 领取按钮状态(行.已领取, this.待结算.has(行.id));
+        const 按钮 = 建按钮('achievement-row__claim', 取文本(呈现.文案键));
+        按钮.disabled = 呈现.禁用;
         按钮.addEventListener('click', () => {
           this.领取(行.id);
         });

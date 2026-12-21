@@ -1,10 +1,12 @@
+import '../测试引导.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { 创建应用 } from '../../server/网络/世界服务.js';
 import { 本地账号桥, type 账号桥 } from '../../server/persistence/账号桥接.js';
 import { 世界房间 } from '../../server/world/世界房间.js';
-import { 初始玩家存档, type 玩家存档 } from '../../shared/domain/玩家状态.js';
+import { 初始玩家存档, 玩家出生点, type 玩家存档 } from '../../shared/domain/玩家状态.js';
+import { 室内场所表 } from '../../shared/domain/室内场所.js';
 import { 协议版本 } from '../../shared/protocol/消息协议.js';
 
 const 用户甲 = '11111111-1111-4111-8111-111111111111';
@@ -52,32 +54,72 @@ async function 取玩家(instance: ReturnType<typeof 创建应用>, id: string) 
 
 test('存档链路_写库读库与重连都保留位置朝向和载具座位', async () => {
   const 桥 = 本地账号桥();
+  const 目标位置 = { x: 148.5, y: 0, z: -302.25 };
+  await 桥.保存存档(用户甲, { ...初始玩家存档(), 位置: 目标位置, 朝向: 1.234 } as 玩家存档);
   const 票 = 桥.sign(用户甲, '甲');
   const { instance, port } = await 启动(桥);
   try {
     const 首连 = await 连接(port, 票);
     const 玩家 = await 取玩家(instance, 用户甲);
+    assert.deepEqual(玩家.position, 目标位置, '入房必须按库里的快照落地');
+    assert.ok(Math.abs(玩家.heading - 1.234) < 1e-6, `入房朝向是 ${玩家.heading}`);
     const 车 = (instance.room as unknown as { 车辆: Map<string, { position: { x: number; y: number; z: number }; heading: number }> }).车辆.get('car-1')!;
+    车.position = { ...目标位置 };
     车.heading = 1.234;
-    玩家.position = { ...车.position };
+    玩家.position = { ...目标位置 };
     玩家.heading = 1.234;
     玩家.vehicleId = 'car-1';
     玩家.vehicleSeat = 'driver';
     玩家.本地模式 = 'car';
     await new Promise(完成 => setTimeout(完成, 1500));
     const 存档 = await 桥.读取存档(用户甲) as 玩家存档;
-    assert.deepEqual(存档.位置, 车.position);
+    assert.deepEqual(存档.位置, 目标位置);
     assert.ok(Math.abs((存档.朝向 ?? 0) - 1.234) < 1e-6, `库里朝向是 ${存档.朝向}`);
-    assert.deepEqual(存档.载具座位, { 载具id: 'car-1', 座位: 'driver' });
+    const 世界块 = instance.room.世界载具快照()['car-1'];
+    assert.deepEqual(世界块?.座位占用, [{ 座位: 'driver', 玩家id: 用户甲 }], '座位占用必须进世界快照');
+    assert.equal(世界块?.归属玩家, null);
     assert.deepEqual(存档.设置, undefined);
     首连.ws.close();
     await new Promise(完成 => setTimeout(完成, 500));
     const 重连 = await 连接(port, 票);
     const 自身 = 重连.welcome.snapshot.self as 消息;
-    assert.ok(Math.abs(自身.position.x - 车.position.x) < 0.5 && Math.abs(自身.position.z - 车.position.z) < 0.5, JSON.stringify(自身.position));
+    assert.ok(Math.abs(自身.position.x - 目标位置.x) < 0.5 && Math.abs(自身.position.z - 目标位置.z) < 0.5, JSON.stringify(自身.position));
     assert.ok(Math.abs(自身.heading - 1.234) < 1e-6, `重连朝向是 ${自身.heading}`);
     assert.equal(自身.vehicleId, 'car-1');
     assert.equal(自身.vehicleSeat, 'driver');
+    重连.ws.close();
+  } finally {
+    await 关闭服务器(instance);
+  }
+});
+
+test('存档链路_室内位置进快照且下线重连原样还原', async () => {
+  const 桥 = 本地账号桥();
+  const 场所 = 室内场所表['shang-dian-bianli'];
+  const 房内 = { x: 场所.门.x - Math.sin(场所.门.朝向) * 1.6, y: 0, z: 场所.门.z - Math.cos(场所.门.朝向) * 1.6 };
+  await 桥.保存存档(用户甲, { ...初始玩家存档(), 位置: 房内, 朝向: 0.4 } as 玩家存档);
+  const 票 = 桥.sign(用户甲, '甲');
+  const 出生点 = 玩家出生点(用户甲);
+  const { instance, port } = await 启动(桥);
+  try {
+    const 首连 = await 连接(port, 票);
+    const 玩家 = await 取玩家(instance, 用户甲);
+    assert.deepEqual({ x: 玩家.position.x, z: 玩家.position.z }, { x: 房内.x, z: 房内.z }, '进门落点必须按库里位置');
+    assert.equal(玩家.室内?.场所, 场所.id, '服务端必须由几何认出玩家在室内');
+    const 自身 = 首连.welcome.snapshot.self as 消息;
+    assert.equal(自身.室内?.场所, 场所.id);
+    assert.equal(自身.室内?.半宽, 场所.房间.宽 / 2, '快照室内半宽必须来自场所表');
+    await new Promise(完成 => setTimeout(完成, 1500));
+    const 存档 = await 桥.读取存档(用户甲) as 玩家存档;
+    const 落库 = 存档.位置!;
+    assert.ok(Math.abs(落库.x - 房内.x) < 1e-6 && Math.abs(落库.z - 房内.z) < 1e-6, '室内世界位置必须落库');
+    首连.ws.close();
+    await new Promise(完成 => setTimeout(完成, 500));
+    const 重连 = await 连接(port, 票);
+    const 回来 = 重连.welcome.snapshot.self as 消息;
+    assert.ok(Math.abs(回来.position.x - 房内.x) < 0.5 && Math.abs(回来.position.z - 房内.z) < 0.5, JSON.stringify(回来.position));
+    assert.equal(回来.室内?.场所, 场所.id, '重连必须还原到同一间室内');
+    assert.notDeepEqual({ x: 回来.position.x, z: 回来.position.z }, { x: 出生点.x, z: 出生点.z }, '重连不许被挪回出生点');
     重连.ws.close();
   } finally {
     await 关闭服务器(instance);
@@ -159,6 +201,74 @@ test('设置同步_登录后拉取并写档时上传到服务端存档', async (
     assert.equal((await 请求('/api/settings', 'PUT', { 设置: {} })).status, 400);
     assert.equal((await 请求('/api/settings', 'PUT', { 设置 }, 离线票)).status, 409);
     client.ws.close();
+  } finally {
+    await 关闭服务器(instance);
+  }
+});
+
+test('存档链路_驾驶街面车下线重连仍在驾驶座且库里记了载具座位', async () => {
+  const 桥 = 本地账号桥();
+  await 桥.保存存档(用户甲, { ...初始玩家存档(), 位置: { x: 0, y: 0, z: 0 }, 朝向: 0 } as 玩家存档);
+  const 票 = 桥.sign(用户甲, '甲');
+  const { instance, port } = await 启动(桥);
+  try {
+    const 首连 = await 连接(port, 票);
+    const 玩家 = await 取玩家(instance, 用户甲);
+    玩家.position = { x: 0, y: 0, z: 0 };
+    const 接管 = instance.room.街面接管(用户甲, { x: 0.7, z: 0, heading: 0, 型号: 'sedan', 槽: 1, 拽: false });
+    assert.equal(接管.ok, true);
+    const 车id = (接管 as { vehicleId: string }).vehicleId;
+    assert.equal(instance.room.动作(用户甲, 'enter', 车id, 0), true);
+    assert.equal(玩家.vehicleSeat, 'driver');
+    await new Promise(完成 => setTimeout(完成, 1500));
+    const 存档 = await 桥.读取存档(用户甲) as 玩家存档;
+    assert.deepEqual(存档.载具座位, { 载具id: 车id, 座位: 'driver' }, '载具座位必须落库');
+    assert.ok(存档.载具位置, '当前载具位置必须落库');
+    首连.ws.close();
+    await new Promise(完成 => setTimeout(完成, 500));
+    const 重连 = await 连接(port, 票);
+    const 自身 = 重连.welcome.snapshot.self as 消息;
+    assert.equal(自身.vehicleId, 车id, '重连必须回到下线时那辆车');
+    assert.equal(自身.vehicleSeat, 'driver');
+    重连.ws.close();
+  } finally {
+    await 关闭服务器(instance);
+  }
+});
+
+test('存档链路_副驾下线重连仍在副驾_驾驶座仍由别人开', async () => {
+  const 桥 = 本地账号桥();
+  await 桥.保存存档(用户甲, { ...初始玩家存档(), 位置: { x: 0, y: 0, z: 0 }, 朝向: 0 } as 玩家存档);
+  await 桥.保存存档(用户乙, { ...初始玩家存档(), 位置: { x: 0, y: 0, z: 0 }, 朝向: 0 } as 玩家存档);
+  const 票甲 = 桥.sign(用户甲, '甲');
+  const 票乙 = 桥.sign(用户乙, '乙');
+  const { instance, port } = await 启动(桥);
+  try {
+    const 连甲 = await 连接(port, 票甲);
+    const 连乙 = await 连接(port, 票乙);
+    const 甲 = await 取玩家(instance, 用户甲);
+    const 乙 = await 取玩家(instance, 用户乙);
+    甲.position = { x: 40, y: 0, z: 0 };
+    乙.position = { x: 0, y: 0, z: 0 };
+    const 接管 = instance.room.街面接管(用户乙, { x: 0.7, z: 0, heading: 0, 型号: 'sedan', 槽: 1, 拽: false });
+    assert.equal(接管.ok, true, `街面接管：${JSON.stringify(接管)}`);
+    const 车id = (接管 as { vehicleId: string }).vehicleId;
+    assert.equal(instance.room.动作(用户乙, 'enter', 车id, 0), true);
+    甲.position = { x: 0.7, y: 0, z: 0 };
+    assert.equal(instance.room.动作(用户甲, 'enter', 车id, 1), true, '两人同乘才能副驾');
+    assert.equal(甲.vehicleSeat, 'passenger');
+    await new Promise(完成 => setTimeout(完成, 1500));
+    const 存档 = await 桥.读取存档(用户甲) as 玩家存档;
+    assert.deepEqual(存档.载具座位, { 载具id: 车id, 座位: 'passenger' }, '副驾也要落库');
+    连甲.ws.close();
+    await new Promise(完成 => setTimeout(完成, 500));
+    const 重连 = await 连接(port, 票甲);
+    const 自身 = 重连.welcome.snapshot.self as 消息;
+    assert.equal(自身.vehicleId, 车id, '副驾下线也必须回到那辆车');
+    assert.equal(自身.vehicleSeat, 'passenger');
+    assert.equal(乙.vehicleSeat, 'driver', '驾驶座不能因为别人重连而丢');
+    重连.ws.close();
+    连乙.ws.close();
   } finally {
     await 关闭服务器(instance);
   }

@@ -2,6 +2,12 @@ import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 电台表 } from '../audio/合成参数.js';
 import { 成就注册表, type 成就定义, type 成就状态 } from '../../shared/domain/成就领域.js';
 import { 分层账户上限 } from '../../shared/domain/经济领域.js';
+import { 区域表, type 区域id } from '../../shared/domain/区域表.js';
+import { 天气参数表, 选择下一天气, 取时刻时段, type 天气类型 } from '../../shared/domain/天气.js';
+import { 取季节日程, 按游戏分钟取季节 } from '../../shared/domain/区域天气.js';
+import { 取载具规格, 取售价, 取登记费 } from '../../shared/domain/车库领域.js';
+import { 一天游戏分钟 } from '../../shared/domain/世界时钟.js';
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 export const 手机存储 = Object.freeze({
   相册: 'leonida.mulanjiyuan',
@@ -27,7 +33,13 @@ export const 手机存储 = Object.freeze({
   屏蔽: 'leonida.phone.blocked',
   音乐收藏: 'leonida.phone.radioFav',
   成就结算: 'leonida.phone.achievementClaims',
-  音量: 'leonida.phone.volume'
+  音量: 'leonida.phone.volume',
+  社交联系人: 'leonida.phone.socialContacts',
+  公告已读: 'leonida.phone.bulletinRead',
+  杂志已读: 'leonida.phone.magazineRead',
+  海报扫描: 'leonida.phone.posterScans',
+  出行服务: 'leonida.phone.rideService',
+  拉黑: 'leonida.phone.rideBan'
 });
 
 export function 夹(值: number, 最小: number, 最大: number): number {
@@ -346,9 +358,9 @@ export function 播放合成铃声(上下文: 音频上下文接口, 定义: 铃
     }
     return () => {
       for (const { 振荡器, 增益 } of 节点) {
-        try { 振荡器.stop(); } catch {}
-        try { 振荡器.disconnect(); } catch {}
-        try { 增益.disconnect(); } catch {}
+        try { 振荡器.stop(); } catch (错误) { 记录静默异常('手机', '提示音清理失败', 错误, { 频控: 200 }); }
+        try { 振荡器.disconnect(); } catch (错误) { 记录静默异常('手机', '提示音清理失败', 错误, { 频控: 200 }); }
+        try { 增益.disconnect(); } catch (错误) { 记录静默异常('手机', '提示音清理失败', 错误, { 频控: 200 }); }
       }
     };
   } catch {
@@ -585,7 +597,7 @@ export function 短信线程视图(存档: Record<string, 短信线程存档>): 
 
 export type 邮件类别 = '广告' | '通知' | '剧情';
 export type 邮件附件 = { 种类: '照片' | '优惠券'; 名称键: string; 数值?: number };
-export type 信件 = { 编号: string; 类别: 邮件类别; 标题键: string; 正文键: string; 发件人键: string; 附件?: 邮件附件; 时间偏移分钟: number };
+export type 信件 = { 编号: string; 类别: 邮件类别; 标题键: string; 正文键: string; 发件人键: string; 附件?: 邮件附件; 参数?: Record<string, string>; 时间偏移分钟: number };
 
 export const 信件表: readonly 信件[] = Object.freeze([
   Object.freeze({ 编号: 'letter-welcome', 类别: '剧情' as const, 标题键: '手机.邮件.信件.欢迎.标题', 正文键: '手机.邮件.信件.欢迎.正文', 发件人键: '手机.邮件.发件人.露西亚', 时间偏移分钟: 2880 }),
@@ -739,6 +751,8 @@ export function 移动应用到(顺序: readonly string[], 编号: string, 目�
   列表.splice(目标, 0, 编号);
   return 列表;
 }
+
+export const 每页应用数 = 8;
 
 export function 分页应用(列表: readonly string[], 每页: number): string[][] {
   const 尺寸 = Math.max(1, Math.floor(每页));
@@ -1069,11 +1083,15 @@ export const 应用品牌表: readonly 应用品牌[] = Object.freeze([
   Object.freeze({ 编号: 'news', 品牌键: '手机.应用.品牌.News', 说明键: '手机.应用.说明.News', 图标: 建图标('线框', ['M4 6h16v13H4z', 'M7 9h10', 'M7 12h10', 'M7 15h7']) }),
   Object.freeze({ 编号: 'ringtones', 品牌键: '手机.应用.品牌.Settings', 说明键: '手机.应用.说明.Settings', 图标: 建图标('线框', ['M5 7h14', 'M5 12h14', 'M5 17h14'], [{ x: 16, y: 7, r: 2 }, { x: 9, y: 12, r: 2 }, { x: 13, y: 17, r: 2 }]) }),
   Object.freeze({ 编号: 'bank', 品牌键: '手机.应用.品牌.BuckMe', 说明键: '手机.应用.说明.BuckMe', 图标: 建图标('线框', ['M3 6h18v12H3z', 'M3 10h18'], [{ x: 7, y: 15, r: 1.7 }]) }),
-  Object.freeze({ 编号: 'music', 品牌键: '手机.应用.品牌.WAiNK', 说明键: '手机.应用.说明.WAiNK', 图标: 建图标('线框', ['M9 17V6l9-2v9'], [{ x: 6.5, y: 17, r: 2.5 }, { x: 15.5, y: 15, r: 2.5 }]) }),
+  Object.freeze({ 编号: 'music', 品牌键: '手机.应用.品牌.电台', 说明键: '手机.应用.说明.电台', 图标: 建图标('线框', ['M9 17V6l9-2v9'], [{ x: 6.5, y: 17, r: 2.5 }, { x: 15.5, y: 15, r: 2.5 }]) }),
   Object.freeze({ 编号: 'travel', 品牌键: '手机.应用.品牌.ScooterBros', 说明键: '手机.应用.说明.ScooterBros', 图标: 建图标('线框', ['M6 16h5l3.5-6.5H19', 'M15 9.5v3'], [{ x: 6, y: 18, r: 2.2 }, { x: 19, y: 18, r: 2.2 }]) }),
   Object.freeze({ 编号: 'missions', 品牌键: '手机.应用.品牌.Gigs', 说明键: '手机.应用.说明.Gigs', 图标: 建图标('线框', ['M4 9h16v11H4z', 'M9 9V5h6v4']) }),
   Object.freeze({ 编号: 'map', 品牌键: '手机.应用.品牌.ViceAtlas', 说明键: '手机.应用.说明.ViceAtlas', 图标: 建图标('线框', ['M3 4h18v16H3z', 'M8 4v16', 'M15 4v16', 'M3 9h18', 'M3 15h18']) }),
-  Object.freeze({ 编号: 'mail', 品牌键: '手机.应用.品牌.Postmark', 说明键: '手机.应用.说明.Postmark', 图标: 建图标('线框', ['M3 6h18v13H3z', 'M3 6l9 7 9-7']) })
+  Object.freeze({ 编号: 'mail', 品牌键: '手机.应用.品牌.Postmark', 说明键: '手机.应用.说明.Postmark', 图标: 建图标('线框', ['M3 6h18v13H3z', 'M3 6l9 7 9-7']) }),
+  Object.freeze({ 编号: 'weather', 品牌键: '手机.应用.品牌.Weather', 说明键: '手机.应用.说明.Weather', 图标: 建图标('剪影', ['M6 16a4 4 0 010-8 5.5 5.5 0 0110.4 1.6A3.6 3.6 0 0116 16z'], [{ x: 18.5, y: 5.5, r: 2.4 }]) }),
+  Object.freeze({ 编号: 'bulletin', 品牌键: '手机.应用.品牌.公告栏', 说明键: '手机.应用.说明.公告栏', 图标: 建图标('线框', ['M4 4h16v12H4z', 'M8 20v-4', 'M16 20v-4', 'M7 8h10', 'M7 11h6']) }),
+  Object.freeze({ 编号: 'magazine', 品牌键: '手机.应用.品牌.杂志', 说明键: '手机.应用.说明.杂志', 图标: 建图标('线框', ['M5 4h11l3 3v13H5z', 'M16 4v3h3', 'M8 9h8', 'M8 12h8', 'M8 15h5']) }),
+  Object.freeze({ 编号: 'waink', 品牌键: '手机.应用.品牌.WAiNK', 说明键: '手机.应用.说明.WAiNK', 图标: 建图标('线框', ['M4 8V4h4', 'M16 4h4v4', 'M20 16v4h-4', 'M8 20H4v-4', 'M8 12h8']) })
 ]);
 
 export function 取应用品牌(编号: string): 应用品牌 | undefined {
@@ -1118,4 +1136,375 @@ export function 应用未读通知数(通知: readonly 通知条目[], 应用: s
 export function 相册容量文案键(已用: number): string {
   const 数量 = Math.max(0, Math.min(相册容量, Math.floor(Number(已用) || 0)));
   return 数量 >= 相册容量 ? '手机.相册.已满' : '手机.相册.容量';
+}
+
+
+export const 天气文案键表: Readonly<Record<天气类型, string>> = Object.freeze({
+  晴: '手机.天气.类型.晴',
+  少云: '手机.天气.类型.少云',
+  多云: '手机.天气.类型.多云',
+  阴: '手机.天气.类型.阴',
+  小雨: '手机.天气.类型.小雨',
+  大雨: '手机.天气.类型.大雨',
+  雷雨: '手机.天气.类型.雷雨',
+  雾: '手机.天气.类型.雾',
+  夜雨: '手机.天气.类型.夜雨'
+});
+
+export function 天气文案键(天气: string): string {
+  return 天气文案键表[天气 as 天气类型] ?? 天气文案键表.晴;
+}
+
+export function 天气降水概率(天气: string): number {
+  const 参数 = 天气参数表[天气 as 天气类型] ?? 天气参数表.晴;
+  if (参数.雨量 > 0) return Math.min(95, Math.round(40 + 参数.雨量 * 55));
+  if (参数.云量 >= 0.7) return 30;
+  if (参数.云量 >= 0.4) return 15;
+  return 5;
+}
+
+export type 天气区域快照 = Readonly<{ 区域id: string; 天气: 天气类型; 已持续秒: number; 保持秒: number; 飓风: boolean }>;
+
+export type 天气快照视图 = Readonly<{
+  种子: number;
+  游戏分钟: number;
+  季节: string;
+  季节日程: string;
+  区域表: readonly 天气区域快照[];
+}>;
+
+function 天气类型合法(值: unknown): 值 is 天气类型 {
+  return typeof 值 === 'string' && Object.hasOwn(天气文案键表, 值);
+}
+
+export function 解析天气快照(原值: unknown): 天气快照视图 | null {
+  if (!原值 || typeof 原值 !== 'object' || Array.isArray(原值)) return null;
+  const 记录 = 原值 as Record<string, unknown>;
+  if (!Array.isArray(记录.区域表) || 记录.区域表.length === 0) return null;
+  const 区域表值 = 记录.区域表.flatMap(项 => {
+    if (!项 || typeof 项 !== 'object') return [];
+    const 区域 = 项 as Record<string, unknown>;
+    if (typeof 区域.区域id !== 'string' || !区域.区域id || !天气类型合法(区域.天气)) return [];
+    return [{
+      区域id: 区域.区域id,
+      天气: 区域.天气,
+      已持续秒: 有限整数(区域.已持续秒, 0),
+      保持秒: 有限整数(区域.保持秒, 0),
+      飓风: 区域.飓风 === true
+    }];
+  });
+  if (!区域表值.length) return null;
+  return Object.freeze({
+    种子: 有限整数(记录.种子, 0),
+    游戏分钟: 有限整数(记录.游戏分钟, 0),
+    季节: typeof 记录.季节 === 'string' ? 记录.季节 : '',
+    季节日程: typeof 记录.季节日程 === 'string' ? 记录.季节日程 : '',
+    区域表: Object.freeze(区域表值)
+  });
+}
+
+export function 玩家区域id(位置: { x: number; z: number } | null | undefined): 区域id {
+  const x = Number(位置?.x);
+  const z = Number(位置?.z);
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return '罪恶都市';
+  const 命中 = 区域表.find(区域 => x >= 区域.bounds.minX && x <= 区域.bounds.maxX && z >= 区域.bounds.minZ && z <= 区域.bounds.maxZ);
+  return 命中?.id ?? '罪恶都市';
+}
+
+export function 次日天气(当前: 天气类型, 种子: number, 区域序: number, 游戏日: number): 天气类型 {
+  const 日 = Math.max(0, Math.floor(Number.isFinite(游戏日) ? 游戏日 : 0));
+  const 日种子 = 有限整数(种子, 0) + Math.max(0, 区域序) * 7919 + (日 + 1) * 104729;
+  return 选择下一天气(当前, 日种子, 取时刻时段(12));
+}
+
+export type 天气展示 = Readonly<{
+  区域键: string;
+  当前天气: 天气类型;
+  次日天气: 天气类型;
+  最高温: number;
+  最低温: number;
+  湿度: number;
+  风速: number;
+  风向度: number;
+  降水概率: number;
+  次日降水概率: number;
+  飓风: boolean;
+  游戏分钟: number;
+}>;
+
+export function 天气展示(快照: 天气快照视图 | null, 位置: { x: number; z: number } | null | undefined, 指定区域?: string): 天气展示 | null {
+  if (!快照) return null;
+  const 指定 = typeof 指定区域 === 'string' && 快照.区域表.some(项 => 项.区域id === 指定区域) ? 指定区域 : '';
+  const 区域id = 指定 || 玩家区域id(位置);
+  const 区域序 = Math.max(0, 区域表.findIndex(区域 => 区域.id === 区域id));
+  const 记录 = 快照.区域表.find(项 => 项.区域id === 区域id) ?? 快照.区域表[0];
+  if (!记录) return null;
+  const 当前 = 记录.天气;
+  const 参数 = 天气参数表[当前] ?? 天气参数表.晴;
+  const 季节 = 按游戏分钟取季节(取季节日程(快照.季节日程), 快照.游戏分钟);
+  const 游戏日 = Math.floor(快照.游戏分钟 / 一天游戏分钟);
+  const 次日 = 次日天气(当前, 快照.种子, 区域序, 游戏日);
+  const 最高温 = Math.round(季节.气温 + 2 - 参数.云量 * 3);
+  const 最低温 = Math.round(最高温 - 5 - 参数.云量 * 2);
+  const 区域定义 = 区域表.find(区域 => 区域.id === 区域id);
+  return Object.freeze({
+    区域键: 区域定义?.地名键 ?? '区域.罪恶都市',
+    当前天气: 当前,
+    次日天气: 次日,
+    最高温,
+    最低温,
+    湿度: Math.round(参数.湿度 * 100),
+    风速: Math.round(参数.风速 * 10) / 10,
+    风向度: Math.round(参数.风向度),
+    降水概率: 天气降水概率(当前),
+    次日降水概率: 天气降水概率(次日),
+    飓风: 记录.飓风,
+    游戏分钟: 快照.游戏分钟
+  });
+}
+
+
+export type 社交联系人 = Readonly<{ 编号: string; 名称键: string; 句柄: string; 时间: number }>;
+
+export function 规整社交联系人(原始: unknown): 社交联系人[] {
+  if (!Array.isArray(原始)) return [];
+  return 原始.flatMap(项 => {
+    if (!项 || typeof 项 !== 'object') return [];
+    const 记录 = 项 as Record<string, unknown>;
+    if (typeof 记录.编号 !== 'string' || !记录.编号 || typeof 记录.名称键 !== 'string' || !记录.名称键) return [];
+    return [{
+      编号: 记录.编号.slice(0, 64),
+      名称键: 记录.名称键.slice(0, 96),
+      句柄: typeof 记录.句柄 === 'string' ? 记录.句柄.slice(0, 64) : '',
+      时间: 有限整数(记录.时间, 0)
+    }];
+  }).slice(0, 50);
+}
+
+export function 追加社交联系人(列表: readonly 社交联系人[], 联系人: 社交联系人): 社交联系人[] {
+  if (列表.some(项 => 项.编号 === 联系人.编号)) return [...列表];
+  return [联系人, ...列表].slice(0, 50);
+}
+
+export type 社交动态 = Readonly<{
+  编号: string;
+  作者键: string;
+  句柄: string;
+  正文键: string;
+  话题: readonly string[];
+  地点键: string;
+  点赞基数: number;
+  评论键: readonly string[];
+  联系人?: Readonly<{ 编号: string; 名称键: string }>;
+  活动?: string;
+  时间偏移分钟: number;
+}>;
+
+export const 社交动态表: readonly 社交动态[] = Object.freeze([
+  Object.freeze({
+    编号: 'snap-fire-crew', 作者键: '手机.社交.作者.市井观察', 句柄: '@have.a.vice.day',
+    正文键: '手机.社交.正文.套蛋', 话题: Object.freeze(['#套蛋', '#皮彻酒廊']), 地点键: '地点.海滨',
+    点赞基数: 11000, 评论键: Object.freeze(['手机.社交.评论.套蛋.1', '手机.社交.评论.套蛋.2']), 时间偏移分钟: 24
+  }),
+  Object.freeze({
+    编号: 'snap-farm-country', 作者键: '手机.社交.作者.手柄党', 句柄: '@leonie_plays',
+    正文键: '手机.社交.正文.农场辖区', 话题: Object.freeze(['#竞速与追逐7', '#农场辖区']), 地点键: '地点.市中心',
+    点赞基数: 8400, 评论键: Object.freeze(['手机.社交.评论.农场.1']),
+    联系人: Object.freeze({ 编号: 'social-leonie', 名称键: '手机.社交.联系人.手柄党' }), 时间偏移分钟: 96
+  }),
+  Object.freeze({
+    编号: 'snap-poster-radio', 作者键: '手机.社交.作者.深夜电台', 句柄: '@afterhours.radio',
+    正文键: '手机.社交.正文.海报电台', 话题: Object.freeze(['#隐藏电台', '#扫码']), 地点键: '地点.市中心',
+    点赞基数: 2300, 评论键: Object.freeze(['手机.社交.评论.电台.1']), 时间偏移分钟: 180
+  }),
+  Object.freeze({
+    编号: 'snap-beach-party', 作者键: '手机.社交.作者.海滩活动', 句柄: '@vice.events',
+    正文键: '手机.社交.正文.海滩派对', 话题: Object.freeze(['#海滨', '#今晚']), 地点键: '地点.海滨',
+    点赞基数: 15600, 评论键: Object.freeze(['手机.社交.评论.派对.1']),
+    联系人: Object.freeze({ 编号: 'social-tammy', 名称键: '手机.社交.联系人.海滩活动' }),
+    活动: 'haibin', 时间偏移分钟: 300
+  }),
+  Object.freeze({
+    编号: 'snap-pitcher-lounge', 作者键: '手机.社交.作者.皮彻酒廊', 句柄: '@pitcher.lounge',
+    正文键: '手机.社交.正文.皮彻酒廊', 话题: Object.freeze(['#体育酒吧', '#全场畅饮']), 地点键: '地点.市中心',
+    点赞基数: 1900, 评论键: Object.freeze(['手机.社交.评论.酒廊.1']), 时间偏移分钟: 420
+  }),
+  Object.freeze({
+    编号: 'snap-hurricane-watch', 作者键: '手机.社交.作者.气象台', 句柄: '@leonida.weather',
+    正文键: '手机.社交.正文.飓风观察', 话题: Object.freeze(['#天气', '#飓风季']), 地点键: '区域.罪恶都市海滩',
+    点赞基数: 4200, 评论键: Object.freeze(['手机.社交.评论.飓风.1']), 时间偏移分钟: 600
+  })
+]);
+
+export function 社交动态列表(现在 = Date.now()): Array<社交动态 & { 时间: number }> {
+  return 社交动态表.map(动态 => ({ ...动态, 时间: 现在 - 动态.时间偏移分钟 * 60000 }))
+    .sort((甲, 乙) => 乙.时间 - 甲.时间);
+}
+
+
+export type 公告类别 = '交通' | '商业' | '文化' | '治安';
+
+export const 公告类别表: readonly { 类别: 公告类别; 标题键: string }[] = Object.freeze([
+  Object.freeze({ 类别: '交通' as const, 标题键: '手机.公告.类别.交通' }),
+  Object.freeze({ 类别: '商业' as const, 标题键: '手机.公告.类别.商业' }),
+  Object.freeze({ 类别: '文化' as const, 标题键: '手机.公告.类别.文化' }),
+  Object.freeze({ 类别: '治安' as const, 标题键: '手机.公告.类别.治安' })
+]);
+
+export type 公告条目 = Readonly<{
+  编号: string;
+  类别: 公告类别;
+  标题键: string;
+  正文键: string;
+  来源键: string;
+  地点id?: string;
+}>;
+
+export const 公告表: readonly 公告条目[] = Object.freeze([
+  Object.freeze({ 编号: 'poster-traffic', 类别: '交通' as const, 标题键: '手机.公告.路况.标题', 正文键: '手机.公告.路况.正文', 来源键: '手机.公告.来源.交通台', 地点id: 'shizhongxin' }),
+  Object.freeze({ 编号: 'poster-crossing', 类别: '交通' as const, 标题键: '手机.公告.路口.标题', 正文键: '手机.公告.路口.正文', 来源键: '手机.公告.来源.市政', 地点id: 'shizhongxin' }),
+  Object.freeze({ 编号: 'poster-cola', 类别: '商业' as const, 标题键: '手机.公告.可乐.标题', 正文键: '手机.公告.可乐.正文', 来源键: '手机.公告.来源.光明可乐', 地点id: 'shizhongxin' }),
+  Object.freeze({ 编号: 'poster-watch', 类别: '商业' as const, 标题键: '手机.公告.腕表.标题', 正文键: '手机.公告.腕表.正文', 来源键: '手机.公告.来源.日内瓦时计', 地点id: 'haibin' }),
+  Object.freeze({ 编号: 'poster-exchange', 类别: '商业' as const, 标题键: '手机.公告.交易所.标题', 正文键: '手机.公告.交易所.正文', 来源键: '手机.公告.来源.光明交易所', 地点id: 'shizhongxin' }),
+  Object.freeze({ 编号: 'poster-theatre', 类别: '文化' as const, 标题键: '手机.公告.剧院.标题', 正文键: '手机.公告.剧院.正文', 来源键: '手机.公告.来源.卢米娜剧院', 地点id: 'shizhongxin' }),
+  Object.freeze({ 编号: 'poster-skyline', 类别: '文化' as const, 标题键: '手机.公告.观光.标题', 正文键: '手机.公告.观光.正文', 来源键: '手机.公告.来源.天际线观光', 地点id: 'matou' }),
+  Object.freeze({ 编号: 'poster-wanted', 类别: '治安' as const, 标题键: '手机.公告.通缉.标题', 正文键: '手机.公告.通缉.正文', 来源键: '手机.公告.来源.罪城警局', 地点id: 'jiaowai' }),
+  Object.freeze({ 编号: 'poster-impound', 类别: '治安' as const, 标题键: '手机.公告.扣押.标题', 正文键: '手机.公告.扣押.正文', 来源键: '手机.公告.来源.扣押场', 地点id: 'jiaowai' })
+]);
+
+export function 筛选公告(列表: readonly 公告条目[], 类别: 公告类别 | '全部'): 公告条目[] {
+  if (类别 === '全部') return [...列表];
+  return 列表.filter(条目 => 条目.类别 === 类别);
+}
+
+
+export type 杂志情报 = Readonly<{ 标题键: string; 地点id?: string; 电台id?: string }>;
+
+export type 杂志文章 = Readonly<{ 编号: string; 标题键: string; 正文键: string; 情报?: 杂志情报 }>;
+
+export type 杂志期号 = Readonly<{ 编号: string; 名称键: string; 期号: string; 封面色相: number; 目录: readonly 杂志文章[] }>;
+
+export const 杂志期号表: readonly 杂志期号[] = Object.freeze([
+  Object.freeze({
+    编号: 'issue-city', 名称键: '手机.杂志.期号.罪城生活', 期号: '第 12 期', 封面色相: 22,
+    目录: Object.freeze([
+      Object.freeze({ 编号: 'issue-city-dining', 标题键: '手机.杂志.文章.小馆.标题', 正文键: '手机.杂志.文章.小馆.正文', 情报: Object.freeze({ 标题键: '手机.杂志.情报.小馆', 地点id: 'haibin' }) }),
+      Object.freeze({ 编号: 'issue-city-lounge', 标题键: '手机.杂志.文章.酒廊.标题', 正文键: '手机.杂志.文章.酒廊.正文', 情报: Object.freeze({ 标题键: '手机.杂志.情报.酒廊', 地点id: 'shizhongxin' }) }),
+      Object.freeze({ 编号: 'issue-city-watch', 标题键: '手机.杂志.文章.腕表.标题', 正文键: '手机.杂志.文章.腕表.正文' })
+    ])
+  }),
+  Object.freeze({
+    编号: 'issue-radio', 名称键: '手机.杂志.期号.调频', 期号: '第 03 期', 封面色相: 200,
+    目录: Object.freeze([
+      Object.freeze({ 编号: 'issue-radio-hidden', 标题键: '手机.杂志.文章.隐藏电台.标题', 正文键: '手机.杂志.文章.隐藏电台.正文', 情报: Object.freeze({ 标题键: '手机.杂志.情报.隐藏电台', 电台id: 'langchao' }) }),
+      Object.freeze({ 编号: 'issue-radio-games', 标题键: '手机.杂志.文章.游戏.标题', 正文键: '手机.杂志.文章.游戏.正文' })
+    ])
+  })
+]);
+
+export function 取杂志期号(编号: string): 杂志期号 | undefined {
+  return 杂志期号表.find(期号 => 期号.编号 === 编号);
+}
+
+export function 规整编号列表(原始: unknown, 上限 = 256): string[] {
+  if (!Array.isArray(原始)) return [];
+  return [...new Set(原始.filter(项 => typeof 项 === 'string' && 项.length > 0 && 项.length <= 64))].slice(-上限) as string[];
+}
+
+
+export type 扫车候选 = Readonly<{ id: string; x: number; z: number; 有司机: boolean; 行驶中: boolean; 型号: string; 距离?: number }>;
+
+export type 扫车结果 = Readonly<{
+  编号: string;
+  型号: string;
+  车种键: string;
+  车价: number;
+  售价: number;
+  登记费: number;
+  锁: '已锁' | '未锁';
+  追踪器: boolean;
+  距离米: number;
+}>;
+
+export function 扫车结果表(候选: readonly 扫车候选[], 已登记: ReadonlySet<string> = new Set()): 扫车结果[] {
+  return 候选.flatMap(项 => {
+    if (!项 || typeof 项 !== 'object') return [];
+    const 型号 = typeof 项.型号 === 'string' && 项.型号 ? 项.型号 : 'sedan';
+    const 规格 = 取载具规格(型号);
+    return [{
+      编号: 项.id,
+      型号,
+      车种键: 规格.名称键,
+      车价: 规格.车价,
+      售价: 取售价(规格),
+      登记费: 取登记费(规格),
+      锁: 项.有司机 ? '已锁' as const : '未锁' as const,
+      追踪器: 已登记.has(项.id),
+      距离米: Math.max(0, Math.round(Number(项.距离) || 0))
+    }];
+  }).sort((甲, 乙) => 甲.距离米 - 乙.距离米).slice(0, 4);
+}
+
+export type 海报扫描点 = Readonly<{ 编号: string; 名称键: string; 区域键: string; 地点id: string; 电台id: string }>;
+
+export const 海报扫描点表: readonly 海报扫描点[] = Object.freeze([
+  Object.freeze({ 编号: 'waink-poster-downtown', 名称键: '手机.WAiNK.海报.市中心', 区域键: '区域.罪恶都市', 地点id: 'shizhongxin', 电台id: 'langchao' }),
+  Object.freeze({ 编号: 'waink-poster-beach', 名称键: '手机.WAiNK.海报.海景大道', 区域键: '区域.罪恶都市', 地点id: 'haibin', 电台id: 'muse' }),
+  Object.freeze({ 编号: 'waink-poster-port', 名称键: '手机.WAiNK.海报.码头', 区域键: '区域.罪恶都市', 地点id: 'matou', 电台id: 'huohua' })
+]);
+
+export type 海报扫描结果 = Readonly<{ ok: boolean; 已扫描: readonly string[]; 电台id?: string }>;
+
+export function 扫描海报(已扫描: readonly string[], 编号: string): 海报扫描结果 {
+  const 点 = 海报扫描点表.find(项 => 项.编号 === 编号);
+  if (!点) return { ok: false, 已扫描 };
+  const 列表 = 规整编号列表([...已扫描, 点.编号]);
+  return { ok: true, 已扫描: 列表, 电台id: 点.电台id };
+}
+
+
+export type 出行渠道 = '现金' | 'BuckMe';
+
+export type 出行服务 = Readonly<{
+  编号: 'zhaowo' | 'rydeme' | 'taxi' | 'bus';
+  名称键: string;
+  说明键: string;
+  渠道: 出行渠道;
+  计价: '距离' | '固定';
+  固定车费: number;
+  跳过费: number;
+  加价: number;
+  车型: 'taxi' | 'bus';
+  可拉黑: boolean;
+}>;
+
+export const 出行服务表: readonly 出行服务[] = Object.freeze([
+  Object.freeze({ 编号: 'taxi' as const, 名称键: '手机.出行.服务.出租', 说明键: '手机.出行.服务.出租说明', 渠道: '现金' as const, 计价: '距离' as const, 固定车费: 0, 跳过费: 100, 加价: 1, 车型: 'taxi' as const, 可拉黑: false }),
+  Object.freeze({ 编号: 'zhaowo' as const, 名称键: '手机.出行.服务.坐我行', 说明键: '手机.出行.服务.坐我行说明', 渠道: '现金' as const, 计价: '距离' as const, 固定车费: 0, 跳过费: 0, 加价: 1.15, 车型: 'taxi' as const, 可拉黑: true }),
+  Object.freeze({ 编号: 'rydeme' as const, 名称键: '手机.出行.服务.RydeMe', 说明键: '手机.出行.服务.RydeMe说明', 渠道: 'BuckMe' as const, 计价: '距离' as const, 固定车费: 0, 跳过费: 100, 加价: 1.3, 车型: 'taxi' as const, 可拉黑: false }),
+  Object.freeze({ 编号: 'bus' as const, 名称键: '手机.出行.服务.公交', 说明键: '手机.出行.服务.公交说明', 渠道: '现金' as const, 计价: '固定' as const, 固定车费: 15, 跳过费: 0, 加价: 0.4, 车型: 'bus' as const, 可拉黑: false })
+]);
+
+export function 取出行服务(编号: string): 出行服务 {
+  return 出行服务表.find(项 => 项.编号 === 编号) ?? 出行服务表[0];
+}
+
+export function 计算服务车费(服务: 出行服务, 估算: 行程估算): number {
+  if (服务.计价 === '固定') return Math.max(0, Math.floor(服务.固定车费));
+  return Math.max(0, Math.floor(估算行程({ x: 0, z: 0 }, { x: 估算.距离米, z: 0 }, 服务.加价).车费));
+}
+
+export type 拉黑记录 = Readonly<{ 到: number; 原因键: string }>;
+
+export function 规整拉黑(原始: unknown): 拉黑记录 | null {
+  if (!原始 || typeof 原始 !== 'object') return null;
+  const 记录 = 原始 as Record<string, unknown>;
+  const 到 = Number(记录.到);
+  if (!Number.isFinite(到) || 到 <= 0) return null;
+  return { 到, 原因键: typeof 记录.原因键 === 'string' ? 记录.原因键 : '手机.出行.拉黑.抢车' };
+}
+
+export function 剩余拉黑毫秒(记录: 拉黑记录 | null, 现在 = Date.now()): number {
+  if (!记录) return 0;
+  return Math.max(0, 记录.到 - 现在);
 }

@@ -32,8 +32,8 @@ export function 摇杆意图(向量) {
   return {
     前进: Math.max(0, y),
     后退: Math.max(0, -y),
-    右移: Math.max(0, x),
-    左移: Math.max(0, -x)
+    右转: Math.max(0, x),
+    左转: Math.max(0, -x)
   };
 }
 

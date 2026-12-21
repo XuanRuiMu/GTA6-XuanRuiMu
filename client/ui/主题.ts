@@ -1,3 +1,4 @@
+import { 写本地, 记录静默异常 } from '../../shared/domain/静默异常.js';
 export type 外观模式 = '深色' | '浅色' | '跟随系统';
 export type 实际主题 = 'dark' | 'light';
 
@@ -28,16 +29,16 @@ export function 应用外观(模式: unknown): 实际主题 {
   try {
     document.documentElement.setAttribute('data-theme', 主题);
     document.documentElement.style.colorScheme = 主题;
-  } catch {}
+  } catch (错误) { 记录静默异常('外观', '主题属性应用失败', 错误, { 频控: 60 }); }
   return 主题;
 }
 
 export function 保存外观模式(模式: unknown): 外观模式 {
   const 规范 = 规范外观模式(模式);
-  try { localStorage.setItem(外观键, 规范); } catch {}
+  写本地(外观键, 规范);
   const 主题 = 应用外观(规范);
   通知外观变更(规范);
-  try { window.dispatchEvent(new CustomEvent('leonida:theme', { detail: { 模式: 规范, 主题 } })); } catch {}
+  try { window.dispatchEvent(new CustomEvent('leonida:theme', { detail: { 模式: 规范, 主题 } })); } catch (错误) { 记录静默异常('外观', '主题事件派发失败', 错误, { 频控: 60 }); }
   return 规范;
 }
 
@@ -70,7 +71,7 @@ export function 初始化外观(): 外观模式 {
         应用外观(新);
         通知外观变更(新);
       });
-    } catch {}
+    } catch (错误) { 记录静默异常('外观', '深色订阅失败', 错误, { 频控: 1 }); }
   }
   通知外观变更(模式);
   return 模式;
@@ -113,7 +114,7 @@ export function 应用可访问性偏好(偏好: unknown, 系统偏好减少动�
       根.style?.setProperty?.('--subtitle-font-size', `${字幕字号像素(归一)}px`);
       globalThis.window?.dispatchEvent?.(new CustomEvent(可访问性变更事件, { detail: 归一 }));
     }
-  } catch {}
+  } catch (错误) { 记录静默异常('外观', '可访问性属性应用失败', 错误, { 频控: 60 }); }
   return 归一;
 }
 
@@ -137,7 +138,7 @@ export function 初始化可访问性(): 可访问性偏好 {
         if (事件.key !== 可访问性存储键) return;
         响应系统();
       });
-    } catch {}
+    } catch (错误) { 记录静默异常('外观', '减少动效订阅失败', 错误, { 频控: 1 }); }
   }
   return 偏好;
 }

@@ -1,4 +1,5 @@
 import { 取文本, 订阅语言变更 } from '../locales/index.js';
+import { 创建自绘下拉 } from './自绘下拉.js';
 import { 可改键动作, 取动作定义 } from '../input/动作.js';
 import {
   动作键,
@@ -86,23 +87,25 @@ function 滑块行(选项: { id: string; 键: string; 值: number; 最小: numbe
 }
 
 function 选择行(id: string, 键: string, 选项表: Array<[string, string]>, 当前: string, 变更: (值: string) => void): HTMLLabelElement {
-  const 选择 = document.createElement('select');
-  选择.id = id;
-  for (const [值, 文案] of 选项表) {
-    const 项 = document.createElement('option');
-    项.value = 值;
-    项.textContent = 文案;
-    if (值 === 当前) 项.selected = true;
-    选择.appendChild(项);
-  }
-  选择.addEventListener('change', () => 变更(选择.value));
+  let 当前值 = 当前;
+  const 控件 = 创建自绘下拉({
+    编号: id,
+    取选项: () => 选项表.map(([值, 文案]) => ({ 值: 值, 文案 })),
+    取值: () => 当前值,
+    变更: (选择) => { 当前值 = 选择.值; 变更(选择.值); }
+  });
   const 行 = document.createElement('label');
-  行.append(document.createTextNode(取文本(键)), 选择);
+  行.append(document.createTextNode(取文本(键)), 控件.触发器);
   return 行;
 }
 
 function 保存触屏(部分: Record<string, unknown>): void {
   保存触屏参数({ ...读取触屏参数(), ...部分 });
+  window.dispatchEvent(new Event('leonida:输入参数变更'));
+}
+
+function 保存鼠标(部分: Record<string, unknown>): void {
+  保存鼠标参数({ ...读取鼠标参数(), ...部分 });
   window.dispatchEvent(new Event('leonida:输入参数变更'));
 }
 
@@ -143,7 +146,14 @@ function 构建内容(): HTMLElement[] {
     刻度: 鼠标灵敏度刻度.map((_, 序号) => 取文本(`设置.输入.档位${序号 + 1}`))
   }));
   内容.push(开关行('settings-input-invert-y', '设置.输入.反转Y', 鼠标.反转Y, (值) => 保存鼠标参数({ ...读取鼠标参数(), 反转Y: 值 })));
-  内容.push(开关行('settings-input-pointer-lock', '设置.输入.指针锁', 鼠标.指针锁, (值) => 保存鼠标参数({ ...读取鼠标参数(), 指针锁: 值 })));
+  内容.push(开关行('settings-input-pointer-lock', '设置.输入.指针锁', 鼠标.指针锁, (值) => 保存鼠标({ 指针锁: 值 })));
+  内容.push(选择行(
+    'settings-input-aim-mode',
+    '设置.输入.瞄准模式',
+    [['按住', 取文本('设置.输入.瞄准模式.按住')], ['切换', 取文本('设置.输入.瞄准模式.切换')]],
+    鼠标.瞄准模式,
+    (值) => 保存鼠标({ 瞄准模式: 值 })
+  ));
 
   内容.push(建标题('设置.输入.触屏'));
   内容.push(滑块行({
@@ -176,6 +186,26 @@ function 构建内容(): HTMLElement[] {
     显示: (值) => Number(值).toFixed(2),
     变更: (值) => 保存触屏({ 摇杆死区: 值 })
   }));
+  内容.push(滑块行({
+    id: 'settings-input-longpress-ms',
+    键: '设置.输入.长按阈值',
+    值: 触屏.长按阈值毫秒,
+    最小: 输入参数范围.长按阈值毫秒.最小,
+    最大: 输入参数范围.长按阈值毫秒.最大,
+    步长: 输入参数范围.长按阈值毫秒.步长,
+    显示: (值) => `${Math.round(值)} ms`,
+    变更: (值) => 保存触屏({ 长按阈值毫秒: 值 })
+  }));
+  内容.push(滑块行({
+    id: 'settings-input-longpress-px',
+    键: '设置.输入.长按位移',
+    值: 触屏.长按位移像素,
+    最小: 输入参数范围.长按位移像素.最小,
+    最大: 输入参数范围.长按位移像素.最大,
+    步长: 输入参数范围.长按位移像素.步长,
+    显示: (值) => `${Math.round(值)} px`,
+    变更: (值) => 保存触屏({ 长按位移像素: 值 })
+  }));
   内容.push(选择行(
     'settings-input-stick-hand',
     '设置.输入.摇杆位置',
@@ -186,6 +216,20 @@ function 构建内容(): HTMLElement[] {
   内容.push(开关行('settings-input-split', '设置.输入.分屏控制', 触屏.分屏控制, (值) => 保存触屏({ 分屏控制: 值 })));
   内容.push(开关行('settings-input-double-tap', '设置.输入.双击冲刺', 触屏.双击冲刺, (值) => 保存触屏({ 双击冲刺: 值 })));
   内容.push(开关行('settings-input-crouch-toggle', '设置.输入.潜行切换', 触屏.潜行切换, (值) => 保存触屏({ 潜行切换: 值 })));
+  内容.push(开关行('settings-input-aim-button', '设置.输入.显示瞄准按钮', 触屏.显示瞄准按钮, (值) => 保存触屏({ 显示瞄准按钮: 值 })));
+  内容.push(选择行(
+    'settings-input-aim-semantics',
+    '设置.输入.瞄准按钮语义',
+    [
+      ['点击切换', 取文本('设置.输入.瞄准按钮语义.点击切换')],
+      ['长按按住', 取文本('设置.输入.瞄准按钮语义.长按按住')],
+      ['混合', 取文本('设置.输入.瞄准按钮语义.混合')]
+    ],
+    触屏.瞄准按钮语义,
+    (值) => 保存触屏({ 瞄准按钮语义: 值 })
+  ));
+  内容.push(开关行('settings-input-ads-fire', '设置.输入.一键开镜开火', 触屏.一键开镜开火, (值) => 保存触屏({ 一键开镜开火: 值 })));
+  内容.push(开关行('settings-input-interact-button', '设置.输入.显示交互按钮', 触屏.显示交互按钮, (值) => 保存触屏({ 显示交互按钮: 值 })));
 
   内容.push(建标题('设置.输入.改键'));
   内容.push(建说明('设置.输入.改键说明'));

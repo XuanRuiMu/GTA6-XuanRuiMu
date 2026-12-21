@@ -574,3 +574,7 @@ export function 世界帧间隔(原始秒: unknown, 缩放: unknown): number {
   const 基 = Number.isFinite(原) && 原 > 0 ? Math.min(世界帧间隔边界.上限秒, Math.max(世界帧间隔边界.下限秒, 原)) : 世界帧间隔边界.下限秒;
   return 基 * 钳制时间缩放(缩放);
 }
+
+export const 模拟步长边界 = Object.freeze({ 最小秒: 1 / 240, 默认秒: 1 / 60, 最大秒: 1 / 30 });
+
+export const 模拟补偿边界 = Object.freeze({ 最大补偿步数: 4 });

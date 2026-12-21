@@ -17,10 +17,16 @@ function 擒拿事件(房间: 世界房间, id: string) {
   return 房间.取出事件(id).filter(项 => 项.type === 'combat:grab');
 }
 
+function 推进编排毫秒(房间: 世界房间, 毫秒: number): void {
+  const 次数 = Math.max(1, Math.ceil(毫秒 / 50));
+  for (let 序 = 0; 序 < 次数; 序 += 1) 房间.推进(0.05);
+}
+
 test('擒拿锁喉_正面抓取是擒拿不是锁喉', () => {
   const { 房间, 乙 } = 建房间('擒拿-正面');
   乙.position = { x: 0, y: 0, z: 1 };
   assert.equal(房间.动作('a', 'combat:grab'), true);
+  推进编排毫秒(房间, 200);
   const 事件 = 擒拿事件(房间, 'a');
   assert.equal(事件.length, 1);
   assert.equal(事件[0]!.payload!.锁喉, false, '正面必须走普通擒拿');
@@ -33,6 +39,7 @@ test('擒拿锁喉_背面抓取是锁喉', () => {
   const { 房间, 乙 } = 建房间('擒拿-背面');
   乙.position = { x: 0, y: 0, z: -1 };
   assert.equal(房间.动作('a', 'combat:grab'), true);
+  推进编排毫秒(房间, 200);
   const 事件 = 擒拿事件(房间, 'a');
   assert.equal(事件[0]!.payload!.锁喉, true, '背后必须走锁喉');
   const 目标状态 = (房间 as unknown as { 近战表: Map<string, { 阶段: string; 锁喉中: boolean }> }).近战表.get('b')!;
@@ -51,6 +58,7 @@ test('擒拿锁喉_指定背面目标按 id 也走锁喉', () => {
   const { 房间, 乙 } = 建房间('擒拿-指定');
   乙.position = { x: 0, y: 0, z: -0.9 };
   assert.equal(房间.动作('a', 'combat:grab', 'b'), true);
+  推进编排毫秒(房间, 200);
   assert.equal(擒拿事件(房间, 'a')[0]!.payload!.锁喉, true);
 });
 
@@ -65,6 +73,7 @@ test('擒拿锁喉_目标被拉开超过脱离距离后擒拿自动终止', () =
   const { 房间, 乙 } = 建房间('擒拿-脱离');
   乙.position = { x: 0, y: 0, z: 1 };
   assert.equal(房间.动作('a', 'combat:grab'), true);
+  推进编排毫秒(房间, 200);
   乙.position = { x: 0, y: 0, z: 擒拿参数.脱离距离米 + 2 };
   房间.推进(0.05);
   const 持有 = (房间 as unknown as { 近战表: Map<string, { 阶段: string }> }).近战表.get('a')!;

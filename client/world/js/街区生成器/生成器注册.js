@@ -1,6 +1,7 @@
 import { 滨海运河生成器 } from './滨海运河生成器.js';
 import { 网格街区生成器 } from './网格街区生成器.js';
 import { 区域索引, 垂直切片 } from '../../../../shared/domain/区域表.js';
+import { 记录静默异常 } from '../../../../shared/domain/静默异常.js';
 
 export const 生成器表 = Object.freeze({
   '滨海运河': 滨海运河生成器,
@@ -16,7 +17,7 @@ function 读参数() {
     const 参数 = new URLSearchParams(globalThis.location?.search || '');
     const 值 = 参数.get('世界切片') ?? 参数.get('worldSlice');
     if (值 !== null) return 值;
-  } catch {}
+  } catch (错误) { 记录静默异常('街区', '查询参数解析失败', 错误, { 频控: 1 }); }
   try {
     return globalThis.localStorage?.getItem(开关键) ?? null;
   } catch {

@@ -69,19 +69,23 @@ function 断言页面特征(编号: string): void {
   if (编号 === 'photos') assert.ok(内容().textContent.includes(中文表['手机.暂无照片']));
   if (编号 === 'friends') assert.ok(内容().textContent.includes(中文表['好友.暂无']));
   if (编号 === 'missions') assert.ok(内容().textContent.includes(中文表['任务.暂无任务']));
-  if (编号 === 'travel') assert.equal(内容().dataset.phoneTravelCount, '5');
+  if (编号 === 'travel') assert.equal(内容().dataset.phoneTravelCount, '4');
   if (编号 === 'camera') assert.equal(内容().dataset.phoneCameraCount, String(镜头预设.length));
   if (编号 === 'news') assert.ok(内容().textContent.includes(中文表['手机.新闻.海滨标题']));
   if (编号 === 'ringtones') assert.ok(内容().textContent.includes(中文表['手机.铃声.说明']));
   if (编号 === 'bank') assert.ok(内容().querySelector('.phone-bank'));
-  if (编号 === 'shorts') assert.ok(内容().querySelector('.phone-shorts'));
+  if (编号 === 'shorts') assert.ok(内容().querySelector('.phone-shorts'), '短视频应用要落在视频页而不是动态页');
   if (编号 === 'music') assert.equal(内容().dataset.phoneMusic, 'ready');
   if (编号 === 'map') assert.ok(内容().querySelector('canvas'));
   if (编号 === 'messages') assert.ok(内容().querySelectorAll('.phone-msg-row').length >= 3);
   if (编号 === 'mail') assert.ok(内容().querySelectorAll('.phone-mail-row').length >= 4);
+  if (编号 === 'weather') assert.equal(内容().querySelector('.phone-weather')?.dataset.weatherState, '离线');
+  if (编号 === 'bulletin') assert.ok(Number(内容().querySelector('.phone-bulletin-list')?.dataset.bulletinCount) >= 1);
+  if (编号 === 'magazine') assert.ok(Number(内容().querySelector('.phone-magazine-covers')?.dataset.magazineCount) >= 1);
+  if (编号 === 'waink') assert.ok(内容().querySelector('.phone-waink'));
 }
 
-test('矩阵_打开_十三个应用页均渲染标题与页面特征', () => {
+test('矩阵_打开_十七应用页均渲染标题与页面特征', () => {
   上线();
   for (const 应用 of 应用清单) {
     打开(应用.编号);
@@ -359,7 +363,7 @@ test('矩阵_地图_放置与删除自定义标记', () => {
 
 test('矩阵_出行_选择目的地显示估价并下单写入历史', () => {
   打开('travel');
-  assert.equal(内容().dataset.phoneTravelCount, '5');
+  assert.equal(内容().dataset.phoneTravelCount, '4');
   const 目的地 = 内容().querySelectorAll('button').find(项 => 项.dataset.rideDest === 'haibin');
   assert.ok(目的地);
   目的地.click();
@@ -369,8 +373,8 @@ test('矩阵_出行_选择目的地显示估价并下单写入历史', () => {
   const 下单 = 按钮('[data-ride-order]');
   assert.ok(下单);
   下单.click();
-  assert.ok(内容().querySelector('.phone-ride-history'));
-  assert.ok(内容().querySelectorAll('.phone-ride-record').length >= 1);
+  assert.ok(内容().querySelector('.phone-ride-progress'));
+  assert.equal(内容().querySelector('.phone-ride-progress')?.dataset.rideStatus, '派车');
 });
 
 test('矩阵_任务_分类筛选切换后列表随之变化', () => {
@@ -425,10 +429,14 @@ test('矩阵_主屏_分页与重排顺序持久化', () => {
   assert.equal(第一页.length, 8);
   按钮('[data-phone-pager="next"]')?.click();
   const 第二页 = 内容().querySelectorAll('button').filter(项 => 项.dataset.phoneApp);
-  assert.equal(第二页.length, 5);
+  assert.equal(第二页.length, 8);
+  按钮('[data-phone-pager="next"]')?.click();
+  const 第三页 = 内容().querySelectorAll('button').filter(项 => 项.dataset.phoneApp);
+  assert.equal(第三页.length, 1);
+  按钮('[data-phone-pager="prev"]')?.click();
   按钮('[data-phone-pager="prev"]')?.click();
   按钮('[data-phone-reorder]')?.click();
-  assert.equal(内容().querySelectorAll('.phone-reorder-row').length, 13);
+  assert.equal(内容().querySelectorAll('.phone-reorder-row').length, 17);
   内容().querySelectorAll('button').find(项 => 项.dataset.phoneMoveApp === 'photos' && 项.dataset.phoneMove === '1')?.click();
   const 首位 = 内容().querySelectorAll('button').filter(项 => 项.dataset.phoneApp)[0];
   assert.equal(首位.dataset.phoneApp, 'messages');
@@ -443,6 +451,7 @@ test('矩阵_主屏_分页与重排顺序持久化', () => {
 test('矩阵_短视频_点赞计数与分享提示', () => {
   界面.派发({ type: 'leonida:world-event', detail: { type: 'rob:started', actorId: 'other', payload: { x: 4, z: 470 } } });
   打开('shorts');
+  内容().querySelectorAll('button').find(项 => 项.dataset.socialTab === '视频')?.click();
   const 点赞 = 按钮('.phone-shorts-like');
   assert.ok(点赞);
   assert.equal(点赞.getAttribute('aria-pressed'), 'false');
@@ -482,3 +491,237 @@ test('矩阵_相册_无渲染画布时拍照入口禁用且空态提示', () => 
 });
 
 after(() => { 手机.销毁(); 界面.恢复(); });
+
+test('矩阵_天气_读服务端快照渲染当前与次日', () => {
+  界面.世界客户端({
+    快照: {
+      room: {
+        区域天气: {
+          种子: 91357, 游戏分钟: 1500, 季节: '夏', 季节日程: '亚热带',
+          区域表: [{ 区域id: '罪恶都市', 天气: '小雨', 已持续秒: 60, 保持秒: 200, 飓风: false }]
+        }
+      }
+    }
+  });
+  打开('weather');
+  const 区 = 内容().querySelector('.phone-weather');
+  assert.equal(区?.dataset.weatherState, '就绪');
+  assert.equal(区?.dataset.weatherCurrent, '小雨');
+  assert.ok(区?.dataset.weatherNext);
+  assert.ok(内容().textContent.includes(中文表['手机.天气.次日']));
+  assert.ok(内容().textContent.includes('°'));
+  界面.世界客户端({});
+});
+
+test('矩阵_社交_加为联系人与标注活动', () => {
+  打开('shorts');
+  内容().querySelectorAll('button').find(项 => 项.dataset.socialTab === '动态')?.click();
+  const 加 = 内容().querySelectorAll('button').find(项 => 项.dataset.socialContact);
+  assert.ok(加, '应有可加为联系人的动态');
+  const 编号 = 加?.dataset.socialContact;
+  加?.click();
+  assert.ok(内容().querySelector('.phone-social-contacts'));
+  assert.ok(内容().textContent.includes(中文表['手机.社交.已加联系人'].split('{名称}')[0]));
+  assert.ok(内容().querySelectorAll('button').find(项 => 项.dataset.socialContact === 编号)?.disabled);
+  const 标 = 内容().querySelectorAll('button').find(项 => 项.dataset.socialMark);
+  assert.ok(标);
+  标?.click();
+  assert.ok(内容().textContent.includes(中文表['手机.社交.已标注'].split('{名称}')[0]));
+});
+
+test('矩阵_公告_筛选与详情标注', () => {
+  打开('bulletin');
+  const 全部数 = Number(内容().querySelector('.phone-bulletin-list')?.dataset.bulletinCount);
+  assert.ok(全部数 >= 4);
+  内容().querySelectorAll('button').find(项 => 项.dataset.bulletinCategory === '治安')?.click();
+  assert.equal(Number(内容().querySelector('.phone-bulletin-list')?.dataset.bulletinCount), 2);
+  内容().querySelectorAll('button').find(项 => 项.dataset.bulletin)?.click();
+  assert.ok(内容().querySelector('.phone-bulletin-detail'));
+  内容().querySelectorAll('button').find(项 => 项.dataset.bulletinMark)?.click();
+  assert.ok(内容().textContent.includes(中文表['手机.社交.已标注'].split('{名称}')[0]));
+});
+
+test('矩阵_杂志_封面到目录到正文', () => {
+  打开('magazine');
+  assert.equal(内容().querySelector('.phone-magazine-covers')?.dataset.magazineCount, '2');
+  内容().querySelectorAll('button').find(项 => 项.dataset.magazineCover === 'issue-city')?.click();
+  assert.ok(内容().querySelector('.phone-magazine-toc'));
+  内容().querySelectorAll('button').find(项 => 项.dataset.magazineToc === 'issue-city-dining')?.click();
+  assert.ok(内容().querySelector('.phone-magazine-article'));
+  assert.ok(内容().textContent.includes(中文表['手机.杂志.情报']));
+});
+
+test('矩阵_WAiNK_扫车结果与登记', () => {
+  const 全局 = globalThis as unknown as { __game?: unknown };
+  const 原 = 全局.__game;
+  全局.__game = { trafficSystem: { cars: [], 取可接管车辆: () => [{ id: 'traffic:1', x: 0, z: 0, 有司机: false, 行驶中: false, 型号: 'taxi', 距离: 9 }] } };
+  界面.世界客户端({
+    车库快照: () => ({ 现金: 0, 上限: 0, 车位: [{ 载具id: 'v1', 车型名: '轿车', 车种: '轿车', 状态: '世界', 状态文本: '', 改装摘要: '', 已投保: false, 已装追踪器: false, 售价: 100, 登记费: 560 }] }),
+    登记载具: () => true,
+    发送动作: () => {}
+  });
+  打开('waink');
+  assert.equal(内容().querySelector('.phone-waink')?.dataset.wainkScan, '1');
+  assert.ok(内容().textContent.includes(中文表['手机.WAiNK.登记费']));
+  const 登记 = 内容().querySelectorAll('button').find(项 => 项.dataset.wainkRegister);
+  assert.ok(登记);
+  登记?.click();
+  assert.ok(内容().textContent.includes(中文表['手机.WAiNK.登记已提交']));
+  全局.__game = 原;
+  界面.世界客户端({});
+});
+
+test('矩阵_出行_服务切换与公交固定价', () => {
+  打开('travel');
+  内容().querySelectorAll('button').find(项 => 项.dataset.rideService === 'bus')?.click();
+  assert.equal(内容().querySelectorAll('button').find(项 => 项.dataset.rideService === 'bus')?.getAttribute('aria-selected'), 'true');
+  const 行 = 内容().querySelectorAll('button').find(项 => 项.dataset.rideDest === 'haibin');
+  assert.ok(行?.textContent.includes('$15'));
+  assert.ok(内容().textContent.includes(中文表['手机.出行.渠道']));
+});
+
+test('矩阵_出行_付费只认服务端确认', () => {
+  const 发送: Array<{ 动作: string; 参数?: Record<string, unknown> }> = [];
+  界面.世界客户端({
+    任务列表: () => [],
+    完成度: () => null,
+    银行存款: () => true,
+    银行取款: () => true,
+    发送动作: (动作: string, 参数?: Record<string, unknown>) => { 发送.push({ 动作, 参数 }); }
+  });
+  上线();
+  打开('travel');
+  const 实例 = 手机 as unknown as {
+    叫车: (目的地id: string) => void;
+    叫车会话: { 状态: string } | null;
+    结算行程: (跳过: boolean) => void;
+    出行状态: string;
+    出行历史: unknown[];
+  };
+  实例.叫车('haibin');
+  assert.ok(实例.叫车会话);
+  实例.叫车会话!.状态 = '到达';
+  const 前 = 实例.出行历史.length;
+  实例.结算行程(false);
+  assert.equal(实例.出行状态, 中文表['手机.出行.等待服务端']);
+  assert.equal(发送.filter(项 => 项.动作 === 'ride:pay').length, 0, '回执前不得发送');
+  界面.跑定时器();
+  const 车费请求 = [...发送].reverse().find(项 => 项.动作 === 'ride:pay');
+  assert.ok(车费请求, '应把车费提交给服务端');
+  assert.equal(typeof 车费请求?.参数?.金额, 'number');
+  assert.equal(实例.出行历史.length, 前, '服务端未确认时不得写行程历史');
+  assert.equal(实例.出行状态, 中文表['手机.出行.等待服务端']);
+  界面.派发({ type: 'leonida:world-event', detail: { type: 'ride:paid', actorId: 'me', payload: { 金额: 55 } } });
+  assert.equal(实例.出行历史.length, 前 + 1);
+  assert.equal(实例.出行状态, 中文表['手机.出行.已支付']);
+});
+
+test('矩阵_出行_派车有车即在途无车即可见失败', () => {
+  const 全局 = globalThis as unknown as { __game?: unknown };
+  const 原 = 全局.__game;
+  const 实例 = 手机 as unknown as {
+    叫车: (目的地id: string) => void;
+    推进叫车: () => void;
+    叫车会话: { 状态: string; 车槽: number; 搜索次数: number } | null;
+  };
+  界面.世界客户端({ 任务列表: () => [], 完成度: () => null, 银行存款: () => true, 银行取款: () => true, 发送动作: () => {} });
+  上线();
+  全局.__game = { trafficSystem: { cars: [{ slot: 7, bodyType: 'taxi', edge: { sx: 0, sz: -100, dx: 0, dz: 1, rx: 1, rz: 0, len: 600 }, lane: 0, s: 50, x: 0, z: 50, speed: 8 }] } };
+  打开('travel');
+  内容().querySelectorAll('button').find(项 => 项.dataset.rideService === 'taxi')?.click();
+  实例.叫车('haibin');
+  实例.推进叫车();
+  assert.equal(实例.叫车会话?.状态, '在途', `位置=${JSON.stringify((实例 as unknown as { 位置: unknown }).位置)} 会话=${JSON.stringify(实例.叫车会话)}`);
+  assert.equal(实例.叫车会话?.车槽, 7);
+  全局.__game = { trafficSystem: { cars: [] } };
+  打开('travel');
+  实例.叫车('haibin');
+  实例.推进叫车();
+  实例.推进叫车();
+  实例.推进叫车();
+  assert.equal(实例.叫车会话?.状态, '无车');
+  assert.ok(内容().querySelector('[data-ride-retry]'));
+  全局.__game = 原;
+  界面.世界客户端({});
+});
+
+test('矩阵_出行_派车不限来向且250m内取最近', () => {
+  const 全局 = globalThis as unknown as { __game?: unknown };
+  const 原 = 全局.__game;
+  const 实例 = 手机 as unknown as { 叫车: (目的地id: string) => void; 推进叫车: () => void; 叫车会话: { 状态: string; 车槽: number } | null };
+  界面.世界客户端({ 任务列表: () => [], 完成度: () => null, 银行存款: () => true, 银行取款: () => true, 发送动作: () => {} });
+  上线();
+  全局.__game = { trafficSystem: { cars: [
+    { slot: 11, bodyType: 'taxi', edge: { sx: 0, sz: 0, dx: 0, dz: 1, rx: 1, rz: 0, len: 400 }, lane: 0, s: 240, x: 0, z: 240, speed: 8 },
+    { slot: 12, bodyType: 'taxi', edge: { sx: 0, sz: 0, dx: 0, dz: 1, rx: 1, rz: 0, len: 400 }, lane: 0, s: 300, x: 0, z: 300, speed: 8 }
+  ] } };
+  打开('travel');
+  内容().querySelectorAll('button').find(项 => 项.dataset.rideService === 'taxi')?.click();
+  (实例 as unknown as { 位置: { x: number; z: number } }).位置 = { x: 0, z: 0 };
+  实例.叫车('haibin');
+  实例.推进叫车();
+  assert.equal(实例.叫车会话?.状态, '在途');
+  assert.equal(实例.叫车会话?.车槽, 11, `应选 250m 内最近的一辆，不限制来向；位置=${JSON.stringify((实例 as unknown as { 位置: unknown }).位置)}`);
+  const 选中车 = (全局.__game as { trafficSystem: { cars: Array<Record<string, unknown>> } }).trafficSystem.cars.find(车 => 车.slot === 11)!;
+  assert.equal((选中车.预约 as { 阶段: string }).阶段, '前往', '选中后应写入预约');
+  assert.deepEqual((选中车.预约 as { 目标: unknown }).目标, { x: 0, z: 0 });
+  实例.叫车会话!.状态 = '到达';
+  (实例 as unknown as { 结算行程: (跳过: boolean) => void }).结算行程(false);
+  assert.equal(选中车.预约, null, '结算后必须清预约');
+  全局.__game = 原;
+  界面.世界客户端({});
+});
+
+test('矩阵_出行_到达态退出路径都清预约', () => {
+  const 全局 = globalThis as unknown as { __game?: unknown };
+  const 原 = 全局.__game;
+  const 实例 = 手机 as unknown as {
+    叫车: (目的地id: string) => void;
+    推进叫车: () => void;
+    推进到达监护: () => void;
+    结算行程: (跳过: boolean) => void;
+    叫车会话: { 状态: string; 车槽: number; 到达时刻: number } | null;
+    位置: { x: number; z: number };
+    出行历史: unknown[];
+    出行状态: string;
+  };
+  const 发送: string[] = [];
+  界面.世界客户端({ 任务列表: () => [], 完成度: () => null, 银行存款: () => true, 银行取款: () => true, 发送动作: (动作: string) => { 发送.push(动作); } });
+  上线();
+  const 造车 = () => ({ slot: 21, bodyType: 'taxi', edge: { sx: 0, sz: 0, dx: 0, dz: 1, rx: 1, rz: 0, len: 600 }, lane: 0, s: 30, x: 0, z: 30, speed: 8 });
+  const 打开并到达 = () => {
+    全局.__game = { trafficSystem: { cars: [造车()] } };
+    打开('travel');
+    内容().querySelectorAll('button').find(项 => 项.dataset.rideService === 'taxi')?.click();
+    实例.位置 = { x: 0, z: 0 };
+    实例.叫车('haibin');
+    实例.推进叫车();
+    实例.叫车会话!.状态 = '到达';
+    (实例.叫车会话 as unknown as { 到达时刻: number }).到达时刻 = Date.now();
+    return (全局.__game as { trafficSystem: { cars: Array<Record<string, unknown>> } }).trafficSystem.cars[0];
+  };
+  const 车甲 = 打开并到达();
+  车甲.预约 = { 目标: { x: 0, z: 0 }, 阶段: '停车' };
+  (实例.叫车会话 as unknown as { 到达时刻: number }).到达时刻 = Date.now() - 61000;
+  实例.推进到达监护();
+  assert.equal(车甲.预约, null, '超时应清预约');
+  assert.equal(实例.叫车会话, null, '超时应会话置空');
+  assert.equal(实例.出行状态, 中文表['手机.出行.已超时']);
+  const 车乙 = 打开并到达();
+  车乙.预约 = { 目标: { x: 0, z: 0 }, 阶段: '停车' };
+  实例.位置 = { x: 120, z: 0 };
+  实例.推进到达监护();
+  assert.equal(车乙.预约, null, '离开应清预约');
+  assert.equal(实例.出行状态, 中文表['手机.出行.已离开']);
+  const 车丙 = 打开并到达();
+  车丙.预约 = { 目标: { x: 0, z: 0 }, 阶段: '停车' };
+  const 前 = 实例.出行历史.length;
+  实例.结算行程(false);
+  界面.跑定时器();
+  assert.equal(车丙.预约, null, '支付前清预约');
+  界面.派发({ type: 'leonida:world-event', detail: { type: 'ride:paid', actorId: 'me', payload: { 金额: 55 } } });
+  界面.派发({ type: 'leonida:world-event', detail: { type: 'ride:paid', actorId: 'me', payload: { 金额: 55 } } });
+  assert.equal(实例.出行历史.length, 前 + 1, '只记一次行程');
+  全局.__game = 原;
+  界面.世界客户端({});
+});

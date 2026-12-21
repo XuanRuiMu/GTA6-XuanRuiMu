@@ -26,7 +26,7 @@ const 占位符名 = (文本: string): string[] => [...文本.matchAll(/\{[^}]+\
 
 test('手机应用注册表_包含全部页面且拒绝未知编号', () => {
   const 注册表 = new 手机应用注册表();
-  assert.deepEqual(注册表.列表().map(应用 => 应用.编号), ['photos', 'friends', 'missions', 'travel', 'camera', 'news', 'ringtones', 'bank', 'shorts', 'music', 'map', 'messages', 'mail']);
+  assert.deepEqual(注册表.列表().map(应用 => 应用.编号), ['photos', 'friends', 'missions', 'travel', 'camera', 'news', 'ringtones', 'bank', 'shorts', 'music', 'map', 'messages', 'mail', 'weather', 'bulletin', 'magazine', 'waink']);
   assert.equal(注册表.获取('news')?.标题键, '手机.新闻');
   assert.equal(注册表.获取('missing'), undefined);
 });
@@ -324,11 +324,11 @@ test('取款机与短视频文案_两套语言齐全且占位符一致', () => {
     assert.notEqual(英文表[名称], 名称);
   }
   assert.ok(中文表['取款机.靠近'].includes('{名称}'));
-  assert.ok(英文表['取款机.靠近'].includes('{name}'));
+  assert.ok(英文表['取款机.靠近'].includes('{名称}'));
   assert.ok(中文表['取款机.成功'].includes('{金额}'));
-  assert.ok(英文表['取款机.成功'].includes('{amount}'));
+  assert.ok(英文表['取款机.成功'].includes('{金额}'));
   assert.ok(中文表['手机.短视频.进度'].includes('{当前}') && 中文表['手机.短视频.进度'].includes('{总数}'));
-  assert.ok(英文表['手机.短视频.进度'].includes('{current}') && 英文表['手机.短视频.进度'].includes('{total}'));
+  assert.ok(英文表['手机.短视频.进度'].includes('{当前}') && 英文表['手机.短视频.进度'].includes('{总数}'));
 });
 
 test('手机系统源码_取款机与短视频接线复用真实协议且无硬编码文案', () => {
@@ -619,11 +619,11 @@ test('短视频_由真实事件生成且时长与点赞基数合法', () => {
   assert.deepEqual(生成短视频(9, [], 6000), []);
 });
 
-test('默认顺序_十三应用全覆盖且与品牌表一致', () => {
-  assert.equal(默认应用顺序.length, 13);
+test('默认顺序_十七应用全覆盖且与品牌表一致', () => {
+  assert.equal(默认应用顺序.length, 17);
   assert.deepEqual([...默认应用顺序], 应用品牌表.map(项 => 项.编号));
   assert.deepEqual(new Set(默认应用顺序), new Set(new 手机应用注册表().列表().map(项 => 项.编号)));
-  assert.equal(new Set(默认应用顺序).size, 13);
+  assert.equal(new Set(默认应用顺序).size, 17);
 });
 
 test('文案文件_手机与银行至少两百条中英文且与既有键区分', () => {
@@ -652,4 +652,15 @@ test('触控目标_手机新增控件最小高度不低于可访问下限', () =
     assert.ok(Number(高度[1]) >= 触控下限, `触控目标过小：${名}`);
   }
   assert.ok(样式.includes('.phone-hint'));
+});
+
+test('出行占位符_渲染后不留花括号', () => {
+  for (const 键 of ['手机.出行.跳过行程', '手机.出行.支付车费'] as const) {
+    for (const 表 of [中文表, 英文表]) {
+      const 原文 = 表[键];
+      assert.ok(原文.includes('{车费}'), `占位符缺失：${键}`);
+      const 渲染 = 原文.split('{车费}').join('$35');
+      assert.ok(!/[{}]/.test(渲染), `残留花括号：${键}`);
+    }
+  }
 });

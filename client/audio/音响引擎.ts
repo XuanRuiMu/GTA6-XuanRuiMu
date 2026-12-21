@@ -22,6 +22,7 @@ import { 空间增益, 多普勒倍率 } from './空间.js';
 import { 生成电台节目, 取电台定义, 循环电台, 电台编号, type 电台节目 } from './电台.js';
 import { 判定地面材质, type 地面材质 } from '../../shared/domain/手感参数.js';
 import { 夹取 } from './合成/随机.js';
+import { 记录静默异常, 读本地 } from '../../shared/domain/静默异常.js';
 
 export type 三维 = { x: number; y: number; z: number };
 
@@ -278,10 +279,8 @@ export class 音响引擎 {
     });
     窗口.addEventListener('blur', () => this.挂起());
     窗口.addEventListener('focus', () => { if (this.已解锁) this.恢复(); });
-    try {
-      const 已存 = localStorage.getItem('leonida.sound');
-      if (已存 === '0') this.静音状态 = true;
-    } catch { }
+    const 已存 = 读本地('leonida.sound');
+    if (已存 === '0') this.静音状态 = true;
   }
 
   设置静音(静音: boolean): void {
@@ -292,7 +291,7 @@ export class 音响引擎 {
   应用设置(设置: unknown): void {
     let 值 = 设置;
     if (!值 || typeof 值 !== 'object') {
-      try { 值 = JSON.parse(localStorage.getItem('leonida.audio') || '{}'); } catch { return; }
+      try { 值 = JSON.parse(读本地('leonida.audio') || '{}'); } catch (错误) { 记录静默异常('音响', '本地设置解析失败', 错误); return; }
     }
     if (!值 || typeof 值 !== 'object') return;
     const 表 = 值 as Record<string, unknown>;
@@ -500,7 +499,7 @@ export class 音响引擎 {
         增益.gain.cancelScheduledValues(停时刻);
         增益.gain.setTargetAtTime(0.0001, 停时刻, 停止淡出秒);
         源.stop(停时刻 + 停止淡出秒 * 3);
-      } catch { }
+      } catch (错误) { 记录静默异常('音响', '停止淡出失败', 错误, { 频控: 200 }); }
     });
     return true;
   }
@@ -964,7 +963,7 @@ export class 音响引擎 {
       this.载具.声像.disconnect();
       this.载具.湿声.disconnect();
       this.载具.增益.disconnect();
-    } catch { }
+    } catch (错误) { 记录静默异常('音响', '释放载具声部失败', 错误, { 频控: 200 }); }
     this.载具 = null;
     this.声部池.释放('载具', 载具声部键);
     this.活动声部.delete(载具声部键);
@@ -976,7 +975,7 @@ export class 音响引擎 {
     while (this.警笛声部.length > 目标数量) {
       const 声部 = this.警笛声部.pop();
       if (!声部) break;
-      try { 声部.源.stop(); 声部.源.disconnect(); 声部.滤波.disconnect(); 声部.增益.disconnect(); 声部.声像.disconnect(); 声部.湿声.disconnect(); } catch { }
+      try { 声部.源.stop(); 声部.源.disconnect(); 声部.滤波.disconnect(); 声部.增益.disconnect(); 声部.声像.disconnect(); 声部.湿声.disconnect(); } catch (错误) { 记录静默异常('音响', '释放警笛声部失败', 错误, { 频控: 200 }); }
     }
     if (!this.上下文) return;
     while (this.警笛声部.length < 目标数量) {
@@ -1046,7 +1045,7 @@ export class 音响引擎 {
         try {
           增益.gain.setTargetAtTime(0, 时刻, 环境交叉秒 * 0.25);
           源.stop(时刻 + 环境交叉秒);
-        } catch { }
+        } catch (错误) { 记录静默异常('音响', '环境源停止失败', 错误, { 频控: 200 }); }
       }
       this.环境源[名] = null;
       this.环境增益[名] = null;
@@ -1112,10 +1111,10 @@ export class 音响引擎 {
         const 增益 = 源.context;
         void 增益;
         源.stop(时刻 + 0.2);
-      } catch { }
+      } catch (错误) { 记录静默异常('音响', '关闭电台源失败', 错误, { 频控: 60 }); }
     }
     for (const 节点 of this.电台节点) {
-      try { 节点.stop(); 节点.disconnect(); } catch { }
+      try { 节点.stop(); 节点.disconnect(); } catch (错误) { 记录静默异常('音响', '释放电台节点失败', 错误, { 频控: 200 }); }
     }
     this.电台节点 = [];
     const 窗口 = typeof window !== 'undefined' ? window : null;
@@ -1134,7 +1133,7 @@ export class 音响引擎 {
     this.电台开启 = true;
     this.关闭电台源();
     for (const 节点 of this.电台节点) {
-      try { 节点.stop(); 节点.disconnect(); } catch { }
+      try { 节点.stop(); 节点.disconnect(); } catch (错误) { 记录静默异常('音响', '释放电台节点失败', 错误, { 频控: 200 }); }
     }
     this.电台节点 = [];
     const 时刻 = 上下文.currentTime;
@@ -1181,20 +1180,20 @@ export class 音响引擎 {
     const 源 = this.电台播放源;
     this.电台播放源 = null;
     if (源) {
-      try { 源.stop(); 源.disconnect(); } catch { }
+      try { 源.stop(); 源.disconnect(); } catch (错误) { 记录静默异常('音响', '释放播放源失败', 错误, { 频控: 200 }); }
     }
   }
 
   挂起(): void {
     if (!this.上下文 || this.挂起中) return;
     this.挂起中 = true;
-    try { void this.上下文.suspend(); } catch { }
+    try { void this.上下文.suspend(); } catch (错误) { 记录静默异常('音响', '挂起上下文失败', 错误, { 频控: 60 }); }
   }
 
   恢复(): void {
     if (!this.上下文) return;
     this.挂起中 = false;
-    try { void this.上下文.resume(); } catch { }
+    try { void this.上下文.resume(); } catch (错误) { 记录静默异常('音响', '恢复上下文失败', 错误, { 频控: 60 }); }
   }
 
   dispose(): void {
@@ -1206,20 +1205,20 @@ export class 音响引擎 {
     this.关闭电台();
     this.关闭载具声部();
     for (const 声部 of this.警笛声部) {
-      try { 声部.源.stop(); 声部.源.disconnect(); } catch { }
+      try { 声部.源.stop(); 声部.源.disconnect(); } catch (错误) { 记录静默异常('音响', '释放警笛声部失败', 错误, { 频控: 200 }); }
     }
     this.警笛声部 = [];
     for (const 停 of this.活动声部.values()) {
-      try { 停(); } catch { }
+      try { 停(); } catch (错误) { 记录静默异常('音响', '停止活动声部失败', 错误, { 频控: 200 }); }
     }
     this.活动声部.clear();
     this.声部池.清空();
     for (const 名 of ['城市', '室内', '人群'] as const) {
-      try { this.环境源[名]?.stop(); this.环境源[名]?.disconnect(); } catch { }
+      try { this.环境源[名]?.stop(); this.环境源[名]?.disconnect(); } catch (错误) { 记录静默异常('音响', '释放环境源失败', 错误, { 频控: 200 }); }
     }
     const 上下文 = this.上下文;
     if (上下文) {
-      try { void 上下文.close(); } catch { }
+      try { void 上下文.close(); } catch (错误) { 记录静默异常('音响', '关闭上下文失败', 错误, { 频控: 20 }); }
     }
     this.上下文 = null;
     this.context = null;
@@ -1269,7 +1268,7 @@ function 释放节点(声部: 一次性声部): void {
     声部.增益.disconnect();
     声部.声像.disconnect();
     声部.湿声.disconnect();
-  } catch { }
+  } catch (错误) { 记录静默异常('音响', '清理声部链失败', 错误, { 频控: 200 }); }
 }
 
 function 读取当前武器(): string {

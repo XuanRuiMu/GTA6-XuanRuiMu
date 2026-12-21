@@ -1,4 +1,5 @@
 import * as 意图 from '../input/意图.js';
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 const 面板编号们 = ['pause-panel', 'settings-panel', 'tutorial-panel', 'phone-system', 'fullmap-modal', 'social-panel'];
 const 认证层编号们 = ['entry-screen', 'auth-screen'];
@@ -136,7 +137,7 @@ let 守卫生效 = false;
 
 function 压守卫(): void {
   if (守卫生效) return;
-  try { history.pushState({ 里奥尼达守卫: 1 }, '', location.href); 守卫生效 = true; } catch {}
+  try { history.pushState({ 里奥尼达守卫: 1 }, '', location.href); 守卫生效 = true; } catch (错误) { 记录静默异常('界面', '历史守卫压栈失败', 错误, { 频控: 1 }); }
 }
 
 function 同步齿轮(): void {

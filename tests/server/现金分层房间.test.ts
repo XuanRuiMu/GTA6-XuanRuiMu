@@ -18,15 +18,15 @@ function 总额(玩家: 玩家状态): number {
 }
 
 test('分层房间_任务奖励超过口袋上限自动进入BuckMe', () => {
-  const { 房间, 玩家 } = 建房({ 现金: 500 });
+  const { 房间, 玩家 } = 建房({ 现金: 9500 });
   assert.equal(房间.动作('a', 'mission:accept', 'welcome-vice-city'), true);
   玩家.position = { x: -1858.3, y: 0, z: -2986.6 };
   assert.equal(房间.动作('a', 'mission:complete'), true);
   玩家.position = { x: -1853, y: 0, z: -2991 };
   assert.equal(房间.动作('a', 'mission:complete'), true);
-  assert.equal(总额(玩家), 1250);
+  assert.equal(总额(玩家), 10250);
   assert.equal(玩家.cash, 口袋现金上限);
-  assert.equal(玩家.bank, 1250 - 口袋现金上限);
+  assert.equal(玩家.bank, 10250 - 口袋现金上限);
   const 快照 = 房间.快照('a').self!;
   assert.equal(快照.cash, 玩家.cash);
   assert.equal(快照.bank, 玩家.bank);
@@ -64,14 +64,14 @@ test('分层房间_存款只接受口袋现金并进入BuckMe', () => {
   assert.equal(玩家.cash, 400);
 });
 
-test('分层房间_取款不得让口袋超过999', () => {
-  const { 房间, 玩家 } = 建房({ 现金: 400, 银行: 5000 });
+test('分层房间_取款不得让口袋超过口袋上限', () => {
+  const { 房间, 玩家 } = 建房({ 现金: 400, 银行: 20000 });
   玩家.position = { x: 商店表['BianLiDian'].x, y: 0, z: 商店表['BianLiDian'].z };
-  assert.equal(房间.动作('a', 'bank:withdraw', 599), true);
-  assert.equal(玩家.cash, 999);
-  assert.equal(玩家.bank, 5000 - 599);
+  assert.equal(房间.动作('a', 'bank:withdraw', 9599), true);
+  assert.equal(玩家.cash, 9999);
+  assert.equal(玩家.bank, 20000 - 9599);
   assert.equal(房间.动作('a', 'bank:withdraw', 1), false, '口袋已满不能再取');
-  assert.equal(玩家.cash, 999);
+  assert.equal(玩家.cash, 9999);
 });
 
 test('分层房间_六星死亡按比例掉落口袋且不动BuckMe', () => {

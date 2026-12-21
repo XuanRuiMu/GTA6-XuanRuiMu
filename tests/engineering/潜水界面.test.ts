@@ -96,7 +96,7 @@ test('水下生态_存在鱼群珊瑚光柱颗粒且只在潜水模式显示', (
 });
 
 test('潜水文案_中英文键位一致且不是键名回显', () => {
-  for (const 键 of ['潜水.标题', '潜水.氧气', '潜水.下潜', '潜水.上浮', '潜水.进入', '潜水.发现']) {
+  for (const 键 of ['潜水.标题', '潜水.氧气', '潜水.下潜', '潜水.上浮', '潜水.发现']) {
     assert.equal(typeof zh文本[键 as keyof typeof zh文本], 'string', 键);
     assert.equal(typeof en文本[键 as keyof typeof en文本], 'string', 键);
     assert.notEqual(zh文本[键 as keyof typeof zh文本], 键);

@@ -21,7 +21,7 @@ const 命中率 = (武器, 档位) => {
   return 命中 / 400;
 };
 
-const 修前命中率 = 武器 => {
+const 修前命中率 = () => {
   const 起点 = { x: 0, y: 1.6, z: 0 };
   const 目标 = { x: 0, z: 30 };
   let 命中 = 0;
@@ -59,7 +59,7 @@ for (const 编号 of ['smg', 'pistol', 'rifle']) {
 
 function 修前行(编号, 武器) {
   const 枪响率 = 1 / 射击间隔(武器);
-  const 率 = 修前命中率(武器);
+  const 率 = 修前命中率();
   const 冲击 = 街面命中参数.枪击冲击;
   console.log(`修前 ${编号}：三档无差别 → 发/秒 ${枪响率.toFixed(2)}，30m 命中率 ${(率 * 100).toFixed(1)}%，单发伤害 ${武器.damage}，每发冲击 ${冲击}，每发扣血 ${扣血(冲击).toFixed(2)}（普通枪战无后坐）`);
 }

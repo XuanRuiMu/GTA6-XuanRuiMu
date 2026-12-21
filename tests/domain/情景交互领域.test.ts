@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import {
   选取锁定目标,
   生成选项,
@@ -13,15 +12,23 @@ import {
   原因键,
   type 情景目标
 } from '../../shared/domain/情景交互领域.js';
+import { 文本 as zh文本 } from '../../client/locales/zh-CN.js';
+import { 文本 as en文本 } from '../../client/locales/en-US.js';
 
-const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
-const 文案表 = new Map(
-  readFileSync(`${项目根}临时文件/XHGC-GTA6还原/新增文案/I-21.md`, 'utf8')
-    .split('\n')
-    .map(行 => 行.trim())
-    .filter(行 => 行.includes('|'))
-    .map(行 => [行.split('|')[0].trim(), 行.split('|')[1].trim()])
-);
+const 中文文案: Record<string, string> = zh文本;
+const 英文文案: Record<string, string> = en文本;
+
+function 语言包定义键(路径: URL): string[] {
+  const 源 = readFileSync(路径, 'utf8');
+  const 键正则 = /(?:^|,)\s*'((?:[^'\\]|\\.)*)'\s*:/gm;
+  const 键们: string[] = [];
+  let 匹 = 键正则.exec(源);
+  while (匹 !== null) {
+    键们.push(匹[1]);
+    匹 = 键正则.exec(源);
+  }
+  return 键们;
+}
 
 const 路人 = (x: number, z: number, 恐慌 = false): 情景目标 => ({ id: `ped:${x}:${z}`, 类别: '路人', 名称键: '情境.名称.路人', 位置: { x, z }, 恐慌中: 恐慌 });
 const 店员 = (店面id = 'BianLiDian'): 情景目标 => ({ id: `shop:${店面id}`, 类别: '店员', 名称键: '商店.便利店', 位置: { x: 0, z: 2 }, 店面id });
@@ -117,12 +124,10 @@ test('情景交互_六类交互各自结算出实际效果', () => {
   assert.equal(安抚.效果, '平静');
   assert.ok(安抚.半径 > 0);
 
-  const 回骂 = 结算情景('挑衅', 路人(0, 3), { 随机值: 0.1 });
-  assert.equal(回骂.效果, '回骂');
+  const 回骂 = 结算情景('挑衅', 路人(0, 3));
+  assert.equal(回骂.效果, '回骂', '挑衅交给 R5 的挑衅领域统一分级，情景侧只剩「回骂」一种结算');
   assert.ok(回骂.持续秒 > 0);
-  const 恼跑 = 结算情景('挑衅', 路人(0, 3), { 随机值: 0.9 });
-  assert.equal(恼跑.效果, '恐慌');
-  assert.ok(恼跑.持续秒 > 回骂.持续秒);
+  assert.equal(回骂.服务端动作, null, '挑衅由 street:provoke 上行，不走情景的服务端动作');
 
   const 抢劫 = 结算情景('抢劫', 店员('DangPu'));
   assert.equal(抢劫.效果, '抢劫');
@@ -153,7 +158,7 @@ test('情景交互_空目标结算为无效且不产生服务端动作', () => {
   assert.equal(结算情景('威胁', 警察()).效果, '无效');
 });
 
-test('情景交互_所有文案键都在新增文案清单里', () => {
+test('情景交互_所有文案键都在语言包真源里齐全双语唯一且非空', () => {
   const 键们 = new Set<string>([
     ...Object.values(选项名称键),
     ...Object.values(身份键表),
@@ -162,16 +167,34 @@ test('情景交互_所有文案键都在新增文案清单里', () => {
   const 目标们 = [路人(0, 3), 店员(), 动物(), 玩家目标(), 载具(), 警察(), null];
   for (const 动作 of ['威胁', '安抚', '挑衅', '抢劫', '抚摸', '同伴招募', '同伴遣散'] as const) {
     for (const 目标 of 目标们) {
-      键们.add(结算情景(动作, 目标, { 随机值: 0.1 }).提示键);
-      键们.add(结算情景(动作, 目标, { 随机值: 0.9 }).提示键);
+      键们.add(结算情景(动作, 目标).提示键);
     }
   }
   for (const 目标 of 目标们) for (const 选项 of 生成选项(目标, { 持械: true, 已组队: true })) {
     键们.add(选项.名称键);
     if (选项.原因键) 键们.add(选项.原因键);
   }
+  for (const 目标 of 目标们) if (目标) 键们.add(目标.名称键);
   键们.add('情境.距离');
   键们.add('情境.提示.锁定无目标');
   键们.add('情境.设置.键位');
-  for (const 键 of 键们) assert.ok(文案表.has(键), `新增文案缺 ${键}`);
+
+  const 中文定义 = 语言包定义键(new URL('../../client/locales/zh-CN.ts', import.meta.url));
+  const 英文定义 = 语言包定义键(new URL('../../client/locales/en-US.ts', import.meta.url));
+  assert.equal(中文定义.length, new Set(中文定义).size, 'zh-CN 语言包存在重复键定义');
+  assert.equal(英文定义.length, new Set(英文定义).size, 'en-US 语言包存在重复键定义');
+  assert.equal(中文定义.length, Object.keys(中文文案).length, 'zh-CN 语言包源码键数与导出表不一致');
+  assert.equal(英文定义.length, Object.keys(英文文案).length, 'en-US 语言包源码键数与导出表不一致');
+  assert.deepEqual([...Object.keys(英文文案)].sort(), [...Object.keys(中文文案)].sort(), '中英语言包键集不一致');
+
+  for (const 键 of 键们) {
+    assert.ok(Object.hasOwn(中文文案, 键), `zh-CN 语言包缺文案键 ${键}`);
+    assert.ok(Object.hasOwn(英文文案, 键), `en-US 语言包缺文案键 ${键}`);
+    assert.ok(中文文案[键].trim().length > 0, `zh-CN 文案键 ${键} 值为空`);
+    assert.ok(英文文案[键].trim().length > 0, `en-US 文案键 ${键} 值为空`);
+    assert.notEqual(中文文案[键], 键, `zh-CN 文案键 ${键} 的值等于键名`);
+    assert.notEqual(英文文案[键], 键, `en-US 文案键 ${键} 的值等于键名`);
+    assert.equal(中文定义.filter(项 => 项 === 键).length, 1, `zh-CN 语言包里键 ${键} 定义了多次`);
+    assert.equal(英文定义.filter(项 => 项 === 键).length, 1, `en-US 语言包里键 ${键} 定义了多次`);
+  }
 });

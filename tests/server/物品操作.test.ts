@@ -4,7 +4,6 @@ import { 世界房间 } from '../../server/world/世界房间.js';
 import { 初始玩家存档, 导出玩家存档, 从存档创建玩家, 卡路里参数 } from '../../shared/domain/玩家状态.js';
 import { 加入物品, 取数量, 已用格, 物品栏参数 } from '../../shared/domain/物品栏.js';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
-import { 校验和 } from '../../shared/domain/存档.js';
 
 function 建房() {
   const 现在 = { 值: 4_000_000 };
@@ -26,10 +25,6 @@ function 塞满(玩家: { 物品栏: { 槽: Array<{ 物品id: string; 数量: nu
 function 掉落们(房间: 世界房间): Array<{ id: string; 物品id: string; 数量: number; x: number; z: number; 到期: number }> {
   const 房间快照 = 房间.快照('p1').room as { 掉落物?: Array<{ id: string; 物品id: string; 数量: number; x: number; z: number; 到期: number }> } | undefined;
   return 房间快照?.掉落物 ?? [];
-}
-
-function 空任务存档(): Record<string, unknown> {
-  return { 版本: 1, 活动任务: null, 任务: {}, 已错过: [] };
 }
 
 test('使用_食物回血与卡路里并扣一件', () => {
@@ -195,26 +190,25 @@ test('存档_拆分层随导出与重连一致恢复', () => {
   assert.equal(取数量(复生.物品栏, 'food'), 8);
 });
 
-test('存档_手动读档带回分层与丢弃后件数', () => {
+test('存档_手动读档只读回执不覆盖分层与丢弃后的背包', () => {
   const { 房间, 玩家 } = 建房();
   放(玩家, 'food', 8);
   assert.equal(房间.动作('p1', 'item:split', 'food', 0, undefined, 3), true);
   assert.equal(房间.动作('p1', 'item:drop', 'food', 1, undefined, 3), true);
   assert.deepEqual(掉落们(房间).map(项 => 项.数量), [3]);
-  const 内容 = {
+  const 袋前 = 玩家.物品栏.槽.map(槽 => ({ ...槽 }));
+  const 槽位快照 = {
+    ...初始玩家存档(),
+    cash: 100,
     位置: { x: 120, y: 0, z: -340 },
-    朝向: 0,
-    现金: 100,
-    武器: { fists: { magazine: 0, reserve: 0 } },
-    收藏: [],
-    原生任务存档: 空任务存档(),
-    背包: [{ 物品: 'food', 数量: 6 }, { 物品: 'food', 数量: 2 }]
+    物品栏: { 槽: [{ 物品id: 'food', 数量: 6 }, { 物品id: 'food', 数量: 2 }] }
   };
-  const 结果 = 房间.恢复存档('p1', { 版本: 1, 校验: 校验和(JSON.stringify(内容)), 内容 });
+  const 结果 = 房间.查看存档槽位('p1', '1', 槽位快照);
   assert.equal(结果.ok, true);
   if (!结果.ok) return;
-  assert.ok(结果.回执.恢复.includes('物品栏'));
-  assert.deepEqual(玩家.物品栏.槽, [{ 物品id: 'food', 数量: 6 }, { 物品id: 'food', 数量: 2 }]);
+  assert.equal(结果.回执.权威, '服务端');
+  assert.deepEqual(结果.回执.位置, { x: 120, y: 0, z: -340 });
+  assert.deepEqual(玩家.物品栏.槽, 袋前, '只读读档不得用槽位物品栏覆盖在线背包');
 });
 
 test('协议_解析物品消息并拒绝越界字段', () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { 可步入场所序列, 在一体内, 解算一体移动 } from '../../shared/domain/可步入楼栋.js';
-import { 室内场所表, 房间中心 } from '../../shared/domain/室内场所.js';
+import { 室内场所表, 房间中心, 出入口规则表 } from '../../shared/domain/室内场所.js';
 import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 场所入口离门米, 场所入口注册表, 场所入口坐标, 出行地点表, 解析场所入口, 解析出行地点 } from '../../shared/domain/场所入口.js';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
@@ -58,6 +58,21 @@ test('协议层_场所入口传送消息不再被丢弃', () => {
   assert.deepEqual(解析客户端消息(JSON.stringify({ type: 'world:teleport', destination: 入口.id })), { type: 'world:teleport', destination: 入口.id });
   assert.equal(解析客户端消息(JSON.stringify({ type: 'world:teleport', destination: '场所入口:不存在的场所' })), null);
   assert.deepEqual(解析客户端消息(JSON.stringify({ type: 'world:teleport', destination: 'haibin' })), { type: 'world:teleport', destination: 'haibin' });
+});
+
+test('场所入口_出入口规则集中定义且离门距离来自规则表', () => {
+  assert.equal(场所入口离门米, 出入口规则表.正门.门外距离);
+  for (const 编号 of 可步入场所序列) {
+    const 场所 = 室内场所表[编号];
+    const 正门 = 场所.出入口.find((出) => 出.种类 === '正门');
+    assert.ok(正门, `${编号} 缺少正门`);
+    assert.equal(正门.可通行, 出入口规则表.正门.可通行);
+    assert.equal(正门.门外距离, 出入口规则表.正门.门外距离);
+    for (const 出 of 场所.出入口) {
+      assert.equal(出.可通行, 出入口规则表[出.种类].可通行, `${编号} ${出.种类} 可通行口径不符`);
+      assert.equal(出.门外距离, 出入口规则表[出.种类].门外距离, `${编号} ${出.种类} 门外距离口径不符`);
+    }
+  }
 });
 
 test('场所入口_沿门洞直走能进入室内且步子不被挡死', () => {

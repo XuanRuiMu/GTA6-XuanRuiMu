@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
-import { 世界房间 } from '../../server/world/世界房间.js';
+import { 世界房间, 乘车服务表, 乘车车费 } from '../../server/world/世界房间.js';
 
 type 载具条目 = { id: string; position: { x: number; y: number; z: number }; heading: number; variant: string; seats?: number };
 function 内部载具(room: 世界房间, id: string): 载具条目 {
@@ -17,7 +17,7 @@ import { 城市边界, 约束世界坐标, 解析目的地, 是水域坐标, 水
 import { 潜水参数, 水域目的地注册表, 解析水域目的地 } from '../../shared/domain/潜水领域.js';
 import { 场所入口注册表, 解析场所入口 } from '../../shared/domain/场所入口.js';
 import { 原生任务表 } from '../../shared/domain/任务数据.js';
-import { 室内场所表, 房间中心, 房间旋转, 室内出门世界点, 室内输入参数 } from '../../shared/domain/室内场所.js';
+import { 室内场所表, 房间中心, 房间旋转, 世界位置转局部 } from '../../shared/domain/室内场所.js';
 import { 移动输入过期默认毫秒 } from '../../shared/domain/移动输入参数.js';
 
 function 进入潜水(room: 世界房间, id: string) {
@@ -67,17 +67,17 @@ test('场所入口_传送落到门外街面且发事件_未知入口与冷却被
   assert.equal(room.动作('a', 'world:teleport', 入口.id), false);
 });
 
-test('场所入口_室内状态下拒绝传送避免服务端位置被室内局部坐标吞掉', () => {
+test('场所入口_室内状态下传送照常生效且室内标记随位置重新推导', () => {
   const room = new 世界房间();
   const 玩家 = room.加入('a', '甲', null);
   const 场所 = 室内场所表['shang-dian-bianli'];
   玩家.position = { ...入门位置(场所) };
   assert.equal(room.提交输入('a', 基础输入(1, { 室内: 造室内(场所, 0, -4) })), true);
-  assert.ok(玩家.室内);
-  const 前 = { ...玩家.position };
-  assert.equal(room.动作('a', 'world:teleport', 场所入口注册表[0]!.id), false);
-  assert.deepEqual(玩家.position, 前);
-  assert.ok(玩家.室内);
+  assert.equal(玩家.室内?.场所, 场所.id, '走进房间后服务端必须自己认出在室内');
+  const 入口 = 解析场所入口(场所入口注册表[0]!.id)!;
+  assert.equal(room.动作('a', 'world:teleport', 入口.id), true);
+  assert.deepEqual({ x: 玩家.position.x, z: 玩家.position.z }, { x: 入口.x, z: 入口.z });
+  assert.equal(玩家.室内, null, '传送到街面后室内标记必须由几何推导清空，而不是被局部坐标留下');
 });
 
 test('角色动作_服务端计算并广播且客户端不能伪造载具驾驶', () => {
@@ -459,8 +459,9 @@ test('潜水_死亡清理模式氧气并重连不漂移', () => {
   assert.equal(玩家.position.y, -2.2);
   assert.equal(玩家.氧气, 潜水参数.最大氧气);
   assert.equal(玩家.垂直输入, 0);
+  const 落库档 = room.存档('a');
   room.离开('a');
-  const 重连 = room.加入('a', '甲', room.存档('a'));
+  const 重连 = room.加入('a', '甲', 落库档);
   assert.deepEqual(重连.position, { x: 原位置.x, y: -2.2, z: 原位置.z });
   assert.equal(重连.本地模式, 'person');
   assert.equal(重连.氧气, 潜水参数.最大氧气);
@@ -1328,7 +1329,7 @@ test('进入载具_任务飞机实体可登机并计入载具名', () => {
 });
 
 function 入门位置(场所: typeof 室内场所表[string]) {
-  return { x: 场所.门.x + Math.sin(场所.门.朝向) * 1.2, y: 0, z: 场所.门.z + Math.cos(场所.门.朝向) * 1.2 };
+  return { x: 场所.门.x - Math.sin(场所.门.朝向) * 1.2, y: 0, z: 场所.门.z - Math.cos(场所.门.朝向) * 1.2 };
 }
 function 造室内(场所: typeof 室内场所表[string], 局部x = 0, 局部z = -4) {
   return { 场所: 场所.id, x: 局部x, z: 局部z, heading: 1, 旋转: 房间旋转(场所), 半宽: 场所.房间.宽 / 2, 半深: 场所.房间.深 / 2, 中心: 房间中心(场所) };
@@ -1337,66 +1338,105 @@ function 基础输入(序号: number, 补: Record<string, unknown> = {}) {
   return { sequence: 序号, clientTime: 序号, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 4, vehicleMode: 'person' as const, ...补 };
 }
 
-test('室内_服务端保存局部坐标且世界位置冻结', () => {
+test('室内_局部坐标由服务端按世界位置现算且世界位置不再冻结', () => {
   const room = new 世界房间();
   const player = room.加入('a', '甲', null);
   const 场所 = 室内场所表['shang-dian-bianli'];
   player.position = { ...入门位置(场所) };
-  const 室内 = 造室内(场所);
-  assert.equal(room.提交输入('a', 基础输入(1, { moveX: 1, moveY: 1, 室内 })), true);
+  assert.equal(room.提交输入('a', 基础输入(1, { moveX: 1, moveY: 1 })), true);
   const 快照 = room.快照('a');
   assert.equal(快照.self?.室内?.场所, 场所.id);
-  assert.ok(Math.abs((快照.self?.室内?.x ?? 0) - 室内.x) < 1e-9);
-  assert.ok(Math.abs((快照.self?.室内?.z ?? 0) - 室内.z) < 1e-9);
+  const 局部 = 世界位置转局部(场所, player.position.x, player.position.z);
+  assert.ok(Math.abs((快照.self?.室内?.x ?? 0) - 局部.x) < 1e-9, '快照里的局部 x 必须从权威世界位置换算');
+  assert.ok(Math.abs((快照.self?.室内?.z ?? 0) - 局部.z) < 1e-9, '快照里的局部 z 必须从权威世界位置换算');
+  assert.equal(快照.self?.室内?.半宽, 场所.房间.宽 / 2, '房间半宽只能来自场所表');
   const 世界前 = { ...player.position };
   room.推进(1.5);
-  assert.deepEqual(player.position, 世界前);
-  assert.deepEqual(player.移动方向, { x: 0, y: 0, z: 0 });
+  assert.deepEqual(player.移动方向, { x: 1, y: 0, z: 1 }, '室内移动必须走同一条移动管线，不再清零');
+  assert.notDeepEqual(player.position, 世界前, '室内世界位置必须真实推进');
 });
 
-test('室内_局部位移按帧速率限幅不瞬移', () => {
+test('室内_客户端自报的室内坐标一律不生效', () => {
   const room = new 世界房间('室内限幅', () => 1_700_000_000_000);
   const player = room.加入('a', '甲', null);
   const 场所 = 室内场所表['shang-dian-bianli'];
   player.position = { ...入门位置(场所) };
   assert.equal(room.提交输入('a', 基础输入(1, { 室内: 造室内(场所, 0, -4) })), true);
-  assert.equal(room.提交输入('a', 基础输入(2, { 室内: 造室内(场所, 5.5, -1) })), true);
+  const 伪造 = { ...造室内(场所, 5.5, -1), 半宽: 19.5, 半深: 19.5 };
+  assert.equal(room.提交输入('a', 基础输入(2, { 室内: 伪造 })), true);
   const 室内 = player.室内!;
-  assert.ok(Math.abs(室内.x - 5.5) > 0.5, '瞬移应被拒绝');
-  assert.ok(Math.hypot(室内.x - 0, 室内.z + 4) <= 室内输入参数.位移容差 + 1e-9);
+  const 局部 = 世界位置转局部(场所, player.position.x, player.position.z);
+  assert.ok(Math.abs(室内.x - 5.5) > 0.5, '客户端自报的局部 x 不许直接生效');
+  assert.ok(Math.abs(室内.x - 局部.x) < 1e-9, '局部 x 必须等于权威世界位置换算值');
+  assert.equal(室内.半宽, 场所.房间.宽 / 2, '客户端自报的半宽不许生效');
+  assert.equal(室内.半深, 场所.房间.深 / 2, '客户端自报的半深不许生效');
 });
 
-test('室内_出门回到换算世界点且单帧位移小于两米', () => {
+test('室内_走出门不回写位置且单帧位移小于两米', () => {
   const room = new 世界房间();
   const player = room.加入('a', '甲', null);
   const 场所 = 室内场所表['shang-dian-bianli'];
   player.position = { ...入门位置(场所) };
-  const 进门 = { ...player.position };
   assert.equal(room.提交输入('a', 基础输入(1, { 室内: 造室内(场所, 0.4, -5) })), true);
-  const 期望 = 室内出门世界点(房间中心(场所), 房间旋转(场所), 场所.房间.深 / 2, 0.4);
+  assert.equal(player.室内?.场所, 场所.id);
+  const 屋内 = { ...player.position };
+  const 法线 = { x: Math.sin(房间旋转(场所)), z: Math.cos(房间旋转(场所)) };
+  player.position = { x: 场所.门.x - 法线.x * 0.8, y: 0, z: 场所.门.z - 法线.z * 0.8 };
+  const 门外 = { ...player.position };
   assert.equal(room.提交输入('a', 基础输入(2, { 室内: null })), true);
-  assert.equal(player.室内, null);
-  assert.ok(Math.hypot(player.position.x - 期望.x, player.position.z - 期望.z) < 1e-6);
-  assert.ok(Math.hypot(player.position.x - 进门.x, player.position.z - 进门.z) < 2);
-  const 快照 = room.快照('a');
-  assert.equal(快照.self?.室内, null);
+  assert.deepEqual(player.position, 门外, '出门不许回写成换算点（位置只由移动积分决定）');
+  assert.equal(player.室内, null, '走出房间后标记按几何清空');
+  assert.ok(Math.hypot(player.position.x - 屋内.x, player.position.z - 屋内.z) < 6);
+  assert.equal(room.快照('a').self?.室内, null);
 });
 
-test('室内_按前进三秒不沿该方向积分', () => {
+test('室内_从街上走进房间的世界坐标连续无瞬移', () => {
+  const room = new 世界房间();
+  const player = room.加入('a', '甲', null);
+  const 场所 = 室内场所表['shang-dian-bianli'];
+  const 法线 = { x: Math.sin(房间旋转(场所)), z: Math.cos(房间旋转(场所)) };
+  const 起步 = { x: 场所.门.x - 法线.x * 4.5, y: 0, z: 场所.门.z - 法线.z * 4.5 };
+  player.position = { ...起步 };
+  const 轨迹 = [{ ...player.position }];
+  let 序号 = 0;
+  let 进过室内 = false;
+  for (let 步 = 0; 步 < 40; 步++) {
+    序号 += 1;
+    room.提交输入('a', 基础输入(序号, { moveX: 法线.x, moveY: 法线.z }));
+    room.推进(0.1);
+    轨迹.push({ ...player.position });
+    if (player.室内) 进过室内 = true;
+  }
+  assert.equal(进过室内, true, '沿门法线走进去必须触发室内');
+  let 最大步长 = 0;
+  for (let i = 1; i < 轨迹.length; i++) {
+    最大步长 = Math.max(最大步长, Math.hypot(轨迹[i].x - 轨迹[i - 1].x, 轨迹[i].z - 轨迹[i - 1].z));
+  }
+  assert.ok(最大步长 < 0.6, `进门前后单步位移必须连续，实测最大 ${最大步长.toFixed(3)}m`);
+  const 前进 = { x: 轨迹[轨迹.length - 1].x - 起步.x, z: 轨迹[轨迹.length - 1].z - 起步.z };
+  assert.ok(前进.x * 法线.x + 前进.z * 法线.z > 3, '位移方向必须真的朝房间里');
+  const 局部 = 世界位置转局部(场所, player.position.x, player.position.z);
+  assert.ok(局部.z > -场所.房间.深 / 2, '最终落点在房内');
+});
+
+test('室内_前进三秒沿世界方向积分但被房间墙夹住', () => {
   const room = new 世界房间();
   const player = room.加入('a', '甲', null);
   const 场所 = 室内场所表['shang-dian-bianli'];
   player.position = { ...入门位置(场所) };
-  assert.equal(room.提交输入('a', 基础输入(1, { moveY: 1, 室内: 造室内(场所, 0, -4) })), true);
+  assert.equal(room.提交输入('a', 基础输入(1, { moveY: 1 })), true);
   const 起点 = { ...player.position };
   let 序号 = 1;
   for (let 步 = 0; 步 < 12; 步++) {
     序号 += 1;
-    room.提交输入('a', 基础输入(序号, { moveY: 1, 室内: 造室内(场所, 0, -4 + 步 * 0.1) }));
+    room.提交输入('a', 基础输入(序号, { moveY: 1 }));
     room.推进(0.25);
   }
-  assert.ok(Math.hypot(player.position.x - 起点.x, player.position.z - 起点.z) < 1);
-  assert.ok(Math.hypot(player.position.x - 起点.x, player.position.z - 起点.z) < 1);
+  const 位移 = Math.hypot(player.position.x - 起点.x, player.position.z - 起点.z);
+  assert.ok(位移 > 1, '室内前进必须真的移动，实测 ' + 位移.toFixed(2) + 'm');
+  const 局部 = 世界位置转局部(场所, player.position.x, player.position.z);
+  assert.ok(Math.abs(局部.x) <= 场所.房间.宽 / 2 + 1e-6, '不许横穿墙');
+  assert.ok(局部.z <= 场所.房间.深 / 2 + 1e-6, '不许穿出后墙');
 });
 
 test('输入超时_超过上限后移动输入清零', () => {
@@ -1411,4 +1451,105 @@ test('输入超时_超过上限后移动输入清零', () => {
   assert.deepEqual(player.position, 前);
   assert.deepEqual(player.移动方向, { x: 0, y: 0, z: 0 });
   assert.equal(player.移动剩余, 0);
+});
+
+test('座位链_自己上车必坐驾驶座_请求副驾而驾驶座无人时归一到驾驶座', () => {
+  const room = new 世界房间('座位归一房', () => 4_000_000, () => 0.5);
+  const 甲 = room.加入('a', '甲', null);
+  甲.position = { x: 0, y: 0, z: 0 };
+  const 接管 = room.街面接管('a', { x: 0.7, z: 0, heading: 0, 型号: 'sedan', 槽: 1, 拽: false });
+  assert.equal(接管.ok, true);
+  const 车id = (接管 as { vehicleId: string }).vehicleId;
+  assert.equal(room.动作('a', 'enter', 车id, 1), true, '请求副驾必须被接受，但落座归一到驾驶座');
+  assert.equal(甲.vehicleSeat, 'driver');
+  assert.equal(甲.本地模式, 'car');
+});
+
+test('座位链_街面车下线快照记下当前载具与座位_驾驶座与副驾都非空', () => {
+  for (const [座位, 下注] of [['driver', 0], ['passenger', 1]] as const) {
+    const room = new 世界房间(`快照座位房-${座位}`, () => 4_000_000, () => 0.5);
+    const 甲 = room.加入('a', '甲', null);
+    甲.position = { x: 0, y: 0, z: 0 };
+    const 接管 = room.街面接管('a', { x: 0.7, z: 0, heading: 0, 型号: 'sedan', 槽: 1, 拽: false });
+    const 车id = (接管 as { vehicleId: string }).vehicleId;
+    if (座位 === 'passenger') {
+      const 乙 = room.加入('b', '乙', null);
+      乙.position = { x: 0, y: 0, z: 0 };
+      assert.equal(room.动作('b', 'enter', 车id, 0), true, '司机先上车');
+      assert.equal(room.动作('a', 'enter', 车id, 下注), true, '副驾属于多人同乘');
+    } else {
+      assert.equal(room.动作('a', 'enter', 车id, 下注), true);
+    }
+    const 档 = room.存档('a') as unknown as Record<string, any>;
+    assert.deepEqual(档.载具座位, { 载具id: 车id, 座位 }, '玩家快照必须记下人在哪辆车、哪个座位');
+    const 块 = 档.载具块[车id];
+    assert.ok(块, '街面车必须并进载具块，否则重连找不到车');
+    assert.deepEqual(块.座位占用, [{ 座位, 玩家id: 'a' }]);
+    assert.equal(块.归属玩家, null, '街面车不是玩家资产');
+    assert.equal(块.停放状态, '世界');
+    assert.equal(块.改装.追踪器, undefined, '不带追踪器，车库建档不会把它当资产车');
+    assert.ok(Math.abs(块.位置.x - 0.7) < 1e-6 && Math.abs(块.位置.z) < 1e-6, `块位置必须是车的世界坐标，实测 ${JSON.stringify(块.位置)}`);
+  }
+});
+
+test('座位链_换座只在目标座位空着时成立_单人车不能把自己挪到副驾', () => {
+  const room = new 世界房间('换座房', () => 4_000_000, () => 0.5);
+  const 甲 = room.加入('a', '甲', null);
+  甲.position = { x: 0, y: 0, z: 0 };
+  const 接管 = room.街面接管('a', { x: 0.7, z: 0, heading: 0, 型号: 'sedan', 槽: 1, 拽: false });
+  const 车id = (接管 as { vehicleId: string }).vehicleId;
+  assert.equal(room.动作('a', 'enter', 车id, 0), true);
+  assert.equal(room.动作('a', 'seat'), false, '车只自己一个人时让出驾驶座会把车留成空壳');
+  assert.equal(甲.vehicleSeat, 'driver');
+  assert.equal(room.动作('a', 'seat', 'driver'), false, '已经在驾驶座，换到驾驶座不是有效换座');
+  assert.equal(甲.vehicleSeat, 'driver');
+});
+
+test('乘车付费_服务端计价与三类拒绝', () => {
+  const room = new 世界房间();
+  const 玩家 = room.加入('ride-a', '甲', null);
+  玩家.cash = 0;
+  玩家.bank = 100000;
+  const 目的地 = 解析目的地('shizhongxin')!;
+  const 服务 = 乘车服务表;
+  const 出租费 = 乘车车费(服务.taxi, 玩家.position, 目的地);
+
+  玩家.vehicleId = 'car-1';
+  assert.equal(room.动作('ride-a', 'ride:pay', 'taxi', 出租费, 'shizhongxin', 0), false);
+  assert.equal(room.乘车拒绝('ride-a'), 'RIDE_IN_VEHICLE');
+  玩家.vehicleId = null;
+
+  玩家.wantedLevel = 2;
+  assert.equal(room.动作('ride-a', 'ride:pay', 'taxi', 出租费, 'shizhongxin', 0), false);
+  assert.equal(room.乘车拒绝('ride-a'), 'RIDE_WANTED');
+  玩家.wantedLevel = 0;
+
+  for (const 金额 of [-1, 0, Number.NaN]) {
+    assert.equal(room.动作('ride-a', 'ride:pay', 'taxi', 金额, 'shizhongxin', 0), false);
+    assert.equal(room.乘车拒绝('ride-a'), 'RIDE_INVALID_AMOUNT');
+  }
+
+  assert.equal(room.动作('ride-a', 'ride:pay', 'taxi', 出租费 - 5, 'shizhongxin', 0), false);
+  assert.equal(room.乘车拒绝('ride-a'), 'RIDE_UNDERPAID');
+  assert.equal(room.动作('ride-a', 'ride:pay', '飞机', 100000, 'shizhongxin', 0), false);
+  assert.equal(room.乘车拒绝('ride-a'), 'RIDE_UNKNOWN_SERVICE');
+  assert.equal(room.动作('ride-a', 'ride:pay', 'taxi', 出租费, '不存在', 0), false);
+  assert.equal(room.乘车拒绝('ride-a'), 'RIDE_UNKNOWN_SERVICE');
+  assert.equal(玩家.bank, 100000, '拒绝时余额不得变化');
+
+  assert.equal(room.动作('ride-a', 'ride:pay', 'taxi', 出租费 + 500, 'shizhongxin', 0), true);
+  assert.equal(玩家.bank, 100000 - 出租费);
+
+  玩家.cash = 5000;
+  玩家.bank = 50000;
+  const 网约费 = 乘车车费(服务.rydeme, 玩家.position, 目的地);
+  assert.equal(room.动作('ride-a', 'ride:pay', 'rydeme', 网约费, 'shizhongxin', 0), true);
+  assert.equal(玩家.cash, 5000);
+  assert.equal(玩家.bank, 50000 - 网约费);
+
+  玩家.cash = 0;
+  玩家.bank = 10;
+  assert.equal(room.动作('ride-a', 'ride:pay', 'taxi', 出租费, 'shizhongxin', 0), false);
+  assert.equal(room.乘车拒绝('ride-a'), 'RIDE_NOT_ENOUGH');
+  assert.equal(玩家.bank, 10);
 });

@@ -20,8 +20,9 @@ export function 推进拦路秒(旧值: number, 拦路: boolean, dt: number): nu
 
 export function 应下车(输入: 下车判定输入): boolean {
   if (输入.已下车) return false;
-  if (输入.警戒级别 !== '刹停') return false;
-  if (!(输入.车速 <= 街面叙事参数.停车速度阈值)) return false;
+  const 级别 = 输入.警戒级别;
+  if (级别 !== '刹停' && 级别 !== '刹不住') return false;
+  if (级别 === '刹停' && !(输入.车速 <= 街面叙事参数.停车速度阈值)) return false;
   if (!(输入.玩家前方米 > 0 && 输入.玩家前方米 < 街面叙事参数.最远理论距离米)) return false;
   if (!(输入.拦路秒 >= 街面叙事参数.下车秒)) return false;
   if (输入.距上次下车秒 < 街面叙事参数.再下车冷却秒) return false;

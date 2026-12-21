@@ -176,7 +176,9 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   const signalIntersections = 布放.信号路口;
   footprints.push(...布放.占地);
 
-  function addMatrixArrayInstanced(geo, mat, 矩阵组, castShadow = true) {
+  const 剔除米表 = { 行人灯: 240, 路灯: 280, 信号灯: 320 };
+
+  function addMatrixArrayInstanced(geo, mat, 矩阵组, castShadow = true, 族 = '') {
     const 数量 = Array.isArray(矩阵组) ? 矩阵组.length : 矩阵组?.数量 ?? 0;
     if (!数量) return;
     const inst = new THREE.InstancedMesh(geo, mat, 数量);
@@ -190,28 +192,36 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
       inst.instanceMatrix.array.set(矩阵组.值);
     }
     inst.instanceMatrix.needsUpdate = true;
+    if (族) 标记实例剔除(inst, 剔除米表[族]);
     group.add(inst);
     return inst;
   }
 
-  addMatrixArrayInstanced(unitCyl, poleMetalMat, poleMatrices);
-  addMatrixArrayInstanced(unitBox, poleMetalMat, armMatrices);
-  addMatrixArrayInstanced(signalHousingGeo, signalHousingMat, yellowBoxMatrices);
-  addMatrixArrayInstanced(signalLensGeo, aveSignalLensMat, aveLensMatrices, false);
-  addMatrixArrayInstanced(signalLensGeo, streetSignalLensMat, streetLensMatrices, false);
-  addMatrixArrayInstanced(unitBox, streetBladeMat, streetBladeMatrices);
-  addMatrixArrayInstanced(walkHousingGeo, signalHousingMat, walkBoxMatrices);
-  addMatrixArrayInstanced(walkPanelGeo, walkSignalGlow, walkBoxMatrices, false);
-  addMatrixArrayInstanced(lampHousingGeo, poleMetalMat, lampHeadMatrices);
-  addMatrixArrayInstanced(lampLensGeo, lampBulbGlow, lampHeadMatrices, false);
-  const pedPosts = addMatrixArrayInstanced(pedLampPostGeo, poleMetalMat, pedPostMatrices);
+  function 标记实例剔除(inst, 剔除米) {
+    if (!inst || !(剔除米 > 0)) return inst;
+    inst.userData.cullDistance = 剔除米;
+    inst.userData.实例裁剪 = true;
+    return inst;
+  }
+
+  addMatrixArrayInstanced(unitCyl, poleMetalMat, poleMatrices, true, '路灯');
+  addMatrixArrayInstanced(unitBox, poleMetalMat, armMatrices, true, '路灯');
+  addMatrixArrayInstanced(signalHousingGeo, signalHousingMat, yellowBoxMatrices, true, '信号灯');
+  addMatrixArrayInstanced(signalLensGeo, aveSignalLensMat, aveLensMatrices, false, '信号灯');
+  addMatrixArrayInstanced(signalLensGeo, streetSignalLensMat, streetLensMatrices, false, '信号灯');
+  addMatrixArrayInstanced(unitBox, streetBladeMat, streetBladeMatrices, true, '信号灯');
+  addMatrixArrayInstanced(walkHousingGeo, signalHousingMat, walkBoxMatrices, true, '信号灯');
+  addMatrixArrayInstanced(walkPanelGeo, walkSignalGlow, walkBoxMatrices, false, '信号灯');
+  addMatrixArrayInstanced(lampHousingGeo, poleMetalMat, lampHeadMatrices, true, '路灯');
+  addMatrixArrayInstanced(lampLensGeo, lampBulbGlow, lampHeadMatrices, false, '路灯');
+  const pedPosts = addMatrixArrayInstanced(pedLampPostGeo, poleMetalMat, pedPostMatrices, true, '行人灯');
   if (pedPosts) {
     pedPosts.userData.shadowStandIn = mergeGeometries([
       new THREE.CylinderGeometry(0.12, 0.18, 0.85, 4, 1, true).translate(0, 0.425, 0),
       new THREE.CylinderGeometry(0.072, 0.094, 2.85, 4, 1, true).translate(0, 2.275, 0)
     ]);
   }
-  addMatrixArrayInstanced(pedGlobeGeo, pedGlobeGlow, pedPostMatrices, false);
+  addMatrixArrayInstanced(pedGlobeGeo, pedGlobeGlow, pedPostMatrices, false, '行人灯');
 
   const godRayMat = 创建神光材质();
   const godRayGeo = new THREE.PlaneGeometry(54, 92);
@@ -577,7 +587,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
       .布放树木({ 点位: 实景树木, 广场矩形: 铺装广场矩形 || [], 杆位: 布放.杆位, 既有树位: treePositions })
       .then((结果) => 结果.树位)
       .catch((错) => {
-        console.warn('[街景] 树木布放 worker 失败，改在主线程计算', 错);
+        记录静默异常('街景', '树木布放 worker 降级', 错, { 频控: 20 });
         return null;
       });
   }
@@ -627,7 +637,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   pitGrateInst.instanceMatrix.needsUpdate = true;
   for (const pit of [pitCurbInst, pitSoilInst, pitGrateInst]) {
     pit.computeBoundingSphere();
-    pit.userData.cullDistance = 950;
+    标记实例剔除(pit, 130);
   }
   group.add(pitCurbInst, pitSoilInst, pitGrateInst);
 
@@ -775,7 +785,10 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   }
 
   scene.add(group);
-  return { group, footprints, signalClock, signalIntersections, audioSignals, treeField, update, 统计 };
+  return {
+    group, footprints, signalClock, signalIntersections, audioSignals, treeField, update, 统计,
+    实例剔除米: { 行人灯: 剔除米表.行人灯, 路灯: 剔除米表.路灯, 信号灯: 剔除米表.信号灯, 树坑: 130 }
+  };
 }
 
 export { 构建街道细节 };

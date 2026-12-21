@@ -10,7 +10,7 @@
   box-shadow: 0 24px 80px var(--外观-影-04);
   display: flex;
   flex-direction: column;
-  width: min(760px, calc(100vw - 32px));
+  width: min(1040px, calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   padding: 0;
   font-size: calc(14px * var(--ui-scale, 1));
@@ -64,6 +64,7 @@
   font-size: calc(12px * var(--ui-scale, 1));
   font-weight: 700;
   letter-spacing: .03em;
+  transition: background-color var(--动效-控件过渡) var(--动效-曲线-标准), border-color var(--动效-控件过渡) var(--动效-曲线-标准);
 }
 
 .settings-action:hover:not(:disabled) { background: var(--外观-面-149); border-color: var(--外观-线-41); }
@@ -104,6 +105,8 @@
 
 .settings-tab {
   position: relative;
+  display: inline-flex;
+  align-items: center;
   flex: none;
   min-height: 52px;
   padding: 8px 14px;
@@ -115,6 +118,7 @@
   font-weight: 700;
   letter-spacing: .04em;
   white-space: nowrap;
+  transition: color var(--动效-控件过渡) var(--动效-曲线-标准), background-color var(--动效-控件过渡) var(--动效-曲线-标准), border-color var(--动效-控件过渡) var(--动效-曲线-标准);
 }
 
 .settings-tab:hover {
@@ -128,10 +132,70 @@
   background: var(--外观-选中面);
 }
 
+.settings-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 296px;
+  gap: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .settings-pages {
   min-height: 0;
   overflow: auto;
   padding: 16px 24px 20px;
+}
+
+.settings-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 22px 24px;
+  border-left: 1px solid var(--外观-面-184);
+}
+
+.settings-detail h3 {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--外观-面-203);
+  color: var(--外观-字-105);
+  font-size: calc(15px * var(--ui-scale, 1));
+  letter-spacing: .04em;
+}
+
+.settings-detail-text {
+  margin: 0;
+  color: var(--外观-字-58);
+  font-size: calc(13px * var(--ui-scale, 1));
+  line-height: 1.7;
+}
+
+.settings-restore {
+  align-self: flex-start;
+  margin-top: auto;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--外观-线-30);
+  border-radius: 8px;
+  background: var(--外观-面-29);
+  color: var(--外观-字-96);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 700;
+  transition: background-color var(--动效-控件过渡) var(--动效-曲线-标准), border-color var(--动效-控件过渡) var(--动效-曲线-标准);
+}
+
+.settings-restore:hover {
+  background: var(--外观-面-149);
+  border-color: var(--外观-线-41);
+}
+
+.settings-tab-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  opacity: .78;
 }
 
 .settings-page {
@@ -178,7 +242,7 @@
   border: 0;
   border-radius: 999px;
   background: var(--外观-面-191);
-  transition: background .18s ease;
+  transition: background var(--动效-开关过渡) var(--动效-曲线-退场);
   cursor: pointer;
 }
 .settings-panel input[type="checkbox"]::after {
@@ -190,7 +254,7 @@
   height: 18px;
   border-radius: 50%;
   background: var(--外观-字-04);
-  transition: transform .18s ease;
+  transition: transform var(--动效-开关过渡) var(--动效-曲线-退场);
 }
 .settings-panel input[type="checkbox"]:checked { background: var(--外观-面-126); }
 .settings-panel input[type="checkbox"]:checked::after { transform: translateX(21px); }
@@ -213,15 +277,6 @@
   border-radius: 1px;
   background: var(--外观-面-126);
   border: 0;
-}
-
-.settings-panel select {
-  min-height: 44px;
-  padding: 6px 10px;
-  border: 1px solid var(--外观-面-181);
-  background: var(--外观-面-183);
-  color: var(--外观-字-04);
-  font-size: inherit;
 }
 
 .settings-slider {
@@ -365,6 +420,22 @@
   white-space: nowrap;
 }
 
+.settings-quality-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--外观-线-102);
+  background: var(--外观-面-183);
+  color: var(--外观-字-04);
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
+.settings-quality-suggest[hidden] {
+  display: none;
+}
+
 .settings-focus-demo {
   align-self: flex-start;
   min-height: 44px;
@@ -374,7 +445,7 @@
   color: var(--外观-字-04);
 }
 
-.settings-panel button:not(.settings-tab):not(.settings-action):not(.settings-quit),
+.settings-panel button:not(.settings-tab):not(.settings-action):not(.settings-quit):not(.自绘下拉-触发器),
 .tutorial-panel button {
   min-height: 44px;
   padding: 9px 14px;
@@ -522,8 +593,7 @@ body.高对比度 .settings-table td {
 }
 
 body.高对比度 .settings-panel button:not(.settings-tab),
-body.高对比度 .tutorial-panel button,
-body.高对比度 .settings-panel select {
+body.高对比度 .tutorial-panel button {
   border-color: var(--外观-字-04);
   background: var(--外观-面-71);
   color: var(--外观-字-04);
@@ -537,6 +607,28 @@ body.高对比度 .settings-panel select {
 
 #tutorial-skip {
   margin-left: 10px;
+}
+
+html[data-亮度] {
+  filter: brightness(var(--亮度-值, 1));
+}
+
+body[data-导航体验='小地图动态'] .compass-strip {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .settings-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-detail {
+    border-left: 0;
+    border-top: 1px solid var(--外观-面-184);
+    padding: 14px 20px 18px;
+  }
+  .settings-restore {
+    margin-top: 6px;
+  }
 }
 
 @media (max-width: 640px) {
@@ -752,4 +844,237 @@ body.高对比度 .settings-panel select {
 
 .意见反馈-列表提示 {
   margin: 0;
+}
+
+:root {
+  --浮层级: calc(var(--认证-浮层级) + 50);
+  --浮遮罩层级: calc(var(--认证-浮层级) + 49);
+}
+
+.自绘下拉-触发器 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 180px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--外观-线-30);
+  border-radius: 10px;
+  background: var(--外观-面-29);
+  color: var(--外观-字-96);
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--动效-控件过渡) var(--动效-曲线-标准), border-color var(--动效-控件过渡) var(--动效-曲线-标准);
+}
+
+.自绘下拉-触发器:hover:not([aria-disabled='true']) {
+  background: var(--外观-面-149);
+  border-color: var(--外观-线-41);
+}
+
+.自绘下拉-触发器[aria-disabled='true'] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.自绘下拉-值 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.自绘下拉-箭头 {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--动效-箭头过渡) var(--动效-曲线-标准);
+}
+
+.自绘下拉-触发器[aria-expanded='true'] .自绘下拉-箭头 {
+  transform: rotate(225deg);
+}
+
+.自绘下拉-浮层 {
+  position: fixed;
+  z-index: var(--浮层级);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid var(--外观-面-181);
+  border-radius: 12px;
+  background: var(--外观-面-37);
+  box-shadow: 0 18px 44px var(--外观-影-04);
+  overflow: hidden;
+}
+
+.自绘下拉-浮层.自绘下拉-动效 {
+  will-change: transform, opacity;
+}
+
+.自绘下拉-列表 {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.自绘下拉-选项 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--外观-字-96);
+  font-size: calc(13px * var(--ui-scale, 1));
+  cursor: pointer;
+}
+
+.自绘下拉-选项:hover,
+.自绘下拉-高亮 {
+  background: var(--外观-选中面);
+}
+
+.自绘下拉-选项[aria-selected='true'] {
+  color: var(--外观-选中字);
+  font-weight: 700;
+}
+
+.自绘下拉-选项[aria-disabled='true'] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.自绘下拉-搜索 {
+  flex: none;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid var(--外观-线-30);
+  border-radius: 8px;
+  background: var(--外观-面-29);
+  color: var(--外观-字-96);
+  font-family: inherit;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
+.自绘下拉-空 {
+  margin: 0;
+  padding: 10px;
+  color: var(--外观-字-58);
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
+.自绘下拉-触发器:focus-visible,
+.自绘下拉-搜索:focus-visible,
+.自绘下拉-浮层 :focus-visible {
+  outline: 3px solid var(--外观-字-86);
+  outline-offset: 2px;
+}
+
+.settings-table .自绘下拉-触发器 {
+  min-width: 128px;
+}
+
+.rz-下拉-浮层 {
+  position: fixed;
+  z-index: var(--浮层级);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 312px;
+  padding: 6px;
+  border: 1px solid var(--认证-金-线);
+  border-radius: var(--认证-卡圆角);
+  background: var(--认证-面);
+  box-shadow: var(--认证-浮影);
+  overflow: hidden;
+}
+
+.rz-下拉-浮层.自绘下拉-动效 {
+  will-change: transform, opacity;
+}
+
+.rz-下拉-列表 {
+  flex: 1;
+  min-height: 0;
+  max-height: 272px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rz-下拉-选项 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--认证-字-主);
+  font-size: var(--认证-字号-小);
+  cursor: pointer;
+}
+
+.rz-下拉-选项:hover,
+.rz-下拉-高亮 {
+  background: var(--认证-金-平);
+}
+
+.rz-下拉-选项[aria-selected='true'] {
+  color: var(--认证-金-亮);
+  font-weight: 700;
+}
+
+.rz-下拉-搜索 {
+  flex: none;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--认证-金-线);
+  border-radius: var(--认证-输入圆角);
+  background: var(--外观-面-200);
+  color: var(--认证-字-主);
+  font-family: inherit;
+  font-size: var(--认证-字号-小);
+}
+
+.rz-下拉-空 {
+  margin: 0;
+  padding: 8px;
+  color: var(--认证-字-三);
+  font-size: var(--认证-字号-小);
+}
+
+.rz-下拉-遮罩 {
+  position: fixed;
+  inset: 0;
+  z-index: var(--浮遮罩层级);
+  background: transparent;
+}
+
+.rz-下拉-搜索:focus-visible,
+.rz-下拉-浮层 :focus-visible {
+  outline: 2px solid var(--认证-金);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.settings-panel, .settings-page, .settings-tab, .settings-action, .自绘下拉-触发器, .自绘下拉-箭头, .自绘下拉-选项, .rz-下拉-选项) {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+html[data-reduce-motion='reduce'] :is(.settings-panel, .settings-page, .settings-tab, .settings-action, .自绘下拉-触发器, .自绘下拉-箭头, .自绘下拉-选项, .rz-下拉-选项) {
+  transition: none !important;
+  animation: none !important;
 }

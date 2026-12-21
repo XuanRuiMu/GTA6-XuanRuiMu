@@ -1,9 +1,10 @@
-import { 商店表 } from '../../../shared/domain/商店实体.js';
 import { 玩法定义表 } from '../../../shared/domain/玩法领域.js';
 import { 收藏注册表 } from '../../../shared/domain/收藏领域.js';
 import { 发现注册表 } from '../../../shared/domain/潜水领域.js';
 import { 任务定义表 } from '../../../shared/domain/任务领域.js';
-import { 地图类别定义 } from './地图筛选.js';
+import { 商店表 } from '../../../shared/domain/商店实体.js';
+import { 室内场所表, 室内场所序列 } from '../../../shared/domain/室内场所.js';
+import { 地图类别定义, 场所类别, 兴趣点可见 } from './地图筛选.js';
 
 const 有限 = 值 => Number.isFinite(Number(值));
 
@@ -11,8 +12,14 @@ function 建点(类别, id, x, z, 名称键) {
   return Object.freeze({ 类别, id, x: Number(x), z: Number(z), 名称键: typeof 名称键 === 'string' ? 名称键 : '' });
 }
 
-function 商店兴趣点() {
-  return Object.values(商店表).filter(店 => 有限(店.x) && 有限(店.z)).map(店 => 建点('商店', 店.id, 店.x, 店.z, 店.titleKey));
+function 场所兴趣点() {
+  const 结果 = [];
+  for (const 编号 of 室内场所序列) {
+    const 场所 = 室内场所表[编号];
+    if (!场所 || !有限(场所.门?.x) || !有限(场所.门?.z)) continue;
+    结果.push(建点(场所类别(场所.用途), 场所.id, 场所.门.x, 场所.门.z, 场所.名称键));
+  }
+  return 结果;
 }
 
 function 玩法兴趣点() {
@@ -63,8 +70,12 @@ let 缓存 = null;
 
 export function 地图兴趣点列表() {
   if (缓存) return 缓存;
-  缓存 = Object.freeze([...商店兴趣点(), ...玩法兴趣点(), ...收藏兴趣点(), ...发现兴趣点(), ...任务兴趣点()]);
+  缓存 = Object.freeze([...场所兴趣点(), ...玩法兴趣点(), ...收藏兴趣点(), ...发现兴趣点(), ...任务兴趣点()]);
   return 缓存;
+}
+
+export function 可见兴趣点列表(状态) {
+  return 地图兴趣点列表().filter(点 => 兴趣点可见(状态, 点.类别));
 }
 
 export function 类别兴趣点计数() {

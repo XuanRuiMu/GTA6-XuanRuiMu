@@ -1,3 +1,4 @@
+import '../测试引导.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -67,13 +68,13 @@ test('近战输入_既有 Q/F/B 不再触发近战而方案键生效', () => {
   派发('窗口', 'keydown', { code: 'KeyF' });
   派发('窗口', 'keydown', { code: 'KeyB' });
   assert.deepEqual(事件表, [], 'Q=视角左转、F=上车、B=喇叭 不得再被近战吞掉');
-  派发('文档', 'pointerdown', { button: 3 });
-  assert.deepEqual(事件表, [{ 类型: '格挡', 按住: true }], '侧键1 应触发格挡');
-  派发('文档', 'pointerdown', { button: 1 });
+  派发('文档', 'pointerdown', { button: 5 });
+  assert.deepEqual(事件表, [{ 类型: '格挡', 按住: true }], '侧键3（Mouse5）应触发格挡');
+  派发('窗口', 'keydown', { code: 'KeyL' });
   assert.deepEqual(事件表.at(-1), { 类型: '擒拿' });
-  派发('文档', 'pointerdown', { button: 4 });
+  派发('文档', 'pointerdown', { button: 1 });
   assert.deepEqual(事件表.at(-1), { 类型: '闪避', 方向: '后' });
-  派发('文档', 'pointerup', { button: 3 });
+  派发('文档', 'pointerup', { button: 5 });
   assert.deepEqual(事件表.at(-1), { 类型: '格挡', 按住: false });
 });
 
@@ -221,10 +222,10 @@ test('协议_七个新消息类型全部可解析', () => {
 });
 
 test('协议_版本升档且同版本可连旧版被明确拒绝', () => {
-  assert.equal(协议版本, 18);
-  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
-  assert.equal(协议兼容(18), true);
-  assert.equal(协议兼容(19), false, '未来版本必须被服务端明确拒绝');
+  assert.equal(协议版本, 兼容协议版本.at(-1), '当前协议版本必须是兼容窗口的最高版本');
+  assert.deepEqual([...兼容协议版本], Array.from({ length: 协议版本 - 8 }, (_, 序) => 9 + 序));
+  assert.equal(协议兼容(协议版本), true);
+  assert.equal(协议兼容(协议版本 + 1), false, '未来版本必须被服务端明确拒绝');
   assert.equal(协议兼容(8), false, '窗口下限之外必须拒绝');
   const 源码 = 读('client/gameplay/世界客户端.ts');
   assert.ok(源码.includes('this.协议不符 = true'), '版本不符必须终止重连，不能逐条 BAD_MESSAGE 刷屏');
@@ -301,7 +302,7 @@ test('世界服务_garage:register 走协议不再回 BAD_MESSAGE', async () => 
   }
 });
 
-test('世界服务_同版本 18 能连且未来版本被明确拒绝', async () => {
+test('世界服务_同版本能连_窗口内旧版能连_未来版本被明确拒绝', async () => {
   const { 应用, 端口 } = await 起服务();
   try {
     const 同版 = await 连上(端口, 协议版本);
@@ -309,12 +310,12 @@ test('世界服务_同版本 18 能连且未来版本被明确拒绝', async () 
     assert.equal(同版.消息[0]?.协议版本, 协议版本);
     同版.连接.close();
     await 等(100);
-    const 旧版 = await 连上(端口, 17);
+    const 旧版 = await 连上(端口, 协议版本 - 3);
     assert.equal(旧版.消息[0]?.type, 'welcome', '旧版在窗口内被接受');
     assert.equal(旧版.消息[0]?.协议版本, 协议版本, '旧版客户端据此在握手期明确拒绝，而不是逐条 BAD_MESSAGE');
     旧版.连接.close();
     await 等(100);
-    const 未来版 = await 连上(端口, 19);
+    const 未来版 = await 连上(端口, 协议版本 + 1);
     assert.equal(未来版.消息[0]?.code, 'PROTOCOL_MISMATCH');
     await 等(80);
     assert.equal(未来版.连接.readyState, WebSocket.CLOSED);

@@ -1,6 +1,7 @@
 import { 订阅语言变更, 取文本 } from '../locales/index.js';
 import { 桌面版下载地址 } from './桌面版地址.js';
 import { 应显示横幅, 解析关闭记忆, 关闭记录, 横幅关闭键, 横幅旧键, type 横幅条件 } from './桌面版横幅策略.js';
+import { 写本地 } from '../../shared/domain/静默异常.js';
 
 const 是否桌面壳 = (): boolean => {
   try {
@@ -54,9 +55,7 @@ const 读关闭记忆 = (): string | null => {
 };
 
 const 记录关闭 = (): void => {
-  try {
-    localStorage.setItem(横幅关闭键, 关闭记录(Date.now()));
-  } catch {}
+  写本地(横幅关闭键, 关闭记录(Date.now()));
 };
 
 export function 应推荐桌面版(): boolean {

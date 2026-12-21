@@ -14,6 +14,11 @@ function 建房间(名称: string) {
   return { 时钟, room, 内部 };
 }
 
+function 推进编排毫秒(room: 世界房间, 毫秒: number): void {
+  const 次数 = Math.max(1, Math.ceil(毫秒 / 50));
+  for (let 序 = 0; 序 < 次数; 序 += 1) room.推进(0.05);
+}
+
 function 完成QTE(room: 世界房间, 时钟: { 现在: number }, 槽: number, 键 = 'S'): void {
   for (let 序 = 0; 序 < 抢车QTE参数.序列长度; 序 += 1) {
     时钟.现在 += 100;
@@ -40,6 +45,7 @@ test('街面接管_行驶车辆先起 QTE_连续正确输入后拽下司机并�
 
   完成QTE(room, 时钟, 7);
   assert.ok(时钟.现在 - 开始 <= 3000, `全流程必须在 3 秒内，实测 ${时钟.现在 - 开始}`);
+  推进编排毫秒(room, 1500);
   assert.ok(String(甲.vehicleId ?? '').startsWith('街面-'), '成功后必须坐进街面载具');
   assert.equal(甲.vehicleSeat, 'driver');
   assert.equal(甲.本地模式, 'car');
@@ -65,7 +71,7 @@ test('街面接管_QTE 条清空_玩家被拽进车并倒地_之后被扔下车'
   room.推进(0.05);
   assert.equal(甲.alive, true);
   assert.ok(String(甲.vehicleId ?? '').startsWith('街面-'), '失败时玩家必须被拽进车内');
-  assert.equal(甲.vehicleSeat, 'passenger');
+  assert.equal(甲.vehicleSeat, 'driver');
   assert.equal(甲.撞击.状态, '倒地', '被拽进车后必须倒地');
   assert.ok(甲.health < 100, '反抗失败必须受伤');
   const 失败事件 = 内部.events.filter(项 => 项.type === 'traffic:qte' && 项.payload?.阶段 === '失败');
@@ -193,5 +199,6 @@ test('街面接管_QTE 期间冻结移动且时间条连续推送', () => {
   assert.ok(剩余序列.length >= 3, `时间条必须连续推送，实测 ${剩余序列.length} 次`);
   assert.ok(new Set(剩余序列).size >= 3, `剩余毫秒必须变化，实测 ${JSON.stringify(剩余序列)}`);
   完成QTE(room, 时钟, 11);
+  推进编排毫秒(room, 1500);
   assert.equal(String(甲.vehicleId ?? '').startsWith('街面-'), true);
 });

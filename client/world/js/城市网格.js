@@ -61,6 +61,7 @@ import { 伪随机, 最小标准随机 } from './随机.js';
 import { 罪恶都市标签 } from './罪恶都市地名.js';
 import { 批处理静态组网格, 由数组构建几何体 } from './批处理.js';
 import { 纽约地理 } from './纽约地理数据.js';
+import { 性能实验 } from './性能实验.js';
 
 let 中央公园空地;
 let 公园树位;
@@ -1297,6 +1298,13 @@ function buildWaterfrontPiers(group) {
   B.build(group, new Set([BL, PA]));
 }
 
+function 标记城市网格剔除(网格, 米) {
+  if (!性能实验('城市网格剔除')) return 网格;
+  网格.userData.cullDistance = 米;
+  网格.userData.实例裁剪 = true;
+  return 网格;
+}
+
 function 构建城市网格(scene) {
   streetGroundSurfaces = [];
   const group = new THREE.Group();
@@ -2161,6 +2169,7 @@ function 构建城市网格(scene) {
     benchInst.castShadow = true;
     benchInst.receiveShadow = true;
     benchInst.computeBoundingSphere();
+    标记城市网格剔除(benchInst, 260);
     group.add(benchInst);
   }
   if (lampMatrices.length) {
@@ -2182,6 +2191,8 @@ function 构建城市网格(scene) {
     poleInst.castShadow = true;
     poleInst.computeBoundingSphere();
     globeInst.computeBoundingSphere();
+    标记城市网格剔除(poleInst, 320);
+    标记城市网格剔除(globeInst, 320);
     group.add(poleInst, globeInst);
 
     const poolInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), 创建公园灯光池材质(), lampMatrices.length);
@@ -2191,6 +2202,7 @@ function 构建城市网格(scene) {
     });
     poolInst.instanceMatrix.needsUpdate = true;
     poolInst.computeBoundingSphere();
+    标记城市网格剔除(poolInst, 200);
     group.add(poolInst);
   }
 
@@ -2569,7 +2581,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   }
 
   const dummy = new THREE.Object3D();
-  const instanced = (geo, mat, spots) => {
+  const instanced = (geo, mat, spots, 剔除米 = 320) => {
     if (!spots.length) return;
     const inst = new THREE.InstancedMesh(geo, mat, spots.length);
     spots.forEach(([x, y, z, yaw], i) => {
@@ -2581,6 +2593,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
     inst.instanceMatrix.needsUpdate = true;
     inst.receiveShadow = true;
     inst.computeBoundingSphere();
+    标记城市网格剔除(inst, 剔除米);
     group.add(inst);
   };
   const glowMat = 创建公园灯球材质(); 
@@ -2598,7 +2611,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
     new THREE.BoxGeometry(0.8, 0.16, 0.36).translate(-3.3, 9.84, 0),
     new THREE.BoxGeometry(0.8, 0.16, 0.36).translate(3.3, 9.84, 0)
   ]), glowMat, highwaySpots);
-  instanced(new THREE.BoxGeometry(0.5, 0.14, 0.9).translate(0, -0.07, 0), glowMat, underSpots);
+  instanced(new THREE.BoxGeometry(0.5, 0.14, 0.9).translate(0, -0.07, 0), glowMat, underSpots, 220);
   const poolSpots = underSpots.filter((s) => s[4] !== 'tunnel');
   if (poolSpots.length) {
     const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2), 创建公园灯光池材质(), poolSpots.length);
@@ -2606,6 +2619,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
     poolSpots.forEach(([x, , z], i) => pools.setMatrixAt(i, pm.makeTranslation(x, 0.27, z)));
     pools.instanceMatrix.needsUpdate = true;
     pools.computeBoundingSphere();
+    标记城市网格剔除(pools, 220);
     group.add(pools);
   }
 

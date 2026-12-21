@@ -80,6 +80,8 @@ class 人物槽 {
   }
 }
 
+const 按真实距离 = (甲, 乙) => 甲._真实距离 - 乙._真实距离;
+
 export class 近景人物池 {
   constructor(scene) {
     this.scene = scene;
@@ -92,6 +94,10 @@ export class 近景人物池 {
     this.槽 = [...this.槽表.lucia, ...this.槽表.jason];
     this.相机位置 = new THREE.Vector3();
     this.帧号 = 1;
+    this.视锥 = new THREE.Frustum();
+    this.视矩阵 = new THREE.Matrix4();
+    this.视球 = new THREE.Sphere(new THREE.Vector3(), 1.6);
+    this.可见槽 = 0;
     this._影矩阵 = new THREE.Matrix4();
     this._影位置 = new THREE.Vector3();
     this._影四元 = new THREE.Quaternion();
@@ -126,9 +132,11 @@ export class 近景人物池 {
     return ok ? slot : null;
   }
 
-  更新(peds, camera, dt) {
+  更新(peds, camera, dt, 外观远槽 = true) {
     if (!camera) return;
     camera.getWorldPosition(this.相机位置);
+    this.视矩阵.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.视锥.setFromProjectionMatrix(this.视矩阵);
     this.候选.length = 0;
     this.帧号 = this.帧号 >= 2147483000 ? 1 : this.帧号 + 1;
     for (const ped of peds) {
@@ -140,7 +148,7 @@ export class 近景人物池 {
       ped._真实活跃 = this.帧号;
       this.候选.push(ped);
     }
-    this.候选.sort((a, b) => a._真实距离 - b._真实距离);
+    this.候选.sort(按真实距离);
     for (const [ped, slot] of this.地图) {
       if (ped._真实活跃 === this.帧号) continue;
       slot.root.visible = false;
@@ -149,7 +157,9 @@ export class 近景人物池 {
       this.地图.delete(ped);
     }
     let 影数 = 0;
-    for (const ped of this.候选.slice(0, this.槽.length)) {
+    this.可见槽 = 0;
+    for (let i = 0; i < this.候选.length && i < this.槽.length; i += 1) {
+      const ped = this.候选[i];
       let slot = this.地图.get(ped);
       if (!slot) {
         if (ped._真实人物请求) continue;
@@ -164,10 +174,15 @@ export class 近景人物池 {
         continue;
       }
       if (!slot.mixer) continue;
+      this.视球.center.set(ped.x, 1.05, ped.z);
+      const 近距 = ped._真实距离 <= 12;
+      const 推进 = 近距 || (this.视锥.intersectsSphere(this.视球) && (外观远槽 || ped._真实距离 <= 45));
       const speed = Math.hypot(ped.rig.vx || 0, ped.rig.vz || 0);
       slot.root.position.set(ped.x, ped.node ? 0.012 : 0.22, ped.z);
       slot.root.rotation.y = ped.rig.yaw || 0;
       slot.root.visible = true;
+      if (!推进) continue;
+      this.可见槽 += 1;
       const 静态行为 = ped.行为 === '排队' || ped.行为 === '交谈';
       slot.播放(静态行为 ? 'idle' : speed > 1.5 ? 'run' : speed > 0.04 ? 'walk' : 'idle');
       slot.mixer.update(Math.min(dt, 0.08));

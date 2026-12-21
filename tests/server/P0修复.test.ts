@@ -1,3 +1,4 @@
+import '../测试引导.js';
 import { test } from 'node:test';
 import { 协议版本 } from '../../shared/protocol/消息协议.js';
 import assert from 'node:assert/strict';

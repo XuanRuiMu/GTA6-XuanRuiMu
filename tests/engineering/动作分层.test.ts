@@ -300,3 +300,36 @@ test('动作分层_无战斗上下文时战斗层权重不被推进', () => {
   assert.equal(播放器.取权重().战斗.权重, 1);
   assert.equal(播放器.取权重().战斗.动作, '');
 });
+
+function 创建编排夹具() {
+  const 片段表 = new Map([['idle', 造片段('idle', 1).片段], ['meleeLeft', 造片段('meleeLeft', 0.42).片段]]);
+  const 分层 = 拆分片段表(片段表);
+  const 混合器 = 造混合器(new Map([['idle:上层', 1], ['idle:下层', 1], ['meleeLeft:上层', 0.42], ['meleeLeft:下层', 0.42]]));
+  return { 播放器: new 分层播放器(混合器 as unknown as never, 分层.上半身 as never, 分层.下半身 as never), 混合器 };
+}
+
+test('动作分层_编排事件相位把片段 seek 到事件时刻', () => {
+  const { 播放器, 混合器 } = 创建编排夹具();
+  推进(播放器 as never, 3);
+  播放器.播放('meleeLeft', 0.45);
+  播放器.更新(0.016, 播放器.时钟 + 0.016);
+  const 动作 = 混合器.动作表.get('meleeLeft:上层');
+  assert.ok(动作);
+  assert.ok(Math.abs(动作.time - 0.45 * 0.42) < 1e-6, `相位应为事件相位，实际 ${动作.time}`);
+  播放器.播放('meleeLeft');
+  播放器.更新(0.016, 播放器.时钟 + 0.016);
+  assert.ok(Math.abs(动作.time - 0.45 * 0.42) < 1e-6, '无相位时不得重播或回零');
+});
+
+test('动作分层_相位只作用于请求的那个状态', () => {
+  const { 播放器, 混合器 } = 创建编排夹具();
+  播放器.播放('meleeLeft', 0.5);
+  推进(播放器 as never, 1);
+  const 首帧 = 混合器.动作表.get('meleeLeft:上层')?.time ?? 0;
+  assert.ok(首帧 > 0);
+  播放器.播放('idle', 0.5);
+  推进(播放器 as never, 2);
+  const idle = 混合器.动作表.get('idle:上层');
+  assert.ok(idle);
+  assert.equal(idle.time, 0, '相位标记只归属请求状态，不得漏给基础层');
+});

@@ -1,4 +1,5 @@
-import { 动作键, 按键显示名, 取当前绑定 } from '../../input/绑定.js';
+import { 动作键, 取当前绑定 } from '../../input/绑定.js';
+import { 按键显示名 } from '../../input/按键文案.js';
 import { 取动作定义 } from '../../input/动作.js';
 import { 手柄提示表, 触屏提示表 } from '../../../shared/domain/输入方案.js';
 
@@ -16,7 +17,7 @@ function 提示行(动作) {
   return Object.freeze({ 动作键: 动作文案(动作), 动作, 键位: Object.freeze(键) });
 }
 
-const 键盘显示动作 = ['前进', '后退', '左移', '右移', '跳跃', '潜行', '冲刺', '交互', '攻击', '武器轮盘', '背包', '手机', '地图', '暂停', '视角左转', '视角右转', '事件介入', '事件报警'];
+const 键盘显示动作 = ['前进', '后退', '左移', '右移', '左转', '右转', '跳跃', '潜行', '冲刺', '交互', '攻击', '武器轮盘', '背包', '手机', '地图', '暂停', '事件介入', '事件报警'];
 
 export const 潜水按键 = Object.freeze({
   get 下潜() { return 按键('下潜'); },
@@ -26,6 +27,7 @@ export const 潜水按键 = Object.freeze({
 
 export const 世界交互按键 = Object.freeze({
   get 交互() { return 按键('交互'); },
+  get 战斗交互() { return 按键('战斗交互'); },
   get 事件介入() { return 按键('事件介入'); },
   get 背包() { return 按键('背包'); },
   get 事件报警() { return 按键('事件报警'); },
@@ -33,6 +35,11 @@ export const 世界交互按键 = Object.freeze({
   get 玩法结算() { return 按键('玩法结算'); },
   get 玩法放弃() { return 按键('玩法放弃'); }
 });
+
+export function 当前交互键(上下文) {
+  const 集 = 上下文 instanceof Set ? 上下文 : new Set(Array.isArray(上下文) ? 上下文 : []);
+  return 集.has('战斗') ? 世界交互按键.战斗交互 : 世界交互按键.交互;
+}
 
 export function 生成键位提示() {
   const 行 = [Object.freeze({ 动作键: '设置.视角', 动作: '视角', 键位: Object.freeze(['🖱']) })];

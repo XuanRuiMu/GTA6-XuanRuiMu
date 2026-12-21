@@ -49,6 +49,13 @@ const 记录 = 建记录();
 const 截图表 = [];
 let 截图序 = 0;
 
+const 清净画面 = () => 页.evaluate(() => {
+  document.body.classList.add('hud-minimized');
+  for (const 选择 of ['#hud-status', '.interaction-hints', '#interaction-hint', '.hud-bottom-center']) {
+    for (const 节点 of document.querySelectorAll(选择)) 节点.style.display = 'none';
+  }
+});
+
 const 截图 = async (名称) => {
   截图序 += 1;
   await 清净画面();
@@ -87,13 +94,6 @@ const 取相机 = () => 页.evaluate(() => {
 const 实体位置 = () => 页.evaluate(() => {
   const 实 = window.__game?.controllerManager?.getActiveEntity?.();
   return 实?.position ? { x: 实.position.x, z: 实.position.z } : null;
-});
-
-const 清净画面 = () => 页.evaluate(() => {
-  document.body.classList.add('hud-minimized');
-  for (const 选择 of ['#hud-status', '.interaction-hints', '#interaction-hint', '.hud-bottom-center']) {
-    for (const 节点 of document.querySelectorAll(选择)) 节点.style.display = 'none';
-  }
 });
 
 const 视野统计 = () => 页.evaluate(() => {

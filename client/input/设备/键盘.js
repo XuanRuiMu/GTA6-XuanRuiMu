@@ -2,6 +2,7 @@ import { 取动作定义, 快捷栏序号, 快捷栏动作 } from '../动作.js'
 import { 命中动作 } from '../意图.js';
 import * as 意图 from '../意图.js';
 import { 读取触屏参数 } from '../输入参数.js';
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 const 双击窗口毫秒 = 250;
 
@@ -64,7 +65,7 @@ export function 安装键盘输入(选项 = {}) {
       if (快捷栏动作.includes(动作)) 意图.设栏位(快捷栏序号(动作));
       try {
         窗口.dispatchEvent(new CustomEvent('leonida:输入动作', { detail: { 动作, 栏位: 意图.取栏位() } }));
-      } catch {}
+      } catch (错误) { 记录静默异常('输入', '输入动作派发失败', 错误, { 频控: 300 }); }
     }
   };
 

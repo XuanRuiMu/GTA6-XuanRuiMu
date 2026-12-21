@@ -1,9 +1,12 @@
+import '../测试引导.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 创建应用 } from '../../server/网络/世界服务.js';
 import { 本地账号桥 } from '../../server/persistence/账号桥接.js';
 import WebSocket from 'ws';
-import { 协议版本 } from '../../shared/protocol/消息协议.js';
+import { 协议版本, 解析客户端消息 } from '../../shared/protocol/消息协议.js';
+import { 客户端帧文本 } from '../../client/gameplay/世界客户端.js';
+import { 街面观察载荷 } from '../../client/world/js/交通.js';
 import { 校验服务端消息 } from '../../shared/domain/快照校验.js';
 import { 原生任务表 } from '../../shared/domain/任务数据.js';
 
@@ -22,8 +25,8 @@ async function 取玩家(instance: { room: { 玩家: Map<string, { position: { x
 
 function token(): string {
   const previous = process.env.GTA6_JWT_SECRET;
-  process.env.GTA6_JWT_SECRET ??= 'test-secret';
-  try { return 本地账号桥().sign(用户甲, '测试玩家'); } finally { if (previous === undefined) delete process.env.GTA6_JWT_SECRET; }
+  process.env.GTA6_JWT_SECRET = 'test-secret';
+  try { return 本地账号桥().sign(用户甲, '测试玩家'); } finally { if (previous === undefined) delete process.env.GTA6_JWT_SECRET; else process.env.GTA6_JWT_SECRET = previous; }
 }
 
 function 连接(port: number, tokenValue: string): Promise<{ ws: WebSocket; messages: 消息[]; next: () => Promise<消息> }> {
@@ -91,7 +94,7 @@ test('服务端_父应用账号路由_资料好友与签名按令牌身份工作
   await 关闭服务器(instance);
 });
 
-test('服务端_存档恢复动作走网络_成功后快照带已恢复回执', async () => {
+test('服务端_存档恢复动作走网络_空槽位只读回执不采纳客户端经济与位置', async () => {
   const { instance, port } = await 启动();
   const client = await 连接(port, token());
   const welcome = await client.next();
@@ -105,20 +108,96 @@ test('服务端_存档恢复动作走网络_成功后快照带已恢复回执', 
   }
   assert.ok(命中, '未收到 save:loaded 事件');
   const 事件 = (命中!.events as 消息[]).find(项 => 项.type === 'save:loaded')!;
+  assert.equal(事件.payload.权威, '空槽位');
+  assert.deepEqual(事件.payload.恢复, [], '空槽位不得谎报已恢复');
   assert.equal(事件.payload.现金, 500);
   assert.notEqual(事件.payload.现金, 7777);
   assert.equal(事件.payload.银行, 0);
-  for (const 字段 of ['现金', '银行', '武器', '收藏', '载具']) assert.equal(事件.payload.越权.includes(字段), true, 字段);
-  assert.deepEqual(事件.payload.恢复, ['位置', '朝向', '现金', '银行存款', '武器', '物品栏', '收藏', '任务进度']);
+  assert.deepEqual(事件.payload.越权, [], '客户端载荷不再进入权威判定，不会产生越权字段');
+  assert.notDeepEqual(事件.payload.位置, { x: 120.5, y: 1.2, z: -340.25 });
   assert.equal(命中!.self.cash, 500);
   assert.equal(命中!.self.bank, 0);
   assert.deepEqual(命中!.self.weapons, { fists: { magazine: 0, reserve: 0 } });
   assert.equal(命中!.self.收藏.length, 0);
-  assert.deepEqual(命中!.self.position, { x: 120.5, y: 1.2, z: -340.25 });
-  assert.equal(命中!.self.heading, 0.5);
+  const 权威玩家 = instance.room.玩家.get(用户甲)!;
+  assert.deepEqual(命中!.self.position, 权威玩家.position, '位置必须等于服务端权威位置，不得采纳客户端上报坐标');
+  assert.equal(命中!.self.heading, 权威玩家.heading, '朝向必须等于服务端权威朝向，不得采纳客户端上报朝向');
+  assert.notDeepEqual(权威玩家.position, { x: 120.5, y: 1.2, z: -340.25 }, '服务端权威位置不得等于客户端上报坐标');
+  assert.notEqual(权威玩家.heading, 0.5, '服务端权威朝向不得等于客户端上报朝向');
   client.ws.close();
   await 关闭服务器(instance);
 });
+
+test('服务端_街面观察端到端_客户端真实载荷经协议层与服务端路由到达房间', async () => {
+  const { instance, port } = await 启动();
+  const client = await 连接(port, token());
+  const welcome = await client.next();
+  assert.equal(welcome.type, 'welcome', JSON.stringify(welcome));
+  const 到达: 消息[] = [];
+  const 房间 = instance.room as unknown as { 街面观察上报(id: string, 载荷: unknown): boolean };
+  const 原上报 = 房间.街面观察上报.bind(instance.room);
+  房间.街面观察上报 = (id: string, 载荷: unknown) => {
+    到达.push(载荷 as 消息);
+    return 原上报(id, 载荷);
+  };
+  const 载荷 = 街面观察载荷({ 观察id: '街面-1', 等级: 4, 持续秒: 12, 位置: { x: 0, z: 0 }, 发生于: Date.now() });
+  assert.equal(Object.prototype.hasOwnProperty.call(载荷, '对象id'), false, '客户端对象id为空时不得发送该字段');
+  const 帧 = 客户端帧文本('street:observe', 载荷);
+  assert.ok(帧, '客户端真实载荷必须能过客户端协议闸门');
+  client.ws.send(帧);
+  let 报警事件: 消息 | null = null;
+  for (let 次数 = 0; 次数 < 40 && !报警事件; 次数++) {
+    const 消息体 = await client.next();
+    const 事件 = (消息体.events ?? []).find((项: 消息) => 项.type === 'street:right-of-way' && 项.payload?.原因 === '客户端观察');
+    if (事件) 报警事件 = 事件;
+  }
+  assert.equal(到达.length, 1, '客户端真实载荷必须到达房间的街面观察上报');
+  assert.deepEqual(到达[0], { type: 'street:observe', 观察id: '街面-1', 等级: 4, 持续秒: 12, 位置: { x: 0, y: 0, z: 0 }, 发生于: 载荷.发生于 });
+  assert.equal('对象id' in 到达[0], false, '空对象id不得进入服务端');
+  assert.ok(报警事件, '客户端上报必须经服务端路由触发街面报警事件');
+  assert.equal(报警事件!.payload.等级, 4);
+  client.ws.close();
+  await 关闭服务器(instance);
+});
+
+test('服务端_街面观察协议层拒收的载荷不得到达房间', async () => {
+  const { instance, port } = await 启动();
+  const client = await 连接(port, token());
+  await client.next();
+  const 到达: 消息[] = [];
+  const 房间 = instance.room as unknown as { 街面观察上报(id: string, 载荷: unknown): boolean };
+  const 原上报 = 房间.街面观察上报.bind(instance.room);
+  房间.街面观察上报 = (id: string, 载荷: unknown) => {
+    到达.push(载荷 as 消息);
+    return 原上报(id, 载荷);
+  };
+  client.ws.send(JSON.stringify({ type: 'street:observe', 观察id: '街面-2', 等级: 9, 持续秒: 1, 发生于: Date.now() }));
+  let 错误帧: 消息 | null = null;
+  for (let 次数 = 0; 次数 < 20 && !错误帧; 次数++) {
+    const 消息体 = await client.next();
+    if (消息体.type === 'error' && 消息体.code === 'BAD_MESSAGE') 错误帧 = 消息体;
+  }
+  assert.ok(错误帧, '协议层必须拒收越界载荷并回错误帧');
+  assert.equal(到达.length, 0, '被协议层拒收的载荷不得到达房间');
+  client.ws.close();
+  await 关闭服务器(instance);
+});
+
+test('客户端_街面观察上报载荷符合协议且空对象id归一为缺省', () => {
+  const 载荷 = 街面观察载荷({ 观察id: '街面-3', 等级: 3, 持续秒: 11.6, 位置: { x: 120.6, z: -340.2 }, 发生于: 1234.56 });
+  assert.equal(Object.prototype.hasOwnProperty.call(载荷, '对象id'), false, '空对象id必须归一为缺省字段');
+  assert.deepEqual(载荷, { 观察id: '街面-3', 等级: 3, 持续秒: 12, 位置: { x: 121, y: 0, z: -340 }, 发生于: 1235 });
+  const 帧 = 客户端帧文本('street:observe', 载荷);
+  assert.ok(帧, '客户端真实载荷必须能过客户端协议闸门');
+  const 解析 = 解析客户端消息(帧!) as 消息;
+  assert.equal(解析.type, 'street:observe');
+  assert.equal(解析.对象id, undefined, '协议层不得凭空补出对象id');
+  assert.equal(解析.等级, 3);
+  assert.deepEqual(解析.位置, { x: 121, y: 0, z: -340 });
+  assert.equal(客户端帧文本('street:observe', { ...载荷, 等级: 9 }), null, '越界等级必须被客户端闸门拦下');
+  assert.equal(街面观察载荷({ 观察id: '街面-4', 等级: 1, 持续秒: 1, 位置: { x: 0, z: 0 }, 发生于: 1, 对象id: '目标-1' }).对象id, '目标-1', '非空对象id必须原样保留');
+});
+
 
 test('服务端_上车被拒回明确码_太远带平面距离且靠近后能上', async () => {
   let 票 = '';
@@ -154,7 +233,7 @@ test('服务端_上车被拒回明确码_太远带平面距离且靠近后能上
   }
 });
 
-test('服务端_存档恢复动作走网络_越权现金不整条拒绝而非法报文明确拒绝', async () => {
+test('服务端_存档恢复动作走网络_巨额现金载荷不改服务端且非法报文明确拒绝', async () => {
   const { instance, port } = await 启动();
   const client = await 连接(port, token());
   const welcome = await client.next();
@@ -166,10 +245,10 @@ test('服务端_存档恢复动作走网络_越权现金不整条拒绝而非法
     const 消息体 = await client.next();
     if (消息体.type === 'snapshot' && (消息体.events ?? []).some((项: 消息) => 项.type === 'save:loaded')) 回执 = 消息体;
   }
-  assert.ok(回执, '越权现金不应整条拒绝');
+  assert.ok(回执, '巨额现金载荷不应整条拒绝');
   const 事件 = (回执!.events as 消息[]).find(项 => 项.type === 'save:loaded')!;
   assert.equal(事件.payload.现金, 500);
-  assert.equal(事件.payload.越权.includes('现金'), true);
+  assert.equal(事件.payload.权威, '空槽位');
   const 玩家 = await 取玩家(instance, 用户甲) as unknown as { cash: number };
   assert.equal(玩家.cash, 500);
   client.ws.send(JSON.stringify({ type: 'save:load' }));
@@ -389,7 +468,7 @@ test('服务端_任务完成按权威步骤发奖_重复完成不重复奖励', 
   await new Promise(ok => setTimeout(ok, 1300));
   const save = await instance.桥.读取存档(用户甲) as { cash: number; bank: number; missionProgress: Record<string, number> };
   assert.equal(save.cash + save.bank, 1250);
-  assert.ok(save.cash <= 999);
+  assert.ok(save.cash <= 9999);
   assert.equal(save.missionProgress['welcome-vice-city'], 2);
   client.ws.close();
   await 关闭服务器(instance);

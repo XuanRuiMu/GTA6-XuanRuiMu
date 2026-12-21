@@ -5,6 +5,16 @@ import { 设施类型表 } from '../../shared/domain/任务数据.js';
 import { 城市边界, 约束世界坐标, 是可行走陆地, 是水域坐标 } from '../../shared/domain/罪恶都市世界.js';
 import { 发现注册表 } from '../../shared/domain/潜水领域.js';
 import { 水面高度 } from '../../shared/domain/罪恶都市世界.js';
+import { 室内场所表, 室内场所序列 } from '../../shared/domain/室内场所.js';
+import {
+  场所锚点对应表,
+  场所锚点缺口,
+  场所锚点容差,
+  锚点场所对应表,
+  锚点场所缺口,
+  室内锚点表,
+  场所设施类型表
+} from '../../shared/domain/地点注册表.js';
 
 const 岸边类型 = new Set(['码头', '船厂', '海岸警卫队基地']);
 const 派生锚点 = 地点锚点表.filter((锚点) => 锚点.来源 === '当前街区派生的可玩数据');
@@ -225,5 +235,40 @@ test('类型覆盖表_覆盖全部类型且计数与查询一致', () => {
   for (const 项 of 覆盖) {
     assert.equal(项.锚点数, 按类型取锚点(项.设施类型).length);
     assert.equal(项.来源注册表, 现有来源声明[项.设施类型] ?? null);
+  }
+});
+
+test('场所锚点对应表_每个可进入场所都有唯一对应或显式缺口', () => {
+  assert.equal(场所锚点对应表.length, 室内场所序列.length);
+  assert.equal(new Set(场所锚点对应表.map((项) => 项.场所)).size, 场所锚点对应表.length);
+  const 锚点集 = 场所锚点对应表.map((项) => 项.锚点).filter((值): 值 is string => 值 !== null);
+  assert.equal(new Set(锚点集).size, 锚点集.length, '一个锚点不得对应多个场所');
+  for (const 项 of 场所锚点对应表) {
+    assert.ok(室内场所表[项.场所], `${项.场所} 必须在室内场所表里`);
+    assert.equal(项.设施类型, 场所设施类型表[项.场所] ?? null);
+    if (!项.锚点) {
+      assert.equal(项.方式, '缺锚点');
+      assert.equal(项.距离, Infinity);
+      continue;
+    }
+    const 锚点 = 按编号取锚点(项.锚点);
+    assert.ok(锚点, `${项.锚点} 必须是已登记锚点`);
+    assert.equal(锚点.室内, true);
+    const 距离 = Math.hypot(锚点.x - 室内场所表[项.场所].锚点.x, 锚点.z - 室内场所表[项.场所].锚点.z);
+    assert.ok(Math.abs(距离 - 项.距离) < 1e-6, `${项.场所} 的锚点距离不一致`);
+    assert.ok(项.距离 <= 场所锚点容差, `${项.场所} 的锚点超出容差`);
+    assert.equal(项.方式, 距离 <= 1 ? '同址' : '就近');
+  }
+  assert.equal(场所锚点缺口.length, 场所锚点对应表.filter((项) => 项.方式 === '缺锚点').length);
+});
+
+test('锚点场所对应表_每个室内锚点都有场所或显式列为预留', () => {
+  assert.equal(锚点场所对应表.length, 室内锚点表.length);
+  assert.equal(锚点场所缺口.length, 锚点场所对应表.filter((项) => 项.场所 === null).length);
+  for (const 项 of 锚点场所对应表) {
+    if (!项.场所) continue;
+    const 对应 = 场所锚点对应表.find((条) => 条.场所 === 项.场所);
+    assert.ok(对应, `${项.场所} 必须在场所锚点对应表里`);
+    assert.equal(对应.锚点, 项.锚点);
   }
 });

@@ -1,4 +1,5 @@
 import { getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min';
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 export const 大陆区号 = '86';
 export const 大陆手机号长度 = 11;
@@ -182,28 +183,60 @@ function 桥凭据(): 登录凭据 | null {
   return { token: 令牌, refreshToken: 取(记录.刷新令牌), refreshTokenId: 取(记录.刷新令牌ID) };
 }
 
-const 网页令牌键 = ['leonida.token', 'leonida.refreshToken', 'leonida.refreshTokenId'] as const;
-const 网页清除键 = ['leonida.autoLogin', 'leonida.rememberPassword'] as const;
+const 文件键名 = ['令牌', '刷新令牌', '刷新令牌ID', '自动登录', '记住账号', '记住密码', '记住的账号'] as const;
 
-function 写桌面(补丁: Record<string, unknown>): void {
+const 网页键: Record<(typeof 文件键名)[number], string> = {
+  令牌: 'leonida.token',
+  刷新令牌: 'leonida.refreshToken',
+  刷新令牌ID: 'leonida.refreshTokenId',
+  自动登录: 'leonida.autoLogin',
+  记住账号: 'leonida.rememberAccount',
+  记住密码: 'leonida.rememberPassword',
+  记住的账号: 'leonida.rememberedAccount'
+};
+
+const 网页令牌键 = [网页键.令牌, 网页键.刷新令牌, 网页键.刷新令牌ID] as const;
+const 网页选项键 = [网页键.记住账号, 网页键.记住密码, 网页键.自动登录] as const;
+const 网页退出键 = [网页键.自动登录, 网页键.记住密码] as const;
+
+function 清网页键(键们: readonly string[]): void {
+  try {
+    for (const storage of [localStorage, sessionStorage]) for (const key of 键们) storage.removeItem(key);
+  } catch (错误) { 记录静默异常('账号', '清理本地键失败', 错误, { 频控: 1 }); }
+}
+
+function 写入成功(结果: unknown): boolean {
+  if (结果 === true) return true;
+  if (结果 === false) return false;
+  if (结果 && typeof 结果 === 'object') {
+    const 记录 = 结果 as { 已写入?: unknown; 原因?: unknown };
+    if (记录.已写入 === true) return true;
+    return 记录.原因 === '无变化';
+  }
+  return false;
+}
+
+function 写桌面(补丁: Record<string, unknown>): Promise<boolean> {
   const 桥 = 登录桥();
-  if (!桥) return;
-  try { void 桥.保存(补丁).catch(() => undefined); } catch {}
+  if (!桥) return Promise.resolve(false);
+  try {
+    return Promise.resolve(桥.保存(补丁)).then((结果) => 写入成功(结果), () => false);
+  } catch {
+    return Promise.resolve(false);
+  }
+}
+
+function 写桌面并清旧键(补丁: Record<string, unknown>): void {
+  const 键们 = 文件键名.filter((键) => Object.hasOwn(补丁, 键)).map((键) => 网页键[键]);
+  void 写桌面(补丁).then((成功) => { if (成功) 清网页键(键们); });
 }
 
 function 清网页令牌(): void {
-  try {
-    for (const storage of [localStorage, sessionStorage]) for (const key of 网页令牌键) storage.removeItem(key);
-  } catch {}
+  清网页键(网页令牌键);
 }
 
 function 清网页全部(): void {
-  try {
-    for (const storage of [localStorage, sessionStorage]) {
-      for (const key of 网页令牌键) storage.removeItem(key);
-      for (const key of 网页清除键) storage.removeItem(key);
-    }
-  } catch {}
+  清网页键([...网页令牌键, ...网页退出键]);
 }
 
 function 清除成功(结果: unknown): boolean {
@@ -213,7 +246,7 @@ function 清除成功(结果: unknown): boolean {
 
 function 报清除失败(): void {
   if (typeof window === 'undefined' || typeof CustomEvent !== 'function') return;
-  try { window.dispatchEvent(new CustomEvent('leonida:登录清除失败')); } catch {}
+  try { window.dispatchEvent(new CustomEvent('leonida:登录清除失败')); } catch (错误) { 记录静默异常('账号', '清除失败事件派发失败', 错误, { 频控: 1 }); }
 }
 
 function 归一记住账号(值: unknown): 记住账号 | null {
@@ -233,31 +266,32 @@ export function 已保存登录(): boolean {
 export function 保存登录凭据(凭据: 登录凭据, 自动登录: boolean): void {
   if (登录桥()) {
     清网页令牌();
-    写桌面({ 令牌: 凭据.token, 刷新令牌: 凭据.refreshToken ?? '', 刷新令牌ID: 凭据.refreshTokenId ?? '', 自动登录 });
+    写桌面并清旧键({ 令牌: 凭据.token, 刷新令牌: 凭据.refreshToken ?? '', 刷新令牌ID: 凭据.refreshTokenId ?? '', 自动登录 });
     return;
   }
   try {
     for (const storage of [localStorage, sessionStorage]) for (const key of 网页令牌键) storage.removeItem(key);
     const storage = 自动登录 ? localStorage : sessionStorage;
-    storage.setItem('leonida.token', 凭据.token);
-    if (凭据.refreshToken) storage.setItem('leonida.refreshToken', 凭据.refreshToken);
-    if (凭据.refreshTokenId) storage.setItem('leonida.refreshTokenId', 凭据.refreshTokenId);
-  } catch {}
+    storage.setItem(网页键.令牌, 凭据.token);
+    if (凭据.refreshToken) storage.setItem(网页键.刷新令牌, 凭据.refreshToken);
+    if (凭据.refreshTokenId) storage.setItem(网页键.刷新令牌ID, 凭据.refreshTokenId);
+  } catch (错误) { 记录静默异常('账号', '凭据写入失败', 错误, { 频控: 1 }); }
 }
 
 export function 读取登录凭据(): 登录凭据 | null {
   if (登录桥()) return 桥凭据();
   try {
-    const token = sessionStorage.getItem('leonida.token') || localStorage.getItem('leonida.token');
+    const token = sessionStorage.getItem(网页键.令牌) || localStorage.getItem(网页键.令牌);
     if (!token) return null;
-    const storage = sessionStorage.getItem('leonida.token') ? sessionStorage : localStorage;
-    return { token, refreshToken: storage.getItem('leonida.refreshToken') || undefined, refreshTokenId: storage.getItem('leonida.refreshTokenId') || undefined };
+    const storage = sessionStorage.getItem(网页键.令牌) ? sessionStorage : localStorage;
+    return { token, refreshToken: storage.getItem(网页键.刷新令牌) || undefined, refreshTokenId: storage.getItem(网页键.刷新令牌ID) || undefined };
   } catch { return null; }
 }
 
 export function 清除登录凭据(): Promise<boolean> {
   const 桥 = 登录桥();
-  清网页全部();
+  if (桥) 清网页键([...网页令牌键, ...网页选项键, 网页键.记住的账号]);
+  else 清网页全部();
   if (!桥) return Promise.resolve(true);
   try {
     return 桥.清除().then(
@@ -279,37 +313,64 @@ export function 清除登录凭据(): Promise<boolean> {
 
 const 选项键 = ['记住账号', '记住密码', '自动登录'] as const;
 
-function 文件选项(记录: Record<string, unknown> | null): 账号选项 | null {
-  if (!记录) return null;
-  if (!选项键.every(键 => typeof 记录[键] === 'boolean')) return null;
-  return { 记住账号: 记录.记住账号 === true, 记住密码: 记录.记住密码 === true, 自动登录: 记录.自动登录 === true };
+function 网页选项(): 账号选项 | null {
+  try {
+    const 记住账号 = localStorage.getItem(网页键.记住账号);
+    const 记住密码 = localStorage.getItem(网页键.记住密码);
+    const 自动登录 = localStorage.getItem(网页键.自动登录);
+    if (记住账号 === null && 记住密码 === null && 自动登录 === null) return null;
+    return { 记住账号: 记住账号 === '1', 记住密码: 记住密码 === '1', 自动登录: 自动登录 === '1' };
+  } catch { return null; }
+}
+
+function 网页记住账号(): 记住账号 | null {
+  try { return 归一记住账号(JSON.parse(localStorage.getItem(网页键.记住的账号) || 'null')); } catch { return null; }
 }
 
 export function 读取账号选项(): 账号选项 {
-  const 文件 = 文件选项(桥记录());
-  if (文件) return 文件;
-  try { return { 记住账号: localStorage.getItem('leonida.rememberAccount') === '1', 记住密码: localStorage.getItem('leonida.rememberPassword') === '1', 自动登录: localStorage.getItem('leonida.autoLogin') === '1' }; } catch { return { 记住账号: false, 记住密码: false, 自动登录: false }; }
+  const 默认: 账号选项 = { 记住账号: false, 记住密码: false, 自动登录: false };
+  if (!登录桥()) return 网页选项() ?? 默认;
+  const 记录 = 桥记录();
+  const 网页 = 网页选项();
+  const 结果: 账号选项 = { ...默认 };
+  const 补丁: Record<string, unknown> = {};
+  for (const 键 of 选项键) {
+    const 文件值 = 记录 && typeof 记录[键] === 'boolean' ? (记录[键] as boolean) : undefined;
+    if (文件值 !== undefined) { 结果[键] = 文件值; continue; }
+    const 网页值 = 网页 ? 网页[键] : undefined;
+    if (网页值 === undefined) continue;
+    结果[键] = 网页值;
+    补丁[键] = 网页值;
+  }
+  if (Object.keys(补丁).length > 0) 写桌面并清旧键(补丁);
+  return 结果;
 }
 
 export function 读取记住账号(): 记住账号 | null {
+  if (!登录桥()) return 网页记住账号();
   const 记录 = 桥记录();
   if (记录 && Object.hasOwn(记录, '记住的账号')) return 归一记住账号(记录.记住的账号);
-  try { return 归一记住账号(JSON.parse(localStorage.getItem('leonida.rememberedAccount') || 'null')); } catch { return null; }
+  const 旧 = 网页记住账号();
+  if (旧) 写桌面并清旧键({ '记住的账号': 旧 });
+  return 旧;
 }
 
 export function 保存账号选项(选项: 账号选项, 区号: string, 本地号: string): void {
-  try {
-    localStorage.setItem('leonida.rememberAccount', 选项.记住账号 ? '1' : '0');
-    localStorage.setItem('leonida.rememberPassword', 选项.记住密码 ? '1' : '0');
-    localStorage.setItem('leonida.autoLogin', 选项.自动登录 ? '1' : '0');
-    if (选项.记住账号) localStorage.setItem('leonida.rememberedAccount', JSON.stringify({ 区号, 本地号 }));
-    else localStorage.removeItem('leonida.rememberedAccount');
-  } catch {}
   const 记住 = 归一记住账号({ 区号, 本地号 });
   const 补丁: Record<string, unknown> = { 记住账号: 选项.记住账号, 记住密码: 选项.记住密码, 自动登录: 选项.自动登录 };
   if (!选项.记住账号) 补丁['记住的账号'] = null;
   else if (记住) 补丁['记住的账号'] = 记住;
-  写桌面(补丁);
+  if (登录桥()) {
+    写桌面并清旧键(补丁);
+    return;
+  }
+  try {
+    localStorage.setItem(网页键.记住账号, 选项.记住账号 ? '1' : '0');
+    localStorage.setItem(网页键.记住密码, 选项.记住密码 ? '1' : '0');
+    localStorage.setItem(网页键.自动登录, 选项.自动登录 ? '1' : '0');
+    if (选项.记住账号) localStorage.setItem(网页键.记住的账号, JSON.stringify({ 区号, 本地号 }));
+    else localStorage.removeItem(网页键.记住的账号);
+  } catch (错误) { 记录静默异常('账号', '记住选项写入失败', 错误, { 频控: 1 }); }
 }
 
 export function 应用选项联动(当前: 账号选项, 改动: keyof 账号选项, 勾选: boolean): 账号选项 {

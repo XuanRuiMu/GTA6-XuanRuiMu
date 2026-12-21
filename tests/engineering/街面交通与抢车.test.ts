@@ -13,6 +13,9 @@ const 房间文件 = 读('../../server/world/世界房间.ts');
 const 服务文件 = 读('../../server/网络/世界服务.ts');
 const 协议文件 = 读('../../shared/protocol/消息协议.ts');
 const HUD文件 = 读('../../client/ui/游戏HUD.ts');
+const 行人文件 = 读('../../client/world/js/行人.js');
+const 程序化动作文件 = 读('../../client/world/js/程序化动作.js');
+const 执行器文件 = 读('../../client/world/js/反馈执行器.js');
 
 test('路面行人警戒_站车道正中刹停', () => {
   const 结论 = 路面行人警戒(12, 0.2, 0.86, 2.25, 0.32);
@@ -102,8 +105,8 @@ test('上车候选_距离与司机决定上车还是抢车', () => {
   const 摊位优先级 = Number((读('../../client/world/js/街道家具.js').match(/const 提示优先级 = (\d+);/) ?? [])[1]);
   const 座位优先级 = Number((读('../../client/world/js/街道家具.js').match(/const 座位提示优先级 = (\d+);/) ?? [])[1]);
   assert.ok(载具优先级 > 摊位优先级 && 载具优先级 > 座位优先级, '车就在手边时上下车/抢车必须压过摊位与长椅提示，否则 E 被吞');
-  assert.ok(客户端文件.includes("this.闪烁提示(取文本('提示.抢车成功'))"), '抢车成功要有玩家可见反馈');
-  assert.ok(客户端文件.includes("this.闪烁提示(取文本('提示.被拽下车'))"), '被拽下车要有玩家可见反馈');
+  assert.ok(客户端文件.includes("this.分层提示('抢车成功', 取文本('提示.抢车成功'))"), '抢车成功要有玩家可见反馈');
+  assert.ok(客户端文件.includes("this.分层提示('被拽下车', 取文本('提示.被拽下车'))"), '被拽下车要有玩家可见反馈');
   assert.ok(!HUD文件.includes('把司机拽下来'), '玩家可见文案不得写进代码');
 });
 
@@ -136,12 +139,58 @@ test('抢车_真房间按服务端状态拒绝', () => {
   assert.equal(room.抢车拒绝('b', 'car-1'), 'CARJACK_REJECTED', '已经坐在驾驶位的人不能抢自己');
   assert.equal(room.拉司机下车(乙, 'car-1'), false, '自己不能抢自己');
   assert.equal(room.拉司机下车(甲, 'car-1'), true);
-  assert.equal(甲.vehicleId, 'car-1');
+  let 拽下时状态 = '';
+  for (let 帧 = 0; 帧 < 40 && 甲.vehicleId !== 'car-1'; 帧 += 1) {
+    时钟.现在 += 100;
+    room.推进(0.1);
+    if (!拽下时状态 && 乙.vehicleId === null) 拽下时状态 = 乙.撞击.状态;
+  }
+  assert.equal(甲.vehicleId, 'car-1', '抢车是两段编排（拽司机→抢车），推进后必须坐进驾驶位');
   assert.equal(甲.vehicleSeat, 'driver');
   assert.equal(乙.vehicleId, null, '司机被拽下车');
-  assert.equal(乙.撞击.状态 === '硬直' || 乙.撞击.状态 === '倒地', true, '被拽下的司机必须进入被撞状态机');
+  assert.equal(拽下时状态 === '硬直' || 拽下时状态 === '倒地', true, `被拽下的司机必须进入被撞状态机，实测 ${拽下时状态}`);
   assert.ok(甲.wantedLevel >= 1, '抢车必须涨通缉');
   const 事件表 = (room as unknown as { events: Array<{ type: string }> }).events;
   assert.ok(事件表.some(事件 => 事件.type === 'vehicle:carjacked'));
   assert.equal(room.抢车拒绝('a', 'car-1'), 'CARJACK_REJECTED', '抢完已经在车上了');
+});
+
+
+test('拽司机_姿态由服务端街面行人的骨架承载_不再多造一个本地司机', () => {
+  const 接管段 = 交通文件.slice(交通文件.indexOf('function 处理接管事件(event) {'), 交通文件.indexOf('function 处理司机姿态(event) {'));
+  assert.ok(!接管段.includes('司机下车('), '接管拽分支不得再造本地街面司机（服务端街面行人已是被拽司机）');
+  assert.ok(接管段.includes('移除街车(v, false)'));
+  assert.ok(交通文件.includes("window.addEventListener('leonida:npc-action', 处理司机姿态)"), 'D3 的司机姿态请求必须有人接');
+  assert.ok(交通文件.includes("详情.动作状态 !== '被拽出'"), '只接被拽出');
+  assert.ok(交通文件.includes('登记司机姿态(请求)'), '姿态要落到行人骨架通道');
+  assert.ok(交通文件.includes('被拽司机: 司机姿态数()'), '街面状态要能读出被拽司机条目数');
+  assert.ok(执行器文件.includes("'leonida:npc-action'"), '派发方仍在 D3 执行器');
+});
+
+test('拽司机_行人骨架接姿态通道且受司机上限约束', () => {
+  assert.ok(行人文件.includes('if (updatePose && !this.应用司机姿态(owner)) this.solve();'), 'update 必须先问司机姿态通道');
+  assert.ok(行人文件.includes('const 司机姿态上限 = 街面叙事参数.司机上限;'), '姿态条目上限沿用司机上限（有限司机）');
+  assert.ok(行人文件.includes('if (!司机姿态表.has(目标id) && 司机姿态表.size >= 司机姿态上限)'), '超上限回收最旧');
+  assert.ok(行人文件.includes('if (司机姿态表.size === 0) return false;'), '常空热路径直接短路');
+  assert.ok(行人文件.includes('this.solveRise(秒, 0, 仰卧起身时序.poses, 仰卧起身时序.kneePole);'), '被拽出后接既有起身时序');
+  assert.ok(行人文件.includes('this.placed = false;'), '姿态结束交还快照步态');
+  assert.ok(行人文件.includes("import { 程序化动作定义 } from './程序化动作.js';"), '姿态数据只有程序化动作一处真源');
+  assert.ok(程序化动作文件.includes('draggedOut: {') && 程序化动作文件.includes('enterVehicle: {'));
+});
+
+test('司机上车_回车到位播 enterVehicle 再落座', () => {
+  const 推进段 = 交通文件.slice(交通文件.indexOf('function 推进司机们(dt) {'), 交通文件.indexOf('const 车道采样点'));
+  assert.ok(推进段.includes("司机.骨架.摆姿('enterVehicle', 相位"), 'NPC 上车必须有动画');
+  assert.ok(推进段.includes('驾驶上车秒'), '上车时长取片段时长');
+  assert.ok(推进段.includes('司机.车.已下车 = false'), '播完才算回到车上');
+  assert.ok(推进段.includes('街面计数.上车 += 1'));
+  assert.ok(!推进段.includes("'离车'"), '被拽的本地司机旧阶段已删除');
+  assert.ok(交通文件.includes("const 驾驶上车秒 = Math.max(0.4, 程序化时长秒('enterVehicle') || 1.2);"));
+});
+
+test('司机数量_本地司机与姿态条目都受司机上限约束', () => {
+  assert.ok(交通文件.includes('司机们.length >= 街面叙事参数.司机上限'), '本地街面司机上限保留');
+  assert.ok(交通文件.includes('new 行人群(Math.max(1, 街面叙事参数.司机上限)'), '行人群容量与上限一致');
+  assert.ok(交通文件.includes('清理过期司机姿态();'), '过期姿态必须清扫');
+  assert.ok(!交通文件.includes('离车位'), '被拽走的旧离车位支路已删除');
 });

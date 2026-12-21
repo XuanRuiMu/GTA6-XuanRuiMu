@@ -333,13 +333,77 @@ test('传送_驾车中被拒_下车后落到地图点且一帧后不被拉回', 
 });
 
 test('协议_版本随新消息升档且兼容上一版', () => {
-  assert.equal(协议版本, 18);
-  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  assert.equal(协议版本, 20);
+  assert.deepEqual([...兼容协议版本], [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
   assert.equal(协议兼容(9), true);
   assert.equal(协议兼容(10), true);
   assert.equal(协议兼容(11), true);
   assert.equal(协议兼容(17), true);
   assert.equal(协议兼容(18), true);
+  assert.equal(协议兼容(19), true);
+  assert.equal(协议兼容(20), true);
   assert.equal(协议兼容(8), false);
-  assert.equal(协议兼容(19), false);
+  assert.equal(协议兼容(21), false);
+});
+
+test('同乘_换座由服务端裁决_驾驶座被占拒绝_司机让位交接_副驾回空驾驶座', () => {
+  const { 房间 } = 新建房间();
+  房间.加入('a', '甲', null);
+  房间.加入('b', '乙', null);
+  const 车 = 内部载具(房间, 'car-1');
+  就位(房间, 'a', 车.position);
+  就位(房间, 'b', 车.position);
+  assert.equal(房间.动作('a', 'enter', 'car-1'), true);
+  assert.equal(房间.动作('b', 'enter', 'car-1', 1), true);
+  assert.equal(房间.动作('b', 'seat', 'driver'), false, '驾驶座被占，副驾不能抢');
+  assert.equal(房间.玩家.get('b')?.vehicleSeat, 'passenger');
+  assert.equal(房间.动作('a', 'seat', 'passenger'), true, '司机可以把方向盘交给车上的人');
+  assert.equal(房间.玩家.get('a')?.vehicleSeat, 'passenger');
+  assert.equal(房间.玩家.get('a')?.本地模式, 'person');
+  assert.equal(房间.玩家.get('b')?.vehicleSeat, 'driver');
+  assert.equal(房间.玩家.get('b')?.本地模式, 'car');
+  const 甲 = 房间.玩家.get('a')!;
+  const 乙 = 房间.玩家.get('b')!;
+  乙.vehicleId = null;
+  乙.vehicleSeat = 'driver';
+  乙.本地模式 = 'person';
+  assert.equal(房间.动作('a', 'seat', 'driver'), true, '驾驶座空了，副驾必须能换回去');
+  assert.equal(甲.vehicleSeat, 'driver');
+  assert.equal(甲.本地模式, 'car');
+  assert.equal(甲.vehicleId, 'car-1');
+});
+
+test('灯光_只有车里的人能改灯_外人被拒并计数_驾驶者的灯按视野广播', () => {
+  const { 房间 } = 新建房间();
+  房间.加入('a', '甲', null);
+  房间.加入('b', '乙', null);
+  房间.加入('c', '丙', null);
+  const 车 = 内部载具(房间, 'car-1');
+  就位(房间, 'a', 车.position);
+  就位(房间, 'b', 车.position);
+  const 丙 = 房间.玩家.get('c')!;
+  丙.position = { x: 车.position.x + 300, y: 0, z: 车.position.z };
+  assert.equal(房间.动作('a', 'enter', 'car-1'), true);
+  assert.equal(房间.动作('b', 'enter', 'car-1', 1), true);
+
+  assert.equal(房间.动作('c', 'lights', '左', 0), false, '没上车的人不能改别人的灯');
+  assert.deepEqual(房间.灯光拒绝信息('c'), { 次数: 1, 码: 'NOT_IN_VEHICLE' }, '拒绝要计数并给明确码');
+  assert.equal(房间.动作('c', 'lights', '左', 0), false);
+  assert.equal(房间.灯光拒绝信息('c')?.次数, 2, '重复拒绝继续累计');
+  assert.equal(房间.灯光快照('car-1'), null, '被拒的请求不得写进车辆灯光状态');
+
+  assert.equal(房间.动作('a', 'lights', '左', 0), true, '驾驶者可以打灯');
+  assert.deepEqual(房间.灯光快照('car-1'), { 转向: '左', 双闪: false });
+  const 乙收到 = 房间.取出事件('b').filter(项 => 项.type === 'vehicle:lights');
+  assert.equal(乙收到.length, 1, '同车副驾必须收到灯光事件');
+  assert.deepEqual({ ...乙收到[0]!.payload }, { vehicleId: 'car-1', 转向: '左', 双闪: false, x: Number(车.position.x.toFixed(2)), z: Number(车.position.z.toFixed(2)) });
+  const 丙收到 = 房间.取出事件('c').filter(项 => 项.type === 'vehicle:lights');
+  assert.equal(丙收到.length, 0, '视野外的玩家不广播');
+
+  assert.equal(房间.动作('b', 'lights', '关', 1), true, '座位上的人（副驾）也能改双闪');
+  assert.deepEqual(房间.灯光快照('car-1'), { 转向: '关', 双闪: true });
+  const 甲收到 = 房间.取出事件('a').filter(项 => 项.type === 'vehicle:lights');
+  assert.equal(甲收到.length, 2, '驾驶者自己那次 + 同车乘客那次都要收到');
+  assert.equal(甲收到.at(-1)?.actorId, 'b');
+  assert.equal(甲收到.at(-1)?.payload?.双闪, true);
 });

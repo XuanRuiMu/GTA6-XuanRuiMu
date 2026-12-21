@@ -37,6 +37,7 @@ export function 是近战键(动作: 近战动作, 码: unknown): boolean {
 
 export type 战斗输入状态 = { 射击: boolean; 瞄准: boolean; 扳机量: number };
 export type 战斗输入来源 = '键鼠' | '手柄';
+export type 近战蓄力状态 = { 按住: boolean; 按住毫秒: number };
 
 export type 战斗派发事件 =
   | { 类型: '开火'; 来源: 战斗输入来源; held: boolean }
@@ -71,6 +72,7 @@ export function 闪避方向自按键(键表: Record<string, boolean | undefined
 
 export type 战斗输入总线 = {
   取状态(): 战斗输入状态;
+  取近战蓄力(): 近战蓄力状态;
   设置键鼠(部分: { 射击?: boolean; 瞄准?: boolean }): void;
   设置手柄(部分: { 扳机量?: number; 瞄准?: boolean }): void;
   换弹(来源?: 战斗输入来源): boolean;
@@ -179,6 +181,11 @@ export function 创建战斗输入总线(选项: { 派发?: 战斗输入派发; 
     取状态() {
       return 合并战斗输入(键鼠, 手柄);
     },
+    取近战蓄力() {
+      if (已销毁 || 近战按下时刻 < 0) return { 按住: false, 按住毫秒: 0 };
+      const 现在 = 取现在();
+      return { 按住: true, 按住毫秒: Math.max(0, 现在 - 近战按下时刻) };
+    },
     设置键鼠(部分) {
       键鼠 = { ...键鼠, 射击: 部分.射击 === undefined ? 键鼠.射击 : 部分.射击 === true, 瞄准: 部分.瞄准 === undefined ? 键鼠.瞄准 : 部分.瞄准 === true };
       if (部分.射击 === true || 部分.瞄准 === true) 最近来源 = '键鼠';
@@ -219,9 +226,10 @@ export function 指针锁已降级(来源: 指针降级来源 = globalThis as �
   return 来源.__leonida鼠标输入?.已降级?.() === true;
 }
 
-export function 安装键鼠战斗输入(选项: { 总线: 战斗输入总线; 文档?: Document; 窗口?: Window; 取指针降级?: () => boolean }): { 销毁(): void } {
+export function 安装键鼠战斗输入(选项: { 总线: 战斗输入总线; 文档?: Document; 窗口?: Window; 取指针降级?: () => boolean; 取瞄准模式?: () => string }): { 销毁(): void } {
   const 文档 = 选项.文档 ?? globalThis.document;
   const 窗口 = 选项.窗口 ?? globalThis.window;
+  const 取瞄准模式 = 选项.取瞄准模式 ?? (() => 读取鼠标参数().瞄准模式);
 
   const 可操作 = (): boolean => {
     const body = 文档?.body;
@@ -252,12 +260,16 @@ export function 安装键鼠战斗输入(选项: { 总线: 战斗输入总线; �
       if (在界面里(事件.target)) return;
       选项.总线.设置键鼠({ 射击: true });
     } else if (意图.是(事件, '瞄准')) {
+      if (取瞄准模式() === '切换') {
+        选项.总线.设置键鼠({ 瞄准: 选项.总线.取状态().瞄准 !== true });
+        return;
+      }
       选项.总线.设置键鼠({ 瞄准: true });
     }
   };
   const 松开 = (事件: PointerEvent) => {
     if (事件.button === 0) 选项.总线.设置键鼠({ 射击: false });
-    else if (事件.button === 2) 选项.总线.设置键鼠({ 瞄准: false });
+    else if (事件.button === 2 && 取瞄准模式() !== '切换') 选项.总线.设置键鼠({ 瞄准: false });
   };
   const 阻止菜单 = (事件: Event) => {
     if (可操作()) 事件.preventDefault?.();

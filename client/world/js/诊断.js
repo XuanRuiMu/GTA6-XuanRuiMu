@@ -1,6 +1,10 @@
+import { 模拟步长边界 } from '../../../shared/domain/材质族.js';
+import { 记录静默异常, 读本地, 写本地, 删本地 } from '../../../shared/domain/静默异常.js';
+
 const 存储键 = 'leonida.diagnostics';
 const 采集间隔毫秒 = 2000;
 const 缓冲上限 = 150;
+const 帧容量 = 6000;
 
 const 诊断参数键 = '诊断';
 
@@ -8,19 +12,13 @@ export function 诊断开启() {
   try {
     const 参数 = new URLSearchParams(globalThis.location?.search || '');
     if (参数.get(诊断参数键) === '1' || 参数.get('diagnostics') === '1') return true;
-  } catch {}
-  try {
-    return globalThis.localStorage?.getItem(存储键) === '1';
-  } catch {
-    return false;
-  }
+  } catch (错误) { 记录静默异常('诊断', '查询参数解析失败', 错误, { 频控: 1 }); }
+  return 读本地(存储键) === '1';
 }
 
 export function 设置诊断开关(开) {
-  try {
-    if (开) globalThis.localStorage?.setItem(存储键, '1');
-    else globalThis.localStorage?.removeItem(存储键);
-  } catch {}
+  if (开) 写本地(存储键, '1');
+  else 删本地(存储键);
   return 诊断开启();
 }
 
@@ -31,32 +29,53 @@ function 分位(排序, 比例) {
 }
 
 function 取画质档() {
+  const 值 = 读本地('leonida.quality');
+  if (!值) return '默认';
   try {
-    const 值 = globalThis.localStorage?.getItem('leonida.quality');
-    if (!值) return '默认';
-    try {
-      const 解析 = JSON.parse(值);
-      if (解析 && typeof 解析 === 'object') return String(解析.档位 ?? 解析.预设?.id ?? 值);
-    } catch {}
-    return 值;
-  } catch {
-    return '未知';
-  }
+    const 解析 = JSON.parse(值);
+    if (解析 && typeof 解析 === 'object') return String(解析.档位 ?? 解析.预设?.id ?? 值);
+  } catch (错误) { 记录静默异常('诊断', '档位解析失败', 错误, { 频控: 5 }); }
+  return 值;
 }
 
 export function 创建诊断({ 渲染器, 取材质守护, 记录 = console }) {
-  const 帧时长 = [];
+  const 帧环形 = new Float64Array(帧容量);
   const 行们 = [];
+  let 帧写 = 0;
+  let 帧总数 = 0;
+  let 上次帧总数 = 0;
   let 上次采集 = performance.now();
-  let 上次帧数 = 0;
   let 当前场景 = '街道';
   let 渲染统计 = { drawCalls: 0, 三角面: 0, 点: 0, 线: 0 };
+  const 时钟记录 = {
+    模拟步数: 0,
+    步长秒: 模拟步长边界.默认秒,
+    余量秒: 0,
+    alpha: 0,
+    补偿步数: 0,
+    丢弃秒: 0,
+    累计秒: 0,
+    掉帧补偿: false
+  };
 
   const 记录帧 = (毫秒) => {
     const 值 = Number(毫秒);
     if (!Number.isFinite(值) || 值 <= 0) return;
-    帧时长.push(值);
-    if (帧时长.length > 6000) 帧时长.splice(0, 帧时长.length - 6000);
+    帧环形[帧写] = 值;
+    帧写 = (帧写 + 1) % 帧容量;
+    帧总数 += 1;
+  };
+
+  const 记录时钟 = (时钟状态) => {
+    if (!时钟状态 || typeof 时钟状态 !== 'object') return;
+    时钟记录.模拟步数 = Number(时钟状态.步数) || 0;
+    时钟记录.步长秒 = Number(时钟状态.步长秒) || 模拟步长边界.默认秒;
+    时钟记录.余量秒 = Number(时钟状态.余量秒) || 0;
+    时钟记录.alpha = Number(时钟状态.alpha) || 0;
+    时钟记录.补偿步数 = Number(时钟状态.补偿步数) || 0;
+    时钟记录.丢弃秒 = Number(时钟状态.丢弃秒) || 0;
+    时钟记录.累计秒 = Number(时钟状态.累计秒) || 0;
+    时钟记录.掉帧补偿 = 时钟状态.掉帧补偿 === true;
   };
 
   const 重置渲染统计 = () => {
@@ -78,9 +97,13 @@ export function 创建诊断({ 渲染器, 取材质守护, 记录 = console }) {
   const 采集 = () => {
     const 现在 = performance.now();
     const 窗 = 现在 - 上次采集;
-    const 帧数 = 帧时长.length;
-    const 窗口帧 = 帧时长.slice(上次帧数);
-    const 排序 = 窗口帧.slice().sort((甲, 乙) => 甲 - 乙);
+    const 数量 = Math.min(帧总数 - 上次帧总数, 帧容量);
+    const 窗口帧 = [];
+    for (let i = 0; i < 数量; i += 1) {
+      const 序 = ((帧写 - 数量 + i) % 帧容量 + 帧容量) % 帧容量;
+      窗口帧.push(帧环形[序]);
+    }
+    窗口帧.sort((甲, 乙) => 甲 - 乙);
     const 守卫 = 取材质守护?.();
     const 状态 = 守卫 && typeof 守卫.状态 === 'function' ? 守卫.状态() : { 白模数: 0, 白模明细: [] };
     const 行 = {
@@ -92,12 +115,22 @@ export function 创建诊断({ 渲染器, 取材质守护, 记录 = console }) {
         高: 渲染器?.domElement?.height ?? 0,
         像素比: Number(渲染器?.getPixelRatio?.() ?? 1)
       },
-      fps: 窗 > 0 ? Number(((帧数 - 上次帧数) / 窗 * 1000).toFixed(1)) : 0,
+      fps: 窗 > 0 ? Number(((帧总数 - 上次帧总数) / 窗 * 1000).toFixed(1)) : 0,
       帧时间: {
-        p50: Number(分位(排序, 0.5).toFixed(2)),
-        p95: Number(分位(排序, 0.95).toFixed(2)),
-        最大: Number((排序[排序.length - 1] ?? 0).toFixed(2)),
+        p50: Number(分位(窗口帧, 0.5).toFixed(2)),
+        p95: Number(分位(窗口帧, 0.95).toFixed(2)),
+        最大: Number((窗口帧[窗口帧.length - 1] ?? 0).toFixed(2)),
         样本: 窗口帧.length
+      },
+      时钟: {
+        模拟步数: 时钟记录.模拟步数,
+        步长秒: 时钟记录.步长秒,
+        余量秒: Number(时钟记录.余量秒.toFixed(6)),
+        alpha: Number(时钟记录.alpha.toFixed(6)),
+        补偿步数: 时钟记录.补偿步数,
+        丢弃秒: Number(时钟记录.丢弃秒.toFixed(6)),
+        累计秒: Number(时钟记录.累计秒.toFixed(3)),
+        掉帧补偿: 时钟记录.掉帧补偿
       },
       绘制: 渲染统计,
       内存: {
@@ -107,7 +140,7 @@ export function 创建诊断({ 渲染器, 取材质守护, 记录 = console }) {
       白模: (状态.白模明细 ?? []).slice(0, 20)
     };
     上次采集 = 现在;
-    上次帧数 = 帧数;
+    上次帧总数 = 帧总数;
     行们.push(行);
     if (行们.length > 缓冲上限) 行们.splice(0, 行们.length - 缓冲上限);
     记录.log('[诊断] ' + JSON.stringify(行));
@@ -135,6 +168,7 @@ export function 创建诊断({ 渲染器, 取材质守护, 记录 = console }) {
 
   const 句柄 = {
     记录帧,
+    记录时钟,
     重置渲染统计,
     记录渲染,
     采集,
@@ -144,7 +178,13 @@ export function 创建诊断({ 渲染器, 取材质守护, 记录 = console }) {
     开启: () => 设置诊断开关(true),
     关闭: () => 设置诊断开关(false),
     设置场景: (名) => { 当前场景 = String(名 || '街道'); },
-    清空: () => { 行们.length = 0; 帧时长.length = 0; 上次帧数 = 0; 上次采集 = performance.now(); },
+    清空: () => {
+      行们.length = 0;
+      帧写 = 0;
+      帧总数 = 0;
+      上次帧总数 = 0;
+      上次采集 = performance.now();
+    },
     停止: () => clearInterval(计时器)
   };
 

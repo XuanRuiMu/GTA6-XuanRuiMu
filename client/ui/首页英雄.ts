@@ -1,5 +1,6 @@
 import { 取文本, 填充界面, 订阅语言变更 } from '../locales/index.js';
 import { 动效开启 } from './动效偏好.js';
+import { 写本地 } from '../../shared/domain/静默异常.js';
 
 export type 英雄动效值 = '默认' | '扫光' | '逐字' | '霓虹' | '打字机' | '故障' | '视差' | '关闭';
 
@@ -58,7 +59,7 @@ export function 应用英雄动效(值: 英雄动效值 = 读取英雄动效()):
 
 export function 保存英雄动效(值: string): void {
   const 归一 = 归一英雄动效(值);
-  try { localStorage.setItem(存储键, 归一); } catch {}
+  写本地(存储键, 归一);
   应用英雄动效(归一);
 }
 

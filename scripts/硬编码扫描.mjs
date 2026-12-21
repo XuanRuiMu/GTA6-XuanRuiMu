@@ -6,6 +6,7 @@ import ts from 'typescript';
 export const 允许名单路径 = 'docs/硬编码允许名单.md';
 export const 默认扫描目录 = ['client', 'shared'];
 export const 最少原因字数 = 4;
+const 占位原因 = /^(?:同上|见上|同前|略)/;
 
 const 中文字符 = /[\u4e00-\u9fff]/;
 const 占位符 = /^\{[^}]*\}$/;
@@ -216,8 +217,8 @@ export function 审计硬编码(根, 目录列表 = 默认扫描目录) {
     });
   }
   const 缺原因 = 解析.条目
-    .filter(项 => 项.原因.length < 最少原因字数)
-    .map(项 => ({ 文件: 项.文件, 字面量: 项.字面量, 原因: 项.原因, 说明: `放行条目必须写明原因（至少 ${最少原因字数} 字）：${项.文件} ${JSON.stringify(项.字面量)}` }));
+    .filter(项 => 项.原因.length < 最少原因字数 || 占位原因.test(项.原因.trim()))
+    .map(项 => ({ 文件: 项.文件, 字面量: 项.字面量, 原因: 项.原因, 说明: `放行条目必须写明原因（至少 ${最少原因字数} 字，且不得用「同上」这类占位）：${项.文件} ${JSON.stringify(项.字面量)}` }));
   return {
     允许: 解析.条目,
     源文件数: 文件们.length,

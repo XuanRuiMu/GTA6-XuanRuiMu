@@ -15,14 +15,32 @@ export function 创建材质守护({ 场景, 容器, 记录 = console }) {
   let 放行明细 = [];
 
   const 原error = console.error.bind(console);
+  const 渲染错误分组 = new Map();
+  const 错误键 = (文本) => 文本.replace(/[-+]?\d+(?:\.\d+)?/g, '#').slice(0, 200);
   console.error = (...参数) => {
     const 文本 = 参数.map((值) => (值 instanceof Error ? 值.message : String(值))).join(' ');
-    if (/THREE\.TSL|not a function|is not a function/i.test(文本)) {
-      渲染错误数 += 1;
-      最后错误 = 文本.slice(0, 160);
-      原error('[材质守护] 渲染期 TSL 错误 ' + 渲染错误数, 文本.slice(0, 200));
+    if (!/THREE\.TSL|not a function|is not a function/i.test(文本)) {
+      原error(...参数);
+      return;
     }
-    原error(...参数);
+    渲染错误数 += 1;
+    最后错误 = 文本.slice(0, 160);
+    if (!/THREE\.TSL/i.test(文本)) {
+      原error('[材质守护] 渲染期异常 ' + 渲染错误数, 文本.slice(0, 200));
+      原error(...参数);
+      刷新标记();
+      return;
+    }
+    const 键 = 错误键(文本);
+    const 次数 = (渲染错误分组.get(键) ?? 0) + 1;
+    渲染错误分组.set(键, 次数);
+    if (次数 === 1) {
+      原error('[材质守护] 渲染期 TSL 错误 ' + 渲染错误数, 文本.slice(0, 200));
+      原error(...参数);
+      刷新标记();
+    } else if (次数 === 2) {
+      原error('[材质守护] 渲染期 TSL 错误重复：同一错误后续只计数，不再逐条打印', 键.slice(0, 120));
+    }
   };
 
   const 原setupOutput = THREE.NodeMaterial.prototype.setupOutput;
@@ -201,7 +219,7 @@ export function 创建材质守护({ 场景, 容器, 记录 = console }) {
       标记.remove();
     },
     状态() {
-      return { 失败数: 失败.size, 渲染错误数, 白模数: 白模.length, 白模: [...白模], 白模明细: 白模明细.map((项) => ({ ...项 })), 白模放行: 放行明细.map((项) => ({ ...项 })), 失败: [...失败.values()].map((项) => ({ 名称: 项.名称, 字段: 项.字段, 对象: 项.对象, 栈: 项.栈 || '' })), 最后错误 };
+      return { 失败数: 失败.size, 渲染错误数, 渲染错误分组: [...渲染错误分组].map(([键, 次数]) => ({ 键, 次数 })), 白模数: 白模.length, 白模: [...白模], 白模明细: 白模明细.map((项) => ({ ...项 })), 白模放行: 放行明细.map((项) => ({ ...项 })), 失败: [...失败.values()].map((项) => ({ 名称: 项.名称, 字段: 项.字段, 对象: 项.对象, 栈: 项.栈 || '' })), 最后错误 };
     }
   };
 }

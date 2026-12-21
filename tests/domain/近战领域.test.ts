@@ -3,13 +3,18 @@ import assert from 'node:assert/strict';
 import {
   新建近战状态, 推进近战, 起手近战, 判定命中, 开始格挡, 起手闪避, 起手擒拿, 挣脱擒拿, 可处决, 起手处决,
   环境处决, 在扇形内, 距离与朝向, 闪避单位向量, 轻击段表, 重击定义, 近战基础表, 兵器参数, 闪避参数, 处决参数,
-  擒拿参数, 是近战招式 as 是近战招式领域
+  擒拿参数, 体力输出系数, 体力输出参数, 是近战招式 as 是近战招式领域
 } from '../../shared/domain/近战领域.js';
 import { 近战招式表, 是近战招式 } from '../../shared/domain/武器定义.js';
 import { 世界房间 } from '../../server/world/世界房间.js';
 
 function 快照近战(房间: 世界房间, id: string): Record<string, unknown> {
   return ((房间.快照(id).self as unknown as Record<string, unknown>)?.近战 ?? {}) as Record<string, unknown>;
+}
+
+function 推进编排(房间: 世界房间, 毫秒: number): void {
+  const 次数 = Math.max(1, Math.ceil(毫秒 / 50));
+  for (let 序 = 0; 序 < 次数; 序 += 1) 房间.推进(0.05);
 }
 
 function 命中输入(覆盖: Partial<Parameters<typeof 判定命中>[0]> = {}): Parameters<typeof 判定命中>[0] {
@@ -110,6 +115,30 @@ test('近战起手_持械与硬直与体力不足都被拒绝', () => {
   const 非法 = 起手近战(新建近战状态(), { 现在: 0, 体力: 100, 持械: false, 招式: '飞踢' });
   assert.equal(非法.通过, false);
   if (!非法.通过) assert.equal(非法.码, '非有限输入');
+});
+
+test('体力输出系数_满体力一_线性降到零点六_负值与超上限夹取_单调不增', () => {
+  assert.equal(体力输出参数.体力上限, 100);
+  assert.equal(体力输出参数.最低系数, 0.6);
+  assert.equal(体力输出系数(体力输出参数.体力上限), 1);
+  assert.equal(体力输出系数(体力输出参数.体力上限 + 50), 1, '超上限夹取为满系数');
+  assert.equal(体力输出系数(0), 体力输出参数.最低系数, '体力耗尽走最低系数');
+  assert.equal(体力输出系数(-30), 体力输出参数.最低系数, '负值夹取到耗尽');
+  assert.equal(体力输出系数(Number.NaN), 体力输出参数.最低系数);
+  assert.ok(Math.abs(体力输出系数(50) - 0.8) < 1e-12, '半体力应为八成输出');
+  let 上次 = Number.NEGATIVE_INFINITY;
+  for (let 体力 = 0; 体力 <= 体力输出参数.体力上限; 体力 += 5) {
+    const 系数 = 体力输出系数(体力);
+    assert.ok(系数 >= 上次 - 1e-12, '体力上升时输出系数不得下降');
+    assert.ok(系数 >= 体力输出参数.最低系数 - 1e-12 && 系数 <= 1 + 1e-12, '系数越界');
+    上次 = 系数;
+  }
+  let 倒上次 = Number.POSITIVE_INFINITY;
+  for (let 体力 = 体力输出参数.体力上限; 体力 >= 0; 体力 -= 5) {
+    const 系数 = 体力输出系数(体力);
+    assert.ok(系数 <= 倒上次 + 1e-12, '体力下降时输出系数不得上升');
+    倒上次 = 系数;
+  }
 });
 
 test('近战判定_扇形外落空且命中时扣除目标血量', () => {
@@ -286,10 +315,15 @@ test('服务端_三段连击第三段击倒并广播倒地事件', () => {
   甲.heading = 0;
   乙.position = { x: 0, y: 0, z: 1.2 };
   assert.equal(房间.动作('a', 'combat:melee', '轻击'), true);
+  assert.equal(乙.health, 100, '起手帧只起编排，伤害在命中帧才结算');
+  推进编排(房间, 600);
   现在 += 700;
   assert.equal(房间.动作('a', 'combat:melee', '轻击'), true);
+  推进编排(房间, 600);
   现在 += 700;
   assert.equal(房间.动作('a', 'combat:melee', '轻击'), true);
+  assert.equal(乙.health, 100 - 15 - 18, '第三段起手帧不得提前结算');
+  推进编排(房间, 600);
   assert.equal(乙.health, 100 - 15 - 18 - 24);
   const 事件 = 房间.取出事件('a');
   assert.ok(事件.some(项 => 项.type === 'combat:downed'));
@@ -309,9 +343,11 @@ test('服务端_完美格挡零伤害并让攻击者进入硬直', () => {
   乙.position = { x: 0, y: 0, z: 1.2 };
   assert.equal(房间.动作('b', 'combat:guard', true), true);
   现在 += 60;
-  assert.equal(房间.动作('a', 'combat:melee', '轻击'), false);
+  assert.equal(房间.动作('a', 'combat:melee', '轻击'), true, '起手帧先被接受，格挡结果在命中帧裁决');
   assert.equal(乙.health, 100);
   assert.equal(房间.近战拒绝('a'), null);
+  推进编排(房间, 200);
+  assert.equal(乙.health, 100, '完美格挡必须零伤害');
   const 事件 = 房间.取出事件('a');
   assert.ok(事件.some(项 => 项.type === 'combat:perfectBlock'));
   assert.equal(房间.近战状态('a').阶段, '硬直');
@@ -345,6 +381,8 @@ test('服务端_擒拿距离不符被拒绝且近身擒拿可被挣脱', () => {
   assert.equal(房间.近战拒绝('a'), '目标无效');
   乙.position = { x: 0, y: 0, z: 1.0 };
   assert.equal(房间.动作('a', 'combat:grab'), true);
+  assert.equal(快照近战(房间, 'b').被擒, false, '起手帧只起抓取编排，擒拿在命中帧才落地');
+  推进编排(房间, 200);
   assert.equal(快照近战(房间, 'b').被擒, true);
   assert.equal(房间.动作('b', 'combat:escape'), true);
   assert.equal(快照近战(房间, 'b').被擒, false);

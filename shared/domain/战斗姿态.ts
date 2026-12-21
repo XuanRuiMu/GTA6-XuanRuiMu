@@ -35,6 +35,16 @@ export function 后坐力进度(距上次开火毫秒: number, 武器: unknown):
 
 type 战斗姿态自己 = { weapon?: unknown; 本地模式?: unknown; 姿态?: { 蹲伏?: unknown; 瞄准?: unknown; 掩体?: { 高度?: unknown } | null }; weapons?: Record<string, { magazine?: number }> };
 
+export type 编排覆盖层 = Readonly<{ 状态: string; 占用层: '全身' | '上半身覆盖'; 到: number }>;
+
+export function 编排覆盖优先(输入: { 编排覆盖?: 编排覆盖层 | null; 请求状态?: string; 现在: number }): string {
+  const 覆盖 = 输入?.编排覆盖;
+  const 现在 = Number(输入?.现在);
+  const 时刻 = Number.isFinite(现在) ? 现在 : 0;
+  if (覆盖 && typeof 覆盖.状态 === 'string' && 覆盖.状态.length > 0 && Number.isFinite(覆盖.到) && 覆盖.到 > 时刻) return 覆盖.状态;
+  return typeof 输入?.请求状态 === 'string' ? 输入.请求状态 : '';
+}
+
 export function 计算战斗姿态(输入: {
   快照?: { self?: (战斗姿态自己 & { position?: { x: number; y: number; z: number } }) | null } | null;
   现在: number;

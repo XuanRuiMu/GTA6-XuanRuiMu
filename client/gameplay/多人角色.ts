@@ -1,6 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { 角色资源实例 } from './角色资源实例.js';
 import { 清洗动作 } from '../../shared/domain/角色动作.js';
+import { 建执行条目 } from '../world/js/反馈执行器.js';
+
+type 编排详情 = { payload?: Record<string, unknown>; actorId?: string; targetId?: string; 到达毫秒?: number };
+type 远端编排 = { 片段: string; 起手毫秒: number; 结束毫秒: number; 相位: number };
 
 const 最大角色数 = 31;
 const 可见距离 = 220;
@@ -22,9 +26,25 @@ private readonly 挥手 = (event: Event) => {
     const role = this.角色映射.get(id);
     role?.资源.挥手();
   };
+   private readonly 编排 = new Map<string, 远端编排>();
+  private readonly 动作启动 = (event: Event) => {
+    const 详情 = (event as CustomEvent<编排详情>).detail;
+    if (!详情 || !详情.payload) return;
+    const 条目 = 建执行条目(详情.payload, Number(详情.到达毫秒) || 0, { actorId: 详情.actorId, targetId: 详情.targetId });
+    if (!条目 || !条目.片段) return;
+    if (!this.角色映射.has(条目.发起者)) return;
+    this.编排.set(条目.发起者, { 片段: 条目.片段, 起手毫秒: 条目.起手毫秒, 结束毫秒: 条目.结束毫秒, 相位: 0 });
+  };
+  private readonly 动作结算 = (event: Event) => {
+    const 详情 = (event as CustomEvent<编排详情>).detail;
+    if (详情?.payload?.结果 !== '取消' || typeof 详情.actorId !== 'string') return;
+    this.编排.delete(详情.actorId);
+  };
    constructor(场景: THREE.Scene) {
     this.场景 = 场景;
     window.addEventListener('leonida:remote-wave', this.挥手);
+    window.addEventListener('leonida:action-started', this.动作启动);
+    window.addEventListener('leonida:action-resolved', this.动作结算);
     for (let index = 0; index < 最大角色数; index++) {
       const group = new THREE.Group();
       const 资源 = new 角色资源实例();
@@ -64,7 +84,14 @@ private readonly 挥手 = (event: Event) => {
       const dx = role.target.x - role.group.position.x, dz = role.target.z - role.group.position.z;
       role.速度 = Math.min(8, Math.hypot(dx, dz) / Math.max(dt, 1 / 60));
       role.资源.设置距离(role.target.distanceTo(this.相机位置));
-      role.资源.更新(dt, role.速度, typeof player.action === 'string' ? 清洗动作(player.action) : '');
+      const 编排 = this.编排.get(player.id);
+      const 编排生效 = 编排 && Number.isFinite(编排.结束毫秒);
+      if (编排生效) {
+        编排.相位 = Math.max(0, Math.min(1, (performance.now() - 编排.起手毫秒) / Math.max(1, 编排.结束毫秒 - 编排.起手毫秒)));
+        if (performance.now() >= 编排.结束毫秒) this.编排.delete(player.id);
+      }
+      if (编排生效 && 编排) role.资源.更新(dt, role.速度, 编排.片段, 0, 编排.相位);
+      else role.资源.更新(dt, role.速度, typeof player.action === 'string' ? 清洗动作(player.action) : '');
     }
     for (const [id, role] of this.角色映射) if (!有效.has(id)) { role.group.visible = false; this.角色映射.delete(id); this.使用中.delete(this.角色池.indexOf(role)); }
     const 插值 = 1 - Math.exp(-Math.max(0, dt) * 12);
@@ -73,8 +100,8 @@ private readonly 挥手 = (event: Event) => {
       role.group.rotation.y = role.heading;
     }
   }
-  清空(): void { for (const role of this.角色映射.values()) role.group.visible = false; this.角色映射.clear(); this.使用中.clear(); }
-  释放(): void { window.removeEventListener('leonida:remote-wave', this.挥手); for (const role of this.角色池) { role.labelTexture.dispose(); (role.label.material as THREE.Material).dispose(); (role.body.material as THREE.Material).dispose(); (role.head.material as THREE.Material).dispose(); role.资源.mixer?.stopAllAction(); role.资源.root.clear(); this.场景.remove(role.group); } this.几何.dispose(); this.头部几何.dispose(); }
+  清空(): void { for (const role of this.角色映射.values()) role.group.visible = false; this.角色映射.clear(); this.使用中.clear(); this.编排.clear(); }
+  释放(): void { window.removeEventListener('leonida:remote-wave', this.挥手); window.removeEventListener('leonida:action-started', this.动作启动); window.removeEventListener('leonida:action-resolved', this.动作结算); this.编排.clear(); for (const role of this.角色池) { role.labelTexture.dispose(); (role.label.material as THREE.Material).dispose(); (role.body.material as THREE.Material).dispose(); (role.head.material as THREE.Material).dispose(); role.资源.mixer?.stopAllAction(); role.资源.root.clear(); this.场景.remove(role.group); } this.几何.dispose(); this.头部几何.dispose(); }
   private 取得角色(id: string, name: unknown, character: unknown): 角色 {
     const existing = this.角色映射.get(id);
     if (existing) return existing;

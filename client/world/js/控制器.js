@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import * as 意图 from '../../input/意图.js';
-import { 推进移动 } from './移动朝向.js';
+import { 推进朝向移动 } from './移动朝向.js';
 import {
   岛屿边界,
   中央公园范围,
@@ -19,10 +19,11 @@ import { 创建车漆材质, 创建接触阴影材质 } from './TSL材质.js';
 import { 台地高度 } from '../../../shared/domain/地面过渡.js';
 import { 船只驱动步进, 船只驱动参数 } from '../../../shared/domain/船只手感.js';
 import { 初始车辆状态, 步进车辆状态, 同步车辆状态, 取车辆参数按车型, 估算极速, 模拟加速到速度, 驱动常量 as 车辆驱动常量 } from '../../../shared/domain/车辆驱动模型.js';
+import { 组装损伤倍率, 组装损伤输入, 损伤抓地上限 } from '../../../shared/domain/载具操控.js';
 import { 规范化辅助设置 } from '../../../shared/domain/驾驶辅助.js';
-import { 取改装倍率 } from './车辆手感.js';
+import { 取改装倍率, 创建车辆手感 } from './车辆手感.js';
 import { 取载具改装 } from './载具.js';
-import { 取抓地参数, 转向几何, 过弯需求, 车型抓地型号 } from '../../../shared/domain/手感参数.js';
+import { 取抓地参数, 转向几何, 过弯需求, 车型抓地型号, 塑造车辆输入, 输入斜坡默认 } from '../../../shared/domain/手感参数.js';
 import {
   车身规格表,
   构建汽车几何体,
@@ -39,8 +40,11 @@ import {
   创建直升机放样材质
 } from './直升机.js';
 import { 行人群, 行人骨架 } from './行人.js';
+import { 取所在室内场所 } from '../../../shared/domain/可步入楼栋.js';
+import { 最近入口, 门口判定距离 } from '../../../shared/domain/室内场所.js';
 import { 前照灯配置, 创建车辆前照灯, 布置车辆前照灯, 计算车辆灯光, 取车辆光晕, 按天气自动开灯 } from './车灯.js';
 import { 取减速度 } from './车辆姿态.js';
+import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 const 玩家车灯参数 = Object.freeze({
   转向灯阈值: 0.18,
@@ -78,11 +82,13 @@ import { 拆分片段表, 分层播放器 } from './动作分层.js';
 import { 取战斗姿态 } from './战斗姿态.js';
 import { 动作名转状态 } from '../../../shared/domain/动画过渡.js';
 import { 角度差, 转身滞后, 坡地倾角, 落地冲击强度, 缓冲衰减, 落地缓冲下降 } from '../../../shared/domain/动画分层.js';
-import { 取动画步长 } from './程序化动作.js';
 import { 追加程序化动作 } from './程序化动作.js';
+import { 取模拟动画步长, 标记瞬移 } from './模拟时钟.js';
 import { 读取车辆模型 } from './载具资源.js';
 import { 当前动作播放, 清洗动作 } from '../../../shared/domain/角色动作.js';
 import { 载具冲击速度 } from './车辆物理.js';
+import { 安装NPC音效反应 } from './NPC音效反应.js';
+import { 安装任务演出 } from './任务演出时轴.js';
 
 const 外围陆地 = [罗斯福岛轮廓, 总督岛轮廓, 兰德尔岛轮廓, 自由岛轮廓, 埃利斯岛轮廓, 磨石岛轮廓].filter(poly => poly.length > 2);
 
@@ -151,24 +157,67 @@ export function 主旋翼模糊不透明度(在飞) {
   return 在飞 ? 主旋翼模糊上限 : 0;
 }
 
+export const 网络校正参数 = Object.freeze({
+  横向半衰期秒: 0.09,
+  纵向半衰期秒: 0.3,
+  朝向半衰期秒: 0.12,
+  传送总误差米: 6,
+  传送横向误差米: 2,
+  步行传送米: 1.2,
+  目标过期秒: 1.5
+});
+
+export function 阻尼收敛(当前, 目标, 间隔秒, 半衰期秒) {
+  const 旧 = Number(当前);
+  const 新 = Number(目标);
+  if (!Number.isFinite(新)) return Number.isFinite(旧) ? 旧 : 0;
+  if (!Number.isFinite(旧)) return 新;
+  const 步 = Math.max(0, Number(间隔秒) || 0);
+  const 半衰期 = Math.max(0.001, Number(半衰期秒) || 0.001);
+  return 新 + (旧 - 新) * Math.pow(2, -步 / 半衰期);
+}
+
+export function 取角差(当前, 目标) {
+  const 差 = Number(目标) - Number(当前);
+  if (!Number.isFinite(差)) return 0;
+  const 圈 = Math.PI * 2;
+  return ((差 % 圈) + 圈 + Math.PI) % 圈 - Math.PI;
+}
+
+export function 阻尼收敛角度(当前, 目标, 间隔秒, 半衰期秒) {
+  const 现 = Number(当前);
+  const 目 = Number(目标);
+  if (!Number.isFinite(目)) return Number.isFinite(现) ? 现 : 0;
+  if (!Number.isFinite(现)) return 目;
+  const 步 = Math.max(0, Number(间隔秒) || 0);
+  const 半衰期 = Math.max(0.001, Number(半衰期秒) || 0.001);
+  return 现 + 取角差(现, 目) * (1 - Math.pow(2, -步 / 半衰期));
+}
+
+function 夹键量(值) {
+  const 数 = Number(值);
+  if (!Number.isFinite(数)) return 0;
+  return Math.max(0, Math.min(1, 数));
+}
+
 export function 组装车辆输入(按键, 车速) {
   const 键 = 按键 || {};
-  const 前进 = 键.forward ? 1 : 0;
-  const 后退 = 键.backward ? 1 : 0;
-  const 转向 = (键.left ? 1 : 0) - (键.right ? 1 : 0);
+  const 前进 = 夹键量(键.forward);
+  const 后退 = 夹键量(键.backward);
+  const 转向 = 夹键量(键.left) - 夹键量(键.right);
   const 速 = Number.isFinite(车速) ? 车速 : 0;
   let 油门 = 0;
   let 刹车 = 0;
   if (前进 > 0 && 后退 > 0) {
-    刹车 = 1;
+    刹车 = Math.max(前进, 后退);
   } else if (前进 > 0) {
-    if (速 < -车辆驱动常量.倒挡切换速度) 刹车 = 1;
-    else 油门 = 1;
+    if (速 < -车辆驱动常量.倒挡切换速度) 刹车 = 前进;
+    else 油门 = 前进;
   } else if (后退 > 0) {
-    if (速 > 车辆驱动常量.倒挡切换速度) 刹车 = 1;
-    else 油门 = 1;
+    if (速 > 车辆驱动常量.倒挡切换速度) 刹车 = 后退;
+    else 油门 = 后退;
   }
-  return { 油门, 刹车, 转向, 手刹: 键.up === true, 倒车: 后退 > 0 && 前进 === 0 && 速 <= 车辆驱动常量.倒挡切换速度 };
+  return { 油门, 刹车, 转向, 手刹: 夹键量(键.up) > 0, 倒车: 后退 > 0 && 前进 === 0 && 速 <= 车辆驱动常量.倒挡切换速度 };
 }
 
 export function 步进玩家车辆(前状态, 输入, 车型, 间隔秒, 辅助, 倍率) {
@@ -337,8 +386,15 @@ class 第三人称控制器管理 {
     this.scene = scene;
     this.colliders = colliders;
     this.室内碰撞 = null;
+    this.室内让位 = null;
     this._colliderCells = null; 
     this.activeMode = 'person'; 
+    this._车辆手感 = null;
+    this._车辆附属 = null;
+    this.车辆驾驶输入 = { 油门: 0, 刹车: 0, 转向: 0, 手刹: false, 倒车: false };
+    this.仿真秒 = 0;
+    this.网络目标 = null;
+    this.联机回放 = null;
 
     this.keys = {
       forward: 0,
@@ -386,6 +442,41 @@ class 第三人称控制器管理 {
     });
   }
 
+  车辆手感() {
+    if (!this._车辆手感) this._车辆手感 = 创建车辆手感({ 控制: this });
+    return this._车辆手感;
+  }
+
+  确保车辆附属() {
+    if (this._车辆附属) return this._车辆附属;
+    const 游戏 = globalThis.__game;
+    const 附属 = { NPC反应: null, 任务演出: null };
+    try {
+      附属.NPC反应 = 安装NPC音效反应({ 音频: 游戏?.audioSystem, 交通: 游戏?.trafficSystem, 控制: this });
+    } catch (错误) { 记录静默异常('控制器', 'NPC音效反应安装失败', 错误, { 频控: 1 }); }
+    try {
+      附属.任务演出 = 安装任务演出({ 音频: 游戏?.audioSystem, 位置源: () => this.entities.car?.position ?? null });
+    } catch (错误) { 记录静默异常('控制器', '任务演出安装失败', 错误, { 频控: 1 }); }
+    this._车辆附属 = 附属;
+    this.setCollisionListener(影响 => {
+      try {
+        if (影响 && 影响.a === this.entities.car) this.车辆手感().处理碰撞(this.entities.car, 影响);
+      } catch (错误) { 记录静默异常('控制器', '碰撞手感处理失败', 错误, { 频控: 60 }); }
+      try {
+        游戏?.audioSystem?.crash?.(影响);
+      } catch (错误) { 记录静默异常('控制器', '碰撞音效失败', 错误, { 频控: 60 }); }
+    });
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('keydown', 事件 => {
+        if (意图.是(事件, '扶正')) this.车辆手感().设置扶正按住(true);
+      });
+      window.addEventListener('keyup', 事件 => {
+        if (意图.是(事件, '扶正')) this.车辆手感().设置扶正按住(false);
+      });
+    }
+    return 附属;
+  }
+
   setCollisionListener(listener) {
     this._collisionListener = typeof listener === 'function' ? listener : null;
     this._collisionEvent ??= { a: null, b: null, kind: '', x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, speed: 0 };
@@ -430,15 +521,28 @@ class 第三人称控制器管理 {
   }
 
   设置室内碰撞(参数) {
-    this.室内碰撞 = 参数 && typeof 参数.限制 === 'function' && Number.isFinite(参数.地面Y) ? 参数 : null;
+    this.清除室内碰撞();
+    if (!(参数 && typeof 参数.限制 === 'function' && Number.isFinite(参数.地面Y))) return;
+    this.室内碰撞 = 参数;
+    const 楼体 = 参数.让位楼体;
+    if (楼体 && Number.isFinite(楼体.minY) && Number.isFinite(参数.让位高度)) {
+      this.室内让位 = { 体: 楼体, 原最小Y: 楼体.minY };
+      楼体.minY = Math.max(楼体.minY, 参数.让位高度);
+    }
   }
 
   清除室内碰撞() {
+    const 让位 = this.室内让位;
+    if (让位) {
+      让位.体.minY = 让位.原最小Y;
+      this.室内让位 = null;
+    }
     this.室内碰撞 = null;
   }
 
   setMode(mode) {
     if (!this.entities[mode]) return;
+    this.网络目标 = null;
     this.activeMode = mode;
     const active = this.entities[mode];
     if (active.mesh) active.mesh.visible = true;
@@ -537,34 +641,56 @@ class 第三人称控制器管理 {
     return 服务器高度 > 地面高度 + 离地判定米 ? 服务器高度 : 地面高度;
   }
 
+  设置联机回放(回放) {
+    this.联机回放 = 回放 && typeof 回放.每固定步 === 'function' ? 回放 : null;
+  }
+
   同步服务器位置(position, heading = 0) {
     if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
     const ent = this.getActiveEntity();
     if (!ent) return;
     const 朝向 = Number.isFinite(heading) ? heading : ent.heading;
-    const 服务器高度 = Number(position.y);
-    if (this.serverVehicleId) {
-      ent.position.x = Number(position.x);
-      ent.position.z = Number(position.z);
-      ent.position.y = this.同步高度(ent, 服务器高度);
-      if (this.activeMode !== 'boat') ent.heading = 朝向;
-      if (ent.mesh) {
-        ent.mesh.position.copy(ent.position);
-        ent.mesh.rotation.y = ent.heading;
-      }
+    this.网络目标 = {
+      x: Number(position.x),
+      z: Number(position.z),
+      y: this.同步高度(ent, Number(position.y)),
+      朝向,
+      纪录秒: this.仿真秒
+    };
+  }
+
+  应用网络校正(dt) {
+    const 目标 = this.网络目标;
+    if (!目标) return;
+    const ent = this.getActiveEntity();
+    if (!ent) return;
+    if (this.仿真秒 - 目标.纪录秒 > 网络校正参数.目标过期秒) {
+      this.网络目标 = null;
       return;
     }
-    const horizontal = Math.hypot(ent.position.x - position.x, ent.position.z - position.z);
-    if (horizontal >= 1.2) {
-      ent.position.x = Number(position.x);
-      ent.position.z = Number(position.z);
-      ent.heading = 朝向;
+    const dx = 目标.x - ent.position.x;
+    const dz = 目标.z - ent.position.z;
+    const 距离 = Math.hypot(dx, dz);
+    const 步行 = this.activeMode === 'person' && !this.serverVehicleId && !this.serverSwimming && !this.serverParachuting && !this.serverDiving;
+    const 纵向 = Math.sin(ent.heading) * dx + Math.cos(ent.heading) * dz;
+    const 横向 = Math.cos(ent.heading) * dx - Math.sin(ent.heading) * dz;
+    if ((步行 && 距离 >= 网络校正参数.步行传送米) || 距离 >= 网络校正参数.传送总误差米 || Math.abs(横向) >= 网络校正参数.传送横向误差米) {
+      ent.position.x = 目标.x;
+      ent.position.z = 目标.z;
+      ent.position.y = 目标.y;
+      if (this.activeMode !== 'boat' || !this.serverVehicleId) ent.heading = 目标.朝向;
+      标记瞬移(ent);
+      this.网络目标 = null;
+      return;
     }
-    if (this.activeMode === 'helicopter' || this.activeMode === 'boat') ent.position.y = this.同步高度(ent, 服务器高度);
-    if (ent.mesh) {
-      ent.mesh.position.copy(ent.position);
-      ent.mesh.rotation.y = 朝向;
-    }
+    const 前X = Math.sin(ent.heading);
+    const 前Z = Math.cos(ent.heading);
+    const 横走 = 横向 - 横向 * Math.pow(2, -Math.max(0, dt) / 网络校正参数.横向半衰期秒);
+    const 纵走 = 纵向 - 纵向 * Math.pow(2, -Math.max(0, dt) / 网络校正参数.纵向半衰期秒);
+    ent.position.x += 前X * 纵走 + 前Z * 横走;
+    ent.position.z += 前Z * 纵走 - 前X * 横走;
+    ent.heading = 阻尼收敛角度(ent.heading, 目标.朝向, dt, 网络校正参数.朝向半衰期秒);
+    if (this.activeMode === 'helicopter' || this.activeMode === 'boat') ent.position.y = 阻尼收敛(ent.position.y, 目标.y, dt, 网络校正参数.纵向半衰期秒);
   }
 
   getActiveEntity() {
@@ -572,6 +698,7 @@ class 第三人称控制器管理 {
   }
 
   teleportActiveTo(x, z, heading = Math.PI, savedAltitude = null) {
+    this.网络目标 = null;
     const ent = this.getActiveEntity();
     if (!Number.isFinite(heading)) heading = ent.heading;
     const heli = this.activeMode === 'helicopter';
@@ -610,6 +737,14 @@ class 第三人称控制器管理 {
       ent.lastCollisionSpark = null;
       for (const wheel of ent.wheels) if (wheel.isFront) wheel.steerPivot.rotation.y = 0;
       if (ent.carState) ent.carState.value.x = ent.carState.value.w = 0;
+      ent.驾驶输入 = null;
+      this.车辆驾驶输入.油门 = 0;
+      this.车辆驾驶输入.刹车 = 0;
+      this.车辆驾驶输入.转向 = 0;
+      this.车辆驾驶输入.手刹 = false;
+      this.车辆驾驶输入.倒车 = false;
+      this.车辆手感().重置();
+      this.车辆手感().应用渲染姿态(ent);
     } else if (this.activeMode === 'cyclist') {
       ent.leanAngle = ent.leanPivot.rotation.z = 0;
       ent._brakeHold = 0;
@@ -621,6 +756,7 @@ class 第三人称控制器管理 {
       ent.tiltPivot.rotation.x = ent.tiltPivot.rotation.z = 0;
       ent.tiltPivot.position.y = 0;
     }
+    标记瞬移(ent);
     ent.mesh.position.copy(ent.position);
     ent.mesh.rotation.y = ent.heading;
     return { x: ent.position.x, z: ent.position.z };
@@ -776,7 +912,7 @@ class 第三人称控制器管理 {
       const 分层片段 = 拆分片段表(原始片段);
       const 分层 = new 分层播放器(new THREE.AnimationMixer(模型), 分层片段.上半身, 分层片段.下半身);
       const 状态 = { 容器: 人物容器, mixer, 动作表, 当前: '', 分层, 手臂: 模型.getObjectByName('UpperArm_R'), 前臂: 模型.getObjectByName('LowerArm_R'), 挥手截止: 0 };
-      状态.播放 = (名称) => 分层.播放(当前动作播放(清洗动作(名称)));
+      状态.播放 = (名称, 相位 = null) => 分层.播放(当前动作播放(清洗动作(名称)), 相位);
       实体.真实人物 = 状态;
       人物容器.visible = this.activeMode === 'person';
       for (const mesh of crowd.meshes) mesh.visible = false;
@@ -986,7 +1122,7 @@ class 第三人称控制器管理 {
       实体.chassisPivot.add(资源.容器);
       for (const child of 实体.chassisPivot.children) if (child.isMesh) child.visible = false;
       for (const wheel of wheels) wheel.tire.visible = false;
-    }).catch(() => {});
+    }).catch((错误) => { 记录静默异常('控制器', '车辆模型加载失败', 错误, { 频控: 20 }); });
     return 实体;
   }
 
@@ -1335,7 +1471,7 @@ class 第三人称控制器管理 {
     const m = heli ? 6000 : 0;
     pos.x = Math.max(岛屿边界.minX - m, Math.min(岛屿边界.maxX + m, pos.x));
     pos.z = Math.max(岛屿边界.minZ + (heli ? -6000 : 30), Math.min(岛屿边界.maxZ + m, pos.z));
-    if (!heli && 取岛屿边界纵坐标) {
+    if (!heli && 取岛屿边界纵坐标 && mode === 'person' && !取所在室内场所(pos.x, pos.z) && !最近入口(pos, 门口判定距离)) {
       const 夹持 = 岸线夹持(pos.x, pos.z, 取岛屿边界纵坐标(pos.z), 外围陆地);
       if (夹持.命中岸边) {
         pos.x = 夹持.x;
@@ -1440,9 +1576,7 @@ class 第三人称控制器管理 {
   }
 
   poseCharacters(dt, focusPos = null) {
-    const 现在 = performance.now();
-    const 动画步长 = 取动画步长(现在, this.动画时刻);
-    this.动画时刻 = 现在;
+    const 动画步长 = Number.isFinite(dt) && dt > 0 ? dt : 取模拟动画步长();
     const focus = focusPos || this.getActiveEntity()?.position;
     const maxDistSq = 320 * 320;
 
@@ -1459,8 +1593,10 @@ class 第三人称控制器管理 {
           const 服务端动作 = globalThis.__leonidaLatestPlayers?.find(player => player.id === globalThis.__leonidaSelfId)?.action;
           const 受撞状态 = globalThis.__leonidaWorld?.快照?.self?.撞击?.状态 ?? '';
           const 受撞动作 = 受撞状态 === '硬直' ? '受击重' : 受撞状态 === '倒地' ? '倒地' : 受撞状态 === '恢复' ? '倒地' : 受撞状态 === '死亡' ? '倒地' : '';
-          const 分层动作 = 受撞动作 || (typeof 服务端动作 === 'string' && 服务端动作 ? 服务端动作 : p.jumping || p.verticalVel > 0.1 ? 'jump' : Math.abs(p.speed) > 6 ? 'sprint' : Math.abs(p.speed) > 1.5 ? 'run' : Math.abs(p.speed) > 0.05 ? 'walk' : 'idle');
-          p.真实人物.播放(分层动作);
+          const 编排姿态 = globalThis.__leonida动作姿态;
+          const 编排动作 = 编排姿态?.活动 === true && typeof 编排姿态.片段 === 'string' ? 编排姿态.片段 : '';
+          const 分层动作 = 受撞动作 || 编排动作 || (typeof 服务端动作 === 'string' && 服务端动作 ? 服务端动作 : p.jumping || p.verticalVel > 0.1 ? 'jump' : Math.abs(p.speed) > 6 ? 'sprint' : Math.abs(p.speed) > 1.5 ? 'run' : Math.abs(p.speed) > 0.05 ? 'walk' : 'idle');
+          p.真实人物.播放(分层动作, 编排动作 ? 编排姿态.相位 : null);
           const 战斗状态 = globalThis.__game?.战斗输入?.取状态?.() ?? null;
           const 分层上下文 = {
             速度: Math.abs(p.speed),
@@ -1542,7 +1678,9 @@ class 第三人称控制器管理 {
     }
   }
 
-  update(dt, elapsed, focusPos = null) {
+  update(dt, elapsed) {
+    this.仿真秒 += Math.max(0, Number(dt) || 0);
+    this.联机回放?.每固定步(dt);
     this.同步意图();
     const heli = this.entities.helicopter;
     const 直升在飞 = this.activeMode === 'helicopter';
@@ -1612,6 +1750,7 @@ class 第三人称控制器管理 {
     } else if (this.activeMode === 'boat' && !this.serverVehicleId) {
       this.updateBoat(dt);
     }
+    this.应用网络校正(dt);
 
     for (const key of Object.keys(this.entities)) {
       const e = this.entities[key];
@@ -1658,7 +1797,8 @@ class 第三人称控制器管理 {
       bike.headLight.intensity = bikeActive && 车灯亮 ? 115 * 光晕 * 玩家车灯参数.前灯片倍率 : 0;
     }
 
-    this.poseCharacters(dt, focusPos);
+    this.确保车辆附属();
+    this._车辆附属?.NPC反应?.轮询?.();
   }
 
   updatePerson(dt) {
@@ -1672,13 +1812,11 @@ class 第三人称控制器管理 {
     const 潜行 = Number(this.keys.crouch) > 0;
     const 冲刺 = Number(this.keys.sprint) > 0 && !潜行;
     const 速度上限 = 潜行 ? 潜行速度 : 冲刺 ? 冲刺速度 : 步行速度;
-    const 相机偏航 = this.取移动基准偏航(p.heading);
 
-    const 推进 = 推进移动({
+    const 推进 = 推进朝向移动({
       速度: { x: p.velX ?? 0, z: p.velZ ?? 0 },
       朝向: p.heading,
       输入: { 前进, 后退, 左移, 右移 },
-      相机偏航,
       dt,
       速度上限,
       加速度: 移动加速度,
@@ -1760,6 +1898,8 @@ class 第三人称控制器管理 {
   车辆过弯需求() {
     const c = this.entities.car;
     if (!c || this.activeMode !== 'car') return 0;
+    const 遥测 = c.车辆遥测;
+    if (遥测 && Number.isFinite(Number(遥测.侧向加速度))) return Math.abs(Number(遥测.侧向加速度));
     return 过弯需求(Math.abs(Number(c.speed) || 0), Math.abs(Number(c.steerAngle) || 0));
   }
 
@@ -1774,13 +1914,14 @@ class 第三人称控制器管理 {
   updateCar(dt, 仅预测 = false) {
     if (dt <= 0) return;
     const c = this.entities.car;
-    const 抓地上限 = 取抓地参数(c.车辆型号).横向加速度上限;
+    const 操控 = this.车辆手感().操控();
+    const 抓地上限 = 损伤抓地上限(取抓地参数(c.车辆型号).横向加速度上限, 操控);
     const 起X = c.position.x;
     const 起Z = c.position.z;
     let 虚拟X = 起X;
     let 虚拟Z = 起Z;
     const 辅助 = 取驾驶辅助设置();
-    const 倍率 = 取实体改装倍率(c);
+    const 倍率 = 组装损伤倍率(取实体改装倍率(c), 操控);
     const 状态表 = this._车辆驱动状态 || (this._车辆驱动状态 = new WeakMap());
     let 状态 = 状态表.get(c) || 初始车辆状态(取车辆参数按车型(c.车辆型号), c.heading);
     状态 = 同步车辆状态(状态, c.position, c.heading, c.speed, c.vx * Math.cos(c.heading) - c.vz * Math.sin(c.heading));
@@ -1788,16 +1929,21 @@ class 第三人称控制器管理 {
     const prevZ = c.position.z;
     c.prevX = prevX;
     c.prevZ = prevZ;
-    const steps = Math.ceil(dt * 120);
-    const step = dt / steps;
+    const 驾驶输入 = 塑造车辆输入(c.驾驶输入, 组装车辆输入(this.keys, 状态.纵向速度), dt, 输入斜坡默认, this.车辆驾驶输入);
+    c.驾驶输入 = 驾驶输入;
+    const 步进输入 = 组装损伤输入(驾驶输入, 操控);
+    const 步数 = Math.max(1, Math.ceil(dt / 车辆驱动常量.最大子步秒));
+    const step = dt / 步数;
     let 制动中 = false;
-    for (let i = 0; i < steps; i++) {
-      const 输入 = 组装车辆输入(this.keys, 状态.纵向速度);
+    let 遥测 = null;
+    for (let i = 0; i < 步数; i++) {
+      const 输入 = 步进输入;
       if (输入.刹车 > 0) 制动中 = true;
       const 步前X = 仅预测 ? 虚拟X : c.position.x;
       const 步前Z = 仅预测 ? 虚拟Z : c.position.z;
       const 结果 = 步进玩家车辆(状态, 输入, c.车辆型号, step, 辅助, 倍率);
       状态 = 结果.状态;
+      遥测 = 结果.遥测;
       c.speed = 状态.纵向速度;
       c.heading = 状态.朝向;
       c.steerAngle = 状态.前轮角;
@@ -1840,6 +1986,21 @@ class 第三人称控制器管理 {
     if (仅预测) {
       c.服务器步长.x = 虚拟X - 起X;
       c.服务器步长.z = 虚拟Z - 起Z;
+    } else {
+      c.车辆遥测 = 遥测;
+      const 手感 = this.车辆手感();
+      const 手感输出 = 手感.步进(dt, c, 遥测);
+      if (手感输出.速度锁定 !== null) {
+        c.speed = 手感输出.速度锁定;
+        c.vx = 0;
+        c.vz = 0;
+        状态 = Object.freeze({ ...状态, 纵向速度: c.speed, 侧向速度: 0 });
+        状态表.set(c, 状态);
+      }
+      const 极速上限 = 估算极速(取车辆参数按车型(c.车辆型号), 倍率) * 手感输出.速度上限比例;
+      if (Math.abs(c.speed) > 极速上限) c.speed = Math.sign(c.speed) * 极速上限;
+      if (手感输出.偏航修正) c.heading += 手感输出.偏航修正 * dt;
+      手感.应用渲染姿态(c);
     }
 
     if (c.carState) {
