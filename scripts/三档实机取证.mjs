@@ -16,13 +16,18 @@ await mkdir(数据目录, { recursive: true });
 const { tsImport } = await import('tsx/esm/api');
 const { 本地账号桥 } = await tsImport(pathToFileURL(resolve('server/persistence/账号桥接.ts')).href, import.meta.url);
 const { 初始玩家存档 } = await tsImport(pathToFileURL(resolve('shared/domain/玩家状态.ts')).href, import.meta.url);
+const { 建规范快照, 权威表SQLite建表语句 } = await tsImport(pathToFileURL(resolve('server/persistence/存档库.ts')).href, import.meta.url);
 
 const 桥 = 本地账号桥();
 const 票 = 桥.sign(账户, 'LUCIA_E2E');
 const 存档 = { ...初始玩家存档(), cash: 20000, saveVersion: Date.now(), weapons: { fists: { magazine: 0, reserve: 0 }, smg: { magazine: 400, reserve: 400 } }, currentWeapon: 'smg' };
 const 库 = new DatabaseSync(存档库路径);
-库.prepare('INSERT INTO "GTA6权威存档"(用户id, 槽位, 数据, 更新时间) VALUES(?, ?, ?, ?) ON CONFLICT(用户id, 槽位) DO UPDATE SET 数据 = excluded.数据, 更新时间 = excluded.更新时间')
-  .run(账户, 'auto', JSON.stringify(存档), Date.now());
+库.exec(权威表SQLite建表语句);
+const 快照 = 建规范快照(账户, 存档, Number(存档.saveVersion) || 1, Date.now());
+库.prepare('INSERT INTO "GTA6存档权威"(用户id, 修订号, 更新时间) VALUES(?, ?, ?) ON CONFLICT(用户id) DO UPDATE SET 修订号 = excluded.修订号, 更新时间 = excluded.更新时间')
+  .run(账户, 快照.修订号 ?? 1, Date.now());
+库.prepare('INSERT INTO "GTA6玩家快照"(用户id, 快照, 更新时间) VALUES(?, ?, ?) ON CONFLICT(用户id) DO UPDATE SET 快照 = excluded.快照, 更新时间 = excluded.更新时间')
+  .run(账户, JSON.stringify(快照), Date.now());
 库.close();
 
 const 记录 = 建记录();

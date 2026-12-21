@@ -159,7 +159,7 @@ try {
   assert.equal(清理.rowCount, 2);
   const 镜像清理 = await 管理池.query(`DELETE FROM "用户编号" WHERE "ID" = ANY($1::uuid[])`, [[甲, 乙]]);
   assert.equal(镜像清理.rowCount >= 0, true);
-  const 残留 = await 管理池.query(`SELECT (SELECT count(*) FROM "GTA6玩家存档" WHERE "用户id" = ANY($1::uuid[])) + (SELECT count(*) FROM "GTA6在线状态" WHERE "用户id" = ANY($1::uuid[])) AS n`, [[甲, 乙]]);
+  const 残留 = await 管理池.query(`SELECT (SELECT count(*) FROM "GTA6玩家快照" WHERE "用户id" = ANY($1::uuid[])) + (SELECT count(*) FROM "GTA6存档权威" WHERE "用户id" = ANY($1::uuid[])) + (SELECT count(*) FROM "GTA6在线状态" WHERE "用户id" = ANY($1::uuid[])) AS n`, [[甲, 乙]]);
   assert.equal(Number(残留.rows[0].n), 0);
   结果.清理 = { 临时账号: '已删除', 级联残留: 0 };
   const 复验库名 = `gta6_迁移复验_${随机后缀}`;
@@ -173,21 +173,24 @@ try {
       const 迁移文本 = readFileSync(resolve('docs/数据库迁移.sql'), 'utf8');
       await 复验池.query(迁移文本);
       await 复验池.query(迁移文本);
-      const 列 = await 复验池.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'GTA6玩家存档' ORDER BY ordinal_position`);
-      assert.deepEqual(列.rows.map(row => row.column_name), ['用户id', '数据', '更新时间']);
+      const 列 = await 复验池.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'GTA6玩家快照' ORDER BY ordinal_position`);
+      assert.deepEqual(列.rows.map(row => row.column_name), ['用户id', '快照', '更新时间']);
+      const 旧表 = await 复验池.query(`SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('GTA6玩家存档','GTA6权威存档')`);
+      assert.equal(旧表.rows[0].n, 0, '旧双表必须已被迁移删除');
       const 在线列 = await 复验池.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'GTA6在线状态' ORDER BY ordinal_position`);
       assert.deepEqual(在线列.rows.map(row => row.column_name), ['用户id', '在线', '更新时间']);
       const 索引 = await 复验池.query(`SELECT indexname FROM pg_indexes WHERE tablename = 'GTA6在线状态' AND indexname = 'GTA6在线状态_在线_更新时间'`);
       assert.equal(索引.rowCount, 1);
       await 复验池.query(`INSERT INTO "用户"("ID") VALUES($1)`, [甲]);
       await 复验池.query(`INSERT INTO "用户编号"("ID") VALUES($1) ON CONFLICT("ID") DO NOTHING`, [甲]);
-      await 复验池.query(`INSERT INTO "GTA6玩家存档"(用户ID, 数据) VALUES($1, $2::jsonb) ON CONFLICT(用户ID) DO UPDATE SET 数据 = excluded.数据`, [甲, JSON.stringify(初始玩家存档())]);
-      await 复验池.query(`INSERT INTO "GTA6在线状态"(用户ID, 在线) VALUES($1, true) ON CONFLICT(用户ID) DO UPDATE SET 在线 = excluded.在线`, [甲]);
-      const 读回 = await 复验池.query('SELECT 数据 FROM "GTA6玩家存档" WHERE 用户ID = $1', [甲]);
+      await 复验池.query(`INSERT INTO "GTA6存档权威"("用户id", "修订号") VALUES($1, 1) ON CONFLICT("用户id") DO UPDATE SET "修订号" = excluded."修订号"`, [甲]);
+      await 复验池.query(`INSERT INTO "GTA6玩家快照"("用户id", "快照") VALUES($1, $2::jsonb) ON CONFLICT("用户id") DO UPDATE SET "快照" = excluded."快照"`, [甲, JSON.stringify(初始玩家存档())]);
+      await 复验池.query(`INSERT INTO "GTA6在线状态"("用户id", "在线") VALUES($1, true) ON CONFLICT("用户id") DO UPDATE SET "在线" = excluded."在线"`, [甲]);
+      const 读回 = await 复验池.query('SELECT "快照" FROM "GTA6玩家快照" WHERE "用户id" = $1', [甲]);
       assert.equal(读回.rowCount, 1);
-      assert.equal(读回.rows[0].数据.version, 2);
+      assert.equal(读回.rows[0].快照.version, 2);
     } finally { await 复验池.end(); }
-    结果.迁移复验 = { 重复执行: '通过', 列名: ['用户id', '数据', '更新时间'], 索引: '通过', 未引号查询: '通过' };
+    结果.迁移复验 = { 重复执行: '通过', 列名: ['用户id', '快照', '更新时间'], 旧双表已删: true, 索引: '通过', 未引号查询: '通过' };
   } finally {
     try { await 管理池.query(`DROP DATABASE IF EXISTS "${复验库名}"`); } catch {}
   }
