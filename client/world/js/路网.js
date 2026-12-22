@@ -33,6 +33,7 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
   for (const r of obstacles) insert(r);
 
   function query(minX, maxX, minZ, maxZ, fn) {
+    if (![minX, maxX, minZ, maxZ].every(Number.isFinite)) return false;
     for (let ix = Math.floor(minX / CELL); ix <= Math.floor(maxX / CELL); ix++) {
       for (let iz = Math.floor(minZ / CELL); iz <= Math.floor(maxZ / CELL); iz++) {
         const list = hash.get(cellKey(ix, iz));
@@ -87,7 +88,8 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
     }
     return false;
   }
-  const blockedOnStreet = (x, z, clear) => !onLand(x - clear, x + clear, z - clear, z + clear) ||
+  const blockedOnStreet = (x, z, clear) => !Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(clear) ||
+    !onLand(x - clear, x + clear, z - clear, z + clear) ||
     query(x - 0.3, x + 0.3, z - 0.3, z + 0.3, (r) => r.curb) ||
     nearMedian(x, z, clear) ||
     query(x - clear, x + clear, z - clear, z + clear, (r) => !r.curb && !r.pedestrianOnly && (r.maxX - r.minX < 50 || r.maxZ - r.minZ < 50) && !medianBox(r));
