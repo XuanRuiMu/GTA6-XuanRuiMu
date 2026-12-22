@@ -237,7 +237,7 @@ async function 补录前置阶段() {
     try { 请求体 = JSON.parse(route.request().postData() ?? '{}'); } catch {}
     补录载荷.push(请求体);
     if (请求体?.chuShengRiQi !== '2000-01-01') {
-      await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ cheng_gong: false, code: 'BIRTHDAY_INVALID' }) });
+      await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ cheng_gong: false, code: 'AUTH_BIRTH_DATE_INVALID' }) });
       return;
     }
     已放行 = true;
