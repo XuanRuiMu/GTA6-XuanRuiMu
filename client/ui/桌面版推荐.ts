@@ -83,11 +83,13 @@ export function 安装桌面版推荐(): void {
   下载.target = '_blank';
   下载.rel = 'noopener noreferrer';
   下载.textContent = 取文本('桌面版.下载');
+  下载.title = 取文本('桌面版.下载');
 
   const 关闭 = document.createElement('button');
   关闭.type = 'button';
   关闭.className = '桌面版推荐关闭';
   关闭.setAttribute('aria-label', 取文本('桌面版.关闭'));
+  关闭.title = 取文本('桌面版.关闭');
   关闭.textContent = '×';
   关闭.addEventListener('click', () => {
     记录关闭();
@@ -110,6 +112,8 @@ export function 安装桌面版推荐(): void {
     条幅.setAttribute('aria-label', 取文本('桌面版.标题'));
     文案.textContent = 取文本('桌面版.文案');
     下载.textContent = 取文本('桌面版.下载');
+    下载.title = 取文本('桌面版.下载');
     关闭.setAttribute('aria-label', 取文本('桌面版.关闭'));
+    关闭.title = 取文本('桌面版.关闭');
   });
 }

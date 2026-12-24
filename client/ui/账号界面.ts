@@ -353,8 +353,6 @@ export function 初始化界面(): void {
   元素('entry-wechat')?.addEventListener('click', 打开账号);
   元素('entry-qq')?.addEventListener('click', 打开账号);
   元素('logout-button')?.addEventListener('click', 退出登录);
-  元素('pause-resume')?.addEventListener('click', () => window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: false })));
-  元素('pause-logout')?.addEventListener('click', 退出登录);
   window.addEventListener('leonida:authenticated', 启动世界);
   订阅会话失效(() => {
     if (失效处理中 || (!已认证 && !读取登录凭据())) return;
@@ -375,12 +373,6 @@ export function 初始化界面(): void {
   window.addEventListener('leonida:登录清除成功', () => {
     const 提示 = 元素<HTMLElement>('登录提示');
     if (提示) 提示.hidden = true;
-  });
-  元素('pause-friends')?.addEventListener('click', () => {
-    元素('pause-panel')?.classList.add('hidden');
-    元素('social-panel')?.classList.remove('hidden');
-    window.dispatchEvent(new Event('leonida:map-open'));
-    void 世界?.加载好友();
   });
   if (!令牌()) 显示入口();
   else void 恢复会话();

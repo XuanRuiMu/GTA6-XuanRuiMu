@@ -2,14 +2,18 @@
   --首页-银-墨: #18212d;
   --首页-银-深影: rgba(14, 20, 30, .88);
   --首页-银-远影: rgba(8, 12, 20, .5);
-  --首页-银-高光: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .92) 9%, rgba(255, 255, 255, 0) 20%, rgba(132, 152, 174, .3) 34%, rgba(255, 255, 255, .85) 48%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .6) 76%, rgba(255, 255, 255, 0) 90%, rgba(255, 255, 255, 0) 100%);
-  --首页-银-液面: linear-gradient(113deg, #556374 0%, #b4c0cd 6%, #ffffff 14%, #a9b6c4 22%, #556374 32%, #8291a1 40%, #f4f8fb 48%, #b6c2cf 56%, #566475 65%, #8896a6 73%, #ffffff 81%, #b6c2cf 89%, #7c8a9a 95%, #556374 100%);
-  --首页-银-深度: linear-gradient(180deg, rgba(255, 255, 255, .4) 0%, rgba(255, 255, 255, 0) 34%, rgba(22, 34, 50, .22) 66%, rgba(255, 255, 255, .18) 100%);
-  --首页-声明-字: rgba(255, 255, 255, .42);
-  --首页-声明-影: rgba(0, 0, 0, .55);
+  --首页-银-高光: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,.92) 9%, rgba(255,255,255,0) 20%, rgba(132,152,174,.3) 34%, rgba(255,255,255,.85) 48%, rgba(255,255,255,0) 62%, rgba(255,255,255,.6) 76%, rgba(255,255,255,0) 90%);
+  --首页-银-液面: linear-gradient(113deg, #556374, #b4c0cd 6%, #fff 14%, #a9b6c4 22%, #556374 32%, #8291a1 40%, #f4f8fb 48%, #b6c2cf 56%, #566475 65%, #8896a6 73%, #fff 81%, #b6c2cf 89%, #7c8a9a 95%, #556374);
+  --首页-银-深度: linear-gradient(180deg, rgba(255,255,255,.4), rgba(255,255,255,0) 34%, rgba(22,34,50,.22) 66%, #fff3);
+  --首页-声明-字: var(--外观-字-02);
+  --首页-声明-影: var(--外观-字影);
+}
+:root[data-theme="light"] {
+  --首页-声明-字: var(--外观-字-01);
 }
 
 .首页英雄 { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.首页英雄::after { content: ''; position: absolute; inset: auto 0 0; height: 20cqh; z-index: 0; background: linear-gradient(0deg, color-mix(in srgb, var(--认证-墨) 72%, transparent), transparent); }
 .首页标题 {
   position: absolute;
   left: 57.865cqw;
@@ -24,36 +28,26 @@
   font-size: 3.9166cqw;
   font-weight: 900;
   line-height: 1;
-  letter-spacing: 0;
   white-space: nowrap;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  -webkit-text-stroke-width: .06em;
-  -webkit-text-stroke-color: var(--首页-银-墨);
+  -webkit-text-stroke: .06em var(--首页-银-墨);
   paint-order: stroke fill;
   background-image: var(--首页-银-高光), var(--首页-银-液面), var(--首页-银-深度);
-  background-size: 200% 100%, 200% 100%, 100% 100%;
-  background-repeat: repeat, repeat, no-repeat;
-  background-position: 0% 50%, 200% 50%, 50% 50%;
-  background-origin: border-box;
+  background-size: 200%, 200%, auto;
+  background-position: 0% 50%, 200% 50%;
   -webkit-background-clip: text;
   background-clip: text;
   filter: drop-shadow(0 2px 0 var(--首页-银-深影)) drop-shadow(0 5px 10px var(--首页-银-远影));
-  user-select: none;
 }
 .首页字 { display: contents; }
-@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
-  .首页标题 { background-image: none; color: #e8eef4; -webkit-text-fill-color: #e8eef4; }
-}
 .首页适龄 {
   position: absolute;
   left: clamp(14px, 1.5cqw, 32px);
   bottom: clamp(14px, 2.4cqh, 28px);
   height: clamp(96px, 16.5cqh, 120px);
-  width: auto;
+  z-index: 1;
   filter: drop-shadow(0 6px 14px var(--外观-影-06));
-  user-select: none;
-  -webkit-user-drag: none;
 }
 .首页声明 {
   position: absolute;
@@ -63,30 +57,25 @@
   margin: 0;
   width: max-content;
   max-width: min(88cqw, 1100px);
-  padding: 0 10px;
+  z-index: 1;
   text-align: center;
   font-family: var(--认证-正文字族);
   font-size: 17.5px;
   line-height: 1.45;
-  letter-spacing: .02em;
   color: var(--首页-声明-字);
   text-shadow: 0 1px 3px var(--首页-声明-影);
-  white-space: normal;
-  word-break: break-word;
 }
 .首页声明行 { display: block; white-space: nowrap; }
 html[lang="en"] .首页标题 {
   display: block;
   align-content: center;
   font-size: 2.24cqw;
-  line-height: 1;
 }
 html[lang="en"] .首页标题 .首页字 { display: inline; }
 .首页英雄 .首页标题 { left: 64cqw; }
 .首页英雄 .首页声明 { text-shadow: 0 1px 2px var(--首页-声明-影), 0 1px 6px var(--认证-墨), 0 0 1px var(--认证-墨); }
 @container (max-height: 700px) {
-  .首页英雄::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 20cqh; z-index: 0; pointer-events: none; background: linear-gradient(to top, color-mix(in srgb, var(--认证-墨) 72%, transparent), transparent); }
-  .首页声明 { left: 50%; right: auto; width: max-content; max-width: min(88cqw, 1100px); transform: translateX(-50%); text-align: center; bottom: 1.6cqh; font-size: 14.5px; line-height: 1.45; z-index: 1; }
+  .首页声明 { bottom: 1.6cqh; font-size: 14.5px; }
 }
 @container (max-height: 340px) {
   .首页声明 { font-size: 12.5px; }

@@ -16,23 +16,13 @@ import {
 import type { 领域事件 } from '../../shared/domain/玩家状态.js';
 import { 取文本 } from '../locales/index.js';
 import { 建元素 } from './玩法样式.js';
+import { 读取通知偏好 } from './设置数据.js';
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 export const 成就事件名 = 'leonida:achievement';
-export const 角标显示毫秒 = 4200;
+export const 角标显示毫秒 = 3000;
 export const 角标队列上限 = 4;
 export const 成就面板编号 = 'achievement-panel';
-export const 成就样式路径 = '../styles/成就样式.css';
-export const 成就样式编号 = 'leonida-achievement-style';
-
-let 样式已加载 = false;
-
-export function 确保成就样式(): void {
-  if (样式已加载 || typeof document === 'undefined') return;
-  样式已加载 = true;
-  void import('../styles/成就样式.css').catch(() => {
-    样式已加载 = false;
-  });
-}
 export const 成就角标编号 = 'achievement-toast';
 export const 成就结算等待毫秒 = 8000;
 
@@ -101,7 +91,6 @@ export class 成就面板 {
   }
 
   挂载(容器: HTMLElement): void {
-    确保成就样式();
     this.根?.remove();
     const 根 = 建元素('div', 'achievement-panel hidden');
     根.id = 成就面板编号;
@@ -254,7 +243,6 @@ export class 成就角标 {
   };
 
   挂载(容器: HTMLElement): void {
-    确保成就样式();
     this.根?.remove();
     const 根 = 建元素('div', 'achievement-toast');
     根.id = 成就角标编号;
@@ -269,6 +257,7 @@ export class 成就角标 {
   }
 
   推送(通知: 成就解锁通知): void {
+    if (!读取通知偏好().弹出提示) return;
     if (this.队列.length >= 角标队列上限) this.队列.shift();
     this.队列.push(通知);
     if (!this.显示中) this.显示下一条();
@@ -297,6 +286,8 @@ export class 成就角标 {
     if (标签) 标签.textContent = `${取文本('成就.解锁')} · ${分类标签(通知.分类)}`;
     if (名称) 名称.textContent = 取文本(通知.标题键);
     if (奖励) 奖励.textContent = 奖励文案(通知.奖励);
+    const 音频 = (window as unknown as { __game?: { audioSystem?: { 单次?(kind: string, 位置: null, 选项?: Record<string, unknown>): unknown } } }).__game?.audioSystem;
+    try { 音频?.单次?.('achievement', null, { intensity: 0.9 }); } catch (错误) { 记录静默异常('界面', '成就音效失败', 错误, { 频控: 60 }); }
     根.classList.add('is-in');
     window.clearTimeout(this.计时);
     this.计时 = window.setTimeout(() => {

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 日志实例 } from '../../../shared/domain/日志.js';
 import { 取文本 } from '../../locales/index.js';
 import { 世界交互按键 } from './按键配置.js';
@@ -17,7 +18,7 @@ import {
 } from '../../../shared/domain/室内场所.js';
 import { 陈设交互点 } from '../../../shared/domain/室内交互.js';
 import { 服装存储键, 规范化服装存档, 默认服装存档 } from '../../../shared/domain/服装领域.js';
-import { 构件收集器, 创建招牌 } from './室内陈设.js';
+import { 构件收集器, 创建招牌图集 } from './室内陈设.js';
 import { 创建室内, 一体地面高度 } from './室内场景.js';
 import {
   可步入场所序列,
@@ -143,7 +144,14 @@ export class 室内入口 {
     const 组 = new THREE.Group();
     组.name = '室内入口门面';
     const 收集器 = new 构件收集器();
-    this.门牌 = [];
+    const 文案表 = 室内场所序列.map((编号) => 取文本(室内场所表[编号].名称键));
+    const 招牌图集 = 创建招牌图集(文案表, { 底色: '#161a20', 字色: '#ffe6a8' });
+    const 招牌几何们 = [];
+    const 变换 = new THREE.Matrix4();
+    const 朝向 = new THREE.Quaternion();
+    const 单位 = new THREE.Vector3(1, 1, 1);
+    const 轴 = new THREE.Vector3(0, 1, 0);
+    const 中心 = new THREE.Vector3();
     for (const 编号 of 室内场所序列) {
       const 场所 = 室内场所表[编号];
       const 角 = 场所.门.朝向;
@@ -155,24 +163,37 @@ export class 室内入口 {
       this.加盒(收集器, '金属', 房间门宽 + 0.32, 0.24, 0.34, 局部转世界(0, 0.1), 房间门高 + 0.22, 角);
       this.加盒(收集器, '暖光', 0.24, 0.1, 0.42, 局部转世界(-房间门宽 / 2 - 0.08, 0.1), 房间门高 + 0.4, 角);
       this.加盒(收集器, '暖光', 0.24, 0.1, 0.42, 局部转世界(房间门宽 / 2 + 0.08, 0.1), 房间门高 + 0.4, 角);
-      const 招牌 = 创建招牌(取文本(场所.名称键), { 宽: 2.6, 高: 0.68, 底色: '#161a20', 字色: '#ffe6a8' });
       const 招牌位置 = 局部转世界(0, 0.12);
-      招牌.position.set(招牌位置.x, 房间门高 + 0.62, 招牌位置.z);
-      招牌.rotation.y = 角;
-      招牌.updateMatrix();
-      组.add(招牌);
-      this.门牌.push(招牌);
+      变换.compose(中心.set(招牌位置.x, 房间门高 + 0.62, 招牌位置.z), 朝向.setFromAxisAngle(轴, 角), 单位);
+      const 几何 = 招牌图集.取几何(取文本(场所.名称键), 2.6, 0.68);
+      几何.applyMatrix4(变换);
+      招牌几何们.push(几何);
+    }
+    const 合并招牌 = mergeGeometries(招牌几何们, false);
+    for (const 几何 of 招牌几何们) 几何.dispose();
+    if (合并招牌) {
+      合并招牌.computeBoundingSphere();
+      const 招牌网格 = new THREE.Mesh(合并招牌, 招牌图集.材质);
+      招牌网格.name = '室内招牌';
+      招牌网格.castShadow = false;
+      招牌网格.receiveShadow = false;
+      组.add(招牌网格);
+      this.门牌 = [招牌网格];
+    } else {
+      this.门牌 = [];
     }
     const 材质表 = {
       金属: new THREE.MeshStandardMaterial({ color: 0x8f979f, roughness: 0.42, metalness: 0.72 }),
-      暖光: new THREE.MeshStandardMaterial({ color: 0xffe3b0, emissive: 0xffbf6a, emissiveIntensity: 1.5, roughness: 0.6 })
+      暖光: new THREE.MeshStandardMaterial({ color: 0xffe3b0, emissive: 0xffbf6a, emissiveIntensity: 1.5, roughness: 0.6 }),
+      招牌: 招牌图集.材质
     };
     this.门材质 = 材质表;
     const { 组: 构件组 } = 收集器.完成(材质表);
     组.add(构件组);
     组.updateMatrixWorld(true);
     场景.add(组);
-    return { 组, 材质表 };
+    this.招牌图集 = 招牌图集;
+    return { 组, 材质表, 招牌图集 };
   }
 
   加盒(收集器, 材质, 宽, 高, 深, 位置, y, 旋转) {

@@ -60,7 +60,7 @@ function 新房间() {
 
 test('房间_便利店买食物扣库存与限购', () => {
   const { 房间, 甲 } = 新房间();
-  甲.position = { x: -1851, y: 0, z: -2980 };
+  甲.position = { x: 商店表['BianLiDian'].x, y: 0, z: 商店表['BianLiDian'].z };
   assert.equal(房间.动作('a', 'shop:buy', 'food'), true);
   const 条目 = 房间.快照('a').room?.商店库存 as Record<string, Array<{ id: string; 剩余: number; 已购: number }>>;
   assert.equal(条目.BianLiDian.find(项 => 项.id === 'food')?.剩余, 11);
@@ -70,10 +70,10 @@ test('房间_便利店买食物扣库存与限购', () => {
 
 test('房间_便利店不卖枪_当铺卖枪', () => {
   const { 房间, 甲 } = 新房间();
-  甲.position = { x: -1851, y: 0, z: -2980 };
+  甲.position = { x: 商店表['BianLiDian'].x, y: 0, z: 商店表['BianLiDian'].z };
   assert.equal(房间.动作('a', 'shop:buy', 'shotgun'), false);
   assert.equal(甲.cash, 5000);
-  甲.position = { x: -6, y: 0, z: 486 };
+  甲.position = { x: 商店表['DangPu'].x, y: 0, z: 商店表['DangPu'].z };
   assert.equal(房间.动作('a', 'shop:buy', 'shotgun'), true);
   assert.equal(甲.weapons.shotgun !== undefined, true);
   assert.equal(甲.cash, 3200);
@@ -81,7 +81,7 @@ test('房间_便利店不卖枪_当铺卖枪', () => {
 
 test('房间_限购到顶后拒绝且不扣钱', () => {
   const { 房间, 甲 } = 新房间();
-  甲.position = { x: -6, y: 0, z: 486 };
+  甲.position = { x: 商店表['DangPu'].x, y: 0, z: 商店表['DangPu'].z };
   assert.equal(商店表['DangPu'].货架.限购['armor'], 1);
   assert.equal(房间.动作('a', 'shop:buy', 'armor'), true);
   assert.equal(房间.动作('a', 'shop:buy', 'armor'), false, '护甲每人限购 1');
@@ -92,7 +92,7 @@ test('房间_限购到顶后拒绝且不扣钱', () => {
 
 test('房间_库存耗尽后买不到', () => {
   const { 房间, 甲 } = 新房间();
-  甲.position = { x: -6, y: 0, z: 486 };
+  甲.position = { x: 商店表['DangPu'].x, y: 0, z: 商店表['DangPu'].z };
   const 库存 = (房间 as unknown as { 商店库存: 商店库存领域 }).商店库存;
   const 架 = 库存.条目('DangPu', 'a').find(项 => 项.id === 'pistolAmmo')!;
   assert.equal(架.剩余, 10);
@@ -126,7 +126,9 @@ test('动物_房间快照含两只猫一只狗', () => {
 
 test('动物_狗可以抚摸并给专注', () => {
   const { 房间, 甲 } = 新房间();
-  甲.position = { x: -584, y: 0, z: -1203 };
+  const 狗 = (房间.快照('a').room?.动物 as Array<{ id: string; position: { x: number; z: number } }>).find(项 => 项.id === 'dog-1');
+  assert.ok(狗);
+  甲.position = { x: 狗.position.x, y: 0, z: 狗.position.z };
   assert.equal(房间.动作('a', 'animal:interact', 'dog-1'), true);
   assert.ok(甲.专注值 > 0);
   const 事件 = 房间.取出事件('a').filter(项 => 项.type === 'animal:interacted');
@@ -136,9 +138,11 @@ test('动物_狗可以抚摸并给专注', () => {
 
 test('动物_距离过远与冷却拒绝互动', () => {
   const { 房间, 甲 } = 新房间();
+  const 狗 = (房间.快照('a').room?.动物 as Array<{ id: string; position: { x: number; z: number } }>).find(项 => 项.id === 'dog-1');
+  assert.ok(狗);
   甲.position = { x: 0, y: 0, z: 0 };
   assert.equal(房间.动作('a', 'animal:interact', 'dog-1'), false);
-  甲.position = { x: -584, y: 0, z: -1203 };
+  甲.position = { x: 狗.position.x, y: 0, z: 狗.position.z };
   assert.equal(房间.动作('a', 'animal:interact', 'dog-1'), true);
   assert.equal(房间.动作('a', 'animal:interact', 'dog-1'), false, '冷却中');
 });

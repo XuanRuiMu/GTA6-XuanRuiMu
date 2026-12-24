@@ -1,4 +1,5 @@
 import { 解析目的地 } from '../domain/罪恶都市世界.js';
+import { 座位清单, type 座位标识 } from '../domain/载具锚点.js';
 import { 解析水域目的地 } from '../domain/潜水领域.js';
 import { 反馈列表上限, 是反馈编号, type 反馈视图 } from '../domain/反馈领域.js';
 import { 规范室内输入, type 室内输入 } from '../domain/室内场所.js';
@@ -124,8 +125,8 @@ export type 客户端消息 =
   | { type: 'traffic:takeover'; x: number; z: number; heading: number; 型号: string; 槽: number; 拽: boolean }
   | { type: 'traffic:qte'; 槽: number; 键: string }
   | { type: 'player:respawn' }
-  | { type: 'vehicle:enter'; vehicleId: string; seat?: 'driver' | 'passenger' }
-  | { type: 'vehicle:seat'; seat?: 'driver' | 'passenger' }
+  | { type: 'vehicle:enter'; vehicleId: string; seat?: 座位标识 }
+  | { type: 'vehicle:seat'; seat?: 座位标识 }
   | { type: 'vehicle:lights'; 转向?: '左' | '右' | '关'; 双闪?: boolean }
   | { type: 'vehicle:carjack'; vehicleId: string }
   | { type: 'vehicle:exit' }
@@ -233,6 +234,10 @@ export type 服务端消息 =
 
 function 是字符串(value: unknown, 最大长度: number): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 最大长度;
+}
+
+function 是座位(value: unknown): value is 座位标识 {
+  return typeof value === 'string' && (座位清单 as readonly string[]).includes(value);
 }
 
 function 是数量(value: unknown): value is number {
@@ -371,8 +376,8 @@ export function 解析客户端消息(raw: unknown): 客户端消息 | null {
     return 结果.ok ? { type: 'street:provoke', ...结果.载荷 } : null;
   }
   if (data.type === 'player:respawn') return { type: 'player:respawn' };
-  if (data.type === 'vehicle:enter') return 是字符串(data.vehicleId, 64) && (data.seat === undefined || data.seat === 'driver' || data.seat === 'passenger') ? { type: 'vehicle:enter', vehicleId: data.vehicleId, ...(data.seat === undefined ? {} : { seat: data.seat }) } : null;
-  if (data.type === 'vehicle:seat') return data.seat === undefined || data.seat === 'driver' || data.seat === 'passenger' ? { type: 'vehicle:seat', ...(data.seat === undefined ? {} : { seat: data.seat }) } : null;
+  if (data.type === 'vehicle:enter') return 是字符串(data.vehicleId, 64) && (data.seat === undefined || 是座位(data.seat)) ? { type: 'vehicle:enter', vehicleId: data.vehicleId, ...(data.seat === undefined ? {} : { seat: data.seat }) } : null;
+  if (data.type === 'vehicle:seat') return data.seat === undefined || 是座位(data.seat) ? { type: 'vehicle:seat', ...(data.seat === undefined ? {} : { seat: data.seat }) } : null;
   if (data.type === 'vehicle:lights') return (data.转向 === undefined || data.转向 === '左' || data.转向 === '右' || data.转向 === '关') && (data.双闪 === undefined || typeof data.双闪 === 'boolean') ? { type: 'vehicle:lights', ...(data.转向 === undefined ? {} : { 转向: data.转向 }), ...(data.双闪 === undefined ? {} : { 双闪: data.双闪 }) } : null;
   if (data.type === 'vehicle:carjack') return 是字符串(data.vehicleId, 64) ? { type: 'vehicle:carjack', vehicleId: data.vehicleId } : null;
   if (data.type === 'vehicle:exit') return { type: 'vehicle:exit' };

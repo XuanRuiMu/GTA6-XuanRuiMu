@@ -461,6 +461,136 @@ function pickupBlip(ctx, seed) {
   }, 0.5);
 }
 
+function heavyThud(ctx, seed) {
+  const random = randomSource(seed);
+  const coefficient = 1 - Math.exp(-TAU * (260 + random() * 140) / ctx.sampleRate);
+  let band = 0;
+  return makeBuffer(ctx, 0.38, (t) => {
+    const noise = random() * 2 - 1;
+    band += (noise - band) * coefficient;
+    const contact = (1 - Math.exp(-t * 1700)) * Math.exp(-t / 0.07);
+    const body = Math.sin(TAU * (86 - t * 52) * t) * Math.exp(-t * 26);
+    const crunch = band * Math.exp(-t / 0.024) * 0.55;
+    return body * contact * 1.05 + crunch;
+  }, 0.7);
+}
+
+function blockClank(ctx, seed) {
+  const random = randomSource(seed);
+  const modes = [1180, 1760, 2630].map((frequency, i) => ({
+    frequency: frequency * (0.94 + random() * 0.12),
+    decay: 0.035 + random() * 0.03,
+    level: [1, 0.6, 0.35][i]
+  }));
+  return makeBuffer(ctx, 0.32, (t) => {
+    const noise = random() * 2 - 1;
+    let ring = 0;
+    for (const mode of modes) {
+      const envelope = (1 - Math.exp(-t * 3200)) * Math.exp(-t / mode.decay) * mode.level;
+      ring += Math.sin(TAU * mode.frequency * t) * envelope;
+    }
+    return ring * 0.7 + noise * Math.exp(-t / 0.008) * 0.5;
+  }, 0.55);
+}
+
+function perfectRing(ctx, seed) {
+  const random = randomSource(seed);
+  const notes = [1318.5, 1760, 2637].map((frequency, i) => ({ frequency, time: i * 0.035, decay: 0.16 + i * 0.04, level: 1 - i * 0.18 }));
+  return makeBuffer(ctx, 0.62, (t) => {
+    let out = 0;
+    for (const note of notes) {
+      const local = t - note.time;
+      if (local <= 0) continue;
+      const envelope = (1 - Math.exp(-local * 1400)) * Math.exp(-local / note.decay) * note.level;
+      out += (Math.sin(TAU * note.frequency * local) + Math.sin(TAU * note.frequency * 2.01 * local) * 0.25) * envelope;
+    }
+    return out + (random() * 2 - 1) * Math.exp(-t * 90) * 0.02;
+  }, 0.6);
+}
+
+function hurtThump(ctx, seed) {
+  const random = randomSource(seed);
+  const coefficient = 1 - Math.exp(-TAU * 420 / ctx.sampleRate);
+  let band = 0;
+  return makeBuffer(ctx, 0.3, (t) => {
+    const noise = random() * 2 - 1;
+    band += (noise - band) * coefficient;
+    const contact = (1 - Math.exp(-t * 1200)) * Math.exp(-t / 0.055);
+    const body = Math.sin(TAU * (108 - t * 70) * t) * Math.exp(-t * 34);
+    return body * contact * 0.9 + band * Math.exp(-t / 0.02) * 0.4;
+  }, 0.58);
+}
+
+function carjackRip(ctx, seed) {
+  const random = randomSource(seed);
+  const scrape = Array.from({ length: 5 }, (_, i) => ({
+    time: 0.02 + i * 0.045 + random() * 0.02,
+    decay: 0.02 + random() * 0.02,
+    level: 0.5 + random() * 0.5
+  }));
+  let low = 0;
+  const coefficient = 1 - Math.exp(-TAU * 120 / ctx.sampleRate);
+  return makeBuffer(ctx, 0.72, (t) => {
+    const noise = random() * 2 - 1;
+    low += (noise - low) * coefficient;
+    const yank = Math.max(0, t - 0.16);
+    const thud = (1 - Math.exp(-yank * 900)) * Math.exp(-yank / 0.09);
+    let grit = 0;
+    for (const grain of scrape) {
+      const local = t - grain.time;
+      if (local <= 0) continue;
+      grit += (noise - low) * Math.exp(-local / grain.decay) * grain.level;
+    }
+    return low * thud * 1.8 + grit * 0.35 + Math.sin(TAU * 240 * t) * Math.exp(-t * 18) * 0.12;
+  }, 0.66);
+}
+
+function missionUpdateBlip(ctx, seed) {
+  const random = randomSource(seed);
+  const notes = [{ frequency: 783.99, time: 0, length: 0.09 }, { frequency: 1046.5, time: 0.085, length: 0.14 }];
+  return makeBuffer(ctx, 0.36, (t) => {
+    let out = 0;
+    for (const note of notes) {
+      const local = t - note.time;
+      if (local <= 0 || local > note.length) continue;
+      const envelope = (1 - Math.exp(-local * 700)) * Math.exp(-local / (note.length * 0.4));
+      out += (Math.sin(TAU * note.frequency * local) + Math.sin(TAU * note.frequency * 2 * local) * 0.18) * envelope;
+    }
+    return out + (random() * 2 - 1) * Math.exp(-t * 110) * 0.02;
+  }, 0.42);
+}
+
+function achievementFanfare(ctx, seed) {
+  const random = randomSource(seed);
+  const notes = [523.25, 659.25, 783.99, 1046.5].map((frequency, i) => ({ frequency, time: i * 0.11, length: 0.5 - i * 0.04, level: 1 - i * 0.08 }));
+  return makeBuffer(ctx, 1.25, (t) => {
+    let out = 0;
+    for (const note of notes) {
+      const local = t - note.time;
+      if (local <= 0 || local > note.length) continue;
+      const envelope = (1 - Math.exp(-local * 420)) * Math.exp(-local / (note.length * 0.45));
+      out += (Math.sin(TAU * note.frequency * local) + Math.sin(TAU * note.frequency * 2.01 * local) * 0.28 + Math.sin(TAU * note.frequency * 3.02 * local) * 0.1) * envelope;
+    }
+    return out + (random() * 2 - 1) * Math.exp(-t * 70) * 0.02;
+  }, 0.62);
+}
+
+function wantedSting(ctx, seed) {
+  const random = randomSource(seed);
+  const duration = 0.95;
+  let phase = 0, air = 0;
+  return makeBuffer(ctx, duration, (t) => {
+    const noise = random() * 2 - 1;
+    air += (noise - air) * 0.05;
+    const sweep = Math.sin(Math.PI * Math.min(1, t / duration)) ** 0.6;
+    const frequency = 620 + sweep * 320 + Math.sin(t * 34) * 18;
+    phase += frequency / ctx.sampleRate;
+    const tone = Math.sin(TAU * phase) + Math.sin(TAU * phase * 2) * 0.2 + Math.sin(TAU * phase * 3) * 0.08;
+    const envelope = smoothstep(t / 0.08) * smoothstep((duration - t) / 0.22);
+    return (tone * 0.72 + air * 0.3) * envelope;
+  }, 0.55);
+}
+
 function gustBuffer(ctx) {
   const sampleRate = 8000, duration = 24;
   const buffer = ctx.createBuffer(1, sampleRate * duration, sampleRate);
@@ -526,6 +656,14 @@ export function 创建事件音频资源(ctx, resources) {
     missionFailures: [missionFailed(ctx, 992)],
     pickups: [pickupBlip(ctx, 981)],
     punches: Array.from({ length: 2 }, (_, i) => punchThud(ctx, i + 1001)),
+    heavyHits: Array.from({ length: 2 }, (_, i) => heavyThud(ctx, i + 1101)),
+    blocks: Array.from({ length: 2 }, (_, i) => blockClank(ctx, i + 1201)),
+    perfectBlocks: [perfectRing(ctx, 1301)],
+    hurts: Array.from({ length: 2 }, (_, i) => hurtThump(ctx, i + 1401)),
+    carjacks: [carjackRip(ctx, 1501)],
+    missionUpdates: [missionUpdateBlip(ctx, 1601)],
+    achievements: [achievementFanfare(ctx, 1701)],
+    wanteds: [wantedSting(ctx, 1801)],
     gusts: gustBuffer(ctx),
     signalTick: signal(ctx, false),
     signalWalk: signal(ctx, true),
@@ -656,6 +794,22 @@ export function 播放事件音(ctx, resources, kind, output, options = {}) {
     play(resources.pickups[0], start, 0.97 + random() * 0.08);
   } else if (kind === 'punch') {
     play(resources.punches[Math.floor(random() * resources.punches.length)], start, 0.94 + random() * 0.12);
+  } else if (kind === 'hitHeavy') {
+    play(resources.heavyHits[Math.floor(random() * resources.heavyHits.length)], start, 0.94 + random() * 0.12);
+  } else if (kind === 'block') {
+    play(resources.blocks[Math.floor(random() * resources.blocks.length)], start, 0.96 + random() * 0.1);
+  } else if (kind === 'perfectBlock') {
+    play(resources.perfectBlocks[0], start, 0.98 + random() * 0.06);
+  } else if (kind === 'hurt') {
+    play(resources.hurts[Math.floor(random() * resources.hurts.length)], start, 0.95 + random() * 0.1);
+  } else if (kind === 'carjack') {
+    play(resources.carjacks[0], start, 0.96 + random() * 0.08);
+  } else if (kind === 'missionUpdate') {
+    play(resources.missionUpdates[0], start, 0.98 + random() * 0.05);
+  } else if (kind === 'achievement') {
+    play(resources.achievements[0], start);
+  } else if (kind === 'wanted') {
+    play(resources.wanteds[0], start, 0.97 + random() * 0.06);
   } else {
     play(options.walk ? resources.signalWalk : resources.signalTick, start);
   }

@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import { 清理旧临时配置目录 } from './浏览器收尸.mjs';
 import { 确保端口可用, 失败留帧, 收尾清理, 检查验收前提 } from './浏览器守则.mjs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -17,6 +17,8 @@ const { 每页应用数 } = await tsImport(pathToFileURL(resolve('client/gamepla
 const { 判音乐页状态, 判音乐曲目状态 } = await tsImport(pathToFileURL(resolve('shared/domain/取证判据.ts')).href, import.meta.url);
 const { 电台表 } = await tsImport(pathToFileURL(resolve('client/audio/合成参数.ts')).href, import.meta.url);
 const { 协议版本 } = await tsImport(pathToFileURL(resolve('shared/protocol/消息协议.ts')).href, import.meta.url);
+const { 目的地注册表, 区域目的地注册表 } = await tsImport(pathToFileURL(resolve('shared/domain/罪恶都市世界.ts')).href, import.meta.url);
+const { 场所入口注册表 } = await tsImport(pathToFileURL(resolve('shared/domain/场所入口.ts')).href, import.meta.url);
 
 const bridge = 本地账号桥();
 const firstToken = bridge.sign('11111111-1111-4111-8111-111111111111', 'LUCIA_TEST');
@@ -49,11 +51,31 @@ async function 稳妥截图(page, 路径) {
   return false;
 }
 
+const 传送目的地表 = new Map([...目的地注册表, ...区域目的地注册表, ...场所入口注册表].map(项 => [项.id, 项]));
+
+async function 传送到(page, id, 容差 = 1) {
+  const 落点 = 传送目的地表.get(id);
+  if (!落点) throw new Error(`UNKNOWN_TELEPORT_DESTINATION:${id}`);
+  await page.evaluate(目标 => window.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: 目标 })), id);
+  await page.waitForFunction(({ x, z, 容差 }) => {
+    const pos = window.__leonidaWorld?.快照?.self?.position;
+    return Boolean(pos) && Math.abs(pos.x - x) < 容差 && Math.abs(pos.z - z) < 容差;
+  }, { x: 落点.x, z: 落点.z, 容差 }, { timeout: 10000 });
+}
+
 async function 手机返回(page) {
   const 按钮 = page.locator('#phone-content [data-phone-action="back"]').first();
   if (await 按钮.count() === 0) return false;
   await 按钮.evaluate(节点 => 节点.click());
   await page.waitForTimeout(120);
+  return true;
+}
+
+async function 解锁手机(page) {
+  const 锁 = page.locator('.phone-lock');
+  if (await 锁.count() === 0 || !(await 锁.first().isVisible())) return false;
+  await 锁.first().click();
+  await page.waitForFunction(() => document.getElementById('phone-system')?.dataset.phoneState !== 'lock');
   return true;
 }
 
@@ -110,6 +132,7 @@ async function 确保服务() {
     if (response.ok) { const 就绪 = await 等世界服务在听(); console.log('世界服务已在听', 就绪); return; }
   } catch {}
   const 环境 = { ...process.env, GTA6_ACCOUNT_MODE: 'local', GTA6_SQLITE_PATH: resolve('临时文件/qa-app/multiplayer.sqlite'), GTA6_JWT_SECRET: process.env.GTA6_JWT_SECRET || 'local-development-secret-change-me-32-bytes-minimum' };
+  for (const 后缀 of ['', '-wal', '-shm']) await rm(`${环境.GTA6_SQLITE_PATH}${后缀}`, { force: true });
   for (const [port, args] of [[世界端口, ['--import', 'tsx', 'server/网络/世界服务.ts']], [QA端口, ['node_modules/vite/bin/vite.js', '--port', String(QA端口), '--host', '127.0.0.1', '--strictPort']]]) 服务.push({ process: spawn(process.execPath, [...args], { stdio: 'ignore', env: 环境 }), port });
   await new Promise(resolve => setTimeout(resolve, 800));
   for (let index = 0; index < 90; index++) {
@@ -280,10 +303,7 @@ try {
   await first.page.keyboard.up('KeyW');
   await second.page.waitForTimeout(500);
   const 移动 = await second.page.evaluate(() => window.__leonidaLatestPlayers?.find(player => player.id === '11111111-1111-4111-8111-111111111111')?.position);
-  for (const page of [first.page, second.page]) {
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: 'haibin' })));
-    await page.waitForFunction(() => Math.abs((window.__leonidaWorld?.快照?.self?.position?.x ?? 0) + 1858.3) < 1, null, { timeout: 10000 });
-  }
+  for (const page of [first.page, second.page]) await 传送到(page, 'haibin');
   await second.page.waitForTimeout(500);
   try {
     await second.page.waitForFunction(() => window.__leonidaRemotePlayers?.角色池?.some(role => role.已加载 && role.资源.root.children.length > 0 && role.资源.root.visible), null, { timeout: 30000 });
@@ -300,11 +320,7 @@ try {
   });
   await 断言(快艇场景, 'BOAT_SCENE_NOT_VISIBLE', second.page, '场景里没有可见的载具节点');
   await second.page.waitForTimeout(1200);
-  await second.page.evaluate(() => window.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: 'helipad' })));
-  await second.page.waitForFunction(() => {
-    const pos = window.__leonidaWorld?.快照?.self?.position;
-    return pos && Math.abs(pos.x + 310.3) < 2 && Math.abs(pos.z - 477) < 2;
-  }, null, { timeout: 10000 });
+  await 传送到(second.page, 'helipad', 2);
   await second.page.evaluate(() => window.dispatchEvent(new Event('leonida:vehicle')));
   await second.page.waitForFunction(() => window.__leonidaWorld?.快照?.self?.vehicleId === 'heli-1', null, { timeout: 10000 });
   await second.page.keyboard.down('Space');
@@ -320,10 +336,7 @@ try {
   await second.page.waitForFunction(() => window.__leonidaWorld?.快照?.self?.本地模式 === 'parachute', null, { timeout: 10000 });
   await second.page.screenshot({ path: './临时文件/qa-app/multiplayer-parachute.png' });
   await second.page.waitForTimeout(15000);
-  for (const page of [first.page, second.page]) {
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('leonida:teleport-request', { detail: 'shizhongxin' })));
-    await page.waitForFunction(() => Math.abs((window.__leonidaWorld?.快照?.self?.position?.x ?? 0) - 4) < 1, null, { timeout: 10000 });
-  }
+  for (const page of [first.page, second.page]) await 传送到(page, '场所入口:shang-dian-DangPu');
   await first.page.evaluate(() => window.__leonidaWorld?.发送动作('shop:buy', { itemId: 'pistol' }));
   await first.page.waitForTimeout(500);
   await first.page.evaluate(() => window.__leonidaWorld?.发送动作('weapon:equip', { weaponId: 'pistol' }));
@@ -362,6 +375,7 @@ try {
   await first.page.keyboard.up('Tab');
   await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
+  await 解锁手机(first.page);
   await first.page.evaluate(() => localStorage.setItem('leonida.language', 'en-US'));
   await first.page.reload({ waitUntil: 'domcontentloaded' });
   await first.page.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden') && document.getElementById('entry-screen')?.classList.contains('hidden'), null, { timeout: 60000 });
@@ -371,6 +385,7 @@ try {
   }
   await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
+  await 解锁手机(first.page);
   const 读主屏 = () => first.page.evaluate(() => {
     const 网格 = document.querySelector('.phone-grid');
     return { 页数: Number(网格?.dataset.phonePages ?? 0), 应用数: Number(网格?.dataset.phoneCount ?? 0), 页: Number(网格?.dataset.phonePage ?? 0) };
@@ -454,6 +469,7 @@ try {
   await first.page.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden') && document.getElementById('entry-screen')?.classList.contains('hidden'), null, { timeout: 60000 });
   await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
+  await 解锁手机(first.page);
   await 断言(await 打开手机应用(first.page, 'shorts'), 'PHONE_APP_MISSING', first.page, '手机主屏翻页后仍找不到短视频应用');
   const 短视频条数 = await first.page.locator('#phone-content [data-shorts-action="like"]').count();
   let 短视频分支;
@@ -473,6 +489,7 @@ try {
   await first.page.waitForFunction(() => document.getElementById('loading-overlay')?.classList.contains('hidden') && document.getElementById('entry-screen')?.classList.contains('hidden'), null, { timeout: 60000 });
   await first.page.keyboard.press('KeyP');
   await first.page.waitForFunction(() => !document.getElementById('phone-system')?.classList.contains('hidden'));
+  await 解锁手机(first.page);
   await 断言(await 打开手机应用(first.page, 'news'), 'PHONE_APP_MISSING', first.page, '手机主屏翻页后仍找不到新闻应用');
   await 点手机按钮(first.page, '[data-news-id]');
   await 断言(await first.page.locator('.phone-article').isVisible(), 'NEWS_ARTICLE_MISSING', first.page, '点开新闻后正文不可见');

@@ -5,6 +5,7 @@ import { 最近车库点位, 车库参数, type 车库点位, type 车种 } from
 import { 世界交互按键 } from '../world/js/按键配置.js';
 import { 赌场锚点 } from '../../shared/domain/赌场领域.js';
 import { 背包界面, type 背包面板动作, type 背包面板数据 } from '../ui/背包界面.js';
+import { 设置经济提示, 设置经济商店说明 } from '../ui/界面/经济/经济状态.js';
 import { 掉落物呈现 } from './掉落物呈现.js';
 import { 物品栏参数 } from '../../shared/domain/物品栏.js';
 import * as 意图 from '../input/意图.js';
@@ -195,7 +196,7 @@ export class 经济交互 {
     const 动作 = typeof 详情?.action === 'string' ? 详情.action : '';
     const 直出 = typeof 详情?.messageKey === 'string' && 详情.messageKey.length > 0 ? 详情.messageKey : '';
     const 键 = 直出 || 拒绝原因键(动作);
-    this.界面.提示(取文本(键));
+    设置经济提示(取文本(键));
     if (this.车库界面.可见()) this.车库界面.刷新(this.车库数据(), this.车库动作());
     if (this.改装界面.可见()) this.改装界面.刷新(this.改装数据(), this.改装动作());
   };
@@ -213,19 +214,19 @@ export class 经济交互 {
     if (类型 === 'casino:result') {
       const 数据 = 事件.payload ?? {};
       const 结果键 = 数据.won === true ? '经济.结果.赢' : '经济.结果.输';
-      this.界面.提示(`${取文本(结果键)} ${买价文本(Math.abs(Number(数据.delta) || 0))}`);
+      设置经济提示(`${取文本(结果键)} ${买价文本(Math.abs(Number(数据.delta) || 0))}`);
       this.刷新面板();
       return;
     }
     if (类型 === 'casino:error') {
-      this.界面.提示(取文本('经济.原因.赌桌被拒'));
+      设置经济提示(取文本('经济.原因.赌桌被拒'));
       return;
     }
     if (类型 === 'animal:interacted') {
-      this.界面.提示(取文本('经济.动物.成功').replace('{专注}', String(Math.max(0, Math.floor(Number(事件.payload?.focusReward) || 0)))));
+      设置经济提示(取文本('经济.动物.成功').replace('{专注}', String(Math.max(0, Math.floor(Number(事件.payload?.focusReward) || 0)))));
       return;
     }
-    if (类型 === 'animal:interaction:failed') this.界面.提示(取文本('经济.动物.失败'));
+    if (类型 === 'animal:interaction:failed') 设置经济提示(取文本('经济.动物.失败'));
     if (类型 === 'garage:stored' || 类型 === 'garage:taken' || 类型 === 'garage:summoned' || 类型 === 'garage:sold' || 类型 === 'garage:insured' || 类型 === 'garage:registered') {
       if (this.车库界面.可见()) this.车库界面.刷新(this.车库数据(), this.车库动作());
       return;
@@ -383,7 +384,7 @@ export class 经济交互 {
   }
 
   private 清理商店说明(): void {
-    document.querySelector('#economy-card .economy-note')?.remove();
+    设置经济商店说明(false);
   }
 
   private 商店动作() {

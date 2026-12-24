@@ -5,8 +5,7 @@ import { 取演出脚本, 演出默认值, 演出通用键 } from '../../../shar
 import { 过场参数 } from '../../../shared/domain/镜头语言.js';
 import { 过场镜头 } from './过场镜头.js';
 import { 字幕系统, 字幕来源 } from './字幕.js';
-import { 目标变化文案 } from '../../ui/任务界面.js';
-import { 目标变化提示 } from '../../ui/任务目标HUD.js';
+import { 读取通知偏好 } from '../../ui/设置数据.js';
 
 export function 过场降载开关(接管中) {
   const 降载 = 接管中 === true;
@@ -54,6 +53,7 @@ class 任务演出 {
     this.延迟相机预设 = null;
     this.降载 = 过场降载开关(false);
     this.字幕 = new 字幕系统({ 音频, 语音时长: (键) => this.取语音时长(键), 播报: (键) => this.播报(键) });
+    this.字幕.启动();
     this.任务监听 = null;
     if (typeof window !== 'undefined' && window.addEventListener) {
       this.任务监听 = (事件) => this.同步任务(事件?.detail);
@@ -83,27 +83,36 @@ class 任务演出 {
     层.id = '任务演出层';
     层.className = '任务演出层';
     层.setAttribute('aria-live', 'polite');
-    const 横幅 = document.createElement('div');
-    横幅.className = '任务演出横幅';
-    const 飘字 = document.createElement('div');
-    飘字.className = '任务演出飘字';
-    层.append(横幅, 飘字);
+    const 遮罩 = document.createElement('div');
+    遮罩.className = '任务演出遮罩';
+    const 卡 = document.createElement('div');
+    卡.className = '任务演出结算卡';
+    const 标题 = document.createElement('div');
+    标题.className = '任务演出结算标题';
+    const 副标题 = document.createElement('div');
+    副标题.className = '任务演出结算副标题';
+    const 奖励 = document.createElement('div');
+    奖励.className = '任务演出结算奖励';
+    卡.append(标题, 副标题, 奖励);
+    层.append(遮罩, 卡);
     document.body.appendChild(层);
-    this.层 = { 根: 层, 横幅, 飘字 };
+    this.层 = { 根: 层, 遮罩, 卡, 标题, 副标题, 奖励 };
     return this.层;
   }
 
-  展示(文本键, 参数, 奖励文本 = '') {
-    this.展示文本(取文本(文本键), 参数.横幅秒, 奖励文本);
+  展示(文本键, 参数, 奖励文本 = '', 副标题文本 = '') {
+    if (!读取通知偏好().弹出提示) return;
+    this.展示文本(取文本(文本键), 参数.横幅秒, 奖励文本, 副标题文本);
   }
 
-  展示文本(文本, 秒, 奖励文本 = '') {
+  展示文本(文本, 秒, 奖励文本 = '', 副标题文本 = '') {
     const 层 = this.确保层();
-    层.横幅.textContent = 文本;
-    层.横幅.style.opacity = '1';
-    层.横幅.style.transform = 'translateY(0)';
-    层.飘字.textContent = 奖励文本;
-    层.飘字.style.opacity = 奖励文本 ? '1' : '0';
+    层.标题.textContent = 文本;
+    层.副标题.textContent = 副标题文本;
+    层.副标题.style.display = 副标题文本 ? '' : 'none';
+    层.奖励.textContent = 奖励文本;
+    层.奖励.style.display = 奖励文本 ? '' : 'none';
+    层.根.classList.add('可见');
     this.状态 = { 起始: 0, 截止: Math.max(0.5, Number(秒) || 1), 已过: 0 };
   }
 
@@ -115,6 +124,7 @@ class 任务演出 {
     const 章节 = 原生任务索引[id]?.章节 ?? 1;
     this.演出 = { 脚本, 阶段: 任务演出阶段.黑场, 已过: 0, 黑场节点: null, 标题节点: null, 章节 };
     this.建黑场();
+    if (脚本.环境音 !== 'missionStart') this.音频?.单次?.('missionStart', null, { intensity: 0.9 });
     this.计数 = (this.计数 ?? 0) + 1;
   }
 
@@ -228,10 +238,7 @@ class 任务演出 {
     this.过场.中断();
     演出?.黑场节点?.remove();
     演出?.标题节点?.remove();
-    if (原因 !== '完成' && this.层) {
-      this.层.横幅.style.opacity = '0';
-      this.层.飘字.style.opacity = '0';
-    }
+    if (原因 !== '完成' && this.层) this.层.根.classList.remove('可见');
   }
 
   完成(奖励额, 任务id) {
@@ -241,13 +248,14 @@ class 任务演出 {
     if (this.收尾记录.has(id)) return;
     this.收尾记录.add(id);
     const 奖励文本 = 金额 > 0 ? 取文本('任务.奖励飘字').replace('{金额}', String(金额)) : '';
+    const 对白键 = 原生任务索引[id]?.对白?.成功 ?? '';
+    const 副标题文本 = 对白键 ? 取文本(对白键) : '';
     if (this.演出) this.结束演出('切换');
     this.演出 = { 脚本, 阶段: 任务演出阶段.收尾, 已过: 0, 黑场节点: null, 标题节点: null, 章节: 1 };
-    this.字幕.入队({ 键: 脚本.任务id ? `任务.${脚本.任务id}.成功` : 演出默认值.成功卡键, 说话人: 演出通用键.旁白, 优先级: '高', 来源: 字幕来源.任务 });
     this.过场.播放(脚本.成功镜头, {
       种子: 种子(脚本.任务id) + 7,
       完成: () => {
-        this.展示(演出默认值.成功卡键, 任务完成演出, 奖励文本);
+        this.展示(演出通用键.成功卡, 任务完成演出, 奖励文本, 副标题文本);
         this.演出 = null;
       }
     });
@@ -266,13 +274,14 @@ class 任务演出 {
     if (this.收尾记录.has(id)) return;
     this.收尾记录.add(id);
     const 脚本 = 取演出脚本(id);
+    const 对白键 = 原生任务索引[id]?.对白?.失败 ?? '';
+    const 副标题文本 = 对白键 ? 取文本(对白键) : '';
     if (this.演出) this.结束演出('切换');
     this.演出 = { 脚本, 阶段: 任务演出阶段.收尾, 已过: 0, 黑场节点: null, 标题节点: null, 章节: 1 };
-    this.字幕.入队({ 键: id ? `任务.${id}.失败` : 演出默认值.失败卡键, 说话人: 演出通用键.旁白, 优先级: '高', 来源: 字幕来源.任务 });
     this.过场.播放(脚本.失败镜头, {
       种子: 种子(脚本.任务id) + 13,
       完成: () => {
-        this.展示(演出默认值.失败卡键, 任务失败演出);
+        this.展示(演出通用键.失败卡, { ...任务失败演出, 横幅秒: 3.2 }, '', 副标题文本);
         this.演出 = null;
       }
     });
@@ -293,15 +302,7 @@ class 任务演出 {
       if (上次.状态 !== '进行中' && 状态 === '进行中') this.开始(项.id);
       else if (上次.状态 !== '已完成' && 状态 === '已完成') this.完成(Number(项.奖励现金) || 0, 项.id);
       else if (上次.状态 !== '失败' && 状态 === '失败') this.失败(项.id);
-      else if (上次.步骤 && 步骤 && 上次.步骤 !== 步骤 && 状态 === '进行中' && !this.演出) {
-        this.提示目标变化(上次.步骤, 步骤);
-      }
     }
-  }
-
-  提示目标变化(前一, 后一) {
-    const 文本 = 目标变化提示(前一, 后一) || 目标变化文案(前一, 后一);
-    if (文本) this.展示文本(文本, 2.4);
   }
 
   处理(事件) {
@@ -335,11 +336,7 @@ class 任务演出 {
       this.状态.已过 += dt;
       if (this.状态.已过 >= this.状态.截止) {
         this.状态 = null;
-        if (this.层) {
-          this.层.横幅.style.opacity = '0';
-          this.层.横幅.style.transform = 'translateY(-8px)';
-          this.层.飘字.style.opacity = '0';
-        }
+        if (this.层) this.层.根.classList.remove('可见');
       }
     }
     if (this.去色值 > 0) {

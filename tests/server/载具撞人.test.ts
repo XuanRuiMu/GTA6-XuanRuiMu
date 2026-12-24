@@ -23,6 +23,9 @@ function 上车(room: 世界房间, 玩家id: string, 载具id: string) {
   const 玩家 = room.玩家.get(玩家id)!;
   玩家.position = { ...载具.position };
   assert.equal(room.动作(玩家id, 'enter', 载具id), true);
+  assert.equal(玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  for (let 序 = 0; 序 < 24; 序 += 1) room.推进(0.05);
+  assert.equal(玩家.vehicleId, 载具id, '上车编排结束才坐进载具');
   return 载具;
 }
 

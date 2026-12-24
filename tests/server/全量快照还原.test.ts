@@ -211,7 +211,12 @@ test('断线路径_副驾下线_世界文档丢了这辆车也按玩家快照重
   const 乙 = 来源.房间.加入('副驾司机', '乙', 初始玩家存档());
   乙.position = { x: 0, y: 0, z: 0 };
   assert.equal(来源.房间.动作('副驾司机', 'enter', 车id, 0), true);
+  for (let 序 = 0; 序 < 24; 序 += 1) 来源.房间.推进(0.05);
+  assert.equal(乙.vehicleId, 车id, '司机上车编排结束才坐进载具');
   assert.equal(来源.房间.动作(账号, 'enter', 车id, 1), true, '副驾只属于多人同乘');
+  assert.equal(甲.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  for (let 序 = 0; 序 < 24; 序 += 1) 来源.房间.推进(0.05);
+  assert.equal(甲.vehicleId, 车id, '上车编排结束才坐进载具');
   assert.equal(甲.vehicleSeat, 'passenger');
   const 车位置 = { ...来源.内部.车辆.get(车id)!.position };
 
@@ -242,6 +247,9 @@ test('断线路径_快照只有载具座位指针没有载具块时_世界文档
   const 接管 = 来源.房间.街面接管(账号, { x: 0.7, z: 0, heading: 0, 型号: 'sedan', 槽: 1, 拽: false });
   const 车id = (接管 as { vehicleId: string }).vehicleId;
   assert.equal(来源.房间.动作(账号, 'enter', 车id, 0), true);
+  assert.equal(甲.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  for (let 序 = 0; 序 < 24; 序 += 1) 来源.房间.推进(0.05);
+  assert.equal(甲.vehicleId, 车id, '上车编排结束才坐进载具');
   const 世界档 = 来源.房间.世界载具快照();
   const 存档 = 来源.房间.存档(账号);
   assert.ok(存档);

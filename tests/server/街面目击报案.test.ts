@@ -45,8 +45,12 @@ function 摆车(room: 世界房间, 内部: 内部结构, 玩家id: string, z: n
   const 载具 = 内部.车辆.get('car-1')!;
   载具.position = { x: 100, y: 0, z };
   载具.heading = 0;
-  room.玩家.get(玩家id)!.position = { x: 100, y: 0, z };
+  const 玩家 = room.玩家.get(玩家id)!;
+  玩家.position = { x: 100, y: 0, z };
   assert.equal(room.动作(玩家id, 'enter', 'car-1'), true);
+  assert.equal(玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  for (let 序 = 0; 序 < 24; 序 += 1) room.推进(0.05);
+  assert.equal(玩家.vehicleId, 'car-1', '上车编排结束才坐进载具');
 }
 
 function 摆行人(行人: 行人项, x: number, z: number, 朝向 = 0): void {

@@ -50,7 +50,8 @@ import { 取掩体, 掩体表, 掩体高度值, 警力配置, 判定命中部位
 import { 车型抓地型号 } from '../../shared/domain/手感参数.js';
 import { 模拟步长, 解码视角 } from '../../shared/protocol/消息协议.js';
 import { 对齐输入主角 } from '../../shared/domain/主角切换领域.js';
-import { 约束世界坐标, 约束水域坐标, 约束潜水坐标, 解析目的地, 水面高度, 潜水入水高度, 是水域坐标, 步行入水点, 游泳上岸点, 游泳冲刺速度, 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
+import { 约束世界坐标, 约束水域坐标, 约束潜水坐标, 解析目的地, 水面高度, 潜水入水高度, 是水域坐标, 是可行走陆地, 步行入水点, 游泳上岸点, 游泳冲刺速度, 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
+import { 道路表 } from '../../shared/domain/世界路网.js';
 import { 创建动作状态, 解析角色动作输入, 求解角色动作, 取地面速度档, 地面速度上限, type 动作状态 } from '../../shared/domain/角色动作.js';
 import { 发现注册表, 解析水域目的地, 潜水领域, 潜水参数, type 潜水参与者 } from '../../shared/domain/潜水领域.js';
 import { 解析场所入口 } from '../../shared/domain/场所入口.js';
@@ -79,11 +80,12 @@ import {
   type 竞速局面, type 竞速开始状态, type 赛道定义
 } from '../../shared/domain/竞速领域.js';
 import { 东西道路X, 东西道路Z } from '../../shared/domain/罪恶都市世界.js';
-import { 可目击, 报案时长毫秒, 选择报案者, 报案方式, 推进行走, type 报案方式 as 街面报案方式 } from '../../shared/domain/街面叙事领域.js';
+import { 可目击, 报案时长毫秒, 选择报案者, 报案方式, 推进行走, 上车位, type 报案方式 as 街面报案方式 } from '../../shared/domain/街面叙事领域.js';
+import { 取街车驾驶座, 取载具座位数, 规范化座位, 座位序号, type 座位标识 } from '../../shared/domain/载具锚点.js';
 import { 街面叙事参数 } from '../../shared/domain/街面叙事参数.js';
 import { 车道投影, 推进占道秒, 路权评估, 路权阶段名, type 车道矩形 } from '../../shared/domain/街面路权领域.js';
 import { 挑衅分值, 挑衅受理, 挑衅冷却秒, 挑衅参数, 挑衅半径米, 是挑衅动作, type 挑衅动作 } from '../../shared/domain/挑衅领域.js';
-import { 校验登车, 抢车半径米, type 登车拒绝码, type 登车结论 } from '../../shared/domain/登车载具.js';
+import { 校验登车, 取空座, 下个空座, 抢车半径米, type 登车拒绝码, type 登车结论 } from '../../shared/domain/登车载具.js';
 import {
   判定街面接管, 街面接管文本键, 街面接管参数, 规范化街面车型, 开始抢车QTE, 推进抢车QTE, 提交抢车按键, 抢车QTE快照,
   生成抢车序列, 是抢车按键, 抢车耐力恢复, 抢车QTE参数,
@@ -111,6 +113,7 @@ import { 船只手感_待校准, 滑行船只速度 } from '../../shared/domain/
 import { 反序列化成就, 序列化成就, 领取奖励 as 领取成就奖励 } from '../../shared/domain/成就领域.js';
 import { 完成度领域 } from '../../shared/domain/完成度领域.js';
 import { 规范化服装存档 } from '../../shared/domain/服装领域.js';
+import { 初始载具点位 } from '../../shared/domain/世界锚点派生.js';
 export type 乘车拒绝码 = 'RIDE_IN_VEHICLE' | 'RIDE_WANTED' | 'RIDE_BUSY' | 'RIDE_INVALID_AMOUNT' | 'RIDE_UNKNOWN_SERVICE' | 'RIDE_UNDERPAID' | 'RIDE_NOT_ENOUGH';
 
 export const 乘车拒绝文案键: Readonly<Record<乘车拒绝码, string>> = Object.freeze({
@@ -142,6 +145,13 @@ export function 乘车车费(服务: 乘车服务定义, 起点: { x: number; z:
 }
 
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
+
+function 解析登车座位(值: unknown): 座位标识 | undefined {
+  if (typeof 值 === 'string') return 值 === 'driver' || 值 === 'passenger' || 值 === 'left' || 值 === 'rear' ? 值 : undefined;
+  if (值 === 1) return 'passenger';
+  if (值 === 0) return 'driver';
+  return undefined;
+}
 
 type 额外进度 = { 成就?: unknown; 完成度?: unknown; 服装?: unknown; 室内探索?: string[]; 载具收集?: string[]; 地名探索?: string[] };
 
@@ -353,6 +363,7 @@ type 近战编排数据 = { 伤害: number; 结算: 近战命中结算 | null };
 export type 编排链会话 = {
   链id: string;
   发起者id: string;
+  数据?: unknown;
   编排们: readonly 动作编排[];
   判定: readonly ((占用: 编排占用) => 编排结果)[];
   效果: readonly ((占用: 编排占用, 结果: 编排结果) => number)[];
@@ -375,6 +386,38 @@ export type 快照恢复 = {
 };
 
 export interface 邀请记录 { id: string; fromId: string; toId: string; expiresAt: number; 队伍邀请id?: string }
+
+function 最近路网落点(x: number, z: number): { x: number; z: number } | null {
+  let 最近: { x: number; z: number } | null = null;
+  let 最短 = Infinity;
+  for (const 道路 of 道路表) {
+    for (let i = 0; i + 1 < 道路.pts.length; i++) {
+      const 甲 = 道路.pts[i];
+      const 乙 = 道路.pts[i + 1];
+      const dx = 乙.x - 甲.x;
+      const dz = 乙.z - 甲.z;
+      const 长2 = dx * dx + dz * dz || 1e-9;
+      const t = Math.max(0, Math.min(1, ((x - 甲.x) * dx + (z - 甲.z) * dz) / 长2));
+      const 点x = 甲.x + t * dx;
+      const 点z = 甲.z + t * dz;
+      if (!是可行走陆地({ x: 点x, z: 点z })) continue;
+      const 距 = Math.hypot(点x - x, 点z - z);
+      if (距 < 最短) {
+        最短 = 距;
+        最近 = { x: 点x, z: 点z };
+      }
+    }
+  }
+  return 最近;
+}
+
+function 迁入载具坐标(车种: ReturnType<typeof 取车种>, 位置: { x: number; y: number; z: number }): 向量 {
+  if (车种 === '快艇') return 约束水域坐标({ x: 位置.x, y: -2.2, z: 位置.z });
+  if (是可行走陆地({ x: 位置.x, z: 位置.z })) return { ...约束世界坐标(位置), y: 0 };
+  const 路点 = 最近路网落点(位置.x, 位置.z);
+  if (路点) return { x: 路点.x, y: 0, z: 路点.z };
+  return 约束世界坐标({ x: 位置.x, y: 0, z: 位置.z });
+}
 
 export class 世界房间 {
   readonly id: string;
@@ -561,7 +604,7 @@ export class 世界房间 {
   private readonly 事件已送达 = new Map<领域事件, Set<string>>();
   private readonly 角色动作 = new Map<string, 动作状态>();
   private readonly 赌场任务记录 = new Map<string, Set<string>>();
-  private readonly 载具座位预留 = new Map<string, { 载具id: string; 座位: 'driver' | 'passenger' }>();
+  private readonly 载具座位预留 = new Map<string, { 载具id: string; 座位: 座位标识 }>();
   private readonly 载具灯光 = new Map<string, { 转向: '左' | '右' | '关'; 双闪: boolean; 时刻: number }>();
   private readonly 灯光拒绝 = new Map<string, { 次数: number; 码: 灯光拒绝码 }>();
   private 世界载具脏 = false;
@@ -626,16 +669,17 @@ export class 世界房间 {
     this.随机事件 = new 随机事件编排(抽样);
     for (const 告警 of this.随机事件.告警) this.日志('warn', '随机事件配置告警', { 告警 });
     this.玩法 = new 玩法领域(抽样);
-    for (const [id, x, z] of [['car-1', -3, 0], ['car-2', 3, 5]] as const) this.车辆.set(id, { id, kind: 'vehicle', position: 约束世界坐标({ x, y: 0, z }), heading: 0, variant: 'taxi', seats: 2, 损伤: 空损伤() });
-    this.车辆.set('car-slice-1', { id: 'car-slice-1', kind: 'vehicle', position: 约束世界坐标({ x: -1120, y: 0, z: 4866 }), heading: Math.PI, variant: 'race', seats: 2, 损伤: 空损伤() });
-    this.车辆.set('boat-1', { id: 'boat-1', kind: 'vehicle', position: 约束水域坐标({ x: -2075, y: -2.2, z: -2986.6 }), heading: Math.PI / 2, variant: 'boat', seats: 2, 损伤: 空损伤() });
-    this.车辆.set('boat-2', { id: 'boat-2', kind: 'vehicle', position: 约束水域坐标({ x: -2115, y: -2.2, z: -5269 }), heading: 0, variant: 'boat', seats: 2, 损伤: 空损伤() });
-    this.车辆.set('heli-1', { id: 'heli-1', kind: 'vehicle', position: 约束世界坐标({ x: -310.3, y: 0, z: 477 }), heading: 0, variant: 'helicopter', seats: 2, 损伤: 空损伤() });
-    this.车辆.set('bike-1', { id: 'bike-1', kind: 'vehicle', position: 约束世界坐标({ x: -600, y: 0, z: 500 }), heading: 0, variant: 'bicycle', seats: 1, 损伤: 空损伤() });
-    this.车辆.set('moto-1', { id: 'moto-1', kind: 'vehicle', position: 约束世界坐标({ x: 631.9, y: 0, z: -1359.9 }), heading: 0, variant: 'race', seats: 1, 损伤: 空损伤() });
-    this.动物.创建('cat-1', { x: 4, y: 0, z: 4 });
-    this.动物.创建('dog-1', 约束世界坐标({ x: -584, y: 0, z: -1203 }), { 类型: '狗', 友好: true });
-    this.动物.创建('cat-ghost', { x: -12, y: 0, z: 8 }, { 幽灵目标: '宠物公墓' });
+    const 载具点 = (id: string) => 初始载具点位[id];
+    for (const id of ['car-1', 'car-2'] as const) this.车辆.set(id, { id, kind: 'vehicle', position: 约束世界坐标({ x: 载具点(id).x, y: 0, z: 载具点(id).z }), heading: 0, variant: 'taxi', seats: 取载具座位数('taxi'), 损伤: 空损伤() });
+    this.车辆.set('car-slice-1', { id: 'car-slice-1', kind: 'vehicle', position: 约束世界坐标({ x: 载具点('car-slice-1').x, y: 0, z: 载具点('car-slice-1').z }), heading: Math.PI, variant: 'race', seats: 取载具座位数('race'), 损伤: 空损伤() });
+    this.车辆.set('boat-1', { id: 'boat-1', kind: 'vehicle', position: 约束水域坐标({ x: 载具点('boat-1').x, y: -2.2, z: 载具点('boat-1').z }), heading: Math.PI / 2, variant: 'boat', seats: 2, 损伤: 空损伤() });
+    this.车辆.set('boat-2', { id: 'boat-2', kind: 'vehicle', position: 约束水域坐标({ x: 载具点('boat-2').x, y: -2.2, z: 载具点('boat-2').z }), heading: 0, variant: 'boat', seats: 2, 损伤: 空损伤() });
+    this.车辆.set('heli-1', { id: 'heli-1', kind: 'vehicle', position: 约束世界坐标({ x: 载具点('heli-1').x, y: 0, z: 载具点('heli-1').z }), heading: 0, variant: 'helicopter', seats: 2, 损伤: 空损伤() });
+    this.车辆.set('bike-1', { id: 'bike-1', kind: 'vehicle', position: 约束世界坐标({ x: 载具点('bike-1').x, y: 0, z: 载具点('bike-1').z }), heading: 0, variant: 'bicycle', seats: 1, 损伤: 空损伤() });
+    this.车辆.set('moto-1', { id: 'moto-1', kind: 'vehicle', position: 约束世界坐标({ x: 载具点('moto-1').x, y: 0, z: 载具点('moto-1').z }), heading: 0, variant: 'race', seats: 1, 损伤: 空损伤() });
+    this.动物.创建('cat-1', { x: 载具点('cat-1').x, y: 0, z: 载具点('cat-1').z });
+    this.动物.创建('dog-1', 约束世界坐标({ x: 载具点('dog-1').x, y: 0, z: 载具点('dog-1').z }), { 类型: '狗', 友好: true });
+    this.动物.创建('cat-ghost', { x: 载具点('cat-ghost').x, y: 0, z: 载具点('cat-ghost').z }, { 幽灵目标: '宠物公墓' });
   }
 
   加入(id: string, name: string, save: unknown, 会话令牌?: string, 恢复?: 快照恢复): 玩家状态 {
@@ -783,9 +827,9 @@ export class 世界房间 {
     if (input.vehicleMode === 'diving' && player.本地模式 !== 'diving') return false;
     if (载具?.variant === 'helicopter') {
       if (player.vehicleSeat === 'driver' && input.vehicleMode !== 'helicopter') return false;
-      if (player.vehicleSeat === 'passenger' && !['person', 'helicopter'].includes(input.vehicleMode ?? '')) return false;
+      if (规范化座位(player.vehicleSeat) !== 'driver' && !['person', 'helicopter'].includes(input.vehicleMode ?? '')) return false;
     }
-    const 船模式 = 载具?.variant === 'boat' ? player.vehicleSeat === 'passenger' ? ['person', 'boat'] : ['boat'] : null;
+    const 船模式 = 载具?.variant === 'boat' ? 规范化座位(player.vehicleSeat) !== 'driver' ? ['person', 'boat'] : ['boat'] : null;
     if (船模式) {
       if (!input.vehicleMode || !船模式.includes(input.vehicleMode)) return false;
     } else if (player.vehicleId && ['boat', 'swim', 'diving'].includes(input.vehicleMode ?? '')) return false;
@@ -824,7 +868,7 @@ export class 世界房间 {
     } else {
       player.本地模式 = input.vehicleMode === 'diving' || input.vehicleMode === 'parachute' ? input.vehicleMode : 'person';
     }
-    player.移动速度 = 载具?.variant === 'boat' && player.vehicleSeat === 'passenger' ? 0
+    player.移动速度 = 载具?.variant === 'boat' && 规范化座位(player.vehicleSeat) !== 'driver' ? 0
       : player.本地模式 === 'person' ? 取地面速度档(input.speed ?? 1.5)
       : player.本地模式 === 'swim' ? Math.max(0, Math.min(游泳冲刺速度, input.speed ?? 1.5))
       : Math.max(0, Math.min(52, input.speed ?? 0));
@@ -996,18 +1040,20 @@ export class 世界房间 {
         this.events.push({ type: 'dive:surfaced', actorId: player.id, payload: { reason: 'exit' } });
         return true;
       }
-      if (player.vehicleSeat === 'driver') this.交接待位乘客(player);
-      if (!this.起手载具编排(player, '下车')) return false;
       const 离船位置 = this.离船落点(player);
-      player.vehicleId = null;
-      player.vehicleSeat = 'driver';
-      player.本地模式 = 离船位置.y < -1 ? 'swim' : 'person';
-      player.position = 离船位置;
-      player.移动剩余 = 0;
-      this.标世界脏();
-      player.移动方向 = { x: 0, y: 0, z: 0 };
-      player.移动速度 = player.本地模式 === 'swim' ? 1.5 : 0;
-      this.events.push({ type: 'vehicle:exited', actorId: player.id, payload: { mode: player.本地模式 } });
+      const 提交 = (): void => {
+        if (player.vehicleSeat === 'driver') this.交接待位乘客(player);
+        player.vehicleId = null;
+        player.vehicleSeat = 'driver';
+        player.本地模式 = 离船位置.y < -1 ? 'swim' : 'person';
+        player.position = 离船位置;
+        player.移动剩余 = 0;
+        this.标世界脏();
+        player.移动方向 = { x: 0, y: 0, z: 0 };
+        player.移动速度 = player.本地模式 === 'swim' ? 1.5 : 0;
+        this.events.push({ type: 'vehicle:exited', actorId: player.id, payload: { mode: player.本地模式 } });
+      };
+      if (!this.起手载具编排(player, '下车', 提交)) return false;
       return true;
     }
     if (action === 'vehicle:parachute') {
@@ -1063,8 +1109,8 @@ export class 世界房间 {
       return true;
     }
     if (action === 'world:teleport' && typeof arg === 'string') return this.地图传送(player, arg);
-    if (action === 'enter' && typeof arg === 'string') return this.上车(player, arg, 下注 === 1 ? 'passenger' : 'driver');
-    if (action === 'seat') return this.换座(player, arg === 'driver' || arg === 'passenger' ? arg : undefined);
+    if (action === 'enter' && typeof arg === 'string') return this.上车(player, arg, 解析登车座位(下注));
+    if (action === 'seat') return this.换座(player, typeof arg === 'string' ? 解析登车座位(arg) : undefined);
     if (action === 'lights') return this.换灯(player, arg === '左' || arg === '右' ? arg : '关', 下注 === 1);
     if (action === 'carjack' && typeof arg === 'string') return this.拉司机下车(player, arg);
     if (action === 'move' && typeof arg === 'string') {
@@ -1306,8 +1352,8 @@ export class 世界房间 {
     return 栏 ? 栏.槽.map(槽 => ({ 物品id: 槽.物品id, 数量: 槽.数量 })) : [];
   }
 
-  private 载具座位块(载具id: string): Array<{ 座位: 'driver' | 'passenger'; 玩家id: string }> {
-    const 结果: Array<{ 座位: 'driver' | 'passenger'; 玩家id: string }> = [];
+  private 载具座位块(载具id: string): Array<{ 座位: 座位标识; 玩家id: string }> {
+    const 结果: Array<{ 座位: 座位标识; 玩家id: string }> = [];
     for (const 玩家 of this.玩家.values()) if (玩家.vehicleId === 载具id) 结果.push({ 座位: 玩家.vehicleSeat, 玩家id: 玩家.id });
     for (const [玩家id, 预留] of this.载具座位预留) if (预留.载具id === 载具id && !结果.some(项 => 项.玩家id === 玩家id)) 结果.push({ 座位: 预留.座位, 玩家id });
     return 结果;
@@ -1348,10 +1394,10 @@ export class 世界房间 {
     for (const [载具id, 块] of Object.entries(块表)) {
       if (块.归属玩家 !== null || 块.停放状态 === '已售' || 块.停放状态 === '停放') continue;
       const 车种 = 取车种(块.型号);
-      const 位置 = 车种 === '快艇' ? 约束水域坐标(块.位置) : 约束世界坐标(块.位置);
+      const 位置 = 迁入载具坐标(车种, 块.位置);
       let 载具 = this.车辆.get(载具id);
       if (!载具) {
-        载具 = { id: 载具id, kind: 'vehicle', position: 位置, heading: 块.朝向, variant: 块.型号, 型号: 块.型号, seats: 车种 === '摩托' ? 1 : 2, 损伤: 空损伤() };
+        载具 = { id: 载具id, kind: 'vehicle', position: 位置, heading: 块.朝向, variant: 块.型号, 型号: 块.型号, seats: 取载具座位数(块.型号 ?? 车种), 损伤: 空损伤() };
         this.车辆.set(载具id, 载具);
         if (载具id.startsWith('街面-')) {
           const 序号 = Number(载具id.slice('街面-'.length));
@@ -1497,10 +1543,10 @@ export class 世界房间 {
       this.载具所有者.set(载具id, id);
       this.载具改装表.set(载具id, 改装);
       const 车种 = 取车种(块.型号);
-      const 位置 = 车种 === '快艇' ? 约束水域坐标(块.位置) : 约束世界坐标(块.位置);
+      const 位置 = 迁入载具坐标(车种, 块.位置);
       let 载具 = this.车辆.get(载具id);
       if (!载具) {
-        载具 = { id: 载具id, kind: 'vehicle', position: 位置, heading: 块.朝向, variant: 块.型号, 型号: 块.型号, seats: 车种 === '摩托' ? 1 : 2, 损伤: 损伤自块(块.损伤) };
+        载具 = { id: 载具id, kind: 'vehicle', position: 位置, heading: 块.朝向, variant: 块.型号, 型号: 块.型号, seats: 取载具座位数(块.型号 ?? 车种), 损伤: 损伤自块(块.损伤) };
         this.车辆.set(载具id, 载具);
       }
       const 块损伤 = 损伤自块(块.损伤);
@@ -1562,11 +1608,11 @@ export class 世界房间 {
     const 载具: 网络实体 = {
       id: 载具id,
       kind: 'vehicle',
-      position: 车种 === '快艇' ? 约束水域坐标(块.位置) : 约束世界坐标(块.位置),
+      position: 迁入载具坐标(车种, 块.位置),
       heading: 块.朝向,
       variant: 块.型号,
       型号: 块.型号,
-      seats: 车种 === '摩托' ? 1 : 2,
+      seats: 取载具座位数(块.型号 ?? 车种),
       损伤: 损伤自块(块.损伤)
     };
     this.车辆.set(载具id, 载具);
@@ -1612,13 +1658,16 @@ export class 世界房间 {
     this.标世界脏();
   }
 
-  private 座位可用(载具: 网络实体, 座位: 'driver' | 'passenger', 玩家id: string): boolean {
+  private 座位可用(载具: 网络实体, 座位: 座位标识, 玩家id: string): boolean {
+    const 键 = 规范化座位(座位);
+    const 座位总数 = Math.max(1, Math.floor(Number(载具.seats ?? 2)));
+    if (座位序号(键) >= 座位总数) return false;
     const 乘员 = [...this.玩家.values()].filter(其他 => 其他.id !== 玩家id && 其他.vehicleId === 载具.id);
-    if (座位 === 'driver') return !乘员.some(项 => 项.vehicleSeat === 'driver');
-    return 乘员.length < Math.max(1, Number(载具.seats ?? 2));
+    const 编排中 = this.编排中座位占用(载具.id, 玩家id);
+    return !乘员.some(项 => 规范化座位(项.vehicleSeat) === 键) && !编排中.some(项 => 项.座位 === 键);
   }
 
-  private 入座(player: 玩家状态, 载具: 网络实体, 座位: 'driver' | 'passenger', 来源: string): void {
+  private 入座(player: 玩家状态, 载具: 网络实体, 座位: 座位标识, 来源: string): void {
     player.vehicleId = 载具.id;
     player.vehicleSeat = 座位;
     player.本地模式 = this.座位模式(载具, 座位);
@@ -1768,26 +1817,30 @@ export class 世界房间 {
     return false;
   }
 
-  private 起手载具编排(玩家: 玩家状态, 动作: 编排动作名): 编排占用 | null {
+  private 起手载具编排(玩家: 玩家状态, 动作: 编排动作名, 提交: (() => void) | null = null, 数据: unknown = null): 编排占用 | null {
     const 定义 = 编排目录表[动作];
-    if (!定义 || this.载具编排冲突(玩家.id, 动作, 玩家.vehicleId !== null)) return null;
+    if (!定义 || this.载具编排冲突(玩家.id, 动作)) return null;
     const 编排结果 = 建动作编排({ 编排id: this.新编排id(玩家.id), 动作, 发起者: 玩家.id });
     if (!('编排' in 编排结果)) return null;
     return this.起手编排({
       编排: 编排结果.编排,
       发起者id: 玩家.id,
       体力消耗: 0,
+      数据,
       判定结果: () => '命中',
-      应用: () => 0
+      应用: () => {
+        if (提交) 提交();
+        return 0;
+      }
     });
   }
 
-  private 载具编排冲突(玩家id: string, 动作: 编排动作名, 在载具中: boolean): boolean {
+  private 载具编排冲突(玩家id: string, 动作: 编排动作名): boolean {
     for (const 占用 of this.编排占用表.values()) {
       if (占用.发起者id !== 玩家id) continue;
       if (占用.编排.动作 === '抢车' || 占用.编排.动作 === '拽司机') return true;
+      if (占用.编排.动作 === '上车' || 占用.编排.动作 === '下车') return true;
       if (占用.编排.动作 !== 动作) continue;
-      if (动作 === '上车' && !在载具中) continue;
       return true;
     }
     return false;
@@ -1797,10 +1850,10 @@ export class 世界房间 {
     for (const 会话 of this.编排链表.values()) {
       if (会话.发起者id === 玩家id) return true;
     }
-    return this.载具编排冲突(玩家id, '抢车', true);
+    return this.载具编排冲突(玩家id, '抢车');
   }
 
-  private 开始抢车链(玩家: 玩家状态, 拽司机: () => void, 坐入: () => void): boolean {
+  private 开始抢车链(玩家: 玩家状态, 载具id: string, 拽司机: () => void, 坐入: () => void): boolean {
     if (this.抢车链进行中(玩家.id)) return false;
     const 链id = this.新编排id(玩家.id);
     const 拽编排结果 = 建动作编排({ 编排id: `${链id}#1`, 动作: '拽司机', 发起者: 玩家.id });
@@ -1812,7 +1865,21 @@ export class 世界房间 {
       (): number => { 拽司机(); return 0; },
       (): number => { 坐入(); return 0; }
     ];
-    return this.起手编排链(链id, 玩家.id, 编排们, 判定, 效果);
+    return this.起手编排链(链id, 玩家.id, 编排们, 判定, 效果, { 载具id, 座位: 'driver' });
+  }
+
+  private 编排中座位占用(载具id: string, 排除id?: string): Array<{ 玩家id: string; 座位: 座位标识 }> {
+    const 结果: Array<{ 玩家id: string; 座位: 座位标识 }> = [];
+    const 已记 = new Set<string>();
+    for (const 占用 of this.编排占用表.values()) {
+      if (占用.发起者id === 排除id || 已记.has(占用.发起者id)) continue;
+      const 数据 = 占用.数据 as { 载具id?: string; 座位?: unknown } | null;
+      if (!数据 || 数据.载具id !== 载具id || !数据.座位) continue;
+      if (!this.玩家.get(占用.发起者id)?.alive) continue;
+      已记.add(占用.发起者id);
+      结果.push({ 玩家id: 占用.发起者id, 座位: 规范化座位(数据.座位) });
+    }
+    return 结果;
   }
 
   编排锁住(id: string): boolean {
@@ -1857,6 +1924,7 @@ export class 世界房间 {
     编排: 动作编排;
     发起者id: string;
     体力消耗: number;
+    数据?: unknown;
     判定结果: (占用: 编排占用, 现在: number) => 编排结果;
     应用: (占用: 编排占用, 结果: 编排结果) => number;
   }): 编排占用 | null {
@@ -1876,7 +1944,7 @@ export class 世界房间 {
       收招到: this.编排时刻 + 输入.编排.总毫秒,
       结算过: false,
       体力消耗: 输入.体力消耗,
-      数据: null,
+      数据: 输入.数据 ?? null,
       判定结果: 输入.判定结果,
       应用: 输入.应用
     };
@@ -1896,7 +1964,8 @@ export class 世界房间 {
         收招毫秒: 输入.编排.收招毫秒,
         总毫秒: 输入.编排.总毫秒,
         触发毫秒: 输入.编排.结算触发毫秒,
-        可取消: 输入.编排.可取消窗口 !== null
+        可取消: 输入.编排.可取消窗口 !== null,
+        ...(输入.数据 && typeof 输入.数据 === 'object' && '座位' in 输入.数据 ? { 座位: 规范化座位((输入.数据 as { 座位?: unknown }).座位) } : {})
       }
     });
     return 占用;
@@ -1913,6 +1982,12 @@ export class 世界房间 {
       const 撞击 = player.撞击 ?? (player.撞击 = 初始化撞击状态(player.health));
       this.过期移动输入(player);
       if (this.抢车QTE.has(player.id)) {
+        player.移动剩余 = 0;
+        player.移动速度 = 0;
+        player.移动方向 = { x: 0, y: 0, z: 0 };
+        player.垂直输入 = 0;
+      }
+      if (this.编排锁住(player.id)) {
         player.移动剩余 = 0;
         player.移动速度 = 0;
         player.移动方向 = { x: 0, y: 0, z: 0 };
@@ -1951,10 +2026,7 @@ export class 世界房间 {
             if (vehicle.variant === 'boat') vehicle.position = 约束水域坐标(vehicle.position);
             else if (player.本地模式 !== 'helicopter') vehicle.position = this.边界(vehicle.position);
           }
-          const 座位偏移 = player.vehicleSeat === 'passenger'
-            ? ([...this.玩家.values()].filter(其他 => 其他.vehicleId === vehicle.id && 其他.vehicleSeat === 'passenger').findIndex(项 => 项.id === player.id) === 0 ? -1.2 : 1.2)
-            : 0;
-          player.position = { x: vehicle.position.x + Math.sin(vehicle.heading) * 座位偏移, y: vehicle.position.y, z: vehicle.position.z + Math.cos(vehicle.heading) * 座位偏移 };
+          player.position = { x: vehicle.position.x, y: vehicle.position.y, z: vehicle.position.z };
           player.heading = vehicle.heading;
         }
       } else if (player.alive && player.本地模式 === 'parachute') {
@@ -2217,6 +2289,9 @@ export class 世界房间 {
     const 缓存 = this.收件人缓存.get(event);
     if (缓存) return 缓存;
     const 集合 = new Set(事件收件人(event));
+    if (event.type === 'vehicle:carjacked' || event.type === 'vehicle:entered' || event.type === 'vehicle:exited') {
+      for (const 玩家 of this.玩家.values()) 集合.add(玩家.id);
+    }
     if (event.type === 'vehicle:lights') {
       const 横 = Number(event.payload?.x);
       const 纵 = Number(event.payload?.z);
@@ -2677,9 +2752,10 @@ export class 世界房间 {
     发起者id: string,
     编排们: readonly 动作编排[],
     判定: readonly ((占用: 编排占用) => 编排结果)[],
-    效果: readonly ((占用: 编排占用, 结果: 编排结果) => number)[]
+    效果: readonly ((占用: 编排占用, 结果: 编排结果) => number)[],
+    数据: unknown = null
   ): boolean {
-    const 会话: 编排链会话 = { 链id, 发起者id, 编排们, 判定, 效果, 序: 0, 下一段到: 0 };
+    const 会话: 编排链会话 = { 链id, 发起者id, 编排们, 判定, 效果, 序: 0, 下一段到: 0, 数据 };
     this.编排链表.set(链id, 会话);
     if (!this.起手编排链段(会话, 0)) {
       this.编排链表.delete(链id);
@@ -2697,6 +2773,7 @@ export class 世界房间 {
       编排,
       发起者id: 会话.发起者id,
       体力消耗: 编排.体力消耗,
+      数据: 会话.数据,
       判定结果: (占用项) => 判定函数(占用项),
       应用: (占用项, 结果) => 结果 === '取消' ? 0 : 效果函数(占用项, 结果)
     });
@@ -3174,7 +3251,7 @@ export class 世界房间 {
     }
     const 判定 = 判定街面接管({
       存活: player.alive,
-      在车: Boolean(player.vehicleId),
+      在车: Boolean(player.vehicleId) || this.编排锁住(player.id),
       室内: Boolean(player.室内),
       本地模式: player.本地模式,
       玩法锁定: this.竞速会话.has(player.id) || this.台球会话.has(player.id) || this.高尔夫会话.has(player.id),
@@ -3232,7 +3309,7 @@ export class 世界房间 {
       heading: Number.isFinite(请求.heading) ? 请求.heading : 0,
       variant: 型号,
       型号,
-      seats: 2,
+      seats: 取载具座位数(型号),
       损伤: 空损伤()
     };
     this.车辆.set(载具.id, 载具);
@@ -3341,9 +3418,10 @@ export class 世界房间 {
     this.通缉.get(id)?.犯罪('carjack', 载具.position, true, this.events);
     let 被拽司机id = '';
     const 拽司机 = (): void => {
-      const 司机 = this.生成被拽司机(载具, 现在);
+      const 司机 = this.生成被拽司机(载具, 现在, player.position);
       被拽司机id = 司机?.id ?? '';
-      this.events.push({ type: 'vehicle:carjacked', actorId: id, targetId: 被拽司机id, payload: { vehicleId: 载具.id, x: Number(载具.position.x.toFixed(2)), z: Number(载具.position.z.toFixed(2)) } });
+      const 座位点 = this.驾驶座世界点(载具);
+      this.events.push({ type: 'vehicle:carjacked', actorId: id, targetId: 被拽司机id, payload: { vehicleId: 载具.id, x: Number((司机?.x ?? 载具.position.x).toFixed(2)), z: Number((司机?.z ?? 载具.position.z).toFixed(2)), 车辆x: Number(载具.position.x.toFixed(2)), 车辆z: Number(载具.position.z.toFixed(2)), 车辆朝向: 载具.heading, 座位点: { x: Number(座位点.x.toFixed(2)), z: Number(座位点.z.toFixed(2)) } } });
     };
     const 坐入 = (): void => {
       if (!this.上车(player, 载具.id, 'driver', null)) {
@@ -3353,7 +3431,7 @@ export class 世界房间 {
       }
       this.events.push({ type: 'traffic:takeover', actorId: id, payload: { vehicleId: 载具.id, 槽: 会话.槽, 拽: true, 司机: 被拽司机id } });
     };
-    if (!this.开始抢车链(player, 拽司机, 坐入)) {
+    if (!this.开始抢车链(player, 载具.id, 拽司机, 坐入)) {
       this.推送抢车失败(id, 会话, 现在, '取消');
       this.日志('warn', '抢车QTE成功但起手编排失败', { 玩家: id, 载具: 载具.id, 距离: Number(距离米.toFixed(2)) });
       return;
@@ -3375,7 +3453,7 @@ export class 世界房间 {
     this.街面接管时刻.set(id, 现在);
     const 载具 = this.车辆.get(会话.vehicleId);
     if (!载具) { this.推送抢车失败(id, 会话, 现在, 原因); return; }
-    const 已上车 = this.上车(player, 载具.id, 'passenger');
+    const 已上车 = this.上车(player, 载具.id, undefined, null);
     if (!已上车) player.position = this.边界({ x: 载具.position.x + Math.sin(载具.heading + Math.PI / 2) * 1.6, y: 0, z: 载具.position.z + Math.cos(载具.heading + Math.PI / 2) * 1.6 });
     player.health = Math.max(1, player.health - 8);
     player.撞击 = {
@@ -3439,10 +3517,21 @@ export class 世界房间 {
     }
   }
 
-  private 生成被拽司机(载具: 网络实体, 现在: number): 街面行人记录 | null {
+  private 驾驶座世界点(载具: 网络实体): 向量 {
+    const 座 = 取街车驾驶座(载具.型号);
+    const 前 = Math.sin(载具.heading), 右 = Math.cos(载具.heading);
+    return { x: 载具.position.x + 前 * 座.z + 右 * 座.x, y: 0, z: 载具.position.z + 右 * 座.z - 前 * 座.x };
+  }
+
+  private 生成被拽司机(载具: 网络实体, 现在: number, 玩家位置?: 向量): 街面行人记录 | null {
     if (this.街面行人.size >= 世界房间.街面行人上限) return null;
     const 侧 = 载具.heading + Math.PI / 2;
-    const 点 = this.边界({ x: 载具.position.x + Math.sin(侧) * 1.6, y: 0, z: 载具.position.z + Math.cos(侧) * 1.6 });
+    let 点 = this.边界({ x: 载具.position.x + Math.sin(侧) * 1.6, y: 0, z: 载具.position.z + Math.cos(侧) * 1.6 });
+    if (玩家位置 && 距离(点, 玩家位置) < 0.75) {
+      const 前x = Math.sin(载具.heading), 前z = Math.cos(载具.heading);
+      const 偏 = (点.x - 玩家位置.x) * 前x + (点.z - 玩家位置.z) * 前z >= 0 ? 1 : -1;
+      点 = this.边界({ x: 点.x + 前x * 0.9 * 偏, y: 0, z: 点.z + 前z * 0.9 * 偏 });
+    }
     this.街面行人序号 += 1;
     const 记录: 街面行人记录 = {
       id: `街面行人-${this.街面行人序号}`,
@@ -5081,21 +5170,24 @@ export class 世界房间 {
     return Number.isSafeInteger(金额) && 金额 >= 0 && player.cash + player.bank >= 金额;
   }
 
-  登车拒绝(id: string, vehicleId: string, 座位: 'driver' | 'passenger'): { 码: 登车拒绝码; 距离米: number | null } | null {
+  登车拒绝(id: string, vehicleId: string, 座位?: 座位标识): { 码: 登车拒绝码; 距离米: number | null } | null {
     const player = this.玩家.get(id);
     if (!player) return null;
-    const 结论 = this.登车结论(player, vehicleId, 座位);
+    const 载具 = this.车辆.get(vehicleId);
+    const 目标 = 座位 ?? (载具 ? this.选登车座位(载具, id) : null);
+    if (!目标) return { 码: 'SEAT_FULL', 距离米: 载具 ? 距离(player.position, 载具.position) : null };
+    const 结论 = this.登车结论(player, vehicleId, 目标);
     return 结论.允许 ? null : { 码: 结论.码, 距离米: 结论.距离米 };
   }
 
-  private 登车结论(player: 玩家状态, vehicleId: string, 座位: 'driver' | 'passenger'): 登车结论 {
+  private 登车结论(player: 玩家状态, vehicleId: string, 座位: 座位标识): 登车结论 {
     const vehicle = this.车辆.get(vehicleId);
     return 校验登车({
       载具: vehicle ? { id: vehicle.id, seats: vehicle.seats, 任务归属: vehicle.任务归属 } : null,
       玩家id: player.id,
       在座载具: player.vehicleId,
       平面距离米: vehicle ? 距离(player.position, vehicle.position) : Number.NaN,
-      占用座位: [...this.玩家.values()].filter(other => other.id !== player.id && other.vehicleId === vehicleId).map(other => other.vehicleSeat),
+      占用座位: [...this.玩家.values()].filter(other => other.id !== player.id && other.vehicleId === vehicleId).map(other => other.vehicleSeat).concat(this.编排中座位占用(vehicleId, player.id).map(项 => 项.座位)),
       座位,
       玩法锁定: (this.竞速会话.has(player.id) || this.台球会话.has(player.id) || this.高尔夫会话.has(player.id)) && vehicleId !== 'race-1'
     });
@@ -5116,16 +5208,17 @@ export class 世界房间 {
     return null;
   }
 
+  private 有司机参与(vehicleId: string, 玩家id: string): boolean {
+    const 司机 = this.取司机(vehicleId);
+    if (司机 && 司机.id !== 玩家id) return true;
+    return this.编排中座位占用(vehicleId, 玩家id).some(项 => 项.座位 === 'driver');
+  }
+
   private 取司机(vehicleId: string): 玩家状态 | null {
     for (const 其他 of this.玩家.values()) {
       if (其他.vehicleId === vehicleId && 其他.vehicleSeat === 'driver') return 其他;
     }
     return null;
-  }
-
-  private 有人驾驶(vehicleId: string, 玩家id: string): boolean {
-    const 司机 = this.取司机(vehicleId);
-    return Boolean(司机 && 司机.id !== 玩家id);
   }
 
   换灯(player: 玩家状态, 转向: '左' | '右' | '关', 双闪: boolean): boolean {
@@ -5160,22 +5253,25 @@ export class 世界房间 {
     return false;
   }
 
-  换座(player: 玩家状态, 目标?: 'driver' | 'passenger'): boolean {
+  换座(player: 玩家状态, 目标?: 座位标识): boolean {
     const 载具 = player.vehicleId ? this.车辆.get(player.vehicleId) : null;
     if (!载具) return false;
-    if (Number(载具.seats ?? 2) < 2) return false;
-    const 座位 = 目标 ?? (player.vehicleSeat === 'driver' ? 'passenger' : 'driver');
-    if (座位 === player.vehicleSeat) return false;
-    if (!this.座位可用(载具, 座位, player.id)) return false;
-    const 接手者 = 座位 === 'passenger'
-      ? [...this.玩家.values()].find(其他 => 其他.id !== player.id && 其他.vehicleId === 载具.id && 其他.vehicleSeat === 'passenger' && 其他.alive) ?? null
-      : null;
-    if (座位 === 'passenger' && !接手者) return false;
-    const 原座位 = player.vehicleSeat;
-    if (接手者) {
+    const 座位总数 = Math.max(1, Math.floor(Number(载具.seats ?? 2)));
+    if (座位总数 < 2) return false;
+    const 原座位 = 规范化座位(player.vehicleSeat);
+    const 乘员 = [...this.玩家.values()].filter(其他 => 其他.id !== player.id && 其他.vehicleId === 载具.id);
+    const 占用座位 = 乘员.map(其他 => 规范化座位(其他.vehicleSeat));
+    const 座位 = 目标 === undefined ? 下个空座(原座位, 占用座位, 座位总数) : 规范化座位(目标);
+    if (!座位 || 座位 === 原座位) return false;
+    if (座位序号(座位) >= 座位总数) return false;
+    let 接手者: 玩家状态 | null = null;
+    if (原座位 === 'driver') {
+      const 目标占用者 = 乘员.find(其他 => 规范化座位(其他.vehicleSeat) === 座位) ?? null;
+      接手者 = 目标占用者 ? (目标占用者.alive ? 目标占用者 : null) : 乘员.filter(其他 => 其他.alive).sort((甲, 乙) => 座位序号(甲.vehicleSeat) - 座位序号(乙.vehicleSeat))[0] ?? null;
+      if (!接手者) return false;
       接手者.vehicleSeat = 'driver';
       接手者.本地模式 = this.座位模式(载具, 'driver');
-    }
+    } else if (!this.座位可用(载具, 座位, player.id)) return false;
     player.vehicleSeat = 座位;
     player.本地模式 = this.座位模式(载具, 座位);
     player.移动速度 = 0;
@@ -5221,35 +5317,53 @@ export class 世界房间 {
       }), 现在);
       司机.heading = Math.atan2(侧向X, 侧向Z);
       this.抢车时刻.set(vehicleId, 现在);
-      this.events.push({ type: 'vehicle:carjacked', actorId: player.id, targetId: 司机.id, payload: { vehicleId, x: Number(落点.x.toFixed(2)), z: Number(落点.z.toFixed(2)) } });
+      const 座位点 = this.驾驶座世界点(载具);
+      this.events.push({ type: 'vehicle:carjacked', actorId: player.id, targetId: 司机.id, payload: { vehicleId, x: Number(落点.x.toFixed(2)), z: Number(落点.z.toFixed(2)), 车辆x: Number(载具.position.x.toFixed(2)), 车辆z: Number(载具.position.z.toFixed(2)), 车辆朝向: 载具.heading, 座位点: { x: Number(座位点.x.toFixed(2)), z: Number(座位点.z.toFixed(2)) } } });
       this.通缉.get(player.id)?.犯罪('carjack', 载具.position, true, this.events);
       this.日志('info', '抢车拽司机', { 玩家: player.id, 司机: 司机.id, 载具: vehicleId });
     };
-    return this.开始抢车链(player, 拽司机, () => this.上车(player, vehicleId, 'driver', null));
+    return this.开始抢车链(player, vehicleId, 拽司机, () => this.上车(player, vehicleId, 'driver', null));
   }
 
-  private 上车(player: 玩家状态, vehicleId: string, 请求座位: 'driver' | 'passenger' = 'driver', 编排动作: 编排动作名 | null = '上车'): boolean {
-    const 座位 = 请求座位 === 'passenger' && !this.有人驾驶(vehicleId, player.id) ? 'driver' : 请求座位;
+  private 上车(player: 玩家状态, vehicleId: string, 请求座位?: 座位标识, 编排动作: 编排动作名 | null = '上车'): boolean {
+    const vehicle = this.车辆.get(vehicleId);
+    if (!vehicle) return false;
+    const 自动座 = 请求座位 === undefined;
+    let 座位 = 自动座 ? this.选登车座位(vehicle, player.id) : 规范化座位(请求座位);
+    if (!座位) return false;
+    if (!自动座 && 座位 !== 'driver' && !this.有司机参与(vehicleId, player.id)) 座位 = 'driver';
     const 结论 = this.登车结论(player, vehicleId, 座位);
     if (!结论.允许) return false;
-    if (编排动作 && !this.起手载具编排(player, 编排动作)) return false;
-    const vehicle = this.车辆.get(vehicleId)!;
-    this.清理潜水(player);
-    player.撞击 = 初始化撞击状态(player.health);
-    player.vehicleId = vehicleId;
-    player.vehicleSeat = 座位;
-    player.本地模式 = 座位 === 'passenger' ? 'person' : vehicle.variant === 'boat' ? 'boat' : vehicle.variant === 'helicopter' || vehicle.variant === 'plane' ? 'helicopter' : vehicle.variant === 'bicycle' ? 'cyclist' : 'car';
-    player.移动速度 = 0;
-    player.垂直输入 = 0;
-    player.垂直速度 = 0;
-    this.角色动作.delete(player.id);
-    this.标世界脏();
-    this.events.push({ type: 'vehicle:entered', actorId: player.id, payload: { vehicleId } });
-    return true;
+    const 提交 = (): void => {
+      this.清理潜水(player);
+      player.撞击 = 初始化撞击状态(player.health);
+      player.vehicleId = vehicleId;
+      player.vehicleSeat = 座位;
+      player.本地模式 = this.座位模式(vehicle, 座位);
+      player.position = { ...vehicle.position };
+      player.移动速度 = 0;
+      player.垂直输入 = 0;
+      player.垂直速度 = 0;
+      player.移动剩余 = 0;
+      this.角色动作.delete(player.id);
+      this.标世界脏();
+      this.events.push({ type: 'vehicle:entered', actorId: player.id, payload: { vehicleId } });
+    };
+    if (!编排动作) {
+      提交();
+      return true;
+    }
+    return this.起手载具编排(player, 编排动作, 提交, { 载具id: vehicleId, 座位 }) !== null;
   }
 
-  private 座位模式(载具: 网络实体, 座位: 'driver' | 'passenger'): 玩家状态['本地模式'] {
-    if (座位 === 'passenger') return 'person';
+  private 选登车座位(载具: 网络实体, 玩家id: string): 座位标识 | null {
+    const 乘员 = [...this.玩家.values()].filter(其他 => 其他.id !== 玩家id && 其他.vehicleId === 载具.id).map(其他 => 规范化座位(其他.vehicleSeat));
+    const 编排中 = this.编排中座位占用(载具.id, 玩家id).map(项 => 项.座位);
+    return 取空座([...乘员, ...编排中], 载具.seats ?? 2);
+  }
+
+  private 座位模式(载具: 网络实体, 座位: 座位标识): 玩家状态['本地模式'] {
+    if (规范化座位(座位) !== 'driver') return 'person';
     if (载具.variant === 'boat') return 'boat';
     if (载具.variant === 'helicopter' || 载具.variant === 'plane') return 'helicopter';
     if (载具.variant === 'bicycle') return 'cyclist';
@@ -5257,11 +5371,11 @@ export class 世界房间 {
   }
 
   private 交接待位乘客(离开者: 玩家状态): void {
-    if (!离开者.vehicleId || 离开者.vehicleSeat !== 'driver') return;
+    if (!离开者.vehicleId || 规范化座位(离开者.vehicleSeat) !== 'driver') return;
     const 载具 = this.车辆.get(离开者.vehicleId);
     if (!载具) return;
     const 乘客 = [...this.玩家.values()].filter(其他 => 其他.id !== 离开者.id && 其他.vehicleId === 载具.id);
-    const 接任 = 乘客.find(项 => 项.alive);
+    const 接任 = 乘客.filter(项 => 项.alive).sort((甲, 乙) => 座位序号(甲.vehicleSeat) - 座位序号(乙.vehicleSeat))[0];
     if (!接任) return;
     接任.vehicleSeat = 'driver';
     接任.本地模式 = this.座位模式(载具, 'driver');
@@ -5273,6 +5387,10 @@ export class 世界房间 {
   private 离船落点(player: 玩家状态): 向量 {
     const 船 = player.vehicleId ? this.车辆.get(player.vehicleId) : null;
     if (!船) return this.边界(player.position);
+    if (船.variant !== 'boat') {
+      const 车门 = 上车位({ x: 船.position.x, z: 船.position.z, yaw: 船.heading });
+      return this.边界({ x: 车门.x, y: 0, z: 车门.z });
+    }
     for (const 横向 of [-7, 7]) {
       const x = 船.position.x + Math.cos(船.heading) * 横向;
       const z = 船.position.z - Math.sin(船.heading) * 横向;
@@ -5779,17 +5897,21 @@ export class 世界房间 {
     if (!赛道) return false;
     if (赛道.场地id !== 场地.id) return false;
     const 开始状态: 竞速开始状态 = player.vehicleId ? (player.vehicleId === 'race-1' ? '驾驶竞速车' : '驾驶其他车') : '步行';
-    if (!可开始竞速(赛道, player.position, 开始状态).ok) return false;
+    const 开始检查 = 可开始竞速(赛道, player.position, 开始状态);
+    if (!开始检查.ok) {
+      if (开始检查.原因 !== '太远') return false;
+      if (!this.在玩法场地旁(player, '竞速')) return false;
+    }
     const 车 = this.车辆.get('race-1');
     if (车) {
       车.position = { x: 赛道.起点.x, y: 0, z: 赛道.起点.z };
       车.heading = 赛道.起点.朝向;
     } else {
-      this.车辆.set('race-1', { id: 'race-1', kind: 'vehicle', position: { x: 赛道.起点.x, y: 0, z: 赛道.起点.z }, heading: 赛道.起点.朝向, variant: 'race', seats: 2 });
+      this.车辆.set('race-1', { id: 'race-1', kind: 'vehicle', position: { x: 赛道.起点.x, y: 0, z: 赛道.起点.z }, heading: 赛道.起点.朝向, variant: 'race', seats: 取载具座位数('race') });
     }
     if (player.vehicleId !== 'race-1') {
       player.position = { x: 赛道.起点.x, y: 0, z: 赛道.起点.z };
-      if (!this.上车(player, 'race-1', 'driver')) return false;
+      if (!this.上车(player, 'race-1', 'driver', null)) return false;
     }
     this.竞速会话.set(player.id, { 局面: 建竞速局面(赛道, 现在), 赛道 });
     this.events.push({ type: 'play:started', actorId: player.id, payload: { 玩法id: '竞速', 场地id: 赛道.场地id, 赛道id: 赛道.id } });
@@ -7207,7 +7329,7 @@ export class 世界房间 {
     const 载具规格 = 实体.find(项 => 项.规格 === 'muBiaoZaiJu');
     if (载具规格 && /飞机/.test(String(步骤.参数.载具 ?? ''))) {
       const 载具id = `任务飞机:${player.id}:${任务id}:${步骤序号}`;
-      if (!this.车辆.has(载具id)) this.车辆.set(载具id, { id: 载具id, kind: 'vehicle', position: { ...载具规格.position }, heading: 0, variant: 'plane', seats: 2, 任务归属: player.id });
+      if (!this.车辆.has(载具id)) this.车辆.set(载具id, { id: 载具id, kind: 'vehicle', position: { ...载具规格.position }, heading: 0, variant: 'plane', seats: 取载具座位数('plane'), 任务归属: player.id });
       载具规格.行为参数 = { ...载具规格.行为参数, 载具id };
     }
     this.任务实体.set(键, 实体);

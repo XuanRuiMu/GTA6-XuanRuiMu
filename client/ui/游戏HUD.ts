@@ -2,7 +2,7 @@ import { 取文本 } from '../locales/index.js';
 import { 篮球投篮上限 } from '../../shared/domain/篮球场地.js';
 import { 罗盘可见半幅度, 导航到达半径米, 左右转阈值度, 掉头阈值度 } from '../../shared/domain/导航参数.js';
 import { 发现注册表, 潜水参数 } from '../../shared/domain/潜水领域.js';
-import { 任务目标HUD, 目标HUD内容 } from './任务目标HUD.js';
+import { 任务目标HUD } from './任务目标HUD.js';
 import { 世界交互按键, 当前交互键 } from '../world/js/按键配置.js';
 import { 近战提示 } from '../world/js/按键配置.js';
 import { 按键显示名 } from '../input/绑定.js';
@@ -10,7 +10,9 @@ import { 取绑定版本, 取当前绑定 } from '../input/绑定.js';
 import { 动作键显示, 当前设备态 } from '../input/按键文案.js';
 import { 读取触屏参数 } from '../input/输入参数.js';
 import * as 意图 from '../input/意图.js';
-import { 读取字幕设置, 字幕字号表, 字幕背景表, 字幕可见 } from './设置数据.js';
+import { 读取字幕设置, 字幕字号表, 字幕背景表, 读取通知偏好 } from './设置数据.js';
+import { 读取可访问性偏好, 有效减少动效 } from '../../shared/domain/可访问性偏好.js';
+import { 画质输入 } from './画质设置.js';
 import type { 任务界面项 } from './任务界面.js';
 import { 识别跟踪器, 识别标题键, 识别类别表 as 识别类别顺序, 规范化识别, 判定通缉星态, type 识别类别, type 通缉星态 as 领域通缉星态 } from '../../shared/domain/通缉领域.js';
 import { 识别图标 } from './通缉识别图标.js';
@@ -18,8 +20,9 @@ import { 取载具铭牌 } from '../../shared/domain/载具铭牌.js';
 import type { 资产明细 } from '../gameplay/资产桥.js';
 import { 衣柜界面, 换装事件, 读取当前服装 } from './衣柜界面.js';
 import { 取区域 } from '../../shared/domain/区域表.js';
-import { 投递反馈, 归一化通知偏好, 默认通知偏好, 通知通道清单, type 反馈类别, type 通知通道, type 反馈投递, type 通知偏好 } from '../../shared/domain/反馈编排.js';
-import { 写本地, 读本地 } from '../../shared/domain/静默异常.js';
+import { 投递反馈, 归一化通知偏好, 默认通知偏好, 通知通道清单, 取反馈音效种类, 轻冲击适用, type 反馈类别, type 通知通道, type 反馈投递, type 通知偏好 } from '../../shared/domain/反馈编排.js';
+import { 写本地, 读本地, 记录静默异常 } from '../../shared/domain/静默异常.js';
+import { 世界飘字 } from '../world/js/世界飘字.js';
 
 export type 游戏模式 = 'explore' | 'driving' | 'wanted' | 'flying' | 'diving' | 'basketball';
 
@@ -65,32 +68,61 @@ export function 护甲可见(护甲: unknown): boolean {
 }
 
 export const 反馈层容器id: Readonly<Record<通知通道, string>> = Object.freeze({
-  帮助文本: 'hud-layer-help',
-  滚动播报: 'hud-notice',
-  弹出提示: 'hud-layer-popup',
+  帮助文本: 'hud-help-card',
+  滚动播报: 'hud-micro-list',
+  弹出提示: 'hud-settlement-card',
   系统错误: 'game-toast'
 });
 
 export const 反馈层根id = 'hud-layers';
 
 export const 分层最大条目 = 4;
+export const 微列表最大条目 = 3;
+
+export type 分层选项 = {
+  世界点?: { x: number; y: number; z: number };
+  配色?: string;
+  强调?: boolean;
+  图标?: string;
+  副标题?: string;
+  奖励?: string;
+  说明?: string;
+  联系人键?: string;
+  应用?: string;
+  应用参数?: string;
+};
 
 export type 分层视野 = { 偏好?: 通知偏好; 档位?: unknown; 减少动效?: boolean };
 
-type 分层留存 = { 节点: HTMLElement; 通道: 通知通道; 文本: string; 计数: number; 到: number; 退到: number; 退场: boolean };
+type 微列表留存 = { 节点: HTMLElement; 文本: string; 计数: number; 到: number; 退到: number; 退场: boolean };
+type 帮助留存 = { 类别: 反馈类别; 文本: string; 说明: string; 图标: string; 时长: number; 到: number; 退到: number; 节点: HTMLElement | null };
 
 export class 分层通知 {
   private 根: HTMLElement | null = null;
   private readonly 槽 = new Map<通知通道, HTMLElement>();
-  private readonly 条目 = new Map<反馈类别, 分层留存>();
+  private 手机横幅节点: HTMLElement | null = null;
   private 偏好: 通知偏好 = 默认通知偏好;
   private 档位: unknown = 'medium';
   private 减少动效 = false;
+  private readonly 微列表 = new Map<string, 微列表留存>();
+  private 微列表序号 = 0;
+  private 帮助显示中: 帮助留存 | null = null;
+  private readonly 帮助队列: 帮助留存[] = [];
+  private 结算到 = 0;
+  private 结算退到 = 0;
+  private 系统条到 = 0;
+  private 手机横幅到 = 0;
+  private 手机横幅退到 = 0;
+  private 脉冲到 = 0;
 
   设置视野(视野: 分层视野): void {
     if (视野.偏好) this.偏好 = 归一化通知偏好(视野.偏好);
     if (视野.档位 !== undefined) this.档位 = 视野.档位;
     if (视野.减少动效 !== undefined) this.减少动效 = 视野.减少动效 === true;
+  }
+
+  允许滚动播报(): boolean {
+    return this.偏好.滚动播报;
   }
 
   挂载(): HTMLElement | null {
@@ -108,71 +140,284 @@ export class 分层通知 {
       const 节点 = document.getElementById(编号);
       if (节点) this.槽.set(通道, 节点);
     }
+    this.手机横幅节点 = document.getElementById('hud-phone-banner');
     return 根;
   }
 
-  显示(类别: 反馈类别, 文本: string, 现在?: number): 反馈投递 | null {
+  显示(类别: 反馈类别, 文本: string, 选项: 分层选项 = {}, 现在?: number): 反馈投递 | null {
     const 投递 = 投递反馈({ 类别, 偏好: this.偏好, 档位: this.档位, 减少动效: this.减少动效 });
     if (!投递) return null;
     const 内容 = typeof 文本 === 'string' ? 文本 : '';
-    if (!内容) return null;
     this.挂载();
     const 时刻 = Number.isFinite(Number(现在)) ? Number(现在) : (typeof performance === 'undefined' ? Date.now() : performance.now());
-    const 已有 = this.条目.get(类别);
-    const 到 = 时刻 + Math.max(0, 投递.曲线.入毫秒) + Math.max(0, 投递.曲线.停毫秒);
-    if (已有 && 投递.堆叠 !== '独立槽') {
-      已有.计数 += 1;
-      已有.文本 = 内容;
-      已有.到 = 到;
-      已有.退到 = 到 + Math.max(0, 投递.曲线.退毫秒);
-      已有.退场 = false;
-      写文本(已有.节点, `${内容} ×${已有.计数}`);
-      切类(已有.节点, 'hud-layer-out', false);
-      return 投递;
-    }
-    const 槽 = this.槽.get(投递.通道);
-    if (!槽) return null;
-    if (投递.堆叠 === '独立槽' && 槽.childElementCount >= 分层最大条目) 槽.firstElementChild?.remove();
-    const 节点 = document.createElement('div');
-    节点.className = 'hud-layer-item';
-    节点.dataset.通道 = 投递.通道;
-    节点.dataset.类别 = 类别;
-    节点.dataset.配色 = 投递.配色;
-    节点.dataset.图形 = 投递.图形;
-    节点.dataset.层级 = String(投递.字体层级);
-    节点.textContent = 投递.堆叠 === '独立槽' ? 内容 : `${内容} ×1`;
-    槽.appendChild(节点);
-    切类(槽, 'hidden', false);
-    this.条目.set(类别, { 节点, 通道: 投递.通道, 文本: 内容, 计数: 1, 到, 退到: 到 + Math.max(0, 投递.曲线.退毫秒), 退场: false });
+    const 时长 = 投递.载体时长毫秒 > 0 ? 投递.载体时长毫秒 : 2400;
+    if (投递.载体 === '世界锚定') this.显示世界锚定(投递, 内容, 选项, 时长);
+    else if (投递.载体 === '帮助卡') this.显示帮助卡(投递, 内容, 选项, 时刻, 时长);
+    else if (投递.载体 === '手机横幅') this.显示手机横幅(内容, 选项, 时刻, 时长);
+    else if (投递.载体 === '结算卡') this.显示结算卡(内容, 选项, 时刻, 时长);
+    else if (投递.载体 === '系统通知条') this.显示系统条(内容, 时刻, 时长);
+    else if (投递.载体 === '小地图脉冲') this.显示小地图脉冲(时刻, 时长);
+    else if (投递.载体 === '右上微列表') this.显示微列表(投递, 类别, 内容, 时刻, 时长);
     return 投递;
   }
 
-  每帧(现在?: number): void {
-    if (!this.条目.size) return;
+  private 显示世界锚定(投递: 反馈投递, 内容: string, 选项: 分层选项, 时长: number): void {
+    if (!内容) return;
+    const 点 = 选项.世界点;
+    if (!点 || ![点.x, 点.y, 点.z].every(Number.isFinite)) return;
+    const 强调 = 选项.强调 ?? 投递.字体层级 >= 4;
+    世界飘字(内容, {
+      世界点: 点,
+      配色: 选项.配色 ?? 投递.配色,
+      强调,
+      时长毫秒: 时长,
+      图标: 选项.图标
+    });
+  }
+
+  private 显示帮助卡(投递: 反馈投递, 内容: string, 选项: 分层选项, 时刻: number, 时长: number): void {
+    if (!内容) return;
+    const 条目: 帮助留存 = {
+      类别: 投递.类别,
+      文本: 内容,
+      说明: 选项.说明 ?? '',
+      图标: 选项.图标 ?? '◈',
+      时长,
+      到: 时刻 + 时长,
+      退到: 时刻 + 时长 + 200,
+      节点: null
+    };
+    if (this.帮助显示中) {
+      this.帮助队列.push(条目);
+      if (this.帮助队列.length > 分层最大条目) this.帮助队列.shift();
+      return;
+    }
+    this.渲染帮助条目(条目);
+  }
+
+  private 渲染帮助条目(条目: 帮助留存): void {
+    const 槽 = this.槽.get('帮助文本');
+    if (!槽) return;
+    const 节点 = document.createElement('div');
+    节点.className = 'hud-help-item';
+    节点.dataset.类别 = 条目.类别;
+    const 图标 = document.createElement('span');
+    图标.className = 'hud-help-icon';
+    图标.textContent = 条目.图标;
+    const 体 = document.createElement('div');
+    体.className = 'hud-help-body';
+    const 标题 = document.createElement('div');
+    标题.className = 'hud-help-title';
+    标题.textContent = 条目.文本;
+    体.appendChild(标题);
+    if (条目.说明) {
+      const 说明 = document.createElement('div');
+      说明.className = 'hud-help-desc';
+      说明.textContent = 条目.说明;
+      体.appendChild(说明);
+    }
+    节点.append(图标, 体);
+    槽.replaceChildren(节点);
+    条目.节点 = 节点;
+    this.帮助显示中 = 条目;
+  }
+
+  private 显示微列表(投递: 反馈投递, 类别: 反馈类别, 内容: string, 时刻: number, 时长: number): void {
+    if (!内容) return;
+    const 槽 = this.槽.get('滚动播报');
+    if (!槽) return;
+    const 到 = 时刻 + 时长;
+    const 合并键 = `${类别}\u0000${内容}`;
+    const 已有 = 投递.堆叠 === '独立槽' ? undefined : this.微列表.get(合并键);
+    if (已有) {
+      已有.计数 += 1;
+      已有.文本 = 内容;
+      已有.到 = 到;
+      已有.退到 = 到 + 200;
+      已有.退场 = false;
+      写文本(已有.节点, `${内容} ×${已有.计数}`);
+      切类(已有.节点, 'hud-layer-out', false);
+      return;
+    }
+    if (槽.children.length >= 微列表最大条目) {
+      const 最旧 = 槽.children[0] as HTMLElement | undefined;
+      最旧?.remove();
+      for (const [键, 留存] of this.微列表) if (留存.节点 === 最旧) this.微列表.delete(键);
+    }
+    const 节点 = document.createElement('div');
+    节点.className = 'hud-micro-item';
+    节点.dataset.类别 = 类别;
+    节点.dataset.配色 = 投递.配色;
+    节点.textContent = 投递.堆叠 === '独立槽' ? 内容 : `${内容} ×1`;
+    槽.appendChild(节点);
+    切类(槽, 'hidden', false);
+    const 键 = 投递.堆叠 === '独立槽' ? `${合并键}\u0000${++this.微列表序号}` : 合并键;
+    this.微列表.set(键, { 节点, 文本: 内容, 计数: 1, 到, 退到: 到 + 200, 退场: false });
+  }
+
+  private 显示结算卡(内容: string, 选项: 分层选项, 时刻: number, 时长: number): void {
+    const 槽 = this.槽.get('弹出提示');
+    if (!槽) return;
+    this.结算到 = 时刻 + 时长;
+    this.结算退到 = this.结算到 + 240;
+    const 遮罩 = document.createElement('div');
+    遮罩.className = 'hud-settlement-backdrop';
+    const 卡 = document.createElement('div');
+    卡.className = 'hud-settlement-card';
+    const 标题 = document.createElement('div');
+    标题.className = 'hud-settlement-title';
+    标题.textContent = 内容;
+    卡.appendChild(标题);
+    const 副标题文本 = 选项.副标题 ?? '';
+    if (副标题文本) {
+      const 副标题 = document.createElement('div');
+      副标题.className = 'hud-settlement-subtitle';
+      副标题.textContent = 副标题文本;
+      卡.appendChild(副标题);
+    }
+    const 奖励文本 = 选项.奖励 ?? '';
+    if (奖励文本) {
+      const 奖励 = document.createElement('div');
+      奖励.className = 'hud-settlement-reward';
+      奖励.textContent = 奖励文本;
+      卡.appendChild(奖励);
+    }
+    槽.replaceChildren(遮罩, 卡);
+    切类(槽, '可见', true);
+  }
+
+  private 显示系统条(内容: string, 时刻: number, 时长: number): void {
+    if (!this.偏好.滚动播报) return;
+    const 槽 = this.槽.get('系统错误');
+    if (!槽 || !内容) return;
+    写文本(槽, 内容);
+    切类(槽, 'hidden', false);
+    this.系统条到 = 时刻 + 时长;
+  }
+
+  private 显示小地图脉冲(时刻: number, 时长: number): void {
+    const 脉冲 = typeof document === 'undefined' ? null : document.getElementById('minimap-pulse');
+    if (脉冲) {
+      脉冲.classList.remove('is-pulse');
+      void 脉冲.getBoundingClientRect?.();
+      脉冲.classList.add('is-pulse');
+    }
+    this.脉冲到 = 时刻 + 时长;
+  }
+
+  private 显示手机横幅(内容: string, 选项: 分层选项, 时刻: number, 时长: number): void {
+    if (!内容) return;
+    this.显示手机通知({ 联系人键: 选项.联系人键, 正文: 内容, 应用: 选项.应用, 应用参数: 选项.应用参数 }, 时刻, 时长);
+  }
+
+  显示手机通知(详情: { 编号?: string; 联系人键?: string; 正文键?: string; 正文?: string; 参数?: Record<string, string>; 应用?: string; 应用参数?: string }, 现在?: number, 时长?: number): void {
+    const 节点 = this.手机横幅节点 ?? (typeof document === 'undefined' ? null : document.getElementById('hud-phone-banner'));
+    if (!节点) return;
     const 时刻 = Number.isFinite(Number(现在)) ? Number(现在) : (typeof performance === 'undefined' ? Date.now() : performance.now());
-    for (const [类别, 留存] of this.条目) {
+    const 联系人 = 取文本(详情.联系人键 || '手机.短信.联系人.系统');
+    const 正文 = typeof 详情.正文 === 'string' && 详情.正文 ? 详情.正文 : 取文本(详情.正文键 || '', 详情.参数 ?? {});
+    节点.replaceChildren();
+    const 图标 = document.createElement('span');
+    图标.className = 'hud-phone-banner-icon';
+    图标.textContent = '✉';
+    const 体 = document.createElement('span');
+    体.className = 'hud-phone-banner-body';
+    const 名 = document.createElement('strong');
+    名.className = 'hud-phone-banner-contact';
+    名.textContent = 联系人;
+    const 文 = document.createElement('span');
+    文.className = 'hud-phone-banner-text';
+    文.textContent = 正文;
+    体.append(名, 文);
+    节点.append(图标, 体);
+    节点.dataset.应用 = 详情.应用 ?? 'messages';
+    节点.dataset.应用参数 = 详情.应用参数 ?? '';
+    节点.classList.add('可见');
+    document.body.classList.add('phone-banner-on');
+    const 持续 = Number.isFinite(Number(时长)) && Number(时长) > 0 ? Number(时长) : 3000;
+    this.手机横幅到 = 时刻 + 持续;
+    this.手机横幅退到 = this.手机横幅到 + 220;
+  }
+
+  每帧(现在?: number): void {
+    const 时刻 = Number.isFinite(Number(现在)) ? Number(现在) : (typeof performance === 'undefined' ? Date.now() : performance.now());
+    for (const [类别, 留存] of this.微列表) {
       if (!留存.退场 && 时刻 >= 留存.到) {
         留存.退场 = true;
         切类(留存.节点, 'hud-layer-out', true);
       }
       if (留存.退场 && 时刻 >= 留存.退到) {
-        const 槽 = this.槽.get(留存.通道);
         留存.节点.remove();
-        this.条目.delete(类别);
-        if (槽 && 槽.childElementCount === 0) 切类(槽, 'hidden', true);
+        this.微列表.delete(类别);
       }
+    }
+    const 微槽 = this.槽.get('滚动播报');
+    if (微槽 && 微槽.children.length === 0) 切类(微槽, 'hidden', true);
+    if (this.帮助显示中) {
+      if (时刻 >= this.帮助显示中.到) 切类(this.帮助显示中.节点, 'hud-layer-out', true);
+      if (时刻 >= this.帮助显示中.退到) {
+        this.帮助显示中.节点?.remove();
+        this.帮助显示中 = null;
+        const 下一条 = this.帮助队列.shift();
+        if (下一条) {
+          下一条.到 = 时刻 + 下一条.时长;
+          下一条.退到 = 下一条.到 + 200;
+          this.渲染帮助条目(下一条);
+        }
+      }
+    }
+    if (this.结算到 && 时刻 >= this.结算到) {
+      切类(this.槽.get('弹出提示'), '可见', false);
+      this.结算到 = 0;
+    }
+    if (this.结算退到 && 时刻 >= this.结算退到) {
+      this.槽.get('弹出提示')?.replaceChildren();
+      this.结算退到 = 0;
+    }
+    if (this.系统条到 && 时刻 >= this.系统条到) {
+      切类(this.槽.get('系统错误'), 'hidden', true);
+      this.系统条到 = 0;
+    }
+    if (this.手机横幅到 && 时刻 >= this.手机横幅到) {
+      this.手机横幅节点?.classList.remove('可见');
+      if (typeof document !== 'undefined') document.body?.classList.remove('phone-banner-on');
+      this.手机横幅到 = 0;
+    }
+    if (this.手机横幅退到 && 时刻 >= this.手机横幅退到) {
+      this.手机横幅节点?.replaceChildren();
+      this.手机横幅退到 = 0;
+    }
+    if (this.脉冲到 && 时刻 >= this.脉冲到) {
+      const 脉冲 = typeof document === 'undefined' ? null : document.getElementById('minimap-pulse');
+      脉冲?.classList.remove('is-pulse');
+      this.脉冲到 = 0;
     }
   }
 
   清空(): void {
-    for (const 留存 of this.条目.values()) 留存.节点.remove();
-    this.条目.clear();
+    for (const 留存 of this.微列表.values()) 留存.节点.remove();
+    this.微列表.clear();
+    this.帮助显示中?.节点?.remove();
+    this.帮助显示中 = null;
+    this.帮助队列.length = 0;
+    this.槽.get('弹出提示')?.replaceChildren();
+    this.槽.get('系统错误')?.classList.add('hidden');
+    this.手机横幅节点?.classList.remove('可见');
+    this.手机横幅节点?.replaceChildren();
+    if (typeof document !== 'undefined') document.body?.classList.remove('phone-banner-on');
+    this.结算到 = 0;
+    this.结算退到 = 0;
+    this.系统条到 = 0;
+    this.手机横幅到 = 0;
+    this.手机横幅退到 = 0;
+    this.脉冲到 = 0;
   }
 
   销毁(): void {
     this.清空();
     this.槽.clear();
     this.根 = null;
+    this.手机横幅节点 = null;
   }
 }
 
@@ -634,7 +879,6 @@ export class 游戏HUD {
   private readonly 导航距离 = document.getElementById('nav-distance');
   private readonly 图内距离 = document.getElementById('minimap-distance');
   private readonly 高度带 = document.getElementById('radar-altitude');
-  private readonly 字幕行 = document.getElementById('subtitle-line');
   private readonly 篮球区域 = document.getElementById('basketball-hud');
   private readonly 潜水区域 = document.getElementById('diving-hud');
   private readonly 氧气条 = document.getElementById('dive-oxygen-fill');
@@ -683,6 +927,7 @@ export class 游戏HUD {
   private 上次状态: 界面状态 = {};
   private 上次模式: 游戏模式 = 'explore';
   private 上次通缉 = 0;
+  private 待脉冲通缉星 = false;
   private readonly 拍照 = new 拍照模式();
   private HUD活跃到 = 0;
   private 活跃签名 = '';
@@ -727,6 +972,7 @@ export class 游戏HUD {
   private 提示键缓存: { 签名: string; 文案: string } | null = null;
   private 近战可用 = false;
   private readonly 分层 = new 分层通知();
+  private readonly 手机横幅节点 = document.getElementById('hud-phone-banner');
   private readonly 状态条缓存 = new Map<string, number[]>();
   private 罗盘签名 = '';
   private 上次准星状态 = '';
@@ -774,25 +1020,77 @@ export class 游戏HUD {
     window.dispatchEvent(new Event('leonida:vehicle'));
   };
   private readonly 近战命中监听 = (事件: Event) => {
-    const 详情 = (事件 as CustomEvent<{ 招式?: unknown; 段?: unknown; 击倒?: unknown; 我方?: unknown }>).detail;
+    const 详情 = (事件 as CustomEvent<{ 招式?: unknown; 段?: unknown; 击倒?: unknown; 我方?: unknown; x?: unknown; y?: unknown; z?: unknown; 伤害?: unknown }>).detail;
     if (详情?.我方 !== true) return;
+    const 世界点 = { x: Number(详情.x), y: Number(详情.y) + 1.9, z: Number(详情.z) };
+    const 伤害 = Number(详情.伤害);
+    const 重击 = String(详情.招式) === '重击';
+    if (Number.isFinite(伤害) && 伤害 > 0) {
+      window.dispatchEvent(new CustomEvent('leonida:damage-number', {
+        detail: { 世界点, 伤害, 档位: 重击 ? '黄' : '白', 部位: '躯干', 击杀: 详情.击倒 === true }
+      }));
+    }
     if (详情.击倒 === true) {
-      this.显示分层('击倒', 取文本('战斗.近战.倒地'));
+      this.显示分层('击倒', 取文本('战斗.近战.倒地'), { 世界点, 配色: '红', 强调: true });
       return;
     }
-    const 段 = Math.max(1, Math.floor(Number(详情.段) || 1));
-    this.显示分层(String(详情.招式) === '重击' ? '重击命中' : '轻击命中', String(段));
+    const 类别 = 重击 ? '重击命中' : '轻击命中';
+    const 反馈 = (window as unknown as { __game?: { 射击反馈?: { 命中标记?(档位: string, 部位?: string): void } } }).__game?.射击反馈;
+    try { 反馈?.命中标记?.('白', '躯干'); } catch (错误) { 记录静默异常('界面', '近战命中标记失败', 错误, { 频控: 60 }); }
+    this.显示分层(类别, '', { 世界点, 配色: 重击 ? '金' : '白' });
   };
   private readonly 近战格挡监听 = (事件: Event) => {
-    const 详情 = (事件 as CustomEvent<{ 完美?: unknown }>).detail;
-    if (详情?.完美 === true) {
-      this.显示分层('完美格挡', 取文本('战斗.完美格挡'));
-      return;
-    }
-    this.显示分层('被格挡', 取文本('战斗.近战.格挡中'));
+    const 详情 = (事件 as CustomEvent<{ 完美?: unknown; x?: unknown; y?: unknown; z?: unknown }>).detail;
+    if (详情?.完美 === true) return;
+    const 世界点 = { x: Number(详情?.x), y: Number(详情?.y) + 1.9, z: Number(详情?.z) };
+    this.显示分层('被格挡', 取文本('战斗.近战.格挡中'), { 世界点, 配色: '蓝' });
   };
-  private readonly 完美格挡监听 = () => this.显示分层('完美格挡', 取文本('战斗.完美格挡'));
-  private readonly 处决监听 = () => this.显示分层('处决', 取文本('战斗.处决完成'));
+  private readonly 完美格挡监听 = (事件: Event) => {
+    const 详情 = (事件 as CustomEvent<{ x?: unknown; y?: unknown; z?: unknown }>).detail;
+    const 世界点 = { x: Number(详情?.x), y: Number(详情?.y) + 1.9, z: Number(详情?.z) };
+    this.显示分层('完美格挡', 取文本('战斗.完美格挡'), { 世界点, 配色: '白金', 强调: true });
+  };
+  private readonly 反馈监听 = (事件: Event) => {
+    const 投递 = (事件 as CustomEvent<{ 投递?: 反馈投递 }>).detail?.投递;
+    if (!投递) return;
+    const 音频 = (window as unknown as { __game?: { audioSystem?: { 单次?(kind: string, 位置: null, 选项?: Record<string, unknown>): unknown } } }).__game?.audioSystem;
+    const 种类 = 取反馈音效种类(投递.音效id);
+    if (种类 && typeof 音频?.单次 === 'function') {
+      try { 音频.单次(种类, null, { intensity: 0.9 }); } catch (错误) { 记录静默异常('界面', '反馈音效失败', 错误, { 频控: 60 }); }
+    }
+    if (投递.顿帧毫秒 > 0) {
+      window.dispatchEvent(new CustomEvent('leonida:time-scale', { detail: { 值: 0.05 } }));
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('leonida:time-scale', { detail: { 值: 1 } })), 投递.顿帧毫秒);
+    }
+    if (轻冲击适用(投递.类别) || 投递.类别 === '受击') return;
+    if (投递.镜头.震动 > 0) {
+      const 相机 = (window as unknown as { __game?: { cameraSystem?: { 震动分级?(种类: string, 强度?: number): void } } }).__game?.cameraSystem;
+      if (typeof 相机?.震动分级 === 'function') {
+        try { 相机.震动分级('碰撞', Number(投递.镜头.震动) || 0); } catch (错误) { 记录静默异常('界面', '反馈镜头失败', 错误, { 频控: 60 }); }
+      }
+    }
+  };
+  private readonly 动作被拒监听 = (事件: Event) => {
+    const 详情 = (事件 as CustomEvent<{ action?: unknown; 原因?: unknown }>).detail;
+    if (详情?.action !== 'combat:shoot' || 详情?.原因 !== '弹匣为空') return;
+    const 弹药 = this.弹药节点;
+    if (!弹药) return;
+    弹药.classList.remove('hud-ammo-empty');
+    void 弹药.getBoundingClientRect?.();
+    弹药.classList.add('hud-ammo-empty');
+    window.setTimeout(() => 弹药.classList.remove('hud-ammo-empty'), 320);
+  };
+  private readonly 手机通知监听 = (事件: Event) => {
+    const 详情 = (事件 as CustomEvent<{ 编号?: string; 联系人键?: string; 正文键?: string; 参数?: Record<string, string>; 应用?: string; 应用参数?: string }>).detail;
+    if (!详情) return;
+    if (!this.分层.允许滚动播报()) return;
+    this.分层.显示手机通知(详情);
+  };
+  private readonly 手机横幅点击 = () => {
+    const 节点 = this.手机横幅节点;
+    if (!节点) return;
+    window.dispatchEvent(new CustomEvent('leonida:phone-open', { detail: { 应用: 节点.dataset.应用 || 'messages', 应用参数: 节点.dataset.应用参数 || '' } }));
+  };
   private readonly 显示设置监听 = () => this.应用显示设置();
   private readonly 输入参数监听 = () => {
     const 提示 = this.当前世界提示;
@@ -860,7 +1158,6 @@ export class 游戏HUD {
   };
   private readonly 导航路径 = this.导航箭头?.querySelector('path');
   private readonly 罗盘字母项: HTMLElement[] = [];
-  private 字幕计时 = 0;
   private readonly 识别 = new 识别跟踪器();
   private readonly 衣柜 = new 衣柜界面();
   private 上次武器 = '';
@@ -869,10 +1166,21 @@ export class 游戏HUD {
   private 上次帧毫秒 = 0;
   private 上次识别签名 = '';
   private 上次资产签名 = '';
+  private 上次现金: number | null = null;
+  private 现金差值节点: HTMLElement | null = null;
+  private 现金差值计时 = 0;
   private 航点: 航点 | null = null;
   private readonly 目标HUD = new 任务目标HUD();
   private 字幕设置 = 读取字幕设置();
   private readonly 字幕设置监听 = () => this.应用字幕设置();
+  private readonly 通知设置监听 = (事件?: Event) => {
+    const 详情 = (事件 as CustomEvent | undefined)?.detail;
+    if (详情 && typeof 详情 === 'object') {
+      this.设置通知视野({ 偏好: 归一化通知偏好(详情), 档位: 画质输入().档位, 减少动效: 有效减少动效(读取可访问性偏好()) });
+    }
+    this.应用通知视野();
+  };
+  private readonly 可访问性监听 = () => this.应用通知视野();
   private readonly 通缉事件 = (event: Event) => {
     const 详情 = (event as CustomEvent<{ type?: unknown; payload?: Record<string, unknown> }>).detail;
     const 类型 = typeof 详情?.type === 'string' ? 详情.type : '';
@@ -891,10 +1199,7 @@ export class 游戏HUD {
       }
       return;
     }
-    if (类型 === 'wanted:inevitable') {
-      const 星 = Math.max(1, Math.min(6, Math.floor(Number(详情?.payload?.level) || 0)));
-      this.显示通知(取文本('手机.短信.通缉').replace('{等级}', String(星)), '平字');
-    }
+    if (类型 === 'wanted:inevitable') return;
   };
   private readonly 资产监听 = (event: Event) => {
     const 明细 = (event as CustomEvent<资产明细>).detail ?? {};
@@ -905,7 +1210,28 @@ export class 游戏HUD {
     const 现金 = this.资产行?.querySelector<HTMLElement>('[data-asset="cash"] .hud-asset-value');
     if (银行) 银行.textContent = 资产文本(明细.bank);
     if (现金) 现金.textContent = 资产文本(明细.cash);
+    const 现金数 = Number(明细.cash);
+    const 上次现金 = this.上次现金;
+    if (上次现金 !== null && Number.isFinite(现金数) && Number.isFinite(上次现金) && 现金数 !== 上次现金) this.显示现金差值(现金数 - 上次现金);
+    this.上次现金 = Number.isFinite(现金数) ? 现金数 : null;
   };
+
+  private 显示现金差值(差值: number): void {
+    const 行 = this.资产行?.querySelector<HTMLElement>('[data-asset="cash"]');
+    if (!行 || !Number.isFinite(差值) || 差值 === 0) return;
+    this.现金差值节点?.remove();
+    if (this.现金差值计时) window.clearTimeout(this.现金差值计时);
+    const 节点 = document.createElement('span');
+    节点.className = `hud-cash-delta ${差值 > 0 ? 'is-plus' : 'is-minus'}`;
+    节点.textContent = `${差值 > 0 ? '+' : '-'}${资产文本(Math.abs(差值))}`;
+    行.appendChild(节点);
+    this.现金差值节点 = 节点;
+    this.现金差值计时 = window.setTimeout(() => {
+      节点.remove();
+      if (this.现金差值节点 === 节点) this.现金差值节点 = null;
+      this.现金差值计时 = 0;
+    }, 2000);
+  }
   private readonly 衣柜监听 = () => {
     this.衣柜.打开();
   };
@@ -954,6 +1280,10 @@ export class 游戏HUD {
   }
 
   constructor() {
+    window.addEventListener('leonida:feedback', this.反馈监听);
+    window.addEventListener('leonida:action-rejected', this.动作被拒监听);
+    window.addEventListener('leonida:phone-notification', this.手机通知监听);
+    this.手机横幅节点?.addEventListener('click', this.手机横幅点击);
     window.addEventListener('leonida:waypoint', this.航点监听);
     window.addEventListener('leonida:world-snapshot', this.快照监听);
     window.addEventListener('keydown', this.雷达召唤键, true);
@@ -995,13 +1325,15 @@ export class 游戏HUD {
     window.addEventListener('leonida:display-settings', this.显示设置监听);
     window.addEventListener('leonida:输入参数变更', this.输入参数监听);
     window.addEventListener('leonida:subtitle-settings', this.字幕设置监听);
+    window.addEventListener('leonida:notification-settings', this.通知设置监听);
+    window.addEventListener('leonida:accessibility-change', this.可访问性监听);
     
     
     window.addEventListener('leonida:melee-hit', this.近战命中监听);
     window.addEventListener('leonida:melee-blocked', this.近战格挡监听);
     window.addEventListener('leonida:melee-perfect', this.完美格挡监听);
-    window.addEventListener('leonida:execute-finished', this.处决监听);
     this.应用字幕设置();
+    this.应用通知视野();
     this.目标HUD.启动();
     this.应用显示设置();
     this.建立状态段();
@@ -1120,13 +1452,12 @@ export class 游戏HUD {
     this.显示分层(变体 === '平字' ? '任务' : '受击', 文本);
   }
 
-  显示分层(类别: 反馈类别, 文本: string): 反馈投递 | null {
-    const 投递 = this.分层.显示(类别, 文本);
+  显示分层(类别: 反馈类别, 文本: string, 选项: 分层选项 = {}): 反馈投递 | null {
+    const 投递 = this.分层.显示(类别, 文本, 选项);
     if (!投递) return null;
     this.唤醒HUD();
-    if (投递.顿帧毫秒 > 0 || 投递.镜头.震动 > 0 || 投递.锚点 === '世界点投影') {
-      window.dispatchEvent(new CustomEvent('leonida:feedback', { detail: { 投递, 文本 } }));
-    }
+    if (类别 === '抢车成功' || 类别 === '通缉变化') this.待脉冲通缉星 = true;
+    window.dispatchEvent(new CustomEvent('leonida:feedback', { detail: { 投递, 文本, 选项 } }));
     return 投递;
   }
 
@@ -1196,32 +1527,28 @@ export class 游戏HUD {
   }
 
   显示字幕(说话人: string, 正文: string, 持续毫秒 = 0, 来源 = '任务'): void {
-    if (!this.字幕行 || !正文) return;
+    if (!正文) return;
     this.唤醒HUD();
-    if (!字幕可见(this.字幕设置, 来源)) { this.字幕行.classList.add('hidden'); return; }
-    const 新行 = this.构造字幕行(说话人, 正文);
-    const 上一行 = this.字幕行.classList.contains('hidden') ? null : this.字幕行.querySelector<HTMLElement>('.subtitle-line-row:last-child');
-    this.字幕行.replaceChildren(...(上一行 ? [上一行, 新行] : [新行]));
-    this.字幕行.classList.remove('hidden');
-    window.clearTimeout(this.字幕计时);
-    if (持续毫秒 > 0) this.字幕计时 = window.setTimeout(() => this.字幕行?.classList.add('hidden'), 持续毫秒);
+    window.dispatchEvent(new CustomEvent('leonida:subtitle', { detail: { 说话人, 正文, 持续毫秒, 来源 } }));
   }
 
-  private 构造字幕行(说话人: string, 正文: string): HTMLElement {
-    const 行 = document.createElement('span');
-    行.className = 'subtitle-line-row';
-    const 文本 = document.createElement('span');
-    文本.className = 'subtitle-text';
-    文本.textContent = 正文;
-    if (说话人 && this.字幕设置.说话人名) {
-      const 名 = document.createElement('span');
-      名.className = 'subtitle-speaker';
-      名.textContent = `${说话人}:`;
-      行.append(名, 文本);
-    } else {
-      行.append(文本);
+  应用通知视野(): void {
+    const 减少 = 有效减少动效(读取可访问性偏好());
+    this.设置通知视野({ 偏好: 读取通知偏好(), 档位: 画质输入().档位, 减少动效: 减少 });
+    if (typeof document !== 'undefined' && document.documentElement?.dataset) {
+      if (减少) document.documentElement.dataset.reduceMotion = 'reduce';
+      else delete document.documentElement.dataset.reduceMotion;
     }
-    return 行;
+  }
+
+  脉冲通缉星(): void {
+    const 容器 = this.星星容器;
+    if (!容器) return;
+    const 星们 = Array.from(容器.querySelectorAll<SVGElement>('.wanted-star')).filter(星 => !星.classList.contains('wanted-star-empty'));
+    if (!星们.length) return;
+    for (const 星 of 星们) 星.classList.remove('wanted-star-pulse');
+    void 容器.getBoundingClientRect();
+    for (const 星 of 星们) 星.classList.add('wanted-star-pulse');
   }
 
   应用字幕设置(): void {
@@ -1234,9 +1561,6 @@ export class 游戏HUD {
 
   设置任务目标(任务: 任务界面项 | null): void {
     this.目标HUD.更新(任务);
-    const 内容 = 目标HUD内容(任务);
-    if (!内容) return;
-    this.显示字幕('', 内容.进度 ? `${内容.目标} ${内容.进度}` : 内容.目标, 6000);
   }
 
   显示任务完成(任务名: string, 金额: number): void {
@@ -1288,7 +1612,7 @@ export class 游戏HUD {
     }
     写属性(this.雷达模式图标, 'href', `#${雷达场景图标[场景]}`);
     this.渲染区域(状态);
-    if (通缉 === 0 && this.上次通缉 > 0) this.显示通知(取文本('HUD.通缉清除'), '平字');
+    if (通缉 !== this.上次通缉) this.显示分层('通缉变化', '');
     写文本(this.警察文字, 通缉 > 0 ? 取文本('HUD.警察追捕').replace('{星}', String(通缉)) : '');
     切类(this.警察区域, 'hidden', 通缉 === 0);
     const 星描述 = 状态.通缉识别 !== undefined ? 规范化识别(状态.通缉识别) : this.识别.描述;
@@ -1297,6 +1621,10 @@ export class 游戏HUD {
       this.星星容器.dataset.level = String(通缉);
       this.星星容器.dataset.通缉态 = 星态;
       this.星星容器.replaceChildren(...通缉星列表按态(通缉, 星态));
+    }
+    if (this.待脉冲通缉星) {
+      this.待脉冲通缉星 = false;
+      this.脉冲通缉星();
     }
     切类(this.星星容器, 'hidden', 通缉 === 0);
     切类(this.快捷容器, 'hidden', 通缉 === 0);
@@ -1446,10 +1774,12 @@ export class 游戏HUD {
     const 文案 = 取文本(区域.地名键);
     this.区域标签.classList.remove('hidden');
     if (this.当前区域 !== 区域.id) {
+      const 首次 = this.当前区域 === null;
       this.当前区域 = 区域.id;
       this.区域提示到 = performance.now() + 4000;
       this.区域名.textContent = 文案;
       this.区域标签.classList.add('跨区');
+      if (!首次) this.显示分层('区域变化', '');
     } else if (performance.now() > this.区域提示到) {
       this.区域标签.classList.remove('跨区');
     }
@@ -1791,17 +2121,18 @@ export class 拍照模式 {
     const 样式 = document.createElement('style');
     样式.id = 'photo-style';
     样式.textContent = `
-      .photo-layer { position: fixed; inset: 0; z-index: 62; display: grid; align-content: space-between; padding: 22px; background: transparent; color: #ffffff; font-family: 'Barlow Condensed', Impact, sans-serif; cursor: grab; }
+      .photo-layer { position: fixed; inset: 0; z-index: 62; display: grid; align-content: space-between; padding: 22px; background: transparent; color: var(--外观-字-01); font-family: 'Barlow Condensed', Impact, sans-serif; cursor: grab; }
       .photo-layer.hidden { display: none; }
       .photo-layer:active { cursor: grabbing; }
       .photo-top { display: flex; justify-content: space-between; align-items: center; }
-      .photo-top strong { font-size: 18px; letter-spacing: .18em; text-transform: uppercase; text-shadow: 0 2px 10px rgba(0, 0, 0, .8); }
+      .photo-top strong { font-size: 18px; letter-spacing: .18em; text-transform: uppercase; text-shadow: 0 2px 10px var(--外观-影-12); }
       .photo-bottom { display: flex; align-items: center; gap: 14px; justify-self: center; }
-      .photo-shutter, .photo-exit { min-height: 46px; min-width: 132px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .45); background: rgba(10, 10, 14, .55); color: #ffffff; font: 700 14px/1 'Barlow Condensed', Impact, sans-serif; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; }
-      .photo-shutter { background: #a81f63; border-color: #c81e55; }
-      .photo-shutter:hover, .photo-exit:hover { background: rgba(255, 255, 255, .22); }
-      .photo-shutter:focus-visible, .photo-exit:focus-visible { outline: 3px solid #62e6e2; outline-offset: 2px; }
-      .photo-status { min-width: 120px; margin: 0; font-size: 13px; letter-spacing: .08em; color: #b8ffd9; }
+      .photo-shutter, .photo-exit { min-height: 46px; min-width: 132px; border-radius: 999px; border: 1px solid var(--外观-线-108); background: var(--外观-面-31); color: var(--外观-字-01); font: 700 14px/1 'Barlow Condensed', Impact, sans-serif; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; }
+      .photo-shutter { background: var(--外观-粉); border-color: var(--外观-面-92); color: var(--外观-字-反); }
+      .photo-shutter:hover { background: var(--外观-粉-深); }
+      .photo-exit:hover { background: var(--外观-面-191); }
+      .photo-shutter:focus-visible, .photo-exit:focus-visible { outline: 3px solid var(--外观-焦点环); outline-offset: 2px; }
+      .photo-status { min-width: 120px; margin: 0; font-size: 13px; letter-spacing: .08em; color: var(--外观-字-69); }
     `;
     document.head.appendChild(样式);
     document.body.appendChild(层);

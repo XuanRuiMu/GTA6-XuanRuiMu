@@ -26,8 +26,8 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  取岛屿边界纵坐标,
-  曼哈顿岸线,
+  取岸线边界纵坐标,
+  罪恶都市岸线,
   滨水码头表,
   街区表,
   取街道纵坐标,
@@ -35,8 +35,10 @@ import {
   全部大道表,
   全部街道表,
   取街块,
-  东河桥梁,
-  剖切纵坐标
+  罪恶都市桥梁,
+  罪恶都市剖切纵坐标,
+  洛克里奇公园范围,
+  世界地标表
 } from './城市配置.js';
 import {
   创建路面材质,
@@ -58,10 +60,28 @@ import { 创建路面标线分块器 } from './路面标线.js';
 import { 创建水面系统 } from './水面.js';
 import { 点是否在多边形内, 多边形面积, 多边形包围盒 } from './多边形.js';
 import { 伪随机, 最小标准随机 } from './随机.js';
-import { 罪恶都市标签 } from './罪恶都市地名.js';
+import { 世界标签 } from '../../../shared/domain/世界地名.js';
 import { 批处理静态组网格, 由数组构建几何体 } from './批处理.js';
-import { 纽约地理 } from './纽约地理数据.js';
 import { 性能实验 } from './性能实验.js';
+
+const 中央公园轮廓 = [
+  洛克里奇公园范围.minX, 洛克里奇公园范围.minZ, 洛克里奇公园范围.maxX, 洛克里奇公园范围.minZ,
+  洛克里奇公园范围.maxX, 洛克里奇公园范围.maxZ, 洛克里奇公园范围.minX, 洛克里奇公园范围.maxZ
+];
+const 地标坐标 = (id, 兜底) => {
+  const 地标 = 世界地标表.find(项 => 项.id === id);
+  return 地标 ? [地标.x, 地标.z] : 兜底;
+};
+const 世界地理 = {
+  plazas: [],
+  centralPark: { outline: 中央公园轮廓, lawns: [], water: [], drives: [], sites: [] },
+  points: {
+    castleClinton: 地标坐标('vice-beach', [2400, 7200]),
+    whitehallTerminal: 地标坐标('vice-marina', [3850, 7200]),
+    peterMinuitPlaza: 地标坐标('ocean-beach', [3500, 7600])
+  },
+  parks: []
+};
 
 let 中央公园空地;
 let 公园树位;
@@ -517,7 +537,7 @@ function createWaterfrontPierMaterialsPart2(shared) {
   ctx.textBaseline = 'middle';
   const signRects = {};
   SIGNS.forEach((键, i) => {
-    const text = 罪恶都市标签(键);
+    const text = 世界标签(键);
     let size = 96;
     ctx.font = `800 ${size}px Inter, Arial, sans-serif`;
     let w = ctx.measureText(text).width;
@@ -665,7 +685,7 @@ function buildWaterfrontPiers(group) {
       },
       tree: (u, s, y, r) => trees.push([wx(u, s), y, wz(u, s), r]),
       sign: (text, u, y, s, height, rot) => {
-        const r = M.signRects[text] || M.signRects[罪恶都市标签(text)];
+        const r = M.signRects[text] || M.signRects[世界标签(text)];
         if (!r) return;
         if (!r.aspect || !Number.isFinite(r.aspect)) return;
         const g = new THREE.PlaneGeometry(height * r.aspect, height);
@@ -681,7 +701,7 @@ function buildWaterfrontPiers(group) {
 
   const pierFrame = (p) => {
     const west = p.side === 'west';
-    const shoreAt = (z) => { const b = 取岛屿边界纵坐标(z); return west ? b.westX : b.eastX; };
+    const shoreAt = (z) => { const b = 取岸线边界纵坐标(z); return west ? b.westX : b.eastX; };
     let theta = west ? Math.PI : Math.atan2(shoreAt(p.z + 14) - shoreAt(p.z - 14), 28);
     let x0 = shoreAt(p.z);
     let z0 = p.z;
@@ -1308,7 +1328,7 @@ function 标记城市网格剔除(网格, 米) {
 function 构建城市网格(scene) {
   streetGroundSurfaces = [];
   const group = new THREE.Group();
-  group.name = 'ManhattanCityGrid';
+  group.name = '罪恶都市网格';
 
   const dummy = new THREE.Object3D();
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -1326,7 +1346,7 @@ function 构建城市网格(scene) {
     metalness: 0.1
   });
 
-  const seawallPolygon = 曼哈顿岸线.map((p) => ({
+  const seawallPolygon = 罪恶都市岸线.map((p) => ({
     x: p.x + (p.x < -100 ? -6 : (p.x > 100 ? 6 : 0)),
     z: p.z + (p.z > 1350 ? 6 : (p.z < -1550 ? -6 : 0))
   }));
@@ -1334,7 +1354,7 @@ function 构建城市网格(scene) {
   group.add(seawallMesh);
 
   const roadMat = 创建路面材质();
-  const roadMesh = createFlatPolygonMesh(曼哈顿岸线, 0.0, roadMat, true);
+  const roadMesh = createFlatPolygonMesh(罪恶都市岸线, 0.0, roadMat, true);
   group.add(roadMesh);
 
   const cpLawnMat = 创建公园草坪材质(false);
@@ -1456,7 +1476,7 @@ function 构建城市网格(scene) {
     lampMatrices.push(new THREE.Matrix4().makeTranslation(x, y, z));
   }
 
-  const PLAZA_DEFS = 纽约地理.plazas;
+  const PLAZA_DEFS = 世界地理.plazas;
   const streetHalf = (n) => {
     const st = 全部街道表.find((t) => t.number === n);
     return st ? st.width * 0.5 : 5;
@@ -1467,6 +1487,7 @@ function 构建城市网格(scene) {
     const hw = def.w * 0.5;
     const xAt = (z) => ax + ((z - az) / (bz - az)) * (bx - ax);
     const ave = 全部大道表.find((a) => a.id === aveId);
+    if (!ave) return [];
     const aveHalf = ave.width * 0.5 + 0.4;
     const pieces = [];
     for (let n = n0; n > n1; n--) {
@@ -1595,7 +1616,7 @@ function 构建城市网格(scene) {
     roughness: 0.62
   });
 
-  const CPG = 纽约地理.centralPark;
+  const CPG = 世界地理.centralPark;
   const flatPts = (flat) => {
     const o = [];
     for (let i = 0; i < flat.length; i += 2) o.push({ x: flat[i], z: flat[i + 1] });
@@ -1867,7 +1888,7 @@ function 构建城市网格(scene) {
     const maxX = pk.x + pk.w * 0.5;
     const minZ = pk.z - pk.d * 0.5;
     const maxZ = pk.z + pk.d * 0.5;
-    const slab = pk.clipToShore ? clipPolygonToConvex(曼哈顿岸线, rectPolygon(minX, maxX, minZ, maxZ)) : rectPolygon(minX, maxX, minZ, maxZ);
+    const slab = pk.clipToShore ? clipPolygonToConvex(罪恶都市岸线, rectPolygon(minX, maxX, minZ, maxZ)) : rectPolygon(minX, maxX, minZ, maxZ);
     addPavedPlaza(slab, 0, PARK_Y);
     addFootprint(pk.x, pk.z, pk.w, pk.d);
     const fi = 2.6; 
@@ -2042,7 +2063,7 @@ function 构建城市网格(scene) {
     }
   }
 
-  const GPTS = 纽约地理.points;
+  const GPTS = 世界地理.points;
   const castleC = { x: GPTS.castleClinton[0], z: GPTS.castleClinton[1], r: 19 }; 
   {
     const COPING_TOP = -0.04; 
@@ -2060,7 +2081,7 @@ function 构建城市网格(scene) {
       }
     }
     const tip = [];
-    const C = 曼哈顿岸线;
+    const C = 罪恶都市岸线;
     const iStart = C.reduce((bi, p, i) => (p.z > C[bi].z ? i : bi), 0); 
     const onTip = (p) => p.z > castleC.z - 260 && p.x < WH.x + 60 && p.x > castleC.x - 420;
     const fwd = [];
@@ -2234,10 +2255,10 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   const LAWN_Y = 0.2;
   const UP = new THREE.Vector3(0, 1, 0);
   const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-  const shoreX = (z, west) => { const b = 取岛屿边界纵坐标(z); return west ? b.westX : b.eastX; };
+  const shoreX = (z, west) => { const b = 取岸线边界纵坐标(z); return west ? b.westX : b.eastX; };
 
   const towers = []; 
-  for (const br of 东河桥梁) {
+  for (const br of 罪恶都市桥梁) {
     const dx = br.b.x - br.a.x;
     const dz = br.b.z - br.a.z;
     const L = Math.hypot(dx, dz);
@@ -2245,7 +2266,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
     const keep = (t, len, wid) => {
       const cx = br.a.x + dx * t;
       const cz = br.a.z + dz * t;
-      if (Math.abs(cx - 取岛屿边界纵坐标(cz).eastX) < 70) towers.push({ cx, cz, ux: dx / L, uz: dz / L, hl: len / 2 + 1.5, hw: wid / 2 + 1.5 });
+      if (Math.abs(cx - 取岸线边界纵坐标(cz).eastX) < 70) towers.push({ cx, cz, ux: dx / L, uz: dz / L, hl: len / 2 + 1.5, hw: wid / 2 + 1.5 });
     };
     for (const t of br.towers) keep(t, foot[0], foot[1]);
     if (br.anchorage) keep(br.towers[0] - br.sideSpan / L, br.anchorage[0], br.width + br.anchorage[1]);
@@ -2475,7 +2496,7 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   }
 
   const parkZRange = (name, fallback) => {
-    const pk = 纽约地理.parks.find((q) => q.name === name);
+    const pk = 世界地理.parks.find((q) => q.name === name);
     if (!pk) return fallback;
     let z0 = Infinity, z1 = -Infinity;
     for (const r of pk.rings) for (let i = 1; i < r.length; i += 2) { z0 = Math.min(z0, r[i]); z1 = Math.max(z1, r[i]); }
@@ -2484,8 +2505,8 @@ function buildManhattanWaterfrontEdge(group, { blockSidewalks, treeSites, lawnMa
   const [er0, er1] = parkZRange('John V. Lindsay East River Park', [取街道纵坐标(12), 4150]);
   const [cs0, cs1] = [取街道纵坐标(90), 取街道纵坐标(84)]; 
   const WEST_END_Z = 6000; 
-  const westRows = sampleShore(true, 剖切纵坐标 + 40, WEST_END_Z, (z) => smooth(取街道纵坐标(66), 取街道纵坐标(59) + 60, z));
-  const eastRows = sampleShore(false, 剖切纵坐标 + 40, 6150, (z) =>
+  const westRows = sampleShore(true, 罪恶都市剖切纵坐标 + 40, WEST_END_Z, (z) => smooth(取街道纵坐标(66), 取街道纵坐标(59) + 60, z));
+  const eastRows = sampleShore(false, 罪恶都市剖切纵坐标 + 40, 6150, (z) =>
     Math.max(smooth(er0 - 60, er0, z) * (1 - smooth(er1 - 50, er1, z)), smooth(cs0 - 40, cs0, z) * (1 - smooth(cs1, cs1 + 40, z))));
   const VIA_Z = 4250;
   for (const r of eastRows) {

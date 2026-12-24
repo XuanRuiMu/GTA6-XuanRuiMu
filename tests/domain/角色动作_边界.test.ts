@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 解析角色动作输入, 角色动作状态机 } from '../../shared/domain/角色动作.js';
+import { 解析角色动作输入, 角色动作状态机, 创建动作状态, 求解角色动作 } from '../../shared/domain/角色动作.js';
 
 test('空对象_回退默认值', () => {
   const 输入 = 解析角色动作输入({});
@@ -77,4 +77,14 @@ test('动作状态机_冲刺优先', () => {
   assert.equal(机.当前状态().动作, 'sprint');
   机.推进(解析角色动作输入({ 移动: true, 冲刺: false }), 16);
   assert.equal(机.当前状态().动作, 'walk');
+});
+
+test('速度档边界_二点二走四跑六冲刺', () => {
+  const 状态 = 创建动作状态();
+  const 求 = (speed: number) => 求解角色动作({ ...解析角色动作输入({ 移动: true, speed }), speed }, 状态, 0).动作;
+  assert.equal(求(2.19), 'walk');
+  assert.equal(求(3.99), 'walk');
+  assert.equal(求(4), 'run');
+  assert.equal(求(5.99), 'run');
+  assert.equal(求(6), 'sprint');
 });

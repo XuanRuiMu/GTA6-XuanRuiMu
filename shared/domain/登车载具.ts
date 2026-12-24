@@ -1,3 +1,5 @@
+import { 座位清单, 座位序号, 规范化座位, type 座位标识 } from './载具锚点.js';
+
 export const 登车半径米 = 4;
 export const 抢车半径米 = 1.9;
 
@@ -64,7 +66,7 @@ export type 登车校验输入 = {
   在座载具: string | null;
   平面距离米: number;
   占用座位: readonly string[];
-  座位: 'driver' | 'passenger';
+  座位: 座位标识;
   玩法锁定: boolean;
 };
 
@@ -77,11 +79,32 @@ export function 校验登车(输入: 登车校验输入): 登车结论 {
   if (输入.在座载具) return { 允许: false, 码: 'ALREADY_IN_VEHICLE', 距离米 };
   if (距离米 === null || 距离米 > 登车半径米) return { 允许: false, 码: 'TOO_FAR', 距离米 };
   if (输入.载具.任务归属 && 输入.载具.任务归属 !== 输入.玩家id) return { 允许: false, 码: 'MISSION_OWNED', 距离米 };
-  if (输入.座位 === 'driver' && 输入.占用座位.includes('driver')) return { 允许: false, 码: 'SEAT_TAKEN', 距离米 };
-  const 座位总数 = Math.max(1, Number(输入.载具.seats ?? 2));
+  const 座位总数 = Math.max(1, Math.floor(Number(输入.载具.seats ?? 2)));
   if (输入.占用座位.length >= 座位总数) return { 允许: false, 码: 'SEAT_FULL', 距离米 };
-  if (输入.座位 === 'passenger' && 座位总数 < 2) return { 允许: false, 码: 'SEAT_UNAVAILABLE', 距离米 };
+  if (座位序号(输入.座位) >= 座位总数) return { 允许: false, 码: 'SEAT_UNAVAILABLE', 距离米 };
+  if (输入.占用座位.includes(规范化座位(输入.座位))) return { 允许: false, 码: 'SEAT_TAKEN', 距离米 };
   return { 允许: true };
+}
+
+export function 取空座(占用座位: readonly string[], 座位总数: unknown): 座位标识 | null {
+  const 总数 = Math.max(1, Math.floor(Number(座位总数)));
+  for (const 座位 of 座位清单) {
+    if (座位序号(座位) >= 总数) break;
+    if (!占用座位.includes(座位)) return 座位;
+  }
+  return null;
+}
+
+export function 下个空座(当前: unknown, 占用座位: readonly string[], 座位总数: unknown): 座位标识 | null {
+  const 总数 = Math.max(1, Math.floor(Number(座位总数)));
+  const 起 = 座位序号(当前);
+  for (let 步 = 1; 步 <= 座位清单.length; 步++) {
+    const 座位 = 座位清单[(起 + 步) % 座位清单.length];
+    if (座位序号(座位) >= 总数) continue;
+    if (座位 === 规范化座位(当前)) continue;
+    if (!占用座位.includes(座位)) return 座位;
+  }
+  return null;
 }
 
 export function 登车拒绝文本键(码: 登车拒绝码): string {

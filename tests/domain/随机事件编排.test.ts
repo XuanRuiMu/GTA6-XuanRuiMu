@@ -297,7 +297,7 @@ test('随机事件_十分钟模拟能稳定产出且不重复刷', () => {
       if (事件.type !== 'random:scene') continue;
       生成.push({ 类别: String(事件.payload?.类别), 时刻: 现在 });
       assert.equal(typeof 事件.payload?.事件id, 'string');
-      assert.ok(Number(事件.payload?.x) > -3000 && Number(事件.payload?.x) < 3000);
+      assert.ok(Number(事件.payload?.x) > -5000 && Number(事件.payload?.x) < 5000);
     }
     const 场景 = 房间.快照('p1').room?.随机事件 as Array<unknown> | undefined;
     assert.ok(Array.isArray(场景), '快照必须带随机事件列表');
@@ -410,11 +410,11 @@ test('随机事件_落点落在玩家碰撞体积内判失败并给判定距离'
   assert.equal(贴合.最近距离米, 0.1);
 
   const 编排 = new 随机事件编排(() => 0, { 事件表: [探针事件({ 落点距离米: 0.1 })] });
-  const 结果 = 编排.推进({ 现在: 2_000_000, 小时: 12, 天气: '晴', 玩家们: [{ id: 'p1', x: 0, z: 0 }] });
+  const 结果 = 编排.推进({ 现在: 2_000_000, 小时: 12, 天气: '晴', 玩家们: [{ id: 'p1', x: 市中心.x, z: 市中心.z }] });
   assert.equal(结果.新事件.length, 0);
   assert.equal(结果.拒绝?.原因, '落点在玩家碰撞体积内');
   assert.ok((结果.拒绝?.判定距离米 ?? 0) < 0, '拒绝必须带判定距离');
-  assert.equal(结果.拒绝?.距离米, 0.1);
+  assert.ok(Math.abs((结果.拒绝?.距离米 ?? 0) - 0.1) < 1e-6, `距离米应为 0.1，实测 ${结果.拒绝?.距离米}`);
 });
 
 test('随机事件_可见半径外不建事件', () => {

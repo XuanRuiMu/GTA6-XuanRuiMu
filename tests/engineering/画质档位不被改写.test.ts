@@ -99,9 +99,10 @@ test('H1_建议文案走locales且中英一致', () => {
   assert.match(英文表['画质.建议.降档'], /\{帧时间\}/);
   assert.match(英文表['画质.建议.降档'], /\{档位\}/);
   const 设置源码 = readFileSync(new URL('client/ui/设置与引导.ts', 项目根), 'utf8');
-  assert.match(设置源码, /取画质建议文案\(/, '设置页建议文案必须走取画质建议文案');
-  assert.match(设置源码, /画质建议文案键\.一键/, '一键按钮文案必须走 locales 键');
-  assert.ok(!设置源码.includes('建议降到'), '设置页不得硬编码建议文案');
+  const 画面源码 = readFileSync(new URL('client/ui/界面/设置/设置页-画面.vue', 项目根), 'utf8');
+  assert.match(画面源码, /取画质建议文案\(/, '设置页建议文案必须走取画质建议文案');
+  assert.match(画面源码, /画质建议文案键\.一键/, '一键按钮文案必须走 locales 键');
+  assert.ok(!设置源码.includes('建议降到') && !画面源码.includes('建议降到'), '设置页不得硬编码建议文案');
 });
 
 test('H1_只有点一键降档才真的改档', () => {
@@ -118,9 +119,10 @@ test('H1_只有点一键降档才真的改档', () => {
   assert.equal(画质.画质输入().选择, 'medium', '一键降档后成为显式档位');
   assert.equal(存储.get('leonida.quality'), 'medium');
   const 设置源码 = readFileSync(new URL('client/ui/设置与引导.ts', 项目根), 'utf8');
-  assert.match(设置源码, /建议按钮\.addEventListener\('click', 采纳建议\)/, '建议行必须有可点的降档按钮');
+  const 画面源码 = readFileSync(new URL('client/ui/界面/设置/设置页-画面.vue', 项目根), 'utf8');
+  assert.match(画面源码, /@click="采纳建议"/, '建议行必须有可点的降档按钮');
   assert.match(设置源码, /应用画质档位\(建议档位\)/, '按钮必须真的应用建议档位');
-  assert.match(设置源码, /id = 'settings-quality-suggest'/, '建议行要有稳定 id');
+  assert.match(画面源码, /id="settings-quality-suggest"/, '建议行要有稳定 id');
 });
 
 test('H1_每档预算唯一真源在性能预算', () => {

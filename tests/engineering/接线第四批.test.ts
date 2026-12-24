@@ -272,9 +272,10 @@ test('接线_主入口与设置面板已接', () => {
   assert.ok(主入口.includes('设置树木风速源(建树木风速源('));
   assert.ok(主入口.includes("登记探索('地名'"));
   const 设置 = 读('client/ui/设置与引导.ts');
+  const 画面页 = 读('client/ui/界面/设置/设置页-画面.vue');
   assert.ok(设置.includes('应用画质细项({ 自适应:'));
-  assert.ok(设置.includes('分辨率缩放选项'));
-  assert.ok(设置.includes('画质细项文案键.植被'));
+  assert.ok(画面页.includes('分辨率缩放选项'));
+  assert.ok(画面页.includes('画质细项文案键.植被'));
   const 玩法 = 读('client/world/js/玩法交互.js');
   assert.ok(玩法.includes('new 成就面板('));
   assert.ok(玩法.includes('new 成就角标('));

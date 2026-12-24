@@ -27,6 +27,7 @@ export const 潜水按键 = Object.freeze({
 
 export const 世界交互按键 = Object.freeze({
   get 交互() { return 按键('交互'); },
+  get 换座() { return 按键('上车'); },
   get 战斗交互() { return 按键('战斗交互'); },
   get 事件介入() { return 按键('事件介入'); },
   get 背包() { return 按键('背包'); },

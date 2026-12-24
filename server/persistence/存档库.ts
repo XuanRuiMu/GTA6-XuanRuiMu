@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Pool } from 'pg';
 import type { 玩家存档 } from '../../shared/domain/玩家状态.js';
+import { 规范化座位 } from '../../shared/domain/载具锚点.js';
 import { 快照结构版本, 快照最大账号长度, 快照最大储物件数, 快照最大座位数, 快照最大载具数量, 快照最大文本长度, 校验玩家全量快照, type 玩家全量快照, type 快照载具块 } from '../../shared/domain/快照校验.js';
 
 const require = createRequire(import.meta.url);
@@ -253,7 +254,7 @@ function 建载具块(账号: string, 源: Record<string, unknown>, 更新时间
       储物: [],
       改装: 已有?.改装 ?? {},
       停放状态: '世界',
-      座位占用: 座位.载具id === 载具id ? [{ 座位: 座位.座位 === 'passenger' ? 'passenger' : 'driver', 玩家id: 账号 }] : [],
+      座位占用: 座位.载具id === 载具id ? [{ 座位: 规范化座位(座位.座位), 玩家id: 账号 }] : [],
       最后有人At: 更新时间
     };
   }
@@ -296,7 +297,7 @@ function 取载具块表(值: unknown, 更新时间: number): Record<string, 快
         const 座位 = 取对象(项);
         const 玩家id = 取文本(座位.玩家id);
         if (!玩家id || 玩家id.length > 快照最大账号长度) continue;
-        座位占用.push({ 座位: 座位.座位 === 'passenger' ? 'passenger' : 'driver', 玩家id });
+        座位占用.push({ 座位: 规范化座位(座位.座位), 玩家id });
       }
     }
     const 归属 = 取文本(源.归属玩家);
@@ -320,7 +321,7 @@ function 取载具座位指针(值: unknown): 玩家全量快照['载具座位']
   if (!是对象(值)) return null;
   const 载具id = 取文本(值.载具id);
   if (!载具id || 载具id.length > 快照最大文本长度) return null;
-  return { 载具id, 座位: 值.座位 === 'passenger' ? 'passenger' : 'driver' };
+  return { 载具id, 座位: 规范化座位(值.座位) };
 }
 
 export function 建世界快照(载具: Record<string, 快照载具块>, 修订号: number, 更新时间: number): 玩家全量快照 {

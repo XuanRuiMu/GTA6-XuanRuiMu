@@ -120,8 +120,9 @@ test('接线_近战各事件音效表面互不相同', () => {
   assert.equal(处决!.表面, '木头');
   assert.equal(new Set([拳击!.表面, 格挡!.表面, 处决!.表面]).size, 3);
   assert.equal(取近战音效('leonida:unknown'), null);
-  assert.match(主入口源, /leonida:melee-hit/);
-  assert.match(主入口源, /audioSystem\.子弹命中\(位置, 音效\.表面\)/);
+  assert.ok(!主入口源.includes('近战音效事件表'), '近战材质音监听表应移除');
+  assert.ok(!主入口源.includes('audioSystem.子弹命中'), '近战材质音不得与反馈音效叠加');
+  assert.match(主入口源, /new CustomEvent\('leonida:bullet-impact'/);
 });
 
 test('接线_混响环境覆盖室内窄巷隧道水下', () => {

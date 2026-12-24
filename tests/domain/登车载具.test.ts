@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { 校验登车, 登车拒绝文本键, 登车半径米, 选最近登车候选, 登车重试次数, 登车重试间隔毫秒, type 登车校验输入 } from '../../shared/domain/登车载具.js';
+import { 校验登车, 登车拒绝文本键, 登车半径米, 选最近登车候选, 登车重试次数, 登车重试间隔毫秒, 取空座, 下个空座, type 登车校验输入 } from '../../shared/domain/登车载具.js';
 
 function 输入(覆盖: Partial<登车校验输入> = {}): 登车校验输入 {
   return { 载具: { id: 'car-1', seats: 2 }, 玩家id: '甲', 在座载具: null, 平面距离米: 1.5, 占用座位: [], 座位: 'driver', 玩法锁定: false, ...覆盖 };
@@ -76,4 +76,40 @@ test('登车重试_次数与间隔有限且总等待不超过一秒', () => {
   assert.ok(Number.isInteger(登车重试次数) && 登车重试次数 > 0);
   assert.ok(Number.isInteger(登车重试间隔毫秒) && 登车重试间隔毫秒 > 0);
   assert.ok(登车重试次数 * 登车重试间隔毫秒 <= 1000);
+});
+
+test('四座登车_左座与后排中座可依次入座_第五人拒绝', () => {
+  const 四座 = { id: 'car-1', seats: 4 };
+  assert.deepEqual(校验登车(输入({ 载具: 四座, 占用座位: ['driver', 'passenger'], 座位: 'left' })), { 允许: true });
+  assert.deepEqual(校验登车(输入({ 载具: 四座, 占用座位: ['driver', 'passenger', 'left'], 座位: 'rear' })), { 允许: true });
+  assert.deepEqual(校验登车(输入({ 载具: 四座, 占用座位: ['driver', 'passenger', 'left', 'rear'], 座位: 'rear' })), { 允许: false, 码: 'SEAT_FULL', 距离米: 1.5 });
+  assert.deepEqual(校验登车(输入({ 载具: 四座, 占用座位: ['driver', 'passenger'], 座位: 'left', 平面距离米: 9 })), { 允许: false, 码: 'TOO_FAR', 距离米: 9 });
+});
+
+test('四座登车_占用目标座返回已占且不越座位总数', () => {
+  const 四座 = { id: 'car-1', seats: 4 };
+  assert.deepEqual(校验登车(输入({ 载具: 四座, 占用座位: ['left'], 座位: 'left' })), { 允许: false, 码: 'SEAT_TAKEN', 距离米: 1.5 });
+  assert.deepEqual(校验登车(输入({ 载具: { id: 'boat-1', seats: 2 }, 占用座位: [], 座位: 'left' })), { 允许: false, 码: 'SEAT_UNAVAILABLE', 距离米: 1.5 });
+});
+
+test('空座选择_按驾驶副驾左座后排优先_只在座位总数内', () => {
+  assert.equal(取空座([], 4), 'driver');
+  assert.equal(取空座(['driver'], 4), 'passenger');
+  assert.equal(取空座(['driver', 'passenger'], 4), 'left');
+  assert.equal(取空座(['driver', 'passenger', 'left'], 4), 'rear');
+  assert.equal(取空座(['driver', 'passenger', 'left', 'rear'], 4), null);
+  assert.equal(取空座(['driver'], 2), 'passenger');
+  assert.equal(取空座(['driver', 'passenger'], 2), null);
+  assert.equal(取空座([], 1), 'driver');
+});
+
+test('下个空座_从当前座循环找下一个空位', () => {
+  assert.equal(下个空座('driver', [], 4), 'passenger');
+  assert.equal(下个空座('passenger', [], 4), 'left');
+  assert.equal(下个空座('left', [], 4), 'rear');
+  assert.equal(下个空座('rear', [], 4), 'driver');
+  assert.equal(下个空座('driver', ['passenger'], 4), 'left');
+  assert.equal(下个空座('driver', ['passenger', 'left', 'rear'], 4), null);
+  assert.equal(下个空座('driver', [], 2), 'passenger');
+  assert.equal(下个空座('passenger', [], 2), 'driver');
 });

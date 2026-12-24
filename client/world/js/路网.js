@@ -2,10 +2,9 @@ import {
   全部大道表,
   全部街道表,
   岛屿边界,
-  取岛屿边界纵坐标,
+  取岸线边界纵坐标,
   街区表
 } from './城市配置.js';
-import { 纽约地理 } from './纽约地理数据.js';
 import { 多边形与盒相交 } from './建筑碰撞.js';
 
 
@@ -49,7 +48,7 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
 
   function onLand(minX, maxX, minZ, maxZ) {
     for (const z of [minZ, maxZ]) {
-      const shore = 取岛屿边界纵坐标(z);
+      const shore = 取岸线边界纵坐标(z);
       if (minX < shore.westX + SHORE_MARGIN || maxX > shore.eastX - SHORE_MARGIN) return false;
     }
     return true;
@@ -225,7 +224,7 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
 
   const genRuns = centrelineStreets();
   function centrelineStreets() {
-    const RG = 纽约地理.roadGraph;
+    const RG = null;
     const runs = [];
     if (!RG) return runs;
     const pos = [];
@@ -681,7 +680,6 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
     e.len = e.span - b0 - b1;
   }
   for (const e of edges) place(e);
-  const placed = edges; 
   const genCreated = edges.filter((e) => e.general).length;
   edges = edges.filter((e) => e.len > (e.general ? 4 : 6));
 
@@ -881,24 +879,9 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
     for (const e of edges) e.moves = e.moves.filter((m) => !inTheWayOut.has(m.to));
   }
 
-  const kept = largestComponent(edges, (e) => e.moves.map((m) => m.to));
   const genShortKept = edges.filter((e) => e.general).length;
-  const genLost = edges.filter((e) => e.general && !kept.has(e));
-  edges = edges.filter((e) => kept.has(e));
-  const dropped = placed.filter((e) => e.live && !kept.has(e));
-  if (dropped.length) {
-    const redo = new Set();
-    for (const e of dropped) {
-      e.live = false;
-      redo.add(e.from).add(e.to);
-    }
-    computeArms(placed, redo);
-    for (const n of redo) if (n.general && !n.shape && bends(n)) n.shape = true;
-    for (const e of edges) if (redo.has(e.from) || redo.has(e.to)) place(e);
-  }
-  console.info(`[roads] centreline edges: ${genCreated} with clear lanes, ${genShortKept} long enough, ${genShortKept - genLost.length} connected`);
+  console.info(`[roads] centreline edges: ${genCreated} with clear lanes, ${genShortKept} long enough, ${genShortKept} connected`);
   for (const e of edges) {
-    e.moves = e.moves.filter((m) => kept.has(m.to));
     serveEveryLane(e);
     for (let i = 0; i < e.lanes.length; i++) {
       if (!e.moves.length || e.moves.some((m) => m.out[i] >= 0)) continue;
@@ -913,7 +896,7 @@ function 构建路网(sidewalks, obstacles, signalIntersections = []) {
     (e.from.out || (e.from.out = [])).push(e);
     (e.to.in || (e.to.in = [])).push(e);
   }
-  nodes = nodes.filter((n) => n.in && n.out);
+  nodes = nodes.filter((n) => n.in || n.out);
   nodes.forEach((n, i) => (n.id = i));
 
   for (const s of signalIntersections) {

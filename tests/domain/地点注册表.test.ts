@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { 地点锚点表, 地点锚点总数, 全部设施类型, 类型规格表, 现有来源声明, 按类型取锚点, 按编号取锚点, 最近锚点, 类型覆盖表 } from '../../shared/domain/地点注册表.js';
 import { 设施类型表 } from '../../shared/domain/任务数据.js';
 import { 城市边界, 约束世界坐标, 是可行走陆地, 是水域坐标 } from '../../shared/domain/罪恶都市世界.js';
-import { 发现注册表 } from '../../shared/domain/潜水领域.js';
+import { 强制发现点坐标表 } from '../../shared/domain/世界锚点派生.js';
+import { 取区域 } from '../../shared/domain/区域表.js';
 import { 水面高度 } from '../../shared/domain/罪恶都市世界.js';
 import { 室内场所表, 室内场所序列 } from '../../shared/domain/室内场所.js';
 import {
@@ -105,11 +106,21 @@ test('非岸边类型_锚点不在水域', () => {
 });
 
 test('岸边类型_锚点贴岸且不超过三十米', () => {
+  assert.equal(强制发现点坐标表.length, 9);
   for (const 锚点 of 派生锚点) {
     if (!岸边类型.has(锚点.设施类型)) continue;
-    const 最近 = Math.min(...发现注册表.map((点) => 距离(锚点, 点)));
+    const 最近 = Math.min(...强制发现点坐标表.map((点) => 距离(锚点, 点)));
     assert.equal(最近 <= 30, true, `${锚点.id} 离岸线太远：${最近.toFixed(1)}`);
   }
+});
+
+test('场所设施类型表_五十七键且四十四对类型一致', () => {
+  assert.equal(Object.keys(场所设施类型表).length, 57);
+  for (const 编号 of 室内场所序列) assert.equal(typeof 场所设施类型表[编号], 'string', `${编号} 缺少场所设施类型`);
+  const 对 = 场所锚点对应表.filter((项) => 项.方式 !== '缺锚点');
+  assert.equal(对.length, 44);
+  assert.equal(对.filter((项) => 项.类型一致).length, 44);
+  assert.equal(场所锚点缺口.length, 13);
 });
 
 test('同类派生锚点_间距不小于二十四米', () => {
@@ -271,4 +282,25 @@ test('锚点场所对应表_每个室内锚点都有场所或显式列为预留'
     assert.ok(对应, `${项.场所} 必须在场所锚点对应表里`);
     assert.equal(对应.锚点, 项.锚点);
   }
+});
+
+test('派生锚点_语义地标与权重落点分工明确', () => {
+  const 派生 = 地点锚点表.filter((锚点) => 锚点.来源 === '当前街区派生的可玩数据');
+  const 语义 = 派生.filter((锚点) => 锚点.派生依据.includes('语义地标优先'));
+  const 权重 = 派生.filter((锚点) => 锚点.派生依据.includes('按主区域权重落'));
+  const 岸边 = 派生.filter((锚点) => 锚点.派生依据.startsWith('R4 岸边锚点'));
+  assert.equal(语义.length, 91);
+  assert.equal(权重.length, 15);
+  assert.equal(岸边.length, 7);
+  assert.equal(语义.length + 权重.length + 岸边.length, 113);
+  const 权重区: Record<string, number> = {};
+  for (const 锚点 of 权重) {
+    const 区 = 取区域(锚点.x, 锚点.z)?.id ?? '未知';
+    权重区[区] = (权重区[区] ?? 0) + 1;
+  }
+  assert.deepEqual(权重区, { 罪恶都市: 12, 雷奥尼达群岛: 2, 草河: 1 });
+  const 住宅 = 派生.filter((锚点) => 锚点.设施类型 === '住宅');
+  assert.equal(住宅.length, 10);
+  assert.equal(住宅.filter((锚点) => 取区域(锚点.x, 锚点.z)?.id === '罪恶都市').length, 6);
+  assert.equal(住宅.filter((锚点) => 取区域(锚点.x, 锚点.z)?.id === '雷奥尼达群岛').length, 4);
 });

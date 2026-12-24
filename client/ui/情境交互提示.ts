@@ -23,19 +23,19 @@ export type 提示选项 = {
 const 样式表 = `
 .情景提示{position:fixed;right:32px;bottom:88px;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none;z-index:64;font-family:inherit}
 .情景提示[hidden]{display:none}
-.情景提示-目标{display:flex;align-items:center;gap:8px;max-width:320px;padding:6px 12px;border-radius:10px;background:rgba(8,10,16,0.74);border:1px solid rgba(255,255,255,0.18);box-shadow:0 4px 16px rgba(0,0,0,0.45);backdrop-filter:blur(4px);color:#f4f6fb}
-.情景提示-身份{font-size:12px;letter-spacing:0.08em;color:rgba(255,255,255,0.62);text-transform:uppercase}
+.情景提示-目标{display:flex;align-items:center;gap:8px;max-width:320px;padding:6px 12px;border-radius:10px;background:var(--外观-面-22);border:1px solid var(--外观-线-100);box-shadow:0 4px 16px var(--外观-影-06);backdrop-filter:blur(4px);color:var(--外观-字-01)}
+.情景提示-身份{font-size:12px;letter-spacing:0.08em;color:var(--外观-字-28);text-transform:uppercase}
 .情景提示-名称{font-size:15px;font-weight:600}
-.情景提示-距离{font-size:12px;color:rgba(255,255,255,0.72);font-variant-numeric:tabular-nums}
+.情景提示-距离{font-size:12px;color:var(--外观-字-11);font-variant-numeric:tabular-nums}
 .情景提示-选项{display:flex;flex-direction:column;gap:6px;min-width:210px;max-width:320px}
-.情景提示-项{display:grid;grid-template-columns:auto 1fr;min-width:0;align-items:center;gap:8px;padding:6px 10px;border-radius:9px;background:rgba(8,10,16,0.7);border:1px solid rgba(255,255,255,0.14);color:#f4f6fb}
-.情景提示-项[data-槽="平静"]{border-color:rgba(126,214,166,0.42)}
-.情景提示-项[data-槽="敌对"]{border-color:rgba(240,120,110,0.44)}
-.情景提示-项[data-槽="额外"]{border-color:rgba(126,176,240,0.44)}
+.情景提示-项{display:grid;grid-template-columns:auto 1fr;min-width:0;align-items:center;gap:8px;padding:6px 10px;border-radius:9px;background:var(--外观-面-22);border:1px solid var(--外观-面-199);color:var(--外观-字-01)}
+.情景提示-项[data-槽="平静"]{border-color:var(--外观-线-38)}
+.情景提示-项[data-槽="敌对"]{border-color:var(--外观-线-22)}
+.情景提示-项[data-槽="额外"]{border-color:var(--外观-线-58)}
 .情景提示-项.情景提示-禁用{opacity:0.42}
-.情景提示-键{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:6px;white-space:nowrap;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.2);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.情景提示-键{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:6px;white-space:nowrap;background:var(--外观-面-199);border:1px solid var(--外观-线-80);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
 .情景提示-文字{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.情景提示-原因{font-size:11px;color:rgba(255,255,255,0.55)}
+.情景提示-原因{font-size:11px;color:var(--外观-字-03)}
 `;
 
 export function 提示视图(状态: 提示状态, 取文案: 取文案函数 = 取文本): 提示视图 {

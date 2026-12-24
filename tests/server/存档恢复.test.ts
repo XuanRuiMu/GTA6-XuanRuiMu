@@ -177,6 +177,9 @@ test('读档_载具快照重建实体并恢复世界位置与座位', () => {
   assert.equal(来源.房间.动作(玩家编号, 'garage:store', 'car-1'), true);
   assert.equal(来源.房间.动作(玩家编号, 'garage:take', 'car-1'), true);
   assert.equal(来源.房间.动作(玩家编号, 'enter', 'car-1'), true);
+  assert.equal(来源.玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  for (let 序 = 0; 序 < 24; 序 += 1) 来源.房间.推进(0.05);
+  assert.equal(来源.玩家.vehicleId, 'car-1', '上车编排结束才坐进载具');
   const 车 = (来源.房间 as unknown as { 车辆: Map<string, { position: { x: number; y: number; z: number }; heading: number }> }).车辆.get('car-1')!;
   车.position = { x: 311.5, y: 0, z: -902.25 };
   车.heading = 2.25;
@@ -196,6 +199,42 @@ test('读档_载具快照重建实体并恢复世界位置与座位', () => {
   assert.equal(恢复.vehicleId, 'car-1');
   assert.equal(恢复.vehicleSeat, 'driver');
   assert.deepEqual(恢复.position, { x: 311.5, y: 0, z: -902.25 });
+});
+
+test('读档_左座与后排中座快照往返且旧二座快照仍归一', () => {
+  for (const 座位 of ['left', 'rear'] as const) {
+    const 来源 = 建房();
+    const 点 = 车库点位表[0];
+    来源.玩家.position = { x: 点.x, y: 0, z: 点.z };
+    assert.equal(来源.房间.动作(玩家编号, 'garage:store', 'car-1'), true);
+    assert.equal(来源.房间.动作(玩家编号, 'garage:take', 'car-1'), true);
+    assert.equal(来源.房间.动作(玩家编号, 'enter', 'car-1'), true);
+    for (let 序 = 0; 序 < 24; 序 += 1) 来源.房间.推进(0.05);
+    assert.equal(来源.玩家.vehicleSeat, 'driver');
+    来源.玩家.vehicleSeat = 座位;
+    const 值 = 快照(来源.房间);
+    assert.deepEqual(值.载具['car-1']?.座位占用, [{ 座位, 玩家id: 玩家编号 }], `${座位} 必须进快照`);
+    const 目标 = new 世界房间(`读档四座房-${座位}`, () => 4_000_000, () => 0.5);
+    const 恢复 = 按快照加入(目标, 玩家编号, 值);
+    assert.equal(恢复.vehicleId, 'car-1');
+    assert.equal(恢复.vehicleSeat, 座位, `读档必须恢复 ${座位}`);
+    assert.equal(恢复.本地模式, 'person');
+  }
+  const 旧来源 = 建房();
+  const 旧点 = 车库点位表[0];
+  旧来源.玩家.position = { x: 旧点.x, y: 0, z: 旧点.z };
+  assert.equal(旧来源.房间.动作(玩家编号, 'garage:store', 'car-1'), true);
+  assert.equal(旧来源.房间.动作(玩家编号, 'garage:take', 'car-1'), true);
+  assert.equal(旧来源.房间.动作(玩家编号, 'enter', 'car-1'), true);
+  for (let 序 = 0; 序 < 24; 序 += 1) 旧来源.房间.推进(0.05);
+  const 旧快照 = 快照(旧来源.房间);
+  const 旧块 = 旧快照.载具['car-1'];
+  assert.ok(旧块);
+  旧块.座位占用 = [{ 座位: 'passenger' as never, 玩家id: 玩家编号 }];
+  旧快照.载具座位 = { 载具id: 'car-1', 座位: 'passenger' as never };
+  const 目标 = new 世界房间('读档旧座房', () => 4_000_000, () => 0.5);
+  const 恢复 = 按快照加入(目标, 玩家编号, 旧快照);
+  assert.equal(恢复.vehicleSeat, 'passenger', '旧二座快照的 passenger 必须原样恢复');
 });
 
 test('读档_自有载具损伤储物改装随账号快照往返', () => {

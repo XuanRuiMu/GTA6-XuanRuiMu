@@ -2,16 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 城市边界, 约束世界坐标, 约束水域坐标, 目的地注册表, 解析目的地, 玩家出生坐标, 是开阔水域, 是可行走陆地, 步行入水点, 游泳上岸点, 是水域坐标, 水面高度, 游泳冲刺速度 } from '../../shared/domain/罪恶都市世界.js';
 import { 发现注册表, 水域目的地注册表, 解析水域目的地 } from '../../shared/domain/潜水领域.js';
-import { 岛屿边界, 取地点标签, 最近道路, 纽约地标表 } from '../../client/world/js/城市配置.js';
+import { 取地点标签, 最近道路, 世界地标表 } from '../../client/world/js/城市配置.js';
 import { 从存档创建玩家 } from '../../shared/domain/玩家状态.js';
-import { 罪恶都市标签 } from '../../client/world/js/罪恶都市地名.js';
+import { 世界标签, 世界路名 } from '../../shared/domain/世界地名.js';
+import { 是骨架陆地 } from '../../shared/domain/世界骨架.js';
 
 function 距最近道路(x: number, z: number): number {
   return 最近道路(x, z, 200)[0]?.dist ?? Number.POSITIVE_INFINITY;
 }
 
 test('世界坐标_合法边界_原值保留且高度分离', () => {
-  assert.deepEqual(约束世界坐标({ x: 0, y: 12, z: 4000 }), { x: 0, y: 12, z: 4000 });
+  assert.deepEqual(约束世界坐标({ x: 2500, y: 12, z: 4000 }), { x: 2500, y: 12, z: 4000 });
   assert.deepEqual(约束世界坐标({ x: -2000, y: -3, z: -7000 }), { x: -2000, y: -3, z: -7000 });
 });
 
@@ -19,15 +20,14 @@ test('世界坐标_越界与异常_约束到城市范围', () => {
   const 右岸 = 约束世界坐标({ x: 999999, y: 0, z: 0 });
   assert.equal(Number.isFinite(右岸.x) && 右岸.x < 城市边界.最大X, true);
   assert.deepEqual(右岸, { x: 约束世界坐标({ x: 999999, y: 0, z: 0 }).x, y: 0, z: 0 });
-  assert.deepEqual(约束世界坐标({ x: 999999, y: 0, z: -999999 }), { x: 0, y: 0, z: -7060 });
+  assert.deepEqual(约束世界坐标({ x: 999999, y: 0, z: -999999 }), { x: 0, y: 0, z: -8370 });
   assert.deepEqual(约束世界坐标({ x: Number.NaN, y: Number.POSITIVE_INFINITY, z: Number.NEGATIVE_INFINITY }), { x: 0, y: 0, z: 0 });
 });
 
 test('世界坐标_矩形边界外的水域被约束回可活动陆地', () => {
-  for (const point of [{ x: -2399, z: -7299 }, { x: 2299, z: 6799 }, { x: -2399, z: 6000 }, { x: -2400, z: -800 }, { x: 2300, z: 1400 }]) {
+  for (const point of [{ x: -4999, z: -8499 }, { x: 4999, z: 8499 }, { x: -4999, z: 6000 }, { x: -5000, z: -800 }, { x: 5000, z: 1400 }]) {
     const 结果 = 约束世界坐标(point);
-    const 位于岛内 = 结果.x > 岛屿边界.minX && 结果.x < 岛屿边界.maxX && 结果.z > 岛屿边界.minZ && 结果.z < 岛屿边界.maxZ;
-    assert.equal(位于岛内, true);
+    assert.equal(是可行走陆地(结果), true, `${point.x},${point.z} -> ${结果.x},${结果.z}`);
   }
 });
 
@@ -46,9 +46,10 @@ test('目的地_数据驱动_纽约旧键不再被接受', () => {
 
 test('目的地_全部位于当前城市陆地且靠近真实道路', () => {
   for (const 目的地 of 目的地注册表) {
-    const 海岸 = 岛屿边界;
-    const 位于城市岛 = 目的地.x > 海岸.minX && 目的地.x < 海岸.maxX && 目的地.z > 海岸.minZ && 目的地.z < 海岸.maxZ;
-    assert.equal(位于城市岛, true, 目的地.id);
+    assert.equal(是可行走陆地(目的地), true, 目的地.id);
+    const 约束 = 约束世界坐标({ x: 目的地.x, z: 目的地.z });
+    assert.equal(约束.x, 目的地.x, 目的地.id);
+    assert.equal(约束.z, 目的地.z, 目的地.id);
     assert.ok(距最近道路(目的地.x, 目的地.z) < 120, `${目的地.id}:${距最近道路(目的地.x, 目的地.z)}`);
     assert.ok(距最近道路(目的地.x, 目的地.z) < 8, `${目的地.id}:${距最近道路(目的地.x, 目的地.z)}`);
   }
@@ -78,20 +79,23 @@ test('出生坐标_连续标识都落在真实道路', () => {
 });
 
 test('可见城市名称_主要地标和位置标签不再出现纽约原名', () => {
-  assert.equal(纽约地标表.find(landmark => landmark.id === 'esb')?.name, 'Vice City Tower');
-  assert.equal(取地点标签(-2050, 0).includes('Vice City Bay Waterfront'), true);
-  assert.equal(取地点标签(0, 9000), 'Vice City Bay Waterfront');
-  for (const landmark of 纽约地标表) assert.doesNotMatch(landmark.name, /Empire State|Chrysler|Times Square|New York/);
+  assert.equal(世界地标表.find(landmark => landmark.id === 'vice-tower')?.name, '罪恶城最高广播塔');
+  assert.equal(取地点标签(-2050, 0), '草河街');
+  assert.equal(取地点标签(-3000, 500), '草河');
+  assert.equal(取地点标签(0, 9000), '外海');
+  assert.equal(取地点标签(-2050, 0).includes('Vice City Bay Waterfront'), false);
+  for (const landmark of 世界地标表) assert.doesNotMatch(landmark.name, /Empire State|Chrysler|Times Square|New York/);
 });
 
-test('罪恶都市标签_大小写不敏感且长键优先', () => {
-  assert.equal(罪恶都市标签('CENTRAL PARK'), 'Vice City Greenbelt');
-  assert.equal(罪恶都市标签('TIMES SQUARE'), 'Lumina Square');
-  assert.equal(罪恶都市标签('BATTERY PARK'), 'Port Gellhorn Park');
-  assert.equal(罪恶都市标签('EMPIRE STATE'), 'Vice City Tower');
-  assert.equal(罪恶都市标签('CHRYSLER'), 'Ocean Drive Tower');
-  assert.equal(罪恶都市标签('One Times Square'), 'Lumina Plaza Tower');
-  assert.equal(罪恶都市标签('30 Rockefeller Plaza'), 'Palms Tower');
+test('世界地名_大小写不敏感且长键优先', () => {
+  assert.equal(世界标签('CENTRAL PARK'), 'Vice City Greenbelt');
+  assert.equal(世界标签('TIMES SQUARE'), 'Lumina Square');
+  assert.equal(世界标签('BATTERY PARK'), 'Port Gellhorn Park');
+  assert.equal(世界标签('EMPIRE STATE'), 'Vice City Tower');
+  assert.equal(世界标签('CHRYSLER'), 'Ocean Drive Tower');
+  assert.equal(世界标签('One Times Square'), 'Lumina Plaza Tower');
+  assert.equal(世界标签('30 Rockefeller Plaza'), 'Palms Tower');
+  assert.equal(世界路名('5th Ave & 42nd St'), 'Ocean Drive & Biscayne St');
 });
 
 function 岸线(z: number): { 陆地x: number; 水外x: number; z: number } {
@@ -149,4 +153,27 @@ test('水域_三十三个派生水面目的地全部合法且唯一', () => {
   assert.equal(解析水域目的地('__proto__'), null);
   assert.equal(解析水域目的地('empire'), null);
   assert.equal(解析目的地(水域目的地注册表[0]!.id), null);
+});
+
+test('海岸线段_与骨架陆水一致', () => {
+  let 陆 = 0;
+  let 水 = 0;
+  for (let x = -4900; x <= 4900; x += 140) {
+    for (let z = -8400; z <= 8400; z += 140) {
+      const 骨架 = 是骨架陆地(x, z);
+      const 可行走 = 是可行走陆地({ x, z });
+      if (骨架) {
+        const 深陆 = 是骨架陆地(x + 10, z) && 是骨架陆地(x - 10, z) && 是骨架陆地(x, z + 10) && 是骨架陆地(x, z - 10);
+        if (!深陆) continue;
+        assert.equal(可行走, true, `深陆 ${x},${z}`);
+        陆++;
+      } else {
+        const 深水 = !是骨架陆地(x + 10, z) && !是骨架陆地(x - 10, z) && !是骨架陆地(x, z + 10) && !是骨架陆地(x, z - 10);
+        if (!深水) continue;
+        assert.equal(可行走, false, `深水 ${x},${z}`);
+        水++;
+      }
+    }
+  }
+  assert.ok(陆 > 100 && 水 > 100, `陆 ${陆} 水 ${水}`);
 });

@@ -1,6 +1,8 @@
 import { 取文本, 当前语言, 订阅语言变更 } from '../locales/index.js';
-import { 创建点击节流 } from './设置与引导.js';
+import { 创建点击节流 } from './框架/节流.js';
+export { 创建点击节流 } from './框架/节流.js';
 import { 挂载退出确认 } from './退出游戏.js';
+import { 报告会话失效 } from './会话失效.js';
 import { 存档界面 } from './存档界面.js';
 import { 清理旧本地存档 } from '../gameplay/存档.js';
 import { 渲染任务列表, 渲染任务详情, 渲染任务简报, type 任务日志动作 } from './任务日志界面.js';
@@ -39,6 +41,7 @@ type 世界接口 = {
   完成度?: () => 完成度明细 | null;
   接受任务?: (任务id: string) => void;
   发送动作?: (动作: string, 参数?: Record<string, unknown>) => void;
+  加载好友?: () => Promise<void>;
   停止?: () => void;
   启动?: () => void;
 };
@@ -130,6 +133,7 @@ export class 暂停菜单 {
   private 选中任务id = '';
   private 存档页: 存档界面 | null = null;
   private 取消退出绑定: (() => void) | null = null;
+  private 系统按钮绑定: Array<[string, () => void]> = [];
   private 新游戏待确认 = false;
   private 新游戏计时 = 0;
 
@@ -171,7 +175,7 @@ export class 暂停菜单 {
     if (event.code === 'Tab' && 标签) {
       const 页面 = this.页面表.get(this.当前标签);
       if (!页面) return;
-      const 候选 = [...页面.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')];
+      const 候选 = [...页面.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')];
       if (!候选.length) return;
       event.stopImmediatePropagation();
       event.preventDefault();
@@ -298,6 +302,7 @@ export class 暂停菜单 {
     this.取消语言订阅 = null;
     this.取消退出绑定?.();
     this.取消退出绑定 = null;
+    this.解绑系统按钮();
   }
 
   选择标签(编号: 暂停页签编号, 聚焦: boolean): void {
@@ -509,19 +514,41 @@ export class 暂停菜单 {
   }
 
   private 绑定系统按钮(): void {
-    document.getElementById('pause-open-map')?.addEventListener('click', () => {
+    this.解绑系统按钮();
+    const 绑定 = (id: string, 处理: () => void): void => {
+      const 节点 = document.getElementById(id);
+      if (!节点) return;
+      节点.addEventListener('click', 处理);
+      this.系统按钮绑定.push([id, 处理]);
+    };
+    绑定('pause-open-map', () => {
       window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: false }));
       window.dispatchEvent(new Event('leonida:map-request'));
     });
-    document.getElementById('pause-store-open')?.addEventListener('click', () => this.打开商店());
-    document.getElementById('pause-photo-open')?.addEventListener('click', () => this.打开摄影棚());
-    document.getElementById('pause-settings-open')?.addEventListener('click', () => this.打开设置());
-    document.getElementById('pause-restart')?.addEventListener('click', () => {
+    绑定('pause-store-open', () => this.打开商店());
+    绑定('pause-photo-open', () => this.打开摄影棚());
+    绑定('pause-settings-open', () => this.打开设置());
+    绑定('pause-resume', () => {
+      window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: false }));
+    });
+    绑定('pause-logout', () => { 报告会话失效(); });
+    绑定('pause-friends', () => {
+      document.getElementById('pause-panel')?.classList.add('hidden');
+      document.getElementById('social-panel')?.classList.remove('hidden');
+      window.dispatchEvent(new Event('leonida:map-open'));
+      void 取世界()?.加载好友?.();
+    });
+    绑定('pause-restart', () => {
       if (!this.重启节流()) return;
       const 世界 = 取世界();
       世界?.停止?.();
       世界?.启动?.();
     });
+  }
+
+  private 解绑系统按钮(): void {
+    for (const [id, 处理] of this.系统按钮绑定) document.getElementById(id)?.removeEventListener('click', 处理);
+    this.系统按钮绑定 = [];
   }
 
   private 注入样式(): void {

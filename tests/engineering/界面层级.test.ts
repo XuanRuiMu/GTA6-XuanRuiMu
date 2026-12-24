@@ -63,8 +63,8 @@ test('样式表实测层级跟表一致，且都压过游戏浮层', () => {
     ['client/ui/入口.css', '.置顶设置齿轮', 界面层级.置顶齿轮],
     ['client/ui/入口.css', '#entry-screen', 界面层级.入口],
     ['client/ui/认证卡片.css', 'z-index', 界面层级.认证],
-    ['client/styles/css/style.css', '#touch-portrait-gate', 界面层级.竖屏闸门],
-    ['client/styles/css/style.css', '#loading-overlay', 界面层级.加载]
+    ['client/ui/基础样式.css', '#touch-portrait-gate', 界面层级.竖屏闸门],
+    ['client/ui/基础样式.css', '#loading-overlay', 界面层级.加载]
   ] as const;
   for (const [文件, 选择器, 期望] of 实测) {
     const 层 = 取层(读(文件), 选择器);
@@ -75,6 +75,17 @@ test('样式表实测层级跟表一致，且都压过游戏浮层', () => {
       assert.ok(界面层级[面板] > 界面层级[浮层], `${面板} 没有压过 ${浮层}`);
     }
   }
+});
+
+test('竖屏闸门覆盖层不改层级且走令牌', () => {
+  const 入口样式 = 读('client/ui/入口.css');
+  const 闸门规则 = [...入口样式.matchAll(/([^{}]*#touch-portrait-gate[^{}]*)\{([^{}]*)\}/g)];
+  assert.ok(闸门规则.length >= 2, `入口.css 必须有竖屏闸门覆盖规则，实际 ${闸门规则.length} 条`);
+  for (const 匹 of 闸门规则) {
+    assert.ok(匹[2].includes('var(--外观-'), `${匹[1].trim()} 必须走外观令牌`);
+    assert.equal(/z-index\s*:/.test(匹[2]), false, `${匹[1].trim()} 不得改 z-index，层级 90 由基础规则保持`);
+  }
+  assert.equal(取层(读('client/ui/基础样式.css'), '#touch-portrait-gate'), 界面层级.竖屏闸门);
 });
 
 test('认证层压住入口层且打开认证时入口层保持可见', () => {

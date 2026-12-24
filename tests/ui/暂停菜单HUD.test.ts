@@ -7,12 +7,14 @@ import {
 } from '../../shared/domain/暂停菜单结构.js';
 import { 文本 as 中文文本 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文文本 } from '../../client/locales/en-US.js';
+import { 读界面源 } from '../helpers/界面源.js';
 
 const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
 const 源码 = readFileSync(`${项目根}client/ui/暂停菜单.ts`, 'utf8');
 const 存档源码 = readFileSync(`${项目根}client/ui/存档界面.ts`, 'utf8');
 const 样式 = readFileSync(`${项目根}client/ui/实机HUD.css`, 'utf8');
-const 页面 = readFileSync(`${项目根}index.html`, 'utf8');
+const 页面 = 读界面源('client/ui/界面/暂停/暂停面板.vue');
+const 存档槽 = 读界面源('client/ui/界面/暂停/存档槽.vue');
 const 中文对照 = 中文文本 as Record<string, string>;
 const 英文对照 = 英文文本 as Record<string, string>;
 const 文案已备 = (键: string): boolean =>
@@ -53,7 +55,7 @@ test('暂停六页签_方向循环环绕且坏值回退第一项', () => {
 test('游戏分区_恰好三项存档入口且没有回退成平铺菜单', () => {
   assert.deepEqual(游戏存档项定义.map(项 => 项.编号), ['保存游戏', '加载游戏', '新游戏']);
   assert.deepEqual(游戏任务项定义.map(项 => 项.编号), ['重试检查点', '重启任务', '放弃任务']);
-  const 游戏页 = 页面.slice(页面.indexOf('id="pause-page-游戏"'), 页面.indexOf('id="pause-page-商店"'));
+  const 游戏页 = 页面.slice(页面.indexOf('id="pause-page-游戏"'), 页面.indexOf('id="pause-page-商店"')) + 存档槽;
   assert.equal((游戏页.match(/data-存档项="/g) ?? []).length, 3, 'Game 分区必须只有 3 项');
   assert.equal((游戏页.match(/data-任务项="/g) ?? []).length, 3, '任务中必须有三条去路');
   for (const id of ['pause-save-slots', 'pause-save-gate', 'pause-mission-block', 'pause-mission-title', 'pause-resume', 'pause-logout', 'pause-exit']) {
@@ -123,7 +125,8 @@ test('暂停菜单_键盘手柄与语言切换接线齐全', () => {
   assert.ok(源码.includes('leonida:settings'));
   assert.ok(源码.includes('订阅语言变更'), '换语言必须重画当前页');
   assert.ok(页面.includes('id="pause-friends"'), '好友与任务面板入口保留');
-  assert.ok(源码.includes("document.getElementById('pause-restart')"), '重启世界入口保留');
+  assert.ok(源码.includes("绑定('pause-restart'"), '重启世界入口保留');
+  assert.ok(源码.includes('解绑系统按钮'), '停止时必须解绑系统按钮');
 });
 
 test('设置_雷达视角三档默认3D_写入持久化并派发', async () => {

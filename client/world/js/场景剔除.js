@@ -12,7 +12,7 @@ const SHADOW_DETAIL_SIZE = 8;
 const CULL_PER_METRE = 1100;
 const CULL_MIN = 300; 
 const CULL_MAX = 2000; 
-const PROXY_CELL = 400;
+const PROXY_CELL = 800;
 const 分块三角形下限 = 250000;
 const 单网格最大分块数 = 512;
 const 最小格边长 = 400;
@@ -532,6 +532,9 @@ function 布置场景剔除(scene, roots, shadow = null, 相机位置 = null) {
       mesh.castShadow = true;
       mesh.receiveShadow = false;
       mesh.frustumCulled = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.matrixWorldAutoUpdate = false;
+      mesh.updateMatrixWorld(true);
       mesh.userData.shadowProxy = true;
       const kind = mesh.material.uuid + (mesh.isInstancedMesh ? ':i' : ':m');
       if (firstProxy.has(kind)) mesh.userData.sharesPipelineWith = firstProxy.get(kind);
@@ -615,6 +618,7 @@ const state = {
   预算顺序: [],
   裁剪顺序: [],
   超预算帧数: 0,
+  帧序号: 0,
   取实测: null,
   统计: {
     档位: 默认档位,
@@ -711,7 +715,7 @@ function 剔除统计() {
   return 统计快照;
 }
 
-function 更新实例裁剪(x, z) {
+function 更新实例裁剪(x, z, 允许重整 = true) {
   const 表 = state.实例块;
   if (!表.length) return 0;
   const 位置 = { x, z };
@@ -728,7 +732,7 @@ function 更新实例裁剪(x, z) {
       (待办 ??= []).push(记录);
     }
   }
-  if (待办) {
+  if (待办 && 允许重整) {
     if (待办.length > 1) 待办.sort((甲, 乙) => (甲.记录项?.当前距平方 ?? Infinity) - (乙.记录项?.当前距平方 ?? Infinity));
     let 处理 = 0;
     for (const 记录 of 待办) {
@@ -804,7 +808,10 @@ function 更新场景剔除(cameraPosition, 实测 = null) {
     可见 += 1;
     可见三角形 += c.三角形;
   }
-  可见三角形 += 更新实例裁剪(x, z);
+  const 压力 = 帧预算.评估().压力;
+  const 错开重整 = 压力 >= 1 && state.帧序号 % 2 === 1;
+  state.帧序号 += 1;
+  可见三角形 += 更新实例裁剪(x, z, !错开重整);
   const 测得 = 实测 ?? state.取实测?.();
   const 实测三角形 = Number(typeof 测得 === 'number' ? 测得 : 测得?.三角形);
   const 超预算了 = Number.isFinite(实测三角形) && 实测三角形 > state.三角形预算 * 1.15;

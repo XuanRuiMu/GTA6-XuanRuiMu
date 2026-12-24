@@ -129,6 +129,25 @@ test('编排阶段_无命中事件的动作在前摇后直接进收招', () => {
   assert.equal(编排当前阶段(编排, 编排.前摇毫秒).阶段, '收招');
 });
 
+test('编排目录_拽司机播被拽出且抢车坐入在编排结束提交', () => {
+  const 拽 = 建('拽司机');
+  assert.equal(拽.动画状态, '被拽出');
+  assert.equal(拽.命中帧毫秒, null);
+  assert.equal(拽.前摇毫秒, 300);
+  assert.equal(拽.总毫秒, 500);
+  assert.equal(拽.结算触发毫秒, 300);
+  assert.equal(拽.前摇毫秒 + 拽.收招毫秒, 拽.总毫秒);
+  const 抢 = 建('抢车');
+  assert.equal(抢.动画状态, '上车');
+  assert.equal(抢.前摇毫秒, 600);
+  assert.equal(抢.总毫秒, 600);
+  assert.equal(抢.结算触发毫秒, 600, '坐入必须在编排结束提交');
+  assert.equal(抢.阶段.length, 2);
+  assert.equal(抢.前摇毫秒 + 抢.收招毫秒, 抢.总毫秒);
+  const 链总 = 拽.总毫秒 + 抢.总毫秒;
+  assert.ok(链总 >= 900 && 链总 <= 1300, `抢车链总时长 ${链总}ms 必须落在 0.9–1.3s`);
+});
+
 test('编排id幂等_重复起手只出招一次', () => {
   const 执行器 = new 动作编排执行器(100);
   const 编排 = 建('重击');

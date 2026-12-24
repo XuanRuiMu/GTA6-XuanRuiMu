@@ -306,16 +306,16 @@ export function 渲染状态条(容器: HTMLElement | null, 数据: 状态条数
 }
 
 const 样式 = `
-.play-status{position:fixed;left:clamp(12px,1.6vw,24px);top:clamp(96px,14vh,150px);min-width:210px;max-width:min(320px,38vw);padding:10px 12px;border-radius:10px;background:rgba(8,12,18,.72);border:1px solid rgba(140,200,255,.22);color:#eaf3ff;font:600 13px/1.35 'Barlow Condensed','Overpass',sans-serif;letter-spacing:.02em;pointer-events:none;z-index:45}
+.play-status{position:fixed;left:clamp(12px,1.6vw,24px);top:clamp(96px,14vh,150px);min-width:210px;max-width:min(320px,38vw);padding:10px 12px;border-radius:10px;background:var(--外观-面-29);border:1px solid var(--外观-线-44);color:var(--外观-字-16);font:600 13px/1.35 'Barlow Condensed','Overpass',sans-serif;letter-spacing:.02em;pointer-events:none;z-index:45}
 .play-status.hidden{display:none}
-.playstatus-title{font-size:14px;font-weight:800;letter-spacing:.08em;color:#ffd34d;margin-bottom:6px}
+.playstatus-title{font-size:14px;font-weight:800;letter-spacing:.08em;color:var(--外观-字-64);margin-bottom:6px}
 .playstatus-rows{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0}
-.playstatus-rows dt{color:rgba(214,232,255,.72);font-weight:600;min-height:22px;display:flex;align-items:center}
+.playstatus-rows dt{color:var(--外观-字-11);font-weight:600;min-height:22px;display:flex;align-items:center}
 .playstatus-rows dd{margin:0;text-align:right;font-weight:700;min-height:22px;display:flex;align-items:center;justify-content:flex-end}
-.playstatus-rows dd[data-强调='1']{color:#7ee0ff}
+.playstatus-rows dd[data-强调='1']{color:var(--外观-面-163)}
 .playstatus-result{margin-top:8px;padding:6px 8px;border-radius:8px;text-align:center;font-weight:800;letter-spacing:.1em;min-height:44px;display:flex;align-items:center;justify-content:center}
-.playstatus-成功{background:rgba(64,190,120,.22);color:#a8ffcd;border:1px solid rgba(110,235,170,.45)}
-.playstatus-失败{background:rgba(200,60,70,.22);color:#ffc2c7;border:1px solid rgba(255,140,150,.45)}
+.playstatus-成功{background:color-mix(in srgb,var(--外观-面-144) 22%,transparent);color:var(--外观-字-98);border:1px solid var(--外观-线-38)}
+.playstatus-失败{background:color-mix(in srgb,var(--外观-面-102) 22%,transparent);color:var(--外观-字-95);border:1px solid var(--外观-线-20)}
 @media (max-width:720px){.play-status{left:8px;right:8px;max-width:none;top:auto;bottom:calc(96px + env(safe-area-inset-bottom))}}
 `;
 

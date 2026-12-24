@@ -223,8 +223,13 @@ try {
   }
   结果.产物 = { 来源: 产物来源, 现有基址: 现有产物.基址, 外壳根, 构建: 构建信息 };
   const 启动毫秒 = Date.now();
+  const 附加参数 = String(process.env.GTA6_DESKTOP_EXTRA_ARGS ?? '').split(/\s+/).filter(Boolean);
+  const 非交互会话 = process.platform === 'win32' && !String(process.env.SESSIONNAME ?? '').trim();
+  const 软件渲染 = 非交互会话 || process.env.GTA6_DESKTOP_SOFTWARE === '1';
+  const 软件参数 = 软件渲染 && !附加参数.some(项 => /--disable-gpu|--use-angle/.test(项)) ? ['--no-sandbox', '--disable-gpu'] : [];
+  结果.软件渲染 = 软件渲染;
   应用 = await electron.launch({
-    args: ['desktop/主进程.cjs', `--user-data-dir=${join(隔离根, 'Chromium')}`],
+    args: ['desktop/主进程.cjs', ...软件参数, `--user-data-dir=${join(隔离根, 'Chromium')}`, ...附加参数],
     cwd: 外壳根,
     env: 环境,
     timeout: 90000
@@ -240,7 +245,7 @@ try {
   await 页.waitForSelector('#entry-screen', { state: 'attached', timeout: 60000 });
   await 页.waitForTimeout(3500);
   const 窗口信息 = await 应用.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(窗口 => ({ 编号: 窗口.id, 可见: 窗口.isVisible(), 最小化: 窗口.isMinimized(), 标题: 窗口.getTitle(), 边界: 窗口.getBounds(), 地址: 窗口.webContents.getURL() })));
-  const 页面信息 = await 页.evaluate(() => ({ 宽: innerWidth, 高: innerHeight, 像素比: devicePixelRatio, 标题: document.title, 文本长度: document.body.innerText.trim().length, 入口文本: document.body.innerText.trim().slice(0, 300), 客户端脚本: typeof window.__leonida键盘输入, 入口: document.getElementById('entry-screen') ? { 隐藏: document.getElementById('entry-screen').classList.contains('hidden'), 显示: getComputedStyle(document.getElementById('entry-screen')).display } : null, 登录按钮: (() => { const 元素 = document.getElementById('entry-wechat'); if (!元素) return null; const 框 = 元素.getBoundingClientRect(); const 样式 = getComputedStyle(元素); return { 宽: Number(框.width.toFixed(2)), 高: Number(框.height.toFixed(2)), 显示: 样式.display, 可见性: 样式.visibility }; })(), 认证层隐藏: document.getElementById('auth-screen')?.classList.contains('hidden') ?? null, 样式表数: document.styleSheets.length, 画布: Boolean(document.querySelector('#canvas-container canvas')) }));
+  const 页面信息 = await 页.evaluate(() => ({ 宽: innerWidth, 高: innerHeight, 像素比: devicePixelRatio, 标题: document.title, 文本长度: document.body.innerText.trim().length, 入口文本: document.body.innerText.trim().slice(0, 300), 客户端脚本: typeof window.__leonida键盘输入, 入口: document.getElementById('entry-screen') ? { 隐藏: document.getElementById('entry-screen').classList.contains('hidden'), 显示: getComputedStyle(document.getElementById('entry-screen')).display } : null, 登录按钮: (() => { const 元素 = document.getElementById('entry-wechat'); if (!元素) return null; const 框 = 元素.getBoundingClientRect(); const 样式 = getComputedStyle(元素); return { 宽: Number(框.width.toFixed(2)), 高: Number(框.height.toFixed(2)), 显示: 样式.display, 可见性: 样式.visibility }; })(), 认证层隐藏: document.getElementById('auth-screen')?.classList.contains('hidden') ?? null, 样式表数: document.styleSheets.length, 画布: Boolean(document.querySelector('#canvas-container canvas')), 根亮度属性: document.documentElement.getAttribute('data-亮度'), 根滤镜: getComputedStyle(document.documentElement).filter }));
   结果.窗口 = { 窗口: 窗口信息, 页面: 页面信息, 出现: 窗口信息.length > 0 && 窗口信息[0].可见 === true && 窗口信息[0].边界.width > 0 && 窗口信息[0].边界.height > 0 };
   const 用户数据 = await 应用.evaluate(({ app }) => app.getPath('userData'));
   登录文件路径 = join(用户数据, '登录信息.json');
@@ -289,12 +294,13 @@ try {
       清理记录.push(`桥恢复失败：${错误?.message ?? 错误}`);
     }
     const 恢复令牌 = 恢复读回 && typeof 恢复读回 === 'object' ? String(恢复读回.令牌 ?? '') : '';
+    const 写入成功 = (值) => 值 === true || Boolean(值 && typeof 值 === 'object' && 值.已写入 === true);
     结果.桥.调用 = {
-      假令牌写入: 保存结果 === true,
+      假令牌写入: 写入成功(保存结果),
       读回一致: 读回令牌 === 假令牌,
-      清除返回: 清除结果 === true,
+      清除返回: 写入成功(清除结果),
       清除后令牌为空: 清除后令牌 === '',
-      恢复返回: 恢复结果 === true,
+      恢复返回: 写入成功(恢复结果),
       恢复一致: 原有令牌 ? 恢复令牌.length > 0 : 恢复令牌 === ''
     };
   }
@@ -326,6 +332,7 @@ try {
   const 脚本已运行 = 页面信息.客户端脚本 === 'object';
   const 样式已加载 = Number(页面信息.样式表数) > 0;
   const 入口可见 = Boolean(页面信息.入口 && 页面信息.入口.隐藏 === false && 页面信息.入口.显示 !== 'none' && 页面信息.登录按钮 && 页面信息.登录按钮.宽 > 0 && 页面信息.登录按钮.高 > 0 && 页面信息.登录按钮.显示 !== 'none' && 页面信息.登录按钮.可见性 !== 'hidden');
+  const 无灰滤镜 = 页面信息.根亮度属性 === null && 页面信息.根滤镜 === 'none';
   const 桥通过 = Boolean(结果.桥?.存在 && 结果.桥.读取 === 'function' && 结果.桥.保存 === 'function' && 结果.桥.清除 === 'function' && 结果.桥.调用?.假令牌写入 && 结果.桥.调用?.读回一致 && 结果.桥.调用?.清除返回 && 结果.桥.调用?.清除后令牌为空 && 结果.桥.调用?.恢复返回 && 结果.桥.调用?.恢复一致);
   const 网络错误明细 = 网络失败.filter(项 => 项.类型.startsWith('http-') || !/ERR_ABORTED/.test(项.原因));
   结果.错误.网络错误数 = 网络错误明细.length;
@@ -337,9 +344,10 @@ try {
   if (!脚本已运行) 失败项.push('客户端脚本未运行');
   if (!样式已加载) 失败项.push('样式表未加载');
   if (!入口可见) 失败项.push('登录入口不可见');
+  if (!无灰滤镜) 失败项.push(`登录页存在灰滤镜(data-亮度=${JSON.stringify(页面信息.根亮度属性)}，filter=${JSON.stringify(页面信息.根滤镜)})`);
   if (!桥通过) 失败项.push('桌面登录桥不可用');
   if (!错误通过) 失败项.push('控制台/网络/主进程存在错误');
-  结果.判定 = { 窗口出现: 结果.窗口.出现, 登录界面渲染: 画面正常 && 脚本已运行 && 样式已加载 && 入口可见, 桌面桥: 桥通过, 错误清零: 错误通过, 通过: 失败项.length === 0, 失败项 };
+  结果.判定 = { 窗口出现: 结果.窗口.出现, 登录界面渲染: 画面正常 && 脚本已运行 && 样式已加载 && 入口可见, 登录页无灰滤镜: 无灰滤镜, 桌面桥: 桥通过, 错误清零: 错误通过, 通过: 失败项.length === 0, 失败项 };
   await 应用.close();
   const 退出截止 = Date.now() + 15000;
   while (Date.now() < 退出截止 && 子进程.exitCode === null && 子进程.signalCode === null) await new Promise(完成 => setTimeout(完成, 250));
@@ -404,6 +412,7 @@ const 摘要 = {
   失败项: 结果.判定?.失败项 ?? [],
   窗口出现: 结果.判定?.窗口出现 ?? null,
   登录界面渲染: 结果.判定?.登录界面渲染 ?? null,
+  登录页无灰滤镜: 结果.判定?.登录页无灰滤镜 ?? null,
   产物: 结果.产物,
   画面: 结果.画面,
   静态基址: 结果.静态基址,
@@ -419,12 +428,13 @@ const 行 = [
   '',
   `结论：**${摘要.结论}**`,
   '',
-  `判据：窗口出现；登录界面非黑/白/花屏；控制台 error、pageerror、网络失败为 0；桌面桥存在且保存/读回/清除/恢复全部成功；进程退出且端口不再监听。`,
+  `判据：窗口出现；登录界面非黑/白/花屏；登录页 data-亮度 为空且根元素 filter 为 none；控制台 error、pageerror、网络失败为 0；桌面桥存在且保存/读回/清除/恢复全部成功；进程退出且端口不再监听。`,
   '',
   '| 项目 | 实际 | 判定 |',
   '| --- | --- | --- |',
   `| 窗口出现 | ${JSON.stringify(结果.窗口?.窗口 ?? null)} | ${结果.判定?.窗口出现 ? '通过' : '不通过'} |`,
   `| 登录界面渲染 | 均值 ${结果.画面?.均值 ?? '无'} / 标准差 ${结果.画面?.标准差 ?? '无'} / 唯一色 ${结果.画面?.唯一色 ?? '无'} / ${结果.画面?.判定 ?? '无'}；客户端脚本 ${结果.窗口?.页面?.客户端脚本 ?? '未知'}；样式表 ${结果.窗口?.页面?.样式表数 ?? '未知'} | ${结果.判定?.登录界面渲染 ? '通过' : '不通过'} |`,
+  `| 登录页无灰滤镜 | data-亮度 ${JSON.stringify(结果.窗口?.页面?.根亮度属性 ?? null)}；filter ${结果.窗口?.页面?.根滤镜 ?? '未知'} | ${结果.判定?.登录页无灰滤镜 ? '通过' : '不通过'} |`,
   `| 静态基址 | 404 ${结果.静态基址?.资源404数 ?? '无'} 个；首个前缀 ${结果.静态基址?.首个基址前缀 ?? '无'}；${结果.静态基址?.说明 ?? '无'} | ${结果.静态基址?.资源404数 === 0 ? '通过' : '不通过'} |`,
   `| 桌面桥 | 存在 ${结果.桥?.存在}；保存 ${结果.桥?.调用?.假令牌写入}；读回 ${结果.桥?.调用?.读回一致}；清除 ${结果.桥?.调用?.清除后令牌为空}；恢复 ${结果.桥?.调用?.恢复一致} | ${结果.判定?.桌面桥 ? '通过' : '不通过'} |`,
   `| 错误 | console error ${结果.错误?.consoleError ?? '无'}；warning ${结果.错误?.consoleWarning ?? '无'}；pageerror ${结果.错误?.pageerror ?? '无'}；网络错误 ${结果.错误?.网络错误数 ?? '无'}（请求中止 ${结果.错误?.请求中止数 ?? '无'}） | ${结果.判定?.错误清零 ? '通过' : '不通过'} |`,

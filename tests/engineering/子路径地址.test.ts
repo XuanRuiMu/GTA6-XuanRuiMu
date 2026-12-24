@@ -46,7 +46,7 @@ test('子路径_vite 基址与开发代理同前缀', () => {
   assert.ok(配置.includes('[`${前缀}/world`]'));
   assert.ok(配置.includes('rewrite: 去前缀'));
   assert.ok(配置.includes("name: 'gta6认证代理'"));
-  assert.ok(配置.includes('plugins: [认证代理插件]'));
+  assert.ok(配置.includes('plugins: [vue(), 认证代理插件]'));
   assert.ok(配置.includes("认证路径.startsWith('/api/认证/')"));
 });
 

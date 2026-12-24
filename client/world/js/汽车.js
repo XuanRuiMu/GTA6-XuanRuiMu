@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { 城市统一量 } from './TSL材质.js';
+import { 街车驾驶座表 } from '../../../shared/domain/载具锚点.js';
 import { 广告文案, 车顶广告槽位 } from './广告文案.js';
 import {
   Fn,
@@ -81,6 +82,7 @@ const 商用涂装 = {
 const 车身规格表 = {
   sedan: {
     name: 'sedan',
+    driverSeat: 街车驾驶座表.sedan,
     zFront: 2.22,
     zRear: -2.28,
     wheelRadius: 0.35,
@@ -143,6 +145,7 @@ const 车身规格表 = {
   },
   suv: {
     name: 'suv',
+    driverSeat: 街车驾驶座表.suv,
     zFront: 2.32,
     zRear: -2.35,
     wheelRadius: 0.38,
@@ -206,6 +209,7 @@ const 车身规格表 = {
 };
 车身规格表.taxi = Object.assign({}, 车身规格表.sedan, {
   name: 'taxi',
+    driverSeat: 街车驾驶座表.taxi,
   halfWidth: [[2.22, 0.905], [1.4, 0.92], [0, 0.926], [-1.4, 0.924], [-2.28, 0.918]],
   sill: [[2.22, 0.275], [1.2, 0.25], [-1.2, 0.25], [-2.28, 0.3]],
   shoulder: [[2.22, 0.66], [1.75, 0.74], [1.4, 0.755], [0, 0.77], [-1.4, 0.78], [-2.28, 0.74]],
@@ -261,6 +265,7 @@ const 车身规格表 = {
 });
 车身规格表.pickup = {
   name: 'pickup',
+    driverSeat: 街车驾驶座表.pickup,
   zFront: 2.74,
   zRear: -2.94,
   wheelRadius: 0.435,
@@ -328,6 +333,7 @@ const 车身规格表 = {
 };
 车身规格表.van = {
   name: 'van',
+    driverSeat: 街车驾驶座表.van,
   zFront: 2.8,
   zRear: -3.08,
   wheelRadius: 0.38,
@@ -395,6 +401,7 @@ const 车身规格表 = {
 };
 车身规格表.minivan = {
   name: 'minivan',
+    driverSeat: 街车驾驶座表.minivan,
   zFront: 2.5,
   zRear: -2.67,
   wheelRadius: 0.37,

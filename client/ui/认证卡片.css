@@ -1,3 +1,7 @@
+#auth-screen [hidden] {
+  display: none !important;
+}
+
 #auth-screen {
   position: fixed;
   inset: 0;
@@ -41,7 +45,7 @@
   max-width: var(--认证-卡外宽);
   height: 100%;
   min-height: 0;
-  padding: 0 clamp(8px, 3.4vw, var(--认证-外横));
+  padding: 0 var(--认证-外横);
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
@@ -55,10 +59,10 @@
   flex-direction: column;
   font-family: var(--认证-正文字族);
   padding: var(--认证-段) var(--认证-内横);
-  background-color: var(--认证-面);
-  border: var(--认证-边宽) solid var(--认证-金-线);
+  background-color: var(--认证-卡-面);
+  border: var(--认证-边宽) solid var(--认证-卡-线);
   border-radius: var(--认证-卡圆角);
-  outline: var(--认证-边宽) solid var(--认证-金-线);
+  outline: var(--认证-边宽) solid var(--认证-卡-线);
   outline-offset: calc(var(--认证-内线偏移) * -1);
   box-shadow: var(--认证-卡影-登录);
   overflow: hidden;
@@ -82,7 +86,7 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--认证-卡圆角);
-  color: var(--认证-字-三);
+  color: var(--认证-卡-字-三);
   cursor: pointer;
   transition: color 0.2s var(--认证-曲线), border-color 0.2s var(--认证-曲线), background-color 0.2s var(--认证-曲线);
 }
@@ -107,32 +111,14 @@
 }
 
 .rz-卡关:hover {
-  color: var(--认证-字-主);
-  border-color: var(--认证-金-线);
-  background-color: var(--认证-金-平);
+  color: var(--认证-卡-字-主);
+  border-color: var(--认证-卡-线);
+  background-color: var(--认证-卡-淡);
 }
 
 .rz-卡关:focus-visible {
-  outline: var(--认证-聚焦-宽) solid var(--认证-聚焦);
+  outline: var(--认证-聚焦-宽) solid var(--认证-卡-聚焦);
   outline-offset: var(--认证-聚焦-偏移);
-}
-
-.rz-卷轴 {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 1px;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--认证-金-杆) 20%, var(--认证-金-杆) 80%, transparent);
-  z-index: 2;
-}
-
-.rz-卷轴-上 {
-  top: 0;
-}
-
-.rz-卷轴-下 {
-  bottom: 0;
 }
 
 .rz-ka::before {
@@ -143,7 +129,7 @@
   right: 7px;
   height: 14px;
   border-radius: 0 0 999px 999px;
-  background: repeating-conic-gradient(from 93deg at 50% 130%, var(--认证-金-光) 0deg 6deg, transparent 6deg 12deg);
+  background: repeating-conic-gradient(from 93deg at 50% 130%, var(--认证-卡-光) 0deg 6deg, transparent 6deg 12deg);
   pointer-events: none;
 }
 
@@ -175,7 +161,7 @@
   letter-spacing: 0.12em;
   text-indent: 0.12em;
   white-space: nowrap;
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
 }
 
 .rz-副 {
@@ -185,7 +171,7 @@
   line-height: 1.6;
   letter-spacing: 0.04em;
   text-indent: 0.04em;
-  color: var(--认证-字-次);
+  color: var(--认证-卡-字-次);
   text-align: center;
 }
 
@@ -215,7 +201,7 @@
   display: flex;
   gap: var(--认证-签距);
   margin-bottom: var(--认证-签下距);
-  border-bottom: 1px solid var(--认证-金-线);
+  border-bottom: 1px solid var(--认证-卡-线);
 }
 
 .rz-签钮 {
@@ -228,7 +214,7 @@
   padding: 0 4px;
   background: transparent;
   border: none;
-  color: var(--认证-字-三);
+  color: var(--认证-卡-字-三);
   font-family: 'Noto Serif SC', 'Source Han Serif SC', STSong, SimSun, serif;
   font-size: var(--认证-字号-中);
   font-weight: 400;
@@ -238,24 +224,21 @@
 }
 
 .rz-签钮.活 {
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
   font-weight: 700;
 }
 
-.rz-签线 {
+.rz-签钮.活::after {
+  content: '';
   position: absolute;
-  left: 0;
+  left: 50%;
   bottom: -1px;
-  width: calc(50% - var(--认证-签距) * 0.5);
+  width: 100%;
   height: 2px;
+  transform: translateX(-50%);
   border-radius: 1px;
-  background: var(--认证-金);
+  background: var(--认证-卡-主色);
   pointer-events: none;
-  transition: transform var(--认证-切换时长) var(--认证-曲线);
-}
-
-.rz-签.注 .rz-签线 {
-  transform: translateX(calc(100% + var(--认证-签距)));
 }
 
 .rz-错 {
@@ -265,31 +248,31 @@
   top: 0;
   z-index: 2;
   display: none;
-  align-items: flex-start;
+  flex-direction: column;
   gap: 12px;
-  min-height: var(--认证-错-高);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   margin: 8px 0 12px;
   padding: 12px;
-  background: var(--认证-面);
-  border: var(--认证-边宽) solid var(--认证-错-边);
-  border-left: var(--认证-错-线宽) solid var(--认证-错);
+  background: var(--认证-卡-面);
+  border-left: var(--认证-错-线宽) solid var(--认证-卡-错题);
   border-radius: 12px;
-  color: var(--认证-字-三);
+  color: var(--认证-卡-错文);
   font-size: var(--认证-字号-小);
   line-height: 1.5;
-  box-sizing: border-box;
+  text-align: left;
 }
 
 .rz-错.显 {
   display: flex;
 }
 
-.rz-错.成 {
-  color: var(--认证-字-次);
-}
-
-.rz-错.成 .rz-错-重 {
-  display: none;
+.rz-错-头 {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
 }
 
 .rz-错-图 {
@@ -299,10 +282,11 @@
   justify-content: center;
   width: var(--认证-错-图径);
   height: var(--认证-错-图径);
-  color: var(--认证-错);
+  color: var(--认证-卡-错题);
 }
 
 .rz-错-图 svg {
+  display: block;
   width: var(--认证-错-图径);
   height: var(--认证-错-图径);
 }
@@ -316,6 +300,8 @@
 }
 
 .rz-错-文 {
+  margin: 0;
+  color: var(--认证-卡-错题);
   font-family: inherit;
   font-size: var(--认证-字号-中);
   font-weight: 600;
@@ -323,42 +309,22 @@
   overflow-wrap: anywhere;
 }
 
-.rz-错:not(.成) .rz-错-文 {
-  color: var(--认证-错);
-}
-
 .rz-错-说明 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   margin: 0;
+  overflow: hidden;
+  color: var(--认证-卡-错文);
   font-size: var(--认证-字号-小);
+  font-weight: 400;
   line-height: 1.5;
-  color: var(--认证-错-副);
-}
-
-.rz-错.成 .rz-错-图,
-.rz-错.成 .rz-错-说明 {
-  display: none;
-}
-
-.rz-错.成 .rz-错-文 {
-  color: var(--认证-字-次);
-}
-
-.rz-错-重 {
-  flex: none;
-  align-self: flex-start;
-  min-height: var(--认证-触控);
-  margin: -10px -12px -10px 0;
-  padding: 0 12px;
-  background: transparent;
-  border: none;
-  color: var(--认证-错);
-  font-family: inherit;
-  font-size: var(--认证-字号-中);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
 }
 
 .rz-错-关 {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
@@ -368,10 +334,20 @@
   margin: 0 0 0 auto;
   padding: 0;
   background: transparent;
-  border: none;
+  border: 0;
   border-radius: var(--认证-卡圆角);
-  color: var(--认证-错-副);
+  color: var(--认证-卡-错文);
   cursor: pointer;
+}
+
+.rz-错-关::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--认证-触控);
+  height: var(--认证-触控);
+  transform: translate(-50%, -50%);
 }
 
 .rz-错-关 svg {
@@ -380,8 +356,55 @@
 }
 
 .rz-错-关:hover {
-  background: var(--认证-错-面);
-  color: var(--认证-错);
+  background: var(--认证-卡-错点);
+  color: var(--认证-卡-错题);
+}
+
+.rz-错-尾 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--认证-签距);
+  min-width: 0;
+}
+
+.rz-错-重 {
+  min-height: var(--认证-触控);
+  margin: 0 0 0 auto;
+  padding: var(--认证-签距) 12px;
+  background: var(--认证-卡-面);
+  border: var(--认证-边宽) solid var(--认证-卡-错边);
+  border-radius: var(--认证-卡圆角);
+  color: var(--认证-卡-错文);
+  font-family: inherit;
+  font-size: var(--认证-字号-小);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.18s var(--认证-曲线), border-color 0.18s var(--认证-曲线);
+}
+
+.rz-错-重:hover:not(:disabled) {
+  border-color: var(--认证-卡-错边);
+  background: var(--认证-卡-错点);
+}
+
+.rz-错-重:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.rz-错.成 {
+  border-left-color: var(--认证-卡-字-次);
+}
+
+.rz-错.成 .rz-错-文 {
+  color: var(--认证-卡-字-次);
+}
+
+.rz-错.成 .rz-错-图,
+.rz-错.成 .rz-错-说明,
+.rz-错.成 .rz-错-尾 {
+  display: none;
 }
 
 .rz-卷外 {
@@ -390,18 +413,6 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.rz-脚 {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 0 var(--认证-输入内距);
-}
-
-.rz-脚 > [hidden] {
-  display: none !important;
 }
 
 .rz-卷 {
@@ -427,7 +438,7 @@
   right: 0;
   bottom: 0;
   height: 28px;
-  background: linear-gradient(to bottom, transparent, var(--认证-面));
+  background: linear-gradient(to bottom, transparent, var(--认证-卡-面));
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.2s var(--认证-曲线);
@@ -459,7 +470,7 @@
   width: var(--认证-滚动宽);
   transform: translateX(-50%);
   border-radius: var(--认证-滚动圆角);
-  background: color-mix(in srgb, var(--认证-滚动色) 26%, transparent);
+  background: color-mix(in srgb, var(--认证-卡-滚动) 26%, transparent);
   pointer-events: auto;
   touch-action: none;
 }
@@ -480,7 +491,7 @@
   left: 0;
   width: 100%;
   border-radius: var(--认证-滚动圆角);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--认证-滚动色) 34%, transparent) 0%, var(--认证-滚动色) 50%, color-mix(in srgb, var(--认证-滚动色) 34%, transparent) 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--认证-卡-滚动) 34%, transparent) 0%, var(--认证-卡-滚动) 50%, color-mix(in srgb, var(--认证-卡-滚动) 34%, transparent) 100%);
   filter: brightness(0.76) saturate(0.8);
   pointer-events: auto;
   touch-action: none;
@@ -492,7 +503,7 @@
 .rz-滚块:hover,
 .rz-滚块:active {
   filter: brightness(1.2) saturate(1.18);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--认证-滚动色) 72%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--认证-卡-滚动) 72%, transparent);
 }
 
 .rz-滚箭 {
@@ -510,8 +521,8 @@
   left: 3px;
   width: 8px;
   height: 8px;
-  border-left: 2px solid var(--认证-滚动色);
-  border-top: 2px solid var(--认证-滚动色);
+  border-left: 2px solid var(--认证-卡-滚动);
+  border-top: 2px solid var(--认证-卡-滚动);
 }
 
 .rz-滚箭-上 {
@@ -614,15 +625,15 @@
   border: 0;
   border-bottom: var(--认证-边宽) solid transparent;
   border-radius: 0;
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
   font-family: inherit;
   font-size: var(--认证-输入字号);
   letter-spacing: 0.02em;
-  caret-color: var(--认证-字-次);
+  caret-color: var(--认证-卡-字-次);
   -webkit-appearance: none;
   appearance: none;
   box-shadow: none;
-  -webkit-text-fill-color: var(--认证-字-主);
+  -webkit-text-fill-color: var(--认证-卡-字-主);
   outline: none;
 }
 
@@ -641,14 +652,14 @@
   background-image:
     linear-gradient(
       to right,
-      color-mix(in srgb, var(--认证-聚焦) 10%, transparent),
-      color-mix(in srgb, var(--认证-聚焦) 26%, transparent),
-      color-mix(in srgb, var(--认证-聚焦) 44%, transparent),
-      color-mix(in srgb, var(--认证-聚焦) 62%, transparent),
-      color-mix(in srgb, var(--认证-聚焦) 80%, transparent),
-      color-mix(in srgb, var(--认证-聚焦) 98%, transparent)
+      color-mix(in srgb, var(--认证-卡-聚焦) 10%, transparent),
+      color-mix(in srgb, var(--认证-卡-聚焦) 26%, transparent),
+      color-mix(in srgb, var(--认证-卡-聚焦) 44%, transparent),
+      color-mix(in srgb, var(--认证-卡-聚焦) 62%, transparent),
+      color-mix(in srgb, var(--认证-卡-聚焦) 80%, transparent),
+      color-mix(in srgb, var(--认证-卡-聚焦) 98%, transparent)
     ),
-    linear-gradient(var(--认证-输入线), var(--认证-输入线));
+    linear-gradient(var(--认证-卡-输入线), var(--认证-卡-输入线));
   background-repeat: no-repeat, no-repeat;
   background-position: left bottom, left bottom;
   background-size: 0% 100%, 100% 100%;
@@ -671,8 +682,8 @@
   top: var(--认证-浮标距);
   padding: 0 4px;
   margin-left: -4px;
-  background-color: var(--认证-面);
-  color: var(--认证-字-次);
+  background-color: var(--认证-卡-面);
+  color: var(--认证-卡-字-次);
   font-size: var(--认证-输入字号);
   letter-spacing: 0.02em;
   pointer-events: none;
@@ -686,7 +697,7 @@
   top: var(--认证-浮标上浮);
   font-size: var(--认证-假字号);
   line-height: var(--认证-浮标行高);
-  color: var(--认证-字-次);
+  color: var(--认证-卡-字-次);
   letter-spacing: 0.12em;
 }
 
@@ -708,10 +719,10 @@
 .rz-域:-webkit-autofill,
 .rz-域:-webkit-autofill:hover,
 .rz-域:-webkit-autofill:focus {
-  -webkit-text-fill-color: var(--认证-字-主) !important;
-  caret-color: var(--认证-字-次) !important;
-  -webkit-box-shadow: inset 0 0 0 1000px var(--认证-面) !important;
-  box-shadow: inset 0 0 0 1000px var(--认证-面) !important;
+  -webkit-text-fill-color: var(--认证-卡-字-主) !important;
+  caret-color: var(--认证-卡-字-次) !important;
+  -webkit-box-shadow: inset 0 0 0 1000px var(--认证-卡-面) !important;
+  box-shadow: inset 0 0 0 1000px var(--认证-卡-面) !important;
 }
 
 .rz-域::-ms-reveal,
@@ -731,12 +742,12 @@
   background: transparent;
   border: none;
   border-radius: var(--认证-卡圆角);
-  color: var(--认证-字-次);
+  color: var(--认证-卡-字-次);
   transition: color 0.2s var(--认证-曲线);
 }
 
 .rz-眼:hover {
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
 }
 
 .rz-眼 svg.隐藏 {
@@ -760,9 +771,9 @@
   min-height: var(--认证-触控);
   padding: 0 12px;
   background: transparent;
-  border: 1px solid var(--认证-金);
+  border: 1px solid var(--认证-卡-主色);
   border-radius: var(--认证-卡圆角);
-  color: var(--认证-字-次);
+  color: var(--认证-卡-字-次);
   font-family: inherit;
   font-size: var(--认证-字号-中);
   font-weight: 400;
@@ -772,13 +783,13 @@
 }
 
 .rz-码钮:hover:not(:disabled) {
-  background: var(--认证-金-平);
-  color: var(--认证-字-主);
+  background: var(--认证-卡-淡);
+  color: var(--认证-卡-字-主);
 }
 
 .rz-码钮:disabled {
-  color: var(--认证-字-三);
-  border-color: var(--认证-金-线);
+  color: var(--认证-卡-字-三);
+  border-color: var(--认证-卡-线);
   cursor: not-allowed;
 }
 
@@ -814,67 +825,111 @@
 }
 
 .rz-选 {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  gap: var(--认证-签距);
   min-height: var(--认证-触控);
-  color: var(--认证-字-三);
+  color: var(--认证-卡-字-三);
   font-size: var(--认证-字号-小);
   white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
   transition: color 0.2s var(--认证-曲线);
 }
 
 .rz-选:hover {
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
 }
 
 .rz-选输入 {
   position: absolute;
-  width: 0;
-  height: 0;
+  width: 1px;
+  height: 1px;
   margin: 0;
   opacity: 0;
+  pointer-events: none;
+}
+
+.rz-选框 {
+  box-sizing: border-box;
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--认证-勾选尺寸);
+  height: var(--认证-勾选尺寸);
+  border: var(--认证-勾选边宽) solid var(--认证-勾选边);
+  border-radius: var(--认证-勾选圆角);
+  background: transparent;
+  color: var(--认证-勾选蓝-勾);
+  transition:
+    background-color var(--认证-勾选过渡) var(--认证-勾选曲线),
+    border-color var(--认证-勾选过渡) var(--认证-勾选曲线);
+}
+
+.rz-选框::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--认证-触控);
+  height: var(--认证-触控);
+  transform: translate(-50%, -50%);
+}
+
+.rz-框-粉 {
+  color: var(--认证-勾选粉-勾);
+}
+
+.rz-选:where(:hover) .rz-框-蓝 {
+  border-color: var(--认证-勾选边-悬);
+  background: var(--认证-勾选悬-底);
+}
+
+.rz-选:where(:hover) .rz-框-粉 {
+  border-color: var(--认证-勾选粉-边);
+  background: var(--认证-勾选粉-悬-底);
+}
+
+.rz-选输入:checked + .rz-框-蓝 {
+  border-color: var(--认证-勾选蓝-边);
+  background: var(--认证-勾选蓝-底);
+}
+
+.rz-选输入:checked + .rz-框-粉 {
+  border-color: var(--认证-勾选粉-边);
+  background: var(--认证-勾选粉-底);
+}
+
+.rz-勾 {
+  display: block;
+  width: var(--认证-勾尺寸);
+  height: var(--认证-勾尺寸);
+  opacity: 0;
+  transition: opacity var(--认证-勾选过渡) var(--认证-勾选曲线);
+}
+
+.rz-勾 path {
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset var(--认证-勾选过渡) var(--认证-勾选曲线);
+}
+
+.rz-选输入:checked + .rz-选框 .rz-勾 {
+  opacity: 1;
+}
+
+.rz-选输入:checked + .rz-选框 .rz-勾 path {
+  stroke-dashoffset: 0;
 }
 
 .rz-选文 {
-  position: relative;
-  padding-left: var(--认证-选文缩进);
   line-height: 1;
 }
 
-.rz-选文::before {
-  content: '';
-  box-sizing: border-box;
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: var(--认证-勾选尺寸);
-  height: var(--认证-勾选尺寸);
-  transform: translateY(-50%);
-  border: 1px solid var(--认证-金);
-  border-radius: 4px;
-  background: transparent;
-  transition: background-color 0.2s var(--认证-曲线), border-color 0.2s var(--认证-曲线);
-}
-
-.rz-选文.勾::before {
-  background: var(--认证-金);
-  border-color: var(--认证-金-深);
-}
-
-.rz-选文.勾::after {
-  content: '';
-  position: absolute;
-  left: calc(var(--认证-勾选尺寸) / 2);
-  top: 50%;
-  width: 4px;
-  height: 8px;
-  border: solid var(--认证-墨);
-  border-width: 0 2px 2px 0;
-  transform: translate(-50%, -50%) rotate(45deg);
-}
-
-.rz-选输入:focus-visible + .rz-选文::before {
-  outline: var(--认证-聚焦-宽) solid var(--认证-聚焦);
+.rz-选输入:focus-visible + .rz-选框 {
+  outline: var(--认证-聚焦-宽) solid var(--认证-卡-聚焦);
   outline-offset: var(--认证-聚焦-偏移);
 }
 
@@ -888,8 +943,10 @@
 .rz-眼:focus-visible,
 .rz-历钮:focus-visible,
 .rz-角色钮:focus-visible,
+.rz-救上:focus-visible,
+.rz-救返回:focus-visible,
 .rz-选:focus-visible {
-  outline: var(--认证-聚焦-宽) solid var(--认证-聚焦);
+  outline: var(--认证-聚焦-宽) solid var(--认证-卡-聚焦);
   outline-offset: var(--认证-聚焦-偏移);
 }
 
@@ -904,7 +961,7 @@
   padding: 0;
   background: none;
   border: none;
-  color: var(--认证-字-次);
+  color: var(--认证-卡-字-次);
   font-family: inherit;
   font-size: var(--认证-字号-小);
   text-decoration: underline;
@@ -914,7 +971,7 @@
 }
 
 .rz-忘:hover {
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
 }
 
 .rz-角色 {
@@ -927,9 +984,9 @@
 .rz-角色钮 {
   min-height: var(--认证-触控);
   background: transparent;
-  border: 1px solid var(--认证-金-线);
+  border: 1px solid var(--认证-卡-线);
   border-radius: var(--认证-卡圆角);
-  color: var(--认证-字-三);
+  color: var(--认证-卡-字-三);
   font-family: 'Noto Serif SC', 'Source Han Serif SC', STSong, SimSun, serif;
   font-size: var(--认证-字号-小);
   letter-spacing: 0.16em;
@@ -938,13 +995,13 @@
 }
 
 .rz-角色钮:hover {
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
 }
 
 .rz-角色钮.活 {
-  background: var(--认证-金-平);
-  border-color: var(--认证-金);
-  color: var(--认证-字-主);
+  background: var(--认证-卡-淡);
+  border-color: var(--认证-卡-主色);
+  color: var(--认证-卡-字-主);
   font-weight: 700;
 }
 
@@ -955,48 +1012,53 @@
   width: 100%;
   min-height: var(--认证-触控);
   padding: 12px 24px;
-  background: linear-gradient(180deg, var(--认证-金-亮), var(--认证-金));
-  border: 1px solid var(--认证-金-深);
+  background: linear-gradient(180deg, var(--认证-卡-主色-亮), var(--认证-卡-主色));
+  border: 1px solid var(--认证-卡-主色-深);
   border-radius: var(--认证-卡圆角);
-  color: var(--认证-墨);
+  color: var(--认证-卡-墨);
   font-family: 'Noto Serif SC', 'Source Han Serif SC', STSong, SimSun, serif;
   font-size: var(--认证-字号-中);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-indent: 0.08em;
   margin-bottom: var(--认证-主钮下距);
-  box-shadow: 0 4px 10px var(--外观-影-14), 0 1px 2px var(--外观-影-15);
+  box-shadow: var(--认证-卡-影-主钮);
   transition: filter 0.2s var(--认证-曲线), transform 0.2s var(--认证-曲线), box-shadow 0.2s var(--认证-曲线);
 }
 
 .rz-主钮:hover:not(:disabled) {
   filter: brightness(1.04);
-  box-shadow: 0 6px 14px var(--外观-影-16), 0 1px 2px var(--外观-影-15);
+  box-shadow: var(--认证-卡-影-主钮-悬);
 }
 
 .rz-主钮:active:not(:disabled) {
   transform: translateY(1px);
   filter: brightness(0.96);
-  box-shadow: 0 2px 6px var(--外观-影-17);
+  box-shadow: var(--认证-卡-影-主钮-按);
 }
 
 .rz-主钮:disabled {
-  background: var(--认证-金-平);
-  border-color: var(--认证-金-线);
-  color: var(--认证-字-三);
+  background: var(--认证-卡-淡);
+  background-image: none;
+  border-color: var(--认证-卡-线);
+  color: var(--认证-卡-字-三);
+  opacity: 1;
+  transform: none;
   cursor: not-allowed;
   box-shadow: none;
 }
 
 .rz-主钮[aria-busy='true'] {
   background: transparent;
-  border-color: var(--认证-金);
-  color: var(--认证-字-主);
+  background-image: none;
+  border-color: var(--认证-卡-主色);
+  color: var(--认证-卡-字-主);
+  filter: none;
   box-shadow: none;
 }
 
 .rz-主钮[aria-busy='true']:hover:not(:disabled) {
-  background: var(--认证-金-平);
+  background: var(--认证-卡-淡);
 }
 
 .rz-另钮 {
@@ -1007,7 +1069,7 @@
   padding: 6px 0;
   background: transparent;
   border: none;
-  color: var(--认证-字-次);
+  color: var(--认证-卡-字-次);
   font-family: inherit;
   font-size: var(--认证-字号-小);
   line-height: 1.5;
@@ -1017,7 +1079,7 @@
 }
 
 .rz-另钮:hover {
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
 }
 
 .rz-醒 {
@@ -1025,32 +1087,36 @@
   font-size: var(--认证-字号-中);
   font-weight: 700;
   line-height: 1.4;
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
 }
 
 .rz-提示 {
   margin: 8px 0 0;
   font-size: var(--认证-字号-中);
   line-height: 1.6;
-  color: var(--认证-字-三);
+  color: var(--认证-卡-字-三);
 }
 
 .rz-约 {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  margin: 24px 0;
+  gap: var(--认证-签距);
+  margin: var(--认证-段外) 0;
+  font-size: var(--认证-字号-小);
+  color: var(--认证-卡-字-三);
 }
 
 .rz-约框 {
   position: relative;
   flex: none;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   width: var(--认证-勾选尺寸);
   height: var(--认证-勾选尺寸);
+  cursor: pointer;
+  user-select: none;
 }
 
 .rz-约框::before {
@@ -1064,19 +1130,33 @@
 }
 
 .rz-约框 input {
-  position: relative;
-  display: block;
-  width: var(--认证-勾选尺寸);
-  height: var(--认证-勾选尺寸);
+  position: absolute;
+  width: 1px;
+  height: 1px;
   margin: 0;
-  accent-color: var(--认证-金);
-  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rz-约框 .rz-选框 {
+  width: 100%;
+  height: 100%;
+}
+
+.rz-约:where(:hover) .rz-框-蓝 {
+  border-color: var(--认证-勾选边-悬);
+  background: var(--认证-勾选悬-底);
+}
+
+.rz-约:where(:hover) .rz-框-粉 {
+  border-color: var(--认证-勾选粉-边);
+  background: var(--认证-勾选粉-悬-底);
 }
 
 .rz-约文 {
   font-size: var(--认证-字号-小);
   line-height: 1.5;
-  color: var(--认证-字-三);
+  color: var(--认证-卡-字-三);
   text-align: center;
 }
 
@@ -1086,7 +1166,7 @@
   padding: 0;
   background: none;
   border: none;
-  color: var(--认证-字-次);
+  color: var(--认证-卡-字-次);
   font: inherit;
   line-height: inherit;
   vertical-align: baseline;
@@ -1106,7 +1186,7 @@
 }
 
 .rz-约链:hover {
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
 }
 
 .rz-选钮 {
@@ -1117,7 +1197,7 @@
   padding: var(--认证-输入上距) 0 var(--认证-输入下距);
   background: transparent;
   border: none;
-  color: var(--认证-字-次);
+  color: var(--认证-卡-字-次);
   font-family: inherit;
   font-size: var(--认证-输入字号);
   line-height: normal;
@@ -1129,7 +1209,7 @@
 }
 
 .rz-选钮:hover {
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
 }
 
 .rz-选钮 svg {
@@ -1147,7 +1227,7 @@
   flex: none;
   padding-top: var(--认证-输入上距);
   padding-bottom: var(--认证-输入下距);
-  color: var(--认证-字-次);
+  color: var(--认证-卡-字-次);
   font-size: var(--认证-输入字号);
   font-variant-numeric: tabular-nums;
   line-height: normal;
@@ -1166,7 +1246,7 @@
   white-space: nowrap;
   background: transparent;
   border: none;
-  color: var(--认证-字-次);
+  color: var(--认证-卡-字-次);
   font-family: inherit;
   font-size: var(--认证-字号-小);
   line-height: 1.5;
@@ -1178,7 +1258,7 @@
 }
 
 .rz-区入口:hover {
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
 }
 
 .rz-历钮 {
@@ -1186,21 +1266,24 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--认证-触控);
-  height: var(--认证-触控);
-  margin-bottom: 4px;
+  width: var(--认证-历-钮);
+  height: var(--认证-历-钮);
+  margin-left: auto;
+  padding: 8px;
   background: transparent;
   border: none;
-  color: var(--认证-字-次);
+  color: inherit;
+  opacity: 0.62;
 }
 
-.rz-历钮:hover {
-  color: var(--认证-字-主);
+.rz-历钮:hover,
+.rz-历钮:focus-visible {
+  opacity: 1;
 }
 
 .rz-历钮 svg {
-  width: 18px;
-  height: 18px;
+  width: 100%;
+  height: 100%;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
@@ -1208,44 +1291,48 @@
   stroke-linejoin: round;
 }
 
-.rz-浮层 {
+.rz-区号-浮层 {
   position: fixed;
   z-index: var(--认证-浮层级);
-  max-height: calc(100dvh - 48px);
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 208px;
+  max-height: 272px;
   padding: 6px;
-  background: var(--认证-面);
-  border: 1px solid var(--认证-金-线);
+  background: var(--认证-卡-面);
+  border: var(--认证-边宽) solid var(--认证-卡-线);
   border-radius: var(--认证-卡圆角);
-  box-shadow: var(--认证-浮影);
+  box-shadow: var(--认证-区号-浮影);
   overflow: hidden;
 }
 
-.rz-列 {
-  width: 312px;
-  height: 272px;
+.rz-区号-遮罩 {
+  position: fixed;
+  inset: 0;
+  z-index: var(--认证-浮层级);
+  background: transparent;
 }
 
-.rz-搜 {
+.rz-区号-搜索 {
   flex: none;
+  box-sizing: border-box;
   width: 100%;
   padding: 6px 8px;
-  background: var(--外观-面-200);
-  border: 1px solid var(--认证-金-线);
+  background: var(--认证-区号-搜底);
+  border: var(--认证-边宽) solid var(--认证-卡-线);
   border-radius: var(--认证-输入圆角);
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
   font-family: inherit;
   font-size: var(--认证-字号-小);
   outline: none;
 }
 
-.rz-搜:focus {
-  border-color: var(--认证-金);
+.rz-区号-搜索:focus {
+  border-color: var(--认证-卡-主色);
 }
 
-.rz-项 {
+.rz-区号-列表 {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1255,31 +1342,58 @@
   overscroll-behavior: contain;
 }
 
-.rz-项钮 {
+.rz-区号-选项 {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--认证-签距);
   width: 100%;
   min-height: 32px;
   padding: 6px 8px;
   background: transparent;
   border: none;
   border-radius: 4px;
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
   font-family: inherit;
   font-size: var(--认证-字号-小);
   text-align: left;
+  cursor: pointer;
+  transition: background-color 0.18s var(--认证-曲线);
 }
 
-.rz-项钮:hover,
-.rz-项钮.活 {
-  background: var(--认证-金-平);
+.rz-区号-选项:hover,
+.rz-区号-选项.rz-区号-高亮,
+.rz-区号-选项[aria-selected='true'] {
+  background: var(--认证-卡-淡);
 }
 
-.rz-项空 {
-  padding: 8px;
-  color: var(--认证-字-三);
+.rz-区号-选项[aria-selected='true'] {
+  font-weight: 600;
+}
+
+.rz-区号-选项-号 {
+  flex: none;
+  min-width: calc(var(--认证-输入字号) * 2.4);
+  font-variant-numeric: tabular-nums;
+}
+
+.rz-区号-选项-名 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--认证-卡-字-次);
+}
+
+.rz-区号-选项[aria-selected='true'] .rz-区号-选项-名 {
+  color: var(--认证-卡-字-主);
+}
+
+.rz-区号-空 {
+  margin: 0;
+  padding: 12px 8px;
+  color: var(--认证-卡-字-次);
   font-size: var(--认证-字号-小);
+  text-align: center;
 }
 
 .rz-生日 {
@@ -1297,11 +1411,11 @@
   border-bottom: var(--认证-边宽) solid transparent;
   border-radius: 0;
   background-color: transparent;
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
   font-family: inherit;
   font-size: var(--认证-生日-字号);
-  letter-spacing: 0.06em;
-  caret-color: var(--认证-字-次);
+  letter-spacing: 0.02em;
+  caret-color: var(--认证-卡-字-次);
   -webkit-text-fill-color: inherit;
   text-align: center;
   appearance: none;
@@ -1319,14 +1433,14 @@
 }
 
 .rz-生日段.错 {
-  border-bottom-color: var(--认证-错);
+  border-bottom-color: var(--认证-卡-警示);
 }
 
 .rz-生日隔 {
   flex-shrink: 0;
-  color: var(--认证-字-主);
+  color: var(--认证-卡-字-主);
   font-size: var(--认证-生日-字号);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
 }
 
 .rz-历遮 {
@@ -1368,7 +1482,7 @@
   justify-content: center;
   width: var(--认证-历-钮);
   height: var(--认证-历-钮);
-  padding: 5px;
+  padding: 8px;
   background-color: transparent;
   border: none;
   border-radius: var(--认证-历-圆角);
@@ -1387,7 +1501,7 @@
 }
 
 .rz-历翻:focus-visible {
-  outline: var(--认证-聚焦-宽) solid var(--认证-聚焦);
+  outline: var(--认证-聚焦-宽) solid var(--认证-卡-聚焦);
   outline-offset: var(--认证-聚焦-偏移);
 }
 
@@ -1447,7 +1561,7 @@
 }
 
 .rz-历日:focus-visible {
-  outline: var(--认证-聚焦-宽) solid var(--认证-聚焦);
+  outline: var(--认证-聚焦-宽) solid var(--认证-卡-聚焦);
   outline-offset: calc(var(--认证-聚焦-偏移) * -1);
 }
 
@@ -1470,7 +1584,7 @@
   width: var(--认证-历-今点);
   height: var(--认证-历-今点);
   border-radius: 50%;
-  background: var(--认证-金);
+  background: var(--认证-卡-今点);
 }
 
 .rz-历日[aria-disabled='true'] {
@@ -1506,7 +1620,7 @@
 }
 
 .rz-历脚钮:focus-visible {
-  outline: var(--认证-聚焦-宽) solid var(--认证-聚焦);
+  outline: var(--认证-聚焦-宽) solid var(--认证-卡-聚焦);
   outline-offset: var(--认证-聚焦-偏移);
 }
 
@@ -1517,13 +1631,6 @@
   font-weight: 700;
 }
 
-.rz-遮 {
-  position: fixed;
-  inset: 0;
-  z-index: var(--认证-浮层级);
-  background: transparent;
-}
-
 .rz-模 {
   position: fixed;
   inset: 0;
@@ -1531,8 +1638,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: var(--认证-段外);
   background: var(--认证-遮罩);
+  backdrop-filter: var(--认证-模糊);
+  -webkit-backdrop-filter: var(--认证-模糊);
   overscroll-behavior: contain;
 }
 
@@ -1541,15 +1650,63 @@
 }
 
 .rz-模.开 {
-  animation: rz-淡入 var(--认证-动效) var(--认证-曲线) both;
+  animation: rz-遮罩入 var(--认证-浮动效) var(--认证-遮罩曲线) both;
 }
 
-@keyframes rz-淡入 {
+.rz-模.开 .rz-窗 {
+  animation: rz-窗入 var(--认证-浮动效) var(--认证-浮曲线) both;
+}
+
+.rz-模.收 {
+  animation: rz-遮罩出 var(--认证-浮动效) var(--认证-遮罩曲线) both;
+  pointer-events: none;
+}
+
+.rz-模.收 .rz-窗 {
+  animation: rz-窗出 var(--认证-浮动效) var(--认证-浮曲线) both;
+}
+
+@keyframes rz-遮罩入 {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes rz-窗入 {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: perspective(500px) rotateX(-20deg) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: perspective(500px) rotateX(0deg) scale(1);
+  }
+}
+
+@keyframes rz-遮罩出 {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes rz-窗出 {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: perspective(500px) rotateX(0deg) scale(1);
+  }
+  to {
+    opacity: 0;
+    filter: blur(4px);
+    transform: perspective(500px) rotateX(-20deg) scale(0.8);
   }
 }
 
@@ -1565,16 +1722,18 @@
   max-height: calc(100dvh - 96px);
   background: var(--认证-浮面);
   border: 1px solid var(--认证-浮边);
-  border-radius: 16px;
+  border-radius: var(--认证-浮圆角);
   box-shadow: var(--认证-浮影);
+  backdrop-filter: var(--认证-模糊);
+  -webkit-backdrop-filter: var(--认证-模糊);
   color: var(--外观-字-24);
   overflow: hidden;
 }
 
 .rz-窗.窄 {
   max-width: 420px;
-  padding: 24px;
-  border-radius: 16px;
+  padding: var(--认证-段外);
+  border-radius: var(--认证-浮圆角);
 }
 
 .rz-窗头 {
@@ -1643,17 +1802,37 @@
 }
 
 .rz-关:hover {
-  background: var(--外观-面-136);
-  border-color: var(--认证-金-线);
-  color: var(--认证-字-主);
+  background: var(--认证-浮悬底);
+  border-color: transparent;
+  color: var(--认证-浮题);
 }
 
 .rz-窗身 {
   flex: 1;
   min-height: 0;
-  padding: 24px;
+  padding: var(--认证-段外);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--认证-浮滚块) var(--认证-浮滚轨);
+}
+
+.rz-窗身::-webkit-scrollbar {
+  width: var(--认证-浮滚宽);
+}
+
+.rz-窗身::-webkit-scrollbar-track {
+  background: var(--认证-浮滚轨);
+  border-radius: var(--认证-浮滚圆角);
+}
+
+.rz-窗身::-webkit-scrollbar-thumb {
+  background: var(--认证-浮滚块);
+  border-radius: var(--认证-浮滚圆角);
+}
+
+.rz-窗身::-webkit-scrollbar-thumb:hover {
+  background: var(--认证-浮滚块-悬);
 }
 
 .rz-窗脚 {
@@ -1722,8 +1901,8 @@
   font-family: inherit;
   min-height: var(--认证-触控);
   padding: 12px 24px;
-  background: var(--外观-字-01);
-  border: 1px solid var(--外观-字-01);
+  background: var(--认证-浮题);
+  border: 1px solid var(--认证-浮题);
   border-radius: 12px;
   color: var(--外观-字-127);
   font-size: var(--认证-字号-中);
@@ -1735,48 +1914,264 @@
   filter: brightness(0.92);
 }
 
-.rz-验图 {
+.rz-人机 {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 420px;
+  max-height: calc(100dvh - var(--认证-人机-内距) * 2);
+  padding: var(--认证-人机-内距);
+  overflow: hidden;
+  background: var(--认证-浮面);
+  border: var(--认证-边宽) solid var(--认证-浮边);
+  border-radius: var(--认证-浮圆角);
+  box-shadow: var(--认证-浮影);
+  color: var(--认证-浮文);
+  backdrop-filter: var(--认证-模糊);
+  -webkit-backdrop-filter: var(--认证-模糊);
+  outline: none;
+}
+
+.rz-模.开 .rz-人机 {
+  animation: rz-人机入 var(--认证-浮动效) var(--认证-浮曲线) both;
+}
+
+.rz-模.收 .rz-人机 {
+  animation: rz-人机出 var(--认证-浮动效) var(--认证-浮曲线) both;
+}
+
+@keyframes rz-人机入 {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rz-人机出 {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96) translateY(16px);
+  }
+}
+
+.rz-人机头 {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 6px;
+}
+
+.rz-人机头 .rz-关 {
+  margin: -4px -4px 0 0;
+  color: var(--认证-卡-次文);
+  transition: color 0.18s var(--认证-曲线), background-color 0.18s var(--认证-曲线), border-color 0.18s var(--认证-曲线);
+}
+
+.rz-人机头 .rz-关:hover {
+  background: var(--认证-人机-悬底);
+  border-color: var(--认证-卡-线);
+  color: var(--认证-浮题);
+}
+
+.rz-人机头 .rz-关:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rz-人机表单 {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--认证-签距);
+}
+
+.rz-人机身 {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--认证-签距);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rz-人机说明 {
+  margin: 0 0 var(--认证-签距);
+  font-size: var(--认证-字号-中);
+  line-height: 1.6;
+  color: var(--认证-卡-次文);
+}
+
+.rz-人机图区 {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  min-height: 92px;
-  margin: 16px 0;
-  padding: 8px;
-  background: var(--外观-面-202);
-  border: 1px solid var(--认证-金-线);
+  min-height: 96px;
+  margin-bottom: var(--认证-签距);
+  padding: var(--认证-签距);
+  background: var(--认证-人机-面);
+  border: var(--认证-边宽) solid var(--认证-人机-线);
   border-radius: var(--认证-卡圆角);
+  overflow: hidden;
   cursor: pointer;
+  transition: border-color 0.18s var(--认证-曲线);
 }
 
-.rz-验图 img {
+.rz-人机图区:hover,
+.rz-人机图区:focus-visible {
+  border-color: var(--认证-卡-主色);
+  outline: none;
+}
+
+.rz-人机图区 img {
   display: block;
-  max-width: 100%;
+  width: 100%;
+  max-width: 360px;
   height: auto;
   user-select: none;
+  -webkit-user-drag: none;
+  transition: opacity 0.18s var(--认证-曲线);
 }
 
-.rz-验图 span {
-  color: var(--认证-字-三);
-  font-size: var(--认证-字号-小);
+.rz-人机图区.加载 img {
+  opacity: 0.35;
 }
 
-.rz-验文 {
-  margin: 0 0 12px;
-  color: var(--认证-字-三);
+.rz-人机占位 {
+  margin: 0;
+  padding: 16px;
   font-size: var(--认证-字号-中);
-  line-height: 1.6;
+  color: var(--认证-卡-次文);
+  text-align: center;
 }
 
-.rz-验钮行 {
+.rz-人机刷新 {
+  position: absolute;
+  inset: auto 0 var(--认证-签距);
+  font-size: var(--认证-字号-小);
+  color: var(--认证-卡-主色-亮);
+  text-align: center;
+}
+
+.rz-人机标签 {
+  padding-left: 2px;
+  font-size: var(--认证-字号-小);
+  line-height: 1.5;
+  color: var(--认证-卡-次文);
+}
+
+.rz-人机框 {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 16px;
+  background: var(--认证-人机-底);
+  border: var(--认证-边宽) solid var(--认证-人机-线);
+  border-radius: var(--认证-卡圆角);
+  color: var(--认证-卡-字-主);
+  font-family: inherit;
+  font-size: var(--认证-输入字号);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  outline: none;
+  transition: border-color 0.18s var(--认证-曲线), box-shadow 0.18s var(--认证-曲线);
+}
+
+.rz-人机框::placeholder {
+  letter-spacing: normal;
+}
+
+.rz-人机框:focus {
+  border-color: var(--认证-人机-亮边);
+  box-shadow: 0 0 0 1px var(--认证-人机-亮边);
+}
+
+.rz-人机错 {
+  margin: 0;
+  font-size: var(--认证-字号-小);
+  line-height: 1.5;
+  color: var(--认证-人机-错);
+}
+
+.rz-人机错[hidden] {
+  display: none !important;
+}
+
+.rz-人机钮行 {
   display: flex;
+  flex: none;
+  align-items: stretch;
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 4px;
 }
 
-.rz-验钮行 > * {
+.rz-人机换,
+.rz-人机确认 {
+  min-height: var(--认证-触控);
+  padding: 10px 16px;
+  border-radius: var(--认证-卡圆角);
+  font-family: inherit;
+  font-size: var(--认证-字号-中);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: filter 0.18s var(--认证-曲线), transform 0.18s var(--认证-曲线), background-color 0.18s var(--认证-曲线), border-color 0.18s var(--认证-曲线), color 0.18s var(--认证-曲线);
+}
+
+.rz-人机换 {
+  flex: none;
+  background: transparent;
+  border: var(--认证-边宽) solid var(--认证-人机-线);
+  color: var(--认证-卡-次文);
+}
+
+.rz-人机换:hover:not(:disabled) {
+  background: var(--认证-卡-错点);
+  border-color: var(--认证-卡-主色);
+  color: var(--认证-浮题);
+}
+
+.rz-人机确认 {
   flex: 1;
-  margin-top: 0;
+  min-width: 0;
+  background: linear-gradient(180deg, var(--认证-卡-主色-亮), var(--认证-卡-主色));
+  border: var(--认证-边宽) solid var(--认证-卡-主色-深);
+  color: var(--认证-卡-墨);
+  box-shadow: var(--认证-卡-影-主钮);
+}
+
+.rz-人机确认:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.rz-人机确认:active:not(:disabled) {
+  filter: brightness(0.96);
+  transform: translateY(1px);
+}
+
+.rz-人机换:disabled,
+.rz-人机确认:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.rz-人机换:focus-visible,
+.rz-人机确认:focus-visible {
+  outline: var(--认证-聚焦-宽) solid var(--认证-卡-聚焦);
+  outline-offset: var(--认证-聚焦-偏移);
 }
 
 @media (max-height: 960px) {
@@ -1839,6 +2234,15 @@
 @media (max-width: 767px) {
   :root {
     --认证-内横: 16px;
+    --认证-人机-内距: 16px;
+  }
+
+  .rz-带 {
+    padding: 24px 0;
+  }
+
+  .rz-wai {
+    padding: 0 16px;
   }
 
   .rz-窗头,
@@ -1850,8 +2254,8 @@
     padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
   }
 
-  .rz-列 {
-    width: min(312px, calc(100vw - 24px));
+  .rz-区号-浮层 {
+    min-width: min(208px, calc(100vw - 24px));
   }
 
   .rz-记行 {
@@ -1859,9 +2263,9 @@
   }
 }
 
-@media (max-width: 420px) {
-  :root {
-    --认证-内横: 14px;
+@media (max-width: 380px) {
+  .rz-wai {
+    padding: 0 8px;
   }
 }
 
@@ -1877,14 +2281,289 @@
   .rz-码钮,
   .rz-眼,
   .rz-选,
-  .rz-选文::before,
+  .rz-选框,
+  .rz-勾,
+  .rz-勾 path,
   .rz-忘,
+  .rz-救步项,
+  .rz-救上,
+  .rz-救返回,
+  .rz-区号-选项,
   .rz-主位::after,
   .rz-手,
+  .rz-窗,
   .rz-模 {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.rz-wai.窄卡 {
+  max-width: var(--认证-找外宽);
+}
+
+#rz-card[data-认证模式='找回'] .rz-头,
+#rz-card[data-认证模式='找回'] .rz-签 {
+  display: none;
+}
+
+#rz-card[data-认证模式='找回'] .rz-滚箭 {
+  display: none;
+}
+
+#rz-card[data-认证模式='找回'] .rz-滚轨 {
+  top: 2px;
+  bottom: 2px;
+}
+
+.rz-救 {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.rz-救头 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--认证-段外);
+}
+
+.rz-救图 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--认证-找-图);
+  height: var(--认证-找-图);
+  background: var(--认证-卡-淡);
+  border: 1px solid var(--认证-卡-线);
+  border-radius: 50%;
+  font-size: var(--认证-找-图字号);
+  line-height: 1;
+}
+
+.rz-救题 {
+  margin: 0;
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', STSong, SimSun, serif;
+  font-size: var(--认证-找-题字号);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.12em;
+  text-indent: 0.12em;
+  color: var(--认证-卡-字-主);
+}
+
+.rz-救副 {
+  margin: 0;
+  font-size: var(--认证-字号-小);
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  text-indent: 0.06em;
+  color: var(--认证-卡-字-次);
+  text-align: center;
+}
+
+.rz-救步 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--认证-找-步距);
+  margin: 0 0 var(--认证-找-步下距);
+  padding: 0;
+  list-style: none;
+}
+
+.rz-救步项 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: var(--认证-找-步线);
+  border-bottom: var(--认证-找-步线) solid transparent;
+  font-size: var(--认证-字号-小);
+  color: var(--认证-卡-字-三);
+  transition: color 0.18s var(--认证-曲线), border-color 0.18s var(--认证-曲线);
+}
+
+.rz-救步项.活 {
+  color: var(--认证-卡-字-主);
+  font-weight: 700;
+  border-bottom-color: var(--认证-卡-主色);
+}
+
+.rz-救步项.过 {
+  color: var(--认证-卡-字-次);
+}
+
+.rz-救序号 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--认证-找-序号);
+  height: var(--认证-找-序号);
+  flex-shrink: 0;
+  border: 0.5px solid currentColor;
+  border-radius: 50%;
+  font-size: var(--认证-字号-小);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.rz-救流程,
+.rz-救成 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--认证-段外);
+}
+
+.rz-救流程[hidden],
+.rz-救步[hidden],
+.rz-救成[hidden],
+.rz-救体[hidden],
+.rz-救提示[hidden],
+.rz-救返回[hidden],
+.rz-救头[hidden] {
+  display: none !important;
+}
+
+.rz-救说明 {
+  margin: 0;
+  font-size: var(--认证-字号-小);
+  font-weight: 400;
+  line-height: 1.7;
+  color: var(--认证-卡-字-三);
+}
+
+.rz-救体 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--认证-段外);
+}
+
+.rz-救字段 {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rz-救提示 {
+  margin: 0;
+  font-size: var(--认证-字号-小);
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--认证-卡-错);
+}
+
+.rz-救行 {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.rz-救上 {
+  flex: none;
+  min-height: var(--认证-触控);
+  padding: 0 16px;
+  background: transparent;
+  color: var(--认证-卡-字-次);
+  border: 1px solid var(--认证-卡-主色);
+  border-radius: var(--认证-卡圆角);
+  font-family: inherit;
+  font-size: var(--认证-字号-中);
+  font-weight: 400;
+  transition: background-color 0.18s var(--认证-曲线), border-color 0.18s var(--认证-曲线), color 0.18s var(--认证-曲线);
+}
+
+.rz-救上:hover:not(:disabled) {
+  background: var(--认证-卡-淡);
+  color: var(--认证-卡-字-主);
+}
+
+.rz-救上:active:not(:disabled) {
+  background: var(--认证-卡-线);
+}
+
+.rz-救上:disabled {
+  color: var(--认证-卡-字-三);
+  border-color: var(--认证-卡-线);
+  cursor: not-allowed;
+}
+
+.rz-救交 {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.rz-救 .rz-主钮 {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.rz-救成题 {
+  margin: 0;
+  font-size: var(--认证-找-题字号);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--认证-卡-字-主);
+  text-align: center;
+}
+
+.rz-救成文 {
+  margin: 0;
+  font-size: var(--认证-字号-中);
+  font-weight: 400;
+  line-height: 1.7;
+  color: var(--认证-卡-字-主);
+}
+
+.rz-救计时 {
+  margin: 0;
+  font-size: var(--认证-字号-中);
+  font-weight: 400;
+  color: var(--认证-卡-字-三);
+  text-align: center;
+}
+
+.rz-救返回 {
+  position: relative;
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--认证-签距);
+  padding: 0 12px;
+  background: none;
+  border: none;
+  color: var(--认证-卡-字-次);
+  font-family: inherit;
+  font-size: var(--认证-字号-中);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: color 0.18s var(--认证-曲线);
+}
+
+.rz-救返回::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 100%;
+  min-width: var(--认证-触控);
+  height: var(--认证-触控);
+  transform: translateX(-50%);
+}
+
+.rz-救返回:hover {
+  color: var(--认证-卡-字-主);
+}
+
+.rz-救返回:active {
+  color: var(--认证-卡-主色-深);
 }
 
 body.touch-portrait-gate #auth-screen {
@@ -1895,14 +2574,14 @@ body.touch-portrait-gate #auth-screen {
   margin: 0 0 18px;
   font-size: var(--认证-字号-小);
   line-height: 1.7;
-  color: var(--认证-字-三);
+  color: var(--认证-卡-字-三);
 }
 
 .rz-补-错误 {
   margin: 12px 0 0;
   font-size: var(--认证-字号-小);
   line-height: 1.5;
-  color: var(--认证-错);
+  color: var(--认证-卡-错);
 }
 
 .rz-补-错误[hidden] {

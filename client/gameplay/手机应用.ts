@@ -214,12 +214,11 @@ function 建取款机(定义: typeof 取款机定义[number]): 取款机点位 {
   if (目的地) {
     const 长度 = Math.hypot(商店.x - 目的地.x, 商店.z - 目的地.z);
     if (长度 > 0.001) {
-      const 单位X = (商店.x - 目的地.x) / 长度;
-      const 单位Z = (商店.z - 目的地.z) / 长度;
-      const 偏移 = 定义.对面 ? 商店.radius + 2.5 : 1.5;
-      const 起点 = 定义.对面 ? 商店 : 目的地;
-      x = 起点.x + 单位X * 偏移;
-      z = 起点.z + 单位Z * 偏移;
+      const 单位X = (目的地.x - 商店.x) / 长度;
+      const 单位Z = (目的地.z - 商店.z) / 长度;
+      const 偏移 = 定义.对面 ? 商店.radius + 2.5 : 商店.radius * 0.9;
+      x = 商店.x + 单位X * 偏移;
+      z = 商店.z + 单位Z * 偏移;
     }
   }
   return Object.freeze({ 编号: 定义.编号, 名称键: 定义.名称键, 商店id: 定义.商店id, 商店名键: 商店.titleKey, x, z, 半径: 取款机交互半径 });

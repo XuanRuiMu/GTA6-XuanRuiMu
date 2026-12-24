@@ -1,7 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import {
   切门洞环,
   多边形含点,
@@ -80,10 +78,8 @@ test('门洞槽：环方向不影响结果', () => {
   assert.equal(多边形含点(新环, 3, 5), true);
 });
 
-const 原始fetch = globalThis.fetch;
-globalThis.fetch = (async () => new Response(readFileSync(resolve('client/world/js/building-geodata.bin.gz')))) as typeof fetch;
-const { 实景建筑 } = await import('../../client/world/js/建筑地理数据.js');
-globalThis.fetch = 原始fetch;
+const { 全部锚点楼栋 } = await import('../../client/world/js/世界区块构建.js');
+const 实景建筑 = 全部锚点楼栋();
 
 function 载入楼栋(): 楼栋记录[] {
   return 实景建筑.map((建筑) => ({ ...建筑, polygons: 建筑.polygons.map((多边形) => ({ outer: [...多边形.outer], holes: 多边形.holes })) })) as unknown as 楼栋记录[];

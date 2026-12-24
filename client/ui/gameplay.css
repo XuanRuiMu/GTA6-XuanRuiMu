@@ -256,6 +256,7 @@ body.touch-enabled #world-hint-key { display: none; }
   place-items: center;
   background: var(--外观-面-17);
   backdrop-filter: blur(5px);
+  pointer-events: auto;
 }
 .economy-panel.hidden { display: none; }
 .economy-card {
@@ -278,8 +279,9 @@ body.touch-enabled #world-hint-key { display: none; }
 .economy-cash { color: var(--外观-字-69); font-size: 15px; font-weight: 700; }
 .economy-chips { color: var(--外观-字-85); font-size: 15px; font-weight: 700; }
 .economy-close {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
   border: 0;
   border-radius: 8px;
   background: var(--外观-面-184);
@@ -287,6 +289,13 @@ body.touch-enabled #world-hint-key { display: none; }
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
+}
+.economy-close:focus-visible,
+.economy-tab:focus-visible,
+.economy-action:focus-visible,
+.economy-amount:focus-visible {
+  outline: 2px solid var(--外观-焦点环);
+  outline-offset: 2px;
 }
 .economy-tabs { display: flex; gap: 8px; }
 .economy-tab {
@@ -314,7 +323,7 @@ body.touch-enabled #world-hint-key { display: none; }
 .economy-tag { font-size: 11.5px; letter-spacing: .06em; color: var(--外观-字-45); }
 .economy-price { font-size: 14px; font-weight: 700; color: var(--外观-字-69); }
 .economy-action {
-  min-height: 30px;
+  min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--外观-面-160);
   border-radius: 6px;
@@ -336,7 +345,7 @@ body.touch-enabled #world-hint-key { display: none; }
 }
 .economy-amount {
   width: 100%;
-  min-height: 32px;
+  min-height: 44px;
   padding: 4px 8px;
   border: 1px solid var(--外观-线-90);
   border-radius: 6px;
@@ -347,6 +356,9 @@ body.touch-enabled #world-hint-key { display: none; }
 .economy-note { margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--外观-字-47); }
 .economy-message { margin: 0; min-height: 18px; font-size: 13px; font-weight: 700; color: var(--外观-字-85); }
 .economy-message.hidden { display: none; }
+.economy-skeleton { display: grid; gap: 10px; }
+.economy-skeleton span { display: block; height: 44px; border-radius: 8px; border: 1px solid var(--外观-面-203); background: var(--外观-面-190); }
+.economy-skeleton span:first-child { width: 42%; height: 28px; }
 @media (max-width: 620px) {
   .economy-row { grid-template-columns: 1fr auto; }
   .economy-exchange { grid-template-columns: 1fr 1fr; }
@@ -643,3 +655,36 @@ body.touch-enabled #world-hint-key { display: none; }
 .phone-map-custom-focus { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-180); color: var(--外观-字-01); text-align: left; font-size: 12px; }
 .phone-map-custom-delete { min-height: 44px; border: 0; border-radius: 12px; background: var(--外观-面-130); color: var(--外观-字-01); font-size: 12px; }
 .mission-difficulty { color: var(--外观-线-05); letter-spacing: .08em; }
+
+.atm-hint { position: fixed; z-index: 15; left: 50%; bottom: clamp(96px, 14vh, 160px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(600px, calc(100vw - 32px)); padding: 10px 16px; border: 1px solid var(--外观-线-47); border-left: 3px solid var(--外观-青); border-radius: 10px; background: var(--外观-面-55); color: var(--外观-字-01); font: 700 18px/1.25 'Barlow Condensed', Impact, sans-serif; letter-spacing: .03em; box-shadow: 0 12px 34px var(--外观-影-06); cursor: pointer; }
+.atm-hint:hover { background: var(--外观-面-30); }
+.atm-panel { position: fixed; z-index: 46; inset: 0; display: grid; place-items: center; background: var(--外观-面-16); backdrop-filter: blur(5px); }
+.atm-card { display: grid; gap: 12px; width: min(420px, calc(100vw - 28px)); max-height: min(720px, calc(100dvh - 28px)); overflow: auto; padding: 22px; border-radius: 20px; background: linear-gradient(160deg, var(--外观-面-75), var(--外观-面-40) 70%); border: 1px solid var(--外观-线-45); box-shadow: 0 30px 90px var(--外观-影-10); color: var(--外观-字-44); }
+.atm-card h2 { margin: 0; font-size: 26px; letter-spacing: .04em; color: var(--外观-字-01); }
+.atm-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.atm-card button { min-height: 44px; border: 0; border-radius: 10px; background: var(--外观-面-203); color: var(--外观-字-01); font-weight: 800; letter-spacing: .04em; cursor: pointer; }
+.atm-card button.atm-submit { background: var(--外观-粉); color: var(--外观-字-反); }
+.atm-card button:disabled { opacity: .45; cursor: not-allowed; }
+.atm-card dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
+.atm-card dt { color: var(--外观-字-71); font-size: 13px; }
+.atm-card dd { margin: 0; text-align: right; font-weight: 800; }
+.atm-card label { display: grid; gap: 6px; font-size: 13px; color: var(--外观-字-71); }
+.atm-card input { min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--外观-线-80); background: var(--外观-面-02); color: var(--外观-字-01); font-size: 18px; }
+.atm-tiers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.atm-tiers button { min-height: 44px; font-size: 13px; }
+.atm-status { margin: 0; min-height: 22px; font-size: 13px; color: var(--外观-字-69); }
+.atm-note { margin: 0; font-size: 11px; color: var(--外观-字-49); }
+.phone-shorts { display: grid; gap: 10px; }
+.phone-shorts-stage { margin: 0; display: grid; gap: 8px; }
+.phone-shorts-stage img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 12px; background: var(--外观-悬停底); }
+.phone-shorts-stage h3 { margin: 0; font-size: 16px; color: var(--外观-字-01); }
+.phone-shorts-stage p { margin: 0; font-size: 12px; color: var(--外观-字-74); }
+.phone-shorts-stage small { color: var(--外观-字-71); font-size: 11px; }
+.phone-shorts-track { display: block; height: 6px; border-radius: 4px; overflow: hidden; background: var(--外观-面-199); }
+.phone-shorts-fill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--外观-青), var(--外观-粉)); }
+.phone-shorts-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--外观-字-71); }
+.phone-shorts-controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.phone-shorts-controls button { min-height: 44px; text-align: center; }
+.phone-shorts-materials { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.phone-shorts-materials li { font-size: 12px; color: var(--外观-字-74); }
+.phone-shorts-materials li.active { color: var(--外观-字-01); font-weight: 800; }

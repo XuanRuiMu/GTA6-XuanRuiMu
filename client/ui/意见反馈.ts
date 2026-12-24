@@ -1,4 +1,5 @@
-import { 创建自绘下拉 } from './自绘下拉.js';
+import type { App } from 'vue';
+import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 import type { 反馈视图, 反馈玩家状态 } from '../../shared/domain/反馈领域.js';
 import {
   反馈列表上限,
@@ -162,19 +163,119 @@ export type 意见反馈控制器 = { 元素(): HTMLElement; 刷新文案(): voi
 
 type 列表阶段 = '空闲' | '加载中' | '就绪' | '失败';
 
+type 反馈下拉选项 = { 值: string; 文案: string };
+type 反馈下拉控制器 = { 触发器: HTMLElement; 刷新(): void; 设禁用(禁用: boolean): void; 销毁(): void };
+
+function 创建反馈下拉(
+  编号: string,
+  无障碍标签: () => string,
+  取选项: () => 反馈下拉选项[],
+  取值: () => string,
+  变更: (选择: 反馈下拉选项) => void
+): 反馈下拉控制器 {
+  const 容器 = document.createElement('span');
+  容器.className = '反馈下拉挂载';
+  let 当前禁用 = false;
+  const 建最小触发器 = (): 反馈下拉控制器 => {
+    const 触发器 = document.createElement('button');
+    触发器.type = 'button';
+    触发器.id = 编号;
+    触发器.className = '控件-下拉触发器 自绘下拉-触发器';
+    容器.appendChild(触发器);
+    let 禁用 = 当前禁用;
+    const 刷新 = () => {
+      const 命中 = 取选项().find(项 => 项.值 === 取值());
+      触发器.textContent = 命中?.文案 ?? '';
+      触发器.setAttribute('aria-label', 无障碍标签());
+      触发器.disabled = 禁用;
+    };
+    刷新();
+    return {
+      get 触发器() { return 触发器; },
+      刷新,
+      设禁用: (值: boolean) => { 禁用 = 值; 刷新(); },
+      销毁: () => { 容器.remove(); }
+    };
+  };
+  const 真实环境 = typeof window !== 'undefined' && typeof (window as { matchMedia?: unknown }).matchMedia === 'function';
+  if (!真实环境) return 建最小触发器();
+  let 当前选项: 反馈下拉选项[] = [];
+  let 当前模型值 = '';
+  let 当前标签 = '';
+  let 应用: App | null = null;
+  let 回退: 反馈下拉控制器 | null = null;
+  let 已销毁 = false;
+  let 同步引用: (() => void) | null = null;
+  const 同步 = () => {
+    当前选项 = 取选项().map(项 => ({ 值: 项.值, 文案: 项.文案 }));
+    当前模型值 = 取值();
+    当前标签 = 无障碍标签();
+    同步引用?.();
+  };
+  同步();
+  void Promise.all([import('vue'), import('./控件/控件下拉.vue')]).then(([vue, 模块]) => {
+    if (已销毁) return;
+    const { createApp, h, ref } = vue;
+    const 选项列表 = ref(当前选项);
+    const 模型值 = ref(当前模型值);
+    const 禁用值 = ref(当前禁用);
+    const 标签 = ref(当前标签);
+    同步引用 = () => {
+      选项列表.value = 当前选项;
+      模型值.value = 当前模型值;
+      禁用值.value = 当前禁用;
+      标签.value = 当前标签;
+    };
+    应用 = createApp({
+      setup() {
+        return () => h(模块.default, {
+          id: 编号,
+          模型值: 模型值.value,
+          选项: 选项列表.value,
+          无障碍标签: 标签.value,
+          禁用: 禁用值.value,
+          'onUpdate:模型值': (值: string) => {
+            当前模型值 = 值;
+            模型值.value = 值;
+            const 命中 = 取选项().find(项 => 项.值 === 值);
+            if (命中) 变更(命中);
+          }
+        });
+      }
+    });
+    应用.mount(容器);
+  }).catch((错误) => {
+    记录静默异常('反馈', '控件下拉加载失败', 错误, { 频控: 60 });
+    if (!已销毁) 回退 = 建最小触发器();
+  });
+  return {
+    get 触发器() { return 容器.querySelector<HTMLElement>('.控件-下拉触发器') ?? 容器; },
+    刷新: () => { if (回退) 回退.刷新(); else 同步(); },
+    设禁用: (值: boolean) => { 当前禁用 = 值; if (回退) 回退.设禁用(值); else 同步引用?.(); },
+    销毁: () => {
+      已销毁 = true;
+      回退?.销毁();
+      回退 = null;
+      应用?.unmount();
+      应用 = null;
+      容器.remove();
+    }
+  };
+}
+
 export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控制器 {
   const 类别标题 = 建('h3');
   let 当前类别 = 反馈类别表[0]?.值 ?? '';
-  const 类别控件 = 创建自绘下拉({
-    编号: 'rz-feedback-category',
-    无障碍标签: () => 文案(选项, '设置.反馈.类别'),
-    取选项: () => 反馈类别表.map(项 => ({ 值: 项.值, 文案: 文案(选项, 项.标题键) })),
-    取值: () => 当前类别,
-    变更: (选择) => {
+  const 类别控件 = 创建反馈下拉(
+    'rz-feedback-category',
+    () => 文案(选项, '设置.反馈.类别'),
+    () => 反馈类别表.map(项 => ({ 值: 项.值, 文案: 文案(选项, 项.标题键) })),
+    () => 当前类别,
+    (选择) => {
       当前类别 = 选择.值 as 反馈类别;
       if (状态.种类 !== '提交中') { 状态 = { 种类: '待提交' }; 渲染状态(); }
     }
-  });
+  );
 
   const 正文标题 = 建('h3');
   const 正文输入 = 建('textarea', 'rz-域 意见反馈-正文');
@@ -195,20 +296,20 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
   const 画面标题 = 建('h3');
   let 当前画面 = '';
   let 相册条目们: 相册条目[] = [];
-  const 画面控件 = 创建自绘下拉({
-    编号: 'rz-feedback-shot',
-    无障碍标签: () => 文案(选项, '设置.反馈.画面'),
-    取选项: () => [
+  const 画面控件 = 创建反馈下拉(
+    'rz-feedback-shot',
+    () => 文案(选项, '设置.反馈.画面'),
+    () => [
       { 值: '', 文案: 文案(选项, 相册条目们.length ? '设置.反馈.不附画面' : '设置.反馈.相册为空') },
       ...相册条目们.map((项, 索引) => ({ 值: 项.id, 文案: `${文案(选项, '设置.反馈.画面序号')} ${索引 + 1}` }))
     ],
-    取值: () => 当前画面,
-    变更: (选择) => {
+    () => 当前画面,
+    (选择) => {
       当前画面 = 选择.值;
       同步预览();
       if (状态.种类 !== '提交中') { 状态 = { 种类: '待提交' }; 渲染状态(); }
     }
-  });
+  );
   const 画面预览 = 建('img', '意见反馈-预览');
   画面预览.id = 'rz-feedback-preview';
   画面预览.alt = '';
@@ -316,9 +417,12 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
   }
 
   function 渲染状态(): void {
-    const 可交 = 可提交反馈(当前类别, 正文输入.value) && 状态.种类 !== '提交中';
+    const 提交中 = 状态.种类 === '提交中';
+    const 可交 = 可提交反馈(当前类别, 正文输入.value) && !提交中;
     提交钮.disabled = !可交;
-    提交钮.textContent = 文案(选项, 状态.种类 === '提交中' ? '设置.反馈.提交中' : '设置.反馈.提交');
+    提交钮.classList.toggle('控件-按钮--加载中', 提交中);
+    提交钮.setAttribute('aria-busy', 提交中 ? 'true' : 'false');
+    提交钮.textContent = 文案(选项, 提交中 ? '设置.反馈.提交中' : '设置.反馈.提交');
     类别控件.设禁用(状态.种类 === '提交中');
     正文输入.disabled = 状态.种类 === '提交中';
     联系输入.disabled = 状态.种类 === '提交中';
@@ -711,6 +815,8 @@ export function 挂载意见反馈(选项: 意见反馈选项): 意见反馈控�
       摘收信();
       解订阅?.();
       解订阅 = null;
+      类别控件.销毁();
+      画面控件.销毁();
       根.remove();
     }
   };

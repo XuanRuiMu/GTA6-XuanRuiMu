@@ -122,12 +122,12 @@ test('天气_权威快照解析与次日预报可复现', () => {
   const 视图 = 解析天气快照(快照);
   assert.ok(视图);
   assert.equal(视图?.区域表.length, 2);
-  const 展示 = 天气展示(视图, { x: 0, z: 3000 });
+  const 展示 = 天气展示(视图, { x: 2000, z: 3000 });
   assert.ok(展示);
   assert.equal(展示?.当前天气, '小雨');
   assert.ok((展示?.最高温 ?? 0) >= (展示?.最低温 ?? 0));
   assert.ok((展示?.降水概率 ?? 0) >= 40);
-  assert.deepEqual(天气展示(视图, { x: 0, z: 3000 }), 展示);
+  assert.deepEqual(天气展示(视图, { x: 2000, z: 3000 }), 展示);
   assert.equal(天气展示(null, { x: 0, z: 0 }), null);
   assert.equal(解析天气快照(null), null);
   assert.equal(解析天气快照({ 区域表: [] }), null);

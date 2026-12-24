@@ -26,6 +26,7 @@ const THREE = await import('three/webgpu');
 const 意图 = await import('../../client/input/意图.js');
 const 输入参数 = await import('../../client/input/输入参数.js');
 const 移动朝向 = await import('../../client/world/js/移动朝向.js');
+const { 取地标 } = await import('../../shared/domain/世界骨架.js');
 
 type 墙 = { minX: number; maxX: number; minZ: number; maxZ: number; minY: number; maxY: number };
 
@@ -33,15 +34,15 @@ function 归一化角测试(角: number) {
   return Math.atan2(Math.sin(角), Math.cos(角));
 }
 
-function 造相机(选项: { 墙?: 墙 | null; 取瞄准?: () => boolean; 地面?: (x: number, z: number) => number; 回中启用?: boolean; 镜头设置?: Record<string, number> } = {}) {
+function 造相机(选项: { 墙?: 墙 | null; 取瞄准?: () => boolean; 地面?: (x: number, z: number) => number; 回中启用?: boolean; 镜头设置?: Record<string, number>; 类型?: string; 位置?: [number, number, number]; 追尾高?: number; 目标高?: number } = {}) {
   const 实体 = {
-    type: 'person',
-    position: new THREE.Vector3(0, 0, 0),
+    type: 选项.类型 ?? 'person',
+    position: new THREE.Vector3(...(选项.位置 ?? [0, 0, 0])),
     heading: 0,
     speed: 0,
-    cameraTargetOffset: new THREE.Vector3(0, 1.55, 0),
+    cameraTargetOffset: new THREE.Vector3(0, 选项.目标高 ?? 1.55, 0),
     chaseDistance: 4.3,
-    chaseHeight: 1.95,
+    chaseHeight: 选项.追尾高 ?? 1.95,
     mesh: { rotation: { x: 0, y: 0, z: 0, order: 'YXZ' } },
     车辆遥测: null as Record<string, number> | null
   };
@@ -798,4 +799,109 @@ test('视野_变化逐帧连续且稳定后不再重建投影', () => {
   甲.跑(120);
   assert.equal(甲.相机.视野重建次数, 稳定前, `稳定后仍在重建投影：${甲.相机.视野重建次数 - 稳定前}`);
   assert.ok(Math.abs(甲.相机.camera.fov - 64) < 0.6, `高速视野 ${甲.相机.camera.fov}`);
+});
+
+test('集成_相机跟随插值后的网格位置而非模拟位置', () => {
+  const { 相机, 实体, 跑 } = 造相机();
+  const 网格位置 = new THREE.Vector3(0, 0, 0);
+  (实体.mesh as unknown as { position: typeof 网格位置 }).position = 网格位置;
+  跑(120);
+  assert.equal(相机.取跟随位置(实体), 网格位置);
+  实体.position.z = 2;
+  网格位置.z = 0.5;
+  跑(180);
+  const 距网格 = Math.hypot(相机.currentPos.x - 网格位置.x, 相机.currentPos.z - 网格位置.z);
+  const 距模拟 = Math.hypot(相机.currentPos.x - 实体.position.x, 相机.currentPos.z - 实体.position.z);
+  assert.ok(距网格 < 距模拟, `相机应跟随网格位置：距网格 ${距网格} 距模拟 ${距模拟}`);
+  assert.ok(Math.abs(距网格 - 4.3) < 0.35, `相机与网格水平距离应接近追尾距离：${距网格}`);
+  const 无网格 = { ...实体, mesh: { rotation: 实体.mesh.rotation } };
+  assert.equal(相机.取跟随位置(无网格), 无网格.position);
+});
+
+test('镜头_近远裁剪面收紧到 0.5 与 20000', () => {
+  const { 相机 } = 造相机();
+  assert.equal(相机.camera.near, 0.5);
+  assert.equal(相机.camera.far, 20000);
+});
+
+test('镜头_POV车眼高取座位锚点', async () => {
+  const { 概念车锚点 } = await import('../../shared/domain/载具锚点.js');
+  const { 相机, 跑 } = 造相机({ 类型: 'car' });
+  相机.setCameraPreset('pov');
+  跑(2);
+  const 眼 = 相机.camera.position;
+  assert.ok(Math.abs(眼.x - 概念车锚点.座位.侧移米) < 0.02, `POV 侧移 ${眼.x}`);
+  assert.ok(Math.abs(眼.y - (概念车锚点.座位.骨盆高米 + 0.62)) < 0.02, `POV 眼高 ${眼.y}`);
+  assert.ok(Math.abs(眼.z - (概念车锚点.座位.前后米 + 0.08)) < 0.02, `POV 前后 ${眼.z}`);
+});
+
+test('镜头_身后车辆遮挡会拉近且离开后缓回', () => {
+  const 全局 = globalThis as unknown as Record<string, unknown>;
+  const 原世界 = 全局.__leonidaWorld;
+  const 原玩家 = 全局.__leonidaLatestPlayers;
+  const 原自己 = 全局.__leonidaSelfId;
+  try {
+    全局.__leonidaWorld = { 快照: { entities: [], self: { vehicleId: null } } };
+    const 甲 = 造相机({ 追尾高: 1.2, 目标高: 1.0 });
+    甲.跑(60);
+    const 开阔 = 甲.水平距离();
+    全局.__leonidaWorld = { 快照: { entities: [{ id: 'v1', kind: 'vehicle', position: { x: 0, y: 0, z: -2.6 }, heading: 0 }], self: { vehicleId: null } } };
+    甲.跑(60);
+    const 遮挡后 = 甲.水平距离();
+    assert.ok(遮挡后 < 开阔 - 0.6, `车辆遮挡没有拉近：${遮挡后} vs ${开阔}`);
+    assert.ok(遮挡后 >= 1.19, `遮挡拉近越过最小距离：${遮挡后}`);
+    全局.__leonidaWorld = { 快照: { entities: [], self: { vehicleId: null } } };
+    甲.跑(6);
+    const 六帧后 = 甲.水平距离();
+    assert.ok(六帧后 > 遮挡后, '离开车辆遮挡后应缓回');
+    assert.ok(六帧后 < 遮挡后 + 4.3 * 0.5, '离开车辆遮挡后不得瞬间弹开');
+  } finally {
+    全局.__leonidaWorld = 原世界;
+    全局.__leonidaLatestPlayers = 原玩家;
+    全局.__leonidaSelfId = 原自己;
+  }
+});
+
+test('镜头_自己车与附近角色遮挡纳入且排除自己', () => {
+  const 全局 = globalThis as unknown as Record<string, unknown>;
+  const 原世界 = 全局.__leonidaWorld;
+  const 原玩家 = 全局.__leonidaLatestPlayers;
+  const 原自己 = 全局.__leonidaSelfId;
+  try {
+    全局.__leonidaWorld = { 快照: { entities: [{ id: 'v1', kind: 'vehicle', position: { x: 0, y: 0, z: -2.6 }, heading: 0 }], self: { vehicleId: 'v1' } } };
+    const 自己车 = 造相机({ 追尾高: 1.2, 目标高: 1.0 });
+    自己车.跑(60);
+    assert.ok(自己车.水平距离() > 4.0, `自己车不应遮挡自己：${自己车.水平距离()}`);
+    全局.__leonidaWorld = { 快照: { entities: [], self: { vehicleId: null } } };
+    全局.__leonidaSelfId = 'me';
+    全局.__leonidaLatestPlayers = [{ id: 'other', position: { x: 0, y: 0, z: -2.6 } }];
+    const 别人 = 造相机({ 追尾高: 1.2, 目标高: 1.0 });
+    别人.跑(60);
+    assert.ok(别人.水平距离() < 4.0 - 0.6, `附近角色应遮挡：${别人.水平距离()}`);
+    全局.__leonidaLatestPlayers = [{ id: 'me', position: { x: 0, y: 0, z: -2.6 } }];
+    const 自己 = 造相机({ 追尾高: 1.2, 目标高: 1.0 });
+    自己.跑(60);
+    assert.ok(自己.水平距离() > 4.0, `自己不应遮挡自己：${自己.水平距离()}`);
+  } finally {
+    全局.__leonidaWorld = 原世界;
+    全局.__leonidaLatestPlayers = 原玩家;
+    全局.__leonidaSelfId = 原自己;
+  }
+});
+
+test('集成_演出预设落在新世界地标邻域而非旧纽约坐标', () => {
+  const 场景: Array<[string, string]> = [['observatory', 'vice-marina'], ['beachPark', 'vice-beach'], ['waterfront', 'ocean-beach']];
+  for (const [预设, 地标id] of 场景) {
+    const 地标 = 取地标(地标id)!;
+    const { 相机, 跑 } = 造相机();
+    相机.setCameraPreset(预设, true);
+    跑(30);
+    const 距 = Math.hypot(相机.currentPos.x - 地标.x, 相机.currentPos.z - 地标.z);
+    assert.ok(距 < 400, `${预设} 机位距 ${地标id} ${距.toFixed(1)}m 应 <400m`);
+    assert.ok(相机.activePresetId === 预设);
+  }
+  const { 相机, 跑 } = 造相机();
+  相机.setCameraPreset('beachPark', true);
+  跑(10);
+  assert.equal(相机.currentPos.x >= -260 && 相机.currentPos.x <= -150 && 相机.currentPos.z >= 40 && 相机.currentPos.z <= 120, false, '不得再落回旧纽约草坪兜底矩形');
 });

@@ -13,12 +13,26 @@ import { 读取人群资源, 准备人物模型 } from './人物资源.js';
 const 介入文案键 = Object.freeze({ 制止: '随机事件.介入.制止', 参与: '随机事件.介入.参与', 报警: '随机事件.介入.报警' });
 const 介按键位动作 = Object.freeze({ 参与: '事件介入', 报警: '事件报警' });
 
+const 事件材质缓存 = new Map();
+
 function 建材质(颜色, 参数 = {}) {
-  return new THREE.MeshStandardMaterial({ color: 颜色, roughness: 0.52, metalness: 0.22, ...参数 });
+  const 键 = `${颜色}|${JSON.stringify(参数)}`;
+  const 现有 = 事件材质缓存.get(键);
+  if (现有) return 现有;
+  const 材质 = new THREE.MeshStandardMaterial({ color: 颜色, roughness: 0.52, metalness: 0.22, ...参数 });
+  材质.userData.共享 = true;
+  事件材质缓存.set(键, 材质);
+  return 材质;
 }
 
 function 建发光材质(颜色) {
-  return new THREE.MeshStandardMaterial({ color: 颜色, emissive: 颜色, emissiveIntensity: 1.6, roughness: 0.6 });
+  const 键 = `发光|${颜色}`;
+  const 现有 = 事件材质缓存.get(键);
+  if (现有) return 现有;
+  const 材质 = new THREE.MeshStandardMaterial({ color: 颜色, emissive: 颜色, emissiveIntensity: 1.6, roughness: 0.6 });
+  材质.userData.共享 = true;
+  事件材质缓存.set(键, 材质);
+  return 材质;
 }
 
 async function 取人物模型(角色) {
@@ -1217,7 +1231,7 @@ export class 随机事件呈现 {
     日志实例().信息('随机事件', '场景生成', { 事件: 项.id, 类别: 项.类别, x: Math.round(项.x), z: Math.round(项.z) });
     const 玩家 = this.玩家位置;
     if (玩家 && Math.hypot(项.x - 玩家.x, 项.z - 玩家.z) <= 事件通报半径米) {
-      世界飘字(取文本(表现.观察键), { 位置: '上方', 时长毫秒: 3600, 图标: 表现.图标, 副标题: 取文本(表现.名称键) });
+      世界飘字(取文本(表现.观察键), { 位置: '上方', 强调: true, 时长毫秒: 3600, 图标: 表现.图标, 副标题: 取文本(表现.名称键) });
     }
     return 记录;
   }
@@ -1270,7 +1284,7 @@ export class 随机事件呈现 {
         const 距离 = Math.hypot(记录.组.position.x - 玩家.x, 记录.组.position.z - 玩家.z);
         if (距离 <= 记录.定义.观察半径米) {
           记录.已观察 = true;
-          世界飘字(取文本(记录.表现.观察键), { 位置: '上方', 时长毫秒: 4000, 图标: 记录.表现.图标, 副标题: 取文本(记录.表现.名称键) });
+          世界飘字(取文本(记录.表现.观察键), { 位置: '上方', 强调: true, 时长毫秒: 4000, 图标: 记录.表现.图标, 副标题: 取文本(记录.表现.名称键) });
         }
       }
     }

@@ -95,7 +95,7 @@ test('锁定要素存在时面板打开必须释放', () => {
 
 test('诊断输出包含画质、fps、帧时间、绘制、堆与白模明细', () => {
   const 渲染器 = {
-    info: { render: { calls: 128, triangles: 64000, points: 3, lines: 9 } },
+    info: { render: { calls: 5718, frameCalls: 4, drawCalls: 386, triangles: 64000, points: 3, lines: 9 } },
     domElement: { width: 1600, height: 900 },
     getSize: () => ({ x: 1600, y: 900 }),
     getPixelRatio: () => 1
@@ -114,7 +114,7 @@ test('诊断输出包含画质、fps、帧时间、绘制、堆与白模明细',
     assert.equal(typeof 行.画质档, 'string');
     assert.ok(Number.isFinite(行.fps));
     assert.ok(行.帧时间.p50 >= 16 && 行.帧时间.p95 >= 行.帧时间.p50);
-    assert.equal(行.绘制.drawCalls, 128);
+    assert.equal(行.绘制.drawCalls, 386, '必须读每帧 render.drawCalls 而不是累计 render.calls');
     assert.equal(行.绘制.三角面, 64000);
     assert.equal(行.渲染尺寸.宽, 1600);
     assert.equal(行.白模数, 1);
@@ -125,6 +125,24 @@ test('诊断输出包含画质、fps、帧时间、绘制、堆与白模明细',
     assert.equal(诊断.导出对象().length, 1);
   } finally {
     诊断.停止();
+  }
+});
+
+test('诊断绘制读数只认每帧drawCalls不回落累计calls', () => {
+  for (const 渲染 of [{ calls: 5718, drawCalls: 0 }, { calls: 5718 }]) {
+    const 渲染器 = {
+      info: { render: 渲染 },
+      domElement: { width: 1600, height: 900 },
+      getPixelRatio: () => 1
+    };
+    const 诊断 = 创建诊断({ 渲染器: 渲染器 as never, 取材质守护: () => undefined, 记录: { log: () => {} } as unknown as Console });
+    try {
+      诊断.记录渲染();
+      const 行 = 诊断.采集();
+      assert.equal(行.绘制.drawCalls, 0, '累计 render.calls 不得冒充每帧 drawCall');
+    } finally {
+      诊断.停止();
+    }
   }
 });
 

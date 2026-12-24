@@ -189,7 +189,7 @@ function 生成命中标记() {
   ];
   for (const 样式 of 线) {
     const 段 = document.createElement('span');
-    段.style.cssText = 'position:absolute;background:#f5f2ea;box-shadow:0 0 3px rgba(0,0,0,0.8);' + 样式;
+    段.style.cssText = 'position:absolute;background:var(--HUD-白金);box-shadow:0 0 3px var(--外观-影-12);' + 样式;
     层.appendChild(段);
   }
   document.body.appendChild(层);
@@ -200,7 +200,7 @@ function 生成红边图层() {
   const 层 = document.createElement('div');
   层.id = '受击红边';
   层.setAttribute('aria-hidden', 'true');
-  层.style.cssText = 'position:fixed;inset:0;pointer-events:none;opacity:0;z-index:9;background:radial-gradient(ellipse at center,rgba(150,8,8,0) 42%,rgba(150,8,8,0.16) 66%,rgba(186,16,16,0.82) 100%);transition:none;';
+  层.style.cssText = 'position:fixed;inset:0;pointer-events:none;opacity:0;z-index:9;background:radial-gradient(ellipse at center,transparent 42%,color-mix(in srgb,var(--外观-面-102) 16%,transparent) 66%,color-mix(in srgb,var(--外观-面-102) 82%,transparent) 100%);transition:none;';
   document.body.appendChild(层);
   return 层;
 }
@@ -399,7 +399,7 @@ class 射击反馈 {
     this.命中标记图.style.opacity = '1';
     this.命中标记保持秒 = 0;
     this.命中标记起始 = this.时钟;
-    if (档位 === '黄') 世界飘字(取文本('HUD.命中.倒地'), { 位置: '上方', 强调: true, 时长毫秒: 1400 });
+    if (档位 === '黄') 世界飘字(取文本('HUD.命中.倒地'), { 位置: '上方', 强调: false, 时长毫秒: 1400 });
   }
 
   命中模型(伤害, 部位 = '躯干', 击杀 = false, 档位 = '白') {
@@ -418,7 +418,7 @@ class 射击反馈 {
     if (this.时钟 - this.压制提示时刻 < 压制反馈参数.提示间隔秒) return 等级;
     this.压制提示时刻 = this.时钟;
     const 强度 = 压制反馈强度(压制值);
-    世界飘字(取文本('战斗.压制.压制中'), { 位置: '上方', 强调: true, 时长毫秒: Math.round(压制反馈参数.基础毫秒 + 压制反馈参数.增益毫秒 * 强度) });
+    世界飘字(取文本('战斗.压制.压制中'), { 位置: '上方', 强调: false, 时长毫秒: Math.round(压制反馈参数.基础毫秒 + 压制反馈参数.增益毫秒 * 强度) });
     return 等级;
   }
 
@@ -474,9 +474,13 @@ class 射击反馈 {
     }
   }
 
-  受击() {
+  红闪() {
     if (!this.红边) this.红边 = 生成红边图层();
     this.红边起始 = this.时钟;
+  }
+
+  受击() {
+    this.红闪();
     this.相机系统?.震动(受击抖动.抖动峰值, 受击抖动.抖动秒);
   }
 

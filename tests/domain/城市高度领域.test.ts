@@ -76,14 +76,17 @@ test('城市高度_查所在格与八邻格都按半径算', () => {
   assert.equal(楼顶高度(网格, 1e6, 25, 0.6), 0, '城市外');
 });
 
-test('城市高度_真实数据集能载入且中城楼顶高度合理', () => {
+test('城市高度_真实数据集能载入且新世界楼顶高度合理', () => {
   const 体 = gunzipSync(readFileSync(new URL('../../shared/data/城市高度.bin.gz', import.meta.url)));
   const 网格 = 解码城市高度(new Uint8Array(体));
   assert.equal(网格.格大小, 8);
-  assert.ok(网格.列 > 500 && 网格.行 > 1500);
+  assert.equal(网格.列, 1250);
+  assert.equal(网格.行, 2125);
+  assert.equal(网格.最小x, -5000);
+  assert.equal(网格.最小z, -8500);
   const 统计 = 网格统计(网格);
-  assert.ok(统计.非空格 > 200_000, `非空格 ${统计.非空格}`);
-  assert.ok(统计.最高米 >= 400, `最高 ${统计.最高米}`);
+  assert.equal(统计.非空格, 11458);
+  assert.equal(统计.最高米, 159);
   let 命中 = 0;
   for (let 列号 = 0; 列号 < 网格.列 && 命中 < 1; 列号 += 3) {
     for (let 行号 = 0; 行号 < 网格.行 && 命中 < 1; 行号 += 3) {
@@ -92,6 +95,7 @@ test('城市高度_真实数据集能载入且中城楼顶高度合理', () => {
       命中++;
       const x: number = 网格.最小x + (列号 + 0.5) * 网格.格大小;
       const z: number = 网格.最小z + (行号 + 0.5) * 网格.格大小;
+      assert.equal(高, 30);
       assert.equal(楼顶高度(网格, x, z, 0), 高);
       assert.ok(楼顶高度(网格, x, z, 0) >= 10);
     }

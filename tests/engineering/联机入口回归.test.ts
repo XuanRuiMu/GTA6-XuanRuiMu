@@ -13,22 +13,29 @@ const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
 const 读文件 = (路径: string): string => readFileSync(`${项目根}${路径}`, 'utf8');
 
 const 页面 = 读文件('index.html');
+const 暂停面板 = 读文件('client/ui/界面/暂停/暂停面板.vue');
 const 暂停源码 = 读文件('client/ui/暂停菜单.ts');
 const 设置源码 = 读文件('client/ui/设置与引导.ts');
+const 设置面板源码 = 读文件('client/ui/界面/设置/界面设置面板.vue');
 const 账号源码 = 读文件('client/ui/账号界面.ts');
 
 test('暂停菜单_六页签结构里没有联机标签也没有联机页', () => {
   const 编号表 = 暂停页签定义.map(项 => 项.编号);
   assert.deepEqual(编号表, ['地图', '游戏', '商店', '帮助', '摄影棚', '设置'], '页签只能是原版六项');
   assert.equal(编号表.includes('联机' as never), false, '联机不得成为页签');
-  assert.equal(页面.includes('pause-page-联机'), false, '联机页容器必须彻底删除，不是运行时移除');
-  assert.equal(页面.includes('pause-menu-online'), false, '平铺联机入口必须彻底删除');
+  assert.equal(暂停面板.includes('pause-page-联机'), false, '联机页容器必须彻底删除，不是运行时移除');
+  assert.equal(暂停面板.includes('pause-menu-online'), false, '平铺联机入口必须彻底删除');
   assert.equal(暂停源码.includes("'联机'"), false, '暂停菜单不得再出现联机字样');
   assert.equal(暂停源码.includes('渲染联机'), false, '联机页渲染必须删除');
   assert.equal(暂停源码.includes('pause-page-联机'), false, '暂停脚本不得再残留联机页引用');
-  assert.ok(页面.includes('id="pause-friends"'), '好友与任务面板入口需要保留');
-  assert.ok(页面.includes('id="pause-tab-help"'), '好友入口落在帮助页签');
-  assert.ok(账号源码.includes("'pause-friends'") && 账号源码.includes("'social-panel'"), '好友面板按钮仍接线');
+  assert.ok(暂停面板.includes('id="pause-friends"'), '好友与任务面板入口需要保留');
+  assert.ok(暂停面板.includes('id="pause-tab-help"'), '好友入口落在帮助页签');
+  assert.ok(暂停源码.includes("绑定('pause-friends'"), '暂停菜单必须绑定好友面板按钮');
+  assert.ok(暂停源码.includes("document.getElementById('social-panel')?.classList.remove('hidden')"), '好友面板按钮要显示社交面板');
+  assert.ok(暂停源码.includes('加载好友'), '好友面板按钮要刷新好友');
+  assert.equal(账号源码.includes("'pause-friends'"), false, '账号界面的好友面板死绑定已在 B4 清理，绑定职责归 暂停菜单.ts 的 绑定系统按钮');
+  assert.equal(账号源码.includes("'pause-resume'") || 账号源码.includes("'pause-logout'"), false, '账号界面的暂停/登出死绑定由暂停菜单接管');
+  assert.ok(账号源码.includes("'social-panel'"), '账号界面仍负责在认证回边时收起社交面板');
 });
 
 test('暂停菜单_联机相关旧文案仍然双语齐全但不渲染', () => {
@@ -42,8 +49,8 @@ test('设置_反馈页签存在且提交走真实联机通道', () => {
   const 编号们 = 设置标签定义.map(定义 => 定义.编号);
   assert.equal(编号们.includes('反馈'), true, '设置缺少反馈页签');
   assert.deepEqual(编号们, ['显示', '画面', '音量', '控制', '游戏', '无障碍', '账号', '反馈', '关于']);
-  assert.ok(设置源码.includes("this.页面填充(pages, '反馈'"), '反馈页签没有页面');
-  assert.ok(设置源码.includes('创建反馈内容()'), '反馈页签没有内容构建');
+  assert.ok(设置面板源码.includes('设置页-反馈'), '反馈页签没有页面');
+  assert.ok(设置源码.includes('创建反馈内容('), '反馈页签没有内容构建');
   assert.ok(设置源码.includes("from './意见反馈.js'"), '反馈页签没有挂载意见反馈模块');
   assert.ok(读文件('client/ui/意见反馈.ts').includes("发送('反馈:提交'"), '反馈没有提交到服务端');
 });

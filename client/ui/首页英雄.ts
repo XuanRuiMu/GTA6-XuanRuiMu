@@ -1,5 +1,5 @@
 import { 取文本, 填充界面, 订阅语言变更 } from '../locales/index.js';
-import { 动效开启 } from './动效偏好.js';
+import { 动效允许 } from './动效偏好.js';
 import { 写本地 } from '../../shared/domain/静默异常.js';
 
 export type 英雄动效值 = '默认' | '扫光' | '逐字' | '霓虹' | '打字机' | '故障' | '视差' | '关闭';
@@ -35,11 +35,10 @@ function 生成字(标题: HTMLElement): void {
   const 现有 = 标题.querySelectorAll('.首页字');
   if (现有.length === Array.from(文字).length) return;
   标题.replaceChildren();
-  Array.from(文字).forEach((字, 序) => {
+  Array.from(文字).forEach((字) => {
     const 节点 = document.createElement('span');
     节点.className = '首页字';
     节点.textContent = 字;
-    节点.style.setProperty('--序', String(序));
     标题.appendChild(节点);
   });
   标题.setAttribute('aria-label', 文字);
@@ -76,12 +75,16 @@ function 重绘视差(标题: HTMLElement, 横 = 0, 纵 = 0): void {
 function 安装视差(): void {
   window.addEventListener('pointermove', 事件 => {
     const 标题 = 标题元素();
-    if (!标题 || !标题.classList.contains('字效-视差') || !动效开启()) return;
+    if (!标题 || !标题.classList.contains('字效-视差') || !动效允许()) return;
     if (document.getElementById('entry-screen')?.classList.contains('hidden') !== false) return;
     const 横 = Math.max(-1, Math.min(1, (事件.clientX / window.innerWidth) * 2 - 1));
     const 纵 = Math.max(-1, Math.min(1, (事件.clientY / window.innerHeight) * 2 - 1));
     重绘视差(标题, 横 * 9, 纵 * 6);
   }, { passive: true });
+  window.addEventListener('leonida:accessibility-change', () => {
+    const 标题 = 标题元素();
+    if (标题 && !动效允许()) 重绘视差(标题, 0, 0);
+  });
 }
 
 export function 安装首页英雄(): void {

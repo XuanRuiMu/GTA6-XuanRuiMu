@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 原生任务表, 设施类型表 } from '../../shared/domain/任务数据.js';
 import type { 设施类型 } from '../../shared/domain/任务数据.js';
-import { 全部设施类型, 按编号取锚点 } from '../../shared/domain/地点注册表.js';
+import { 全部设施类型, 按编号取锚点, 世界锚点表 } from '../../shared/domain/地点注册表.js';
+import { 解析任务区域 } from '../../shared/domain/任务区域词表.js';
+import { 取区域 } from '../../shared/domain/区域表.js';
 import {
   单锚点任务上限,
   绑定表,
@@ -320,4 +322,61 @@ test('跨章节_各章使用锚点数不少于十', () => {
 test('绑定表_至少使用一个现有商店编号', () => {
   const 商店编号 = 绑定表.map((绑定) => 绑定.锚点id).filter((编号) => 取编号来源(编号) === '商店表');
   assert.ok(new Set(商店编号).size >= 1);
+});
+
+test('绑定表_区域过滤优先同区域锚点', () => {
+  const 占用 = new Map<string, Set<string>>();
+  for (const 绑定 of 绑定表) {
+    const 集合 = 占用.get(绑定.锚点id) ?? new Set<string>();
+    集合.add(绑定.任务id);
+    占用.set(绑定.锚点id, 集合);
+  }
+  let 无候选 = 0;
+  let 已用尽 = 0;
+  for (const 任务 of 原生任务表) {
+    const 已用 = new Set<string>();
+    任务.步骤.forEach((步骤, 下标) => {
+      const 位置 = 取位置(步骤);
+      const 绑定 = 绑定表.find((项) => 项.任务id === 任务.id && 项.步骤序号 === 下标 + 1)!;
+      const 锚点 = 按编号取锚点(绑定.锚点id)!;
+      if (位置?.设施) {
+        const 词条 = 解析任务区域((位置 as { 区域?: string }).区域);
+        assert.ok(词条, `${任务.id}#${下标 + 1} 区域描述未入词表`);
+        const 区 = 取区域(锚点.x, 锚点.z)?.id;
+        if (区 !== 词条!.区域) {
+          const 同区 = 世界锚点表.filter((候选) => 候选.设施类型 === 绑定.设施类型 && 取区域(候选.x, 候选.z)?.id === 词条!.区域);
+          if (同区.length === 0) 无候选++;
+          else {
+            const 可用 = 同区.filter((候选) => !已用.has(候选.id) && (占用.get(候选.id)?.size ?? 0) < 单锚点任务上限);
+            if (可用.length > 0) assert.fail(`${任务.id}#${下标 + 1} 越区到 ${绑定.锚点id} 但同区还有可用锚点`);
+            已用尽++;
+          }
+        }
+      }
+      已用.add(绑定.锚点id);
+    });
+  }
+  assert.equal(无候选, 8);
+  assert.equal(已用尽, 14);
+  assert.equal(无候选 + 已用尽, 22);
+});
+
+test('绑定表_语义地标优先命中', () => {
+  let 命中数 = 0;
+  for (const 任务 of 原生任务表) {
+    任务.步骤.forEach((步骤, 下标) => {
+      const 位置 = 取位置(步骤);
+      if (!位置?.设施) return;
+      const 词条 = 解析任务区域((位置 as { 区域?: string }).区域);
+      if (!词条) return;
+      const 绑定 = 绑定表.find((项) => 项.任务id === 任务.id && 项.步骤序号 === 下标 + 1)!;
+      const 锚点 = 按编号取锚点(绑定.锚点id)!;
+      if (锚点.派生依据.includes(词条.语义地标)) 命中数++;
+    });
+  }
+  assert.equal(命中数, 63);
+  const 命中锚点 = new Set(绑定表.map((绑定) => 绑定.锚点id));
+  for (const id of ['jianYu01', 'canTing01', 'jiuDian01', 'xinHaoTa01', 'jiChang01', 'yiYuan01', 'yeDian01']) {
+    assert.equal(命中锚点.has(id), true, `语义地标锚点 ${id} 未被任何任务绑定`);
+  }
 });

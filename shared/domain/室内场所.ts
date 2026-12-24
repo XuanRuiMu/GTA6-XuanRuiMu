@@ -8,6 +8,7 @@ import {
   门厅深度,
   type 缩放布局
 } from './室内陈设表.js';
+import { 室内场所坐标表 } from './世界锚点派生.js';
 
 export { 房间墙厚, 房间门宽, 房间门高, 门厅深度 };
 
@@ -684,400 +685,400 @@ function 建场所(输入: 场所输入): 室内场所定义 {
 export const 室内场所表: Readonly<Record<string, 室内场所定义>> = Object.freeze({
   'shang-dian-bianli': 建场所({
     id: 'shang-dian-bianli', 类别: '商店', 用途: '商业', 布局: '便利店', 名称键: '商店.便利店',
-    门: { x: -1816.743, z: -2969.226, 朝向: -1.759 }, 锚点: { x: -1851, z: -2980 }, 楼序: 9446, 楼高: 36,
-    来源: '商店表 BianLiDian 锚点 + building-geodata 楼序 9446 最近外墙',
+    门: 室内场所坐标表['shang-dian-bianli'].门, 锚点: 室内场所坐标表['shang-dian-bianli'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-dian-bianli'].楼高,
+    来源: '锚点楼栋 锚点-shang-dian-bianli 派生门点',
     营业时段: [6, 24], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 2 }],
     台词: ['室内.shang-dian-bianli.介绍', '室内.shang-dian-bianli.店员', '室内.shang-dian-bianli.闲逛', '室内.shang-dian-bianli.告示']
   }),
   'shang-dian-DangPu': 建场所({
     id: 'shang-dian-DangPu', 类别: '商店', 用途: '商业', 布局: '当铺', 名称键: '商店.当铺',
-    门: { x: -15.88, z: 490.8, 朝向: 1.5952 }, 锚点: { x: -6, z: 486 }, 楼序: 20774, 楼高: 43,
-    来源: '商店表 DangPu 锚点 + building-geodata 楼序 20774 最近外墙',
+    门: 室内场所坐标表['shang-dian-DangPu'].门, 锚点: 室内场所坐标表['shang-dian-DangPu'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-dian-DangPu'].楼高,
+    来源: '锚点楼栋 锚点-shang-dian-DangPu 派生门点',
     营业时段: [9, 19], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '保安', 数量: 1 }],
     台词: ['室内.shang-dian-DangPu.介绍', '室内.shang-dian-DangPu.店员', '室内.shang-dian-DangPu.闲逛', '室内.shang-dian-DangPu.告示']
   }),
   'shang-dian-zhubao': 建场所({
     id: 'shang-dian-zhubao', 类别: '商店', 用途: '商业', 布局: '珠宝店', 名称键: '商店.珠宝店',
-    门: { x: 167.7, z: 454.7, 朝向: -1.5452 }, 锚点: { x: 155.2, z: 455 }, 楼序: 27040, 楼高: 14,
-    来源: '商店表 ZhuBaoDian 锚点 + building-geodata 楼序 27040 最近外墙',
+    门: 室内场所坐标表['shang-dian-zhubao'].门, 锚点: 室内场所坐标表['shang-dian-zhubao'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-dian-zhubao'].楼高,
+    来源: '锚点楼栋 锚点-shang-dian-zhubao 派生门点',
     营业时段: [10, 19], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 2 }, { 行为: '保安', 数量: 1 }],
     台词: ['室内.shang-dian-zhubao.介绍', '室内.shang-dian-zhubao.店员', '室内.shang-dian-zhubao.闲逛', '室内.shang-dian-zhubao.告示']
   }),
   'shang-dian-yinhang': 建场所({
     id: 'shang-dian-yinhang', 类别: '商店', 用途: '金融', 布局: '小银行', 名称键: '商店.小银行',
-    门: { x: -291.703, z: 467.977, 朝向: 0.0179 }, 锚点: { x: -296, z: 477 }, 楼序: 20673, 楼高: 87,
-    来源: '商店表 XiaoYinHang 锚点 + building-geodata 楼序 20673 最近外墙',
+    门: 室内场所坐标表['shang-dian-yinhang'].门, 锚点: 室内场所坐标表['shang-dian-yinhang'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-dian-yinhang'].楼高,
+    来源: '锚点楼栋 锚点-shang-dian-yinhang 派生门点',
     营业时段: [9, 17], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 2 }, { 行为: '保安', 数量: 1 }],
     台词: ['室内.shang-dian-yinhang.介绍', '室内.shang-dian-yinhang.店员', '室内.shang-dian-yinhang.闲逛', '室内.shang-dian-yinhang.告示']
   }),
   'shang-dian-jinku': 建场所({
     id: 'shang-dian-jinku', 类别: '商店', 用途: '金融', 布局: '大金库', 名称键: '商店.大金库',
-    门: { x: -831.52, z: -5650.0, 朝向: 3.1416 }, 锚点: { x: -851, z: -5660 }, 楼序: 3389, 楼高: 20, 布局缩放: 0.95,
-    来源: '商店表 DaJinKu 锚点 + building-geodata 楼序 3389 最近外墙',
+    门: 室内场所坐标表['shang-dian-jinku'].门, 锚点: 室内场所坐标表['shang-dian-jinku'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-dian-jinku'].楼高, 布局缩放: 0.95,
+    来源: '锚点楼栋 锚点-shang-dian-jinku 派生门点',
     营业时段: [0, 24], 允许武器: true, NPC: [{ 行为: '保安', 数量: 3 }, { 行为: '巡逻', 数量: 1 }],
     台词: ['室内.shang-dian-jinku.介绍', '室内.shang-dian-jinku.店员', '室内.shang-dian-jinku.闲逛', '室内.shang-dian-jinku.告示']
   }),
   'zhu-zhai-gongyu': 建场所({
     id: 'zhu-zhai-gongyu', 类别: '住宅', 用途: '住宅', 布局: '公寓', 名称键: '室内.公寓',
-    门: { x: 21.8, z: 486.08, 朝向: 3.1283 }, 锚点: { x: 4, z: 480 }, 楼序: 27029, 楼高: 65,
-    来源: '地点.市中心 锚点 + building-geodata 楼序 27029 最近外墙',
+    门: 室内场所坐标表['zhu-zhai-gongyu'].门, 锚点: 室内场所坐标表['zhu-zhai-gongyu'].锚点, 楼序: null, 楼高: 室内场所坐标表['zhu-zhai-gongyu'].楼高,
+    来源: '锚点楼栋 锚点-zhu-zhai-gongyu 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 1 }],
     台词: ['室内.zhu-zhai-gongyu.介绍', '室内.zhu-zhai-gongyu.店员', '室内.zhu-zhai-gongyu.闲逛', '室内.zhu-zhai-gongyu.告示']
   }),
   'zhu-zhai-dudong': 建场所({
     id: 'zhu-zhai-dudong', 类别: '住宅', 用途: '住宅', 布局: '独栋', 名称键: '室内.独栋',
-    门: { x: -52.587, z: 3806.302, 朝向: -1.6374 }, 锚点: { x: -0.2257, z: 3741.99 }, 楼序: 26802, 楼高: 11,
-    来源: '地点.码头 锚点 + building-geodata 楼序 26802 最近外墙',
+    门: 室内场所坐标表['zhu-zhai-dudong'].门, 锚点: 室内场所坐标表['zhu-zhai-dudong'].锚点, 楼序: null, 楼高: 室内场所坐标表['zhu-zhai-dudong'].楼高,
+    来源: '锚点楼栋 锚点-zhu-zhai-dudong 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 1 }],
     台词: ['室内.zhu-zhai-dudong.介绍', '室内.zhu-zhai-dudong.店员', '室内.zhu-zhai-dudong.闲逛', '室内.zhu-zhai-dudong.告示']
   }),
   'zhu-zhai-motel': 建场所({
     id: 'zhu-zhai-motel', 类别: '住宅', 用途: '住宿', 布局: '汽车旅馆', 名称键: '室内.汽车旅馆',
-    门: { x: -1576.5, z: -5309.3, 朝向: 1.5708 }, 锚点: { x: -1683.2, z: -5269 }, 楼序: 2465, 楼高: 15,
-    来源: '地点.机场 锚点 + building-geodata 楼序 2465 最近外墙',
+    门: 室内场所坐标表['zhu-zhai-motel'].门, 锚点: 室内场所坐标表['zhu-zhai-motel'].锚点, 楼序: null, 楼高: 室内场所坐标表['zhu-zhai-motel'].楼高,
+    来源: '锚点楼栋 锚点-zhu-zhai-motel 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '清洁', 数量: 1 }, { 行为: '闲逛', 数量: 1 }],
     台词: ['室内.zhu-zhai-motel.介绍', '室内.zhu-zhai-motel.店员', '室内.zhu-zhai-motel.闲逛', '室内.zhu-zhai-motel.告示']
   }),
   'ren-wu-cangku': 建场所({
     id: 'ren-wu-cangku', 类别: '商店', 用途: '工业', 布局: '仓库', 名称键: '室内.仓库',
-    门: { x: 15, z: -1380.3, 朝向: -1.5708 }, 锚点: { x: 10.4, z: -1379.9 }, 楼序: 18319, 楼高: 162,
-    来源: '地点注册表 cangKu02 锚点 + building-geodata 楼序 18319 最近外墙',
+    门: 室内场所坐标表['ren-wu-cangku'].门, 锚点: 室内场所坐标表['ren-wu-cangku'].锚点, 楼序: null, 楼高: 室内场所坐标表['ren-wu-cangku'].楼高,
+    来源: '锚点楼栋 锚点-ren-wu-cangku 派生门点',
     营业时段: [5, 23], 允许武器: false, NPC: [{ 行为: '值班', 数量: 1 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.ren-wu-cangku.介绍', '室内.ren-wu-cangku.店员', '室内.ren-wu-cangku.闲逛', '室内.ren-wu-cangku.告示']
   }),
   'ren-wu-lvsuo': 建场所({
     id: 'ren-wu-lvsuo', 类别: '商店', 用途: '办公', 布局: '办公室', 名称键: '室内.律所',
-    门: { x: 284.9, z: 172.54, 朝向: -3.1324 }, 锚点: { x: 298, z: 176.4 }, 楼序: 26937, 楼高: 156, 布局缩放: 0.86,
-    来源: '地点注册表 lvSuo01 锚点 + building-geodata 楼序 26937 最近外墙',
+    门: 室内场所坐标表['ren-wu-lvsuo'].门, 锚点: 室内场所坐标表['ren-wu-lvsuo'].锚点, 楼序: null, 楼高: 室内场所坐标表['ren-wu-lvsuo'].楼高, 布局缩放: 0.86,
+    来源: '锚点楼栋 锚点-ren-wu-lvsuo 派生门点',
     营业时段: [8, 20], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 2 }],
     台词: ['室内.ren-wu-lvsuo.介绍', '室内.ren-wu-lvsuo.店员', '室内.ren-wu-lvsuo.闲逛', '室内.ren-wu-lvsuo.告示']
   }),
   'ren-wu-jiudian': 建场所({
     id: 'ren-wu-jiudian', 类别: '住宅', 用途: '住宿', 布局: '酒店', 名称键: '室内.酒店',
-    门: { x: -565.2, z: -553.0, 朝向: 3.1416 }, 锚点: { x: -574.8, z: -551.9 }, 楼序: 12836, 楼高: 69,
-    来源: '地点注册表 jiuDian01 锚点 + building-geodata 楼序 12836 最近外墙',
+    门: 室内场所坐标表['ren-wu-jiudian'].门, 锚点: 室内场所坐标表['ren-wu-jiudian'].锚点, 楼序: null, 楼高: 室内场所坐标表['ren-wu-jiudian'].楼高,
+    来源: '锚点楼栋 锚点-ren-wu-jiudian 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '清洁', 数量: 1 }, { 行为: '闲逛', 数量: 1 }],
     台词: ['室内.ren-wu-jiudian.介绍', '室内.ren-wu-jiudian.店员', '室内.ren-wu-jiudian.闲逛', '室内.ren-wu-jiudian.告示']
   }),
   'gong-gong-jing-cha-ju-da-ting': 建场所({
     id: 'gong-gong-jing-cha-ju-da-ting', 类别: '公共', 用途: '治安', 布局: '警局大厅', 名称键: '室内.gong-gong-jing-cha-ju-da-ting',
-    门: { x: 15, z: 464.55, 朝向: -1.5708 }, 锚点: { x: 4, z: 480 }, 楼序: 27027, 楼高: 53,
-    来源: '地点锚点 街区(4,480) 最近可进入外墙 + building-geodata 楼序 27027',
+    门: 室内场所坐标表['gong-gong-jing-cha-ju-da-ting'].门, 锚点: 室内场所坐标表['gong-gong-jing-cha-ju-da-ting'].锚点, 楼序: null, 楼高: 室内场所坐标表['gong-gong-jing-cha-ju-da-ting'].楼高,
+    来源: '锚点楼栋 锚点-gong-gong-jing-cha-ju-da-ting 派生门点',
     营业时段: [0, 24], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '巡逻', 数量: 3 }, { 行为: '保安', 数量: 2 }],
     台词: ['室内.gong-gong-jing-cha-ju-da-ting.介绍', '室内.gong-gong-jing-cha-ju-da-ting.店员', '室内.gong-gong-jing-cha-ju-da-ting.闲逛', '室内.gong-gong-jing-cha-ju-da-ting.告示']
   }),
   'gong-gong-jing-cha-ju-ju-liu-qu': 建场所({
     id: 'gong-gong-jing-cha-ju-ju-liu-qu', 类别: '公共', 用途: '治安', 布局: '拘留区', 名称键: '室内.gong-gong-jing-cha-ju-ju-liu-qu',
-    门: { x: -598, z: -1227.2, 朝向: 1.5708 }, 锚点: { x: -585, z: -1204 }, 楼序: 11397, 楼高: 50,
-    来源: '地点锚点 街区(-585,-1204) 最近可进入外墙 + building-geodata 楼序 11397',
+    门: 室内场所坐标表['gong-gong-jing-cha-ju-ju-liu-qu'].门, 锚点: 室内场所坐标表['gong-gong-jing-cha-ju-ju-liu-qu'].锚点, 楼序: null, 楼高: 室内场所坐标表['gong-gong-jing-cha-ju-ju-liu-qu'].楼高,
+    来源: '锚点楼栋 锚点-gong-gong-jing-cha-ju-ju-liu-qu 派生门点',
     营业时段: [0, 24], 允许武器: true, NPC: [{ 行为: '值班', 数量: 1 }, { 行为: '巡逻', 数量: 2 }, { 行为: '保安', 数量: 2 }],
     台词: ['室内.gong-gong-jing-cha-ju-ju-liu-qu.介绍', '室内.gong-gong-jing-cha-ju-ju-liu-qu.店员', '室内.gong-gong-jing-cha-ju-ju-liu-qu.闲逛', '室内.gong-gong-jing-cha-ju-ju-liu-qu.告示']
   }),
   'gong-gong-yi-yuan-ji-zhen': 建场所({
     id: 'gong-gong-yi-yuan-ji-zhen', 类别: '公共', 用途: '医疗', 布局: '急诊室', 名称键: '室内.gong-gong-yi-yuan-ji-zhen',
-    门: { x: 332, z: 387.45, 朝向: -1.5708 }, 锚点: { x: 311, z: 392 }, 楼序: 27107, 楼高: 22,
-    来源: '地点锚点 医院(311,392) 最近可进入外墙 + building-geodata 楼序 27107',
+    门: 室内场所坐标表['gong-gong-yi-yuan-ji-zhen'].门, 锚点: 室内场所坐标表['gong-gong-yi-yuan-ji-zhen'].锚点, 楼序: null, 楼高: 室内场所坐标表['gong-gong-yi-yuan-ji-zhen'].楼高,
+    来源: '锚点楼栋 锚点-gong-gong-yi-yuan-ji-zhen 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 3 }],
     台词: ['室内.gong-gong-yi-yuan-ji-zhen.介绍', '室内.gong-gong-yi-yuan-ji-zhen.店员', '室内.gong-gong-yi-yuan-ji-zhen.闲逛', '室内.gong-gong-yi-yuan-ji-zhen.告示']
   }),
   'gong-gong-yi-yuan-bing-fang': 建场所({
     id: 'gong-gong-yi-yuan-bing-fang', 类别: '公共', 用途: '医疗', 布局: '病房', 名称键: '室内.gong-gong-yi-yuan-bing-fang',
-    门: { x: 479, z: -974, 朝向: -1.5708 }, 锚点: { x: 477, z: -970 }, 楼序: 19168, 楼高: 125,
-    来源: '地点锚点 医院(477,-970) 最近可进入外墙 + building-geodata 楼序 19168',
+    门: 室内场所坐标表['gong-gong-yi-yuan-bing-fang'].门, 锚点: 室内场所坐标表['gong-gong-yi-yuan-bing-fang'].锚点, 楼序: null, 楼高: 室内场所坐标表['gong-gong-yi-yuan-bing-fang'].楼高,
+    来源: '锚点楼栋 锚点-gong-gong-yi-yuan-bing-fang 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '巡逻', 数量: 1 }, { 行为: '闲逛', 数量: 4 }],
     台词: ['室内.gong-gong-yi-yuan-bing-fang.介绍', '室内.gong-gong-yi-yuan-bing-fang.店员', '室内.gong-gong-yi-yuan-bing-fang.闲逛', '室内.gong-gong-yi-yuan-bing-fang.告示']
   }),
   'shang-ye-shang-chang-zhong-ting': 建场所({
     id: 'shang-ye-shang-chang-zhong-ting', 类别: '商店', 用途: '商业', 布局: '商场中庭', 名称键: '室内.shang-ye-shang-chang-zhong-ting',
-    门: { x: 143.76, z: 146.5, 朝向: 1.603 }, 锚点: { x: 155, z: 156 }, 楼序: 26915, 楼高: 90, 布局缩放: 0.9,
-    来源: '地点锚点 办公室(155,156) 最近可进入外墙 + building-geodata 楼序 26915',
+    门: 室内场所坐标表['shang-ye-shang-chang-zhong-ting'].门, 锚点: 室内场所坐标表['shang-ye-shang-chang-zhong-ting'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-ye-shang-chang-zhong-ting'].楼高, 布局缩放: 0.9,
+    来源: '锚点楼栋 锚点-shang-ye-shang-chang-zhong-ting 派生门点',
     营业时段: [10, 22], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 6 }, { 行为: '保安', 数量: 2 }],
     台词: ['室内.shang-ye-shang-chang-zhong-ting.介绍', '室内.shang-ye-shang-chang-zhong-ting.店员', '室内.shang-ye-shang-chang-zhong-ting.闲逛', '室内.shang-ye-shang-chang-zhong-ting.告示']
   }),
   'shang-ye-shang-chang-er-ceng': 建场所({
     id: 'shang-ye-shang-chang-er-ceng', 类别: '商店', 用途: '商业', 布局: '商场二层', 名称键: '室内.shang-ye-shang-chang-er-ceng',
-    门: { x: 142, z: 378.35, 朝向: 1.5708 }, 锚点: { x: 142, z: 386 }, 楼序: 27006, 楼高: 19,
-    来源: '地点锚点 珠宝店(142,386) 最近可进入外墙 + building-geodata 楼序 27006',
+    门: 室内场所坐标表['shang-ye-shang-chang-er-ceng'].门, 锚点: 室内场所坐标表['shang-ye-shang-chang-er-ceng'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-ye-shang-chang-er-ceng'].楼高,
+    来源: '锚点楼栋 锚点-shang-ye-shang-chang-er-ceng 派生门点',
     营业时段: [10, 22], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 2 }, { 行为: '闲逛', 数量: 4 }],
     台词: ['室内.shang-ye-shang-chang-er-ceng.介绍', '室内.shang-ye-shang-chang-er-ceng.店员', '室内.shang-ye-shang-chang-er-ceng.闲逛', '室内.shang-ye-shang-chang-er-ceng.告示']
   }),
   'jin-rong-yin-hang-ying-ye-ting': 建场所({
     id: 'jin-rong-yin-hang-ying-ye-ting', 类别: '公共', 用途: '金融', 布局: '营业厅', 名称键: '室内.jin-rong-yin-hang-ying-ye-ting',
-    门: { x: -295.5, z: 490.25, 朝向: -1.5708 }, 锚点: { x: -296, z: 477 }, 楼序: 20676, 楼高: 12,
-    来源: '地点锚点 银行(-296,477) 最近可进入外墙 + building-geodata 楼序 20676',
+    门: 室内场所坐标表['jin-rong-yin-hang-ying-ye-ting'].门, 锚点: 室内场所坐标表['jin-rong-yin-hang-ying-ye-ting'].锚点, 楼序: null, 楼高: 室内场所坐标表['jin-rong-yin-hang-ying-ye-ting'].楼高,
+    来源: '锚点楼栋 锚点-jin-rong-yin-hang-ying-ye-ting 派生门点',
     营业时段: [9, 17], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 2 }, { 行为: '巡逻', 数量: 1 }, { 行为: '闲逛', 数量: 1 }],
     台词: ['室内.jin-rong-yin-hang-ying-ye-ting.介绍', '室内.jin-rong-yin-hang-ying-ye-ting.店员', '室内.jin-rong-yin-hang-ying-ye-ting.闲逛', '室内.jin-rong-yin-hang-ying-ye-ting.告示']
   }),
   'jin-rong-jin-ku-qian-ting': 建场所({
     id: 'jin-rong-jin-ku-qian-ting', 类别: '公共', 用途: '金融', 布局: '金库前厅', 名称键: '室内.jin-rong-jin-ku-qian-ting',
-    门: { x: -609.1, z: -1353.45, 朝向: 2.2794 }, 锚点: { x: -598, z: -1370 }, 楼序: 11324, 楼高: 97,
-    来源: '地点锚点 银行(-598,-1370) 最近可进入外墙 + building-geodata 楼序 11324',
+    门: 室内场所坐标表['jin-rong-jin-ku-qian-ting'].门, 锚点: 室内场所坐标表['jin-rong-jin-ku-qian-ting'].锚点, 楼序: null, 楼高: 室内场所坐标表['jin-rong-jin-ku-qian-ting'].楼高,
+    来源: '锚点楼栋 锚点-jin-rong-jin-ku-qian-ting 派生门点',
     营业时段: [8, 18], 允许武器: true, NPC: [{ 行为: '保安', 数量: 3 }, { 行为: '巡逻', 数量: 2 }],
     台词: ['室内.jin-rong-jin-ku-qian-ting.介绍', '室内.jin-rong-jin-ku-qian-ting.店员', '室内.jin-rong-jin-ku-qian-ting.闲逛', '室内.jin-rong-jin-ku-qian-ting.告示']
   }),
   'yu-le-ye-dian-wu-chi': 建场所({
     id: 'yu-le-ye-dian-wu-chi', 类别: '娱乐', 用途: '娱乐', 布局: '夜店舞池', 名称键: '室内.yu-le-ye-dian-wu-chi',
-    门: { x: -570.5, z: -975.75, 朝向: -1.5708 }, 锚点: { x: -585, z: -967 }, 楼序: 12724, 楼高: 49,
-    来源: '地点锚点 夜店(-585,-967) 最近可进入外墙 + building-geodata 楼序 12724',
+    门: 室内场所坐标表['yu-le-ye-dian-wu-chi'].门, 锚点: 室内场所坐标表['yu-le-ye-dian-wu-chi'].锚点, 楼序: null, 楼高: 室内场所坐标表['yu-le-ye-dian-wu-chi'].楼高,
+    来源: '锚点楼栋 锚点-yu-le-ye-dian-wu-chi 派生门点',
     营业时段: [20, 24], 允许武器: false, NPC: [{ 行为: '调酒', 数量: 1 }, { 行为: '闲逛', 数量: 8 }, { 行为: '保安', 数量: 2 }],
     台词: ['室内.yu-le-ye-dian-wu-chi.介绍', '室内.yu-le-ye-dian-wu-chi.店员', '室内.yu-le-ye-dian-wu-chi.闲逛', '室内.yu-le-ye-dian-wu-chi.告示']
   }),
   'yu-le-ye-dian-hou-tai': 建场所({
     id: 'yu-le-ye-dian-hou-tai', 类别: '娱乐', 用途: '娱乐', 布局: '夜店后台', 名称键: '室内.yu-le-ye-dian-hou-tai',
-    门: { x: -295.5, z: 383.9, 朝向: -1.5708 }, 锚点: { x: -300, z: 389 }, 楼序: 20653, 楼高: 16,
-    来源: '地点锚点 夜店(-300,389) 最近可进入外墙 + building-geodata 楼序 20653',
+    门: 室内场所坐标表['yu-le-ye-dian-hou-tai'].门, 锚点: 室内场所坐标表['yu-le-ye-dian-hou-tai'].锚点, 楼序: null, 楼高: 室内场所坐标表['yu-le-ye-dian-hou-tai'].楼高,
+    来源: '锚点楼栋 锚点-yu-le-ye-dian-hou-tai 派生门点',
     营业时段: [18, 24], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 2 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.yu-le-ye-dian-hou-tai.介绍', '室内.yu-le-ye-dian-hou-tai.店员', '室内.yu-le-ye-dian-hou-tai.闲逛', '室内.yu-le-ye-dian-hou-tai.告示']
   }),
   'shang-ye-li-fa-dian': 建场所({
     id: 'shang-ye-li-fa-dian', 类别: '商店', 用途: '商业', 布局: '理发店', 名称键: '室内.shang-ye-li-fa-dian',
-    门: { x: -873.5, z: 1738.8, 朝向: 1.5708 }, 锚点: { x: -860, z: 1746 }, 楼序: 22467, 楼高: 15,
-    来源: '地点锚点 理发店(-860,1746) 最近可进入外墙 + building-geodata 楼序 22467',
+    门: 室内场所坐标表['shang-ye-li-fa-dian'].门, 锚点: 室内场所坐标表['shang-ye-li-fa-dian'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-ye-li-fa-dian'].楼高,
+    来源: '锚点楼栋 锚点-shang-ye-li-fa-dian 派生门点',
     营业时段: [9, 19], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 2 }],
     台词: ['室内.shang-ye-li-fa-dian.介绍', '室内.shang-ye-li-fa-dian.店员', '室内.shang-ye-li-fa-dian.闲逛', '室内.shang-ye-li-fa-dian.告示']
   }),
   'shang-ye-fu-zhuang-dian': 建场所({
     id: 'shang-ye-fu-zhuang-dian', 类别: '商店', 用途: '商业', 布局: '服装店', 名称键: '室内.shang-ye-fu-zhuang-dian',
-    门: { x: 607.5, z: 1812.25, 朝向: 1.5708 }, 锚点: { x: 622, z: 1821 }, 楼序: 29012, 楼高: 20, 布局缩放: 0.9,
-    来源: '地点锚点 服装店(622,1821) 最近可进入外墙 + building-geodata 楼序 29012',
+    门: 室内场所坐标表['shang-ye-fu-zhuang-dian'].门, 锚点: 室内场所坐标表['shang-ye-fu-zhuang-dian'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-ye-fu-zhuang-dian'].楼高, 布局缩放: 0.9,
+    来源: '锚点楼栋 锚点-shang-ye-fu-zhuang-dian 派生门点',
     营业时段: [10, 21], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 3 }],
     台词: ['室内.shang-ye-fu-zhuang-dian.介绍', '室内.shang-ye-fu-zhuang-dian.店员', '室内.shang-ye-fu-zhuang-dian.闲逛', '室内.shang-ye-fu-zhuang-dian.告示']
   }),
   'shang-ye-qiang-dian': 建场所({
     id: 'shang-ye-qiang-dian', 类别: '商店', 用途: '商业', 布局: '枪店', 名称键: '室内.shang-ye-qiang-dian',
-    门: { x: 639.6, z: -843.6, 朝向: -2.3562 }, 锚点: { x: 632, z: -870 }, 楼序: 19192, 楼高: 119,
-    来源: '地点锚点 枪店(632,-870) 最近可进入外墙 + building-geodata 楼序 19192',
+    门: 室内场所坐标表['shang-ye-qiang-dian'].门, 锚点: 室内场所坐标表['shang-ye-qiang-dian'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-ye-qiang-dian'].楼高,
+    来源: '锚点楼栋 锚点-shang-ye-qiang-dian 派生门点',
     营业时段: [9, 20], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '保安', 数量: 1 }],
     台词: ['室内.shang-ye-qiang-dian.介绍', '室内.shang-ye-qiang-dian.店员', '室内.shang-ye-qiang-dian.闲逛', '室内.shang-ye-qiang-dian.告示']
   }),
   'yu-le-ba-dao': 建场所({
     id: 'yu-le-ba-dao', 类别: '娱乐', 用途: '娱乐', 布局: '靶道', 名称键: '室内.yu-le-ba-dao',
-    门: { x: 14.5, z: -548.2, 朝向: -1.5708 }, 锚点: { x: 0, z: -552 }, 楼序: 19135, 楼高: 68,
-    来源: '地点锚点 枪店(0,-552) 最近可进入外墙 + building-geodata 楼序 19135',
+    门: 室内场所坐标表['yu-le-ba-dao'].门, 锚点: 室内场所坐标表['yu-le-ba-dao'].锚点, 楼序: null, 楼高: 室内场所坐标表['yu-le-ba-dao'].楼高,
+    来源: '锚点楼栋 锚点-yu-le-ba-dao 派生门点',
     营业时段: [10, 22], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 2 }],
     台词: ['室内.yu-le-ba-dao.介绍', '室内.yu-le-ba-dao.店员', '室内.yu-le-ba-dao.闲逛', '室内.yu-le-ba-dao.告示']
   }),
   'gong-ye-gai-che-hang': 建场所({
     id: 'gong-ye-gai-che-hang', 类别: '工业', 用途: '工业', 布局: '改车行', 名称键: '室内.gong-ye-gai-che-hang',
-    门: { x: 606, z: -1227.65, 朝向: 1.5708 }, 锚点: { x: 615, z: -1211 }, 楼序: 18642, 楼高: 54,
-    来源: '地点锚点 改装店(615,-1211) 最近可进入外墙 + building-geodata 楼序 18642',
+    门: 室内场所坐标表['gong-ye-gai-che-hang'].门, 锚点: 室内场所坐标表['gong-ye-gai-che-hang'].锚点, 楼序: null, 楼高: 室内场所坐标表['gong-ye-gai-che-hang'].楼高,
+    来源: '锚点楼栋 锚点-gong-ye-gai-che-hang 派生门点',
     营业时段: [8, 20], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '清洁', 数量: 2 }],
     台词: ['室内.gong-ye-gai-che-hang.介绍', '室内.gong-ye-gai-che-hang.店员', '室内.gong-ye-gai-che-hang.闲逛', '室内.gong-ye-gai-che-hang.告示']
   }),
   'shang-ye-qi-che-zhan-ting': 建场所({
     id: 'shang-ye-qi-che-zhan-ting', 类别: '商店', 用途: '商业', 布局: '汽车展厅', 名称键: '室内.shang-ye-qi-che-zhan-ting',
-    门: { x: 24.9, z: 2204, 朝向: 0 }, 锚点: { x: 4, z: 2215 }, 楼序: 29354, 楼高: 52,
-    来源: '地点锚点 车行(4,2215) 最近可进入外墙 + building-geodata 楼序 29354',
+    门: 室内场所坐标表['shang-ye-qi-che-zhan-ting'].门, 锚点: 室内场所坐标表['shang-ye-qi-che-zhan-ting'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-ye-qi-che-zhan-ting'].楼高,
+    来源: '锚点楼栋 锚点-shang-ye-qi-che-zhan-ting 派生门点',
     营业时段: [9, 20], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 2 }, { 行为: '闲逛', 数量: 3 }],
     台词: ['室内.shang-ye-qi-che-zhan-ting.介绍', '室内.shang-ye-qi-che-zhan-ting.店员', '室内.shang-ye-qi-che-zhan-ting.闲逛', '室内.shang-ye-qi-che-zhan-ting.告示']
   }),
   'shang-ye-can-ting': 建场所({
     id: 'shang-ye-can-ting', 类别: '商店', 用途: '商业', 布局: '餐厅', 名称键: '室内.shang-ye-can-ting',
-    门: { x: 486.2, z: -1379, 朝向: 0 }, 锚点: { x: 477, z: -1360 }, 楼序: 18484, 楼高: 55,
-    来源: '地点锚点 餐厅(477,-1360) 最近可进入外墙 + building-geodata 楼序 18484',
+    门: 室内场所坐标表['shang-ye-can-ting'].门, 锚点: 室内场所坐标表['shang-ye-can-ting'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-ye-can-ting'].楼高,
+    来源: '锚点楼栋 锚点-shang-ye-can-ting 派生门点',
     营业时段: [11, 23], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 5 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.shang-ye-can-ting.介绍', '室内.shang-ye-can-ting.店员', '室内.shang-ye-can-ting.闲逛', '室内.shang-ye-can-ting.告示']
   }),
   'shang-ye-ka-fei-guan': 建场所({
     id: 'shang-ye-ka-fei-guan', 类别: '商店', 用途: '商业', 布局: '咖啡馆', 名称键: '室内.shang-ye-ka-fei-guan',
-    门: { x: -874.5, z: 385.5, 朝向: 1.5708 }, 锚点: { x: -860, z: 386 }, 楼序: 20466, 楼高: 24,
-    来源: '地点锚点 餐厅(-860,386) 最近可进入外墙 + building-geodata 楼序 20466',
+    门: 室内场所坐标表['shang-ye-ka-fei-guan'].门, 锚点: 室内场所坐标表['shang-ye-ka-fei-guan'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-ye-ka-fei-guan'].楼高,
+    来源: '锚点楼栋 锚点-shang-ye-ka-fei-guan 派生门点',
     营业时段: [7, 21], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 3 }],
     台词: ['室内.shang-ye-ka-fei-guan.介绍', '室内.shang-ye-ka-fei-guan.店员', '室内.shang-ye-ka-fei-guan.闲逛', '室内.shang-ye-ka-fei-guan.告示']
   }),
   'yu-le-jian-shen-fang': 建场所({
     id: 'yu-le-jian-shen-fang', 类别: '娱乐', 用途: '娱乐', 布局: '健身房', 名称键: '室内.yu-le-jian-shen-fang',
-    门: { x: -569.7, z: 146.7, 朝向: -1.543 }, 锚点: { x: -585, z: 156 }, 楼序: 20427, 楼高: 79,
-    来源: '地点锚点 健身房(-585,156) 最近可进入外墙 + building-geodata 楼序 20427',
+    门: 室内场所坐标表['yu-le-jian-shen-fang'].门, 锚点: 室内场所坐标表['yu-le-jian-shen-fang'].锚点, 楼序: null, 楼高: 室内场所坐标表['yu-le-jian-shen-fang'].楼高,
+    来源: '锚点楼栋 锚点-yu-le-jian-shen-fang 派生门点',
     营业时段: [6, 23], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 4 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.yu-le-jian-shen-fang.介绍', '室内.yu-le-jian-shen-fang.店员', '室内.yu-le-jian-shen-fang.闲逛', '室内.yu-le-jian-shen-fang.告示']
   }),
   'yu-le-tai-qiu-ting': 建场所({
     id: 'yu-le-tai-qiu-ting', 类别: '娱乐', 用途: '娱乐', 布局: '台球厅', 名称键: '室内.yu-le-tai-qiu-ting',
-    门: { x: -625.05, z: 311, 朝向: 0 }, 锚点: { x: -630, z: 310 }, 楼序: 20526, 楼高: 7,
-    来源: '地点锚点 活动场地(-630,310) 最近可进入外墙 + building-geodata 楼序 20526',
+    门: 室内场所坐标表['yu-le-tai-qiu-ting'].门, 锚点: 室内场所坐标表['yu-le-tai-qiu-ting'].锚点, 楼序: null, 楼高: 室内场所坐标表['yu-le-tai-qiu-ting'].楼高,
+    来源: '锚点楼栋 锚点-yu-le-tai-qiu-ting 派生门点',
     营业时段: [14, 24], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 4 }],
     台词: ['室内.yu-le-tai-qiu-ting.介绍', '室内.yu-le-tai-qiu-ting.店员', '室内.yu-le-tai-qiu-ting.闲逛', '室内.yu-le-tai-qiu-ting.告示']
   }),
   'yu-le-du-chang-da-ting': 建场所({
     id: 'yu-le-du-chang-da-ting', 类别: '娱乐', 用途: '娱乐', 布局: '赌场大厅', 名称键: '室内.yu-le-du-chang-da-ting',
-    门: { x: -296, z: -626.9, 朝向: -1.5708 }, 锚点: { x: -300, z: -562 }, 楼序: 12907, 楼高: 11,
-    来源: '地点锚点 夜店(-300,-562) 最近可进入外墙 + building-geodata 楼序 12907',
+    门: 室内场所坐标表['yu-le-du-chang-da-ting'].门, 锚点: 室内场所坐标表['yu-le-du-chang-da-ting'].锚点, 楼序: null, 楼高: 室内场所坐标表['yu-le-du-chang-da-ting'].楼高,
+    来源: '锚点楼栋 锚点-yu-le-du-chang-da-ting 派生门点',
     营业时段: [0, 24], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 2 }, { 行为: '保安', 数量: 4 }, { 行为: '闲逛', 数量: 6 }],
     台词: ['室内.yu-le-du-chang-da-ting.介绍', '室内.yu-le-du-chang-da-ting.店员', '室内.yu-le-du-chang-da-ting.闲逛', '室内.yu-le-du-chang-da-ting.告示']
   }),
   'yu-le-du-chang-vip': 建场所({
     id: 'yu-le-du-chang-vip', 类别: '娱乐', 用途: '娱乐', 布局: '赌场VIP', 名称键: '室内.yu-le-du-chang-vip',
-    门: { x: -286.65, z: -473.15, 朝向: -3.1246 }, 锚点: { x: -323, z: -562 }, 楼序: 13154, 楼高: 83,
-    来源: '地点锚点 夜店(-323,-562) 最近可进入外墙 + building-geodata 楼序 13154',
+    门: 室内场所坐标表['yu-le-du-chang-vip'].门, 锚点: 室内场所坐标表['yu-le-du-chang-vip'].锚点, 楼序: null, 楼高: 室内场所坐标表['yu-le-du-chang-vip'].楼高,
+    来源: '锚点楼栋 锚点-yu-le-du-chang-vip 派生门点',
     营业时段: [18, 24], 允许武器: true, NPC: [{ 行为: '保安', 数量: 2 }, { 行为: '闲逛', 数量: 2 }],
     台词: ['室内.yu-le-du-chang-vip.介绍', '室内.yu-le-du-chang-vip.店员', '室内.yu-le-du-chang-vip.闲逛', '室内.yu-le-du-chang-vip.告示']
   }),
   'zhu-su-jiu-dian-da-tang': 建场所({
     id: 'zhu-su-jiu-dian-da-tang', 类别: '住宅', 用途: '住宿', 布局: '酒店大堂', 名称键: '室内.zhu-su-jiu-dian-da-tang',
-    门: { x: -601, z: -551.2, 朝向: 1.5708 }, 锚点: { x: -575, z: -552 }, 楼序: 12833, 楼高: 15,
-    来源: '地点锚点 酒店(-575,-552) 最近可进入外墙 + building-geodata 楼序 12833',
+    门: 室内场所坐标表['zhu-su-jiu-dian-da-tang'].门, 锚点: 室内场所坐标表['zhu-su-jiu-dian-da-tang'].锚点, 楼序: null, 楼高: 室内场所坐标表['zhu-su-jiu-dian-da-tang'].楼高,
+    来源: '锚点楼栋 锚点-zhu-su-jiu-dian-da-tang 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 2 }, { 行为: '闲逛', 数量: 3 }, { 行为: '保安', 数量: 1 }],
     台词: ['室内.zhu-su-jiu-dian-da-tang.介绍', '室内.zhu-su-jiu-dian-da-tang.店员', '室内.zhu-su-jiu-dian-da-tang.闲逛', '室内.zhu-su-jiu-dian-da-tang.告示']
   }),
   'zhu-su-jiu-dian-zou-lang': 建场所({
     id: 'zhu-su-jiu-dian-zou-lang', 类别: '住宅', 用途: '住宿', 布局: '酒店走廊', 名称键: '室内.zhu-su-jiu-dian-zou-lang',
-    门: { x: 607.5, z: 1441.9, 朝向: 1.5708 }, 锚点: { x: 615, z: 1432 }, 楼序: 28461, 楼高: 13,
-    来源: '地点锚点 酒店(615,1432) 最近可进入外墙 + building-geodata 楼序 28461',
+    门: 室内场所坐标表['zhu-su-jiu-dian-zou-lang'].门, 锚点: 室内场所坐标表['zhu-su-jiu-dian-zou-lang'].锚点, 楼序: null, 楼高: 室内场所坐标表['zhu-su-jiu-dian-zou-lang'].楼高,
+    来源: '锚点楼栋 锚点-zhu-su-jiu-dian-zou-lang 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '清洁', 数量: 2 }, { 行为: '闲逛', 数量: 1 }],
     台词: ['室内.zhu-su-jiu-dian-zou-lang.介绍', '室内.zhu-su-jiu-dian-zou-lang.店员', '室内.zhu-su-jiu-dian-zou-lang.闲逛', '室内.zhu-su-jiu-dian-zou-lang.告示']
   }),
   'zhu-zhai-gong-yu-kai-jian': 建场所({
     id: 'zhu-zhai-gong-yu-kai-jian', 类别: '住宅', 用途: '住宅', 布局: '公寓开间', 名称键: '室内.zhu-zhai-gong-yu-kai-jian',
-    门: { x: -15.5, z: 511, 朝向: 1.5708 }, 锚点: { x: -13, z: 490 }, 楼序: 20775, 楼高: 32,
-    来源: '地点锚点 公寓(-13,490) 最近可进入外墙 + building-geodata 楼序 20775',
+    门: 室内场所坐标表['zhu-zhai-gong-yu-kai-jian'].门, 锚点: 室内场所坐标表['zhu-zhai-gong-yu-kai-jian'].锚点, 楼序: null, 楼高: 室内场所坐标表['zhu-zhai-gong-yu-kai-jian'].楼高,
+    来源: '锚点楼栋 锚点-zhu-zhai-gong-yu-kai-jian 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 1 }],
     台词: ['室内.zhu-zhai-gong-yu-kai-jian.介绍', '室内.zhu-zhai-gong-yu-kai-jian.店员', '室内.zhu-zhai-gong-yu-kai-jian.闲逛', '室内.zhu-zhai-gong-yu-kai-jian.告示']
   }),
   'zhu-zhai-gong-yu-liang-ju': 建场所({
     id: 'zhu-zhai-gong-yu-liang-ju', 类别: '住宅', 用途: '住宅', 布局: '公寓两居', 名称键: '室内.zhu-zhai-gong-yu-liang-ju',
-    门: { x: 647.7, z: -154.5, 朝向: 3.1416 }, 锚点: { x: 632, z: -175 }, 楼序: 19817, 楼高: 106,
-    来源: '地点锚点 公寓(632,-175) 最近可进入外墙 + building-geodata 楼序 19817',
+    门: 室内场所坐标表['zhu-zhai-gong-yu-liang-ju'].门, 锚点: 室内场所坐标表['zhu-zhai-gong-yu-liang-ju'].锚点, 楼序: null, 楼高: 室内场所坐标表['zhu-zhai-gong-yu-liang-ju'].楼高,
+    来源: '锚点楼栋 锚点-zhu-zhai-gong-yu-liang-ju 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 1 }],
     台词: ['室内.zhu-zhai-gong-yu-liang-ju.介绍', '室内.zhu-zhai-gong-yu-liang-ju.店员', '室内.zhu-zhai-gong-yu-liang-ju.闲逛', '室内.zhu-zhai-gong-yu-liang-ju.告示']
   }),
   'zhu-zhai-gong-yu-ding-ceng': 建场所({
     id: 'zhu-zhai-gong-yu-ding-ceng', 类别: '住宅', 用途: '住宅', 布局: '公寓顶层', 名称键: '室内.zhu-zhai-gong-yu-ding-ceng',
-    门: { x: 489.9, z: -572, 朝向: 0 }, 锚点: { x: 454, z: -562 }, 楼序: 19160, 楼高: 63,
-    来源: '地点锚点 公寓(454,-562) 最近可进入外墙 + building-geodata 楼序 19160',
+    门: 室内场所坐标表['zhu-zhai-gong-yu-ding-ceng'].门, 锚点: 室内场所坐标表['zhu-zhai-gong-yu-ding-ceng'].锚点, 楼序: null, 楼高: 室内场所坐标表['zhu-zhai-gong-yu-ding-ceng'].楼高,
+    来源: '锚点楼栋 锚点-zhu-zhai-gong-yu-ding-ceng 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 1 }],
     台词: ['室内.zhu-zhai-gong-yu-ding-ceng.介绍', '室内.zhu-zhai-gong-yu-ding-ceng.店员', '室内.zhu-zhai-gong-yu-ding-ceng.闲逛', '室内.zhu-zhai-gong-yu-ding-ceng.告示']
   }),
   'jiao-tong-di-xia-ting-che-chang': 建场所({
     id: 'jiao-tong-di-xia-ting-che-chang', 类别: '公共', 用途: '交通', 布局: '地下停车场', 名称键: '室内.jiao-tong-di-xia-ting-che-chang',
-    门: { x: 636.65, z: -1380.45, 朝向: -1.6476 }, 锚点: { x: 632, z: -1360 }, 楼序: 18533, 楼高: 17,
-    来源: '地点锚点 停车场(632,-1360) 最近可进入外墙 + building-geodata 楼序 18533',
+    门: 室内场所坐标表['jiao-tong-di-xia-ting-che-chang'].门, 锚点: 室内场所坐标表['jiao-tong-di-xia-ting-che-chang'].锚点, 楼序: null, 楼高: 室内场所坐标表['jiao-tong-di-xia-ting-che-chang'].楼高,
+    来源: '锚点楼栋 锚点-jiao-tong-di-xia-ting-che-chang 派生门点',
     营业时段: [0, 24], 允许武器: false, NPC: [{ 行为: '巡逻', 数量: 1 }, { 行为: '清洁', 数量: 2 }],
     台词: ['室内.jiao-tong-di-xia-ting-che-chang.介绍', '室内.jiao-tong-di-xia-ting-che-chang.店员', '室内.jiao-tong-di-xia-ting-che-chang.闲逛', '室内.jiao-tong-di-xia-ting-che-chang.告示']
   }),
   'jiao-tong-di-tie-zhan-ting': 建场所({
     id: 'jiao-tong-di-tie-zhan-ting', 类别: '公共', 用途: '交通', 布局: '地铁站厅', 名称键: '室内.jiao-tong-di-tie-zhan-ting',
-    门: { x: 168, z: -909.95, 朝向: -1.5708 }, 锚点: { x: 165, z: -890 }, 楼序: 19067, 楼高: 18,
-    来源: '地点锚点 住宅(165,-890) 最近可进入外墙 + building-geodata 楼序 19067',
+    门: 室内场所坐标表['jiao-tong-di-tie-zhan-ting'].门, 锚点: 室内场所坐标表['jiao-tong-di-tie-zhan-ting'].锚点, 楼序: null, 楼高: 室内场所坐标表['jiao-tong-di-tie-zhan-ting'].楼高,
+    来源: '锚点楼栋 锚点-jiao-tong-di-tie-zhan-ting 派生门点',
     营业时段: [5, 24], 允许武器: false, NPC: [{ 行为: '巡逻', 数量: 2 }, { 行为: '闲逛', 数量: 5 }],
     台词: ['室内.jiao-tong-di-tie-zhan-ting.介绍', '室内.jiao-tong-di-tie-zhan-ting.店员', '室内.jiao-tong-di-tie-zhan-ting.闲逛', '室内.jiao-tong-di-tie-zhan-ting.告示']
   }),
   'jiao-tong-di-tie-zhan-tai': 建场所({
     id: 'jiao-tong-di-tie-zhan-tai', 类别: '公共', 用途: '交通', 布局: '地铁站台', 名称键: '室内.jiao-tong-di-tie-zhan-tai',
-    门: { x: -20.5, z: -896.3, 朝向: 1.5708 }, 锚点: { x: -13, z: -880 }, 楼序: 12891, 楼高: 45, 布局缩放: 0.9,
-    来源: '地点锚点 住宅(-13,-880) 最近可进入外墙 + building-geodata 楼序 12891',
+    门: 室内场所坐标表['jiao-tong-di-tie-zhan-tai'].门, 锚点: 室内场所坐标表['jiao-tong-di-tie-zhan-tai'].锚点, 楼序: null, 楼高: 室内场所坐标表['jiao-tong-di-tie-zhan-tai'].楼高, 布局缩放: 0.9,
+    来源: '锚点楼栋 锚点-jiao-tong-di-tie-zhan-tai 派生门点',
     营业时段: [5, 24], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 4 }, { 行为: '巡逻', 数量: 1 }],
     台词: ['室内.jiao-tong-di-tie-zhan-tai.介绍', '室内.jiao-tong-di-tie-zhan-tai.店员', '室内.jiao-tong-di-tie-zhan-tai.闲逛', '室内.jiao-tong-di-tie-zhan-tai.告示']
   }),
   'gong-ye-ma-tou-peng': 建场所({
     id: 'gong-ye-ma-tou-peng', 类别: '工业', 用途: '工业', 布局: '码头棚', 名称键: '室内.gong-ye-ma-tou-peng',
-    门: { x: 1492.85, z: -3871.15, 朝向: 2.3562 }, 锚点: { x: 1531, z: -3910 }, 楼序: 14934, 楼高: 46,
-    来源: '地点锚点 码头(1531,-3910) 最近可进入外墙 + building-geodata 楼序 14934',
+    门: 室内场所坐标表['gong-ye-ma-tou-peng'].门, 锚点: 室内场所坐标表['gong-ye-ma-tou-peng'].锚点, 楼序: null, 楼高: 室内场所坐标表['gong-ye-ma-tou-peng'].楼高,
+    来源: '锚点楼栋 锚点-gong-ye-ma-tou-peng 派生门点',
     营业时段: [6, 20], 允许武器: false, NPC: [{ 行为: '值班', 数量: 1 }, { 行为: '清洁', 数量: 2 }],
     台词: ['室内.gong-ye-ma-tou-peng.介绍', '室内.gong-ye-ma-tou-peng.店员', '室内.gong-ye-ma-tou-peng.闲逛', '室内.gong-ye-ma-tou-peng.告示']
   }),
   'gong-ye-chuan-wu': 建场所({
     id: 'gong-ye-chuan-wu', 类别: '工业', 用途: '工业', 布局: '船坞', 名称键: '室内.gong-ye-chuan-wu',
-    门: { x: 1205.5, z: 4943.25, 朝向: -0.0555 }, 锚点: { x: 1202, z: 5009 }, 楼序: 36789, 楼高: 46,
-    来源: '地点锚点 船厂(1202,5009) 最近可进入外墙 + building-geodata 楼序 36789',
+    门: 室内场所坐标表['gong-ye-chuan-wu'].门, 锚点: 室内场所坐标表['gong-ye-chuan-wu'].锚点, 楼序: null, 楼高: 室内场所坐标表['gong-ye-chuan-wu'].楼高,
+    来源: '锚点楼栋 锚点-gong-ye-chuan-wu 派生门点',
     营业时段: [6, 20], 允许武器: false, NPC: [{ 行为: '值班', 数量: 1 }, { 行为: '巡逻', 数量: 1 }],
     台词: ['室内.gong-ye-chuan-wu.介绍', '室内.gong-ye-chuan-wu.店员', '室内.gong-ye-chuan-wu.闲逛', '室内.gong-ye-chuan-wu.告示']
   }),
   'jiao-tong-hou-ji-ting': 建场所({
     id: 'jiao-tong-hou-ji-ting', 类别: '公共', 用途: '交通', 布局: '候机厅', 名称键: '室内.jiao-tong-hou-ji-ting',
-    门: { x: -1367.25, z: -5326.75, 朝向: -1.2896 }, 锚点: { x: -1363, z: -5329 }, 楼序: 2633, 楼高: 6,
-    来源: '地点锚点 机场(-1363,-5329) 最近可进入外墙 + building-geodata 楼序 2633',
+    门: 室内场所坐标表['jiao-tong-hou-ji-ting'].门, 锚点: 室内场所坐标表['jiao-tong-hou-ji-ting'].锚点, 楼序: null, 楼高: 室内场所坐标表['jiao-tong-hou-ji-ting'].楼高,
+    来源: '锚点楼栋 锚点-jiao-tong-hou-ji-ting 派生门点',
     营业时段: [0, 24], 允许武器: true, NPC: [{ 行为: '站柜台', 数量: 2 }, { 行为: '保安', 数量: 3 }, { 行为: '闲逛', 数量: 5 }],
     台词: ['室内.jiao-tong-hou-ji-ting.介绍', '室内.jiao-tong-hou-ji-ting.店员', '室内.jiao-tong-hou-ji-ting.闲逛', '室内.jiao-tong-hou-ji-ting.告示']
   }),
   'ban-gong-kai-fang-ceng': 建场所({
     id: 'ban-gong-kai-fang-ceng', 类别: '公共', 用途: '办公', 布局: '开放办公层', 名称键: '室内.ban-gong-kai-fang-ceng',
-    门: { x: 454.6, z: 1836.5, 朝向: 3.1416 }, 锚点: { x: 454, z: 1828 }, 楼序: 28800, 楼高: 18,
-    来源: '地点锚点 办公室(454,1828) 最近可进入外墙 + building-geodata 楼序 28800',
+    门: 室内场所坐标表['ban-gong-kai-fang-ceng'].门, 锚点: 室内场所坐标表['ban-gong-kai-fang-ceng'].锚点, 楼序: null, 楼高: 室内场所坐标表['ban-gong-kai-fang-ceng'].楼高,
+    来源: '锚点楼栋 锚点-ban-gong-kai-fang-ceng 派生门点',
     营业时段: [8, 20], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 4 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.ban-gong-kai-fang-ceng.介绍', '室内.ban-gong-kai-fang-ceng.店员', '室内.ban-gong-kai-fang-ceng.闲逛', '室内.ban-gong-kai-fang-ceng.告示']
   }),
   'wen-hua-mei-shu-guan': 建场所({
     id: 'wen-hua-mei-shu-guan', 类别: '公共', 用途: '文化', 布局: '美术馆', 名称键: '室内.wen-hua-mei-shu-guan',
-    门: { x: 325, z: 1447.95, 朝向: -1.5708 }, 锚点: { x: 311, z: 1436 }, 楼序: 28252, 楼高: 82,
-    来源: '地点锚点 艺术博物馆(311,1436) 最近可进入外墙 + building-geodata 楼序 28252',
+    门: 室内场所坐标表['wen-hua-mei-shu-guan'].门, 锚点: 室内场所坐标表['wen-hua-mei-shu-guan'].锚点, 楼序: null, 楼高: 室内场所坐标表['wen-hua-mei-shu-guan'].楼高,
+    来源: '锚点楼栋 锚点-wen-hua-mei-shu-guan 派生门点',
     营业时段: [10, 18], 允许武器: false, NPC: [{ 行为: '保安', 数量: 2 }, { 行为: '闲逛', 数量: 3 }],
     台词: ['室内.wen-hua-mei-shu-guan.介绍', '室内.wen-hua-mei-shu-guan.店员', '室内.wen-hua-mei-shu-guan.闲逛', '室内.wen-hua-mei-shu-guan.告示']
   }),
   'wen-hua-yin-yue-ting': 建场所({
     id: 'wen-hua-yin-yue-ting', 类别: '公共', 用途: '文化', 布局: '音乐厅', 名称键: '室内.wen-hua-yin-yue-ting',
-    门: { x: 452.9, z: 1763.5, 朝向: 3.1416 }, 锚点: { x: 467, z: 1746 }, 楼序: 28686, 楼高: 60,
-    来源: '地点锚点 住宅(467,1746) 最近可进入外墙 + building-geodata 楼序 28686',
+    门: 室内场所坐标表['wen-hua-yin-yue-ting'].门, 锚点: 室内场所坐标表['wen-hua-yin-yue-ting'].锚点, 楼序: null, 楼高: 室内场所坐标表['wen-hua-yin-yue-ting'].楼高,
+    来源: '锚点楼栋 锚点-wen-hua-yin-yue-ting 派生门点',
     营业时段: [16, 23], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 4 }, { 行为: '保安', 数量: 1 }],
     台词: ['室内.wen-hua-yin-yue-ting.介绍', '室内.wen-hua-yin-yue-ting.店员', '室内.wen-hua-yin-yue-ting.闲逛', '室内.wen-hua-yin-yue-ting.告示']
   }),
   'wen-hua-tu-shu-guan': 建场所({
     id: 'wen-hua-tu-shu-guan', 类别: '公共', 用途: '文化', 布局: '图书馆', 名称键: '室内.wen-hua-tu-shu-guan',
-    门: { x: -13.5, z: 1839.4, 朝向: 1.5708 }, 锚点: { x: -13, z: 1828 }, 楼序: 23116, 楼高: 54,
-    来源: '地点锚点 豪宅(-13,1828) 最近可进入外墙 + building-geodata 楼序 23116',
+    门: 室内场所坐标表['wen-hua-tu-shu-guan'].门, 锚点: 室内场所坐标表['wen-hua-tu-shu-guan'].锚点, 楼序: null, 楼高: 室内场所坐标表['wen-hua-tu-shu-guan'].楼高,
+    来源: '锚点楼栋 锚点-wen-hua-tu-shu-guan 派生门点',
     营业时段: [9, 20], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 4 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.wen-hua-tu-shu-guan.介绍', '室内.wen-hua-tu-shu-guan.店员', '室内.wen-hua-tu-shu-guan.闲逛', '室内.wen-hua-tu-shu-guan.告示']
   }),
   'zong-jiao-jiao-tang': 建场所({
     id: 'zong-jiao-jiao-tang', 类别: '公共', 用途: '宗教', 布局: '教堂', 名称键: '室内.zong-jiao-jiao-tang',
-    门: { x: 638, z: 1741.2, 朝向: -1.5708 }, 锚点: { x: 626, z: 1749 }, 楼序: 28925, 楼高: 24,
-    来源: '地点锚点 豪宅(626,1749) 最近可进入外墙 + building-geodata 楼序 28925',
+    门: 室内场所坐标表['zong-jiao-jiao-tang'].门, 锚点: 室内场所坐标表['zong-jiao-jiao-tang'].锚点, 楼序: null, 楼高: 室内场所坐标表['zong-jiao-jiao-tang'].楼高,
+    来源: '锚点楼栋 锚点-zong-jiao-jiao-tang 派生门点',
     营业时段: [6, 20], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 3 }],
     台词: ['室内.zong-jiao-jiao-tang.介绍', '室内.zong-jiao-jiao-tang.店员', '室内.zong-jiao-jiao-tang.闲逛', '室内.zong-jiao-jiao-tang.告示']
   }),
   'gong-gong-xiao-fang-zhan': 建场所({
     id: 'gong-gong-xiao-fang-zhan', 类别: '公共', 用途: '治安', 布局: '消防站', 名称键: '室内.gong-gong-xiao-fang-zhan',
-    门: { x: 638.5, z: 2195.8, 朝向: -1.5708 }, 锚点: { x: 622, z: 2212 }, 楼序: 29608, 楼高: 48,
-    来源: '地点锚点 酒吧(622,2212) 最近可进入外墙 + building-geodata 楼序 29608',
+    门: 室内场所坐标表['gong-gong-xiao-fang-zhan'].门, 锚点: 室内场所坐标表['gong-gong-xiao-fang-zhan'].锚点, 楼序: null, 楼高: 室内场所坐标表['gong-gong-xiao-fang-zhan'].楼高,
+    来源: '锚点楼栋 锚点-gong-gong-xiao-fang-zhan 派生门点',
     营业时段: [0, 24], 允许武器: true, NPC: [{ 行为: '值班', 数量: 2 }, { 行为: '巡逻', 数量: 2 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.gong-gong-xiao-fang-zhan.介绍', '室内.gong-gong-xiao-fang-zhan.店员', '室内.gong-gong-xiao-fang-zhan.闲逛', '室内.gong-gong-xiao-fang-zhan.告示']
   }),
   'gong-ye-tuo-che-chang': 建场所({
     id: 'gong-ye-tuo-che-chang', 类别: '工业', 用途: '工业', 布局: '拖车场', 名称键: '室内.gong-ye-tuo-che-chang',
-    门: { x: 296, z: 1180.3, 朝向: 1.5708 }, 锚点: { x: 311, z: 1189 }, 楼序: 28174, 楼高: 81,
-    来源: '地点锚点 拖车(311,1189) 最近可进入外墙 + building-geodata 楼序 28174',
+    门: 室内场所坐标表['gong-ye-tuo-che-chang'].门, 锚点: 室内场所坐标表['gong-ye-tuo-che-chang'].锚点, 楼序: null, 楼高: 室内场所坐标表['gong-ye-tuo-che-chang'].楼高,
+    来源: '锚点楼栋 锚点-gong-ye-tuo-che-chang 派生门点',
     营业时段: [7, 19], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '清洁', 数量: 1 }],
     台词: ['室内.gong-ye-tuo-che-chang.介绍', '室内.gong-ye-tuo-che-chang.店员', '室内.gong-ye-tuo-che-chang.闲逛', '室内.gong-ye-tuo-che-chang.告示']
   }),
   'shang-ye-xi-yi-dian': 建场所({
     id: 'shang-ye-xi-yi-dian', 类别: '商店', 用途: '商业', 布局: '洗衣店', 名称键: '室内.shang-ye-xi-yi-dian',
-    门: { x: -325, z: 1773.45, 朝向: 1.5708 }, 锚点: { x: -323, z: 1766 }, 楼序: 22930, 楼高: 41,
-    来源: '地点锚点 洗车店(-323,1766) 最近可进入外墙 + building-geodata 楼序 22930',
+    门: 室内场所坐标表['shang-ye-xi-yi-dian'].门, 锚点: 室内场所坐标表['shang-ye-xi-yi-dian'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-ye-xi-yi-dian'].楼高,
+    来源: '锚点楼栋 锚点-shang-ye-xi-yi-dian 派生门点',
     营业时段: [7, 22], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 3 }],
     台词: ['室内.shang-ye-xi-yi-dian.介绍', '室内.shang-ye-xi-yi-dian.店员', '室内.shang-ye-xi-yi-dian.闲逛', '室内.shang-ye-xi-yi-dian.告示']
   }),
   'yu-le-lu-yin-peng': 建场所({
     id: 'yu-le-lu-yin-peng', 类别: '娱乐', 用途: '娱乐', 布局: '录音棚', 名称键: '室内.yu-le-lu-yin-peng',
-    门: { x: 606.15, z: -910.65, 朝向: 1.5877 }, 锚点: { x: 615, z: -953 }, 楼序: 19172, 楼高: 69,
-    来源: '地点锚点 高档会所(615,-953) 最近可进入外墙 + building-geodata 楼序 19172',
+    门: 室内场所坐标表['yu-le-lu-yin-peng'].门, 锚点: 室内场所坐标表['yu-le-lu-yin-peng'].锚点, 楼序: null, 楼高: 室内场所坐标表['yu-le-lu-yin-peng'].楼高,
+    来源: '锚点楼栋 锚点-yu-le-lu-yin-peng 派生门点',
     营业时段: [12, 24], 允许武器: false, NPC: [{ 行为: '闲逛', 数量: 2 }],
     台词: ['室内.yu-le-lu-yin-peng.介绍', '室内.yu-le-lu-yin-peng.店员', '室内.yu-le-lu-yin-peng.闲逛', '室内.yu-le-lu-yin-peng.告示']
   }),
   'yu-le-quan-guan': 建场所({
     id: 'yu-le-quan-guan', 类别: '娱乐', 用途: '娱乐', 布局: '拳馆', 名称键: '室内.yu-le-quan-guan',
-    门: { x: -565.5, z: -900.35, 朝向: -1.5708 }, 锚点: { x: -585, z: -887 }, 楼序: 12728, 楼高: 112,
-    来源: '地点锚点 地下拳场(-585,-887) 最近可进入外墙 + building-geodata 楼序 12728',
+    门: 室内场所坐标表['yu-le-quan-guan'].门, 锚点: 室内场所坐标表['yu-le-quan-guan'].锚点, 楼序: null, 楼高: 室内场所坐标表['yu-le-quan-guan'].楼高,
+    来源: '锚点楼栋 锚点-yu-le-quan-guan 派生门点',
     营业时段: [13, 23], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 3 }],
     台词: ['室内.yu-le-quan-guan.介绍', '室内.yu-le-quan-guan.店员', '室内.yu-le-quan-guan.闲逛', '室内.yu-le-quan-guan.告示']
   }),
   'shang-ye-ma-tou-jiu-ba': 建场所({
     id: 'shang-ye-ma-tou-jiu-ba', 类别: '商店', 用途: '商业', 布局: '码头酒吧', 名称键: '室内.shang-ye-ma-tou-jiu-ba',
-    门: { x: 288.65, z: -978.5, 朝向: 1.5541 }, 锚点: { x: 315, z: -956 }, 楼序: 19094, 楼高: 80,
-    来源: '地点锚点 酒吧(315,-956) 最近可进入外墙 + building-geodata 楼序 19094',
+    门: 室内场所坐标表['shang-ye-ma-tou-jiu-ba'].门, 锚点: 室内场所坐标表['shang-ye-ma-tou-jiu-ba'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-ye-ma-tou-jiu-ba'].楼高,
+    来源: '锚点楼栋 锚点-shang-ye-ma-tou-jiu-ba 派生门点',
     营业时段: [16, 24], 允许武器: true, NPC: [{ 行为: '调酒', 数量: 1 }, { 行为: '闲逛', 数量: 4 }],
     台词: ['室内.shang-ye-ma-tou-jiu-ba.介绍', '室内.shang-ye-ma-tou-jiu-ba.店员', '室内.shang-ye-ma-tou-jiu-ba.闲逛', '室内.shang-ye-ma-tou-jiu-ba.告示']
   }),
   'shang-ye-jie-bian-xiao-shi-tan': 建场所({
     id: 'shang-ye-jie-bian-xiao-shi-tan', 类别: '商店', 用途: '商业', 布局: '小食摊', 名称键: '室内.shang-ye-jie-bian-xiao-shi-tan',
-    门: { x: -15.85, z: -941.5, 朝向: 1.5875 }, 锚点: { x: -13, z: -947 }, 楼序: 12890, 楼高: 106,
-    来源: '地点锚点 餐厅(-13,-947) 最近可进入外墙 + building-geodata 楼序 12890',
+    门: 室内场所坐标表['shang-ye-jie-bian-xiao-shi-tan'].门, 锚点: 室内场所坐标表['shang-ye-jie-bian-xiao-shi-tan'].锚点, 楼序: null, 楼高: 室内场所坐标表['shang-ye-jie-bian-xiao-shi-tan'].楼高,
+    来源: '锚点楼栋 锚点-shang-ye-jie-bian-xiao-shi-tan 派生门点',
     营业时段: [10, 22], 允许武器: false, NPC: [{ 行为: '站柜台', 数量: 1 }, { 行为: '闲逛', 数量: 2 }],
     台词: ['室内.shang-ye-jie-bian-xiao-shi-tan.介绍', '室内.shang-ye-jie-bian-xiao-shi-tan.店员', '室内.shang-ye-jie-bian-xiao-shi-tan.闲逛', '室内.shang-ye-jie-bian-xiao-shi-tan.告示']
   }),
   'gong-ye-wen-shi': 建场所({
     id: 'gong-ye-wen-shi', 类别: '工业', 用途: '工业', 布局: '温室', 名称键: '室内.gong-ye-wen-shi',
-    门: { x: -296, z: -978.3, 朝向: -1.5708 }, 锚点: { x: -323, z: -947 }, 楼序: 12851, 楼高: 117,
-    来源: '地点锚点 营地(-323,-947) 最近可进入外墙 + building-geodata 楼序 12851',
+    门: 室内场所坐标表['gong-ye-wen-shi'].门, 锚点: 室内场所坐标表['gong-ye-wen-shi'].锚点, 楼序: null, 楼高: 室内场所坐标表['gong-ye-wen-shi'].楼高,
+    来源: '锚点楼栋 锚点-gong-ye-wen-shi 派生门点',
     营业时段: [8, 18], 允许武器: false, NPC: [{ 行为: '清洁', 数量: 1 }, { 行为: '闲逛', 数量: 2 }],
     台词: ['室内.gong-ye-wen-shi.介绍', '室内.gong-ye-wen-shi.店员', '室内.gong-ye-wen-shi.闲逛', '室内.gong-ye-wen-shi.告示']
   })

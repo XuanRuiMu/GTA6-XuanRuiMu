@@ -2,16 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { 写文本, 写样式, 切类, 写属性, 护甲可见, 反馈层容器, 反馈层根id, 反馈层容器id } from '../../client/ui/游戏HUD.js';
+import { 写文本, 写样式, 切类, 写属性, 护甲可见, 反馈层容器, 反馈层根id, 反馈层容器id, 游戏HUD } from '../../client/ui/游戏HUD.js';
+import { 安装界面模拟, 假元素 } from '../engineering/测试用界面模拟.js';
 import { 蓄力档位, 推断出招, 建挥招编排, 挥招阶段, 连段点, 窗口符号集, 蓄力档阈值毫秒, 连段点数, 近战指引容器id, 快照有效毫秒, 推进毫秒, 由快照取挥招, 由快照取连段窗口剩余 } from '../../client/ui/近战指引.js';
 import { 近战快照, 新建近战状态, 连段窗口毫秒 } from '../../shared/domain/近战领域.js';
 import { 读取近战快照, 近战快照字段集 } from '../../shared/protocol/消息协议.js';
 import { 反馈定义表, 反馈类别清单, 可关闭通道清单, 通知通道清单, 投递反馈 } from '../../shared/domain/反馈编排.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
+import { 读界面源 } from '../helpers/界面源.js';
 
 const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
 const 读 = (相对: string): string => readFileSync(`${项目根}${相对}`, 'utf8');
 const 页面 = 读('index.html');
+const 玩家状态 = 读界面源('client/ui/界面/HUD/玩家状态.vue');
+const 通缉HUD = 读界面源('client/ui/界面/HUD/通缉HUD.vue');
+const 字幕准星 = 读界面源('client/ui/界面/HUD/字幕准星.vue');
+const 潜水HUD = 读界面源('client/ui/界面/潜水/潜水HUD.vue');
+const 交互提示 = 读界面源('client/ui/界面/HUD/交互提示.vue');
 const 样式 = 读('client/ui/实机HUD.css');
 const HUD源码 = 读('client/ui/游戏HUD.ts');
 const 指引源码 = 读('client/ui/近战指引.ts');
@@ -78,10 +85,11 @@ test('HUD脏写守卫_空节点不抛错也不计入写入', () => {
 
 test('HUD结构_左上五条细条含护甲行且由服务端字段驱动', () => {
   for (const 键 of ['health', 'armor', 'stamina', 'focus']) {
-    assert.ok(页面.includes(`data-status="${键}"`), `状态行缺 ${键}`);
+    assert.ok(玩家状态.includes(`data-status="${键}"`), `状态行缺 ${键}`);
   }
-  assert.ok(页面.includes('id="dive-oxygen-fill"'), '氧气细条');
-  assert.ok(页面.includes('id="dive-oxygen-value"'), '氧气读数');
+  assert.ok(潜水HUD.includes('id="dive-oxygen-fill"'), '氧气细条');
+  assert.ok(潜水HUD.includes('id="dive-oxygen-value"'), '氧气读数');
+  assert.equal(页面.includes('id="dive-oxygen-fill"'), false, 'index.html 不得再保留已迁氧气细条');
   assert.ok(HUD源码.includes("private readonly 护甲行 = document.querySelector<HTMLElement>('.status-row[data-status=\"armor\"]')"));
   assert.ok(HUD源码.includes("this.设置状态条('armor', 护甲)"));
   assert.ok(HUD源码.includes('切类(this.护甲行, \'hidden\', !护甲可见(护甲))'));
@@ -93,7 +101,7 @@ test('HUD结构_左上五条细条含护甲行且由服务端字段驱动', () =
 });
 
 test('HUD结构_资产行现金银行由同一容器生成', () => {
-  assert.ok(页面.includes('id="hud-money"'), '现金行挂点');
+  assert.ok(通缉HUD.includes('id="hud-money"'), '现金行挂点');
   assert.ok(HUD源码.includes("容器.id = 'hud-assets'"));
   assert.ok(HUD源码.includes("['bank', 'HUD.资产.银行']"), '银行行');
   assert.ok(HUD源码.includes("['cash', 'HUD.资产.现金']"), '现金行');
@@ -103,7 +111,7 @@ test('HUD结构_资产行现金银行由同一容器生成', () => {
 });
 
 test('HUD结构_通缉0到6星灰星与证据图标同源', () => {
-  assert.ok(页面.includes('id="wanted-stars"'), '星条挂点');
+  assert.ok(通缉HUD.includes('id="wanted-stars"'), '星条挂点');
   assert.ok(HUD源码.includes('Math.max(0, Math.min(6, Math.floor(Number(状态.wantedLevel) || 0)))'), '0到6夹取');
   assert.ok(HUD源码.includes('通缉星列表按态(通缉, 星态)'), '灰星/空心/警告按领域态出星');
   assert.ok(HUD源码.includes("容器.id = 'wanted-heat'"), '证据图标容器');
@@ -111,12 +119,75 @@ test('HUD结构_通缉0到6星灰星与证据图标同源', () => {
   assert.ok(样式.includes('.wanted-star.wanted-star-grey {'));
 });
 
+test('HUD结构_抢车成功脉冲通缉星且通知视野随设置与可访问性刷新', () => {
+  assert.ok(HUD源码.includes("window.addEventListener('leonida:notification-settings', this.通知设置监听)"), '通知设置变更必须刷新视野');
+  assert.ok(HUD源码.includes("window.addEventListener('leonida:accessibility-change', this.可访问性监听)"), '可访问性变更必须刷新视野');
+  assert.ok(HUD源码.includes('this.设置通知视野({ 偏好: 读取通知偏好(), 档位: 画质输入().档位, 减少动效: 减少 })'), '通知视野必须接偏好/画质/减少动效');
+  assert.ok(HUD源码.includes('this.设置通知视野({ 偏好: 归一化通知偏好(详情)'), '通知设置监听必须走设置通知视野');
+  assert.ok(HUD源码.includes('this.应用通知视野();'), '启动时必须应用通知视野');
+  assert.ok(HUD源码.includes("if (类别 === '抢车成功' || 类别 === '通缉变化') this.待脉冲通缉星 = true;"), '抢车成功与通缉变化必须挂起通缉星脉冲');
+  assert.ok(HUD源码.includes("星.classList.add('wanted-star-pulse')"), '脉冲类必须落到通缉星');
+  assert.ok(HUD源码.includes("!星.classList.contains('wanted-star-empty')"), '脉冲只落到已点亮星');
+  assert.ok(样式.includes('.wanted-star.wanted-star-pulse {'), '脉冲样式必须存在');
+  assert.ok(样式.includes('@keyframes wanted-pulse'), '脉冲关键帧必须存在');
+});
+
+test('HUD运行时_抢车成功脉冲延后到更新重建之后且只点亮星', () => {
+  const 界面 = 安装界面模拟();
+  try {
+    const 文档 = 界面.文档 as unknown as Record<string, unknown>;
+    文档.documentElement = new 假元素('html');
+    文档.head = new 假元素('head');
+    文档.createElementNS = (_命名空间: string, 标签: string) => new 假元素(标签);
+    const 元素表 = new Map<string, 假元素>();
+    const 原取 = (文档.getElementById as (id: string) => 假元素 | null).bind(文档);
+    文档.getElementById = (id: string) => 元素表.get(id) ?? 原取(id);
+    const 建 = (id: string, 标签 = 'div'): 假元素 => { const 节点 = new 假元素(标签); 节点.id = id; 元素表.set(id, 节点); return 节点; };
+    const 星容器 = 建('wanted-stars');
+    (星容器 as unknown as { getBoundingClientRect: () => { width: number; height: number } }).getBoundingClientRect = () => ({ width: 0, height: 0 });
+    建('wanted-quick');
+    建('hud-micro-list');
+    建('hud-help-card');
+    建('hud-settlement-card');
+    建('hud-phone-banner');
+    建('minimap-pulse');
+    建('game-toast');
+    const 脉冲星 = (): 假元素[] => 星容器.children.filter(星 => 星.classList.contains('wanted-star-pulse'));
+    const 点亮星 = (): 假元素[] => 星容器.children.filter(星 => !星.classList.contains('wanted-star-empty'));
+    const hud = new 游戏HUD();
+    hud.更新({ wantedLevel: 0, health: 100 }, 'explore');
+    assert.equal(星容器.children.length, 6, '通缉 0 星时仍建 6 颗空星');
+    assert.equal(脉冲星().length, 0);
+    const 投递 = hud.显示分层('抢车成功', '抢车成功');
+    assert.ok(投递, '抢车成功必须产出投递');
+    assert.equal(脉冲星().length, 0, '显示分层时不得给旧星加脉冲（同一快照随后更新会重建星节点）');
+    hud.更新({ wantedLevel: 1, health: 100 }, 'wanted');
+    assert.equal(点亮星().length, 1, '通缉 1 星只点亮 1 颗');
+    assert.equal(脉冲星().length, 1, '重建后脉冲必须落到新星节点');
+    assert.equal(星容器.children[0].classList.contains('wanted-star-pulse'), true, '点亮星必须带脉冲类');
+    for (const 空星 of 星容器.children.slice(1)) assert.equal(空星.classList.contains('wanted-star-pulse'), false, '空星不得带脉冲类');
+    星容器.children[0].classList.remove('wanted-star-pulse');
+    hud.更新({ wantedLevel: 1, health: 100 }, 'wanted');
+    assert.equal(脉冲星().length, 0, '脉冲只发一次，后续更新不得重加');
+    hud.显示分层('被拽下车', '被拽下车');
+    hud.更新({ wantedLevel: 1, health: 100 }, 'wanted');
+    assert.equal(脉冲星().length, 0, '非抢车成功不得触发脉冲');
+    hud.显示分层('抢车成功', '抢车成功');
+    hud.更新({ wantedLevel: 2, health: 100 }, 'wanted');
+    assert.equal(点亮星().length, 2, '通缉 2 星点亮 2 颗');
+    assert.equal(脉冲星().length, 2, '通缉 2 星时脉冲只落 2 颗点亮星');
+    for (const 空星 of 星容器.children.slice(2)) assert.equal(空星.classList.contains('wanted-star-pulse'), false, '空星不得带脉冲类');
+  } finally {
+    界面.恢复();
+  }
+});
+
 test('HUD结构_小地图动态淡出与准星状态节点', () => {
   assert.ok(HUD源码.includes("切类(this.小地图, 'radar-dynamic', !常显雷达)"));
   assert.ok(样式.includes('#minimap-card.panel.radar.radar-dynamic'));
   assert.ok(样式.includes("body[data-hud活跃='0'] #minimap-card.panel.radar.radar-dynamic"));
-  assert.ok(页面.includes('id="aim-reticle"'), '准星节点复用既有瞄准十字');
-  assert.ok(页面.includes('data-状态="隐藏"'));
+  assert.ok(字幕准星.includes('id="aim-reticle"'), '准星节点复用既有瞄准十字');
+  assert.ok(字幕准星.includes('data-状态="隐藏"'));
   assert.ok(HUD源码.includes("this.准星.dataset.状态 = 形态"));
   for (const 态 of ['空手', '瞄准', '隐藏']) {
     assert.ok(样式.includes(`#aim-reticle[data-状态='${态}']`), `准星缺 ${态} 形态`);
@@ -124,9 +195,9 @@ test('HUD结构_小地图动态淡出与准星状态节点', () => {
 });
 
 test('HUD结构_上下文按钮提示按键独立成节点', () => {
-  assert.ok(页面.includes('id="world-hint"'));
-  assert.ok(页面.includes('id="world-hint-text"'));
-  assert.ok(页面.includes('id="world-hint-key"'));
+  assert.ok(交互提示.includes('id="world-hint"'));
+  assert.ok(交互提示.includes('id="world-hint-text"'));
+  assert.ok(交互提示.includes('id="world-hint-key"'));
   assert.ok(HUD源码.includes('this.提示键文案(最佳.按键)'), '按键文案经解析器渲染');
 });
 
@@ -156,15 +227,16 @@ test('反馈分层_同类合并与系统错误只在系统槽', () => {
   assert.equal(轻击?.堆叠, '同类计数合并');
   assert.equal(系统?.通道, '系统错误');
   assert.equal(投递反馈({ 类别: '轻击命中', 偏好: { 帮助文本: true, 滚动播报: true, 弹出提示: false } }), null);
-  assert.ok(HUD源码.includes('const 投递 = this.分层.显示(类别, 文本)'));
+  assert.ok(HUD源码.includes('const 投递 = this.分层.显示(类别, 文本, 选项)'));
   assert.equal(HUD源码.includes("元素('game-toast')"), false, 'HUD 不得再直写横幅节点');
 });
 
 test('反馈分层_旧横幅样式已由分层槽取代', () => {
   assert.ok(样式.includes('#hud-layers {'), '分层根');
-  assert.ok(样式.includes('.hud-layer-help {'));
-  assert.ok(样式.includes('.hud-notice.hud-layer-ticker {'));
-  assert.ok(样式.includes('.hud-layer-popup {'));
+  assert.ok(样式.includes('#hud-help-card {'));
+  assert.ok(样式.includes('#hud-micro-list {'));
+  assert.ok(样式.includes('#hud-phone-banner {'));
+  assert.ok(样式.includes('#hud-settlement-card {'));
   assert.ok(样式.includes('#game-toast.hidden { display: none; }'));
   assert.equal(样式.includes('top: 38vh;'), false, '旧右侧大字横幅规则应已删除');
   assert.equal(样式.includes('.hud-notice.hud-notice-平字'), false, '旧平字变体应已删除');
@@ -286,19 +358,22 @@ test('近战指引_容器单实时刻与接管', () => {
 });
 
 test('反馈分层_战斗类别接到分层且图形配色齐全', () => {
-  for (const 监听 of ['leonida:melee-hit', 'leonida:melee-blocked', 'leonida:melee-perfect', 'leonida:execute-finished']) {
+  for (const 监听 of ['leonida:melee-hit', 'leonida:melee-blocked', 'leonida:melee-perfect']) {
     assert.ok(HUD源码.includes(`'${监听}',`), `缺接线 ${监听}`);
   }
-  assert.ok(HUD源码.includes("this.显示分层(String(详情.招式) === '重击' ? '重击命中' : '轻击命中', String(段))"));
+  assert.equal(HUD源码.includes('leonida:execute-finished'), false, '死事件监听必须删除');
+  assert.ok(HUD源码.includes("const 重击 = String(详情.招式) === '重击';"));
+  assert.ok(HUD源码.includes("const 类别 = 重击 ? '重击命中' : '轻击命中';"));
   assert.ok(HUD源码.includes("this.显示分层('击倒'"));
   assert.ok(HUD源码.includes("this.显示分层('完美格挡'"));
   assert.ok(HUD源码.includes("this.显示分层('被格挡'"));
-  assert.ok(HUD源码.includes("this.显示分层('处决'"));
+  const 世界源码 = 读('client/gameplay/世界客户端.ts');
+  assert.ok(世界源码.includes("this.分层提示('处决'"), '处决反馈由世界客户端直出');
   for (const 图形 of ['弧', '环', '爆裂', '盾裂', '闪', '箭头', '图标', '字']) {
-    assert.ok(样式.includes(`.hud-layer-item[data-图形='${图形}']`), `图形样式缺 ${图形}`);
+    assert.ok(反馈类别清单.some(类别 => 反馈定义表[类别].图形 === 图形), `图形定义缺 ${图形}`);
   }
   for (const 配色 of ['白', '黄', '金', '红', '蓝', '白金', '橙', '中性']) {
-    assert.ok(样式.includes(`.hud-layer-item[data-配色='${配色}']`), `配色样式缺 ${配色}`);
+    assert.ok(样式.includes(`.hud-micro-item[data-配色='${配色}']`), `配色样式缺 ${配色}`);
   }
 });
 
@@ -323,7 +398,104 @@ test('近战指引_文本标签旧实现已由视觉指引取代', () => {
   assert.equal(双持源码.includes('data-melee-prompt'), false, '旧提示 HUD 已删除');
   assert.ok(双持源码.includes('this.指引.更新快照(视图.近战, 视图.可处决)'));
   assert.equal(双持源码.includes('体力条') && 双持源码.includes('meleeStamina'), false, '旧体力条重复实现已删除');
-  assert.ok(页面.includes('id="dive-oxygen-fill"'));
+  assert.ok(潜水HUD.includes('id="dive-oxygen-fill"'));
   assert.ok(指引源码.includes(`export const 近战指引容器id = '${近战指引容器id}'`));
   assert.ok(样式.includes(`#${近战指引容器id}[data-visible='1'] { display: block; }`));
+});
+
+test('HUD运行时_微列表按类别加内容合并_不同文本不吞', () => {
+  const 界面 = 安装界面模拟();
+  try {
+    const 文档 = 界面.文档 as unknown as Record<string, unknown>;
+    文档.documentElement = new 假元素('html');
+    文档.head = new 假元素('head');
+    文档.createElementNS = (_命名空间: string, 标签: string) => new 假元素(标签);
+    const 元素表 = new Map<string, 假元素>();
+    const 原取 = (文档.getElementById as (id: string) => 假元素 | null).bind(文档);
+    文档.getElementById = (id: string) => 元素表.get(id) ?? 原取(id);
+    const 建 = (id: string, 标签 = 'div'): 假元素 => { const 节点 = new 假元素(标签); 节点.id = id; 元素表.set(id, 节点); return 节点; };
+    const 槽 = 建('hud-micro-list');
+    建('hud-help-card');
+    建('hud-settlement-card');
+    建('hud-phone-banner');
+    建('minimap-pulse');
+    建('game-toast');
+    const hud = new 游戏HUD();
+    const 活跃 = () => 槽.children.filter(子 => 子.isConnected);
+    hud.显示分层('拾取', '物品A');
+    hud.显示分层('拾取', '物品B');
+    assert.deepEqual(活跃().map(子 => 子.textContent), ['物品A ×1', '物品B ×1'], '不同物品名不得合并');
+    hud.显示分层('拾取', '物品A');
+    assert.deepEqual(活跃().map(子 => 子.textContent), ['物品A ×2', '物品B ×1'], '同文本才计数合并');
+    hud.显示分层('拾取', '物品C');
+    assert.equal(活跃().length, 3, '微列表上限 3 条');
+    hud.显示分层('拾取', '物品D');
+    assert.equal(活跃().length, 3, '超限淘汰最旧');
+    assert.deepEqual(活跃().map(子 => 子.textContent), ['物品B ×1', '物品C ×1', '物品D ×1']);
+  } finally {
+    界面.恢复();
+  }
+});
+
+test('HUD运行时_跨区触发小地图脉冲且首次不触发', () => {
+  const 界面 = 安装界面模拟();
+  try {
+    const 文档 = 界面.文档 as unknown as Record<string, unknown>;
+    文档.documentElement = new 假元素('html');
+    文档.head = new 假元素('head');
+    文档.createElementNS = (_命名空间: string, 标签: string) => new 假元素(标签);
+    const 元素表 = new Map<string, 假元素>();
+    const 原取 = (文档.getElementById as (id: string) => 假元素 | null).bind(文档);
+    文档.getElementById = (id: string) => 元素表.get(id) ?? 原取(id);
+    const 建 = (id: string, 标签 = 'div'): 假元素 => { const 节点 = new 假元素(标签); 节点.id = id; 元素表.set(id, 节点); return 节点; };
+    建('hud-micro-list');
+    建('hud-help-card');
+    建('hud-settlement-card');
+    建('hud-phone-banner');
+    const 脉冲 = 建('minimap-pulse');
+    建('game-toast');
+    建('hud-region');
+    建('hud-region-name');
+    const hud = new 游戏HUD();
+    hud.更新({ positionX: 2000, positionZ: 0, health: 100 }, 'explore');
+    assert.equal(脉冲.classList.contains('is-pulse'), false, '首次进入区域不触发脉冲');
+    hud.更新({ positionX: -2000, positionZ: 3000, health: 100 }, 'explore');
+    assert.equal(脉冲.classList.contains('is-pulse'), true, '跨区必须触发小地图脉冲');
+  } finally {
+    界面.恢复();
+  }
+});
+
+test('HUD结构_近战命中派发伤害数字且现金差值样式齐全', () => {
+  assert.ok(HUD源码.includes("window.dispatchEvent(new CustomEvent('leonida:damage-number'"));
+  assert.ok(HUD源码.includes("档位: 重击 ? '黄' : '白'"));
+  assert.ok(HUD源码.includes("部位: '躯干'"));
+  assert.ok(HUD源码.includes("击杀: 详情.击倒 === true"));
+  assert.ok(HUD源码.includes('private 显示现金差值(差值: number): void {'));
+  assert.ok(HUD源码.includes("节点.className = `hud-cash-delta ${差值 > 0 ? 'is-plus' : 'is-minus'}`"));
+  assert.ok(HUD源码.includes('}, 2000);'));
+  assert.ok(样式.includes('.hud-cash-delta {'));
+  assert.ok(样式.includes('.hud-cash-delta.is-plus { color: var(--HUD-现金绿待校准); }'));
+  assert.ok(样式.includes('.hud-cash-delta.is-minus { color: var(--HUD-血条粉); }'));
+  assert.ok(样式.includes('@keyframes hud-cash-delta'));
+});
+
+test('HUD结构_成就样式迁入首屏且减少动效与微列表避让', () => {
+  assert.ok(样式.includes('.achievement-panel {'));
+  assert.ok(样式.includes('.achievement-toast {'));
+  assert.ok(样式.includes('@media (prefers-reduced-motion: reduce)'));
+  assert.ok(样式.includes('.achievement-toast, .achievement-toast.is-in { transform: none; transition: none; }'));
+  assert.ok(样式.includes('top: max(38%, calc(2.4vh + 270px));'));
+  const 成就源码 = 读('client/ui/成就面板.ts');
+  assert.equal(成就源码.includes('成就样式'), false, '成就样式不得再延迟加载');
+  assert.equal(成就源码.includes('确保成就样式'), false);
+});
+
+test('HUD结构_彩蛋帮助卡逐条具体说明且保留默认回退', () => {
+  const 源码 = 读('client/world/js/彩蛋呈现.js');
+  assert.ok(源码.includes("export function 彩蛋帮助(文本, 说明 = '')"));
+  assert.ok(源码.includes("说明: 说明 || 取文本('设置.通知.帮助文本.说明')"));
+  const 具体说明 = 源码.match(/彩蛋帮助\(取文本\('[^']+'\), 取文本\('提示\.彩蛋\.说明\.[^']+'\)\)/g) ?? [];
+  assert.equal(具体说明.length, 14, '14 处彩蛋帮助必须逐条传具体说明');
+  assert.equal((源码.match(/彩蛋帮助\(取文本\(/g) ?? []).length, 14);
 });

@@ -14,6 +14,7 @@ import { 区域天气引擎, 解析天气覆盖 } from '../../shared/domain/区�
 import { 取预设起始分钟 } from '../../shared/domain/世界时钟.js';
 import { 自动存档槽位 } from '../../shared/domain/存档.js';
 import { 登车拒绝文本键 } from '../../shared/domain/登车载具.js';
+import type { 座位标识 } from '../../shared/domain/载具锚点.js';
 import { 转账拒绝文案键 } from '../../shared/domain/转账领域.js';
 import { 队伍拒绝文案键 } from '../../shared/domain/队伍领域.js';
 import { type 账号桥, type 会话用户 } from '../persistence/账号桥接.js';
@@ -43,6 +44,11 @@ const 重开拒绝文本键: Readonly<Record<string, string>> = Object.freeze({
   MISSION_RESTART_BUSY: '任务.重开.已有任务',
   MISSION_RESTART_UNSUPPORTED: '任务.重开.不支持'
 });
+function 座位参数(值: unknown): 座位标识 | undefined {
+  if (值 === 'driver' || 值 === 'passenger' || 值 === 'left' || 值 === 'rear') return 值;
+  return undefined;
+}
+
 const 队伍动作表: ReadonlySet<string> = new Set(['invite', 'accept', 'room:decline', 'room:leave', 'room:kick', 'room:transfer', 'player:interact']);
 const 载具动作键: Readonly<Record<string, string>> = Object.freeze({
   STORAGE_TOO_FAR: '载具.拒绝.载具不在附近',
@@ -585,7 +591,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
             const 近战原因 = 近战动作 ? room.近战拒绝(state.id!) : null;
             if (近战动作 && 近战原因 === null) return false;
             const 物品原因 = 动作.startsWith('item:') ? room.物品拒绝(state.id!) : null;
-            const 登车 = 动作 === 'enter' ? room.登车拒绝(state.id!, String(参数[0] ?? ''), 参数[1] === 1 ? 'passenger' : 'driver') : null;
+            const 登车 = 动作 === 'enter' ? room.登车拒绝(state.id!, String(参数[0] ?? ''), 座位参数(参数[1])) : null;
             const 抢车码 = 动作 === 'carjack' ? room.抢车拒绝(state.id!, String(参数[0] ?? '')) : null;
             const 载具拒绝 = room.动作拒绝信息(state.id!);
             const 载具码 = 载具拒绝 && 载具拒绝.动作 === 动作 ? 载具拒绝.码 : null;
@@ -645,7 +651,7 @@ export function 创建应用(options: { 桥?: 账号桥; 房间?: 世界房间; 
           return;
         }
         if (message.type === 'player:respawn') return void 执行动作('respawn');
-        if (message.type === 'vehicle:enter') return void 执行动作('enter', message.vehicleId, message.seat === 'passenger' ? 1 : 0);
+        if (message.type === 'vehicle:enter') return void 执行动作('enter', message.vehicleId, message.seat);
         if (message.type === 'vehicle:seat') return void 执行动作('seat', message.seat);
         if (message.type === 'vehicle:lights') return void 执行动作('lights', message.转向 ?? '关', message.双闪 === true ? 1 : 0);
         if (message.type === 'vehicle:carjack') return void 执行动作('carjack', message.vehicleId);

@@ -5,7 +5,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse at center, rgba(6, 10, 16, 0.42), rgba(4, 7, 11, 0.72));
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--外观-面-40) 42%, transparent), var(--外观-面-17));
+  backdrop-filter: blur(5px);
   font-family: 'Barlow Condensed', 'Overpass', system-ui, sans-serif;
 }
 
@@ -15,12 +16,14 @@
 
 .inventory-card {
   width: min(520px, 88vw);
+  max-height: min(760px, calc(100dvh - 28px));
+  overflow: auto;
   padding: 18px 20px 14px;
   border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: linear-gradient(180deg, rgba(16, 22, 30, 0.94), rgba(9, 13, 19, 0.96));
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-  color: #f2f6fb;
+  border: 1px solid var(--外观-线-48);
+  background: linear-gradient(180deg, var(--外观-面-75), var(--外观-面-40));
+  box-shadow: 0 24px 60px var(--外观-影-10);
+  color: var(--外观-字-44);
 }
 
 .inventory-header {
@@ -41,7 +44,7 @@
 
 .inventory-capacity {
   font-size: 12px;
-  color: #9fb2c6;
+  color: var(--外观-字-45);
 }
 
 .inventory-grid {
@@ -59,8 +62,8 @@
   gap: 4px;
   padding: 9px 10px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--外观-面-203);
+  background: var(--外观-面-190);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -69,7 +72,7 @@
 }
 
 .inventory-slot:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--外观-面-184);
 }
 
 .inventory-slot.empty {
@@ -78,13 +81,19 @@
 }
 
 .inventory-slot.selected {
-  border-color: #f2d16b;
-  box-shadow: inset 0 0 0 1px rgba(242, 209, 107, 0.6);
+  border-color: var(--外观-字-85);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--外观-字-85) 60%, transparent);
 }
 
 .inventory-slot.dragover {
-  border-color: #62e6e2;
-  background: rgba(98, 230, 226, 0.12);
+  border-color: var(--外观-青);
+  background: color-mix(in srgb, var(--外观-青) 12%, transparent);
+}
+
+.inventory-slot:focus-visible,
+.inventory-storage-action:focus-visible {
+  outline: 2px solid var(--外观-焦点环);
+  outline-offset: 2px;
 }
 
 .inventory-icon {
@@ -93,30 +102,30 @@
   display: grid;
   place-items: center;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--外观-面-184);
   font-size: 15px;
   font-weight: 800;
-  color: #dbe6f2;
+  color: var(--外观-字-74);
 }
 
 .inventory-icon[data-kind='食物'] {
-  color: #ffd27a;
-  background: rgba(255, 210, 122, 0.14);
+  color: var(--外观-字-85);
+  background: color-mix(in srgb, var(--外观-字-85) 14%, transparent);
 }
 
 .inventory-icon[data-kind='护甲'] {
-  color: #9fc7ff;
-  background: rgba(159, 199, 255, 0.14);
+  color: var(--外观-字-66);
+  background: color-mix(in srgb, var(--外观-字-66) 14%, transparent);
 }
 
 .inventory-icon[data-kind='鱼'] {
-  color: #7fe0c4;
-  background: rgba(127, 224, 196, 0.14);
+  color: var(--外观-字-109);
+  background: color-mix(in srgb, var(--外观-字-109) 14%, transparent);
 }
 
 .inventory-icon[data-kind='赃物'] {
-  color: #ff9db5;
-  background: rgba(255, 157, 181, 0.14);
+  color: var(--外观-字-114);
+  background: color-mix(in srgb, var(--外观-字-114) 14%, transparent);
 }
 
 .inventory-name {
@@ -127,7 +136,7 @@
 
 .inventory-category {
   font-size: 11px;
-  color: #9fb2c6;
+  color: var(--外观-字-45);
 }
 
 .inventory-quantity {
@@ -142,5 +151,9 @@
   margin: 12px 0 0;
   font-size: 11px;
   line-height: 1.5;
-  color: #8fa4ba;
+  color: var(--外观-字-47);
+}
+
+.inventory-storage-action {
+  min-height: 44px;
 }

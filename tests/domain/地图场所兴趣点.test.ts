@@ -98,7 +98,7 @@ test('筛选_运行时状态三处共享并可广播', () => {
 });
 
 test('三处同源_小地图与全屏与手机读同一兴趣点与筛选', () => {
-  const 地图 = 读('client/world/js/纽约地图.js');
+  const 地图 = 读('client/world/js/世界地图.js');
   const 手机 = 读('client/gameplay/手机系统.ts');
   for (const 源码 of [地图, 手机]) {
     assert.ok(源码.includes('订阅筛选('), '三处必须订阅同一份筛选状态');

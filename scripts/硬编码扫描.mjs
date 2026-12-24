@@ -88,7 +88,7 @@ export function 列出源文件(根, 目录, 出 = []) {
       列出源文件(根, 路径, 出);
       continue;
     }
-    if (!/\.(ts|js)$/.test(项.name) || 项.name.endsWith('.d.ts')) continue;
+    if (!/\.(ts|js|vue)$/.test(项.name) || 项.name.endsWith('.d.ts')) continue;
     出.push(路径);
   }
   return 出;
@@ -160,12 +160,19 @@ function 判定(节点) {
   return 结果;
 }
 
-export function 扫描文件(根, 路径) {
-  const 全路径 = join(根, 路径);
-  const 源 = readFileSync(全路径, 'utf8');
-  const 语法树 = ts.createSourceFile(全路径, 源, ts.ScriptTarget.Latest, true, 路径.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.JS);
+function 行号(文本, 偏移) {
+  let 数 = 1;
+  for (let i = 0; i < 偏移; i += 1) if (文本[i] === '\n') 数 += 1;
+  return 数;
+}
+
+function 遮蔽片段(文本, 正则) {
+  return 文本.replace(正则, 片段 => 片段.replace(/[^\n]/g, ' '));
+}
+
+function 扫描脚本块(全路径, 源, 相对, 基行, 种类) {
+  const 语法树 = ts.createSourceFile(全路径, 源, ts.ScriptTarget.Latest, true, 种类);
   const 结果 = [];
-  const 相对 = 规范路径(relative(根, 全路径));
   const 访问 = 节点 => {
     const 文本 = 字面量值(节点);
     if (文本 !== null && 中文字符.test(文本.trim()) && 文本.trim().length >= 1) {
@@ -174,7 +181,7 @@ export function 扫描文件(根, 路径) {
         const 位置 = 判定(节点);
         if (位置) {
           const { line } = 语法树.getLineAndCharacterOfPosition(节点.getStart(语法树));
-          结果.push({ 文件: 相对, 行: line + 1, 字面量: 裁剪, 位置 });
+          结果.push({ 文件: 相对, 行: 基行 + line, 字面量: 裁剪, 位置 });
         }
       }
     }
@@ -182,6 +189,71 @@ export function 扫描文件(根, 路径) {
   };
   访问(语法树);
   return 结果;
+}
+
+const 静态属性跳过 = new Set(['class', 'id', 'style', 'key', 'ref']);
+
+function 扫描模板块(模板, 相对, 基行) {
+  const 遮蔽 = 遮蔽片段(遮蔽片段(模板, /<!--[\s\S]*?-->/g), /\{\{[\s\S]*?\}\}/g);
+  const 结果 = [];
+  const 加文本命中 = (段, 起点) => {
+    if (!中文字符.test(段)) return;
+    const 裁剪 = 段.trim();
+    if (!裁剪) return;
+    const 前导 = 段.length - 段.trimStart().length;
+    结果.push({ 文件: 相对, 行: 基行 + 行号(遮蔽, 起点 + 前导) - 1, 字面量: 裁剪, 位置: '模板文本' });
+  };
+  const 扫描标签属性 = (标签, 标签偏移) => {
+    const 名匹 = /^<\s*[A-Za-z][\w:.-]*/.exec(标签);
+    if (!名匹) return;
+    const 余 = 标签.slice(名匹[0].length, 标签.endsWith('/>') ? -2 : -1);
+    const 属性正则 = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+    let 属匹;
+    while ((属匹 = 属性正则.exec(余))) {
+      const 名 = 属匹[1];
+      const 值 = 属匹[2] ?? 属匹[3] ?? 属匹[4];
+      if (值 === undefined) continue;
+      if (名.startsWith(':') || 名.startsWith('@') || 名.startsWith('#') || 名.startsWith('v-') || 名.startsWith('.')) continue;
+      if (名.startsWith('data-') || 静态属性跳过.has(名)) continue;
+      if (!中文字符.test(值)) continue;
+      const 偏移 = 标签偏移 + 名匹[0].length + 属匹.index;
+      结果.push({ 文件: 相对, 行: 基行 + 行号(遮蔽, 偏移) - 1, 字面量: 值.trim(), 位置: `模板属性:${名}` });
+    }
+  };
+  const 标签正则 = /<[^>]*>/g;
+  let 游标 = 0;
+  let 匹;
+  while ((匹 = 标签正则.exec(遮蔽))) {
+    加文本命中(遮蔽.slice(游标, 匹.index), 游标);
+    if (!匹[0].startsWith('</') && !匹[0].startsWith('<!') && !匹[0].startsWith('<?')) 扫描标签属性(匹[0], 匹.index);
+    游标 = 匹.index + 匹[0].length;
+  }
+  加文本命中(遮蔽.slice(游标), 游标);
+  return 结果;
+}
+
+function 扫描Vue(全路径, 源, 相对) {
+  const 结果 = [];
+  const 脚本正则 = /<script\b[^>]*>([\s\S]*?)<\/script>/g;
+  let 匹;
+  while ((匹 = 脚本正则.exec(源))) {
+    const 开 = 源.indexOf('>', 匹.index) + 1;
+    结果.push(...扫描脚本块(全路径, 匹[1], 相对, 行号(源, 开), ts.ScriptKind.TS));
+  }
+  const 模板匹 = /<template\b[^>]*>([\s\S]*)<\/template>/.exec(源);
+  if (模板匹) {
+    const 开 = 源.indexOf('>', 模板匹.index) + 1;
+    结果.push(...扫描模板块(模板匹[1], 相对, 行号(源, 开)));
+  }
+  return 结果.sort((甲, 乙) => 甲.行 - 乙.行);
+}
+
+export function 扫描文件(根, 路径) {
+  const 全路径 = join(根, 路径);
+  const 源 = readFileSync(全路径, 'utf8');
+  const 相对 = 规范路径(relative(根, 全路径));
+  if (路径.endsWith('.vue')) return 扫描Vue(全路径, 源, 相对);
+  return 扫描脚本块(全路径, 源, 相对, 1, 路径.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.JS);
 }
 
 export function 审计硬编码(根, 目录列表 = 默认扫描目录) {

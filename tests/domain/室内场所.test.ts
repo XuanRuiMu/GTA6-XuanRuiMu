@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { 取区块建筑 } from '../../client/world/js/世界区块构建.js';
+import { 全部区块 } from '../../shared/domain/世界骨架.js';
 import { 文本 as 中文文本 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文文本 } from '../../client/locales/en-US.js';
 import {
@@ -35,23 +35,6 @@ import {
   房间适配
 } from '../../shared/domain/室内场所.js';
 import type { 室内布局, 室内场所定义 } from '../../shared/domain/室内场所.js';
-import {
-  规划程序化店铺,
-  生成店铺陈设,
-  生成店铺阻挡,
-  找临街面,
-  种子计算,
-  同时激活上限,
-  门面标记上限,
-  门面重建距离,
-  最小房间深,
-  最小房间宽,
-  最大房间深,
-  最大房间宽,
-  临街判定距离,
-  门外净空
-} from '../../shared/domain/临街店铺室内.js';
-import type { 建筑视图, 占用查询 } from '../../shared/domain/临街店铺室内.js';
 
 const 商店编号 = ['shang-dian-bianli', 'shang-dian-DangPu', 'shang-dian-zhubao', 'shang-dian-yinhang', 'shang-dian-jinku'];
 const 住宅编号 = ['zhu-zhai-gongyu', 'zhu-zhai-dudong', 'zhu-zhai-motel'];
@@ -69,74 +52,23 @@ interface 多边形 {
 
 interface 建筑 {
   序: number;
+  id: string;
   高: number;
   多边形: 多边形[];
 }
 
-interface 视图 {
-  高: number;
-  最小X: number;
-  最大X: number;
-  最小Z: number;
-  最大Z: number;
-  中心X: number;
-  中心Z: number;
-  轮廓: 点[][];
-}
-
 function 读建筑数据(): 建筑[] {
-  const 原始 = readFileSync(new URL('../../client/world/js/building-geodata.bin.gz', import.meta.url));
-  const 数据 = new Uint8Array(gunzipSync(原始));
-  const 头 = new DataView(数据.buffer, 数据.byteOffset, 数据.byteLength);
-  const x起 = 12 + 头.getUint32(4, true);
-  const z起 = x起 + 头.getUint32(8, true);
-  const 流 = (起: number) => {
-    let 游标 = 起;
-    return {
-      数(): number {
-        let 值 = 0;
-        let 位 = 0;
-        let 字节 = 0;
-        do {
-          字节 = 数据[游标++];
-          值 |= (字节 & 127) << 位;
-          位 += 7;
-        } while (字节 & 128);
-        return 值;
-      }
-    };
-  };
-  const 元 = 流(12);
-  const xs = 流(x起);
-  const zs = 流(z起);
-  const 增量 = (流对象: { 数(): number }): number => {
-    const 值 = 流对象.数();
-    return (值 >>> 1) ^ -(值 & 1);
-  };
-  const 数量 = 元.数();
-  let x = 0;
-  let z = 0;
-  const 列表: 建筑[] = [];
-  for (let 序 = 0; 序 < 数量; 序++) {
-    const 高 = 元.数();
-    元.数();
-    const 多边形表: 多边形[] = [];
-    for (let n = 元.数(); n > 0; n--) {
-      const 环表: 点[][] = [];
-      for (let m = 元.数(); m > 0; m--) {
-        const 环: 点[] = [];
-        for (let k = 元.数(); k > 0; k--) {
-          x += 增量(xs);
-          z += 增量(zs);
-          环.push({ x: x * 0.5, z: z * 0.5 });
-        }
-        环表.push(环);
-      }
-      多边形表.push({ outer: 环表[0], holes: 环表.slice(1) });
+  const 表: 建筑[] = [];
+  const 已见 = new Set<string>();
+  for (const 元 of 全部区块()) {
+    const 楼们 = 取区块建筑(元.x, 元.z) as Array<{ id: string; height: number; polygons: Array<{ outer: Array<{ x: number; z: number }>; holes: Array<Array<{ x: number; z: number }>> }> }>;
+    for (const 楼 of 楼们) {
+      if (已见.has(楼.id)) continue;
+      已见.add(楼.id);
+      表.push({ 序: 表.length, id: 楼.id, 高: 楼.height, 多边形: 楼.polygons.map((多) => ({ outer: 多.outer.map((点) => ({ x: 点.x, z: 点.z })), holes: 多.holes.map((洞) => 洞.map((点) => ({ x: 点.x, z: 点.z }))) })) });
     }
-    列表.push({ 序, 高, 多边形: 多边形表 });
   }
-  return 列表;
+  return 表;
 }
 
 const 建筑数据 = 读建筑数据();
@@ -171,70 +103,6 @@ function 到外墙距离(建筑: 建筑, x: number, z: number): number {
     }
   }
   return 最短;
-}
-
-function 转视图(建筑: 建筑): 视图 {
-  let 最小X = Infinity;
-  let 最大X = -Infinity;
-  let 最小Z = Infinity;
-  let 最大Z = -Infinity;
-  const 轮廓: 点[][] = [];
-  for (const 多 of 建筑.多边形) {
-    for (const 环 of [多.outer, ...多.holes]) {
-      轮廓.push(环);
-      for (const 点 of 环) {
-        最小X = Math.min(最小X, 点.x);
-        最大X = Math.max(最大X, 点.x);
-        最小Z = Math.min(最小Z, 点.z);
-        最大Z = Math.max(最大Z, 点.z);
-      }
-    }
-  }
-  return { 高: 建筑.高, 最小X, 最大X, 最小Z, 最大Z, 中心X: (最小X + 最大X) / 2, 中心Z: (最小Z + 最大Z) / 2, 轮廓 };
-}
-
-const 全城格 = (() => {
-  const 格宽 = 12;
-  const 表 = new Map<string, number[]>();
-  for (const 建筑 of 建筑数据) {
-    if (建筑.高 < 2) continue;
-    let 最小X = Infinity;
-    let 最大X = -Infinity;
-    let 最小Z = Infinity;
-    let 最大Z = -Infinity;
-    for (const 多 of 建筑.多边形) {
-      for (const 点 of 多.outer) {
-        最小X = Math.min(最小X, 点.x);
-        最大X = Math.max(最大X, 点.x);
-        最小Z = Math.min(最小Z, 点.z);
-        最大Z = Math.max(最大Z, 点.z);
-      }
-    }
-    for (let ix = Math.floor(最小X / 格宽); ix <= Math.floor(最大X / 格宽); ix++) {
-      for (let iz = Math.floor(最小Z / 格宽); iz <= Math.floor(最大Z / 格宽); iz++) {
-        const 键 = `${ix},${iz}`;
-        let 列表 = 表.get(键);
-        if (!列表) 表.set(键, (列表 = []));
-        列表.push(建筑.序);
-      }
-    }
-  }
-  return { 格宽, 表 };
-})();
-
-function 造占用(排除: 建筑 | null): 占用查询 {
-  return (x: number, z: number): boolean => {
-    const ix = Math.floor(x / 全城格.格宽);
-    const iz = Math.floor(z / 全城格.格宽);
-    const 列表 = 全城格.表.get(`${ix},${iz}`);
-    if (!列表) return false;
-    for (const 序 of 列表) {
-      const 建筑 = 建筑数据[序];
-      if (建筑 === 排除) continue;
-      if (在建筑内(建筑, x, z)) return true;
-    }
-    return false;
-  };
 }
 
 function 可达网格(场所: 室内场所定义) {
@@ -316,21 +184,66 @@ test('室内_名称键在中英语言包都有有效值', () => {
   }
 });
 
-test('室内_门点落在真实建筑外墙上', () => {
+test('室内_门点与锚点楼栋外墙一致', () => {
   for (const 编号 of 室内场所序列) {
     const 场所 = 室内场所表[编号];
-    const 建筑 = 建筑数据.find((项) => 项.序 === 场所.楼序);
-    assert.ok(建筑, `${编号} 的楼序 ${场所.楼序} 不存在`);
+    const 建筑 = 建筑数据.find((项) => 项.id === `锚点-${编号}`);
+    assert.ok(建筑, `${编号} 的锚点楼栋不存在`);
     assert.equal(Math.round(建筑.高), 场所.楼高);
     const 距离 = 到外墙距离(建筑, 场所.门.x, 场所.门.z);
     assert.ok(距离 <= 0.35, `${编号} 门点离墙 ${距离.toFixed(2)}m`);
   }
 });
 
+function 线段相交(甲: 点, 乙: 点, 丙: 点, 丁: 点): boolean {
+  const 叉 = (a: 点, b: 点, c: 点) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+  const d1 = 叉(丙, 丁, 甲);
+  const d2 = 叉(丙, 丁, 乙);
+  const d3 = 叉(甲, 乙, 丙);
+  const d4 = 叉(甲, 乙, 丁);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+function 多边形重叠(甲: 建筑, 乙: 建筑): boolean {
+  for (const 多甲 of 甲.多边形) {
+    for (const 多乙 of 乙.多边形) {
+      if (多甲.outer.some((点) => 在环内(多乙.outer, 点.x, 点.z))) return true;
+      if (多乙.outer.some((点) => 在环内(多甲.outer, 点.x, 点.z))) return true;
+      for (let i = 0; i < 多甲.outer.length; i++) {
+        const a1 = 多甲.outer[i];
+        const a2 = 多甲.outer[(i + 1) % 多甲.outer.length];
+        for (let j = 0; j < 多乙.outer.length; j++) {
+          const b1 = 多乙.outer[j];
+          const b2 = 多乙.outer[(j + 1) % 多乙.outer.length];
+          if (线段相交(a1, a2, b1, b2)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+test('室内_真实生成楼栋不挡门且不压锚点楼栋', () => {
+  const 生成楼栋 = 建筑数据.filter((项) => 项.id.startsWith('区块-'));
+  assert.ok(生成楼栋.length > 0, '没有真实生成楼栋');
+  for (const 编号 of 室内场所序列) {
+    const 场所 = 室内场所表[编号];
+    const 锚点 = 建筑数据.find((项) => 项.id === `锚点-${编号}`);
+    assert.ok(锚点, `${编号} 的锚点楼栋不存在`);
+    const 外x = Math.sin(场所.门.朝向);
+    const 外z = Math.cos(场所.门.朝向);
+    const 门点们 = [{ x: 场所.门.x, z: 场所.门.z }, ...[0.6, 1.0, 1.5].map((距离) => ({ x: 场所.门.x + 外x * 距离, z: 场所.门.z + 外z * 距离 }))];
+    for (const 楼 of 生成楼栋) {
+      assert.equal(多边形重叠(锚点, 楼), false, `${编号} 的锚点楼栋被生成楼栋 ${楼.id} 压住`);
+      for (const 点 of 门点们) assert.equal(在建筑内(楼, 点.x, 点.z), false, `${编号} 门口被生成楼栋 ${楼.id} 挡住`);
+    }
+  }
+});
+
 test('室内_门朝建筑外且门外 0.6 米不在楼内', () => {
   for (const 编号 of 室内场所序列) {
     const 场所 = 室内场所表[编号];
-    const 建筑 = 建筑数据.find((项) => 项.序 === 场所.楼序);
+    const 建筑 = 建筑数据.find((项) => 项.id === `锚点-${编号}`);
     assert.ok(建筑);
     const 外x = Math.sin(场所.门.朝向);
     const 外z = Math.cos(场所.门.朝向);
@@ -347,7 +260,7 @@ test('室内_门口 1.5 米内没有别的建筑挡门', () => {
     for (const 距离 of [1.0, 1.5]) {
       const x = 场所.门.x + 外x * 距离;
       const z = 场所.门.z + 外z * 距离;
-      const 挡路 = 建筑数据.find((项) => 项.序 !== 场所.楼序 && 项.高 > 2.5 && 在建筑内(项, x, z));
+      const 挡路 = 建筑数据.find((项) => 项.id !== `锚点-${编号}` && 项.高 > 2.5 && 在建筑内(项, x, z));
       assert.equal(挡路, undefined, `${编号} 门外 ${距离}m 被楼 ${挡路?.序} 挡住`);
     }
   }
@@ -499,104 +412,6 @@ test('室内_手工门离各自锚点在步行可达范围内', () => {
     const 距离 = Math.hypot(场所.门.x - 场所.锚点.x, 场所.门.z - 场所.锚点.z);
     assert.ok(距离 <= 限(编号), `${编号} 门口离锚点 ${距离.toFixed(1)}m`);
   }
-});
-
-function 造空场地(): 建筑视图 {
-  return { 高: 20, 最小X: 0, 最大X: 20, 最小Z: 0, 最大Z: 20, 中心X: 10, 中心Z: 10, 轮廓: [[{ x: 0, z: 0 }, { x: 20, z: 0 }, { x: 20, z: 20 }, { x: 0, z: 20 }]] };
-}
-
-test('临街_空地建筑能选出一条朝空的临街面', () => {
-  const 空 = 造空场地();
-  const 面 = 找临街面(空, () => false);
-  assert.ok(面, '空地建筑选不出临街面');
-  assert.ok(面.边长 >= 5);
-  assert.ok(Math.abs(Math.sin(面.朝向)) + Math.abs(Math.cos(面.朝向)) > 0.99);
-  const 外x = Math.sin(面.朝向);
-  const 外z = Math.cos(面.朝向);
-  assert.equal(外x * (10 - 面.x) + 外z * (10 - 面.z) < 0, true, '法线没有背离建筑中心');
-  assert.ok(面.x >= -0.5 && 面.x <= 20.5 && 面.z >= -0.5 && 面.z <= 20.5);
-});
-
-test('临街_四面被别的楼围住的建筑不算临街', () => {
-  const 空 = 造空场地();
-  const 围 = (x: number, z: number): boolean => (x < 0 || x > 20 || z < 0 || z > 20) && Math.abs(x - 10) < 40 && Math.abs(z - 10) < 40;
-  assert.equal(找临街面(空, 围), null);
-  assert.equal(规划程序化店铺(空, 围), null);
-});
-
-test('临街_太矮或太小的建筑不生成店铺', () => {
-  const 矮 = { ...造空场地(), 高: 3 };
-  assert.equal(找临街面(矮, () => false), null);
-  const 小 = { ...造空场地(), 最大X: 5, 最大Z: 5 };
-  assert.equal(找临街面(小, () => false), null);
-});
-
-test('临街_店铺规划确定性与房间区间', () => {
-  const 建筑 = 造空场地();
-  const 甲 = 规划程序化店铺(建筑, () => false);
-  const 乙 = 规划程序化店铺(建筑, () => false);
-  assert.ok(甲 && 乙);
-  assert.deepEqual(甲, 乙);
-  assert.ok(甲.房间.宽 >= 最小房间宽 && 甲.房间.宽 <= 最大房间宽);
-  assert.ok(甲.房间.深 >= 最小房间深 && 甲.房间.深 <= 最大房间深);
-  assert.ok(甲.房间.层高 >= 2.8);
-  assert.ok(甲.种子 === 种子计算(建筑.中心X, 建筑.中心Z));
-  const 平移 = 规划程序化店铺({ ...建筑, 最大X: 30, 中心X: 15 }, () => false);
-  assert.ok(平移 && 平移.种子 !== 甲.种子, '不同位置应给出不同种子');
-});
-
-test('临街_程序化陈设确定且不越墙不挡门口', () => {
-  const 规划 = 规划程序化店铺(造空场地(), () => false);
-  assert.ok(规划);
-  const 甲 = 生成店铺陈设(规划.布局, 规划.房间, 规划.种子);
-  const 乙 = 生成店铺陈设(规划.布局, 规划.房间, 规划.种子);
-  assert.deepEqual(甲, 乙);
-  const 丙 = 生成店铺陈设(规划.布局, 规划.房间, 规划.种子 ^ 0x1234);
-  assert.notDeepEqual(甲, 丙);
-  甲.forEach((项, 序) => assert.deepEqual(项, 乙[序]));
-  const 半宽 = 房间内净半宽(规划.房间);
-  const 半深 = 房间内净半深(规划.房间);
-  for (const 项 of 甲) {
-    assert.ok(项.x - 项.宽 / 2 >= -半宽 - 0.3, `陈设越左墙 ${项.材质}`);
-    assert.ok(项.x + 项.宽 / 2 <= 半宽 + 0.3, `陈设越右墙 ${项.材质}`);
-    assert.ok(项.z - 项.深 / 2 >= -半深 - 0.3, `陈设越前墙 ${项.材质}`);
-    assert.ok(项.z + 项.深 / 2 <= 半深 + 0.3, `陈设越后墙 ${项.材质}`);
-  }
-  const 门口 = (项: { x: number; z: number; 宽: number; 深: number; 阻挡: boolean }): boolean =>
-    项.阻挡 && Math.abs(项.x) < 1.45 + 项.宽 / 2 && 项.z < -半深 + 2.6;
-  assert.equal(甲.some(门口), false, '程序化陈设挡在门口通道上');
-  const 阻挡 = 生成店铺阻挡(甲);
-  assert.ok(阻挡.length >= 3, '程序化阻挡太少');
-  for (const 矩形 of 阻挡) {
-    assert.ok(矩形.x1 > 矩形.x0 && 矩形.z1 > 矩形.z0);
-  }
-});
-
-test('临街_上限策略与门面参数固定', () => {
-  assert.equal(同时激活上限, 1);
-  assert.equal(门面标记上限, 24);
-  assert.ok(门面重建距离 >= 20);
-  assert.ok(临街判定距离 >= 30);
-  assert.ok(门外净空 >= 1.5);
-});
-
-test('临街_全城扫描能识别出真实临街店铺并可生成室内', () => {
-  let 可临街 = 0;
-  let 可规划 = 0;
-  let 采样 = 0;
-  for (const 建筑 of 建筑数据) {
-    if (采样 >= 4000) break;
-    采样 += 1;
-    if (建筑.高 < 4.5) continue;
-    const 视图 = 转视图(建筑);
-    const 占用 = 造占用(建筑);
-    if (!找临街面(视图, 占用)) continue;
-    可临街 += 1;
-    if (规划程序化店铺(视图, 占用)) 可规划 += 1;
-  }
-  assert.equal(可临街, 可规划, '可临街与可规划数量应一致');
-  assert.ok(可临街 > 400, `采样 ${采样} 栋只识别出 ${可临街} 家临街店铺`);
-  assert.ok(可临街 < 采样, '临街判定把所有楼都算进去了');
 });
 
 test('室内_相机后撤距离把相机留在墙内侧', () => {

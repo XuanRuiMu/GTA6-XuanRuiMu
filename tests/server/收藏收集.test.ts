@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 世界房间 } from '../../server/world/世界房间.js';
 import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
+import { 初始载具点位 } from '../../shared/domain/世界锚点派生.js';
 
 function 新建房间() {
   let 现在 = 3000000;
@@ -50,7 +51,7 @@ test('收藏_重连恢复收集状态', () => {
 test('收藏_动物互动把focusReward结算进专注值', () => {
   const { 房间 } = 新建房间();
   const 玩家 = 房间.加入('p1', '甲', null);
-  房间.玩家.get('p1')!.position = { x: 4, y: 0, z: 4 };
+  房间.玩家.get('p1')!.position = { x: 初始载具点位['cat-1'].x, y: 0, z: 初始载具点位['cat-1'].z };
   assert.equal(房间.动作('p1', 'animal:interact', 'cat-1', 1), true);
   assert.ok(玩家.专注值 > 0);
   assert.equal(房间.动作('p1', 'animal:interact', 'cat-1', 1), false);

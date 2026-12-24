@@ -39,6 +39,7 @@ import { 伪随机 } from './随机.js';
 import { 行人LOD距离阈值米 } from '../../../shared/domain/行人外观表.js';
 import { 程序化动作定义 } from './程序化动作.js';
 import { 街面叙事参数 } from '../../../shared/domain/街面叙事参数.js';
+import { 取街块 } from './城市配置.js';
 
 
 const BONE = {
@@ -710,6 +711,36 @@ function 构建行人几何体(detail = 1) {
   const geo = B.build();
   _geometryCache.set(detail, geo);
   return geo;
+}
+
+export function 行人鞋底最低(骨架) {
+  const 几何 = 构建行人几何体(1);
+  const 位置 = 几何.attributes.position;
+  const 皮 = 几何.attributes.skin;
+  const 女差 = 几何.attributes.femaleDelta;
+  const 绑 = BIND[骨架.female];
+  const a = 骨架.pose;
+  const 女 = 骨架.female;
+  const 骨们 = [];
+  for (let b = 0; b < BONE_COUNT; b++) {
+    const o = b * 8;
+    const q = new THREE.Quaternion(a[o], a[o + 1], a[o + 2], a[o + 3]);
+    const s = a[o + 7] || 骨架.s;
+    const p = new THREE.Vector3().copy(绑[b]).multiplyScalar(s).applyQuaternion(q).add(new THREE.Vector3(a[o + 4], a[o + 5], a[o + 6]));
+    骨们.push({ q, p, s });
+  }
+  let 低 = Infinity;
+  const 点 = new THREE.Vector3();
+  for (let i = 0; i < 位置.count; i++) {
+    if (皮.getW(i) !== PART.SHOE) continue;
+    点.set(位置.getX(i) + 女差.getX(i) * 女, 位置.getY(i) + 女差.getY(i) * 女, 位置.getZ(i) + 女差.getZ(i) * 女);
+    const 甲 = 皮.getX(i), 乙 = 皮.getY(i), 权 = 皮.getZ(i);
+    const ya = 点.clone().sub(绑[甲]).multiplyScalar(骨们[甲].s).applyQuaternion(骨们[甲].q).add(骨们[甲].p).y;
+    const yb = 点.clone().sub(绑[乙]).multiplyScalar(骨们[乙].s).applyQuaternion(骨们[乙].q).add(骨们[乙].p).y;
+    const y = ya * (1 - 权) + yb * 权;
+    if (y < 低) 低 = y;
+  }
+  return 低;
 }
 
 const 肢体部件 = Object.freeze({
@@ -1764,7 +1795,9 @@ export function 采样手势姿态(名, 相位, 目标 = 手势采样缓冲) {
   return 目标;
 }
 
-const 被拽高度表 = [0, 0.55, 0.22, 0.63, 0.5, 0.52, 0.78, 0.44, 1, 0.5];
+const 人行道地面高米 = 0.22;
+const 落点地面高 = (x, z) => (取街块(x, z) ? 人行道地面高米 : 0);
+const 被拽高度表 = [0, 0.55, 0.22, 0.63, 0.5, 0.56, 0.78, 0.48, 1, 0.5];
 export function 被拽骨盆高(相位) {
   const 比 = clamp01(Number.isFinite(相位) ? 相位 : 0);
   for (let i = 0; i < 被拽高度表.length - 2; i += 2) {
@@ -2843,12 +2876,24 @@ class 行人骨架 {
       this.z = 条目.落点Z;
       this.yaw = 朝向;
       this.vx = this.vz = this.tvx = this.tvz = this.speed = this.gait = this.run = this.sprint = 0;
-      this.solveRise(秒, 0, 仰卧起身时序.poses, 仰卧起身时序.kneePole);
+      const 地面高 = 落点地面高(条目.落点X, 条目.落点Z);
+      if (!条目.末姿态) {
+        this.摆姿(条目.片段, 1, { x: 条目.落点X, z: 条目.落点Z, 朝向 }, 被拽骨盆高(1) * this.s);
+        条目.末姿态 = new Float32Array(this.pose);
+      }
+      this.solveRise(秒, 地面高, 仰卧起身时序.poses, 仰卧起身时序.kneePole);
+      if (秒 < 起身混合比例) {
+        this.blendPose(条目.末姿态, 1 - smooth(0, 起身混合比例, 秒));
+        this.pelvisY = this.骨世界位置(BONE.PELVIS, _挂点甲).y;
+      }
       发布司机姿态挂点(编号, 'rise', '起身', 起身已过 / 起身毫秒, 条目.落点X, 条目.落点Z, this.pelvisY, this);
       return true;
     }
     司机姿态表.delete(编号);
     司机姿态挂点.数 = 司机姿态表.size;
+    this.x = 条目.落点X;
+    this.z = 条目.落点Z;
+    this.yaw = 朝向;
     this.placed = false;
     return false;
   }
@@ -3082,9 +3127,9 @@ const 俯卧起身时序 = {
 const 仰卧起身时序 = {
   kneePole: [0.15, 0.5, 1],
   poses: [
-    [0,    0.11,  -1.5,  -1.52, -1.4,  0.05, -0.08, 0.3,  0.08, 0.86, 0.08, 0.84, -1.2,  0],
-    [0.4,  0.11,  -1.5,  -1.52, -1.4,  0.05, -0.08, 0.3,  0.08, 0.86, 0.08, 0.84, -1.2,  0],
-    [0.85, 0.12,  -1.15, -0.95, -0.55, 0.05, -0.26, 0.3,  0.08, 0.56, 0.08, 0.6,  -0.35, 0],
+    [0,    0.11,  -1.5,  -1.52, -1.4,  0.05, -0.08, 0.3,  0.11, 0.86, 0.11, 0.84, -1.2,  0],
+    [0.4,  0.11,  -1.5,  -1.52, -1.4,  0.05, -0.08, 0.3,  0.11, 0.86, 0.11, 0.84, -1.2,  0],
+    [0.85, 0.12,  -1.15, -0.95, -0.55, 0.05, -0.26, 0.3,  0.11, 0.56, 0.11, 0.6,  -0.35, 0],
     [1.3,  0.13,  -0.3,  -0.05, 0.1,   0.05, -0.2,  0.3,  0.08, 0.44, 0.08, 0.46, 0,     0],
     [1.75, 0.42,  0.75,  0.95,  0.6,   0.07, 0.42,  0.28, 0.08, 0.44, 0.08, 0.46, 0,     0.28],
     [2.2,  0.74,  0.42,  0.48,  0.25,  0.6,  0.5,   0.27, 0.08, 0.44, 0.08, 0.46, 0,     0.42],

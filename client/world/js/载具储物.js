@@ -221,11 +221,11 @@ export function 安装载具储物(配置) {
   };
 
   const 提示 = 建节点('div', 'truck-bed-prompt', 'truck-bed-prompt');
-  Object.assign(提示.style, { position: 'fixed', left: '50%', bottom: '27%', transform: 'translateX(-50%)', padding: '7px 14px', borderRadius: '999px', background: 'rgba(8,12,18,0.72)', border: '1px solid rgba(200,214,230,0.22)', color: '#f4f8ff', fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontWeight: '650', pointerEvents: 'none', zIndex: '59', display: 'none' });
+  Object.assign(提示.style, { position: 'fixed', left: '50%', bottom: '27%', transform: 'translateX(-50%)', padding: '7px 14px', borderRadius: '999px', background: 'var(--外观-面-29)', border: '1px solid var(--外观-线-80)', color: 'var(--外观-字-01)', fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontWeight: '650', pointerEvents: 'none', zIndex: '59', display: 'none' });
   提示.dataset.truckPrompt = '1';
 
   const 面板 = 建节点('div', 'truck-bed-panel', 'truck-bed-panel');
-  Object.assign(面板.style, { position: 'fixed', right: '26px', top: '50%', transform: 'translateY(-50%)', minWidth: '236px', padding: '12px 14px', borderRadius: '10px', background: 'rgba(10,14,20,0.82)', border: '1px solid rgba(255,255,255,0.16)', color: '#f4f8ff', fontFamily: 'system-ui, sans-serif', zIndex: '59', pointerEvents: 'none', display: 'none' });
+  Object.assign(面板.style, { position: 'fixed', right: '26px', top: '50%', transform: 'translateY(-50%)', minWidth: '236px', padding: '12px 14px', borderRadius: '10px', background: 'var(--外观-面-64)', border: '1px solid var(--外观-线-86)', color: 'var(--外观-字-01)', fontFamily: 'system-ui, sans-serif', zIndex: '59', pointerEvents: 'none', display: 'none' });
   面板.dataset.truckPanel = '1';
   const 标题 = 建节点('div', 'truck-bed-title');
   标题.dataset.truckTitle = '1';
@@ -235,10 +235,10 @@ export function 安装载具储物(配置) {
   Object.assign(列表.style, { display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '13px', lineHeight: '1.5' });
   const 容量 = 建节点('div', 'truck-bed-caption');
   容量.dataset.truckCaption = '1';
-  Object.assign(容量.style, { marginTop: '7px', paddingTop: '6px', borderTop: '1px solid rgba(255,255,255,0.12)', fontSize: '11px', color: '#9fb2c6' });
+  Object.assign(容量.style, { marginTop: '7px', paddingTop: '6px', borderTop: '1px solid var(--外观-线-82)', fontSize: '11px', color: 'var(--外观-字-103)' });
   const 说明 = 建节点('div', 'truck-bed-note');
   说明.dataset.truckNote = '1';
-  Object.assign(说明.style, { marginTop: '3px', fontSize: '10px', color: '#7f8fa3' });
+  Object.assign(说明.style, { marginTop: '3px', fontSize: '10px', color: 'var(--外观-字-106)' });
   const 服务区 = 建节点('div', 'truck-bed-actions');
   服务区.dataset.truckActions = '1';
   Object.assign(服务区.style, { marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', pointerEvents: 'auto' });
@@ -257,7 +257,7 @@ export function 安装载具储物(配置) {
       const 按钮 = document.createElement('button');
       按钮.type = 'button';
       按钮.textContent = 定义.文字;
-      Object.assign(按钮.style, { border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.08)', color: '#eaf2ff', borderRadius: '6px', padding: '1px 7px', fontSize: '11px', cursor: 'pointer' });
+      Object.assign(按钮.style, { border: '1px solid var(--外观-线-100)', background: 'var(--外观-线-106)', color: 'var(--外观-字-31)', borderRadius: '6px', padding: '1px 7px', fontSize: '11px', cursor: 'pointer' });
       按钮.addEventListener('click', 定义.点击);
       行.appendChild(按钮);
     }

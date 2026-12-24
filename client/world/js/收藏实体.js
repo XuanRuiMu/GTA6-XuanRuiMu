@@ -1,69 +1,90 @@
 import * as THREE from 'three/webgpu';
+import { attribute } from 'three/tsl';
 import { 收藏注册表 } from '../../../shared/domain/收藏领域.js';
 import { 取收藏外观 } from '../../../shared/domain/收藏世界表现.js';
 
 const 可见距离米 = 240;
 const 收集半径米 = 5;
 
-function 建材质(颜色) {
-  return new THREE.MeshStandardMaterial({ color: 颜色, emissive: 颜色, emissiveIntensity: 0.55, roughness: 0.42, metalness: 0.18 });
-}
+const 物件材质 = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.18 });
+物件材质.name = '收藏物件';
+物件材质.emissiveNode = attribute('color', 'vec3').mul(0.55);
 
-function 建光环材质(颜色) {
-  return new THREE.MeshBasicMaterial({ color: 颜色, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+const 光环材质 = new THREE.MeshBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.42,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
+});
+光环材质.name = '收藏光环';
+
+function 涂色(几何, 颜色) {
+  const 色 = new THREE.Color(颜色);
+  const 数 = 几何.attributes.position.count;
+  const 数据 = new Float32Array(数 * 3);
+  for (let i = 0; i < 数; i++) {
+    数据[i * 3] = 色.r;
+    数据[i * 3 + 1] = 色.g;
+    数据[i * 3 + 2] = 色.b;
+  }
+  几何.setAttribute('color', new THREE.BufferAttribute(数据, 3));
+  return 几何;
 }
 
 function 建物件(外观, 材质) {
   const 物 = new THREE.Group();
   const [宽, 高, 深] = 外观.尺寸;
+  const 涂 = (几何) => 涂色(几何, 外观.颜色);
   if (外观.形状 === '卡片') {
-    const 网格 = new THREE.Mesh(new THREE.BoxGeometry(宽, 高, 深), 材质);
+    const 网格 = new THREE.Mesh(涂(new THREE.BoxGeometry(宽, 高, 深)), 材质);
     网格.name = '卡片';
     物.add(网格);
   } else if (外观.形状 === '书本') {
-    const 网格 = new THREE.Mesh(new THREE.BoxGeometry(宽, 高, 深), 材质);
+    const 网格 = new THREE.Mesh(涂(new THREE.BoxGeometry(宽, 高, 深)), 材质);
     网格.name = '书本';
     物.add(网格);
-    const 书脊 = new THREE.Mesh(new THREE.BoxGeometry(宽 * 0.16, 高 * 1.02, 深 * 1.06), 材质);
+    const 书脊 = new THREE.Mesh(涂(new THREE.BoxGeometry(宽 * 0.16, 高 * 1.02, 深 * 1.06)), 材质);
     书脊.name = '书脊';
     书脊.position.x = -宽 * 0.42;
     物.add(书脊);
   } else if (外观.形状 === '石台') {
-    const 台面 = new THREE.Mesh(new THREE.CylinderGeometry(宽 * 0.5, 宽 * 0.56, 高, 20), 材质);
+    const 台面 = new THREE.Mesh(涂(new THREE.CylinderGeometry(宽 * 0.5, 宽 * 0.56, 高, 20)), 材质);
     台面.name = '石台';
     台面.position.y = 高 * 0.5;
     物.add(台面);
-    const 环 = new THREE.Mesh(new THREE.TorusGeometry(宽 * 0.36, 0.035, 8, 28), 材质);
+    const 环 = new THREE.Mesh(涂(new THREE.TorusGeometry(宽 * 0.36, 0.035, 8, 28)), 材质);
     环.name = '石环';
     环.rotation.x = Math.PI * 0.5;
     环.position.y = 高 * 0.5 + 0.02;
     物.add(环);
   } else if (外观.形状 === '观察牌') {
-    const 牌 = new THREE.Mesh(new THREE.BoxGeometry(宽, 高 * 0.52, 深), 材质);
+    const 牌 = new THREE.Mesh(涂(new THREE.BoxGeometry(宽, 高 * 0.52, 深)), 材质);
     牌.name = '观察牌';
     牌.position.y = 高 * 0.74;
     物.add(牌);
-    const 柱 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 高 * 0.74, 8), 材质);
+    const 柱 = new THREE.Mesh(涂(new THREE.CylinderGeometry(0.045, 0.055, 高 * 0.74, 8)), 材质);
     柱.name = '观察柱';
     柱.position.y = 高 * 0.37 - 高 * 0.5;
     物.add(柱);
   } else {
-    const 身 = new THREE.Mesh(new THREE.SphereGeometry(深 * 0.5, 14, 10), 材质);
+    const 身 = new THREE.Mesh(涂(new THREE.SphereGeometry(深 * 0.5, 14, 10)), 材质);
     身.name = '火烈鸟身';
     身.scale.set(1.5, 0.9, 1);
     身.position.y = -高 * 0.28;
     物.add(身);
-    const 颈 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 高 * 0.52, 8), 材质);
+    const 颈 = new THREE.Mesh(涂(new THREE.CylinderGeometry(0.035, 0.045, 高 * 0.52, 8)), 材质);
     颈.name = '火烈鸟颈';
     颈.position.set(深 * 0.36, -高 * 0.06, 0);
     颈.rotation.z = -0.22;
     物.add(颈);
-    const 头 = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), 材质);
+    const 头 = new THREE.Mesh(涂(new THREE.SphereGeometry(0.075, 12, 10)), 材质);
     头.name = '火烈鸟头';
     头.position.set(深 * 0.44, 高 * 0.2, 0);
     物.add(头);
     for (const 侧 of [-1, 1]) {
-      const 腿 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 高 * 0.36, 6), 材质);
+      const 腿 = new THREE.Mesh(涂(new THREE.CylinderGeometry(0.02, 0.02, 高 * 0.36, 6)), 材质);
       腿.name = `火烈鸟腿${侧 > 0 ? '右' : '左'}`;
       腿.position.set(0, -高 * 0.46, 侧 * 深 * 0.16);
       物.add(腿);
@@ -80,13 +101,13 @@ export function 实体落点(条目, 地面高度) {
 
 export function 建收藏实体(条目, 取地面高度) {
   const 外观 = 取收藏外观(条目);
-  const 材质 = 建材质(外观.颜色);
+  const 材质 = 物件材质;
   const 组 = new THREE.Group();
   组.name = `收藏物:${条目.id}`;
   组.userData.条目id = 条目.id;
   const 物 = 建物件(外观, 材质);
   组.add(物);
-  const 光环 = new THREE.Mesh(new THREE.RingGeometry(外观.光环半径 * 0.62, 外观.光环半径, 30), 建光环材质(外观.颜色));
+  const 光环 = new THREE.Mesh(涂色(new THREE.RingGeometry(外观.光环半径 * 0.62, 外观.光环半径, 30), 外观.颜色), 光环材质);
   光环.name = '收藏光环';
   光环.rotation.x = -Math.PI * 0.5;
   光环.position.y = -外观.悬浮米 + 0.05;
@@ -160,9 +181,9 @@ export class 收藏实体 {
     for (const 项 of this.条目.values()) {
       项.物.traverse(对象 => { if (对象.isMesh) 对象.geometry?.dispose?.(); });
       项.光环.geometry?.dispose?.();
-      项.光环.material?.dispose?.();
-      项.材质.dispose?.();
     }
+    物件材质.dispose?.();
+    光环材质.dispose?.();
     this.条目.clear();
   }
 }

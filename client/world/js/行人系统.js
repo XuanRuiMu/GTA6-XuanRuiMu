@@ -17,7 +17,7 @@ import { 街面叙事参数 } from '../../../shared/domain/街面叙事参数.js
 import { 挑衅参数, 挑衅反应判定, 挑衅分值, 挑衅半径米, 记恨推进, 三态判定, 三态保持秒, 台词可出, 台词键, 应升格, 是挑衅动作 } from '../../../shared/domain/挑衅领域.js';
 import { 取文本 } from '../../locales/index.js';
 import { 世界飘字 } from './世界飘字.js';
-import { 帧预算 } from './分帧调度.js';
+import { 帧预算, 跳变重排上限 } from './分帧调度.js';
 import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
 
 const 让行参数 = 街面叙事参数.路权.让行;
@@ -500,6 +500,7 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
   const 图标类型表 = Object.freeze(['电话', '相机', '警惕', '激怒']);
   const 图标池 = { 电话: [], 相机: [], 警惕: [], 激怒: [] };
   const 图标贴图集 = new Map();
+  const 图标材质集 = new Map();
   let 图标组 = null;
 
   function 取通缉星() {
@@ -920,8 +921,12 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     图标组.name = '行人反应图标';
     for (const 类型 of 图标类型表) {
       const 贴图 = 图标贴图(类型);
+      let 材质 = 图标材质集.get(类型);
+      if (!材质) {
+        材质 = new THREE.SpriteMaterial({ map: 贴图 ?? null, transparent: true, depthWrite: false });
+        图标材质集.set(类型, 材质);
+      }
       for (let i = 0; i < 8; i++) {
-        const 材质 = new THREE.SpriteMaterial({ map: 贴图 ?? null, transparent: true, depthWrite: false });
         const 精灵 = new THREE.Sprite(材质);
         精灵.scale.set(0.66, 0.66, 1);
         精灵.visible = false;
@@ -1784,9 +1789,10 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
   const SIDEWALK_Y = 0.22;
   const CROSSWALK_Y = 0.012;
   function pedGround(p, x, z) {
-    if (!p.node) return SIDEWALK_Y;
+    const 基 = world && typeof world.ground === 'function' ? world.ground(x, z) : 0;
+    if (!p.node) return 基 + SIDEWALK_Y;
     const t = (x - p.ax) * p.ux + (z - p.az) * p.uz;
-    return t > 2 && t < p.len - 2 ? CROSSWALK_Y : SIDEWALK_Y;
+    return 基 + (t > 2 && t < p.len - 2 ? CROSSWALK_Y : SIDEWALK_Y);
   }
 
   function renderPed(p, dt) {
@@ -1841,17 +1847,20 @@ function 创建行人系统(network, { player, nearEdges, nearSignals, mayCross,
     hasView = view;
     mode = activeMode;
     frame++;
-    pedRange = player.active && player.entity.position.y > -1
+    pedRange = player.active && player.entity.position.y > world.ground(player.entity.position.x, player.entity.position.z) - 1
       ? Math.sqrt(player.vx * player.vx + player.vz * player.vz) * PED_LOOKAHEAD + player.halfL + 6 : 0;
     rebuildGrid();
 
     for (const n of walkedNodes) n.walkers.length = 0;
     walkedNodes.length = 0;
-    let pedBudget = jump ? NUM_PEDS : 6;
+    let pedBudget = jump ? 跳变重排上限.行人 : 6;
     const keepRadius = jump ? NEAR_RADIUS : PED_RADIUS;
     const keepRadiusSq = keepRadius * keepRadius;
     refreshSpawnWeights();
+    const 重排预算毫秒 = 帧预算.配额('行人');
+    const 重排起 = performance.now();
     for (let scanned = 0; scanned < NUM_PEDS && pedBudget > 0; scanned++) {
+      if (performance.now() - 重排起 > 重排预算毫秒) break;
       const p = peds[pedCursor];
       pedCursor = (pedCursor + 1) % NUM_PEDS;
       if (p.index >= pedTarget) {

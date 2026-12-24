@@ -1,4 +1,5 @@
 import type { 玩家设置存档 } from './存档.js';
+import { 座位清单 } from './载具锚点.js';
 import { 挑衅动作表, type 挑衅动作 } from './挑衅领域.js';
 
 export type 快照拒收原因 =
@@ -57,9 +58,9 @@ export type 快照室内 = {
   朝向: number;
 };
 
-export type 快照载具座位 = { 座位: 'driver' | 'passenger'; 玩家id: string };
+export type 快照载具座位 = { 座位: 快照座位; 玩家id: string };
 
-export type 快照载具座位指针 = { 载具id: string; 座位: 'driver' | 'passenger' };
+export type 快照载具座位指针 = { 载具id: string; 座位: 快照座位 };
 
 export type 快照主角档案 = { 卡路里: number; 体力: number; 犯罪统计: 快照计数表 };
 
@@ -78,7 +79,7 @@ export type 快照探索 = { 室内: string[]; 载具: string[]; 地名: string[
 export type 快照战斗冷却 = { 上次开火?: number; 换弹结束?: number; 切换结束?: number };
 
 export const 快照停放状态集 = Object.freeze(['世界', '停放', '被盗', '已售'] as const);
-export const 快照座位集 = Object.freeze(['driver', 'passenger'] as const);
+export const 快照座位集 = 座位清单;
 export const 动作编排阶段集 = Object.freeze(['前摇', '命中帧', '收招'] as const);
 export const 动作编排结果集 = Object.freeze(['命中', '落空', '取消'] as const);
 export const 街面事件等级集 = Object.freeze([0, 1, 2, 3, 4] as const);
@@ -327,7 +328,7 @@ export type 快照载具块 = { -readonly [键 in keyof typeof 载具块字段�
 
 const 载具座位指针字段规格 = {
   载具id: { 校验: (值: unknown, 路径: string) => 判文本(值, 路径, 快照最大文本长度, false) },
-  座位: { 校验: (值: unknown, 路径: string) => (值 === 'driver' || 值 === 'passenger' ? 通过 : 类型错(路径, '枚举 driver/passenger', 值)) }
+  座位: { 校验: (值: unknown, 路径: string) => 判枚举(值, 路径, 快照座位集) }
 } as const satisfies Record<string, 字段规格>;
 
 function 校验载具块(值: unknown, 路径: string): 快照校验结果 {

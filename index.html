@@ -19,7 +19,7 @@
   <link rel="preload" href="./images/login-cover-1376.webp" as="image" type="image/webp" imagesrcset="./images/login-cover-688.webp 688w, ./images/login-cover-1376.webp 1376w" imagesizes="100vw" fetchpriority="high" />
   <link rel="preload" href="./images/login-wechat-button.png" as="image" />
   <link rel="preload" href="./images/login-qq-button.png" as="image" />
-  <link rel="stylesheet" href="./SlopNewYork/css/style.css" /><link rel="stylesheet" href="./client/ui/主题令牌.css" /><link rel="stylesheet" href="./client/ui/app.css" /><link rel="stylesheet" href="./client/ui/gameplay.css" /><link rel="stylesheet" href="./client/ui/实机HUD.css" /><link rel="stylesheet" href="./client/ui/设置与引导.css" /><link rel="stylesheet" href="./client/ui/入口.css" /><link rel="stylesheet" href="./client/ui/认证令牌.css" /><link rel="stylesheet" href="./client/ui/认证卡片.css" />
+  <link rel="stylesheet" href="./client/ui/基础样式.css" /><link rel="stylesheet" href="./client/ui/主题令牌.css" /><link rel="stylesheet" href="./client/ui/app.css" /><link rel="stylesheet" href="./client/ui/gameplay.css" /><link rel="stylesheet" href="./client/ui/实机HUD.css" /><link rel="stylesheet" href="./client/ui/设置与引导.css" /><link rel="stylesheet" href="./client/ui/入口.css" /><link rel="stylesheet" href="./client/ui/认证令牌.css" /><link rel="stylesheet" href="./client/ui/认证卡片.css" />
   <meta name="description" content="Grand Theft Auto VI — Vice City, Leonida." />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <script type="importmap">
@@ -32,7 +32,6 @@
       }
     }
   </script>
-  <link rel="modulepreload" href="./client/world/js/纽约地理数据.js" />
   <link rel="modulepreload" href="./client/world/js/城市配置.js" />
   <link rel="modulepreload" href="./client/world/js/多边形.js" />
   <link rel="modulepreload" href="./client/world/js/随机.js" />
@@ -40,7 +39,6 @@
   <link rel="modulepreload" href="./client/world/js/TSL材质.js" />
   <link rel="modulepreload" href="./client/world/js/树木.js" />
   <link rel="modulepreload" href="./client/world/js/树木布点.js" />
-  <link rel="modulepreload" href="./client/world/js/树木地理数据.js" />
   <link rel="modulepreload" href="./client/world/js/载具.js" />
   <link rel="modulepreload" href="./client/world/js/汽车.js" />
   <link rel="modulepreload" href="./client/world/js/公交车.js" />
@@ -51,18 +49,13 @@
   <link rel="modulepreload" href="./client/world/js/布娃娃.js" />
   <link rel="modulepreload" href="./client/world/js/光照.js" />
   <link rel="modulepreload" href="./client/world/js/城市网格.js" />
-  <link rel="modulepreload" href="./client/world/js/行政区.js" />
   <link rel="modulepreload" href="./client/world/js/建筑.js" />
   <link rel="modulepreload" href="./client/world/js/建筑细节.js" />
-  <link rel="modulepreload" href="./client/world/js/建筑地理数据.js" />
   <link rel="modulepreload" href="./client/world/js/建筑占地.js" />
   <link rel="modulepreload" href="./client/world/js/建筑碰撞.js" />
   <link rel="modulepreload" href="./client/world/js/消防梯.js" />
-  <link rel="modulepreload" href="./client/world/js/地标.js" />
   <link rel="modulepreload" href="./client/world/js/街道细节.js" />
   <link rel="modulepreload" href="./client/world/js/街道道具.js" />
-  <link rel="modulepreload" href="./client/world/js/地铁地理数据.js" />
-  <link rel="modulepreload" href="./client/world/js/地铁入口.js" />
   <link rel="modulepreload" href="./client/world/js/路网.js" />
   <link rel="modulepreload" href="./client/world/js/路面标线.js" />
   <link rel="modulepreload" href="./client/world/js/交通.js" />
@@ -72,7 +65,6 @@
   <link rel="modulepreload" href="./client/world/js/触屏控制.js" />
   <link rel="modulepreload" href="./client/world/js/手柄控制.js" />
   <link rel="modulepreload" href="./client/world/js/摄像机.js" />
-  <link rel="modulepreload" href="./client/world/js/纽约地图.js" />
   <link rel="modulepreload" href="./client/world/js/场景剔除.js" />
   <link rel="modulepreload" href="./client/world/js/后处理.js" />
   <link rel="modulepreload" href="./client/world/js/音频合成.js" />
@@ -81,18 +73,12 @@
   <link rel="modulepreload" href="./client/world/js/音频声学.js" />
   <link rel="modulepreload" href="./client/world/js/音频系统.js" />
   <link rel="modulepreload" href="./client/world/js/主入口.js" />
-  
   <link rel="stylesheet" href="./client/ui/潜水HUD.css" />
   <link rel="stylesheet" href="./client/styles/字幕.css" />
   <link rel="stylesheet" href="./client/styles/过场.css" />
   <link rel="stylesheet" href="./client/styles/字体.css" />
   <link rel="preload" href="./fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="./fonts/overpass-variable.woff2" as="font" type="font/woff2" crossorigin />
-  <style>
-    :root { --字体-中文回退: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', system-ui, sans-serif; }
-    html, body { font-family: Overpass, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', system-ui, sans-serif; }
-  </style>
-  
 </head>
 <body>
   <svg class="icon-sprite" width="0" height="0" aria-hidden="true" focusable="false">
@@ -140,86 +126,16 @@
     </defs>
   </svg>
 
-  <div id="loading-overlay" role="status" aria-live="polite">
+  <div id="loading-overlay" role="status" aria-live="polite" aria-atomic="true">
     <div class="loader">
       <span class="mta-bullet loader-bullet" aria-hidden="true">VC</span>
-      <div class="loader-title">LEONIDA</div>
+      <div class="loader-title" aria-hidden="true">LEONIDA</div>
       <div class="loader-track" aria-hidden="true"><span id="loading-progress" class="loader-fill"></span></div>
       <div id="loading-status" data-i18n="加载.城市">Loading the city...</div>
     </div>
   </div>
 
   <main id="canvas-container" aria-label="3D Interactive LEONIDA Viewport"></main>
-
-  <div class="hud hud-bottom-left">
-    <div id="hud-location" class="location hidden" aria-live="off"></div>
-    <div id="nav-banner" class="nav-banner hidden">
-      <span class="nav-icon" aria-hidden="true"><svg id="nav-arrow" viewBox="0 0 24 24"><path d="M12 20V5M12 5l-4.6 4.6M12 5l4.6 4.6"/></svg></span>
-      <span class="nav-text"><strong id="nav-maneuver"></strong><span id="nav-distance"></span></span>
-    </div>
-    <span id="minimap-distance" class="radar-distance hidden"></span>
-  </div>
-
-  <div class="hud hud-bottom-center">
-    <p id="subtitle-line" class="subtitle-line hidden" role="status" aria-live="polite"></p>
-    <div id="aim-reticle" data-状态="隐藏" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/><circle cx="12" cy="12" r="1.4"/></svg></div>
-  </div>
-
-  <div id="compass-strip" class="compass-strip hidden" aria-hidden="true">
-    <span class="compass-track"></span>
-    <span class="compass-arrow">▲</span>
-    <span class="compass-letters" id="compass-letters"></span>
-    <span class="compass-waypoint hidden" id="compass-waypoint"><svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span id="compass-waypoint-distance"></span></span>
-  </div>
-
-  <section id="touch-controls" aria-label="Touch controls" data-i18n-aria="界面.触屏" hidden>
-    <div class="touch-movement">
-      <div id="touch-stick" role="group" aria-label="Movement joystick: drag up or down to move, left or right to turn" data-i18n-aria="界面.摇杆">
-        <span class="touch-stick-axis" aria-hidden="true"></span>
-        <span id="touch-stick-knob" aria-hidden="true"></span>
-      </div>
-      <span class="touch-caption" data-i18n="触控.移动转向">Move &amp; steer</span>
-    </div>
-    <div class="touch-actions" role="group" aria-label="Hold to perform an action" data-i18n-aria="界面.长按动作">
-      <button id="touch-crouch" class="touch-action touch-crouch" type="button" aria-label="Sneak" data-i18n-aria="触控.潜行" aria-pressed="false">
-        <span aria-hidden="true">⇩</span><span data-touch-label="crouch">Sneak</span>
-      </button>
-      <button class="touch-action" data-touch-action="attack" type="button" aria-label="Attack" data-i18n-aria="触控.攻击" aria-pressed="false">
-        <span aria-hidden="true">✳</span><span data-touch-label="attack">Attack</span>
-      </button>
-      <button id="touch-aim" class="touch-action touch-aim" data-touch-action="aim" type="button" aria-label="Aim" data-i18n-aria="设置.动作.瞄准" aria-pressed="false" hidden>
-        <span aria-hidden="true">◉</span><span data-touch-label="aim">Aim</span>
-      </button>
-      <button class="touch-action" data-touch-action="up" type="button" aria-label="Jump" data-i18n-aria="触控.跳跃" aria-pressed="false" hidden>
-        <span aria-hidden="true">↑</span><span data-touch-label="up">Jump</span>
-      </button>
-      <button class="touch-action" data-touch-action="down" type="button" aria-label="Descend" data-i18n-aria="触控.下降" aria-pressed="false" hidden>
-        <span aria-hidden="true">↓</span><span data-touch-label="down">Descend</span>
-      </button>
-      <button id="btn-phone" class="touch-action touch-phone" type="button" aria-label="手机" data-i18n-aria="手机.手机品牌"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg></button>
-      <button id="world-action-touch" class="touch-action world-action-touch" type="button" hidden></button>
-      <button id="play-charge-touch" class="touch-action play-charge-touch" type="button" hidden></button>
-    </div>
-    <div class="touch-hotbar" role="group" aria-label="Hotbar" data-i18n-aria="界面.快捷栏">
-      <button class="touch-hotbar-slot" data-hotbar-slot="1" type="button" aria-pressed="true">1</button>
-      <button class="touch-hotbar-slot" data-hotbar-slot="2" type="button" aria-pressed="false">2</button>
-      <button class="touch-hotbar-slot" data-hotbar-slot="3" type="button" aria-pressed="false">3</button>
-      <button class="touch-hotbar-slot" data-hotbar-slot="4" type="button" aria-pressed="false">4</button>
-      <button class="touch-hotbar-slot" data-hotbar-slot="5" type="button" aria-pressed="false">5</button>
-      <button class="touch-hotbar-slot" data-hotbar-slot="6" type="button" aria-pressed="false">6</button>
-      <button class="touch-hotbar-slot" data-hotbar-slot="7" type="button" aria-pressed="false">7</button>
-      <button class="touch-hotbar-slot" data-hotbar-slot="8" type="button" aria-pressed="false">8</button>
-      <button class="touch-hotbar-slot" data-hotbar-slot="9" type="button" aria-pressed="false">9</button>
-    </div>
-    <div class="touch-corner" role="group" aria-label="Menu" data-i18n-aria="界面.菜单">
-      <button id="touch-map" class="touch-corner-button" type="button" aria-label="Map" data-i18n-aria="触控.地图">M</button>
-      <button id="touch-pause" class="touch-corner-button" type="button" aria-label="Pause" data-i18n-aria="触控.暂停">❚❚</button>
-    </div>
-  </section>
-
-  <div id="touch-hint-stack" class="touch-hint-stack" hidden>
-    <p class="touch-look-hint" data-i18n="触控.视角提示">Drag to look · Pinch to zoom</p>
-  </div>
 
   <div id="touch-portrait-gate" class="touch-portrait-gate" role="alert" aria-live="assertive">
     <div class="touch-portrait-gate-inner">
@@ -263,22 +179,25 @@
           <div id="rz-tabs" class="rz-签" role="tablist" aria-label="账号方式" data-i18n-aria="认证.切换">
             <button id="rz-tab-login" class="rz-签钮 活" type="button" role="tab" aria-selected="true" aria-controls="rz-login" data-i18n="认证.登录">登录</button>
             <button id="rz-tab-register" class="rz-签钮" type="button" role="tab" aria-selected="false" aria-controls="rz-register" data-i18n="认证.注册">注册</button>
-            <span id="rz-签线" class="rz-签线" aria-hidden="true"></span>
           </div>
           <div class="rz-卷外">
             <div id="rz-scroll" class="rz-卷">
-              <div id="rz-error" class="rz-错" role="alert">
-                <span class="rz-错-图" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9" /><line x1="12" y1="7.5" x2="12" y2="13" /><line x1="12" y1="16.5" x2="12.01" y2="16.5" /></svg>
-                </span>
-                <div class="rz-错-身">
-                  <span id="rz-error-text" class="rz-错-文"></span>
-                  <p id="rz-error-note" class="rz-错-说明" data-i18n="认证.错误说明">请核对填写内容后重新提交。</p>
+              <div id="rz-error" class="rz-错" role="alert" aria-live="assertive" aria-atomic="true">
+                <div class="rz-错-头">
+                  <span class="rz-错-图" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9" /><line x1="12" y1="7.5" x2="12" y2="13" /><line x1="12" y1="16.5" x2="12.01" y2="16.5" /></svg>
+                  </span>
+                  <div class="rz-错-身">
+                    <p id="rz-error-text" class="rz-错-文"></p>
+                    <p id="rz-error-note" class="rz-错-说明" data-i18n="认证.错误说明">请核对填写内容后重新提交。</p>
+                  </div>
+                  <button id="rz-error-close" class="rz-错-关" type="button" aria-label="关闭" data-i18n-aria="认证.关闭">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
+                  </button>
                 </div>
-                <button id="rz-error-retry" class="rz-错-重" type="button" hidden data-i18n="认证.重试">重试</button>
-                <button id="rz-error-close" class="rz-错-关" type="button" aria-label="关闭" data-i18n-aria="认证.关闭">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
-                </button>
+                <div class="rz-错-尾">
+                  <button id="rz-error-retry" class="rz-错-重" type="button" hidden data-i18n="认证.重试">重试</button>
+                </div>
               </div>
               <form id="rz-login" class="rz-面" role="tabpanel" aria-labelledby="rz-tab-login" novalidate>
                 <div class="rz-组">
@@ -307,11 +226,11 @@
                 </div>
                 <div class="rz-记">
                   <div class="rz-记行">
-                    <label class="rz-选"><input id="rz-remember-account" class="rz-选输入" type="checkbox" /><span class="rz-选文" data-i18n="登录.记住账号">记住账号</span></label>
-                    <label class="rz-选"><input id="rz-remember-password" class="rz-选输入" type="checkbox" /><span class="rz-选文" data-i18n="登录.记住密码">记住密码</span></label>
+                    <label class="rz-选"><input id="rz-remember-account" class="rz-选输入" type="checkbox" /><span class="rz-选框 rz-框-粉" aria-hidden="true"><svg class="rz-勾" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span class="rz-选文" data-i18n="登录.记住账号">记住账号</span></label>
+                    <label class="rz-选"><input id="rz-remember-password" class="rz-选输入" type="checkbox" /><span class="rz-选框 rz-框-粉" aria-hidden="true"><svg class="rz-勾" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span class="rz-选文" data-i18n="登录.记住密码">记住密码</span></label>
                   </div>
                   <div class="rz-记行">
-                    <label class="rz-选"><input id="rz-auto-login" class="rz-选输入" type="checkbox" /><span class="rz-选文" data-i18n="登录.自动登录">自动登录</span></label>
+                    <label class="rz-选"><input id="rz-auto-login" class="rz-选输入" type="checkbox" /><span class="rz-选框 rz-框-粉" aria-hidden="true"><svg class="rz-勾" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span class="rz-选文" data-i18n="登录.自动登录">自动登录</span></label>
                     <button id="rz-forgot" class="rz-忘" type="button" data-i18n="认证.忘记密码">忘记密码？</button>
                   </div>
                 </div>
@@ -319,6 +238,7 @@
                   <button id="rz-character-lucia" class="rz-角色钮 活" type="button" role="radio" aria-checked="true" data-i18n="认证.露西亚">LUCIA</button>
                   <button id="rz-character-jason" class="rz-角色钮" type="button" role="radio" aria-checked="false" data-i18n="认证.杰森">JASON</button>
                 </div>
+                <button id="rz-login-submit" class="rz-主钮" type="submit" disabled data-i18n="认证.登录">登录</button>
               </form>
               <form id="rz-register" class="rz-面" role="tabpanel" aria-labelledby="rz-tab-register" hidden novalidate>
                 <div class="rz-组">
@@ -373,9 +293,10 @@
                   <p id="rz-reg-birth-hint" class="rz-提示" data-i18n="认证.年龄说明">需年满 18 周岁</p>
                 </div>
                 <div class="rz-约">
-                  <span class="rz-约框"><input id="rz-reg-consent" type="checkbox" aria-label="同意条款" data-i18n-aria="认证.同意条款" /></span>
+                  <label class="rz-约框"><input id="rz-reg-consent" class="rz-选输入" type="checkbox" aria-label="同意条款" data-i18n-aria="认证.同意条款" /><span class="rz-选框 rz-框-粉" aria-hidden="true"><svg class="rz-勾" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span></label>
                   <span class="rz-约文"><span data-i18n="认证.已读">我已阅读并同意</span><button id="rz-reg-terms" class="rz-约链" type="button" data-i18n="认证.用户协议">用户协议</button><span data-i18n="认证.和">和</span><button id="rz-reg-privacy" class="rz-约链" type="button" data-i18n="认证.隐私政策">隐私政策</button></span>
                 </div>
+                <button id="rz-reg-submit" class="rz-主钮" type="submit" disabled data-i18n="认证.注册">注册</button>
               </form>
               <form id="rz-feidalu" class="rz-面" hidden novalidate>
                 <p class="rz-醒" data-i18n="认证.非大陆注册标题">非大陆手机号注册</p>
@@ -424,66 +345,100 @@
                   <p id="rz-feidalu-birth-hint" class="rz-提示" data-i18n="认证.年龄说明">需年满 18 周岁</p>
                 </div>
                 <div class="rz-约">
-                  <span class="rz-约框"><input id="rz-feidalu-consent" type="checkbox" aria-label="同意条款" data-i18n-aria="认证.同意条款" /></span>
+                  <label class="rz-约框"><input id="rz-feidalu-consent" class="rz-选输入" type="checkbox" aria-label="同意条款" data-i18n-aria="认证.同意条款" /><span class="rz-选框 rz-框-粉" aria-hidden="true"><svg class="rz-勾" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span></label>
                   <span class="rz-约文"><span data-i18n="认证.已读">我已阅读并同意</span><button id="rz-feidalu-terms" class="rz-约链" type="button" data-i18n="认证.用户协议">用户协议</button><span data-i18n="认证.和">和</span><button id="rz-feidalu-privacy" class="rz-约链" type="button" data-i18n="认证.隐私政策">隐私政策</button></span>
                 </div>
+                <button id="rz-feidalu-submit" class="rz-主钮" type="submit" disabled data-i18n="认证.注册">注册</button>
+                <button id="rz-feidalu-back" class="rz-另钮" type="button" data-i18n="认证.返回大陆注册">返回大陆手机号注册</button>
               </form>
-              <form id="rz-reset" class="rz-面" hidden novalidate>
-                <p class="rz-醒" data-i18n="认证.找回标题">找回密码</p>
-                <p class="rz-提示" data-i18n="认证.找回说明">输入注册时的手机号，我们会把验证码发到这台手机上。</p>
-                <div class="rz-组">
-                  <div class="rz-行">
-                    <button id="rz-reset-quhao" class="rz-选钮" type="button" data-区号="86" aria-haspopup="listbox" aria-expanded="false" aria-label="手机号区号" data-i18n-aria="界面.区号">
-                      <span class="rz-选钮号">+86</span>
-                      <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                    </button>
-                    <div class="rz-主位">
-                      <input id="rz-reset-tel" class="rz-域" type="tel" inputmode="tel" autocomplete="tel" placeholder=" " maxlength="15" />
-                      <label class="rz-浮" for="rz-reset-tel" data-i18n="手机号">手机号</label>
+              <form id="rz-reset" class="rz-面 rz-救" hidden novalidate>
+                <div class="rz-救头">
+                  <span class="rz-救图" aria-hidden="true">💕</span>
+                  <p class="rz-救题" data-i18n="认证.找回标题">找回密码</p>
+                  <p class="rz-救副" data-i18n="认证.找回副标题">验证手机号后重设密码</p>
+                </div>
+                <ol id="rz-reset-steps" class="rz-救步" aria-label="重置密码步骤" data-i18n-aria="认证.找回步骤">
+                  <li id="rz-reset-step-1" class="rz-救步项 活" aria-current="step"><span class="rz-救序号">1</span><span data-i18n="认证.找回第一步">验证手机号</span></li>
+                  <li id="rz-reset-step-2" class="rz-救步项"><span class="rz-救序号">2</span><span data-i18n="认证.找回第二步">设置新密码</span></li>
+                </ol>
+                <div id="rz-reset-flow" class="rz-救流程">
+                  <p id="rz-reset-note" class="rz-救说明" data-i18n="认证.找回说明">输入注册时的手机号，我们会把验证码发到这台手机上。重置成功后所有设备都会退出登录。</p>
+                  <div class="rz-救字段">
+                    <div class="rz-组">
+                      <div class="rz-行">
+                        <span id="rz-reset-quhao" class="rz-定号">+86</span>
+                        <div class="rz-主位">
+                          <input id="rz-reset-tel" class="rz-域" type="tel" inputmode="numeric" autocomplete="tel" placeholder=" " maxlength="11" />
+                          <label class="rz-浮" for="rz-reset-tel" data-i18n="手机号">手机号</label>
+                        </div>
+                      </div>
+                    </div>
+                    <p id="rz-reset-tel-hint" class="rz-救提示" role="alert" hidden></p>
+                  </div>
+                  <div id="rz-reset-box-1" class="rz-救体">
+                    <button id="rz-reset-get" class="rz-主钮" type="submit" form="rz-reset" disabled data-i18n="认证.获取验证码">获取验证码</button>
+                  </div>
+                  <div id="rz-reset-box-2" class="rz-救体" hidden>
+                    <div class="rz-救字段">
+                      <div class="rz-组">
+                        <div class="rz-行">
+                          <div class="rz-主位">
+                            <input id="rz-reset-code" class="rz-域" type="tel" inputmode="numeric" autocomplete="one-time-code" placeholder=" " maxlength="6" />
+                            <label class="rz-浮" for="rz-reset-code" data-i18n="注册.验证码">验证码</label>
+                          </div>
+                          <button id="rz-reset-send" class="rz-码钮" type="button" disabled data-i18n="认证.找回重发">重新获取</button>
+                        </div>
+                      </div>
+                      <p id="rz-reset-code-hint" class="rz-救提示" role="alert" hidden></p>
+                    </div>
+                    <div class="rz-救字段">
+                      <div class="rz-组">
+                        <div class="rz-行">
+                          <div class="rz-主位">
+                            <input id="rz-reset-pwd" class="rz-域" type="password" autocomplete="new-password" placeholder=" " />
+                            <label class="rz-浮" for="rz-reset-pwd" data-i18n="重置.新密码">新密码</label>
+                          </div>
+                          <button id="rz-reset-eye" class="rz-眼" type="button" aria-pressed="false" aria-label="显示密码" data-i18n-aria="认证.显示密码">
+                            <svg class="rz-眼开" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>
+                            <svg class="rz-眼闭 隐藏" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="rz-救字段">
+                      <div class="rz-组">
+                        <div class="rz-行">
+                          <div class="rz-主位">
+                            <input id="rz-reset-confirm" class="rz-域" type="password" autocomplete="new-password" placeholder=" " />
+                            <label class="rz-浮" for="rz-reset-confirm" data-i18n="重置.确认密码">确认密码</label>
+                          </div>
+                          <button id="rz-reset-eye2" class="rz-眼" type="button" aria-pressed="false" aria-label="显示密码" data-i18n-aria="认证.显示密码">
+                            <svg class="rz-眼开" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></svg>
+                            <svg class="rz-眼闭 隐藏" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+                          </button>
+                        </div>
+                      </div>
+                      <p id="rz-reset-pwd-hint" class="rz-救提示" role="alert" hidden></p>
+                    </div>
+                    <div class="rz-救行">
+                      <button id="rz-reset-prev" class="rz-救上" type="button" data-i18n="认证.上一步">上一步</button>
+                      <button id="rz-reset-submit" class="rz-主钮 rz-救交" type="submit" form="rz-reset" disabled data-i18n="认证.重置">重置密码</button>
                     </div>
                   </div>
                 </div>
-                <div class="rz-组">
-                  <div class="rz-行">
-                    <div class="rz-主位">
-                      <input id="rz-reset-code" class="rz-域" type="tel" inputmode="numeric" autocomplete="one-time-code" placeholder=" " maxlength="6" />
-                      <label class="rz-浮" for="rz-reset-code" data-i18n="注册.验证码">验证码</label>
-                    </div>
-                    <button id="rz-reset-send" class="rz-码钮" type="button" disabled data-i18n="认证.获取验证码">获取验证码</button>
-                  </div>
+                <div id="rz-reset-done" class="rz-救成" role="status" hidden>
+                  <p class="rz-救成题" data-i18n="认证.重置成功标题">密码已重置</p>
+                  <p class="rz-救成文" data-i18n="认证.重置成功说明">请用新密码重新登录。</p>
+                  <p id="rz-reset-count" class="rz-救计时"></p>
+                  <button id="rz-reset-tologin" class="rz-主钮" type="button" data-i18n="认证.去登录">去登录</button>
                 </div>
-                <div class="rz-组">
-                  <div class="rz-行">
-                    <div class="rz-主位">
-                      <input id="rz-reset-pwd" class="rz-域" type="password" autocomplete="new-password" placeholder=" " />
-                      <label class="rz-浮" for="rz-reset-pwd" data-i18n="重置.新密码">新密码</label>
-                    </div>
-                  </div>
-                </div>
-                <div class="rz-组">
-                  <div class="rz-行">
-                    <div class="rz-主位">
-                      <input id="rz-reset-confirm" class="rz-域" type="password" autocomplete="new-password" placeholder=" " />
-                      <label class="rz-浮" for="rz-reset-confirm" data-i18n="重置.确认密码">确认密码</label>
-                    </div>
-                  </div>
-                </div>
+                <button id="rz-reset-back" class="rz-救返回" type="button" data-i18n="认证.返回登录">返回登录</button>
               </form>
             </div>
             <div id="rz-scroll-deco" class="rz-滚" hidden aria-hidden="true">
               <div id="rz-scroll-up" class="rz-滚箭 rz-滚箭-上"></div>
               <div id="rz-scroll-track" class="rz-滚轨"><div id="rz-scroll-thumb" class="rz-滚块"></div></div>
               <div id="rz-scroll-down" class="rz-滚箭 rz-滚箭-下"></div>
-            </div>
-          </div>
-          <div class="rz-脚">
-            <button id="rz-login-submit" class="rz-主钮" type="submit" form="rz-login" disabled data-i18n="认证.登录">登录</button>
-            <button id="rz-reg-submit" class="rz-主钮" type="submit" form="rz-register" hidden disabled data-i18n="认证.注册">注册</button>
-            <button id="rz-feidalu-submit" class="rz-主钮" type="submit" form="rz-feidalu" hidden disabled data-i18n="认证.注册">注册</button>
-            <button id="rz-feidalu-back" class="rz-另钮" type="button" hidden data-i18n="认证.返回大陆注册">返回大陆手机号注册</button>
-            <div id="rz-reset-foot" hidden>
-              <button id="rz-reset-submit" class="rz-主钮" type="submit" form="rz-reset" disabled data-i18n="认证.重置">重置密码</button>
-              <button id="rz-reset-back" class="rz-另钮" type="button" data-i18n="认证.返回登录">返回登录</button>
             </div>
           </div>
         </div>
@@ -502,352 +457,46 @@
         <div class="rz-窗脚"><button id="rz-terms-ok" class="rz-知" type="button" data-i18n="认证.已知晓">我已知晓</button></div>
       </div>
     </div>
-    <div id="rz-captcha" class="rz-模" role="dialog" aria-modal="true" aria-labelledby="rz-captcha-title" hidden>
-      <div class="rz-窗 窄">
-        <div class="rz-窗头 无框">
+    <div id="rz-captcha" class="rz-模" role="dialog" aria-modal="true" aria-labelledby="rz-captcha-title" aria-describedby="rz-captcha-caption" hidden>
+      <section class="rz-人机" aria-busy="false">
+        <header class="rz-人机头">
           <h2 id="rz-captcha-title" class="rz-窗题" data-i18n="认证.人机">人机测试</h2>
           <button id="rz-captcha-close" class="rz-关" type="button" aria-label="关闭" data-i18n-aria="认证.关闭">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
-        </div>
-        <p id="rz-captcha-caption" class="rz-验文" role="status"></p>
-        <div id="rz-captcha-img" class="rz-验图" role="button" tabindex="0" aria-label="换一张" data-i18n-aria="认证.换一张"></div>
-        <div class="rz-组">
-          <div class="rz-行">
-            <div class="rz-主位">
-              <input id="rz-captcha-answer" class="rz-域" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder=" " maxlength="4" aria-label="验证码" data-i18n-aria="认证.人机输入" />
-              <label class="rz-浮" for="rz-captcha-answer" data-i18n="认证.人机输入">图中字符</label>
+        </header>
+        <form id="rz-captcha-form" class="rz-人机表单" novalidate>
+          <div class="rz-人机身">
+            <p id="rz-captcha-caption" class="rz-人机说明" role="status"></p>
+            <div id="rz-captcha-img" class="rz-人机图区" role="button" tabindex="0" aria-label="换一张" data-i18n-aria="认证.换一张">
+              <p id="rz-captcha-hold" class="rz-人机占位" role="status"></p>
+              <span id="rz-captcha-loading" class="rz-人机刷新" role="status" hidden></span>
             </div>
+            <label class="rz-人机标签" for="rz-captcha-answer" data-i18n="认证.人机输入">验证码</label>
+            <input id="rz-captcha-answer" class="rz-人机框" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="4" placeholder=" " aria-label="验证码" data-i18n-aria="认证.人机输入" />
+            <p id="rz-captcha-error" class="rz-人机错" role="alert" hidden></p>
           </div>
-        </div>
-        <div class="rz-验钮行">
-          <button id="rz-captcha-refresh" class="rz-码钮" type="button" data-i18n="认证.换一张">换一张</button>
-          <button id="rz-captcha-submit" class="rz-码钮" type="button" disabled data-i18n="认证.确认">确认</button>
-        </div>
+          <div class="rz-人机钮行">
+            <button id="rz-captcha-refresh" class="rz-人机换" type="button" data-i18n="认证.换一张">换一张</button>
+            <button id="rz-captcha-submit" class="rz-人机确认" type="submit" disabled data-i18n="认证.确认">确认</button>
+          </div>
+        </form>
         <button id="rz-captcha-skip" class="rz-另钮" type="button" hidden data-i18n="认证.仍然发送">仍然发送验证码</button>
-      </div>
+      </section>
     </div>
   </section>
 
-  <div id="player-status" class="player-status" aria-label="Player status" data-i18n-aria="界面.玩家状态">
-    <div class="status-row" data-status="health"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-heart"/></svg></span><div class="status-track"></div></div>
-    <div class="status-row hidden" data-status="armor"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-shield"/></svg></span><div class="status-track"></div></div>
-    <div class="status-row hidden" data-status="stamina"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-bolt"/></svg></span><div class="status-track"></div></div>
-    <div class="status-row hidden" data-status="focus"><span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-focus"/></svg></span><div class="status-track"></div></div>
-  </div>
-  <div id="hud-top-stack" class="hud-top-stack">
-  <div id="wanted-hud" class="wanted-hud" aria-label="Money, wanted level and weapon" data-i18n-aria="界面.金钱通缉武器">
-    <div id="wanted-stars" class="wanted-stars hidden"></div>
-    <div id="hud-money">$0</div>
-  <div id="wanted-quick" class="quick-slots hidden" aria-hidden="true">
-      <span class="quick-slot"><svg class="icon"><use href="#i-walk"/></svg></span>
-      <span class="quick-slot"><svg class="icon"><use href="#i-chat"/></svg></span>
-      <span class="quick-slot"><svg class="icon"><use href="#i-car"/></svg></span>
-    </div>
-    <div id="hud-ammo" class="hidden"><span id="hud-ammo-mag"></span><span id="hud-ammo-sep" aria-hidden="true"> / </span><span id="hud-ammo-reserve"></span></div>
-    <svg id="weapon-silhouette" viewBox="0 0 120 44" aria-hidden="true" class="hidden"><path d="M8 16h58l12 5h28v8H78l-5 8H56l-4-10H42l-4 16H23l-3-3 4-17H8Z"/></svg>
-    <div id="hud-weapon-name" class="hud-weapon-name hidden"></div>
-    <div id="hud-throw" class="hud-throw hidden"><svg class="icon" aria-hidden="true"><use href="#i-grenade"/></svg><span id="hud-throw-text" data-提示动作="投掷"></span></div>
-    <div id="hud-police" class="hud-police hidden"><svg class="icon" aria-hidden="true"><use href="#i-badge"/></svg><span id="hud-police-text"></span></div>
-  </div>
-  <section id="objective-hud" class="objective-hud hidden" aria-live="polite" aria-label="任务目标" data-i18n-aria="目标.当前">
-    <strong id="objective-name" class="objective-name"></strong>
-    <p id="objective-line" class="objective-line"></p>
-    <div class="objective-foot">
-      <span id="objective-progress" class="objective-progress"></span>
-      <span id="objective-reward" class="objective-reward hidden"></span>
-    </div>
-  </section>
-    <aside id="minimap-card" class="panel radar radar-square" aria-label="Live Leonida street radar" data-i18n-aria="界面.雷达" title="Open the full Leonida map [M]" data-i18n-title="地图.打开全图">
-      <canvas id="minimap-canvas"></canvas>
-      <span id="hud-region" class="hud-region hidden" role="status" aria-live="polite"><span id="hud-region-name"></span></span>
-      <span id="radar-focus-bar" class="radar-focus-bar hidden" aria-hidden="true"><i id="radar-focus-fill"></i></span>
-      <span class="radar-north" aria-hidden="true">N</span>
-      <span id="radar-mode" class="radar-mode" aria-hidden="true"><svg class="icon"><use href="#i-walk"/></svg><span id="radar-mode-text"></span></span>
-      <div id="radar-altitude" class="radar-altitude hidden" aria-hidden="true">
-        <span class="radar-alt-ticks"></span>
-        <span class="radar-alt-read">▲ <span id="flight-altitude-value">0</span> <span id="flight-altitude-unit" data-i18n="仪表.高度单位">英尺</span></span>
-      </div>
-    </aside>
-  </div>
-  <div id="hud-carry" class="hud-carry hidden"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg><span id="hud-carry-text"></span></div>
   <div id="hud-layers">
-    <div id="hud-layer-help" class="hud-layer hud-layer-help" role="status" aria-live="polite"></div>
-    <div id="hud-notice" class="hud-notice hud-layer hud-layer-ticker" role="status" aria-live="polite"></div>
-    <div id="hud-layer-popup" class="hud-layer hud-layer-popup" role="status" aria-live="polite"></div>
+    <div id="hud-help-card" class="hud-help-card" role="status" aria-live="polite"></div>
+    <div id="hud-micro-list" class="hud-micro-list" role="status" aria-live="polite"></div>
+    <button id="hud-phone-banner" class="hud-phone-banner" type="button" aria-live="polite"></button>
+    <div id="hud-settlement-card" class="hud-settlement" role="status" aria-live="polite"></div>
   </div>
-  <section id="weapon-wheel" class="weapon-wheel hidden" role="dialog" aria-label="武器轮盘" data-i18n-aria="战斗.轮盘">
-    <div id="weapon-wheel-grid"></div>
-  </section>
-  <div id="interaction-hints" class="interaction-hints hidden"><span id="interaction-text"></span><kbd id="interaction-key"></kbd></div>
-  <div id="world-hint" class="world-hint hidden" role="status" aria-live="polite">
-    <span id="world-hint-text"></span>
-    <kbd id="world-hint-key" class="hidden"></kbd>
-  </div>
-  <div id="store-status" class="store-status hidden" role="status" aria-live="polite"></div>
-  <div id="economy-hint" class="economy-hint hidden" role="status" aria-live="polite"></div>
-  <section id="robbery-hud" class="robbery-hud hidden" aria-label="Robbery">
-    <header class="robbery-head"><strong id="robbery-shop"></strong><span id="robbery-phase"></span></header>
-    <div id="robbery-timer" class="robbery-timer"></div>
-    <p id="robbery-help" class="robbery-help"></p>
-    <button id="robbery-action" class="robbery-action" type="button">
-      <kbd data-提示动作="交互"></kbd><span id="robbery-action-text"></span>
-    </button>
-  </section>
-  <section id="heist-panel" class="heist-panel hidden" aria-label="Heist actions" data-i18n-aria="抢劫.小游戏">
-    <div class="heist-control">
-      <button id="heist-control" class="heist-control-button" type="button"><kbd data-提示动作="控场"></kbd><span id="heist-control-text"></span></button>
-      <span id="heist-control-state" class="heist-control-state" role="status"></span>
-    </div>
-    <div id="heist-hack" class="heist-hack hidden" aria-label="Cameras" data-i18n-aria="抢劫.监控">
-      <div id="heist-cams" class="heist-cams" aria-hidden="true"></div>
-      <div id="heist-rhythm" class="heist-rhythm" aria-hidden="true"><span id="heist-rhythm-fill"></span></div>
-      <p id="heist-hack-text" class="heist-line"></p>
-      <p id="heist-hack-miss" class="heist-miss"></p>
-    </div>
-    <div id="heist-box" class="heist-box hidden" aria-label="Safe" data-i18n-aria="抢劫.保险箱">
-      <div id="heist-dial" class="heist-dial" aria-hidden="true"><span id="heist-dial-target" class="heist-dial-target"></span><i id="heist-dial-needle" class="heist-dial-needle"></i></div>
-      <p id="heist-box-text" class="heist-line"></p>
-      <div id="heist-box-stages" class="heist-box-stages" aria-hidden="true"></div>
-      <p id="heist-box-miss" class="heist-miss"></p>
-    </div>
-  </section>
-  <div id="heist-cinematic" class="heist-cinematic hidden" role="status" aria-live="polite">
-    <div class="heist-cinematic-bars" aria-hidden="true"></div>
-    <div class="heist-cinematic-caption">
-      <span id="heist-cinematic-title" class="heist-cinematic-title"></span>
-      <p id="heist-subtitle" class="heist-cinematic-subtitle"></p>
-    </div>
-  </div>
-  <section id="play-hud" class="play-hud hidden" aria-label="Minigame">
-    <header class="play-head"><strong id="play-title"></strong><span id="play-venue"></span></header>
-    <div class="play-stats">
-      <span><span id="play-round-label"></span><b id="play-round"></b></span>
-      <span><span id="play-score-label"></span><b id="play-score"></b></span>
-      <time id="play-time"></time>
-    </div>
-    <div id="play-meter" class="play-meter hidden" role="meter" aria-label="Minigame aim" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-      <div id="play-target" class="play-target"></div>
-      <div id="play-charge" class="play-charge"></div>
-    </div>
-    <div class="play-actions">
-      <button id="play-strike" type="button"><kbd data-提示动作="玩法提交"></kbd><span id="play-strike-label"></span></button>
-      <button id="play-finish" type="button"><kbd data-提示动作="玩法结算"></kbd><span id="play-finish-label"></span></button>
-      <button id="play-abort" type="button"><kbd data-提示动作="玩法放弃"></kbd><span id="play-abort-label"></span></button>
-    </div>
-  </section>
-  <section id="diving-hud" class="diving-hud hidden" aria-label="潜水" data-i18n-aria="潜水.标题">
-    <section id="dive-discoveries" class="dive-discoveries" aria-label="发现清单" data-i18n-aria="潜水.发现清单">
-      <button id="dive-discovery-toggle" class="dive-discoveries-title" type="button" aria-expanded="true" aria-controls="dive-discovery-list">
-        <span class="dive-discoveries-name" data-i18n="潜水.发现清单">发现清单</span>
-        <span id="dive-discovery-count" class="dive-discoveries-count">0/33</span>
-      </button>
-      <ol id="dive-discovery-list" class="dive-discoveries-list"></ol>
-    </section>
-    <div class="dive-map panel">
-      <span class="dive-north">N</span>
-      <div id="dive-dots" class="dive-dots"></div>
-    </div>
-    <div class="dive-oxygen"><span data-i18n="潜水.氧气">氧气</span><div class="dive-track"><span id="dive-oxygen-fill"></span></div><span id="dive-oxygen-value">60</span></div>
-    <div class="dive-hints"><span><kbd data-提示动作="下潜" data-i18n="潜水.下潜键">R</kbd><span data-i18n="潜水.下潜">下潜</span></span><span><kbd data-提示动作="上浮" data-i18n="潜水.上浮键">X</kbd><span data-i18n="潜水.上浮">上浮</span></span></div>
-  </section>
-  <div id="player-coordinates" class="player-coordinates" aria-label="Player coordinates" data-i18n-aria="界面.坐标">X 0.0 · Y 0.0 · Z 0.0</div>
-  <section id="basketball-hud" class="basketball-hud hidden" aria-label="篮球计分" data-i18n-aria="篮球.计分">
-    <div class="basketball-score-panel"><span class="basketball-label" data-i18n="篮球.得分">得分</span><strong id="basketball-score">0</strong><span id="basketball-score-total" class="basketball-score-total">/ 5</span></div>
-    <time id="basketball-time">00:21.301</time>
-    <div id="shot-meter" class="shot-meter hidden" role="meter" aria-label="投篮蓄力" data-i18n-aria="篮球.蓄力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-      <div id="shot-target" class="shot-target"></div>
-      <div id="shot-charge" class="shot-charge"></div>
-    </div>
-  </section>
-  <div id="damage-vignette" aria-hidden="true"></div>
-  <div id="underwater-filter" aria-hidden="true"></div>
-  <section id="death-screen" class="death-screen hidden" role="dialog" aria-modal="true" aria-label="死亡" data-i18n-aria="战斗.死亡">
-    <div class="death-card">
-      <p class="death-word" data-i18n="战斗.死亡标题">WASTED</p>
-      <h2 data-i18n="战斗.死亡">你已死亡</h2>
-      <span id="death-reason"></span>
-      <div id="death-actions" class="death-actions" role="group" aria-label="死亡选项" data-i18n-aria="失败.选项">
-        <button id="death-retry" class="death-option death-option-primary" type="button" data-死亡选项="重试任务" data-i18n="失败.重试检查点" hidden>重试检查点</button>
-        <button id="death-skip" class="death-option" type="button" data-死亡选项="跳过检查点" data-i18n="失败.跳过检查点" hidden>跳过检查点</button>
-        <button id="respawn-button" class="death-option" type="button" data-i18n="战斗.复活">在医院复活</button>
-      </div>
-      <p class="death-keys" data-i18n="失败.死亡按键提示">选择一条去路继续</p>
-    </div>
-  </section>
-  <section id="mission-failed" class="mission-failed hidden" role="dialog" aria-modal="true" aria-labelledby="mission-failed-title">
-    <div class="mission-failed-body">
-      <p id="mission-failed-title" class="mission-failed-title" data-i18n="失败.大字">FAILED</p>
-      <p id="mission-failed-mission" class="mission-failed-mission"></p>
-      <p id="mission-failed-reason" class="mission-failed-reason"></p>
-      <p id="mission-failed-progress" class="mission-failed-progress"></p>
-      <div id="mission-failed-actions" class="mission-failed-actions" role="group" aria-label="失败选项" data-i18n-aria="失败.选项"></div>
-      <p class="mission-failed-keys" data-i18n="失败.按键提示">↑↓ 选择 · Enter 确认 · Esc 返回</p>
-    </div>
-  </section>
   <section id="game-screen" aria-label="Game" data-i18n-aria="界面.游戏">
     <div id="hud-status" class="visually-hidden" data-i18n="在线" aria-live="polite" data-装饰播报>ONLINE</div>
     <div id="hud-players" class="visually-hidden" aria-live="polite" data-装饰播报></div>
     <div id="game-toast" class="hidden" role="status" aria-live="polite"></div>
   </section>
-
-  <aside id="social-panel" class="social-panel hidden" aria-label="Friends and missions" data-i18n-aria="界面.好友任务">
-    <button id="social-close" type="button" aria-label="Close" data-i18n-aria="手机.关闭">×</button>
-    <h2 data-i18n="好友">FRIENDS</h2>
-    <div id="friend-list"></div>
-    <h2 data-i18n="游戏.任务">MISSIONS</h2>
-    <div id="mission-list" data-i18n="任务.暂无任务">NO ACTIVE MISSIONS</div>
-  </aside>
-
-  <aside id="pause-panel" class="pause-panel hidden" aria-label="Game menu" data-i18n-aria="界面.游戏菜单" role="dialog" aria-modal="true">
-    <header class="pause-header">
-      <div class="pause-brand">
-        <strong data-i18n="标题">GRAND THEFT AUTO VI</strong>
-        <span data-i18n="暂停.标志">LEONIDA</span>
-      </div>
-      <div class="pause-profile">
-        <div class="pause-profile-text">
-          <span id="pause-character">LUCIA</span>
-          <span id="pause-clock">--:--</span>
-          <strong id="pause-cash">$0</strong>
-        </div>
-        <span class="pause-avatar" aria-hidden="true"><svg class="icon"><use href="#i-walk"/></svg></span>
-        <button id="pause-close" class="pause-close" type="button" aria-label="Close menu" data-i18n-aria="暂停.关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-      </div>
-    </header>
-    <div id="pause-tabs" class="pause-tabs" role="tablist" aria-label="Game menu" data-i18n-aria="界面.游戏菜单">
-      <button id="pause-tab-map" class="pause-tab" type="button" role="tab" aria-selected="true" aria-controls="pause-page-地图" data-暂停标签="地图" aria-label="地图" data-i18n-aria="暂停.地图"><svg class="icon pause-tab-icon" aria-hidden="true"><use href="#i-map"/></svg><span class="pause-tab-label" data-i18n="暂停.地图">MAP</span></button>
-      <button id="pause-tab-game" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-游戏" data-暂停标签="游戏" aria-label="游戏" data-i18n-aria="暂停.游戏"><svg class="icon pause-tab-icon" aria-hidden="true"><use href="#i-flag"/></svg><span class="pause-tab-label" data-i18n="暂停.游戏">GAME</span></button>
-      <button id="pause-tab-store" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-商店" data-暂停标签="商店" aria-label="商店" data-i18n-aria="暂停.商店"><svg class="icon pause-tab-icon" aria-hidden="true"><use href="#i-bag"/></svg><span class="pause-tab-label" data-i18n="暂停.商店">STORE</span></button>
-      <button id="pause-tab-help" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-帮助" data-暂停标签="帮助" aria-label="帮助" data-i18n-aria="暂停.帮助"><svg class="icon pause-tab-icon" aria-hidden="true"><use href="#i-chat"/></svg><span class="pause-tab-label" data-i18n="暂停.帮助">HELP</span></button>
-      <button id="pause-tab-photo" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-摄影棚" data-暂停标签="摄影棚" aria-label="摄影棚" data-i18n-aria="暂停.摄影棚"><svg class="icon pause-tab-icon" aria-hidden="true"><use href="#i-camera"/></svg><span class="pause-tab-label" data-i18n="暂停.摄影棚">PHOTO STUDIO</span></button>
-      <button id="pause-tab-settings" class="pause-tab" type="button" role="tab" aria-selected="false" aria-controls="pause-page-设置" data-暂停标签="设置" aria-label="设置" data-i18n-aria="暂停.设置"><svg class="icon pause-tab-icon" aria-hidden="true"><use href="#i-gear"/></svg><span class="pause-tab-label" data-i18n="暂停.设置">SETTINGS</span></button>
-    </div>
-    <div class="pause-body">
-      <section id="pause-page-地图" class="pause-page pause-page-map" role="tabpanel" aria-labelledby="pause-tab-map" tabindex="0">
-        <div class="pause-map-main">
-          <h3 data-i18n="暂停.地图">地图</h3>
-          <p id="pause-waypoint" class="pause-note"></p>
-          <p class="pause-note" data-i18n="暂停.地图说明">按 M 或点击下方按钮打开全州地图；在地图上点击即可设置导航点。</p>
-          <button id="pause-open-map" class="pause-primary" type="button" data-i18n="暂停.打开大地图">打开大地图</button>
-        </div>
-        <aside class="pause-side">
-          <h3 data-i18n="暂停.档案">档案</h3>
-          <div class="pause-actors">
-            <article class="pause-actor" data-主角="lucia">
-              <header><strong data-角色名="lucia">LUCIA</strong><span class="pause-actor-tag" data-i18n="暂停.当前角色" hidden>当前角色</span></header>
-              <dl class="pause-actor-stats">
-                <div><dt data-i18n="暂停.现金">现金</dt><dd data-字段="现金">—</dd></div>
-                <div><dt data-i18n="暂停.银行">银行</dt><dd data-字段="银行">—</dd></div>
-                <div><dt data-i18n="暂停.健康">生命</dt><dd data-字段="健康">—</dd></div>
-                <div><dt data-i18n="暂停.耐力">耐力</dt><dd data-字段="耐力">—</dd></div>
-                <div><dt data-i18n="暂停.专注">专注</dt><dd data-字段="专注">—</dd></div>
-                <div><dt data-i18n="暂停.通缉">通缉等级</dt><dd data-字段="通缉">—</dd></div>
-                <div><dt data-i18n="暂停.体型">体型</dt><dd data-字段="体型">—</dd></div>
-                <div><dt data-i18n="暂停.卡路里">卡路里</dt><dd data-字段="卡路里">—</dd></div>
-              </dl>
-            </article>
-            <article class="pause-actor" data-主角="jason">
-              <header><strong data-角色名="jason">JASON</strong><span class="pause-actor-tag" data-i18n="暂停.当前角色" hidden>当前角色</span></header>
-              <dl class="pause-actor-stats">
-                <div><dt data-i18n="暂停.现金">现金</dt><dd data-字段="现金">—</dd></div>
-                <div><dt data-i18n="暂停.银行">银行</dt><dd data-字段="银行">—</dd></div>
-                <div><dt data-i18n="暂停.健康">生命</dt><dd data-字段="健康">—</dd></div>
-                <div><dt data-i18n="暂停.耐力">耐力</dt><dd data-字段="耐力">—</dd></div>
-                <div><dt data-i18n="暂停.专注">专注</dt><dd data-字段="专注">—</dd></div>
-                <div><dt data-i18n="暂停.通缉">通缉等级</dt><dd data-字段="通缉">—</dd></div>
-                <div><dt data-i18n="暂停.体型">体型</dt><dd data-字段="体型">—</dd></div>
-                <div><dt data-i18n="暂停.卡路里">卡路里</dt><dd data-字段="卡路里">—</dd></div>
-              </dl>
-            </article>
-          </div>
-          <h3 id="pause-crime-heading" data-i18n="暂停.犯罪档案">Criminal Profile</h3>
-          <div id="pause-crime-list" class="pause-crime-list"></div>
-          <h3 data-i18n="暂停.进度">进度</h3>
-          <div id="pause-stats-grid" class="pause-stats"></div>
-          <h3 data-i18n="任务.日志.标题">任务日志</h3>
-          <div class="mission-log">
-            <div id="pause-mission-log-list" class="mission-log-list" role="listbox" aria-label="任务列表" data-i18n-aria="任务.日志.列表"></div>
-            <article id="pause-mission-log-detail" class="mission-log-detail"></article>
-          </div>
-        </aside>
-      </section>
-      <section id="pause-page-游戏" class="pause-page" role="tabpanel" aria-labelledby="pause-tab-game" tabindex="0" hidden>
-        <div class="pause-block">
-          <h3 data-i18n="暂停.存档">存档</h3>
-          <div class="pause-save-items">
-            <div class="pause-save-item">
-              <button id="pause-save-game" class="pause-primary" type="button" data-存档项="保存游戏" data-i18n="暂停.保存游戏">保存游戏</button>
-              <p class="pause-note" data-存档说明 data-i18n="暂停.保存游戏说明">把当前进度写进选中的存档位</p>
-            </div>
-            <div class="pause-save-item">
-              <button id="pause-load-game" type="button" data-存档项="加载游戏" data-i18n="暂停.加载游戏">加载游戏</button>
-              <p class="pause-note" data-存档说明 data-i18n="暂停.加载游戏说明">查看存档位，读它不会挪动角色</p>
-            </div>
-            <div class="pause-save-item">
-              <button id="pause-new-game" type="button" data-存档项="新游戏" data-i18n="暂停.新游戏">新游戏</button>
-              <p class="pause-note" data-存档说明 data-i18n="暂停.新游戏说明">从最新自动存档重新开始这一局</p>
-            </div>
-          </div>
-          <p id="pause-save-gate" class="pause-gate" role="status"></p>
-          <div id="pause-save-slots" class="pause-save-slots"></div>
-        </div>
-        <div id="pause-mission-block" class="pause-block" hidden>
-          <h3 data-i18n="暂停.当前任务">当前任务</h3>
-          <p id="pause-mission-title" class="pause-mission-title"></p>
-          <div class="pause-mission-actions">
-            <button id="pause-retry-checkpoint" type="button" data-任务项="重试检查点" data-i18n="暂停.重试检查点">重试检查点</button>
-            <button id="pause-restart-mission" type="button" data-任务项="重启任务" data-i18n="暂停.重启任务">重启任务</button>
-            <button id="pause-quit-mission" type="button" data-任务项="放弃任务" data-i18n="暂停.放弃任务">放弃任务</button>
-          </div>
-        </div>
-        <div class="pause-block">
-          <h3 data-i18n="暂停.系统">系统</h3>
-          <div class="pause-system">
-            <button id="pause-resume" class="pause-primary" type="button" data-i18n="暂停.返回游戏">返回游戏</button>
-            <button id="pause-restart" type="button" data-i18n="暂停.重启世界">重启世界连接</button>
-            <button id="pause-logout" type="button" data-i18n="设置.退出登录">退出登录</button>
-            <button id="pause-exit" class="pause-system-quit" type="button" data-i18n-aria="退出.退出游戏"><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg><span data-退出文案 data-i18n="退出.退出游戏">退出游戏</span></button>
-          </div>
-        </div>
-      </section>
-      <section id="pause-page-商店" class="pause-page" role="tabpanel" aria-labelledby="pause-tab-store" tabindex="0" hidden>
-        <div class="pause-block">
-          <h3 data-i18n="暂停.商店">商店</h3>
-          <p class="pause-note" data-i18n="暂停.商店说明">在商店里买补给、武器与衣物，扣款以服务端账户为准。</p>
-          <button id="pause-store-open" class="pause-primary" type="button" data-i18n="暂停.打开商店">打开线上商店</button>
-        </div>
-      </section>
-      <section id="pause-page-帮助" class="pause-page" role="tabpanel" aria-labelledby="pause-tab-help" tabindex="0" hidden>
-        <div class="pause-block">
-          <h3 data-i18n="任务.日志.标题">任务日志</h3>
-          <div id="pause-brief-sheet" class="pause-brief"></div>
-        </div>
-        <div class="pause-block">
-          <h3 data-i18n="暂停.帮助">帮助</h3>
-          <p class="pause-note" data-i18n="暂停.帮助说明">卡住时先看任务简报；也可以重看引导。</p>
-          <div class="pause-system">
-            <button id="pause-guide" type="button" data-i18n="暂停.重新引导">重新观看引导</button>
-            <button id="pause-friends" type="button" data-i18n="暂停.打开好友面板">打开好友与任务面板</button>
-          </div>
-        </div>
-      </section>
-      <section id="pause-page-摄影棚" class="pause-page" role="tabpanel" aria-labelledby="pause-tab-photo" tabindex="0" hidden>
-        <div class="pause-block">
-          <h3 data-i18n="暂停.摄影棚">摄影棚</h3>
-          <p class="pause-note" data-i18n="暂停.摄影棚说明">进入拍照模式，按快门保存截图。</p>
-          <button id="pause-photo-open" class="pause-primary" type="button" data-i18n="暂停.进入摄影棚">进入摄影棚</button>
-        </div>
-      </section>
-      <section id="pause-page-设置" class="pause-page" role="tabpanel" aria-labelledby="pause-tab-settings" tabindex="0" hidden>
-        <div class="pause-block">
-          <h3 data-i18n="暂停.设置">设置</h3>
-          <p class="pause-note" data-i18n="暂停.设置说明">操控、显示、音频与协助工具都在设置里。</p>
-          <button id="pause-settings-open" class="pause-primary" type="button" data-i18n="暂停.打开设置">打开设置</button>
-        </div>
-      </section>
-    </div>
-  </aside>
 
   <section id="phone-system" class="phone-system hidden" role="dialog" aria-modal="true" tabindex="-1" aria-label="Phone" data-i18n-aria="界面.手机">
     <div class="phone-shell">
@@ -860,116 +509,11 @@
     </div>
   </section>
 
-  <style>
-    .atm-hint { position: fixed; z-index: 15; left: 50%; bottom: clamp(96px, 14vh, 160px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(600px, calc(100vw - 32px)); padding: 10px 16px; border: 1px solid rgba(98, 230, 226, .4); border-left: 3px solid #62e6e2; border-radius: 10px; background: rgba(7, 18, 27, .92); color: #fff; font: 700 18px/1.25 'Barlow Condensed', Impact, sans-serif; letter-spacing: .03em; box-shadow: 0 12px 34px rgba(0, 0, 0, .45); cursor: pointer; }
-    .atm-hint:hover { background: rgba(12, 34, 44, .96); }
-    .atm-panel { position: fixed; z-index: 46; inset: 0; display: grid; place-items: center; background: rgba(2, 8, 13, .66); backdrop-filter: blur(5px); }
-    .atm-card { display: grid; gap: 12px; width: min(420px, calc(100vw - 28px)); max-height: min(720px, calc(100dvh - 28px)); overflow: auto; padding: 22px; border-radius: 20px; background: linear-gradient(160deg, #0f2b22, #071018 70%); border: 1px solid rgba(98, 230, 226, .35); box-shadow: 0 30px 90px rgba(0, 0, 0, .7); color: #eaf6f4; }
-    .atm-card h2 { margin: 0; font-size: 26px; letter-spacing: .04em; color: #fff; }
-    .atm-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-    .atm-card button { min-height: 44px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .1); color: #fff; font-weight: 800; letter-spacing: .04em; cursor: pointer; }
-    .atm-card button.atm-submit { background: #a81f63; }
-    .atm-card button:disabled { opacity: .45; cursor: not-allowed; }
-    .atm-card dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
-    .atm-card dt { color: #9fc3bd; font-size: 13px; }
-    .atm-card dd { margin: 0; text-align: right; font-weight: 800; }
-    .atm-card label { display: grid; gap: 6px; font-size: 13px; color: #9fc3bd; }
-    .atm-card input { min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(0, 0, 0, .35); color: #fff; font-size: 18px; }
-    .atm-tiers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    .atm-tiers button { min-height: 38px; font-size: 13px; }
-    .atm-status { margin: 0; min-height: 22px; font-size: 13px; color: #b8ffd9; }
-    .atm-note { margin: 0; font-size: 11px; color: rgba(234, 246, 244, .62); }
-    .phone-shorts { display: grid; gap: 10px; }
-    .phone-shorts-stage { margin: 0; display: grid; gap: 8px; }
-    .phone-shorts-stage img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 12px; background: rgba(255, 255, 255, .06); }
-    .phone-shorts-stage h3 { margin: 0; font-size: 16px; color: #fff; }
-    .phone-shorts-stage p { margin: 0; font-size: 12px; color: #cfe3e0; }
-    .phone-shorts-stage small { color: #8fb9b3; font-size: 11px; }
-    .phone-shorts-track { display: block; height: 6px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .14); }
-    .phone-shorts-fill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #62e6e2, #ff5aa5); }
-    .phone-shorts-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #9fc3bd; }
-    .phone-shorts-controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .phone-shorts-controls button { min-height: 40px; text-align: center; }
-    .phone-shorts-materials { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-    .phone-shorts-materials li { font-size: 12px; color: #b7cdc9; }
-    .phone-shorts-materials li.active { color: #fff; font-weight: 800; }
-  </style>
   <button id="atm-hint" class="atm-hint hidden" type="button" aria-live="polite"></button>
   <section id="atm-panel" class="atm-panel hidden" role="dialog" aria-modal="true" aria-label="ATM" data-i18n-aria="界面.取款机"></section>
-  <section id="economy-panel" class="economy-panel hidden" role="dialog" aria-modal="true" aria-label="商店与赌场" data-i18n-aria="经济.面板">
-    <div id="economy-card" class="economy-card"></div>
-  </section>
-
-  <section id="fullmap-modal" class="fullmap-modal hidden" role="dialog" aria-modal="true" aria-label="Full Leonida Interactive Street Map" data-i18n-aria="界面.全图">
-    <div id="fullmap-canvas-wrap" class="fullmap-canvas-wrap">
-      <canvas id="fullmap-canvas"></canvas>
-      <canvas id="fullmap-poi-layer" class="fullmap-poi-layer" aria-hidden="true"></canvas>
-      <div id="fullmap-poi-tip" class="fullmap-poi-tip hidden" role="status"></div>
-    </div>
-
-    <div class="fullmap-header">
-      <div class="fullmap-brand">GRAND THEFT AUTO VI</div>
-      <label class="panel fullmap-search-wrap">
-        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-        <input id="fullmap-search" class="fullmap-search" type="text" placeholder="搜索雷奥奈达的街道与地标…" data-i18n-ph="地图.搜索" aria-label="Search street or landmark" data-i18n-aria="界面.搜索地标" autocomplete="off" spellcheck="false" />
-      </label>
-      <div class="panel fullmap-player"><span id="fullmap-player-info">LUCIA</span></div>
-      <button id="close-fullmap-btn" class="panel tool-btn fullmap-close" type="button" title="Close map [M / Esc]" data-i18n-title="地图.关闭提示">
-        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><kbd>Esc</kbd>
-      </button>
-    </div>
-
-    <div class="map-controls">
-      <div class="panel map-compass" title="True north · Vice City's coastal grid follows the causeway" data-i18n-title="地图.指北提示">
-        <svg viewBox="0 0 44 44" aria-hidden="true">
-          <g id="map-compass-needle">
-            <path d="M22 9.5 25.6 22h-7.2z" fill="#f05a4f"/>
-            <path d="M22 34.5 25.6 22h-7.2z" fill="rgba(255,255,255,0.72)"/>
-            <text x="22" y="8" text-anchor="middle">N</text>
-          </g>
-        </svg>
-      </div>
-      <div class="panel map-zoom">
-        <button id="map-zoom-in" class="icon-btn" type="button" title="Zoom in" data-i18n-title="地图.放大" aria-label="Zoom in" data-i18n-aria="地图.放大"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
-        <button id="map-zoom-out" class="icon-btn" type="button" title="Zoom out" data-i18n-title="地图.缩小" aria-label="Zoom out" data-i18n-aria="地图.缩小"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
-      </div>
-      <div class="panel map-zoom">
-        <button id="map-center-player" class="icon-btn" type="button" title="Street view around you" data-i18n-title="地图.回到玩家" aria-label="Center on player" data-i18n-aria="地图.回到玩家"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button>
-        <button id="map-view-all" class="icon-btn" type="button" title="All of Vice City" data-i18n-title="地图.全城视野" aria-label="Fit all of Vice City" data-i18n-aria="地图.全城视野"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
-      </div>
-    </div>
-
-    <div class="fullmap-filters panel" role="group" aria-label="Categories" data-i18n-aria="地图.筛选">
-      <span class="fullmap-filters-title" data-i18n="地图.筛选">分类筛选</span>
-      <div id="fullmap-filter-list" class="fullmap-filter-list"></div>
-      <div class="fullmap-filter-actions">
-        <button id="fullmap-filter-all" class="filter-action" type="button" data-i18n="地图.全部">全部</button>
-        <button id="fullmap-filter-none" class="filter-action" type="button" data-i18n="地图.清空">清空</button>
-      </div>
-      <span class="fullmap-filter-hint" data-i18n="地图.筛选说明">点击图标设置导航点</span>
-    </div>
-
-    <div class="fullmap-footer">
-      <div class="panel fullmap-status">
-        <span id="map-coordinates" class="map-coordinates">X 0.0 · Z 0.0</span>
-        <span id="fullmap-hover-info" data-i18n="地图.桌面提示">Click anywhere to teleport &amp; set your GPS route · Drag to pan · Scroll to zoom</span>
-      </div>
-    </div>
-
-    <div class="panel fullmap-legend">
-      <span class="legend-item"><span class="legend-swatch player-swatch"></span><span data-i18n="地图.你">You</span></span>
-      <span class="legend-item"><span class="legend-swatch landmark-swatch"></span><span data-i18n="地图.地标">Landmark</span></span>
-      <span class="legend-item"><span class="legend-swatch gps-swatch"></span><span data-i18n="地图.导航线">GPS route</span></span>
-      <span class="legend-item"><span class="legend-swatch bridge-swatch"></span><span data-i18n="地图.桥梁">Bridge / Hwy</span></span>
-      <span class="legend-item" data-图例类别="商店"><span class="legend-swatch shop-swatch"></span><span data-i18n="地图.类别.商店">商店</span></span>
-      <span class="legend-item" data-图例类别="玩法"><span class="legend-swatch activity-swatch"></span><span data-i18n="地图.类别.玩法">玩法</span></span>
-      <span class="legend-item" data-图例类别="收藏"><span class="legend-swatch collect-swatch"></span><span data-i18n="地图.类别.收藏">收藏</span></span>
-      <span class="legend-item" data-图例类别="发现"><span class="legend-swatch discover-swatch"></span><span data-i18n="地图.类别.发现">发现</span></span>
-      <span class="legend-item" data-图例类别="任务"><span class="legend-swatch mission-swatch"></span><span data-i18n="地图.类别.任务">任务</span></span>
-    </div>
-  </section>
 
 <button id="设置齿轮" class="设置齿轮 置顶设置齿轮" type="button" aria-haspopup="dialog" aria-label="Settings" data-i18n-aria="界面.设置" title="Settings" data-i18n-title="界面.设置"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd"><path d="M19.14 12.94a7.07 7.07 0 0 0 .05-.94c0-.32-.02-.63-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.1 7.1 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.24-1.12.56-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.76 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.03.31-.05.62-.05.94 0 .32.02.63.05.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.42.34.6.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.04.24.25.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54c.58-.24 1.12-.56 1.62-.94l2.39.96c.22.08.46 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 8.6a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8Z"/></svg></button>
+<div id="app" class="界面根"></div>
 <script type="module" src="./client/入口.ts"></script><script type="module" src="./client/ui/首页英雄入口.ts"></script></body>
 </html>
 

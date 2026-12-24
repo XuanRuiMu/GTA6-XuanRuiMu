@@ -17,7 +17,7 @@ const 远块键 = 取楼体分块键({ x: 1000, z: 0 });
 function 造场景({ 含近块 = true } = {}) {
   const scene = new THREE.Scene();
   const 根 = new THREE.Group();
-  根.name = 'ManhattanCityBlocks';
+  根.name = '罪恶都市街区';
   scene.add(根);
   const 材质 = new THREE.MeshBasicNodeMaterial();
   const 近块 = 含近块 ? new THREE.Mesh(new THREE.BoxGeometry(12, 40, 12), 材质) : null;
@@ -121,7 +121,7 @@ test('浮空薄片_建筑细节填充与广告牌接线到位', () => {
 });
 
 test('浮空薄片_立面近景与建筑细节共用同一张宽源表', () => {
-  assert.ok(立面源.includes("取楼体分块可见表(场景.getObjectByName('ManhattanCityBlocks'))"), '立面近景必须直接调用共享源码表');
+  assert.ok(立面源.includes("取楼体分块可见表(场景.getObjectByName('罪恶都市街区'))"), '立面近景必须直接调用共享源码表');
   assert.ok(!立面源.includes('.traverse('), '立面近景不得自己遍历城市组另算一套源表');
   assert.ok(立面源.includes('分块覆盖可见(分块表, 批键表(网格))'), '每个立面批次的 visible 走分块覆盖判定');
   assert.ok(立面源.includes('需要重判批可见(分块状态.变, 分块状态.剧变, 帧计数)'), '表变化/剧变/兜底节拍都要重判');

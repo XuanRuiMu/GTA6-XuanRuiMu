@@ -60,3 +60,13 @@
 body.游戏暂停中 .演出字幕层 {
   opacity: 0;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .演出字幕层 {
+    transition: none;
+  }
+}
+
+[data-reduce-motion="reduce"] .演出字幕层 {
+  transition: none;
+}

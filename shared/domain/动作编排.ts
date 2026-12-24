@@ -136,8 +136,8 @@ export const 编排目录表: Readonly<Record<编排动作名, 编排定义>> = 
   受击重: 目录项('受击重', 'combat:hit', '受击重', '全身', 120, 540, 540, false, 0, 0, false, false, '受击', 0, 0, 0),
   上车: 目录项('上车', 'vehicle:enter', '上车', '全身', 1200, 1200, 1200, false, 0, 0, false, false, '上车', 0, 0, 0),
   下车: 目录项('下车', 'vehicle:exit', '下车', '全身', 1200, 1200, 1200, false, 0, 0, false, false, '下车', 0, 0, 0),
-  拽司机: 目录项('拽司机', 'vehicle:carjack', '受击重', '全身', 300, 1000, 1000, false, 0, 0, false, false, '被拽下车', 0, 0, 0),
-  抢车: 目录项('抢车', 'traffic:takeover', '上车', '全身', 300, 1200, 1200, false, 0, 0, false, false, '抢车成功', 0, 0, 0)
+  拽司机: 目录项('拽司机', 'vehicle:carjack', '被拽出', '全身', 300, 500, 500, false, 0, 0, false, false, '被拽下车', 0, 0, 0),
+  抢车: 目录项('抢车', 'traffic:takeover', '上车', '全身', 600, 600, 600, false, 0, 0, false, false, '抢车成功', 0, 0, 0)
 });
 
 export function 推导编排时序(定义: 编排定义, 动画状态: 动作状态名): 编排时序 {

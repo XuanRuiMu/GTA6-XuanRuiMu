@@ -89,22 +89,23 @@ function 注入样式(): void {
   const 样式 = document.createElement('style');
   样式.id = 'dual-wield-style';
   样式.textContent = `
-#${双持HUD容器id}{position:fixed;right:26px;bottom:156px;z-index:58;display:none;flex-direction:column;gap:6px;padding:9px 12px 10px;min-width:198px;background:rgba(10,14,20,0.72);border:1px solid rgba(255,255,255,0.16);border-radius:10px;color:#f4f8ff;font-family:system-ui,sans-serif;pointer-events:none;backdrop-filter:blur(3px);box-shadow:0 8px 22px rgba(0,0,0,0.42)}
+#${双持HUD容器id}{position:fixed;right:26px;bottom:156px;z-index:58;display:none;flex-direction:column;gap:6px;padding:9px 12px 10px;min-width:198px;background:var(--外观-面-29);border:1px solid var(--外观-线-86);border-radius:10px;color:var(--外观-字-01);font-family:system-ui,sans-serif;pointer-events:none;backdrop-filter:blur(3px);box-shadow:0 8px 22px var(--外观-影-06)}
 #${双持HUD容器id}[data-visible="1"]{display:flex}
-#${双持HUD容器id} .dual-title{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;letter-spacing:.08em;color:#c8d6e6}
-#${双持HUD容器id} .dual-badge{padding:1px 7px;border-radius:999px;background:#f0a23c;color:#20160a;font-weight:800;font-size:10px;letter-spacing:.06em}
+#${双持HUD容器id} .dual-title{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;letter-spacing:.08em;color:var(--外观-字-100)}
+#${双持HUD容器id} .dual-badge{padding:1px 7px;border-radius:999px;background:var(--HUD-抢车橙);color:var(--外观-字-117);font-weight:800;font-size:10px;letter-spacing:.06em}
 #${双持HUD容器id} .dual-hands{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#${双持HUD容器id} .dual-hand{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);transition:background .12s,border-color .12s}
-#${双持HUD容器id} .dual-hand[data-active="1"]{background:rgba(240,162,60,0.18);border-color:#f0a23c}
+#${双持HUD容器id} .dual-hand{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px;border-radius:8px;background:var(--外观-面-195);border:1px solid var(--外观-面-203);transition:background .12s,border-color .12s}
+#${双持HUD容器id} .dual-hand[data-active="1"]{background:var(--外观-面-141);border-color:var(--HUD-抢车橙)}
 #${双持HUD容器id} .dual-hand[data-flash="1"]{animation:dual-flash .42s ease-out}
-@keyframes dual-flash{0%{background:rgba(240,162,60,0.55)}100%{background:rgba(240,162,60,0.18)}}
-#${双持HUD容器id} .dual-silhouette{width:46px;height:22px;background:#e6eef8;clip-path:polygon(0 58%,58% 58%,58% 22%,100% 22%,100% 0,66% 0,66% 44%,0 44%)}
+@keyframes dual-flash{0%{background:var(--外观-面-146)}100%{background:var(--外观-面-141)}}
+html[data-reduce-motion='reduce'] #${双持HUD容器id} .dual-hand[data-flash="1"]{animation:none}
+#${双持HUD容器id} .dual-silhouette{width:46px;height:22px;background:var(--外观-字-16);clip-path:polygon(0 58%,58% 58%,58% 22%,100% 22%,100% 0,66% 0,66% 44%,0 44%)}
 #${双持HUD容器id} .dual-hand[data-hand="左"] .dual-silhouette{transform:scaleX(-1)}
-#${双持HUD容器id} .dual-label{font-size:11px;color:#9fb2c6}
+#${双持HUD容器id} .dual-label{font-size:11px;color:var(--外观-字-103)}
 #${双持HUD容器id} .dual-ammo{font-variant-numeric:tabular-nums;font-size:17px;font-weight:800;letter-spacing:.02em}
-#${双持HUD容器id} .dual-ammo small{font-size:11px;font-weight:650;color:#9fb2c6}
-#${双持HUD容器id} .dual-hint{font-size:11px;color:#9fb2c6;text-align:center}
-#${双持HUD容器id} .dual-shared{font-size:10px;color:#7f8fa3;text-align:center}
+#${双持HUD容器id} .dual-ammo small{font-size:11px;font-weight:650;color:var(--外观-字-103)}
+#${双持HUD容器id} .dual-hint{font-size:11px;color:var(--外观-字-103);text-align:center}
+#${双持HUD容器id} .dual-shared{font-size:10px;color:var(--外观-字-106);text-align:center}
 `;
   document.head.appendChild(样式);
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { 布莱恩特公园草坪 } from './地标.js';
+import { 取地标 } from '../../../shared/domain/世界骨架.js';
 import { 多边形包含点 } from './建筑碰撞.js';
 import { 相机距离, 相机视野, 抖动偏移, 遮挡距离 } from '../../../shared/domain/手感参数.js';
 import { 演出偏移 } from '../../../shared/domain/动画分层.js';
@@ -18,6 +18,7 @@ import {
   弹簧角频率, 速度前馈秒数, 前馈参数默认
 } from './镜头手感.js';
 import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
+import { 概念车锚点, 取座位锚点, 规范化座位 } from '../../../shared/domain/载具锚点.js';
 
 
 const 镜头预设 = [
@@ -34,7 +35,16 @@ const 镜头预设 = [
   { id: 'drone',       name: '自动导演航拍',            category: 'scenic', fov: 50 }
 ];
 
-const 遮挡最小距离 = 遮挡参数默认.最小距离;
+const 遮挡最小距离 = 1.2;
+const 遮挡进阈值 = 0.12;
+const 遮挡退阈值 = 0.04;
+const 遮挡进速 = 10;
+const 遮挡退速 = 5;
+const 遮挡载具半宽米 = 1.0;
+const 遮挡载具半长米 = 2.4;
+const 遮挡载具高米 = 1.6;
+const 遮挡人物半径米 = 0.3;
+const 遮挡人物高米 = 1.75;
 const 视野逼近速率 = 7;
 const 视野更新阈值 = 0.02;
 const 锚点容量 = 40;
@@ -60,8 +70,8 @@ class 摄像机系统 {
     this.camera = new THREE.PerspectiveCamera(
       56,
       window.innerWidth / window.innerHeight,
-      0.35,
-      60000 
+      0.5,
+      20000
     );
 
     this.activePresetId = 'chase';
@@ -89,6 +99,7 @@ class 摄像机系统 {
     this.遮挡 = 0;
     this.时钟 = 0;
     this.震动参数 = null;
+    this.缩放冲击 = null;
     this.演出参数 = null;
     this.演出起始 = 0;
     this._desiredPos = new THREE.Vector3();
@@ -307,6 +318,11 @@ class 摄像机系统 {
     this.震动(参数.峰值, 参数.时长);
   }
 
+  轻冲击(震动强度 = 0, 缩放 = 0) {
+    if (Number.isFinite(震动强度) && 震动强度 > 0) this.震动分级('碰撞', Math.min(1, 震动强度));
+    if (Number.isFinite(缩放) && 缩放 > 0) this.缩放冲击 = { 幅度: Math.min(0.12, 缩放), 起始: this.时钟, 时长: 0.3 };
+  }
+
   刚性跟随可用(entity) {
     return entity?.type !== 'person';
   }
@@ -325,11 +341,46 @@ class 摄像机系统 {
     catch { return 0; }
   }
 
+  附近载具遮挡(起点, 终点) {
+    const 快照 = globalThis.__leonidaWorld?.快照;
+    const 实体们 = Array.isArray(快照?.entities) ? 快照.entities : [];
+    const 自己车 = typeof 快照?.self?.vehicleId === 'string' ? 快照.self.vehicleId : '';
+    const 跨度 = Math.hypot(终点.x - 起点.x, 终点.z - 起点.z);
+    const 结果 = [];
+    for (const 实体 of 实体们) {
+      if (实体?.kind !== 'vehicle' || !实体.position) continue;
+      if (自己车 && 实体.id === 自己车) continue;
+      const x = Number(实体.position.x), z = Number(实体.position.z);
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      if (Math.hypot(x - 起点.x, z - 起点.z) > 跨度 + 8) continue;
+      结果.push({ x, z, heading: Number(实体.heading) || 0 });
+    }
+    return 结果;
+  }
+
+  附近人物遮挡(起点, 终点) {
+    const 玩家们 = globalThis.__leonidaLatestPlayers;
+    if (!Array.isArray(玩家们)) return [];
+    const 自己 = globalThis.__leonidaSelfId;
+    const 跨度 = Math.hypot(终点.x - 起点.x, 终点.z - 起点.z);
+    const 结果 = [];
+    for (const 玩家 of 玩家们) {
+      if (!玩家 || 玩家.id === 自己 || !玩家.position) continue;
+      const x = Number(玩家.position.x), z = Number(玩家.position.z);
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+      if (Math.hypot(x - 起点.x, z - 起点.z) > 跨度 + 4) continue;
+      结果.push({ x, y: Number(玩家.position.y) || 0, z });
+    }
+    return 结果;
+  }
+
   遮挡比例(起点, 终点) {
     const 跨度 = Math.hypot(终点.x - 起点.x, 终点.z - 起点.z);
     const 近处 = this.controllerManager.nearColliders((起点.x + 终点.x) * 0.5, (起点.z + 终点.z) * 0.5, 跨度 * 0.5 + 6);
-    if (!近处.length) return 0;
-    return 扇面遮挡比例(起点, 终点, (x, y, z) => 被碰撞体挡住(近处, x, y, z), {
+    const 车们 = this.附近载具遮挡(起点, 终点);
+    const 人 = this.附近人物遮挡(起点, 终点);
+    if (!近处.length && !车们.length && !人.length) return 0;
+    return 扇面遮挡比例(起点, 终点, (x, y, z) => 被碰撞体挡住(近处, x, y, z) || 被载具挡住(车们, x, y, z) || 被人挡住(人, x, y, z), {
       采样数: 遮挡参数默认.采样数,
       余量: 遮挡参数默认.余量,
       侧向偏移: [0, 遮挡参数默认.侧向, -遮挡参数默认.侧向]
@@ -373,6 +424,12 @@ class 摄像机系统 {
     向量.x = Math.sin(朝向) * 速度;
     向量.z = Math.cos(朝向) * 速度;
     return 向量;
+  }
+
+  取跟随位置(entity) {
+    const 网格 = entity?.mesh?.position;
+    if (网格 && Number.isFinite(网格.x) && Number.isFinite(网格.y) && Number.isFinite(网格.z)) return 网格;
+    return entity?.position;
   }
 
   取延迟锚点(位置, dt) {
@@ -489,6 +546,7 @@ class 摄像机系统 {
     const desiredLook = this._desiredLook;
     const 安全dt = Number.isFinite(dt) && dt > 0 ? dt : 0;
     const 朝向 = Number.isFinite(entity.heading) ? entity.heading : 0;
+    const 位置 = this.取跟随位置(entity) ?? entity.position;
     this._偏航参照 = 朝向;
     if (!Number.isFinite(this.相机偏航)) this.相机偏航 = 朝向;
     this.消耗角色转向(安全dt, 朝向, entity);
@@ -567,13 +625,22 @@ class 摄像机系统 {
           const 高 = entity.chaseHeight * this.镜头设置.相机高度 * this.zoomMultiplier + Math.sin(俯仰) * 距离 * 0.85 + 抬升;
           const 横 = Math.cos(俯仰) * 距离;
           desiredPos.set(
-            entity.position.x - Math.sin(totalYaw) * 横 + Math.cos(totalYaw) * 肩量,
-            Math.max(0.65, entity.position.y + 高),
-            entity.position.z - Math.cos(totalYaw) * 横 - Math.sin(totalYaw) * 肩量
+            位置.x - Math.sin(totalYaw) * 横 + Math.cos(totalYaw) * 肩量,
+            Math.max(0.65, 位置.y + 高),
+            位置.z - Math.cos(totalYaw) * 横 - Math.sin(totalYaw) * 肩量
           );
         };
         let dist = 相机距离(entity.chaseDistance, this.smoothedSpeed) * this.zoomMultiplier * 瞄准距离缩放(this.瞄准进度) * (1 + 翻覆参数默认.后退 * 翻覆);
         摆位(dist);
+
+        if (this.缩放冲击) {
+          const 过 = this.时钟 - this.缩放冲击.起始;
+          if (过 >= this.缩放冲击.时长) this.缩放冲击 = null;
+          else {
+            dist *= 1 - this.缩放冲击.幅度 * (1 - 过 / this.缩放冲击.时长);
+            摆位(dist);
+          }
+        }
 
         if (this.演出参数) {
           const 偏移 = 演出偏移(this.演出参数, this.时钟 - this.演出起始);
@@ -583,17 +650,17 @@ class 摄像机系统 {
             摆位(dist);
           }
         }
-        this._遮挡起点.set(entity.position.x, entity.position.y + entity.cameraTargetOffset.y + 0.35, entity.position.z);
+        this._遮挡起点.set(位置.x, 位置.y + entity.cameraTargetOffset.y + 0.35, 位置.z);
         this._遮挡等待 -= 安全dt;
         if (this._遮挡等待 <= 0) {
           const 新遮挡 = this.遮挡比例(this._遮挡起点, desiredPos);
           this._遮挡等待 = 遮挡采样间隔(this._遮挡目标, 新遮挡, this.smoothedSpeed);
-          this._遮挡目标 = 新遮挡;
+          this._遮挡目标 = 新遮挡 > 遮挡进阈值 ? 新遮挡 : 新遮挡 < 遮挡退阈值 ? 0 : this._遮挡目标;
           this.遮挡采样次数 += 1;
         } else {
           this.遮挡跳过次数 += 1;
         }
-        this.遮挡 = 遮挡逼近(this.遮挡, this._遮挡目标, 安全dt);
+        this.遮挡 = 遮挡逼近(this.遮挡, this._遮挡目标, 安全dt, 遮挡进速, 遮挡退速);
         if (this.遮挡 > 0.01) {
           dist = 遮挡距离(dist, 遮挡最小距离, this.遮挡);
           摆位(dist);
@@ -609,9 +676,9 @@ class 摄像机系统 {
         const 视线俯角 = Math.sin(俯仰);
         const 视线水平 = Math.cos(俯仰) * 前瞻;
         desiredLook.set(
-          entity.position.x + Math.sin(totalYaw) * 视线水平 + Math.cos(totalYaw) * 转弯横移,
-          entity.position.y + entity.cameraTargetOffset.y - 视线俯角 * 前瞻 + 翻覆参数默认.注视抬升 * 翻覆,
-          entity.position.z + Math.cos(totalYaw) * 视线水平 - Math.sin(totalYaw) * 转弯横移
+          位置.x + Math.sin(totalYaw) * 视线水平 + Math.cos(totalYaw) * 转弯横移,
+          位置.y + entity.cameraTargetOffset.y - 视线俯角 * 前瞻 + 翻覆参数默认.注视抬升 * 翻覆,
+          位置.z + Math.cos(totalYaw) * 视线水平 - Math.sin(totalYaw) * 转弯横移
         );
         break;
       }
@@ -619,19 +686,19 @@ class 摄像机系统 {
       case 'action': {
         const sideOffset = entity.type === 'car' ? 2.65 : (entity.type === 'helicopter' ? 4.2 : entity.type === 'boat' ? 2.4 : 0.95);
         const backDist = entity.type === 'car' ? 3.6 : (entity.type === 'helicopter' ? 8.5 : entity.type === 'boat' ? 9.5 : 2.8);
-        const lowY = entity.type === 'helicopter' ? entity.position.y + 1.2 : entity.position.y + (entity.type === 'boat' ? 1.4 : 0.92);
+        const lowY = entity.type === 'helicopter' ? 位置.y + 1.2 : 位置.y + (entity.type === 'boat' ? 1.4 : 0.92);
         const 俯仰 = this.orbitPitchOffset;
         const 水平 = Math.cos(俯仰) * backDist;
 
         desiredPos.set(
-          entity.position.x - Math.sin(totalYaw) * 水平 + Math.cos(totalYaw) * sideOffset,
+          位置.x - Math.sin(totalYaw) * 水平 + Math.cos(totalYaw) * sideOffset,
           Math.max(0.55, lowY + Math.sin(俯仰) * backDist + 翻覆参数默认.抬升 * 翻覆),
-          entity.position.z - Math.cos(totalYaw) * 水平 - Math.sin(totalYaw) * sideOffset
+          位置.z - Math.cos(totalYaw) * 水平 - Math.sin(totalYaw) * sideOffset
         );
         desiredLook.set(
-          entity.position.x + Math.sin(totalYaw) * Math.cos(俯仰) * 前瞻 + Math.cos(totalYaw) * 转弯横移,
-          entity.position.y + 1.05 - Math.sin(俯仰) * 前瞻 + 翻覆参数默认.注视抬升 * 翻覆,
-          entity.position.z + Math.cos(totalYaw) * Math.cos(俯仰) * 前瞻 - Math.sin(totalYaw) * 转弯横移
+          位置.x + Math.sin(totalYaw) * Math.cos(俯仰) * 前瞻 + Math.cos(totalYaw) * 转弯横移,
+          位置.y + 1.05 - Math.sin(俯仰) * 前瞻 + 翻覆参数默认.注视抬升 * 翻覆,
+          位置.z + Math.cos(totalYaw) * Math.cos(俯仰) * 前瞻 - Math.sin(totalYaw) * 转弯横移
         );
         break;
       }
@@ -639,9 +706,12 @@ class 摄像机系统 {
       case 'pov': {
         let fwdOffset = 0.35;
         let eyeY = 1.68;
+        let sideOffset = 0;
         if (entity.type === 'car') {
-          fwdOffset = 0.55;
-          eyeY = 1.52;
+          const 座 = 取座位锚点(概念车锚点, 规范化座位(globalThis.__leonidaWorld?.快照?.self?.vehicleSeat));
+          fwdOffset = 座.前后米 + 座.眼前后偏移米;
+          eyeY = 座.骨盆高米 + 座.眼高偏移米;
+          sideOffset = 座.侧移米;
         } else if (entity.type === 'cyclist') {
           fwdOffset = 0.35;
           eyeY = 1.55;
@@ -651,14 +721,14 @@ class 摄像机系统 {
         }
 
         desiredPos.set(
-          entity.position.x + Math.sin(entity.heading) * fwdOffset,
-          entity.position.y + eyeY,
-          entity.position.z + Math.cos(entity.heading) * fwdOffset
+          位置.x + Math.sin(entity.heading) * fwdOffset + Math.cos(entity.heading) * sideOffset,
+          位置.y + eyeY,
+          位置.z + Math.cos(entity.heading) * fwdOffset - Math.sin(entity.heading) * sideOffset
         );
         desiredLook.set(
-          entity.position.x + Math.sin(totalYaw) * 40.0,
-          entity.position.y + eyeY + Math.sin(-this.orbitPitchOffset) * 18.0 + 1.5,
-          entity.position.z + Math.cos(totalYaw) * 40.0
+          位置.x + Math.sin(totalYaw) * 40.0,
+          位置.y + eyeY + Math.sin(-this.orbitPitchOffset) * 18.0 + 1.5,
+          位置.z + Math.cos(totalYaw) * 40.0
         );
         break;
       }
@@ -692,25 +762,26 @@ class 摄像机系统 {
       }
 
       case 'observatory': {
+        const 码头 = 取地标('vice-marina') ?? { x: 3850, z: 7200 };
         const pan = Math.sin(elapsed * 0.18) * 80.0;
-        desiredPos.set(-58.0, 322.0, 660.0);
-        desiredLook.set(420.0 + pan, 150.0, -200.0);
+        desiredPos.set(码头.x + 40.0, 78.0, 码头.z + 90.0);
+        desiredLook.set(码头.x - 700.0 + pan, 60.0, 码头.z - 520.0);
         break;
       }
 
       case 'beachPark': {
+        const 海滨 = 取地标('vice-beach') ?? { x: 2400, z: 7200 };
         const sway = Math.sin(elapsed * 0.25) * 1.5;
-        const lawn = 布莱恩特公园草坪 || { minX: -260, maxX: -150, minZ: 40, maxZ: 120, top: 1.3 };
-        const lz = (lawn.minZ + lawn.maxZ) * 0.5;
-        desiredPos.set(lawn.minX + 18.0, lawn.top + 1.7, lz + sway);
-        desiredLook.set(lawn.maxX + 260.0, 70.0, lz - 60.0);
+        desiredPos.set(海滨.x - 36.0, 7.4, 海滨.z + 26.0 + sway);
+        desiredLook.set(海滨.x + 320.0, 46.0, 海滨.z - 220.0);
         break;
       }
 
       case 'waterfront': {
+        const 滨岸 = 取地标('ocean-beach') ?? { x: 3500, z: 7600 };
         const drift = Math.sin(elapsed * 0.15) * 40.0;
-        desiredPos.set(1640.0, 60.0, 60.0 + drift);
-        desiredLook.set(150.0, 150.0, -150.0);
+        desiredPos.set(滨岸.x + 320.0, 58.0, 滨岸.z + 210.0 + drift);
+        desiredLook.set(滨岸.x - 1400.0, 140.0, 滨岸.z - 760.0);
         break;
       }
 
@@ -732,7 +803,7 @@ class 摄像机系统 {
       this.currentPos.copy(desiredPos);
       this.currentLookAt.copy(desiredLook);
       this.初始弹簧();
-      this._锚点Y = entity.position.y;
+      this._锚点Y = 位置.y;
       this._弹簧位.设定(desiredPos.x, desiredPos.y, desiredPos.z);
       this._弹簧视线.设定(desiredLook.x, desiredLook.y, desiredLook.z);
       this.initialized = true;
@@ -740,13 +811,13 @@ class 摄像机系统 {
     } else if (this.activePresetId === 'chase' || this.activePresetId === 'action') {
       if (this.followEntity !== entity) {
         this.followEntity = entity;
-        this._锚点Y = entity.position.y;
+        this._锚点Y = 位置.y;
         this._锚点写 = 0;
         this._锚点数 = 0;
         this._弹簧位.设定(this.currentPos.x, this.currentPos.y, this.currentPos.z);
         this._弹簧视线.设定(this.currentLookAt.x, this.currentLookAt.y, this.currentLookAt.z);
       }
-      const 锚 = this.取延迟锚点(entity.position, 安全dt);
+      const 锚 = this.取延迟锚点(位置, 安全dt);
       this._锚点Y = 高度跟随(Number.isFinite(this._锚点Y) ? this._锚点Y : 锚.y, 锚.y, 安全dt);
       锚.y = this._锚点Y;
       const 角频率 = 弹簧角频率(跟随速率(this.smoothedSpeed, this.转向率), this.镜头设置.跟随速度);
@@ -754,9 +825,9 @@ class 摄像机系统 {
       const 前馈秒 = 速度前馈秒数(角频率, this.横摆);
       const 速度前馈 = 前馈秒 * 前馈参数默认.视线占比;
       this._弹簧位.步进(
-        锚.x + (desiredPos.x - entity.position.x) + 速度向量.x * 前馈秒,
-        锚.y + (desiredPos.y - entity.position.y),
-        锚.z + (desiredPos.z - entity.position.z) + 速度向量.z * 前馈秒,
+        锚.x + (desiredPos.x - 位置.x) + 速度向量.x * 前馈秒,
+        锚.y + (desiredPos.y - 位置.y),
+        锚.z + (desiredPos.z - 位置.z) + 速度向量.z * 前馈秒,
         安全dt,
         角频率
       );
@@ -800,6 +871,25 @@ function 被碰撞体挡住(近处, x, y, z) {
     if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
     if (c.polygon && !多边形包含点(c.polygon, x, z)) continue;
     return true;
+  }
+  return false;
+}
+
+function 被载具挡住(车们, x, y, z) {
+  if (y < 0 || y > 遮挡载具高米) return false;
+  for (const c of 车们) {
+    const dx = x - c.x, dz = z - c.z;
+    const 前 = dx * Math.sin(c.heading) + dz * Math.cos(c.heading);
+    const 右 = dx * Math.cos(c.heading) - dz * Math.sin(c.heading);
+    if (Math.abs(右) <= 遮挡载具半宽米 && Math.abs(前) <= 遮挡载具半长米) return true;
+  }
+  return false;
+}
+
+function 被人挡住(人, x, y, z) {
+  for (const p of 人) {
+    if (y < p.y || y > p.y + 遮挡人物高米) continue;
+    if (Math.hypot(x - p.x, z - p.z) <= 遮挡人物半径米) return true;
   }
   return false;
 }

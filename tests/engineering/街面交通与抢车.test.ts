@@ -98,7 +98,20 @@ test('上车候选_距离与司机决定上车还是抢车', () => {
   assert.ok(抢车半径米 < 登车半径米);
   assert.ok(客户端文件.includes('private 载具交互候选(): 登车交互结论 | null'));
   assert.ok(客户端文件.includes("this.发送('vehicle:carjack', { vehicleId: 候选.id })"));
-  assert.ok(客户端文件.includes("seat: 候选.有司机 ? 'passenger' : 'driver'"));
+  assert.ok(客户端文件.includes("...(候选.有司机 ? {} : { seat: 'driver' as const })"), '有司机时交给服务端按空座优先分配');
+  assert.ok(/处理上车 = \(\) => \{[\s\S]*?this\.发送\('vehicle:exit'\);/.test(客户端文件), '在车里按交互键必须直接下车，不能被换座吞掉');
+  assert.ok(客户端文件.includes('private readonly 处理换座键'), '换座必须有独立按键入口');
+  assert.ok(客户端文件.includes("意图.是按下(event, '上车')"), '换座键走既有上车键位');
+  assert.ok(客户端文件.includes("this.发送('vehicle:seat', { seat: 换座 })"), '换座键发出 vehicle:seat');
+  assert.ok(客户端文件.includes('按键: 世界交互按键.换座, 优先级: 30'), '换座提示用换座键且低于下车提示优先级');
+  const 中文源 = 读('../../client/locales/zh-CN.ts');
+  assert.ok(/处理换座键 = \(event: KeyboardEvent\) => \{[\s\S]*?意图\.有打开面板\(\)/.test(客户端文件), '换座键必须尊重已打开面板');
+  assert.ok(客户端文件.includes('换座双击间隔毫秒'), '手柄/触屏用双击交互作为换座入口');
+  assert.ok(客户端文件.includes("来源 !== '载具' || !this.快照?.self?.vehicleId"), '双击只对车内交互生效');
+  assert.ok(客户端文件.includes("this.分层提示('上下文提示', 取文本('交互.换座入口提示'))"), '上车后提示换座入口');
+  assert.ok(中文源.includes("'交互.换座入口提示'"), '换座入口提示文案必须走 locales');  const 中文 = 读('../../client/locales/zh-CN.ts');
+  assert.ok(中文.includes("'交互.换到副驾': '换到副驾'"), '后排换副驾不能显示让出方向盘');
+  assert.ok(中文.includes("'交互.离开载具': '下车'"), '下车提示文案存在');
   assert.ok(客户端文件.includes("const 可抢车 = 可登车 && 载具候选?.有司机 === true;"));
   assert.ok(HUD文件.includes("状态.可抢车 === true ? '交互.抢车'"));
   const 载具优先级 = Number((HUD文件.match(/const 载具提示优先级 = (\d+);/) ?? [])[1]);
@@ -135,7 +148,9 @@ test('抢车_真房间按服务端状态拒绝', () => {
   乙.position = { x: 0.3, y: 0, z: -0.3 };
   assert.equal(room.抢车拒绝('a', 'car-1'), 'NO_DRIVER', '空车抢不到');
   assert.equal(room.动作('b', 'enter', 'car-1', 0), true);
-  assert.equal(乙.vehicleId, 'car-1');
+  assert.equal(乙.vehicleId, null, '上车编排期间延迟提交 vehicleId');
+  for (let 帧 = 0; 帧 < 24; 帧 += 1) room.推进(0.05);
+  assert.equal(乙.vehicleId, 'car-1', '上车编排结束提交 vehicleId');
   assert.equal(room.抢车拒绝('b', 'car-1'), 'CARJACK_REJECTED', '已经坐在驾驶位的人不能抢自己');
   assert.equal(room.拉司机下车(乙, 'car-1'), false, '自己不能抢自己');
   assert.equal(room.拉司机下车(甲, 'car-1'), true);
@@ -172,7 +187,8 @@ test('拽司机_行人骨架接姿态通道且受司机上限约束', () => {
   assert.ok(行人文件.includes('const 司机姿态上限 = 街面叙事参数.司机上限;'), '姿态条目上限沿用司机上限（有限司机）');
   assert.ok(行人文件.includes('if (!司机姿态表.has(目标id) && 司机姿态表.size >= 司机姿态上限)'), '超上限回收最旧');
   assert.ok(行人文件.includes('if (司机姿态表.size === 0) return false;'), '常空热路径直接短路');
-  assert.ok(行人文件.includes('this.solveRise(秒, 0, 仰卧起身时序.poses, 仰卧起身时序.kneePole);'), '被拽出后接既有起身时序');
+  assert.ok(行人文件.includes('const 地面高 = 落点地面高(条目.落点X, 条目.落点Z);'), '起身地面高取落点地形');
+  assert.ok(行人文件.includes('this.solveRise(秒, 地面高, 仰卧起身时序.poses, 仰卧起身时序.kneePole);'), '被拽出后接既有起身时序');
   assert.ok(行人文件.includes('this.placed = false;'), '姿态结束交还快照步态');
   assert.ok(行人文件.includes("import { 程序化动作定义 } from './程序化动作.js';"), '姿态数据只有程序化动作一处真源');
   assert.ok(程序化动作文件.includes('draggedOut: {') && 程序化动作文件.includes('enterVehicle: {'));
@@ -193,4 +209,66 @@ test('司机数量_本地司机与姿态条目都受司机上限约束', () => {
   assert.ok(交通文件.includes('new 行人群(Math.max(1, 街面叙事参数.司机上限)'), '行人群容量与上限一致');
   assert.ok(交通文件.includes('清理过期司机姿态();'), '过期姿态必须清扫');
   assert.ok(!交通文件.includes('离车位'), '被拽走的旧离车位支路已删除');
+});
+
+test('司机下车_从驾驶座播 exitVehicle 到车门且不再弹路怒药丸', () => {
+  const 下车段 = 交通文件.slice(交通文件.indexOf('function 司机下车(车) {'), 交通文件.indexOf('function 开始上车(司机) {'));
+  assert.ok(下车段.includes("司机.阶段 = '下车'"), '司机下车从下车阶段开始');
+  assert.ok(下车段.includes('司机.座位 = 座位'), '起点取驾驶座');
+  assert.ok(下车段.includes('司机.车位 = 车门'), '终点取车门');
+  assert.ok(!下车段.includes('世界飘字'), '司机下车不得再弹路怒药丸');
+  assert.ok(!交通文件.includes("取文本('交通.路怒')"), '路怒药丸调用已删除');
+  const 推进段 = 交通文件.slice(交通文件.indexOf('function 推进司机们(dt) {'), 交通文件.indexOf('const 车道采样点'));
+  assert.ok(推进段.includes("司机.骨架.摆姿('exitVehicle', 相位"), 'NPC 下车必须有 exitVehicle 动画');
+  assert.ok(推进段.includes("上下车进度('下车', 司机.计时 * 1000"), '下车沿上下车进度路径');
+  assert.ok(推进段.includes("上下车进度('上车', 司机.计时 * 1000"), '上车沿上下车进度路径');
+  assert.ok(推进段.includes('进度.高度米 + 行人站姿骨盆高'), '骨盆高度随路径进度从座高到站姿');
+  assert.ok(!推进段.includes('车外可见'), 'NPC 司机车内阶段也可见，不得按车外阈值隐藏');
+  assert.ok(推进段.includes('司机群.add(司机.骨架, 0)'), '司机骨架每帧入群可见');
+  assert.ok(推进段.includes("司机.阶段 = '在座'"), '入座后保留在座位直到车辆移除');
+  assert.ok(交通文件.includes('驾驶座位置(') && 推进段.includes('驾驶座位置(司机.车)'), '座位取驾驶座偏移');
+  assert.ok(交通文件.includes('司机.朝向 = 司机.车.yaw'), '入座朝向朝车头');
+  assert.ok(交通文件.includes('驾驶座椅前后偏移米'), '座位含前后偏移');
+});
+
+test('抢车QTE_开始隐藏街车_成功等被拽司机登记后再移除', () => {
+  const 段 = 交通文件.slice(交通文件.indexOf('function 处理抢车QTE事件(event) {'), 交通文件.indexOf("if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('leonida:world-event', 处理抢车QTE事件)"));
+  assert.ok(段.includes('隐藏街车(v)'), 'QTE 开始隐藏街车避免与服务端车辆重影');
+  assert.ok(段.includes('待移除抢车槽.add(槽)'), '成功不立刻移除街车');
+  assert.ok(!段.includes("阶段 === '成功') { 移除街车"), '成功分支不得直接移除街车');
+  const 姿态段 = 交通文件.slice(交通文件.indexOf('function 处理司机姿态(event) {'), 交通文件.indexOf('function 处理抢车QTE事件(event) {'));
+  assert.ok(姿态段.includes('移除已登记抢车街车(请求)'), '被拽司机登记后再移除街车');
+  assert.ok(交通文件.includes('详情.车辆点'), '最近街车失败时用载荷车辆坐标');
+});
+
+test('控制器_编排路径插值与车门开合音效接线', () => {
+  assert.ok(控制器文件.includes('上下车进度('), '控制器必须接线上下车进度');
+  assert.ok(控制器文件.includes('真实车辆?.车门'), '控制器必须驱动车门节点');
+  assert.ok(控制器文件.includes('更新车门('), '车门开合按分段表驱动');
+  assert.ok(控制器文件.includes('音频.单次(种类'), '设置服务器载具触发上下车音效');
+  assert.ok(控制器文件.includes('取编排姿态()'), '编排姿态读取单点');
+  assert.ok(控制器文件.includes('应用编排位移('), '编排期间沿路径插值位移');
+});
+
+test('控制器_抢车路径压缩到一千二百毫秒且编排音效只在起手播一次', () => {
+  assert.ok(控制器文件.includes("编排姿态.动作 === '抢车' && Number.isFinite(Number(编排姿态.相位))"), '抢车段按相位压缩路径');
+  assert.ok(控制器文件.includes('* 1200'), '抢车路径按 1200 毫秒压缩');
+  assert.ok(控制器文件.includes("if (this.编排音效标识) this.编排音效标识 = '';"), '编排起手音效已播时设置服务器载具不再重复播');
+  assert.ok(控制器文件.includes('播放编排音效(动作)'), '编排音效按动作分派');
+  assert.ok(控制器文件.includes("动作 === '下车' ? 'exitVehicle' : 动作 === '上车' || 动作 === '抢车' ? 'enterVehicle' : ''"), '下车播 exitVehicle，上车与抢车播 enterVehicle');
+  assert.ok(控制器文件.includes('this.编排音效标识 !== 姿态.编排id'), '同一编排只播一次音效');
+  assert.ok(控制器文件.includes('车门开合目标(类型, 路径毫秒, 座位)'), '车门开合按压缩后的路径毫秒驱动');
+  assert.ok(控制器文件.includes("姿态.动作 === '抢车' && 上下车进度(类型, 路径毫秒, { 座位 }).阶段 === '开门' ? 1 : 车门开合目标(类型, 路径毫秒, 座位)"), '抢车开门段保持车门开启不回落');
+});
+
+test('世界客户端_反馈冲击事件接到相机轻冲击', () => {
+  assert.ok(客户端文件.includes("window.addEventListener('leonida:feedback', this.处理反馈冲击)"), '必须监听反馈事件');
+  assert.ok(客户端文件.includes("import { 轻冲击适用, type 反馈类别 } from '../../shared/domain/反馈编排.js';"), '轻冲击类别判定必须取领域层单源');
+  assert.ok(客户端文件.includes('if (!镜头 || !轻冲击适用(投递?.类别)) return;'), '轻冲击只对抢车成功与被拽下车生效');
+  assert.ok(客户端文件.includes('相机.轻冲击(Number(镜头.震动) || 0, Number(镜头.缩放) || 0)'), '反馈镜头必须转成相机轻冲击');
+  assert.ok(客户端文件.includes("this.分层提示('处决', 取文本('战斗.处决完成'), { 世界点:"), '处决反馈走分层世界锚定');
+  assert.ok(客户端文件.includes("相机.震动分级(速 >= 14 ? '碰撞' : '擦碰'"), '载具撞击保持原震动分级');
+  const 摄像机文件 = 读('../../client/world/js/摄像机.js');
+  assert.ok(摄像机文件.includes('轻冲击(震动强度 = 0, 缩放 = 0)'), '相机必须提供轻冲击入口');
+  assert.ok(摄像机文件.includes('this.缩放冲击 = { 幅度: Math.min(0.12, 缩放)'), '轻冲击必须带缩放冲击');
 });

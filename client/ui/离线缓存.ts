@@ -3,7 +3,7 @@ import { 记录静默异常 } from '../../shared/domain/静默异常.js';
 
 export const 离线缓存配置 = Object.freeze({
   缓存前缀: 'gta6-离线',
-  当前版本: 'v4',
+  当前版本: 'v5',
   预热路径: 'service-worker.js',
   更新提示元素: 'game-toast'
 });

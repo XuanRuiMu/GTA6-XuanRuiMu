@@ -1,12 +1,14 @@
 import * as THREE from 'three/webgpu';
+import { 取街车驾驶座, 默认驾驶座, 概念车锚点 } from '../../../shared/domain/载具锚点.js';
+import { 上下车进度 } from '../../../shared/domain/动画过渡.js';
 import { 构建路网 } from './路网.js';
 import { 创建行人系统 } from './行人系统.js';
-import { 帧预算 } from './分帧调度.js';
+import { 帧预算, 跳变重排上限 } from './分帧调度.js';
 import { 行人群, 行人骨架, 行人站姿骨盆高, 程序化时长秒, 登记司机姿态, 司机姿态数, 清理过期司机姿态 } from './行人.js';
 import { 街面叙事参数 } from '../../../shared/domain/街面叙事参数.js';
 import { 日志实例 } from '../../../shared/domain/日志.js';
 import { 世界飘字 } from './世界飘字.js';
-import { 推进拦路秒, 应下车, 推进行走, 理论站位, 上车位 } from '../../../shared/domain/街面叙事领域.js';
+import { 推进拦路秒, 应下车, 推进行走, 理论站位 } from '../../../shared/domain/街面叙事领域.js';
 import { 近景人物池 } from './真实行人.js';
 import { 车辆接触, 解算车辆接触, 扫掠车辆接触 } from './车辆物理.js';
 import { 施加损伤, 判定部位, 应爆炸, 空车况 } from './车辆损伤.js';
@@ -123,9 +125,26 @@ const 街面撞人上报键 = 'traffic:struck';
 const 无线警戒 = Object.freeze({ 级别: '无', 制动距离米: Infinity, 鸣笛: false });
 
 const 驾驶上车秒 = Math.max(0.4, 程序化时长秒('enterVehicle') || 1.2);
-const 驾驶座椅骨盆高米 = 0.55;
+const 驾驶座椅骨盆高米 = 默认驾驶座.pelvisY;
+const 驾驶座椅侧向偏移米 = 默认驾驶座.x;
+const 驾驶座椅前后偏移米 = 默认驾驶座.z;
+function 驾驶座(车) {
+  if (车?.概念车) return { x: 概念车锚点.座位.侧移米, z: 概念车锚点.座位.前后米, pelvisY: 概念车锚点.座位.骨盆高米 };
+  return 取街车驾驶座(车?.bodyType) ?? { x: 驾驶座椅侧向偏移米, z: 驾驶座椅前后偏移米, pelvisY: 驾驶座椅骨盆高米 };
+}
+function 街车驾驶座位置(车) {
+  const 座 = 驾驶座(车);
+  const 车头x = Math.sin(车.yaw), 车头z = Math.cos(车.yaw);
+  const 侧x = Math.cos(车.yaw), 侧z = -Math.sin(车.yaw);
+  return { x: 车.x + 车头x * 座.z + 侧x * 座.x, z: 车.z + 车头z * 座.z + 侧z * 座.x };
+}
 const 拽司机落点偏移米 = 1.6;
 const 被拽司机片段 = 'draggedOut';
+const 角度趋近 = (从, 到, 比) => {
+  let 差 = 到 - 从;
+  差 -= Math.round(差 / (Math.PI * 2)) * Math.PI * 2;
+  return 从 + 差 * 比;
+};
 
 export function 最近街车(车辆表, 点, 半径米 = 街面叙事参数.接管扫描半径米 * 2) {
   if (!Array.isArray(车辆表) || !点) return null;
@@ -165,13 +184,16 @@ export function 拽司机姿态请求(详情, { 车辆表 = null, 玩家 = null 
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
   const 落点 = { x, z };
   const 车 = 最近街车(车辆表, 落点);
+  const 车辆点 = 详情.车辆点;
+  const 载荷起点 = 车辆点 && Number.isFinite(Number(车辆点.x)) && Number.isFinite(Number(车辆点.z)) ? { x: Number(车辆点.x), z: Number(车辆点.z) } : null;
+  const 载荷座位 = 详情.座位点 && Number.isFinite(Number(详情.座位点.x)) && Number.isFinite(Number(详情.座位点.z)) ? { x: Number(详情.座位点.x), z: Number(详情.座位点.z) } : null;
   const 片段 = typeof 详情.片段 === 'string' && 详情.片段 ? 详情.片段 : 被拽司机片段;
   return {
     目标id,
     片段,
     起手毫秒: Number(详情.起手毫秒),
     时长毫秒: Number.isFinite(Number(详情.时长毫秒)) ? Number(详情.时长毫秒) : 程序化时长秒(片段) * 1000,
-    起点: 车 ? { x: 车.x, z: 车.z } : 反推拽司机起点(落点, 玩家),
+    起点: 车 ? 街车驾驶座位置(车) : 载荷座位 ?? 载荷起点 ?? 反推拽司机起点(落点, 玩家),
     落点
   };
 }
@@ -279,7 +301,7 @@ function createCarAttributes() {
 
 function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   const group = new THREE.Group();
-  group.name = 'ManhattanTrafficAndPedestrians';
+  group.name = '罪恶都市交通行人';
   let collisionListener = null;
   const collisionEvent = { a: null, b: null, kind: 'vehicle', x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, speed: 0 };
 
@@ -304,6 +326,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
 
   const network = 构建路网(sidewalks, obstacles, signalIntersections);
   const { nodes, edges, connector, curvePoint } = network;
+  let 取地面高 = () => 0;
 
   const laneCoord = (e, i) => (e.sx + e.rx * e.lanes[i]) * e.clx + (e.sz + e.rz * e.lanes[i]) * e.clz;
 
@@ -547,7 +570,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       if (!v.edge || Math.abs(v.x - focusX) > MOVER_RADIUS || Math.abs(v.z - focusZ) > MOVER_RADIUS) continue;
       const m = take();
       const heading = v.yaw + v.yawOffset;
-      m.x = v.x; m.z = v.z; m.y = 0;
+      m.x = v.x; m.z = v.z; m.y = 取地面高(v.x, v.z);
       m.heading = heading;
       m.vx = Math.sin(heading) * v.speed + v.vx;
       m.vz = Math.cos(heading) * v.speed + v.vz;
@@ -639,12 +662,23 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     司机们.splice(序号, 1);
   }
 
+  function 播放司机音效(种类, 点) {
+    const 音频 = globalThis.__game?.audioSystem;
+    if (!音频 || typeof 音频.单次 !== 'function') return;
+    try { 音频.单次(种类, { x: 点.x, y: 1, z: 点.z }, { intensity: 0.8 }); } catch (错误) { 记录静默异常('交通', '司机上下车音效失败', 错误, { 频控: 120 }); }
+  }
+
   function 司机下车(车) {
     if (!车 || !车.edge || 车.已下车 || 司机们.length >= 街面叙事参数.司机上限) return false;
-    const 车门 = 上车位({ x: 车.x, z: 车.z, yaw: 车.yaw });
+    const 车门 = 门外位置(车);
     const 目标 = 理论站位({ x: player.x, z: player.z }, 车门);
-    const 司机 = 建司机(车, 车门, Math.atan2(目标.x - 车门.x, 目标.z - 车门.z));
+    const 座位 = 驾驶座位置(车);
+    const 司机 = 建司机(车, 座位, 车.yaw);
+    司机.阶段 = '下车';
+    司机.计时 = 0;
     司机.目标 = 目标;
+    司机.车位 = 车门;
+    司机.座位 = 座位;
     司机们.push(司机);
     车.已下车 = true;
     车.拦路秒 = 0;
@@ -652,16 +686,43 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(new CustomEvent('leonida:street-driver-exit', { detail: { 车: 车.slot ?? -1, x: 车门.x, z: 车门.z, 朝向: 车.yaw, 拽: false } }));
     }
-    世界飘字(取文本('交通.路怒'), { 位置: '上方', 时长毫秒: 2600 });
+    播放司机音效('exitVehicle', 车门);
     日志实例().信息('交通', '司机下车', { 车: 车.slot, 到玩家米: Number(Math.hypot(player.x - 车门.x, player.z - 车门.z).toFixed(2)), 人数: 司机们.length });
     return true;
+  }
+
+  function 驾驶座位置(车) {
+    return 街车驾驶座位置(车);
+  }
+
+  function 门外侧距(车) {
+    return Math.max(1.45, (车.halfWidth ?? 0.86) + 0.55);
+  }
+
+  function 门外位置(车) {
+    const 侧距 = 门外侧距(车);
+    return { x: 车.x + Math.cos(车.yaw) * 侧距, z: 车.z - Math.sin(车.yaw) * 侧距 };
+  }
+
+  function 街车锚点(车) {
+    const 座 = 驾驶座(车);
+    return {
+      ...概念车锚点,
+      门外: { 侧移米: 门外侧距(车), 前后米: 0 },
+      座位: { ...概念车锚点.座位, 侧移米: 座.x, 前后米: 座.z, 骨盆高米: 座.pelvisY, 坐垫高米: 座.pelvisY - 0.1 }
+    };
+  }
+
+  function 街车路径点(车, 进度) {
+    const 前 = Math.sin(车.yaw), 右 = Math.cos(车.yaw);
+    return { x: 车.x + 右 * 进度.侧移米 + 前 * 进度.前后米, z: 车.z - 前 * 进度.侧移米 + 右 * 进度.前后米 };
   }
 
   function 开始上车(司机) {
     司机.阶段 = '上车';
     司机.计时 = 0;
-    司机.座位 = { x: 司机.车.x, z: 司机.车.z };
-    司机.朝向 = Math.atan2(司机.座位.x - 司机.x, 司机.座位.z - 司机.z);
+    司机.座位 = 驾驶座位置(司机.车);
+    司机.朝向 = 司机.车.yaw;
   }
 
   function 推进司机们(dt) {
@@ -674,18 +735,53 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       if (司机.阶段 === '理论') {
         if (player.active) 司机.朝向 = Math.atan2(player.x - 司机.x, player.z - 司机.z);
         if (司机.计时 >= 街面叙事参数.理论秒) { 司机.阶段 = '回车'; 司机.计时 = 0; }
+      } else if (司机.阶段 === '下车') {
+        const 相位 = Math.min(1, 司机.计时 / 驾驶上车秒);
+        const 进度 = 上下车进度('下车', 司机.计时 * 1000, { 锚点: 街车锚点(司机.车), 站立髋高米: 行人站姿骨盆高 });
+        const 点 = 街车路径点(司机.车, 进度);
+        司机.x = 点.x;
+        司机.z = 点.z;
+        const 目标朝向 = Math.atan2(司机.目标.x - 司机.车位.x, 司机.目标.z - 司机.车位.z);
+        司机.朝向 = 角度趋近(司机.车.yaw, 目标朝向, 进度.总进度);
+        司机.骨架.摆姿('exitVehicle', 相位, { x: 司机.x, z: 司机.z, 朝向: 司机.朝向 }, 进度.高度米 + 行人站姿骨盆高);
+        if (相位 >= 1) {
+          司机.阶段 = '走向';
+          司机.计时 = 0;
+          司机.x = 司机.车位.x;
+          司机.z = 司机.车位.z;
+          司机.朝向 = 目标朝向;
+        }
+        司机群.add(司机.骨架, 0);
+        continue;
       } else if (司机.阶段 === '上车') {
         const 相位 = Math.min(1, 司机.计时 / 驾驶上车秒);
-        const 缓 = 相位 * 相位 * (3 - 2 * 相位);
-        司机.x = 司机.车位.x + (司机.座位.x - 司机.车位.x) * 缓;
-        司机.z = 司机.车位.z + (司机.座位.z - 司机.车位.z) * 缓;
-        司机.骨架.摆姿('enterVehicle', 相位, { x: 司机.x, z: 司机.z, 朝向: 司机.朝向 }, 驾驶座椅骨盆高米 + (行人站姿骨盆高 - 驾驶座椅骨盆高米) * 缓);
+        const 进度 = 上下车进度('上车', 司机.计时 * 1000, { 锚点: 街车锚点(司机.车), 站立髋高米: 行人站姿骨盆高 });
+        const 点 = 街车路径点(司机.车, 进度);
+        司机.x = 点.x;
+        司机.z = 点.z;
+        司机.朝向 = 司机.车.yaw;
+        司机.骨架.摆姿('enterVehicle', 相位, { x: 司机.x, z: 司机.z, 朝向: 司机.朝向 }, 进度.高度米 + 行人站姿骨盆高);
         if (相位 >= 1) {
           司机.车.已下车 = false;
           街面计数.上车 += 1;
-          移除司机(序);
+          司机.阶段 = '在座';
+          司机.计时 = 0;
+          司机.x = 司机.座位.x;
+          司机.z = 司机.座位.z;
+          司机.骨架.摆姿('vehicleDrive', 0, { x: 司机.x, z: 司机.z, 朝向: 司机.朝向 }, 驾驶座(司机.车).pelvisY);
+          司机群.add(司机.骨架, 0);
           continue;
         }
+        司机群.add(司机.骨架, 0);
+        continue;
+      } else if (司机.阶段 === '在座') {
+        if (!司机.车.edge) { 移除司机(序); continue; }
+        const 座位 = 驾驶座位置(司机.车);
+        司机.x = 座位.x;
+        司机.z = 座位.z;
+        司机.座位 = 座位;
+        司机.朝向 = 司机.车.yaw;
+        司机.骨架.摆姿('vehicleDrive', (司机.计时 % 2) / 2, { x: 司机.x, z: 司机.z, 朝向: 司机.朝向 }, 驾驶座(司机.车).pelvisY);
         司机群.add(司机.骨架, 0);
         continue;
       } else {
@@ -1014,8 +1110,26 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     const 条目 = 登记司机姿态(请求);
     if (!条目) return null;
     街面计数.被拽司机 += 1;
+    移除已登记抢车街车(请求);
     日志实例().信息('交通', '司机被拽出姿态', { 目标: 请求.目标id, 起点米: Number(Math.hypot(请求.起点.x - 请求.落点.x, 请求.起点.z - 请求.落点.z).toFixed(2)), 姿态条目: 司机姿态数() });
     return 条目;
+  }
+  const 待移除抢车槽 = new Set();
+  function 隐藏街车(v) {
+    if (!v || !v.edge) return;
+    v.抢车隐藏 = true;
+    v.抢车隐藏到 = clock + 8;
+  }
+  function 移除已登记抢车街车(请求) {
+    if (待移除抢车槽.size === 0 || !请求) return;
+    for (const 槽 of [...待移除抢车槽]) {
+      const 车 = vehicles.find(项 => 项.slot === 槽);
+      if (!车 || !车.edge) { 待移除抢车槽.delete(槽); continue; }
+      const 起点 = 请求.起点;
+      if (起点 && Math.hypot(车.x - 起点.x, 车.z - 起点.z) > 街面叙事参数.接管扫描半径米 * 2) continue;
+      移除街车(车, false);
+      待移除抢车槽.delete(槽);
+    }
   }
   function 处理抢车QTE事件(event) {
     const 消息 = event?.detail;
@@ -1026,6 +1140,17 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     if (!Number.isInteger(槽)) return;
     const v = vehicles.find(项 => 项.slot === 槽);
     if (!v || !v.edge) return;
+    if (阶段 === '开始') {
+      隐藏街车(v);
+      日志实例().信息('交通', '街面车抢车QTE开始', { 槽 });
+      return;
+    }
+    if (阶段 === '成功') {
+      待移除抢车槽.add(槽);
+      日志实例().信息('交通', '街面车抢车QTE成功', { 槽 });
+      return;
+    }
+    待移除抢车槽.delete(槽);
     移除街车(v, false);
     日志实例().信息('交通', '街面车抢车QTE结束', { 槽, 阶段, 原因: 消息.payload?.失败原因 ?? '' });
   }
@@ -1174,7 +1299,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     for (const v of vehicles) v.claimed = false;
     for (const v of vehicles) {
       const e = v.edge;
-      if (!e) continue;
+      if (!e || v.抢车隐藏) continue;
       if (!v.conn) {
         occupy(e.occ[v.lane], v, v.s);
         const side = straddle(v);
@@ -1521,6 +1646,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       v.move = chooseMove(v, true);
     }
     const m = v.move;
+    if (!m) return false;
     const f = m.to;
     const j = m.out[v.lane];
     if (!(j >= 0 && j < f.lanes.length)) {
@@ -2050,7 +2176,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   function pose(v, dt) {
     v.steer = v.delta;
 
-    const turn = v.move.turn;
+    const turn = v.move ? v.move.turn : 'S';
     if (v.evade) v.blink = 0; 
     else if (Math.abs(v.dl) > 0.3 && Math.abs(v.dlv) > 0.05) v.blink = v.dl > 0 ? -1 : 1;
     else if (turn !== 'S' && (v.conn || 该打转向灯(v.edge.len - v.s, v.speed, 0))) v.blink = turn === 'R' ? 1 : -1;
@@ -2139,6 +2265,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     if (!v || !v.edge) return;
     const x = v.x, z = v.z;
     v.edge = null;
+    v.抢车隐藏 = false;
     v.speed = 0;
     v.vx = 0;
     v.vz = 0;
@@ -2187,7 +2314,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     v.nextHonk = clock + 鸣笛间隔;
     街面计数.鸣笛 += 1;
     const 强度 = v.路权等级 >= 3 ? 1 : 0.7;
-    try { 音频.honk({ type: 'car', id: '街面车流', position: { x: v.x, y: 0.7, z: v.z }, heading: v.yaw + (v.yawOffset || 0) }, { 强度 }); } catch (错误) { 记录静默异常('交通', '街面车流鸣笛失败', 错误, { 频控: 120 }); }
+    try { 音频.honk({ type: 'car', id: '街面车流', position: { x: v.x, y: 取地面高(v.x, v.z) + 0.7, z: v.z }, heading: v.yaw + (v.yawOffset || 0) }, { 强度 }); } catch (错误) { 记录静默异常('交通', '街面车流鸣笛失败', 错误, { 频控: 120 }); }
   }
 
   function 镜头撞击(speed) {
@@ -2351,7 +2478,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
   function spawnVehicle(v, rMin, rMax, protectView) {
     for (let attempt = 0; attempt < 12; attempt++) {
       const e = nearEdges[Math.floor(Math.random() * nearEdges.length)];
-      if (!e || (v.bus && e.axis !== 'ave') || e.len < 2 * v.half + 10) continue;
+      if (!e || !e.moves || !e.moves.length || (v.bus && e.axis !== 'ave') || e.len < 2 * v.half + 10) continue;
       const lane = Math.floor(Math.random() * e.lanes.length);
       const along = (focusX - e.sx) * e.dx + (focusZ - e.sz) * e.dz;
       const minS = Math.max(v.half + 5, along - rMax);
@@ -2374,7 +2501,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     const 目标 = v.预约.目标;
     const 候补边 = edges
       .map(边 => ({ 边, 距: 预约点到边距离(边, 目标.x, 目标.z) }))
-      .filter(项 => Number.isFinite(项.边.len) && 项.边.len >= 2 * v.half + 10)
+      .filter(项 => Number.isFinite(项.边.len) && 项.边.len >= 2 * v.half + 10 && 项.边.moves?.length)
       .sort((a, b) => a.距 - b.距)
       .slice(0, 8);
     for (let 轮 = 0; 轮 < 2; 轮++) {
@@ -2418,7 +2545,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     v.wheelSpin = (v.wheelSpin + Math.sign(rawStep) * Math.min(Math.abs(rawStep), 0.48)) % (Math.PI * 2);
   }
 
-  function placeWheels(v, i, rotY, roll, radius, halfTrack, halfBase, leftInst, rightInst, baseRadius = 0.35) {
+  function placeWheels(v, i, rotY, roll, radius, halfTrack, halfBase, leftInst, rightInst, baseRadius = 0.35, 地面y = 0) {
     const sinY = Math.sin(rotY);
     const cosY = Math.cos(rotY);
     const scale = radius / baseRadius;
@@ -2426,11 +2553,11 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     for (let w = 0; w < 2; w++) {
       const wz = w === 0 ? halfBase : -halfBase;
       dummy.rotation.set(v.wheelSpin + w * 0.55, rotY + (w === 0 ? v.steer : 0), roll, 'YXZ');
-      dummy.position.set(v.x - halfTrack * cosY + wz * sinY, radius, v.z + halfTrack * sinY + wz * cosY);
+      dummy.position.set(v.x - halfTrack * cosY + wz * sinY, 地面y + radius, v.z + halfTrack * sinY + wz * cosY);
       dummy.updateMatrix();
       leftInst.setMatrixAt(i * 2 + w, dummy.matrix);
 
-      dummy.position.set(v.x + halfTrack * cosY + wz * sinY, radius, v.z - halfTrack * sinY + wz * cosY);
+      dummy.position.set(v.x + halfTrack * cosY + wz * sinY, 地面y + radius, v.z - halfTrack * sinY + wz * cosY);
       dummy.updateMatrix();
       rightInst.setMatrixAt(i * 2 + w, dummy.matrix);
     }
@@ -2477,8 +2604,9 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     const near = 距焦 < 载具LOD距离阈值米.近景;
     const bodyInst = bodies[c.bodyType][取载具LOD档(距焦)];
     const slot = bodyInst.count++;
+    const 车高 = 取地面高(c.x, c.z);
 
-    dummy.position.set(c.x, 0.0, c.z);
+    dummy.position.set(c.x, 车高, c.z);
     dummy.rotation.set(c.pitch, rotY, c.roll, 'YXZ');
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
@@ -2494,7 +2622,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     const visIdx = visibleCars++;
     const [shadowW, shadowL, shadowZ] = bodies[c.bodyType].shadow;
     dummy.rotation.set(0, rotY, 0, 'YXZ');
-    dummy.position.set(c.x + sinY * shadowZ, 0.018, c.z + cosY * shadowZ);
+    dummy.position.set(c.x + sinY * shadowZ, 车高 + 0.018, c.z + cosY * shadowZ);
     dummy.scale.set(shadowW, 1.0, shadowL);
     dummy.updateMatrix();
     carShadowInst.setMatrixAt(visIdx, dummy.matrix);
@@ -2507,7 +2635,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
         ws[wi] = ws[wi + 1] = c.style;
         dirtyWheelStyles = true;
       }
-      placeWheels(c, wheelCars++, rotY, c.roll, spec.wheelRadius, spec.wheelX, spec.wheelZ, carWheelLeftInst, carWheelRightInst);
+      placeWheels(c, wheelCars++, rotY, c.roll, spec.wheelRadius, spec.wheelX, spec.wheelZ, carWheelLeftInst, carWheelRightInst, 0.35, 车高);
     }
   }
 
@@ -2519,13 +2647,14 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     if (hasView && !visible(b.x, b.z, 22)) return;
 
     const i = visibleBuses++;
-    dummy.position.set(b.x, 0.018, b.z);
+    const 车高 = 取地面高(b.x, b.z);
+    dummy.position.set(b.x, 车高 + 0.018, b.z);
     dummy.rotation.set(0, rotY, 0, 'YXZ');
     dummy.scale.set(2.92, 1.0, 12.4);
     dummy.updateMatrix();
     busShadowInst.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(b.x, 0.0, b.z);
+    dummy.position.set(b.x, 车高, b.z);
     dummy.rotation.set(b.pitch, rotY, b.roll, 'YXZ');
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
@@ -2535,7 +2664,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     busStates.array[i * 4 + 3] = (b.variant ?? i) + 1;
     considerLit(b, sinY, cosY);
 
-    placeWheels(b, i, rotY, 0, 公交规格.wheelRadius, 公交规格.wheelX, 公交规格.wheelZ, busWheelLeftInst, busWheelRightInst, 公交规格.wheelRadius);
+    placeWheels(b, i, rotY, 0, 公交规格.wheelRadius, 公交规格.wheelX, 公交规格.wheelZ, busWheelLeftInst, busWheelRightInst, 公交规格.wheelRadius, 车高);
   }
 
   function smoothDistFade(d, start, end) {
@@ -2577,7 +2706,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
         }
 
         const baseInt = (v.bus ? 前照灯配置.busIntensity : 前照灯配置.intensity) * beamScale * fade;
-        dummy.position.set(v.x, 0, v.z);
+        dummy.position.set(v.x, 取地面高(v.x, v.z), v.z);
         dummy.rotation.set(v.pitch, v.yaw + v.yawOffset, v.roll, 'YXZ');
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -2603,7 +2732,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       const side = redPhase ? -0.36 : 0.36;
       const pt = policeLightPool[policeLightsUsed++];
       pt.color.setHex(redPhase ? 0xff1828 : 0x1868ff);
-      pt.position.set(v.x + side * v._cosY - 0.25 * v._sinY, v.bodyType === 'suv' ? 2.05 : 1.85, v.z - side * v._sinY - 0.25 * v._cosY);
+      pt.position.set(v.x + side * v._cosY - 0.25 * v._sinY, 取地面高(v.x, v.z) + (v.bodyType === 'suv' ? 2.05 : 1.85), v.z - side * v._sinY - 0.25 * v._cosY);
       pt.distance = 12.0;
       pt.intensity = 42.0 * tailScale * fade * pulse;
     }
@@ -2679,7 +2808,7 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     refreshNear();
     updateView(camera);
 
-    player.active = Boolean(playerEntity && activeMode !== 'helicopter' && playerEntity.position.y < 2.6);
+    player.active = Boolean(playerEntity && activeMode !== 'helicopter' && Number.isFinite(playerEntity.position.y) && playerEntity.position.y - 取地面高(playerEntity.position.x, playerEntity.position.z) < 2.6);
     if (playerEntity) {
       const heading = playerEntity.heading || 0;
       const speed = playerEntity.speed || 0;
@@ -2698,8 +2827,11 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     player.halfW = activeMode === 'cyclist' ? 0.35 : activeMode === 'person' ? 0.32 : 0.86;
     player.halfL = activeMode === 'cyclist' ? 0.85 : activeMode === 'person' ? 0.32 : 2.18;
 
-    let budget = jump ? vehicles.length : Math.max(1, 4 - 车流阶梯.级 * 2);
+    let budget = jump ? 跳变重排上限.车辆 : Math.max(1, 4 - 车流阶梯.级 * 2);
+    const 重排预算毫秒 = 帧预算.配额('车流');
+    const 重排起 = performance.now();
     for (let scanned = 0; scanned < vehicles.length && budget > 0; scanned++) {
+      if (performance.now() - 重排起 > 重排预算毫秒) break;
       const v = vehicles[vehicleCursor];
       vehicleCursor = (vehicleCursor + 1) % vehicles.length;
       const d = v.edge ? Math.hypot(v.x - focusX, v.z - focusZ) : Infinity;
@@ -2721,6 +2853,11 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
       if (!v.edge) continue;
+      if (!v.move) { v.edge = null; continue; }
+      if (v.抢车隐藏) {
+        if (clock > v.抢车隐藏到) 移除街车(v, false);
+        continue;
+      }
 
       v.prevX = v.x;
       v.prevZ = v.z;
@@ -2750,14 +2887,14 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
       pose(v, dt);
     }
     if (player.active) {
-      for (const v of vehicles) if (v.edge) collideWithPlayer(v, dt);
+      for (const v of vehicles) if (v.edge && !v.抢车隐藏) collideWithPlayer(v, dt);
     }
     collideTraffic();
     推进鸣笛按住();
     推进玩家路权(dt);
     上报街面观察(玩家路权等级, 玩家路权秒);
     for (const v of vehicles) {
-      if (!v.edge) continue;
+      if (!v.edge || v.抢车隐藏) continue;
       if (v.bus) renderBus(v);
       else renderCar(v);
     }
@@ -2848,7 +2985,10 @@ function 创建交通系统(scene, sidewalks, obstacles, signalIntersections) {
     buses,
     peds: pedestrianSystem.peds,
     fallen: pedestrianSystem.fallen,
-    setWorld: pedestrianSystem.setWorld,
+    setWorld(w) {
+      if (w && typeof w.ground === 'function') 取地面高 = w.ground;
+      pedestrianSystem.setWorld(w);
+    },
     行人外观统计: () => ({ 槽: realPedestrians.槽.length, 可见: realPedestrians.可见槽 }),
     network,
     街面射击,
@@ -2868,6 +3008,7 @@ const HWY_BOX_RUN = 16;
 function 创建高速车流(scene, lanes) {
   const group = new THREE.Group();
   group.name = 'HighwayTraffic';
+  let 取地面高 = () => 0;
   scene.add(group);
   const KINDS = Object.keys(CAR_KINDS);
   const 高速涂装项 = (项) => ({ hex: 项.漆色, style: 汽车风格码({ livery: 项.涂装, metallic: 项.金属, trim: 项.饰条, wheel: 项.轮毂 }) });
@@ -2881,7 +3022,8 @@ function 创建高速车流(scene, lanes) {
   const cars = [];
   const counts = Object.fromEntries(KINDS.map((kind) => [kind, 0]));
   for (const lane of lanes) {
-    const P = lane.pts;
+    const P = lane.pts.map((p) => (p.isVector3 ? p : new THREE.Vector3(p.x, p.y ?? 0, p.z)));
+    lane.pts = P;
     lane.cum = [0];
     for (let i = 1; i < P.length; i++) lane.cum.push(lane.cum[i - 1] + P[i].distanceTo(P[i - 1]));
     lane.len = lane.cum[P.length - 1];
@@ -2998,7 +3140,7 @@ function 创建高速车流(scene, lanes) {
         const L = lane.cum[i + 1] - lane.cum[i];
         const t = ((pl.x - ax) * sx + (pl.z - az) * sz) / horizontalLengthSq;
         if (t < 0 || t > 1) continue;
-        const y = P[i].y + (P[i + 1].y - P[i].y) * t;
+        const y = P[i].y + (P[i + 1].y - P[i].y) * t + 取地面高(ax, az);
         if (Math.abs(pl.y - y) >= 2.6) continue;
         if (Math.abs((pl.z - az) * sx - (pl.x - ax) * sz) / Math.sqrt(horizontalLengthSq) < 2.0) {
           return { u: lane.cum[i] + t * L, v: Math.max(0, ((pl.vx * sx + pl.vz * sz) / horizontalLengthSq) * L) };
@@ -3069,8 +3211,8 @@ function 创建高速车流(scene, lanes) {
       const x = a.x + (b.x - a.x) * t;
       const z = a.z + (b.z - a.z) * t;
       const toEnd = lane.len - c.u;
-      const dip = c.u < toEnd ? c.u : toEnd;
-      const y = a.y + (b.y - a.y) * t - 2.4 * (1 - ease(dip));
+      const dip = lane.地表 === true ? Infinity : c.u < toEnd ? c.u : toEnd;
+      const y = a.y + (b.y - a.y) * t - 2.4 * (1 - ease(dip)) + 取地面高(x, z);
       let dYaw = lane.yaw[i + 1] - lane.yaw[i];
       if (dYaw > Math.PI) dYaw -= Math.PI * 2;
       else if (dYaw < -Math.PI) dYaw += Math.PI * 2;
@@ -3173,7 +3315,7 @@ function 创建高速车流(scene, lanes) {
     停放前照灯(hwySpotPool, spotUsed);
   }
 
-  return { group, update, setDensity(value) { highwayDensity = Math.max(0.05, Math.min(1, Number(value) || 1)); }, cars, lanes };
+  return { group, update, setGround(fn) { if (typeof fn === 'function') 取地面高 = fn; }, setDensity(value) { highwayDensity = Math.max(0.05, Math.min(1, Number(value) || 1)); }, cars, lanes };
 }
 
 export { 创建交通系统, 创建高速车流 };

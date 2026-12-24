@@ -3,7 +3,7 @@ import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const 跳过目录 = new Set(['node_modules', 'dist', '.git', 'docs', 'data', 'scripts', 'server', 'tests', '临时文件', '临时文件室内勘察', '临时文件室内巡查', 'Leonida']);
-const 样式文件后缀 = /\.(css|html|ts|js)$/;
+const 样式文件后缀 = /\.(css|html|ts|js|vue)$/;
 
 export const 定高白名单 = [
   { 选择器: '.visually-hidden', 理由: '无障碍藏字块，1px 定高配 overflow:hidden 是设计本身' }
@@ -26,7 +26,6 @@ export function 收集样式文件(根) {
     }
   };
   走(join(根, 'client'));
-  走(join(根, 'SlopNewYork', 'css'));
   try { if (statSync(join(根, 'index.html')).isFile()) 结果.push(join(根, 'index.html')); } catch { void 0; }
   return 结果.sort();
 }
@@ -64,7 +63,7 @@ function 去注释(文本) {
 }
 
 function 取样式片段(文件, 原文) {
-  if (!文件.endsWith('.html')) return [{ 文本: 原文, 基行: 1 }];
+  if (!文件.endsWith('.html') && !文件.endsWith('.vue')) return [{ 文本: 原文, 基行: 1 }];
   const 片段 = [];
   const 正则 = /<style[^>]*>([\s\S]*?)<\/style>/g;
   let 匹;
@@ -270,7 +269,7 @@ export function 扫描字号行盒({ 根 = process.cwd(), 文件集 = null } = {
   const 文件列表 = 文件集 ?? 收集样式文件(根);
   const 令牌 = new Map();
   const 块集 = [];
-  const 统计 = { css文件: 0, html样式块: 0, 脚本文件: 0 };
+  const 统计 = { css文件: 0, html样式块: 0, vue样式块: 0, 脚本文件: 0 };
   for (const 文件 of 文件列表) {
     const 原文 = readFileSync(文件, 'utf8');
     const 严格 = /\.[tj]s$/.test(文件);
@@ -281,6 +280,7 @@ export function 扫描字号行盒({ 根 = process.cwd(), 文件集 = null } = {
       const 行号 = 行号器(文本, 片段.基行);
       const 相对 = relative(根, 文件).split('\\').join('/');
       if (文件.endsWith('.html')) 统计.html样式块 += 1;
+      if (文件.endsWith('.vue')) 统计.vue样式块 += 1;
       for (const 一个 of 解析块(文本, 行号, 相对)) {
         if (!是样式块(一个, 严格)) continue;
         块集.push(一个);
@@ -314,7 +314,7 @@ const 是被直接运行 = process.argv[1] && import.meta.url === pathToFileURL(
 if (是被直接运行) {
   const 结果 = 扫描字号行盒({ 根: process.cwd() });
   const 清单 = 违例清单(结果);
-  console.log(`CSS 文件 ${结果.统计.css文件} 个，index.html 样式块 ${结果.统计.html样式块} 段，脚本文件 ${结果.统计.脚本文件} 个`);
+  console.log(`CSS 文件 ${结果.统计.css文件} 个，index.html 样式块 ${结果.统计.html样式块} 段，Vue 样式块 ${结果.统计.vue样式块} 段，脚本文件 ${结果.统计.脚本文件} 个`);
   console.log(`规则 ${结果.统计.规则数} 条，带行高 ${结果.统计.含行高} 条（显式 ${结果.统计.行高来源.声明} / 简写 ${结果.统计.行高来源.简写}），令牌 ${结果.统计.令牌} 个，违例 ${结果.违例.length} 条，定高文字容器 ${结果.统计.定高容器} 条`);
   for (const 行 of 清单) console.log(行);
   process.exit(清单.length ? 1 : 0);

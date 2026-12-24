@@ -172,10 +172,16 @@ test('储物_离开载具后内容仍在', () => {
   const 车 = 内部载具(房间, 'car-1');
   就位(房间, 'p1', 车.position);
   房间.动作('p1', 'enter', 'car-1');
+  assert.equal(房间.玩家.get('p1')?.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  for (let 序 = 0; 序 < 24; 序 += 1) 房间.推进(0.05);
+  assert.equal(房间.玩家.get('p1')?.vehicleId, 'car-1', '上车编排结束才坐进载具');
   房间.动作('p1', 'storage:open', 'car-1');
   房间.动作('p1', 'storage:put', 'food', 4);
   房间.动作('p1', 'storage:close');
   房间.动作('p1', 'exit');
+  assert.equal(房间.玩家.get('p1')?.vehicleId, 'car-1', '下车编排期间仍留在车上');
+  for (let 序 = 0; 序 < 24; 序 += 1) 房间.推进(0.05);
+  assert.equal(房间.玩家.get('p1')?.vehicleId, null, '下车编排结束才提交 vehicleId=null');
   就位(房间, 'p1', 内部载具(房间, 'car-1').position);
   房间.动作('p1', 'storage:open', 'car-1');
   assert.equal(房间.储物状态('p1')?.总件数, 4);
@@ -188,6 +194,9 @@ test('储物_载具报废把货物转到玩家背包_装不下留在车里', () 
   const 车 = 内部载具(房间, 'car-1');
   就位(房间, 'p1', 车.position);
   房间.动作('p1', 'enter', 'car-1');
+  assert.equal(房间.玩家.get('p1')?.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  for (let 序 = 0; 序 < 24; 序 += 1) 房间.推进(0.05);
+  assert.equal(房间.玩家.get('p1')?.vehicleId, 'car-1', '上车编排结束才坐进载具');
   房间.动作('p1', 'storage:open', 'car-1');
   房间.动作('p1', 'storage:put', 'food', 5);
   玩家.物品栏 = { 槽: [{ 物品id: 'food', 数量: 10 }], 修订: 5 };

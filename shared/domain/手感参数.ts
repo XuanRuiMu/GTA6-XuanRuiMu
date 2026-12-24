@@ -93,7 +93,15 @@ export type 事件种类 =
   | 'mission'
   | 'missionStart'
   | 'missionFailed'
-  | 'pickup';
+  | 'pickup'
+  | 'hitHeavy'
+  | 'block'
+  | 'perfectBlock'
+  | 'hurt'
+  | 'carjack'
+  | 'missionUpdate'
+  | 'achievement'
+  | 'wanted';
 
 export type 事件音量定义 = Readonly<{ 分组: 音量分组; 层级: number; 最长: number }>;
 
@@ -117,7 +125,15 @@ export const 事件音量表: Readonly<Record<事件种类, 事件音量定义>>
   mission: Object.freeze({ 分组: '事件' as const, 层级: 0.30, 最长: 1.8 }),
   missionStart: Object.freeze({ 分组: '事件' as const, 层级: 0.24, 最长: 0.9 }),
   missionFailed: Object.freeze({ 分组: '事件' as const, 层级: 0.28, 最长: 1.3 }),
-  pickup: Object.freeze({ 分组: '事件' as const, 层级: 0.16, 最长: 0.7 })
+  pickup: Object.freeze({ 分组: '事件' as const, 层级: 0.16, 最长: 0.7 }),
+  hitHeavy: Object.freeze({ 分组: '事件' as const, 层级: 0.34, 最长: 0.5 }),
+  block: Object.freeze({ 分组: '事件' as const, 层级: 0.22, 最长: 0.4 }),
+  perfectBlock: Object.freeze({ 分组: '事件' as const, 层级: 0.28, 最长: 0.6 }),
+  hurt: Object.freeze({ 分组: '事件' as const, 层级: 0.26, 最长: 0.4 }),
+  carjack: Object.freeze({ 分组: '事件' as const, 层级: 0.32, 最长: 0.8 }),
+  missionUpdate: Object.freeze({ 分组: '事件' as const, 层级: 0.14, 最长: 0.5 }),
+  achievement: Object.freeze({ 分组: '事件' as const, 层级: 0.26, 最长: 1.4 }),
+  wanted: Object.freeze({ 分组: '事件' as const, 层级: 0.24, 最长: 1.0 })
 });
 
 export const 事件种类清单: readonly 事件种类[] = Object.freeze(Object.keys(事件音量表) as 事件种类[]);

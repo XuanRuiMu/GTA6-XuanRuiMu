@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 世界房间 } from '../../server/world/世界房间.js';
-import { 是水域坐标, 水面高度, 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
+import { 是水域坐标, 水面高度, 目的地注册表, 解析目的地 } from '../../shared/domain/罪恶都市世界.js';
 
 type 载具条目 = { id: string; position: { x: number; y: number; z: number }; heading: number; variant: string; seats?: number };
 type 房间内部 = { 车辆: Map<string, 载具条目> };
@@ -48,10 +48,12 @@ test('船只可达_船的下发半径覆盖海滨与机场两个点位', () => {
   房间.加入('海滨', '观察者', null);
   const 玩家 = 房间.玩家.get('海滨');
   assert.ok(玩家);
-  玩家.position = { x: -1858.3, y: 0, z: -2986.6 };
+  const 海滨 = 解析目的地('haibin')!;
+  玩家.position = { x: 海滨.x, y: 0, z: 海滨.z };
   const 快照船 = 房间.快照('海滨').entities.filter(实体 => 实体.kind === 'vehicle' && 实体.variant === 'boat').map(实体 => 实体.id);
   assert.ok(快照船.includes('boat-1'), '站在海滨传送点看不到船');
-  玩家.position = { x: -1683.2, y: 0, z: -5269 };
+  const 机场 = 解析目的地('jichang')!;
+  玩家.position = { x: 机场.x, y: 0, z: 机场.z };
   const 机场船 = 房间.快照('海滨').entities.filter(实体 => 实体.kind === 'vehicle' && 实体.variant === 'boat').map(实体 => 实体.id);
   assert.ok(机场船.includes('boat-2'), '站在机场传送点看不到船');
 });

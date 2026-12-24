@@ -1,7 +1,10 @@
+import { 室内场所坐标表 } from './世界锚点派生.js';
+
 export type 赌场游戏 = 'blackjack' | 'roulette' | 'slots';
 export type 赌场结果 = { gameId: 赌场游戏; won: boolean; delta: number; balance: number; outcome: string; roundId: string };
 export const 赌桌限额: Readonly<Record<赌场游戏, { minimum: number; maximum: number }>> = Object.freeze({ blackjack: Object.freeze({ minimum: 10, maximum: 5000 }), roulette: Object.freeze({ minimum: 10, maximum: 5000 }), slots: Object.freeze({ minimum: 10, maximum: 1000 }) });
-export const 赌场锚点 = Object.freeze({ x: -296, z: -626.9, 半径: 15 });
+const 赌场大厅 = 室内场所坐标表['yu-le-du-chang-da-ting'];
+export const 赌场锚点 = Object.freeze({ x: 赌场大厅.锚点.x, z: 赌场大厅.锚点.z, 半径: 15 });
 const 限额 = 赌桌限额;
 
 export class 赌场领域 {

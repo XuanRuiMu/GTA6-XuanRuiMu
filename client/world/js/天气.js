@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
+import { attribute, float, min } from 'three/tsl';
 import { 注册每帧回调 } from './帧回调.js';
+import { 刷新间隔毫秒, 建节拍闸 } from './分帧调度.js';
 import {
   插值天气参数,
   过渡时长秒,
@@ -103,6 +105,8 @@ class 天气系统 {
     this.建水洼();
     this.场景.add(this.水洼组);
     this.随机 = 创建随机数(this.种子);
+    this.天气节拍 = 建节拍闸(刷新间隔毫秒.天气);
+    this.天气累计秒 = 0;
     this.取消回调 = 注册每帧回调((dt) => this.每帧(dt));
   }
 
@@ -145,24 +149,46 @@ class 天气系统 {
   建水洼() {
     const 几何 = new THREE.CircleGeometry(1, 14);
     几何.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 水洼池容量; i++) {
-      const 材质 = new THREE.MeshStandardNodeMaterial({
-        color: 0x1d2a33,
-        roughness: 0.08,
-        metalness: 0.35,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2
-      });
-      const 网格 = new THREE.Mesh(几何, 材质);
-      网格.visible = false;
-      网格.name = `水洼-${i}`;
-      this.水洼组.add(网格);
-      this.水洼表.push({ 网格, 水洼: 0 });
-    }
+    this.水洼湿度 = new THREE.InstancedBufferAttribute(new Float32Array(水洼池容量), 1);
+    this.水洼湿度.setUsage(THREE.DynamicDrawUsage);
+    几何.setAttribute('水洼湿度', this.水洼湿度);
+    const 材质 = new THREE.MeshStandardNodeMaterial({
+      color: 0x1d2a33,
+      roughness: 0.08,
+      metalness: 0.35,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
+    });
+    const 湿度 = attribute('水洼湿度', 'float');
+    材质.opacityNode = min(float(0.62), 湿度.mul(0.5).add(0.12));
+    const 网格 = new THREE.InstancedMesh(几何, 材质, 水洼池容量);
+    网格.name = '水洼';
+    网格.count = 0;
+    网格.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    网格.frustumCulled = false;
+    this.水洼网格 = 网格;
+    this.水洼矩阵 = new THREE.Matrix4();
+    this.水洼四元 = new THREE.Quaternion();
+    this.水洼位置 = new THREE.Vector3();
+    this.水洼尺度 = new THREE.Vector3();
+    this.水洼轴 = new THREE.Vector3(0, 1, 0);
+    this.水洼可见数 = 0;
+    this.水洼组.add(网格);
+    for (let i = 0; i < 水洼池容量; i++) this.水洼表.push({ 水洼: 0, 可见: false, x: 0, y: -50, z: 0, 旋转: 0, 缩X: 0, 缩Z: 0 });
+  }
+
+  写水洼实例(序) {
+    const 项 = this.水洼表[序];
+    this.水洼四元.setFromAxisAngle(this.水洼轴, 项.旋转);
+    this.水洼位置.set(项.x, 项.y, 项.z);
+    this.水洼尺度.set(项.可见 ? 项.缩X : 0, 1, 项.可见 ? 项.缩Z : 0);
+    this.水洼矩阵.compose(this.水洼位置, this.水洼四元, this.水洼尺度);
+    this.水洼网格.setMatrixAt(序, this.水洼矩阵);
+    this.水洼湿度.array[序] = 项.可见 ? 项.水洼 : 0;
   }
 
   重设雨滴(滴, 位置, 飓风强度) {
@@ -244,32 +270,45 @@ class 天气系统 {
     this.水洼计时 -= dt;
     const 移动 = !Number.isFinite(this.水洼锚点.x) || Math.hypot(位置.x - this.水洼锚点.x, 位置.z - this.水洼锚点.z) > 水洼重布半径米;
     if (this.水洼计时 > 0 && !移动) {
-      for (const 项 of this.水洼表) {
-        if (!项.网格.visible) continue;
-        项.网格.material.opacity = Math.min(0.62, 0.12 + 项.水洼 * 0.5);
+      let 变 = false;
+      for (let i = 0; i < this.水洼表.length; i++) {
+        const 项 = this.水洼表[i];
+        if (!项.可见) continue;
+        this.水洼湿度.array[i] = 项.水洼;
+        变 = true;
       }
+      if (变) this.水洼湿度.needsUpdate = true;
       return;
     }
     this.水洼计时 = 水洼重布间隔秒;
     this.水洼锚点 = { x: 位置.x, z: 位置.z };
     const 地面Y = 取地面高度(位置);
     const 随机 = this.随机;
-    for (const 项 of this.水洼表) {
+    let 可见数 = 0;
+    for (let i = 0; i < this.水洼表.length; i++) {
+      const 项 = this.水洼表[i];
       const 角度 = 随机() * Math.PI * 2;
       const 半径 = Math.sqrt(随机()) * 水洼布放半径米;
       const x = 位置.x + Math.cos(角度) * 半径;
       const z = 位置.z + Math.sin(角度) * 半径;
       项.水洼 = this.点水洼(x, z);
-      if (项.水洼 < 水洼显示阈值) {
-        项.网格.visible = false;
-        continue;
+      项.可见 = 项.水洼 >= 水洼显示阈值;
+      if (项.可见) {
+        可见数 += 1;
+        项.x = x;
+        项.z = z;
+        项.y = 地面Y + 0.012 + 随机() * 0.004;
+        项.旋转 = 随机() * Math.PI;
+        项.缩X = 0.8 + 随机() * 2.6;
+        项.缩Z = 0.5 + 随机() * 1.7;
       }
-      项.网格.visible = true;
-      项.网格.position.set(x, 地面Y + 0.012 + 随机() * 0.004, z);
-      项.网格.rotation.y = 随机() * Math.PI;
-      项.网格.scale.set(0.8 + 随机() * 2.6, 1, 0.5 + 随机() * 1.7);
-      项.网格.material.opacity = Math.min(0.62, 0.12 + 项.水洼 * 0.5);
+      this.写水洼实例(i);
     }
+    this.水洼可见数 = 可见数;
+    this.水洼网格.count = this.水洼表.length;
+    this.水洼网格.instanceMatrix.needsUpdate = true;
+    this.水洼湿度.needsUpdate = true;
+    this.水洼网格.visible = 可见数 > 0;
   }
 
   点水洼(x, z) {
@@ -285,6 +324,14 @@ class 天气系统 {
   每帧(dt) {
     const 步长 = Math.max(0, Math.min(0.5, Number(dt) || 0));
     if (步长 <= 0) return;
+    this.天气累计秒 += 步长;
+    if (!this.天气节拍.就绪()) return;
+    const 节拍步长 = Math.min(0.5, this.天气累计秒);
+    this.天气累计秒 = 0;
+    return this.推进天气(节拍步长);
+  }
+
+  推进天气(步长) {
     this.读取权威(步长);
     const 位置 = this.取位置();
     this.更新区域目标();
@@ -524,7 +571,7 @@ class 天气系统 {
   }
 
   取水洼数() {
-    return this.水洼表.filter(项 => 项.网格.visible).length;
+    return this.水洼可见数 ?? 0;
   }
 
   释放() {
@@ -535,9 +582,12 @@ class 天气系统 {
       this.雨网格.material.dispose();
     }
     this.场景.remove(this.水洼组);
-    for (const 项 of this.水洼表) {
-      this.水洼组.remove(项.网格);
-      项.网格.material.dispose();
+    if (this.水洼网格) {
+      this.水洼组.remove(this.水洼网格);
+      this.水洼网格.geometry?.dispose?.();
+      this.水洼网格.material?.dispose?.();
+      this.水洼网格.dispose?.();
+      this.水洼网格 = null;
     }
     this.水洼表 = [];
   }

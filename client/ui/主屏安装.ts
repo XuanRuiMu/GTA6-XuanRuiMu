@@ -130,7 +130,15 @@ export function 安装主屏提示(): void {
   if (已提示过()) return;
   if (document.getElementById('主屏安装提示')) return;
   if (!世界已进入()) {
-    window.addEventListener('leonida:world-ready', () => window.setTimeout(安装主屏提示, 0), { once: true });
+    let 剩余 = 40;
+    const 重试 = (): void => {
+      if (已提示过() || document.getElementById('主屏安装提示')) return;
+      if (世界已进入()) { 安装主屏提示(); return; }
+      剩余 -= 1;
+      if (剩余 > 0) window.setTimeout(重试, 500);
+    };
+    window.addEventListener('leonida:world-ready', 重试, { once: true });
+    window.addEventListener('leonida:player-ready', 重试, { once: true });
     return;
   }
   标记已提示();

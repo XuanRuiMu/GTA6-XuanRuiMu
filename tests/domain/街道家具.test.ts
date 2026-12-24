@@ -161,11 +161,11 @@ test('零商业权重时不出现依赖立面的形态', () => {
   assert.ok(类型 !== '立牌' && 类型 !== '遮阳篷' && 类型 !== '霓虹招牌', `${类型}`);
 });
 
-test('街边家具源码只允许霓虹批次自发光', async () => {
+test('街边家具源码只允许灯箱批次无光照且无自发光', async () => {
   const { readFile } = await import('node:fs/promises');
   const 源码 = await readFile(new URL('../../client/world/js/街道家具.js', import.meta.url), 'utf8');
-  const 无光照材质 = 源码.match(/MeshBasicNodeMaterial/g) ?? [];
-  assert.equal(无光照材质.length, 1, '只允许霓虹使用无光照材质');
+  const 无光照材质 = 源码.match(/new THREE\.MeshBasic(?:Node)?Material\(/g) ?? [];
+  assert.equal(无光照材质.length, 1, '只允许摊位灯使用无光照材质');
   assert.ok(!/植被|树冠|绿化材质/.test(源码), '街道家具不得写植被材质');
   assert.ok(!/emissive/.test(源码), '街道家具不得使用自发光属性');
 });

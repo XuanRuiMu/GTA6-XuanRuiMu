@@ -14,6 +14,7 @@ import { 安装输入设备切换 } from './ui/输入提示.js';
 import { 读取手柄映射 } from './ui/手柄映射.js';
 import { 安装竖屏闸门 } from './ui/竖屏闸门.js';
 import { 安装设置入口 } from './ui/设置入口.js';
+import { 编排画面启动 } from './ui/框架/挂载链.js';
 import { 初始化外观, 初始化可访问性 } from './ui/主题.js';
 import { 安装桌面版推荐 } from './ui/桌面版推荐.js';
 import { 注册离线缓存 } from './ui/离线缓存.js';
@@ -24,6 +25,7 @@ import * as 意图 from './input/意图.js';
 import { 安装键盘输入 } from './input/设备/键盘.js';
 import { 族有贴图, 取贴图相对路径, 图集名表, 取图集相对路径, type 贴图族名, type 贴图种类名 } from '../shared/domain/材质族.js';
 import { 资源地址 } from '../shared/domain/资源地址.js';
+import { 记录静默异常 } from '../shared/domain/静默异常.js';
 
 const 加载编排 = Object.freeze({
   空闲延迟毫秒: 1200,
@@ -38,6 +40,7 @@ let 手机: 手机系统 | null = null;
 let 经济入口: 经济交互 | null = null;
 let 设置引导: 设置与引导 | null = null;
 let 界面载入: Promise<void> | null = null;
+let 界面框架载入: Promise<void> | null = null;
 let 世界已启动 = false;
 let 世界已停止 = false;
 let 远端角色: 多人角色 | null = null;
@@ -81,6 +84,18 @@ function 确保游戏界面(): Promise<void> {
     console.error('GAME_UI_MODULE_LOAD_FAILED', 错误);
   });
   return 界面载入;
+}
+
+function 确保界面框架(): Promise<void> {
+  if (界面框架载入) return 界面框架载入;
+  界面框架载入 = import('./ui/框架/界面挂载.js')
+    .then((模块) => 模块.挂载界面框架())
+    .catch((错误) => { 界面框架载入 = null; throw 错误; });
+  return 界面框架载入;
+}
+
+function 等待界面框架(): Promise<void> {
+  return 确保界面框架().catch((错误) => { 记录静默异常('界面', '界面框架预取失败', 错误, { 频控: 1 }); });
 }
 
 function 空闲执行(回调: () => void): void {
@@ -182,16 +197,21 @@ async function 启动世界(): Promise<void> {
 
 安装竖屏闸门();
 安装设置入口();
+const 启动画面 = 编排画面启动({
+  确保框架: 确保界面框架,
+  确保游戏界面,
+  启动世界: () => { void 启动世界(); return Promise.resolve(); },
+  记录错误: (标签, 错误) => console.error(标签, 错误)
+});
 window.addEventListener('leonida:authenticated', () => {
   世界已停止 = false;
-  void 确保游戏界面();
-  void 启动世界();
+  void 启动画面();
 });
 let 手机待打开 = false;
 window.addEventListener('leonida:phone', () => {
   if (手机) return;
   手机待打开 = true;
-  void 确保游戏界面().then(() => {
+  等待界面框架().then(() => 确保游戏界面()).then(() => {
     if (!手机待打开 || !手机) return;
     手机待打开 = false;
     window.dispatchEvent(new Event('leonida:phone'));
@@ -201,7 +221,7 @@ let 设置待打开 = false;
 window.addEventListener('leonida:settings', () => {
   if (设置引导) return;
   设置待打开 = true;
-  void 确保游戏界面().then(() => {
+  等待界面框架().then(() => 确保游戏界面()).then(() => {
     if (!设置待打开 || !设置引导) return;
     设置待打开 = false;
     window.dispatchEvent(new Event('leonida:settings'));
@@ -210,7 +230,7 @@ window.addEventListener('leonida:settings', () => {
 初始化界面();
 初始化画质();
 预取街面资源();
-空闲执行(() => { void 确保游戏界面(); });
+空闲执行(() => { void 确保界面框架().then(() => 确保游戏界面()).catch((错误) => { 记录静默异常('界面', '界面框架预取失败', 错误, { 频控: 1 }); }); });
 
 function 设置暂停(来源: 'menu' | 'phone' | 'map' | 'pause', 暂停: boolean): void {
   if (暂停) 暂停来源 = 来源;
@@ -254,8 +274,6 @@ const 启动 = async () => {
   document.getElementById('btn-phone')?.addEventListener('click', () => window.dispatchEvent(new Event('leonida:phone')));
   document.getElementById('pause-map')?.addEventListener('click', () => { 切换暂停(false); window.dispatchEvent(new Event('leonida:map-request')); });
   document.getElementById('phone-close')?.addEventListener('click', () => window.dispatchEvent(new Event('leonida:menu-close')));
-  document.getElementById('respawn-button')?.addEventListener('click', () => window.__leonidaWorld?.发送动作('player:respawn'));
-  document.getElementById('social-close')?.addEventListener('click', () => { document.getElementById('social-panel')?.classList.add('hidden'); window.dispatchEvent(new Event('leonida:map-close')); });
 };
 const 开始启动 = (): void => { void 启动(); };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', 开始启动, { once: true }); else 开始启动();

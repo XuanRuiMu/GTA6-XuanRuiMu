@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
 import {
   建执行条目, 推进编排, 由快照反推, 司机姿态, 伤害飘字配色, 伤害飘字文本, 片段名,
-  注册司机姿态通道, 反馈执行器, 动作姿态挂点, 司机姿态片段
+  注册司机姿态通道, 反馈执行器, 动作姿态挂点, 司机姿态片段, 司机姿态默认毫秒
 } from '../../client/world/js/反馈执行器.js';
 import { 编排目录表, 编排当前阶段 } from '../../shared/domain/动作编排.js';
 import { 飘字缩放, 锚定屏幕位置, 锚定最小缩放, 锚定最大缩放 } from '../../client/world/js/世界飘字.js';
@@ -182,6 +182,17 @@ test('执行器_拽司机把司机姿态派到通道并带世界点', () => {
   注销();
 });
 
+test('执行器_拽司机姿态透传座位点且时长压到六百毫秒', () => {
+  assert.equal(司机姿态默认毫秒, 600);
+  const 姿态 = 司机姿态({ type: 'vehicle:carjacked', actorId: '自己', targetId: '司机-7', payload: { x: 30.2, z: -12.8, vehicleId: '车-3', 座位点: { x: 29.4, z: -12.1 } } });
+  assert.ok(姿态);
+  assert.equal(姿态.时长毫秒, 600);
+  assert.deepEqual(姿态.座位点, { x: 29.4, z: -12.1 });
+  assert.deepEqual(姿态.车辆点, undefined);
+  const 无座 = 司机姿态({ type: 'vehicle:carjacked', actorId: '自己', targetId: '司机-7', payload: { x: 30.2, z: -12.8, vehicleId: '车-3' } });
+  assert.equal(无座?.座位点, undefined);
+});
+
 test('执行器_别人抢车不驱动本机司机姿态且无关事件被忽略', () => {
   const { 执行器, 通道记录, 注销 } = 造执行器({ 现在: 10 });
   assert.equal(执行器.处理世界事件({ type: 'vehicle:carjacked', actorId: '别人', targetId: '司机-1', payload: { x: 1, z: 1 } }), null);
@@ -224,15 +235,16 @@ test('世界客户端源码_编排事件与伤害飘字已派发', () => {
   assert.ok(源码.includes("'leonida:action-resolved'"));
   assert.ok(源码.includes('payload: event.payload, actorId: event.actorId, targetId: event.targetId'));
   assert.ok(源码.includes("'leonida:damage-number'"));
-  assert.ok(源码.includes("'leonida:anchor-text'"));
+  assert.ok(源码.includes("'leonida:melee-perfect'"));
+  assert.ok(源码.includes("'leonida:melee-execute'"));
 });
 
 test('世界客户端源码_通知全部走分层_系统错误才回退横幅', () => {
   const 源码 = readFileSync(new URL('../../client/gameplay/世界客户端.ts', import.meta.url), 'utf8');
   assert.ok(!源码.includes('闪烁提示'), '一刀切横幅调用点必须清零');
-  assert.ok(源码.includes("if (投递) return;"), '分层落槽成功即不得再写横幅');
-  assert.ok(源码.includes("private 分层提示(类别: 反馈类别, value: string)"));
-  assert.ok(源码.includes('this.HUD?.显示分层?.(类别, value)'));
+  assert.ok(源码.includes('if (this.HUD?.显示分层) {'), '有 HUD 时一律走分层，不得回退横幅');
+  assert.ok(源码.includes('this.HUD.显示分层(类别, value, 归一选项);'));
+  assert.ok(源码.includes('private 分层提示(类别: 反馈类别, value: string, 选项:'));
   const 系统错误数 = 源码.split("分层提示('系统错误'").length - 1;
   assert.ok(系统错误数 >= 4, '错误类必须进系统通道');
   const 分层数 = 源码.split('分层提示(').length - 1;
@@ -241,12 +253,21 @@ test('世界客户端源码_通知全部走分层_系统错误才回退横幅', 
 
 test('主入口源码_挥拳不再直写 fire 片段', () => {
   const 源码 = readFileSync(new URL('../../client/world/js/主入口.js', import.meta.url), 'utf8');
-  const 拳段 = 源码.slice(源码.indexOf("window.addEventListener('leonida:punch'"), 源码.indexOf('const 近战音效事件表'));
+  const 拳段 = 源码.slice(源码.indexOf("window.addEventListener('leonida:punch'"), 源码.indexOf('const 近战意图协议表'));
   assert.ok(拳段.length > 0);
   assert.ok(!拳段.includes('播放上半身'), '挥拳不得再直写上半身片段');
   assert.ok(源码.includes('new 反馈执行器('));
   assert.ok(源码.includes('动作执行器.安装()'));
   assert.ok(源码.includes('注册每帧回调(() => 动作执行器.每帧())'));
+});
+
+test('主入口源码_近战材质音与收藏拾取已去重_反馈音效唯一owner', () => {
+  const 源码 = readFileSync(new URL('../../client/world/js/主入口.js', import.meta.url), 'utf8');
+  assert.ok(!源码.includes('近战音效事件表'), '近战材质音监听表应移除');
+  assert.ok(!源码.includes('audioSystem.子弹命中'), '近战材质音不得与反馈音效叠加');
+  assert.ok(源码.includes("new CustomEvent('leonida:bullet-impact'"), '枪械命中表面事件仍应保留');
+  assert.ok(!源码.includes("类型 === 'collection:found') audioSystem.拾取()"), '收藏发现不得与反馈 signal 双音');
+  assert.ok(源码.includes("类型 === 'player:damaged') 射击反馈系统.受击()"), '受击红闪与震动仍由主入口负责');
 });
 
 test('程序化动作_司机被拽出姿态已落库且不循环', () => {
@@ -276,4 +297,76 @@ test('姿态挂点名与远端编排共用同一模块', () => {
   const 源码 = readFileSync(new URL('../../client/gameplay/多人角色.ts', import.meta.url), 'utf8');
   assert.ok(源码.includes("'leonida:action-started'"));
   assert.ok(源码.includes('建执行条目'));
+});
+
+test('彩蛋呈现源码_全部走帮助卡且无顶部飘字', () => {
+  const 源码 = readFileSync(new URL('../../client/world/js/彩蛋呈现.js', import.meta.url), 'utf8');
+  assert.ok(源码.includes("export function 彩蛋帮助(文本, 说明 = '')"));
+  assert.ok(源码.includes("界面.显示分层('彩蛋支线', 文案, { 说明: 说明 || 取文本('设置.通知.帮助文本.说明') })"));
+  assert.equal(源码.includes('世界飘字'), false, '彩蛋不得再走顶部药丸');
+  assert.equal((源码.match(/彩蛋帮助\(取文本\(/g) ?? []).length, 14);
+  const 具体说明 = 源码.match(/彩蛋帮助\(取文本\('[^']+'\), 取文本\('提示\.彩蛋\.说明\.[^']+'\)\)/g) ?? [];
+  assert.equal(具体说明.length, 14, '14 处彩蛋帮助必须逐条传具体说明');
+  assert.equal(源码.includes("彩蛋帮助(取文本('提示.密码键盘.确认'))"), false, '不得再使用无说明的通用回退调用');
+});
+
+test('抢劫交互源码_收藏完成走卡片且不重复飘字', () => {
+  const 源码 = readFileSync(new URL('../../client/world/js/抢劫交互.js', import.meta.url), 'utf8');
+  assert.ok(源码.includes("世界飘字(完整, { 位置: '上方', 强调: true, 副标题: 说明, 时长毫秒: 4200 })"));
+  assert.equal((源码.match(/世界飘字\(/g) ?? []).length, 1, '收藏发现由世界客户端世界锚定，交互层不得再飘字');
+  assert.ok(源码.includes("播放收藏完成(副标题 = '')"));
+});
+
+test('世界客户端源码_反馈监听清理与红闪伤害换座被擒挣脱说明', () => {
+  const 源码 = readFileSync(new URL('../../client/gameplay/世界客户端.ts', import.meta.url), 'utf8');
+  assert.ok(源码.includes("window.removeEventListener('leonida:feedback', this.处理反馈冲击)"));
+  assert.ok(源码.includes('反馈?.红闪?.()'));
+  assert.ok(源码.includes('伤害: 数字(event.payload?.伤害)'));
+  assert.ok(源码.includes("this.HUD.显示字幕('', 取文本(this.换座文本键(规范化座位(event.payload?.座位), '提示')), 1200)"), '换座提示按座位 id 取本地化文案');
+  assert.ok(源码.includes("this.分层提示('被擒', 取文本('战斗.近战.被擒')"));
+  assert.ok(源码.includes("this.分层提示('挣脱', 取文本('战斗.近战.挣脱提示')"));
+  assert.ok(源码.includes('说明: 进度'));
+  assert.ok(源码.includes("说明: 取文本('设置.通知.帮助文本.说明')"));
+  assert.ok(源码.includes('private 抢劫世界点()'));
+  assert.ok(源码.includes('private 自身世界点()'));
+});
+
+test('游戏HUD源码_反馈监听只对非轻冲击非受击走震动分级', () => {
+  const 源码 = readFileSync(new URL('../../client/ui/游戏HUD.ts', import.meta.url), 'utf8');
+  assert.ok(源码.includes("if (轻冲击适用(投递.类别) || 投递.类别 === '受击') return;"));
+  assert.ok(源码.includes("相机.震动分级('碰撞', Number(投递.镜头.震动) || 0)"));
+  assert.equal(源码.includes('相机.轻冲击'), false, '轻冲击只由世界客户端单源触发');
+});
+
+test('世界飘字源码_锚定最短两百毫秒且静默异常记录', () => {
+  const 源码 = readFileSync(new URL('../../client/world/js/世界飘字.js', import.meta.url), 'utf8');
+  assert.ok(源码.includes('Math.max(200, Math.min(4000, Number(选项.时长毫秒) || 1200))'));
+  assert.ok(源码.includes("记录静默异常('界面', '读取画质档失败'"));
+  assert.ok(源码.includes("记录静默异常('界面', '读取减少动效失败'"));
+  assert.ok(源码.includes("记录静默异常('界面', '读取帮助文本开关失败'"));
+  assert.equal(/catch\s*\{/.test(源码), false, 'catch 必须记录');
+});
+
+test('任务演出源码_任务开始音效与失败卡三点二秒且无死事件', () => {
+  const 源码 = readFileSync(new URL('../../client/world/js/任务演出.js', import.meta.url), 'utf8');
+  assert.ok(源码.includes("this.音频?.单次?.('missionStart', null, { intensity: 0.9 })"));
+  assert.ok(源码.includes("{ ...任务失败演出, 横幅秒: 3.2 }"));
+  assert.equal(源码.includes('objective-changed'), false);
+  assert.equal(源码.includes('提示目标变化'), false);
+});
+
+test('成就面板源码_角标三秒且静默异常记录', () => {
+  const 源码 = readFileSync(new URL('../../client/ui/成就面板.ts', import.meta.url), 'utf8');
+  assert.ok(源码.includes('export const 角标显示毫秒 = 3000;'));
+  assert.ok(源码.includes("记录静默异常('界面', '成就音效失败'"));
+  assert.equal(源码.includes('catch { void 0; }'), false);
+  assert.equal(源码.includes('成就样式'), false);
+});
+
+test('射击反馈源码_红闪不带震动', () => {
+  const 源码 = readFileSync(new URL('../../client/world/js/射击反馈.js', import.meta.url), 'utf8');
+  const 红闪 = 源码.slice(源码.indexOf('  红闪() {'), 源码.indexOf('  受击() {'));
+  assert.ok(红闪.includes('this.红边起始 = this.时钟;'));
+  assert.equal(红闪.includes('震动'), false, '红闪不得带相机震动');
+  assert.match(源码, /受击\(\) \{\s+this\.红闪\(\);/);
 });

@@ -1,6 +1,6 @@
 import { 动效曲线令牌, 动效时长令牌, 播放动效 } from './动效偏好.js';
 
-export type 下拉选项 = { 值: string; 文案: string; 禁用?: boolean };
+export type 下拉选项 = { 值: string; 文案: string; 代号?: string; 禁用?: boolean };
 
 export type 下拉搜索参数 = {
   占位: string;
@@ -22,6 +22,8 @@ export type 自绘下拉参数 = {
   外部触发器?: HTMLElement;
   遮罩?: boolean;
   最大高上限?: number;
+  动效?: boolean;
+  宽度下限?: number;
 };
 
 export type 自绘下拉控制器 = {
@@ -296,7 +298,17 @@ export function 创建自绘下拉(参数: 自绘下拉参数): 自绘下拉控�
       元素.setAttribute('role', 'option');
       元素.setAttribute('aria-selected', String(项.值 === 当前值));
       if (项.禁用) 元素.setAttribute('aria-disabled', 'true');
-      元素.textContent = 项.文案;
+      if (项.代号 === undefined) {
+        元素.textContent = 项.文案;
+      } else {
+        const 号 = document.createElement('span');
+        号.className = `${皮肤}-选项-号`;
+        号.textContent = 项.代号;
+        const 名 = document.createElement('span');
+        名.className = `${皮肤}-选项-名`;
+        名.textContent = 项.文案;
+        元素.append(号, 名);
+      }
       元素.addEventListener('click', () => { if (!项.禁用) 选中(项); });
       元素.addEventListener('pointerenter', () => { 高亮设(序, false); });
       子们.push(元素);
@@ -353,6 +365,7 @@ export function 创建自绘下拉(参数: 自绘下拉参数): 自绘下拉控�
     浮层.style.left = `${位置.左}px`;
     浮层.style.top = `${位置.顶}px`;
     浮层.style.maxHeight = `${Math.min(最大高上限, 位置.最大高)}px`;
+    if (参数.宽度下限 !== undefined) 浮层.style.width = `${Math.max(盒.width, 参数.宽度下限)}px`;
     浮层.dataset.方向 = 位置.方向;
   }
 
@@ -393,7 +406,7 @@ export function 创建自绘下拉(参数: 自绘下拉参数): 自绘下拉控�
     定位();
     const 序 = 选项索引(选项们, 参数.取值());
     高亮设(序 >= 0 ? 序 : 边界高亮索引(选项们, false), false);
-    播放进场();
+    if (参数.动效 !== false) 播放进场();
     搜索框?.focus();
   }
 
@@ -416,7 +429,7 @@ export function 创建自绘下拉(参数: 自绘下拉参数): 自绘下拉控�
       旧浮层?.remove();
       旧遮罩?.remove();
     };
-    if (旧浮层) 播放退场(旧浮层, 清理); else 清理();
+    if (旧浮层 && 参数.动效 !== false) 播放退场(旧浮层, 清理); else 清理();
     if (归还焦点) 触发器.focus();
   }
 

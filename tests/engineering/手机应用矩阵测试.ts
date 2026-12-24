@@ -5,6 +5,7 @@ import { 设置语言 } from '../../client/locales/index.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文 } from '../../client/locales/en-US.js';
 import { 镜头预设 } from '../../client/world/js/摄像机.js';
+import { 玻璃引擎 } from '../../client/phone/玻璃.js';
 
 const 界面 = 安装界面模拟();
 const { 手机系统 } = await import('../../client/gameplay/手机系统.js');
@@ -37,6 +38,8 @@ function 回到首页(): void {
   for (let 次数 = 0; 次数 < 40; 次数++) 按键('Escape');
   if (!可见()) 界面.派发({ type: 'leonida:phone' });
   assert.equal(可见(), true, '手机应可见');
+  if (壳().dataset.phoneState === 'lock') 按键('Enter');
+  assert.equal(壳().dataset.phoneState, 'home', '回到首页应处于解锁主屏');
   assert.ok(首页按钮('bank'), '首页应渲染应用网格');
 }
 
@@ -724,4 +727,450 @@ test('矩阵_出行_到达态退出路径都清预约', () => {
   assert.equal(实例.出行历史.length, 前 + 1, '只记一次行程');
   全局.__game = 原;
   界面.世界客户端({});
+});
+
+function 壳(): 假元素 { return 界面.元素('phone-system'); }
+function 壳查(选择器: string): 假元素 | null { return 壳().querySelector(选择器); }
+function 壳全查(选择器: string): 假元素[] { return 壳().querySelectorAll(选择器); }
+function 壳按钮(选择器: string): 假元素 {
+  const 节点 = 壳查(选择器);
+  assert.ok(节点, `壳层缺少 ${选择器}`);
+  return 节点 as 假元素;
+}
+function 重开手机(): void {
+  if (可见()) 界面.元素('phone-close').click();
+  assert.equal(可见(), false, '手机应已关闭');
+  界面.派发({ type: 'leonida:phone' });
+  assert.equal(可见(), true, '手机应重新打开');
+}
+function 解锁(): void {
+  回到首页();
+  if (壳().dataset.phoneState === 'lock') 按键('Enter');
+  assert.equal(壳().dataset.phoneState, 'home');
+}
+function 开控制中心(): void {
+  解锁();
+  壳按钮('[data-phone-shell="cc"]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'cc');
+}
+function 开设置(): void {
+  开控制中心();
+  壳按钮('[data-phone-cc-action="settings"]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'settings');
+}
+
+test('壳_打开先锁屏_回车点击与返回键都能解锁', () => {
+  重开手机();
+  assert.equal(壳().dataset.phoneState, 'lock');
+  assert.ok(壳查('.phone-lock'));
+  assert.ok(内容().querySelector('.phone-grid'), '锁屏下主屏网格仍需渲染');
+  按键('Enter');
+  assert.equal(壳().dataset.phoneState, 'home');
+  重开手机();
+  壳按钮('.phone-lock').click();
+  assert.equal(壳().dataset.phoneState, 'home');
+  重开手机();
+  按键('Escape');
+  assert.equal(可见(), true, '锁屏态 Escape 只解锁不关手机');
+  assert.equal(壳().dataset.phoneState, 'home');
+  重开手机();
+  按键('Space');
+  assert.equal(壳().dataset.phoneState, 'home');
+});
+
+test('壳_设置可关闭先锁屏并持久化', () => {
+  开设置();
+  壳按钮('[data-phone-settings="lock"]').click();
+  assert.equal(壳().dataset.phoneLockEnabled, '0');
+  壳按钮('[data-phone-settings-close]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'none');
+  重开手机();
+  assert.equal(壳().dataset.phoneState, 'home');
+  const 存 = JSON.parse(localStorage.getItem('leonida.phone.shell') ?? '{}') as Record<string, unknown>;
+  assert.equal(存.锁屏, false);
+  开设置();
+  壳按钮('[data-phone-settings="lock"]').click();
+  壳按钮('[data-phone-settings-close]').click();
+  重开手机();
+  assert.equal(壳().dataset.phoneState, 'lock');
+  按键('Enter');
+});
+
+test('壳_控制中心_亮度音量电台手电筒相机锁屏都是真功能', () => {
+  开控制中心();
+  const 亮度 = 壳按钮('[data-phone-slider="brightness"]');
+  亮度.value = '40';
+  亮度.派发({ type: 'input' });
+  assert.equal(壳().dataset.phoneBrightness, '40');
+  const 遮罩 = 壳按钮('.phone-dim');
+  assert.ok(Number(遮罩.style.opacity) > 0);
+  const 音量事件: unknown[] = [];
+  const 窗口 = (globalThis as unknown as { window: { addEventListener: (类型: string, 函数: (事件: { detail?: unknown }) => void) => void } }).window;
+  窗口.addEventListener('leonida:radio-volume', 事件 => 音量事件.push(事件.detail));
+  const 音量 = 壳按钮('[data-phone-slider="volume"]');
+  音量.value = '80';
+  音量.派发({ type: 'input' });
+  assert.deepEqual(音量事件, [0.8]);
+  let 关电台 = 0;
+  窗口.addEventListener('leonida:radio-off', () => { 关电台 += 1; });
+  壳按钮('[data-phone-cc-action="radio-off"]').click();
+  assert.equal(关电台, 1);
+  壳按钮('[data-phone-cc-action="torch"]').click();
+  assert.equal(壳().dataset.phoneTorch, '1');
+  壳按钮('[data-phone-cc-action="torch"]').click();
+  assert.equal(壳().dataset.phoneTorch, '0');
+  壳按钮('[data-phone-cc-action="camera"]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'none');
+  assert.equal(标题(), 中文表['手机.镜头']);
+  开控制中心();
+  壳按钮('[data-phone-cc-action="lock"]').click();
+  assert.equal(壳().dataset.phoneState, 'lock');
+  assert.equal(壳().dataset.phoneOverlay, 'none');
+  按键('Enter');
+  开控制中心();
+  壳按钮('[data-phone-cc-action="settings"]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'settings');
+  壳按钮('[data-phone-settings-close]').click();
+  开控制中心();
+  亮度.value = '100';
+  亮度.派发({ type: 'input' });
+  音量.value = '50';
+  音量.派发({ type: 'input' });
+  壳按钮('[data-phone-shell="cc"]').click();
+});
+
+test('壳_设置面板_壁纸主题少玻璃与持久化', () => {
+  开设置();
+  壳按钮('[data-phone-wallpaper-option="pearl"]').click();
+  assert.equal(壳().dataset.phoneWallpaper, 'pearl');
+  壳按钮('[data-phone-theme-option="light"]').click();
+  assert.equal(壳().dataset.phoneTone, 'light');
+  壳按钮('[data-phone-theme-option="dark"]').click();
+  assert.equal(壳().dataset.phoneTone, 'dark');
+  壳按钮('[data-phone-theme-option="auto"]').click();
+  assert.equal(壳().dataset.phoneTone, 'dark');
+  壳按钮('[data-phone-settings="less-glass"]').click();
+  assert.equal(壳().dataset.phoneLessGlass, '1');
+  壳按钮('[data-phone-settings="less-glass"]').click();
+  assert.equal(壳().dataset.phoneLessGlass, '0');
+  const 存 = JSON.parse(localStorage.getItem('leonida.phone.shell') ?? '{}') as Record<string, unknown>;
+  assert.equal(存.壁纸, 'pearl');
+  assert.equal(存.主题, '自动');
+  壳按钮('[data-phone-settings-close]').click();
+});
+
+test('壳_切换器_最近应用卡片可关闭可切回', () => {
+  打开('bank');
+  打开('weather');
+  assert.equal(标题(), 中文表['手机.天气']);
+  壳按钮('[data-phone-shell="home-indicator"]').click();
+  assert.equal(壳().dataset.phoneState, 'home');
+  assert.equal(壳().dataset.phoneOverlay, 'none');
+  壳按钮('[data-phone-shell="home-indicator"]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'switcher');
+  const 卡 = 壳全查('.phone-sw-card');
+  assert.ok(卡.length >= 2);
+  assert.equal(卡[0].dataset.phoneSwitcherApp, 'weather');
+  壳按钮('[data-phone-switcher-close="weather"]').click();
+  assert.ok(!壳全查('.phone-sw-card').some(项 => 项.dataset.phoneSwitcherApp === 'weather'));
+  壳按钮('[data-phone-switcher-app="bank"]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'none');
+  assert.equal(标题(), 中文表['银行']);
+  壳按钮('[data-phone-shell="home-indicator"]').click();
+  壳按钮('[data-phone-shell="home-indicator"]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'switcher');
+  按键('Escape');
+  assert.equal(壳().dataset.phoneOverlay, 'none');
+});
+
+test('壳_Spotlight_搜索应用并打开', () => {
+  解锁();
+  壳按钮('[data-phone-spotlight-open]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'spotlight');
+  const 输入 = 壳按钮('[data-phone-spotlight-input]');
+  输入.value = '银行';
+  输入.派发({ type: 'input' });
+  assert.ok(壳全查('.phone-spotlight-item').length >= 1);
+  壳按钮('[data-phone-spotlight-app="bank"]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'none');
+  assert.equal(标题(), 中文表['银行']);
+  解锁();
+  壳按钮('[data-phone-spotlight-open]').click();
+  按键('Escape');
+  assert.equal(壳().dataset.phoneOverlay, 'none');
+});
+
+test('壳_灵动岛_电台与来电优先显示', () => {
+  const 全局 = globalThis as unknown as { __game?: unknown };
+  const 原 = 全局.__game;
+  全局.__game = { audioSystem: { 电台信息: () => ({ 开启: true, 编号: 1, 台标: 'Vice FM', 曲目: 'Neon', 流派: 'Synth' }) } };
+  打开('music');
+  assert.equal(壳().dataset.phoneIsland, 'radio');
+  assert.ok(壳按钮('.phone-island').textContent.includes('Vice FM'));
+  assert.ok(壳按钮('.phone-island').textContent.includes('Neon'));
+  全局.__game = 原;
+  打开('ringtones');
+  内容().querySelectorAll('button').find(项 => 项.dataset.phoneCall)?.click();
+  assert.equal(壳().dataset.phoneIsland, 'call');
+  assert.ok(壳按钮('.phone-island').textContent.includes(中文表['手机.来电提示']));
+  内容().querySelectorAll('button').find(项 => 项.textContent === 中文表['手机.接听'])?.click();
+  assert.equal(壳().dataset.phoneIsland, 'call');
+  内容().querySelectorAll('button').find(项 => 项.dataset.phoneAction === 'back')?.click();
+  assert.ok(['idle', 'notify'].includes(壳().dataset.phoneIsland), '返回后不再显示来电');
+  打开('ringtones');
+  内容().querySelectorAll('button').find(项 => 项.dataset.phoneCall)?.click();
+  assert.equal(壳().dataset.phoneIsland, 'call');
+  内容().querySelectorAll('button').find(项 => 项.textContent === 中文表['手机.挂断'])?.click();
+  assert.ok(['idle', 'notify'].includes(壳().dataset.phoneIsland), '挂断后不再显示来电');
+});
+
+test('壳_手势_锁屏上滑解锁与底部上滑回主屏', () => {
+  重开手机();
+  assert.equal(壳().dataset.phoneState, 'lock');
+  const 屏 = 壳按钮('.phone-screen');
+  屏.派发({ type: 'pointerdown', clientX: 200, clientY: 700, pointerId: 1 } as never);
+  屏.派发({ type: 'pointerup', clientX: 200, clientY: 560, pointerId: 1 } as never);
+  assert.equal(壳().dataset.phoneState, 'home');
+  打开('bank');
+  屏.派发({ type: 'pointerdown', clientX: 200, clientY: 800, pointerId: 2 } as never);
+  屏.派发({ type: 'pointerup', clientX: 200, clientY: 650, pointerId: 2 } as never);
+  assert.equal(壳().dataset.phoneState, 'home');
+  assert.ok(首页按钮('bank'));
+});
+
+test('壳_降级_低画质与少玻璃切到轻玻璃', () => {
+  localStorage.setItem('leonida.quality.effective', 'low');
+  界面.派发({ type: 'leonida:quality', detail: { 档位: 'low' } });
+  重开手机();
+  assert.equal(壳().dataset.phoneQuality, 'low');
+  assert.equal(壳().dataset.phoneGlass, 'lite');
+  localStorage.setItem('leonida.quality.effective', 'high');
+  界面.派发({ type: 'leonida:quality', detail: { 档位: 'high' } });
+  assert.equal(壳().dataset.phoneQuality, 'high');
+  assert.equal(壳().dataset.phoneGlass, 'lite', '假 DOM 无 backdrop-filter 支持时降级');
+  按键('Enter');
+});
+
+test('壳_关闭手机_状态归零并停止定时', () => {
+  解锁();
+  界面.元素('phone-close').click();
+  assert.equal(可见(), false);
+  assert.equal(壳().dataset.phoneState, 'closed');
+  界面.派发({ type: 'leonida:phone' });
+  assert.equal(可见(), true);
+  assert.equal(壳().dataset.phoneState, 'lock');
+  按键('Enter');
+});
+
+test('壳_壁纸明暗交叉_文字色跟随壁纸而非主题', () => {
+  开设置();
+  壳按钮('[data-phone-wallpaper-option="pearl"]').click();
+  壳按钮('[data-phone-theme-option="dark"]').click();
+  assert.equal(壳().dataset.phoneWallpaper, 'pearl');
+  assert.equal(壳().dataset.phoneTone, 'dark');
+  assert.equal(壳().dataset.phoneLightWall, '1');
+  assert.equal(壳().classList.contains('phone-wall-light'), true);
+  壳按钮('[data-phone-wallpaper-option="liquid"]').click();
+  assert.equal(壳().dataset.phoneLightWall, '0');
+  assert.equal(壳().classList.contains('phone-wall-light'), false);
+  for (const 壁纸 of ['aurora', 'ocean', 'sunset', 'forest']) {
+    壳按钮(`[data-phone-wallpaper-option="${壁纸}"]`).click();
+    assert.equal(壳().dataset.phoneLightWall, '0', `深色+${壁纸}应是暗墙`);
+    壳按钮('[data-phone-theme-option="light"]').click();
+    assert.equal(壳().dataset.phoneTone, 'light');
+    assert.equal(壳().dataset.phoneLightWall, '1', `浅色+${壁纸}应是亮墙`);
+    assert.equal(壳().classList.contains('phone-wall-light'), true);
+    壳按钮('[data-phone-theme-option="dark"]').click();
+  }
+  壳按钮('[data-phone-wallpaper-option="pearl"]').click();
+  壳按钮('[data-phone-theme-option="light"]').click();
+  assert.equal(壳().dataset.phoneLightWall, '1');
+  壳按钮('[data-phone-wallpaper-option="liquid"]').click();
+  壳按钮('[data-phone-theme-option="auto"]').click();
+  壳按钮('[data-phone-settings-close]').click();
+});
+
+test('壳_手柄_锁屏确认键解锁不点穿且方向键不移动下层焦点', () => {
+  重开手机();
+  assert.equal(壳().dataset.phoneState, 'lock');
+  const 焦点前 = 内容().querySelectorAll('button').filter(按钮 => Boolean(按钮.dataset.phoneApp)).find(按钮 => 按钮.getAttribute('aria-current') === 'true');
+  assert.ok(焦点前);
+  界面.手柄按键([13]);
+  界面.帧();
+  界面.手柄按键([]);
+  界面.帧();
+  assert.equal(壳().dataset.phoneState, 'lock', '锁屏态方向键不得解锁');
+  const 焦点后 = 内容().querySelectorAll('button').filter(按钮 => Boolean(按钮.dataset.phoneApp)).find(按钮 => 按钮.getAttribute('aria-current') === 'true');
+  assert.equal(焦点后, 焦点前, '锁屏态方向键不得移动下层焦点');
+  界面.手柄按键([0]);
+  界面.帧();
+  界面.手柄按键([]);
+  界面.帧();
+  assert.equal(壳().dataset.phoneState, 'home', '锁屏态确认键应解锁到主屏');
+  assert.equal(标题(), 中文表['手机.手机品牌'], '确认键不得点穿进应用');
+  重开手机();
+  界面.手柄按键([1]);
+  界面.帧();
+  界面.手柄按键([]);
+  界面.帧();
+  assert.equal(壳().dataset.phoneState, 'home', '锁屏态返回键应解锁且不点穿');
+  assert.equal(标题(), 中文表['手机.手机品牌']);
+  壳按钮('[data-phone-shell="cc"]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'cc');
+  界面.手柄按键([1]);
+  界面.帧();
+  界面.手柄按键([]);
+  界面.帧();
+  assert.equal(壳().dataset.phoneOverlay, 'none', '浮层态返回键应关闭浮层');
+});
+
+test('壳_通知中心与切换器_状态刷新不重建卡片且玻璃条目有界', () => {
+  界面.世界客户端({ 任务列表: () => [任务快照('mission-nc-1', 'available'), 任务快照('mission-nc-2', 'available')], 发送动作: () => {}, 银行存款: () => true, 银行取款: () => true, 完成度: () => null });
+  上线();
+  回到首页();
+  壳按钮('[data-phone-shell="nc"]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'nc');
+  const 列表 = 壳按钮('.phone-nc-list');
+  const 卡们 = [...列表.children];
+  assert.ok(卡们.length >= 2, '通知中心应有至少两条通知');
+  const 首卡 = 卡们[0];
+  const 未读卡 = 卡们.find(卡 => 卡.classList.contains('phone-nc-unread'));
+  assert.ok(未读卡, '应有未读通知卡片');
+  const 未读序 = 卡们.indexOf(未读卡);
+  const 玻璃 = (手机 as unknown as { 外壳: { 玻璃: { 条目数: number } } }).外壳.玻璃;
+  const 条目前 = 玻璃.条目数;
+  const 更新 = (手机 as unknown as { 更新状态栏: () => void }).更新状态栏.bind(手机);
+  for (let 次 = 0; 次 < 5; 次++) 更新();
+  assert.equal(列表.children[0], 首卡, '状态刷新不得重建通知卡片');
+  assert.equal(列表.children.length, 卡们.length);
+  assert.ok(玻璃.条目数 <= 条目前, '无变化刷新不得新增玻璃条目');
+  assert.ok(玻璃.条目数 < 200, '玻璃条目必须有界');
+  未读卡.click();
+  assert.notEqual(列表.children[未读序], 未读卡, '已读变化应重建通知卡片');
+  assert.ok(玻璃.条目数 <= 条目前 + 2, '重建后旧卡片玻璃条目应注销');
+  const 新卡 = 列表.children[未读序];
+  assert.ok(String(新卡.style['backdrop-filter'] ?? '').includes('blur('), '重建后应立即刷新玻璃样式');
+  壳按钮('.phone-nc-readall').click();
+  assert.ok(玻璃.条目数 < 200);
+  按键('Escape');
+  assert.equal(壳().dataset.phoneOverlay, 'none');
+  打开('bank');
+  打开('weather');
+  回到首页();
+  壳按钮('[data-phone-shell="home-indicator"]').click();
+  assert.equal(壳().dataset.phoneOverlay, 'switcher');
+  const 切换列表 = 壳按钮('.phone-sw-row');
+  const 切换卡 = [...切换列表.children];
+  assert.ok(切换卡.length >= 2);
+  const 首切换 = 切换卡[0];
+  const 切换前 = 玻璃.条目数;
+  for (let 次 = 0; 次 < 5; 次++) 更新();
+  assert.equal(切换列表.children[0], 首切换, '状态刷新不得重建切换器卡片');
+  assert.ok(玻璃.条目数 <= 切换前);
+  壳按钮('[data-phone-switcher-close="weather"]').click();
+  assert.ok(玻璃.条目数 < 200);
+  按键('Escape');
+  界面.世界客户端({});
+});
+
+test('壳_控制中心_未播放电台副标题隐藏且隐藏清理音量定时', () => {
+  const 全局 = globalThis as unknown as { __game?: unknown };
+  const 原 = 全局.__game;
+  全局.__game = undefined;
+  开控制中心();
+  assert.equal(壳按钮('.phone-cc-music-title').textContent, 中文表['手机.壳.电台.未播放']);
+  const 副 = 壳按钮('.phone-cc-music-sub');
+  assert.equal(副.textContent, '');
+  assert.equal((副 as unknown as { hidden?: boolean }).hidden, true);
+  全局.__game = { audioSystem: { 电台信息: () => ({ 开启: true, 编号: 1, 台标: 'Vice FM', 曲目: 'Neon', 流派: 'Synth' }) } };
+  (手机 as unknown as { 更新状态栏: () => void }).更新状态栏();
+  assert.ok(壳按钮('.phone-cc-music-title').textContent.includes('Vice FM'));
+  assert.equal(壳按钮('.phone-cc-music-sub').textContent, 中文表['手机.壳.灵动岛.电台']);
+  assert.equal((壳按钮('.phone-cc-music-sub') as unknown as { hidden?: boolean }).hidden, false);
+  全局.__game = 原;
+  const 音量 = 壳按钮('[data-phone-slider="volume"]');
+  音量.value = '70';
+  音量.派发({ type: 'input' });
+  const 外壳实例 = (手机 as unknown as { 外壳: { 音量定时: number } }).外壳;
+  assert.ok(外壳实例.音量定时 > 0, '调音量应启动灵动岛定时');
+  界面.元素('phone-close').click();
+  assert.equal(可见(), false);
+  assert.equal(外壳实例.音量定时, 0, '隐藏手机必须清理音量定时');
+  界面.派发({ type: 'leonida:phone' });
+  按键('Enter');
+});
+
+test('壳_主屏_短按打开应用_长按拖拽换位不误开', () => {
+  回到首页();
+  const 取按钮 = (编号: string) => 内容().querySelectorAll('button').find(按钮 => 按钮.dataset.phoneApp === 编号);
+  const 首屏 = 内容().querySelectorAll('button').filter(按钮 => Boolean(按钮.dataset.phoneApp));
+  assert.ok(首屏.length >= 2);
+  const 甲编号 = 首屏[0].dataset.phoneApp;
+  const 乙编号 = 首屏[1].dataset.phoneApp;
+  首屏[0].派发({ type: 'pointerdown' });
+  首屏[0].派发({ type: 'pointerup' });
+  首屏[0].click();
+  const 应用 = 应用清单.find(候选 => 候选.编号 === 甲编号);
+  assert.ok(应用);
+  assert.equal(标题(), 中文表[应用.标题键], '短按应打开应用');
+  回到首页();
+  const 甲 = 取按钮(甲编号);
+  const 乙 = 取按钮(乙编号);
+  assert.ok(甲 && 乙);
+  甲.派发({ type: 'pointerdown' });
+  界面.跑定时器();
+  乙.派发({ type: 'pointerenter' });
+  甲.派发({ type: 'pointerup' });
+  甲.click();
+  assert.equal(壳().dataset.phoneState, 'home', '长按拖拽后不得误开应用');
+  assert.equal(标题(), 中文表['手机.手机品牌']);
+  const 新首屏 = 内容().querySelectorAll('button').filter(按钮 => Boolean(按钮.dataset.phoneApp));
+  assert.equal(新首屏[0].dataset.phoneApp, 乙编号, '长按拖拽应把甲移到乙的位置');
+  assert.equal(新首屏[1].dataset.phoneApp, 甲编号);
+});
+
+test('壳_玻璃引擎_条目上限与注销', () => {
+  const 引擎 = new 玻璃引擎();
+  const 节点们 = Array.from({ length: 12 }, () => 界面.文档.createElement('div'));
+  for (const 节点 of 节点们) 引擎.登记(节点 as unknown as HTMLElement, 'card');
+  assert.equal(引擎.条目数, 12);
+  引擎.注销(节点们[0] as unknown as HTMLElement);
+  assert.equal(引擎.条目数, 11);
+  for (let 序 = 0; 序 < 450; 序++) 引擎.登记(界面.文档.createElement('div') as unknown as HTMLElement, 'card');
+  assert.ok(引擎.条目数 <= 400, `玻璃条目应有上限，实测 ${引擎.条目数}`);
+});
+
+test('壳_主屏_旧搜索隐藏保留钩子且状态栏现金可见', () => {
+  回到首页();
+  const 旧搜索 = 内容().querySelector('input[type="search"]');
+  assert.ok(旧搜索, '旧搜索输入需保留为隐藏测试钩子');
+  assert.equal(旧搜索.getAttribute('aria-hidden'), 'true');
+  assert.equal(旧搜索.tabIndex, -1);
+  assert.ok(壳查('[data-phone-spotlight-open]'), '主屏应有 Spotlight 入口');
+  const 现金 = 壳查('#phone-money');
+  assert.ok(现金, '状态栏应保留现金节点');
+  const 右区 = 壳查('.phone-status-right');
+  assert.ok(右区?.children.some(子 => 子.id === 'phone-money'), '现金节点应在状态栏右侧');
+});
+
+test('壳_世界事件_无关事件不重建新闻页且新闻事件会更新', () => {
+  打开('news');
+  const 原按钮 = 按钮('[data-news-id]');
+  assert.ok(原按钮);
+  界面.派发({ type: 'leonida:world-event', detail: { type: 'street:right-of-way', actorId: 'other', payload: { 等级: 1, x: 4, z: 470 } } });
+  assert.equal(按钮('[data-news-id]'), 原按钮, '无关世界事件不应重建新闻页');
+  界面.派发({ type: 'leonida:world-event', detail: { type: 'rob:started', actorId: 'other', payload: { x: 4, z: 470 } } });
+  const 新按钮 = 按钮('[data-news-id]');
+  assert.ok(新按钮);
+  assert.notEqual(新按钮, 原按钮, '新闻事件应刷新新闻页');
+  assert.equal(内容().querySelectorAll('[data-news-id]').includes(原按钮), false);
+});
+
+test('壳_世界事件_无关事件不重建短视频页', () => {
+  打开('shorts');
+  内容().querySelectorAll('button').find(项 => 项.dataset.socialTab === '视频')?.click();
+  const 原点赞 = 按钮('.phone-shorts-like');
+  assert.ok(原点赞);
+  界面.派发({ type: 'leonida:world-event', detail: { type: 'street:right-of-way', actorId: 'other', payload: { 等级: 1, x: 4, z: 470 } } });
+  assert.equal(按钮('.phone-shorts-like'), 原点赞, '无关世界事件不应重建短视频页');
 });

@@ -44,6 +44,9 @@ function 上车(房间: 世界房间, 内部: 内部结构, id: string, x: numbe
   const 玩家 = 房间.玩家.get(id)!;
   玩家.position = { x, y: 0, z };
   assert.equal(房间.动作(id, 'enter', 'car-1'), true);
+  assert.equal(玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  for (let 序 = 0; 序 < 24; 序 += 1) 房间.推进(0.05);
+  assert.equal(玩家.vehicleId, 'car-1', '上车编排结束才坐进载具');
 }
 
 function 驾驶(房间: 世界房间, 时钟: { 现在: number }, id: string, 速度: number, 次数: number): void {

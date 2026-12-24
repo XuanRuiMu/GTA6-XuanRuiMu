@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 世界房间 } from '../../server/world/世界房间.js';
 import { 原生任务表 } from '../../shared/domain/任务数据.js';
+import { 玩法定义表 } from '../../shared/domain/玩法领域.js';
 import { 驱动任务, 解析步骤序号, 归类卡住原因, 自动原型集合, 步骤锚点, 玩法场地, 匹配抢劫门店 } from '../../scripts/任务通关驱动器.js';
 
 const 玩家编号 = '通关';
@@ -61,11 +62,15 @@ test('驱动器_步骤锚点对已绑定步骤给坐标', () => {
 });
 
 test('驱动器_玩法场地按锚点选最近的一个', () => {
-  const 近 = 玩法场地('台球', { x: 520, z: 660 });
-  const 远 = 玩法场地('台球', { x: -620, z: 320 });
+  const 对赌 = 玩法定义表.台球.场地.find((场地) => 场地.id === '台球-对赌-2')!;
+  const 单人 = 玩法定义表.台球.场地.find((场地) => 场地.id === '台球-单人-1')!;
+  const 近 = 玩法场地('台球', { x: 对赌.x, z: 对赌.z });
+  const 远 = 玩法场地('台球', { x: 单人.x, z: 单人.z });
   assert.ok(近 && 远);
   assert.equal(近!.id, '台球-对赌-2');
+  assert.equal(近!.距离, 0);
   assert.equal(远!.id, '台球-单人-1');
+  assert.equal(远!.距离, 0);
   assert.equal(玩法场地('不存在的玩法', null), null);
 });
 
@@ -84,7 +89,7 @@ test('驱动器_卡住时停在具体步骤并给出原因', () => {
   卸枪(玩家);
   const 任务 = 取任务('ambulanceChaser');
   玩家.原生任务存档 = 前置存档(任务.id);
-  const 记录 = 驱动任务(房间, 任务, { 现在, 每步尝试次数: 1 });
+  const 记录 = 驱动任务(房间, 任务, { 现在, 每步推进秒: 1.0, 每步尝试次数: 1 });
   assert.equal(记录.状态, '卡住');
   assert.equal(记录.卡在原型, '追击');
   assert.ok(记录.原因);

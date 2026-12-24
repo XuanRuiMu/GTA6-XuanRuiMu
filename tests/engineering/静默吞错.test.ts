@@ -19,7 +19,7 @@ import { 日志实例 } from '../../shared/domain/日志.js';
 
 const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
 const 扫描目录 = ['client', 'server', 'shared', 'desktop'];
-const 排除目录 = new Set(['node_modules', 'dist', '.git', 'Leonida', 'SlopNewYork']);
+const 排除目录 = new Set(['node_modules', 'dist', '.git']);
 const 记日志标志 = ['记录静默异常(', '记录语音日志(', 'console.error(', 'throw ', '日志实例().错误('];
 
 function 列源文件(目录: string): string[] {

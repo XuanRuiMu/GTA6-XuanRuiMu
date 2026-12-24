@@ -9,8 +9,7 @@ const 主入口文件 = 读('client/world/js/主入口.js');
 const 世界客户端文件 = 读('client/gameplay/世界客户端.ts');
 const 车辆手感文件 = 读('client/world/js/车辆手感.js');
 const 控制器文件 = 读('client/world/js/控制器.js');
-const 活CSS = 读('SlopNewYork/css/style.css');
-const 死CSS = 读('client/styles/css/style.css');
+const 活CSS = 读('client/ui/基础样式.css');
 const 页面 = 读('index.html');
 
 test('触屏_攻击键接进战斗输入总线而不是一律发 held=true', () => {
@@ -21,12 +20,22 @@ test('触屏_攻击键接进战斗输入总线而不是一律发 held=true', () 
 });
 
 test('触屏_摇杆右手样式进的是被 index 引用的那份 CSS', () => {
-  assert.ok(页面.includes('SlopNewYork/css/style.css'), '生产页面引用的是 SlopNewYork 的样式');
-  assert.ok(!页面.includes('client/styles/css/style.css'));
+  assert.ok(页面.includes('client/ui/基础样式.css'), '生产页面引用的是基础样式');
   assert.ok(活CSS.includes('#touch-controls.摇杆右手'), '活文件必须带摇杆右手规则');
   assert.ok(活CSS.includes('#touch-controls.摇杆右手 .touch-hotbar'), '摇杆右手时快捷栏必须让开摇杆拇指区');
   assert.ok(活CSS.includes(".touch-action[data-touch-action='attack']"), '活文件必须带短屏攻击键尺寸');
-  assert.ok(!死CSS.includes('摇杆右手'), '摇杆右手不许只留在没被引用的死文件里');
+});
+
+test('加载遮罩_基础规则留在基础样式且入口只做覆盖', () => {
+  const 基础 = 活CSS.slice(活CSS.indexOf('#loading-overlay {'), 活CSS.indexOf('@keyframes loader-data'));
+  assert.ok(基础.includes('z-index: 100;'), '加载遮罩基础层级必须留在基础样式');
+  for (const 选择器 of ['.loader {', '.loader-title {', '.loader-track {', '.loader-fill {', '#loading-status {']) {
+    assert.ok(基础.includes(选择器), `基础样式 基础规则缺少 ${选择器}`);
+  }
+  const 入口 = 读('client/ui/入口.css');
+  assert.ok(入口.includes('#loading-overlay {'), '入口.css 必须有加载遮罩覆盖');
+  assert.ok(入口.includes('var(--外观-'), '入口.css 加载遮罩覆盖必须走外观令牌');
+  assert.equal(/#loading-overlay\s*\{[^}]*z-index\s*:/.test(入口), false, '入口.css 不得重写加载遮罩 z-index');
 });
 
 test('空手_世界客户端监听 leonida:punch 并发出独立近战意图', () => {

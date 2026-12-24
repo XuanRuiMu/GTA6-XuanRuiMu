@@ -25,12 +25,8 @@ import {
 } from 'three/tsl';
 import { 水塔远景剔除, 取远景全显平方, 取远景全隐平方, 是否剔除细节, 取细节剔除米, 取楼体分块键, 取分块可见, 需要重填细节, 取细节距离档, 细节实例保留 } from '../../../shared/domain/远景剔除.js';
 import {
-  全部大道表,
-  中央公园范围,
-  岛屿边界,
-  地标位置表,
-  取街道纵坐标,
-  取大道横坐标
+  洛克里奇公园范围,
+  岛屿边界
 } from './城市配置.js';
 import {
   创建战前建筑材质,
@@ -40,13 +36,13 @@ import {
   滤波器脉冲,
   城市统一量
 } from './TSL材质.js';
-import { 纽约地理 } from './纽约地理数据.js';
-import { 实景建筑 } from './建筑地理数据.js';
+import { 全部锚点楼栋 } from './世界区块构建.js';
 import { 创建建筑占地 } from './建筑占地.js';
 import { 规划屋顶广告块数, 广告离顶高, 水塔底部高度, 屋顶物件落地 } from '../../../shared/domain/屋顶物件.js';
-import { 多边形包含点, 多边形与盒相交 } from './建筑碰撞.js';
+import { 多边形与盒相交 } from './建筑碰撞.js';
 import { 铺装广场矩形, 公园树位, 人行道街块 } from './城市网格.js';
 import { 立面贴图族 } from '../../../shared/domain/立面规格.js';
+import { 立面风格表, 立面风格序, 材质族色 } from '../../../shared/domain/世界材质族.js';
 import { 桑葚32随机 } from './随机.js';
 import { 应用可步入门洞, 房内碰撞体 } from '../../../shared/domain/可步入楼栋.js';
 import { 室内场所表 } from '../../../shared/domain/室内场所.js';
@@ -144,9 +140,17 @@ class Quadtree {
   }
 }
 
+export function 取立面材质序(建筑, 色调 = 0) {
+  const 风格序 = typeof 建筑?.风格 === 'string' ? 立面风格序.indexOf(建筑.风格) : -1;
+  if (风格序 >= 0) return 5 + 风格序;
+  return 建筑?.year && 建筑.year < 1945 ? (色调 < 0.8 ? 0 : 1)
+    : 建筑?.year && 建筑.year < 1980 ? (色调 < 0.55 ? 0 : 3)
+      : 色调 < 0.6 ? 2 : 4;
+}
+
 function 构建城市街块(scene, landmarkColliders = []) {
   const group = new THREE.Group();
-  group.name = 'ManhattanCityBlocks';
+  group.name = '罪恶都市街区';
   const colliders = [];
 
   const quadtree = new Quadtree({
@@ -212,44 +216,33 @@ function 构建城市街块(scene, landmarkColliders = []) {
     }]
   ];
   const materials = facades.map(([create, opts]) => create({ ...opts, footprintLocal: true }));
+  const 立面风格材质表 = {};
+  for (let 序 = 0; 序 < 立面风格序.length; 序++) {
+    const 名 = 立面风格序[序];
+    const 规格 = 立面风格表[名];
+    const 主色 = 材质族色[规格.材质族] ?? 材质族色.混凝土;
+    const 材质 = 规格.贴图族 === '玻璃'
+      ? 创建幕墙材质({ glassTint: 主色, frameTint: 材质族色.金属, windowWidth: 规格.窗距, floorHeight: 规格.层高, seed: 120 + 序, footprintLocal: true })
+      : 创建战前建筑材质({ 贴图族: 规格.贴图族, stoneColor: 主色, trimColor: 材质族色.浅色饰面, windowWidth: 规格.窗距, floorHeight: 规格.层高, seed: 120 + 序, footprintLocal: true });
+    立面风格材质表[名] = 材质;
+    materials.push(材质);
+  }
   group.userData.楼体材质集 = new Set(materials);
-  const storeys = facades.map(([, opts]) => opts.floorHeight);
+  group.userData.立面风格材质表 = 立面风格材质表;
+  const storeys = [...facades.map(([, opts]) => opts.floorHeight), ...立面风格序.map((名) => 立面风格表[名].层高)];
 
   const broadwayBillboards = [];
 
-  const TS = (() => {
-    const def = (纽约地理.plazas || []).find((d) => d.name === 'Times Square');
-    const ave7 = 全部大道表.find((a) => a.id === '7');
-    if (!def || !ave7) return null;
-    const [ax, az] = def.a;
-    const [bx, bz] = def.b;
-    return {
-      zN: 取街道纵坐标(47) - 6,
-      zS: 取街道纵坐标(42) + 6,
-      x7: ave7.x,
-      half7: ave7.width * 0.5 + 1,
-      halfB: def.w * 0.5 + 1,
-      xAt: (z) => ax + ((z - az) / (bz - az)) * (bx - ax)
-    };
-  })();
+  const TS = null;
   const inBowtie = (x, z) => !!TS && z > TS.zN && z < TS.zS && (Math.abs(x - TS.xAt(z)) < TS.halfB || Math.abs(x - TS.x7) < TS.half7);
 
-  const LANDMARK_RESERVE = [
-    ['Empire State Building'], ['Chrysler Building'], ['One Vanderbilt'], ['Grand Central Terminal'], ['MetLife Building'],
-    ['Stephen A. Schwarzman Building'], ['One Times Square'], ['30 Rockefeller Plaza'], ['Citigroup Center'],
-    ['Seagram Building', { x0: 取大道横坐标('park') + 20 }], ['Flatiron Building'], ['One World Trade Center'], ['New York Stock Exchange']
-  ].map(([name, o]) => {
-    const t = 地标位置表[name];
-    if (!t) return null;
-    return { height: Infinity, x: t.x, z: t.z, x0: t.x - t.w / 2 - 3, x1: t.x + t.w / 2 + 3, z0: t.z - t.d / 2 - 3, z1: t.z + t.d / 2 + 3, ...(o || {}) };
-  }).filter(Boolean);
+  const 实景建筑 = 全部锚点楼栋();
   应用可步入门洞(实景建筑, 室内场所表);
-  const surveyedBuildings = 实景建筑.filter((b) => Boolean(b.可步入) || (!LANDMARK_RESERVE.some((h) =>
-    b.polygons.some((p) => 多边形包含点({ outer: p.outer, holes: [] }, h.x, h.z)))
-    && !landmarkColliders.some((c) => b.minX < c.maxX && b.maxX > c.minX && b.minZ < c.maxZ && b.maxZ > c.minZ
-      && b.polygons.some((p) => 多边形与盒相交(p, (c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2,
-        (c.maxX - c.minX) / 2, (c.maxZ - c.minZ) / 2)))));
-  const landmarkReserves = [...LANDMARK_RESERVE, ...landmarkColliders.map((c) =>
+  const surveyedBuildings = 实景建筑.filter((b) => Boolean(b.可步入) || !landmarkColliders.some((c) =>
+    b.minX < c.maxX && b.maxX > c.minX && b.minZ < c.maxZ && b.maxZ > c.minZ
+    && b.polygons.some((p) => 多边形与盒相交(p, (c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2,
+      (c.maxX - c.minX) / 2, (c.maxZ - c.minZ) / 2))));
+  const landmarkReserves = [...landmarkColliders.map((c) =>
     ({ x0: c.minX, x1: c.maxX, z0: c.minZ, z1: c.maxZ, height: c.maxY ?? Infinity }))];
   const hitR = (a, x0, x1, z0, z1) => a.x0 < x1 && a.x1 > x0 && a.z0 < z1 && a.z1 > z0;
   const buildingReserves = [];
@@ -282,9 +275,8 @@ function 构建城市街块(scene, landmarkColliders = []) {
     return Array.from(found, (index) => buildingReserves[index]);
   }
   function overlapsParkOrLandmark(minX, maxX, minZ, maxZ) {
-    const cp = 中央公园范围;
-    if (maxX > cp.minX && minX < cp.maxX && maxZ > cp.minZ && minZ < cp.maxZ) return true;
-    return LANDMARK_RESERVE.some((h) => hitR(h, minX, maxX, minZ, maxZ));
+    const cp = 洛克里奇公园范围;
+    return maxX > cp.minX && minX < cp.maxX && maxZ > cp.minZ && minZ < cp.maxZ;
   }
 
   for (const r of landmarkReserves) {
@@ -339,9 +331,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
     const seed = Math.round(b.cx * 31 + b.cz * 17);
     const rand = 桑葚32随机(seed);
     const tone = rand();
-    const mat = b.year && b.year < 1945 ? (tone < 0.8 ? 0 : 1)
-      : b.year && b.year < 1980 ? (tone < 0.55 ? 0 : 3)
-        : tone < 0.6 ? 2 : 4;
+    const mat = 取立面材质序(b, tone);
     const storefronts = b.height >= 6 && 桑葚32随机(seed ^ 0x53544f52)() < 0.55;
     const record = { ...b, tone, storefronts };
     surveyedBuckets[mat].push(record);
@@ -353,7 +343,7 @@ function 构建城市街块(scene, landmarkColliders = []) {
     for (const polygon of b.polygons) {
       const xs = polygon.outer.map((p) => p.x), zs = polygon.outer.map((p) => p.z);
       const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
-      colliders.push({ minX, maxX, minZ, maxZ, minY: 0, maxY: top, polygon, 细节: detail, 立面: mat, ...(b.可步入 ? { 可步入: b.可步入 } : {}) });
+      colliders.push({ minX, maxX, minZ, maxZ, minY: 0, maxY: top, polygon, 细节: detail, 立面: mat, 风格: b.风格, ...(b.可步入 ? { 可步入: b.可步入 } : {}) });
       if (b.可步入) {
         const 场所 = 室内场所表[b.可步入];
         if (场所) {
@@ -371,7 +361,8 @@ function 构建城市街块(scene, landmarkColliders = []) {
     }
     const neighbours = nearbyReserves(b, 6);
     addSurveyedFireEscapes(b, detail, storeys[mat], neighbours);
-    detailsToPlace.push({ b: record, detail, masonry: mat < 2, rand });
+    const 风格贴图 = mat >= facades.length ? 立面风格表[立面风格序[mat - facades.length]].贴图族 : null;
+    detailsToPlace.push({ b: record, detail, masonry: mat < 2 || (风格贴图 !== null && 风格贴图 !== '玻璃' && 风格贴图 !== '深色金属'), rand });
     allBlocks.push(detail);
   }
   for (const { b, detail, masonry, rand } of detailsToPlace) {

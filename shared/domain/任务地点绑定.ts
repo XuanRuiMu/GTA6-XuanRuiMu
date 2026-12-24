@@ -6,6 +6,8 @@ import { 目的地注册表 } from './罪恶都市世界.js';
 import { 发现注册表 } from './潜水领域.js';
 import { 玩法定义表 } from './玩法领域.js';
 import { 固化绑定表 } from './任务绑定表.js';
+import { 解析任务区域 } from './任务区域词表.js';
+import { 取区域, type 区域id } from './区域表.js';
 
 export const 单锚点任务上限 = 10;
 
@@ -83,8 +85,14 @@ function 取池(类型: 设施类型): readonly string[] {
   return 池;
 }
 
-function 选锚点(类型: 设施类型, 任务id: string, 章节: number, 步骤序号: number, 已用: ReadonlySet<string>, 占用: ReadonlyMap<string, ReadonlySet<string>>, 参考点?: { x: number; z: number } | null): string {
-  const 池 = 取池(类型);
+function 锚点区域(编号: string): 区域id | null {
+  const 锚点 = 按编号取锚点(编号);
+  if (!锚点) return null;
+  return 取区域(锚点.x, 锚点.z)?.id ?? null;
+}
+
+function 排序候选(池: readonly string[], 任务id: string, 章节: number, 步骤序号: number, 类型: 设施类型, 参考点?: { x: number; z: number } | null): string[] {
+  if (!池.length) return [];
   const 起点 = 散列(`${任务id}#${章节}#${步骤序号}#${类型}`) % 池.length;
   const 顺序: string[] = [];
   for (let 位置 = 0; 位置 < 池.length; 位置++) 顺序.push(池[(起点 + 位置) % 池.length]);
@@ -95,6 +103,19 @@ function 选锚点(类型: 设施类型, 任务id: string, 章节: number, 步�
     };
     顺序.sort((甲, 乙) => 距参考(甲) - 距参考(乙));
   }
+  return 顺序;
+}
+
+function 选锚点(类型: 设施类型, 任务id: string, 章节: number, 步骤序号: number, 已用: ReadonlySet<string>, 占用: ReadonlyMap<string, ReadonlySet<string>>, 参考点?: { x: number; z: number } | null, 区域描述?: string | null): string {
+  const 全池 = 取池(类型);
+  const 词条 = 解析任务区域(区域描述);
+  const 区域池 = 词条 ? 全池.filter((编号) => 锚点区域(编号) === 词条.区域) : [];
+  const 主池 = 区域池.length ? 区域池 : 全池;
+  const 主顺序 = 排序候选(主池, 任务id, 章节, 步骤序号, 类型, 参考点);
+  const 语义命中 = 词条 ? 主顺序.filter((编号) => 按编号取锚点(编号)?.派生依据.includes(词条.语义地标)) : [];
+  const 优先顺序 = 语义命中.length ? [...语义命中, ...主顺序.filter((编号) => !语义命中.includes(编号))] : 主顺序;
+  const 其余 = 主池 === 全池 ? [] : 排序候选(全池.filter((编号) => !主池.includes(编号)), 任务id, 章节, 步骤序号, 类型, 参考点);
+  const 顺序 = [...优先顺序, ...其余];
   for (const 编号 of 顺序) {
     if (已用.has(编号)) continue;
     if ((占用.get(编号)?.size ?? 0) < 单锚点任务上限) return 编号;
@@ -127,7 +148,7 @@ export function 生成全部绑定(): readonly 步骤绑定[] {
     let 基础: string | null = null;
     const 取基础 = (): string => {
       if (基础 !== null) return 基础;
-      基础 = 选锚点(任务.接取地点.设施, 任务.id, 任务.章节, 0, 已用, 占用);
+      基础 = 选锚点(任务.接取地点.设施, 任务.id, 任务.章节, 0, 已用, 占用, null, 任务.接取地点.区域);
       已用.add(基础);
       占用登记(占用, 基础, 任务.id);
       return 基础;
@@ -145,7 +166,7 @@ export function 生成全部绑定(): readonly 步骤绑定[] {
       if (!位置?.设施) 编号 = 本任务上一步 ?? 取基础();
       else if (步骤.原型 === '送达' && 已有 !== undefined) 编号 = 已有;
       else {
-        编号 = 选锚点(类型, 任务.id, 任务.章节, 序号, 已用, 占用, 上一步点());
+        编号 = 选锚点(类型, 任务.id, 任务.章节, 序号, 已用, 占用, 上一步点(), 位置.区域);
         已用.add(编号);
         占用登记(占用, 编号, 任务.id);
       }

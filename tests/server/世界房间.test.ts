@@ -11,10 +11,14 @@ function 内部载具按变体(room: 世界房间, variant: string): 载具条�
   for (const 载具 of (room as unknown as { 车辆: Map<string, 载具条目> }).车辆.values()) if (载具.variant === variant) return 载具;
   return null;
 }
+function 推进编排(room: 世界房间, 毫秒: number): void {
+  const 次数 = Math.max(1, Math.ceil(毫秒 / 50));
+  for (let 序 = 0; 序 < 次数; 序 += 1) room.推进(0.05);
+}
 
 import { 玩家出生点, 导出玩家存档 } from '../../shared/domain/玩家状态.js';
 import { 城市边界, 约束世界坐标, 解析目的地, 是水域坐标, 水面高度 } from '../../shared/domain/罪恶都市世界.js';
-import { 潜水参数, 水域目的地注册表, 解析水域目的地 } from '../../shared/domain/潜水领域.js';
+import { 潜水参数, 水域目的地注册表, 解析水域目的地, 发现注册表 } from '../../shared/domain/潜水领域.js';
 import { 场所入口注册表, 解析场所入口 } from '../../shared/domain/场所入口.js';
 import { 原生任务表 } from '../../shared/domain/任务数据.js';
 import { 室内场所表, 房间中心, 房间旋转, 世界位置转局部 } from '../../shared/domain/室内场所.js';
@@ -108,8 +112,11 @@ test('移动模式_无载具时按步行权威推进且步态不信任客户端�
 test('车辆命令_越界时服务端实体保持共享城市边界', () => {
   const room = new 世界房间();
   const player = room.加入('a', '甲', null);
-  player.position = { x: 0, y: 0, z: 0 };
+  player.position = { ...内部载具(room, 'car-1').position };
   assert.equal(room.动作('a', 'enter', 'car-1'), true);
+  assert.equal(player.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  推进编排(room, 1200);
+  assert.equal(player.vehicleId, 'car-1', '上车编排结束才坐进载具');
   for (let index = 0; index < 50; index++) assert.equal(room.动作('a', 'move', 'forward'), true);
   const 车辆 = 内部载具(room, 'car-1');
   assert.ok(车辆 && 车辆.position.z <= 城市边界.最大Z);
@@ -121,18 +128,24 @@ test('快艇_服务端限速且保持水域并支持双座', () => {
   const 甲 = room.加入('a', '甲', null);
   const 乙 = room.加入('b', '乙', null);
   const 船 = 内部载具(room, 'boat-1');
-  assert.ok(船 && 船.position.x < -2000);
+  assert.ok(船 && 是水域坐标({ x: 船.position.x, y: 水面高度, z: 船.position.z }));
   甲.position = { ...船.position };
   乙.position = { ...船.position };
   assert.equal(room.动作('a', 'enter', 'boat-1'), true);
-  assert.equal(room.动作('b', 'enter', 'boat-1'), false);
-  assert.equal(room.动作('b', 'enter', 'boat-1', 1), true);
+  推进编排(room, 1200);
+  assert.equal(甲.vehicleId, 'boat-1', '上车编排结束才坐进载具');
+  assert.equal(room.动作('b', 'enter', 'boat-1'), true, '不指定座位时自动找空座落副驾');
+  推进编排(room, 1200);
+  assert.equal(room.玩家.get('b')?.vehicleSeat, 'passenger', '快艇只有两个座位，第二人自动落副驾');
+  推进编排(room, 1200);
+  assert.equal(乙.vehicleId, 'boat-1', '上车编排结束才坐进载具');
+  assert.equal(乙.vehicleSeat, 'passenger');
   const input = { sequence: 1, clientTime: 1, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 52, vehicleMode: 'boat' as const };
   assert.equal(room.提交输入('a', input), true);
   assert.equal(room.提交输入('b', { ...input, sequence: 1, speed: 0 }), true);
   room.推进(0.05);
   const 后船 = 内部载具(room, 'boat-1');
-  assert.ok(后船 && 后船.position.x < -2000);
+  assert.ok(后船 && 是水域坐标({ x: 后船.position.x, y: 水面高度, z: 后船.position.z }));
   assert.ok(Math.abs(后船.position.x - 船.position.x) <= 0.900001);
   assert.equal(room.快照('a').players.find(player => player.id === 'b')?.action, 'vehiclePassenger');
 });
@@ -146,7 +159,12 @@ test('快艇_非法驾驶模式被拒绝且乘客输入不驱动船', () => {
   甲.position = { ...船.position };
   乙.position = { ...船.position };
   assert.equal(room.动作('a', 'enter', 'boat-1'), true);
+  推进编排(room, 1200);
+  assert.equal(甲.vehicleId, 'boat-1', '上车编排结束才坐进载具');
   assert.equal(room.动作('b', 'enter', 'boat-1', 1), true);
+  推进编排(room, 1200);
+  assert.equal(乙.vehicleId, 'boat-1', '上车编排结束才坐进载具');
+  assert.equal(乙.vehicleSeat, 'passenger');
   const input = { sequence: 1, clientTime: 1, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 18, vehicleMode: 'boat' as const };
   assert.equal(room.提交输入('a', { ...input, vehicleMode: 'person' }), false);
   assert.equal(room.提交输入('a', input), true);
@@ -162,7 +180,12 @@ test('水上离船_进入游泳且保持水面高度', () => {
   const 船 = 内部载具(room, 'boat-1')!;
   玩家.position = { ...船.position };
   assert.equal(room.动作('a', 'enter', 'boat-1'), true);
+  推进编排(room, 1200);
+  assert.equal(玩家.vehicleId, 'boat-1', '上车编排结束才坐进载具');
   assert.equal(room.动作('a', 'exit'), true);
+  assert.equal(玩家.vehicleId, 'boat-1', '下车编排期间仍留在船上');
+  推进编排(room, 1200);
+  assert.equal(玩家.vehicleId, null, '下车编排结束才提交 vehicleId=null');
   assert.equal(room.快照('a').self?.本地模式, 'swim');
   assert.equal(玩家.position.y, -2.2);
   assert.equal(room.提交输入('a', { sequence: 1, clientTime: 1, moveX: 1, moveY: 0, lookX: 0, lookY: 0, actions: ['swim'], speed: 1.5, vehicleMode: 'swim' }), true);
@@ -176,6 +199,8 @@ test('直升机_服务端校验驾驶模式并限制升限和降落', () => {
   const 飞机 = 内部载具(room, 'heli-1')!;
   玩家.position = { ...飞机.position };
   assert.equal(room.动作('a', 'enter', 'heli-1'), true);
+  推进编排(room, 1200);
+  assert.equal(玩家.vehicleId, 'heli-1', '上车编排结束才坐进载具');
   const input = { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 52, vehicleMode: 'helicopter' as const, vertical: 1 };
   assert.equal(room.提交输入('a', { ...input, vehicleMode: 'car' }), false);
   assert.equal(room.提交输入('a', input), true);
@@ -194,6 +219,8 @@ test('跳伞_仅直升机高空可开启且落地恢复步行', () => {
   const 飞机 = 内部载具(room, 'heli-1')!;
   玩家.position = { ...飞机.position };
   assert.equal(room.动作('a', 'enter', 'heli-1'), true);
+  推进编排(room, 1200);
+  assert.equal(玩家.vehicleId, 'heli-1', '上车编排结束才坐进载具');
   room.提交输入('a', { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0, vehicleMode: 'helicopter', vertical: 1 });
   assert.equal(room.动作('a', 'vehicle:parachute'), false);
   for (let index = 0; index < 60; index++) {
@@ -214,6 +241,9 @@ test('飞行修正_松杆归零且四十米边界可开伞', () => {
   const 飞机 = 内部载具(room, 'heli-1')!;
   玩家.position = { ...飞机.position };
   assert.equal(room.动作('a', 'enter', 'heli-1'), true);
+  assert.equal(玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  推进编排(room, 1200);
+  assert.equal(玩家.vehicleId, 'heli-1', '上车编排结束才坐进载具');
   assert.equal(玩家.本地模式, 'helicopter');
   const input = { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0, vehicleMode: 'helicopter' as const, vertical: 1 };
   assert.equal(room.提交输入('a', input), true);
@@ -235,6 +265,9 @@ test('自行车_上车即进入骑行模式且缺模式输入拒绝', () => {
   const 自行车 = 内部载具(room, 'bike-1')!;
   玩家.position = { ...自行车.position };
   assert.equal(room.动作('a', 'enter', 'bike-1'), true);
+  assert.equal(玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  推进编排(room, 1200);
+  assert.equal(玩家.vehicleId, 'bike-1', '上车编排结束才坐进载具');
   assert.equal(玩家.本地模式, 'cyclist');
   assert.equal(room.提交输入('a', { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0 }), false);
 });
@@ -245,6 +278,9 @@ test('跳伞_断线重连保留空中状态且落地后清除', () => {
   const 飞机 = 内部载具(room, 'heli-1')!;
   玩家.position = { ...飞机.position };
   room.动作('a', 'enter', 'heli-1');
+  assert.equal(玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  推进编排(room, 1200);
+  assert.equal(玩家.vehicleId, 'heli-1', '上车编排结束才坐进载具');
   room.提交输入('a', { sequence: 1, clientTime: 1, moveX: 0, moveY: 0, lookX: 0, lookY: 0, actions: [], speed: 0, vehicleMode: 'helicopter' });
   const 实体表 = (room as unknown as { 车辆: Map<string, { position: { x: number; y: number; z: number } }> }).车辆;
   实体表.get('heli-1')!.position.y = 50;
@@ -273,11 +309,16 @@ test('房间_同一车辆不能两人同时占用', () => {
   const room = new 世界房间();
   room.加入('a', '甲', null);
   room.加入('b', '乙', null);
-  for (const player of room.玩家.values()) player.position = { x: 0, y: 0, z: 0 };
+  for (const player of room.玩家.values()) player.position = { ...内部载具(room, 'car-1').position };
   assert.equal(room.动作('a', 'enter', 'car-1'), true);
-  assert.equal(room.动作('b', 'enter', 'car-1'), false);
-  assert.equal(room.动作('b', 'enter', 'car-1', 1), true);
+  推进编排(room, 1200);
+  assert.equal(room.玩家.get('a')?.vehicleId, 'car-1', '上车编排结束才坐进载具');
+  assert.equal(room.动作('b', 'enter', 'car-1'), true, '不指定座位时自动找空座');
+  assert.equal(room.玩家.get('b')?.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  推进编排(room, 1200);
+  assert.equal(room.玩家.get('b')?.vehicleId, 'car-1', '上车编排结束才坐进载具');
   assert.equal(room.快照('b').players.find(player => player.id === 'b')?.vehicleSeat, 'passenger');
+  assert.equal(room.动作('b', 'enter', 'car-1', 0), false, '驾驶座已有人，再请求驾驶座必被拒');
 });
 
 test('房间_重复输入被拒绝_移动动作不重复执行', () => {
@@ -436,6 +477,9 @@ test('潜水_模式切换和通用下车统一清理潜水状态', () => {
   const 船 = 内部载具(room, 'boat-1')!;
   上车玩家.position = { ...船.position };
   assert.equal(room.动作('b', 'enter', 'boat-1'), true);
+  assert.equal(上车玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  推进编排(room, 1200);
+  assert.equal(上车玩家.vehicleId, 'boat-1', '上车编排结束才坐进载具');
   assert.equal(上车玩家.本地模式, 'boat');
   assert.equal(上车玩家.氧气, 潜水参数.最大氧气);
   const 下车玩家 = 进入潜水(room, 'c');
@@ -471,10 +515,11 @@ test('潜水_死亡清理模式氧气并重连不漂移', () => {
 test('潜水_快照包含发现和公开潜水模式_奖励只入账一次', () => {
   const room = new 世界房间();
   const 玩家 = room.加入('a', '甲', null);
-  const 点 = { x: -2097, y: -6, z: -7050 };
+  const 点 = { x: 发现注册表[0].x, y: 发现注册表[0].y, z: 发现注册表[0].z };
   玩家.position = { ...点 };
   玩家.本地模式 = 'swim';
   assert.equal(room.动作('a', 'dive:enter'), true);
+  玩家.position = { ...点 };
   const 原现金 = 玩家.cash;
   assert.equal(room.动作('a', 'dive:discover', '水下发现-01'), true);
   assert.equal(玩家.cash, 原现金 + 潜水参数.发现奖励);
@@ -488,10 +533,11 @@ test('潜水_快照包含发现和公开潜水模式_奖励只入账一次', () 
 test('潜水发现_仅登记服务端附近点位并去重', () => {
   const room = new 世界房间();
   const 玩家 = room.加入('a', '甲', null);
-  const 点 = { x: -2097, y: -6, z: -7050 };
+  const 点 = { x: 发现注册表[0].x, y: 发现注册表[0].y, z: 发现注册表[0].z };
   玩家.position = { ...点 };
   玩家.本地模式 = 'swim';
   assert.equal(room.动作('a', 'dive:enter'), true);
+  玩家.position = { ...点 };
   assert.equal(room.动作('a', 'dive:discover', '水下发现-01'), true);
   assert.equal(room.动作('a', 'dive:discover', '水下发现-01'), false);
   assert.deepEqual(room.存档('a')?.水下发现, ['水下发现-01']);
@@ -539,8 +585,10 @@ test('房间_离开释放车辆_另一玩家可进入', () => {
   const room = new 世界房间();
   room.加入('a', '甲', null);
   room.加入('b', '乙', null);
-  for (const player of room.玩家.values()) player.position = { x: 0, y: 0, z: 0 };
+  for (const player of room.玩家.values()) player.position = { ...内部载具(room, 'car-1').position };
   room.动作('a', 'enter', 'car-1');
+  推进编排(room, 1200);
+  assert.equal(room.玩家.get('a')?.vehicleId, 'car-1', '上车编排结束才坐进载具');
   room.离开('a');
   assert.equal(room.动作('b', 'enter', 'car-1'), true);
 });
@@ -614,6 +662,9 @@ test('水域_载具向西被陆地边界挡住不进入水面', () => {
   车.position = { x: 陆地x + 6, y: 0, z };
   玩家.position = { ...车.position };
   assert.equal(room.动作('a', 'enter', 'car-1'), true);
+  assert.equal(玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  推进编排(room, 1200);
+  assert.equal(玩家.vehicleId, 'car-1', '上车编排结束才坐进载具');
   assert.equal(玩家.本地模式, 'car');
   let 序号 = 0;
   for (let 次 = 0; 次 < 40; 次++) {
@@ -1258,6 +1309,8 @@ test('任务实体_离开时清理并释放任务飞机', () => {
   assert.equal(room.动作('b', 'enter', 飞机!.id), false, '非任务玩家不能驾驶任务飞机');
   甲.position = { ...飞机!.position };
   assert.equal(room.动作('a', 'enter', 飞机!.id), true);
+  推进编排(room, 1200);
+  assert.equal(甲.vehicleId, 飞机!.id, '上车编排结束才坐进载具');
   room.离开('a');
   assert.deepEqual(room.任务实体统计().filter(键 => 键.startsWith('a:')), []);
   assert.equal(room.快照('b').entities.some(项 => 项.id === 飞机!.id), false, '离开后任务飞机应被回收');
@@ -1320,7 +1373,9 @@ test('进入载具_任务飞机实体可登机并计入载具名', () => {
   assert.ok(飞机);
   玩家.position = { ...飞机.position };
   assert.equal(room.动作('a', 'enter', 飞机.id), true);
-  assert.equal(room.快照('a').self?.vehicleId, 飞机.id);
+  assert.equal(room.快照('a').self?.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  推进编排(room, 1200);
+  assert.equal(room.快照('a').self?.vehicleId, 飞机.id, '上车编排结束才坐进载具');
   现在 += 500;
   room.推进(0.5);
   const 下一步 = 取原生目标(room, 'a');
@@ -1461,6 +1516,9 @@ test('座位链_自己上车必坐驾驶座_请求副驾而驾驶座无人时归
   assert.equal(接管.ok, true);
   const 车id = (接管 as { vehicleId: string }).vehicleId;
   assert.equal(room.动作('a', 'enter', 车id, 1), true, '请求副驾必须被接受，但落座归一到驾驶座');
+  assert.equal(甲.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  推进编排(room, 1200);
+  assert.equal(甲.vehicleId, 车id, '上车编排结束才坐进载具');
   assert.equal(甲.vehicleSeat, 'driver');
   assert.equal(甲.本地模式, 'car');
 });
@@ -1476,9 +1534,17 @@ test('座位链_街面车下线快照记下当前载具与座位_驾驶座与副
       const 乙 = room.加入('b', '乙', null);
       乙.position = { x: 0, y: 0, z: 0 };
       assert.equal(room.动作('b', 'enter', 车id, 0), true, '司机先上车');
+      推进编排(room, 1200);
+      assert.equal(乙.vehicleId, 车id, '司机上车编排结束才坐进载具');
       assert.equal(room.动作('a', 'enter', 车id, 下注), true, '副驾属于多人同乘');
+      assert.equal(甲.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+      推进编排(room, 1200);
+      assert.equal(甲.vehicleId, 车id, '上车编排结束才坐进载具');
     } else {
       assert.equal(room.动作('a', 'enter', 车id, 下注), true);
+      assert.equal(甲.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+      推进编排(room, 1200);
+      assert.equal(甲.vehicleId, 车id, '上车编排结束才坐进载具');
     }
     const 档 = room.存档('a') as unknown as Record<string, any>;
     assert.deepEqual(档.载具座位, { 载具id: 车id, 座位 }, '玩家快照必须记下人在哪辆车、哪个座位');
@@ -1499,6 +1565,8 @@ test('座位链_换座只在目标座位空着时成立_单人车不能把自己
   const 接管 = room.街面接管('a', { x: 0.7, z: 0, heading: 0, 型号: 'sedan', 槽: 1, 拽: false });
   const 车id = (接管 as { vehicleId: string }).vehicleId;
   assert.equal(room.动作('a', 'enter', 车id, 0), true);
+  推进编排(room, 1200);
+  assert.equal(甲.vehicleId, 车id, '上车编排结束才坐进载具');
   assert.equal(room.动作('a', 'seat'), false, '车只自己一个人时让出驾驶座会把车留成空壳');
   assert.equal(甲.vehicleSeat, 'driver');
   assert.equal(room.动作('a', 'seat', 'driver'), false, '已经在驾驶座，换到驾驶座不是有效换座');

@@ -1,7 +1,31 @@
-import { 分帧预算, 档位目标帧率 } from '../../../shared/domain/性能预算.js';
+import { 分帧预算, 档位目标帧率, 地图刷新预算 } from '../../../shared/domain/性能预算.js';
 import { 模拟时钟 } from './模拟时钟.js';
 
 export const 帧预算份额 = Object.freeze({ 车流: 0.3, 行人: 0.34, 剔除: 0.24, 行人外观: 0.12 });
+
+const 每帧率毫秒 = (次数) => Math.ceil(1000 / 次数);
+
+export const 刷新间隔毫秒 = Object.freeze({
+  小地图: 地图刷新预算.最小间隔毫秒 * 2,
+  天气: 每帧率毫秒(30),
+  立面近景: 每帧率毫秒(30)
+});
+
+export const 跳变重排上限 = Object.freeze({ 车辆: 6, 行人: 8 });
+
+export function 建节拍闸(间隔毫秒, 取时 = () => performance.now()) {
+  const 间隔 = Math.max(1, Number(间隔毫秒) || 1);
+  let 上次 = -Infinity;
+  return {
+    就绪(强制 = false) {
+      const 现在 = 取时();
+      if (!强制 && 现在 - 上次 < 间隔) return false;
+      上次 = 现在;
+      return true;
+    },
+    上次: () => 上次
+  };
+}
 
 export const 降级阶梯 = Object.freeze([
   Object.freeze({ 级: 0, 扫掠帧数: 30, 行人轮转: 3, 中距倍率: 1, 远距倍率: 1, 外观远槽: true }),

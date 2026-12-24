@@ -72,15 +72,16 @@ function 造片段(名称: string, 时长: number) {
 }
 
 function 创建分层夹具() {
-  const 原始 = ['idle', 'walk', 'run', 'sprint', 'aim', 'hit', 'death'];
-  const 时长表 = new Map(原始.map(名 => [名, 名 === 'run' ? 0.72 : 名 === 'sprint' ? 0.62 : 名 === 'hit' ? 0.32 : 名 === 'death' ? 1.1 : 1]));
+  const 原始 = ['idle', 'walk', 'run', 'sprint', 'aim', 'hit', 'death', 'crouch', 'jump'];
+  const 时长表 = new Map(原始.map(名 => [名, 名 === 'run' ? 0.72 : 名 === 'sprint' ? 0.62 : 名 === 'hit' ? 0.32 : 名 === 'death' ? 1.1 : 名 === 'jump' ? 0.8 : 1]));
   const 片段表 = new Map([...时长表].map(([名, 时长]) => [名, 造片段(名, 时长).片段]));
   const 分层 = 拆分片段表(片段表);
   const 混合器 = 造混合器(new Map([
     ['idle:上层', 1], ['idle:下层', 1], ['walk:上层', 1], ['walk:下层', 1],
     ['run:上层', 0.72], ['run:下层', 0.72], ['sprint:上层', 0.62], ['sprint:下层', 0.62],
     ['aim:上层', 1], ['aim:下层', 1], ['hit:上层', 0.32], ['hit:下层', 0.32],
-    ['death:上层', 1.1], ['death:下层', 1.1]
+    ['death:上层', 1.1], ['death:下层', 1.1], ['crouch:上层', 1], ['crouch:下层', 1],
+    ['jump:上层', 0.8], ['jump:下层', 0.8]
   ]));
   const 播放器 = new 分层播放器(混合器 as unknown as never, 分层.上半身 as never, 分层.下半身 as never);
   return { 播放器, 混合器 };
@@ -332,4 +333,39 @@ test('动作分层_相位只作用于请求的那个状态', () => {
   const idle = 混合器.动作表.get('idle:上层');
   assert.ok(idle);
   assert.equal(idle.time, 0, '相位标记只归属请求状态，不得漏给基础层');
+});
+
+test('动作分层_缺边回退默认过渡而不卡死', () => {
+  const { 播放器 } = 创建分层夹具();
+  播放器.播放('倒地');
+  推进(播放器, 30);
+  assert.equal(播放器.当前状态().状态, '倒地');
+  播放器.播放('walk');
+  推进(播放器, 30);
+  assert.equal(播放器.当前状态().状态, '走');
+  assert.equal(播放器.通道.下层.当前片段(), 'walk');
+});
+
+test('动作分层_跳跃中切蹲行不再卡死', () => {
+  const { 播放器 } = 创建分层夹具();
+  播放器.播放('jump');
+  推进(播放器, 2);
+  assert.equal(播放器.当前状态().状态, '跳跃');
+  播放器.播放('crouch');
+  推进(播放器, 40, { 速度: 0, 蹲伏: true });
+  assert.equal(播放器.当前状态().状态, '蹲行');
+  assert.equal(播放器.通道.下层.当前片段(), 'crouch');
+});
+
+test('动作分层_上下文蹲伏后退侧移驱动步态', () => {
+  const { 播放器 } = 创建分层夹具();
+  推进(播放器, 30, { 速度: 0, 蹲伏: true });
+  assert.equal(播放器.当前状态().状态, '蹲行');
+  assert.equal(播放器.通道.下层.当前片段(), 'crouch');
+  推进(播放器, 30, { 速度: 2.2, 蹲伏: false });
+  assert.equal(播放器.当前状态().状态, '走');
+  推进(播放器, 30, { 速度: 2.2, 后退: true });
+  assert.equal(播放器.当前状态().状态, '后退');
+  推进(播放器, 30, { 速度: 2.2, 侧移: true });
+  assert.equal(播放器.当前状态().状态, '侧移');
 });

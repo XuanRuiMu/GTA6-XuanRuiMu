@@ -84,6 +84,27 @@ test('桌面横幅_进游戏后自动收起', () => {
   assert.ok(源.includes("'leonida:world-ready'"), '没有监听进游戏事件');
 });
 
+test('桌面横幅_令牌化浅色与焦点环四十四像素命中区', () => {
+  const 样式 = 读('client/ui/桌面版推荐.css');
+  const 裸色 = /(?<![\w-])#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z_-])|rgba?\([^)]*\)|(?<![\w-])(?:white|black)(?![\w-])/g;
+  const 命中 = [...样式.matchAll(裸色)].map(匹 => 匹[0]);
+  assert.deepEqual(命中, [], `桌面版推荐.css 不得有裸色：${命中.slice(0, 5).join(' ')}`);
+  assert.ok(样式.includes('var(--外观-'), '必须走外观令牌');
+  assert.ok(/\.桌面版推荐下载:focus-visible[\s\S]*?var\(--外观-焦点环\)/.test(样式), '下载按钮焦点环走外观焦点环令牌');
+  assert.ok(/\.桌面版推荐关闭:focus-visible[\s\S]*?var\(--外观-焦点环\)/.test(样式), '关闭按钮焦点环走外观焦点环令牌');
+  const 下载 = 样式.slice(样式.indexOf('.桌面版推荐下载 {'), 样式.indexOf('}', 样式.indexOf('.桌面版推荐下载 {')));
+  assert.match(下载, /min-height:\s*44px/, '下载按钮命中区至少 44px');
+  const 关闭命中 = 样式.slice(样式.indexOf('.桌面版推荐关闭::before {'), 样式.indexOf('}', 样式.indexOf('.桌面版推荐关闭::before {')));
+  assert.ok(关闭命中.includes('inset: -6px'), '关闭按钮透明命中层必须外扩 6px 达到 44px');
+  assert.ok(/\.桌面版推荐下载:hover/.test(样式) && /\.桌面版推荐关闭:hover/.test(样式), '缺 hover 态');
+  assert.ok(/\.桌面版推荐下载:active/.test(样式) && /\.桌面版推荐关闭:active/.test(样式), '缺 active 态');
+  assert.ok(样式.includes("html[data-reduce-motion='reduce']"), '应用内减少动效必须关掉入场与过渡');
+  const 源 = 读('client/ui/桌面版推荐.ts');
+  assert.ok(源.includes('document.body.appendChild(条幅)'), '桌面版推荐必须挂在 #app 外的 body');
+  assert.ok(!源.includes("getElementById('app')"), '桌面版推荐不得挂进 #app');
+  assert.ok(源.includes("关闭.type = 'button'"), '关闭按钮必须是 button');
+});
+
 test('桌面横幅_样式贴在右下角而不压画面中上部', () => {
   const 样式 = 读('client/ui/桌面版推荐.css');
   const 块 = 样式.slice(样式.indexOf('.桌面版推荐 {'), 样式.indexOf('}', 样式.indexOf('.桌面版推荐 {')));

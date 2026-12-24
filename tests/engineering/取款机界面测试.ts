@@ -4,7 +4,7 @@ import { 安装界面模拟, type 假元素 } from './测试用界面模拟.js';
 import { 取款机点位, 取款校验, 取款窗口合计, 短视频播放器, 最近取款机 } from '../../client/gameplay/手机应用.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
 import { 商店表 } from '../../shared/domain/商店实体.js';
-import { 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
+import { 是可行走陆地, 目的地注册表 } from '../../shared/domain/罪恶都市世界.js';
 import { 收藏注册表 } from '../../shared/domain/收藏领域.js';
 import { 存取参数, 口袋现金上限, 口袋取款上限 } from '../../shared/domain/经济领域.js';
 import { 世界交互按键 } from '../../client/world/js/按键配置.js';
@@ -55,13 +55,17 @@ test('取款机点位_派生数据且落在商店校验半径内又避开抢劫�
     const 商店 = 商店表[项.商店id];
     assert.ok(商店);
     const 距商店 = Math.hypot(项.x - 商店.x, 项.z - 商店.z);
-    assert.ok(距商店 <= 商店.radius + 10, `${项.编号} 超出服务端位置校验`);
+    assert.ok(距商店 <= 商店.radius + 2.5 + 1e-6, `${项.编号} 超出商店旁偏移上限`);
     assert.ok(距商店 > 商店.radius * 0.8, `${项.编号} 与抢劫触发区重叠`);
+    const 关联目的地 = { 'atm-haibin': 'haibin', 'atm-helipad': 'helipad', 'atm-jiaowai': 'jiaowai' }[项.编号];
+    const 目的地 = 目的地注册表.find(候选 => 候选.id === 关联目的地);
+    assert.ok(目的地, `${项.编号} 附近没有可直接抵达的地图点`);
+    assert.ok(
+      Math.hypot(目的地!.x - 项.x, 目的地!.z - 项.z) < Math.hypot(目的地!.x - 商店.x, 目的地!.z - 商店.z),
+      `${项.编号} 未朝关联目的地偏移`
+    );
     for (const 收藏 of 收藏注册表) assert.ok(Math.hypot(收藏.x - 项.x, 收藏.z - 项.z) > 5, `${项.编号} 与收藏点重叠会抢走交互键`);
-    if (项.编号 === 'atm-haibin' || 项.编号 === 'atm-helipad') {
-      const 目的地 = 目的地注册表.find(候选 => Math.hypot(候选.x - 项.x, 候选.z - 项.z) <= 项.半径);
-      assert.ok(目的地, `${项.编号} 附近没有可直接抵达的地图点`);
-    }
+    assert.equal(是可行走陆地({ x: 项.x, z: 项.z }), true, `${项.编号} 不在可行走陆地`);
     assert.notEqual(中文表[项.名称键], undefined);
   }
   assert.deepEqual(最近取款机({ x: 点位.x, z: 点位.z })?.点位.编号, 点位.编号);

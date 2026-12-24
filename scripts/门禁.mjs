@@ -21,7 +21,7 @@ const 跳过集合 = new Set(
   String(取参数('--跳过') ?? '')
     .split(/[,，\s]+/)
     .map(值 => Number(值))
-    .filter(值 => Number.isInteger(值) && 值 >= 1 && 值 <= 7)
+    .filter(值 => Number.isInteger(值) && 值 >= 1 && 值 <= 9)
 );
 
 const 步骤表 = [
@@ -31,7 +31,9 @@ const 步骤表 = [
   { 编号: 4, 名称: '浏览器验收', 命令: ['node', 'scripts/浏览器验收.mjs'], 超时秒: 1800, 清浏览器: true },
   { 编号: 5, 名称: '联机验收', 命令: ['node', 'scripts/浏览器联机验收.mjs'], 超时秒: 1800, 清浏览器: true },
   { 编号: 6, 名称: '数据库联调', 命令: ['node', '--env-file=.env', 'scripts/数据库实库联调.mjs'], 超时秒: 1200, 数据库: true },
-  { 编号: 7, 名称: '前端构建', 命令: ['node', 'node_modules/vite/bin/vite.js', 'build'], 超时秒: 900 }
+  { 编号: 7, 名称: '前端构建', 命令: ['node', 'node_modules/vite/bin/vite.js', 'build'], 超时秒: 900 },
+  { 编号: 8, 名称: 'Vue 类型检查', 命令: ['node', 'node_modules/vue-tsc/bin/vue-tsc.js', '--noEmit', '-p', 'tsconfig.app.json'], 超时秒: 900 },
+  { 编号: 9, 名称: '穿模', 命令: ['node', 'scripts/穿模门禁.mjs'], 超时秒: 600 }
 ];
 
 function 短码() {
@@ -232,8 +234,8 @@ function 列历史() {
     console.log('还没有门禁记录，先跑一次 node scripts/门禁.mjs');
     return;
   }
-  const 头 = '| 时间 | HEAD | 1 类型 | 2 测试 | 3 风格 | 4 浏览器 | 5 联机 | 6 数据库 | 7 构建 | 测试条数 | 构建体积 |';
-  const 分隔 = '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
+  const 头 = '| 时间 | HEAD | 1 类型 | 2 测试 | 3 风格 | 4 浏览器 | 5 联机 | 6 数据库 | 7 构建 | 8 Vue | 9 穿模 | 测试条数 | 构建体积 |';
+  const 分隔 = '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |';
   const 行 = 文件们.map(名 => {
     let 报告;
     try { 报告 = JSON.parse(readFileSync(resolve(输出目录, 名), 'utf8')); } catch { return null; }
@@ -241,7 +243,7 @@ function 列历史() {
     const 测试 = 报告.步骤?.find(项 => 项.编号 === 2)?.指标?.测试条数 ?? '—';
     const 体积 = 报告.步骤?.find(项 => 项.编号 === 7)?.指标?.构建体积 ?? '—';
     const 时间 = String(报告.时间 ?? 名).replace('T', ' ').slice(0, 19);
-    return `| ${时间} | ${报告.HEAD ?? '—'} | ${取(1)} | ${取(2)} | ${取(3)} | ${取(4)} | ${取(5)} | ${取(6)} | ${取(7)} | ${测试} | ${体积} |`;
+    return `| ${时间} | ${报告.HEAD ?? '—'} | ${取(1)} | ${取(2)} | ${取(3)} | ${取(4)} | ${取(5)} | ${取(6)} | ${取(7)} | ${取(8)} | ${取(9)} | ${测试} | ${体积} |`;
   }).filter(Boolean);
   console.log([头, 分隔, ...行].join('\n'));
 }

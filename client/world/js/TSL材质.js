@@ -66,12 +66,11 @@ import {
   screenUV
 } from 'three/tsl';
 import {
-  中央公园范围,
+  洛克里奇公园范围,
   岛屿边界,
-  取岛屿边界纵坐标,
-  新泽西岸线轮廓,
-  长岛轮廓集,
-  取街道纵坐标
+  取岸线边界纵坐标,
+  草河岸线轮廓,
+  群岛北陆轮廓集
 } from './城市配置.js';
 import { 桑葚32随机 } from './随机.js';
 import { 立面参数表, 首层窗台高, 夜光白天系数, 夜光夜间系数, 夜光夜间底数, 远景窗块启用距离, 远景窗块满额距离 } from '../../../shared/domain/立面规格.js';
@@ -339,7 +338,7 @@ const distantWindowLight = Fn(([grid, fw, probability, seed, lod]) => {
 
 const canyonSkyAONode = Fn(() => {
   const wp = positionWorld;
-  const cp = 中央公园范围;
+  const cp = 洛克里奇公园范围;
   const inParkX = smoothstep(cp.minX - 10.0, cp.minX + 20.0, wp.x).mul(float(1.0).sub(smoothstep(cp.maxX - 20.0, cp.maxX + 10.0, wp.x)));
   const inParkZ = smoothstep(cp.minZ - 10.0, cp.minZ + 30.0, wp.z).mul(float(1.0).sub(smoothstep(cp.maxZ - 30.0, cp.maxZ + 10.0, wp.z)));
   const inPark = inParkX.mul(inParkZ);
@@ -3310,7 +3309,7 @@ function 创建水面材质() {
     const z1 = Math.min(IB.maxZ, z0 + 1140);
     let x0 = -Infinity, x1 = Infinity;
     for (let z = z0; z <= z1 + 0.1; z += (z1 - z0) / 8) {
-      const s = 取岛屿边界纵坐标(z);
+      const s = 取岸线边界纵坐标(z);
       x0 = Math.max(x0, s.westX + 40);
       x1 = Math.min(x1, s.eastX - 40);
     }
@@ -3328,9 +3327,9 @@ function 创建水面材质() {
   };
   const westShore = [], eastShore = [];
   for (let z = IB.minZ - 900; z <= IB.maxZ + 900; z += 900) {
-    const s = 取岛屿边界纵坐标(Math.max(IB.minZ, Math.min(IB.maxZ, z)));
-    const w = crossings([新泽西岸线轮廓], z).filter((x) => x < s.westX - 150);
-    const e = crossings(长岛轮廓集 || [], z).filter((x) => x > s.eastX + 100);
+    const s = 取岸线边界纵坐标(Math.max(IB.minZ, Math.min(IB.maxZ, z)));
+    const w = crossings([草河岸线轮廓], z).filter((x) => x < s.westX - 150);
+    const e = crossings(群岛北陆轮廓集 || [], z).filter((x) => x > s.eastX + 100);
     westShore.push([z, w.length ? Math.max(...w) : s.westX - 1300]);
     eastShore.push([z, e.length ? Math.min(...e) : s.eastX + 900]);
   }
@@ -3351,8 +3350,8 @@ function 创建水面材质() {
     }
     return terms[0];
   };
-  const CPB = 中央公园范围;
-  const zSt = (n) => 取街道纵坐标(n);
+  const CPB = 洛克里奇公园范围;
+  const zSt = (n) => IB.maxZ - ((n - 1) / 79) * (IB.maxZ - IB.minZ);
   mat.emissiveNode = Fn(() => {
     const emit = vec3(0.0).toVar();
     const night = smoothstep(0.55, 1.35, 城市统一量.uInteriorGlow);

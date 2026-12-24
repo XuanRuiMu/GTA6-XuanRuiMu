@@ -9,8 +9,8 @@ test('发现注册表_固定33项_全部落在可进入水域', () => {
   assert.equal(new Set(发现注册表.map(point => point.id)).size, 33);
   for (const point of 发现注册表) {
     assert.equal(point.来源, '当前海岸线派生的可玩数据');
-    assert.ok(point.x >= -2390 && point.x <= 2290, point.id);
-    assert.ok(point.z >= -7090 && point.z <= 6512, point.id);
+    assert.ok(point.x >= -4929 && point.x <= 4591, point.id);
+    assert.ok(point.z >= -6246 && point.z <= 8210, point.id);
     assert.ok(point.y < 水面高度 && point.y >= 水面高度 - 最大潜水深度, point.id);
   }
 });
@@ -112,8 +112,8 @@ test('潜水发现_伪造observed坐标不改变距离判定', () => {
   const player = { id: '甲', 坐标: { ...point, y: point.y - 13 }, 存活: true, 在载具中: false };
   domain.进入('甲', player, 'enter');
   assert.equal(domain.发现('甲', point.id, { ...point }, 0)?.reason, 'OUT_OF_RANGE');
-  player.坐标 = { ...point };
   domain.退出('甲');
+  player.坐标 = { ...point };
   assert.equal(domain.进入('甲', player, 'enter')?.reason, 'ENTERED');
   assert.equal(domain.发现('甲', point.id, { ...point, x: point.x + 999 }, 0)?.reason, 'DISCOVERED');
   assert.equal(domain.发现('甲', point.id, { ...point, x: point.x + 999 }, 1)?.reason, 'ALREADY_FOUND');

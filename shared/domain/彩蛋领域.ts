@@ -1,5 +1,5 @@
-import { 按类型取锚点 } from './地点注册表.js';
-import { 约束世界坐标, 是可行走陆地, 是水域坐标, 水面高度 } from './罪恶都市世界.js';
+import { 约束世界坐标, 是可行走陆地 } from './罪恶都市世界.js';
+import { 彩蛋落点坐标表, 变电站坐标表 } from './世界锚点派生.js';
 import { 发现注册表 } from './潜水领域.js';
 import { 归一游戏分钟 } from './世界时钟.js';
 
@@ -71,12 +71,6 @@ export function 取彩蛋台账(编号: 彩蛋编号): 彩蛋台账 {
   return 条目;
 }
 
-function 首锚点(设施: string): { id: string; x: number; z: number } {
-  const 锚点 = 按类型取锚点(设施 as never)[0];
-  if (!锚点) throw new Error(`彩蛋落点缺少 ${设施} 锚点`);
-  return { id: 锚点.id, x: 锚点.x, z: 锚点.z };
-}
-
 function 最近发现点(点: { x: number; z: number }): { x: number; z: number } {
   let 结果 = 发现注册表[0] ?? { x: 0, z: 0 };
   let 最近 = Infinity;
@@ -97,46 +91,34 @@ export function 朝水偏移(点: { x: number; z: number }, 米: number, 朝水:
   return 约束世界坐标({ x: 点.x + ((水.x - 点.x) / 长) * 米 * 方向, z: 点.z + ((水.z - 点.z) / 长) * 米 * 方向 });
 }
 
-const 塔锚点 = 首锚点('信号塔');
-const 水泥厂锚点 = 首锚点('水泥厂');
-const 豪宅锚点 = 首锚点('豪宅');
-const 码头锚点 = 首锚点('码头');
-const 酒店锚点 = 首锚点('酒店');
-const 营地锚点 = 首锚点('房车营地');
-
-export const 鸟巢落点 = Object.freeze({ 锚点: 塔锚点.id, x: 朝水偏移(塔锚点, 3.2, false).x, z: 朝水偏移(塔锚点, 3.2, false).z, 离地米: 1.2 });
-export const 反应堆落点 = Object.freeze({ 锚点: 水泥厂锚点.id, x: 朝水偏移(水泥厂锚点, 22, false).x, z: 朝水偏移(水泥厂锚点, 22, false).z });
-export const 车库落点 = Object.freeze({ 锚点: 豪宅锚点.id, x: 朝水偏移(豪宅锚点, 8.5, false).x, z: 朝水偏移(豪宅锚点, 8.5, false).z });
-export const 下水道落点 = Object.freeze({ 锚点: 码头锚点.id, x: 朝水偏移(码头锚点, 6, false).x, z: 朝水偏移(码头锚点, 6, false).z });
-export const 酒店后门落点 = Object.freeze({ 锚点: 酒店锚点.id, x: 朝水偏移(酒店锚点, 9.5, false).x, z: 朝水偏移(酒店锚点, 9.5, false).z });
-export const 旧货摊落点 = Object.freeze({ 锚点: 营地锚点.id, x: 朝水偏移(营地锚点, 6.5, false).x, z: 朝水偏移(营地锚点, 6.5, false).z });
-
-export function 离岸最远点(): { x: number; z: number } {
-  let 最远 = { x: 发现注册表[0]?.x ?? 0, z: 发现注册表[0]?.z ?? 0 };
-  let 水深 = -1;
-  for (const 发现 of 发现注册表) {
-    const 值 = 离岸距离({ x: 发现.x, z: 发现.z });
-    if (值 > 水深) {
-      水深 = 值;
-      最远 = { x: 发现.x, z: 发现.z };
-    }
-  }
-  return 最远;
+function 取落点坐标(编号: 彩蛋编号): { 编号: string; 锚点: string; x: number; z: number; 离地米: number; 说明: string } {
+  const 项 = 彩蛋落点坐标表.find((点) => 点.编号 === 编号);
+  if (!项) throw new Error(`彩蛋落点缺少 ${编号}`);
+  return 项;
 }
 
-export const 狗船起点 = Object.freeze(离岸最远点());
+const 鸟巢项 = 取落点坐标('字面蛋');
+const 反应堆项 = 取落点坐标('传送门2002');
+const 车库项 = 取落点坐标('HADYOU');
+const 下水道项 = 取落点坐标('忍者神龟');
+const 酒店后门项 = 取落点坐标('寂静岭酒店');
+const 旧货摊项 = 取落点坐标('亚瑟帽');
+const 狗船项 = 取落点坐标('摩托艇狗');
+
+export const 鸟巢落点 = Object.freeze({ 锚点: 鸟巢项.锚点, x: 鸟巢项.x, z: 鸟巢项.z, 离地米: 鸟巢项.离地米 });
+export const 反应堆落点 = Object.freeze({ 锚点: 反应堆项.锚点, x: 反应堆项.x, z: 反应堆项.z });
+export const 车库落点 = Object.freeze({ 锚点: 车库项.锚点, x: 车库项.x, z: 车库项.z });
+export const 下水道落点 = Object.freeze({ 锚点: 下水道项.锚点, x: 下水道项.x, z: 下水道项.z });
+export const 酒店后门落点 = Object.freeze({ 锚点: 酒店后门项.锚点, x: 酒店后门项.x, z: 酒店后门项.z });
+export const 旧货摊落点 = Object.freeze({ 锚点: 旧货摊项.锚点, x: 旧货摊项.x, z: 旧货摊项.z });
+
+export const 狗船起点 = Object.freeze({ x: 狗船项.x, z: 狗船项.z });
 
 export type 彩蛋落点 = Readonly<{ 编号: 彩蛋编号; 锚点: string; x: number; z: number; 离地米: number; 说明: string }>;
 
-export const 彩蛋落点表: readonly 彩蛋落点[] = Object.freeze([
-  Object.freeze({ 编号: '字面蛋' as const, 锚点: 鸟巢落点.锚点, x: 鸟巢落点.x, z: 鸟巢落点.z, 离地米: 鸟巢落点.离地米, 说明: '信号塔塔基检修台' }),
-  Object.freeze({ 编号: '传送门2002' as const, 锚点: 反应堆落点.锚点, x: 反应堆落点.x, z: 反应堆落点.z, 离地米: 0, 说明: 'Reactor 2 站台' }),
-  Object.freeze({ 编号: 'HADYOU' as const, 锚点: 车库落点.锚点, x: 车库落点.x, z: 车库落点.z, 离地米: 0, 说明: 'Vespucci 别墅车库' }),
-  Object.freeze({ 编号: '忍者神龟' as const, 锚点: 下水道落点.锚点, x: 下水道落点.x, z: 下水道落点.z, 离地米: 0, 说明: '下水道排水口' }),
-  Object.freeze({ 编号: '寂静岭酒店' as const, 锚点: 酒店后门落点.锚点, x: 酒店后门落点.x, z: 酒店后门落点.z, 离地米: 0, 说明: 'Marbelle 酒店后门' }),
-  Object.freeze({ 编号: '亚瑟帽' as const, 锚点: 旧货摊落点.锚点, x: 旧货摊落点.x, z: 旧货摊落点.z, 离地米: 0, 说明: '庭院旧货摊' }),
-  Object.freeze({ 编号: '摩托艇狗' as const, 锚点: 'qianshui', x: 狗船起点.x, z: 狗船起点.z, 离地米: 0, 说明: '离岸水域' })
-]);
+export const 彩蛋落点表: readonly 彩蛋落点[] = Object.freeze(
+  彩蛋落点坐标表.map((项) => Object.freeze({ 编号: 项.编号 as 彩蛋编号, 锚点: 项.锚点, x: 项.x, z: 项.z, 离地米: 项.离地米, 说明: 项.说明 }))
+);
 
 export function 取彩蛋落点(编号: 彩蛋编号): 彩蛋落点 {
   const 落点 = 彩蛋落点表.find((项) => 项.编号 === 编号);
@@ -149,28 +131,11 @@ export const 拼码字母: readonly string[] = Object.freeze(拼码短语.split(
 
 export const 变电站字母分组: readonly string[] = Object.freeze(['LI', 'F', 'E', 'IS', 'P', 'A', 'SS', 'IN', 'G', 'ME', 'B', 'Y']);
 
-export const 变电站候选设施: readonly string[] = Object.freeze(['信号塔', '水泥厂', '塔楼', '仓库', '码头']);
-
 export const 变电站最小间距米 = 18;
 
 export type 变电站 = Readonly<{ 站号: number; 锚点: string; x: number; z: number; 字母: string }>;
 
-function 派生变电站(): readonly 变电站[] {
-  const 候选 = 变电站候选设施.flatMap((设施) => 按类型取锚点(设施 as never).map((锚点) => ({ 锚点: 锚点.id, x: 锚点.x, z: 锚点.z })));
-  const 合格 = 候选
-    .filter((点) => 是可行走陆地(点) && !是水域坐标({ x: 点.x, y: 水面高度, z: 点.z }))
-    .sort((甲, 乙) => 甲.锚点.localeCompare(乙.锚点));
-  const 选定: { 锚点: string; x: number; z: number }[] = [];
-  for (const 点 of 合格) {
-    if (选定.length >= 变电站字母分组.length) break;
-    if (选定.some((已选) => Math.hypot(已选.x - 点.x, 已选.z - 点.z) < 变电站最小间距米)) continue;
-    选定.push(点);
-  }
-  if (选定.length < 变电站字母分组.length) throw new Error(`变电站候选不足：${选定.length}`);
-  return Object.freeze(选定.map((点, 序) => Object.freeze({ 站号: 序 + 1, 锚点: 点.锚点, x: 点.x, z: 点.z, 字母: 变电站字母分组[序] })));
-}
-
-export const 变电站台: readonly 变电站[] = 派生变电站();
+export const 变电站台: readonly 变电站[] = Object.freeze(变电站坐标表.map((站) => Object.freeze({ 站号: 站.站号, 锚点: 站.锚点, x: 站.x, z: 站.z, 字母: 站.字母 })));
 export const 变电站数 = 变电站台.length;
 
 export type 拼码状态 = Readonly<{ 已拨: readonly number[]; 完成: boolean }>;

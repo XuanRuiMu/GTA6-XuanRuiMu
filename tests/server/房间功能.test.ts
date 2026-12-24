@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { 世界房间 } from '../../server/world/世界房间.js';
 import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 import { 初始玩家存档, 最大现金, 最大筹码, type 玩家存档 } from '../../shared/domain/玩家状态.js';
+import { 初始载具点位 } from '../../shared/domain/世界锚点派生.js';
 
 test('房间_动作白名单_控制金钱任务与动物', () => {
   const room = new 世界房间();
@@ -23,21 +24,25 @@ test('房间_动作白名单_控制金钱任务与动物', () => {
 });
 
 test('房间_重连保留位置与释放车辆锁', () => {
-  const room = new 世界房间();
+  const 模拟钟 = 1_700_000_000_000;
+  const room = new 世界房间('leonida-1', () => 模拟钟);
   room.加入('a', '甲', null);
   room.加入('b', '乙', null);
-  for (const player of room.玩家.values()) player.position = { x: 0, y: 0, z: 0 };
+  for (const player of room.玩家.values()) player.position = { x: 初始载具点位['car-1'].x, y: 0, z: 初始载具点位['car-1'].z };
   room.动作('a', 'enter', 'car-1');
+  assert.equal(room.玩家.get('a')?.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  for (let 序 = 0; 序 < 24; 序 += 1) room.推进(0.05);
+  assert.equal(room.玩家.get('a')?.vehicleId, 'car-1', '上车编排结束才坐进载具');
   room.提交输入('a', { sequence: 1, clientTime: 1, moveY: 0, moveX: 0, lookX: 0, lookY: 0, actions: [] });
   room.动作('a', 'move', 'forward');
   room.推进(0.1);
   const before = room.快照('a').self?.position;
   const events = room.取出事件();
   assert.equal(events.some(event => event.type === 'session:resume'), false);
-  assert.equal(before?.z, 0.6);
-  assert.equal(room.动作('b', 'enter', 'car-1'), false);
+  assert.equal(before?.z, 初始载具点位['car-1'].z + 0.6);
+  assert.equal(room.动作('b', 'enter', 'car-1', 0), false, '驾驶座被占时第二人不能抢驾驶座');
   room.离开('a');
-  assert.equal(room.动作('b', 'enter', 'car-1'), true);
+  assert.equal(room.动作('b', 'enter', 'car-1'), true, '司机离开后车辆锁释放，第二人可上车');
 });
 
 test('房间_任务完成按定义奖励一次_放弃后可重接', () => {

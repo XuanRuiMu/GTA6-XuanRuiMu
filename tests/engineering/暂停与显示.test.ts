@@ -73,8 +73,11 @@ const { 犯罪项定义 } = await import('../../shared/domain/犯罪记录.js');
 const 英文表: Record<string, string> = (await import('../../client/locales/en-US.js')).文本 as unknown as Record<string, string>;
 
 const 页面 = readFileSync(`${项目根}index.html`, 'utf8');
+const 暂停面板 = readFileSync(`${项目根}client/ui/界面/暂停/暂停面板.vue`, 'utf8');
+const 角色档案 = readFileSync(`${项目根}client/ui/界面/暂停/角色档案.vue`, 'utf8');
+const 存档槽 = readFileSync(`${项目根}client/ui/界面/暂停/存档槽.vue`, 'utf8');
 const 暂停源码 = readFileSync(`${项目根}client/ui/暂停菜单.ts`, 'utf8');
-const 地图源码 = readFileSync(`${项目根}client/world/js/纽约地图.js`, 'utf8');
+const 地图源码 = readFileSync(`${项目根}client/world/js/世界地图.js`, 'utf8');
 const 手柄源码 = readFileSync(`${项目根}client/world/js/手柄控制.js`, 'utf8');
 const 样式 = readFileSync(`${项目根}client/ui/实机HUD.css`, 'utf8');
 const 文案已备 = (键: string): boolean =>
@@ -87,21 +90,21 @@ test('暂停页签_地图游戏商店帮助摄影棚设置六页签与页面容�
   assert.deepEqual(暂停页签定义.map(定义 => 定义.页面id), ['pause-page-地图', 'pause-page-游戏', 'pause-page-商店', 'pause-page-帮助', 'pause-page-摄影棚', 'pause-page-设置']);
   assert.deepEqual(暂停页签定义.map(定义 => 定义.图标id), ['i-map', 'i-flag', 'i-bag', 'i-chat', 'i-camera', 'i-gear']);
   for (const 定义 of 暂停页签定义) {
-    assert.ok(页面.includes(`id="${定义.按钮id}"`), `页面缺少按钮：${定义.按钮id}`);
-    assert.ok(页面.includes(`id="${定义.页面id}"`), `页面缺少容器：${定义.页面id}`);
-    assert.ok(页面.includes(`aria-controls="${定义.页面id}"`), `按钮缺少 aria-controls：${定义.按钮id}`);
-    assert.ok(页面.includes(`aria-labelledby="${定义.按钮id}"`), `页面缺少 aria-labelledby：${定义.页面id}`);
-    assert.ok(页面.includes(`href="#${定义.图标id}"`), `页签缺少图标位：${定义.图标id}`);
+    assert.ok(暂停面板.includes(`id="${定义.按钮id}"`), `页面缺少按钮：${定义.按钮id}`);
+    assert.ok(暂停面板.includes(`id="${定义.页面id}"`), `页面缺少容器：${定义.页面id}`);
+    assert.ok(暂停面板.includes(`:aria-controls="'${定义.页面id}'"`), `按钮缺少 aria-controls：${定义.按钮id}`);
+    assert.ok(暂停面板.includes(`aria-labelledby="${定义.按钮id}"`), `页面缺少 aria-labelledby：${定义.页面id}`);
+    assert.ok(暂停面板.includes(`href="#${定义.图标id}"`), `页签缺少图标位：${定义.图标id}`);
     assert.ok(文案已备(定义.标题键), `文案缺 ${定义.标题键}`);
     assert.equal(暂停源码.includes('渲染联机'), false, '暂停菜单不得再渲染联机页');
   }
-  const 标签栏 = 页面.slice(页面.indexOf('id="pause-tabs"'), 页面.indexOf('class="pause-body"'));
+  const 标签栏 = 暂停面板.slice(暂停面板.indexOf('id="pause-tabs"'), 暂停面板.indexOf('class="pause-body"'));
   assert.equal((标签栏.match(/role="tab"/g) ?? []).length, 6, '页签行必须只有 6 个');
-  assert.equal((页面.match(/class="pause-tab"/g) ?? []).length, 6, '页面不得残留第 7 个页签按钮');
-  assert.equal(页面.includes('pause-page-联机'), false, '联机页容器必须删除');
-  assert.equal(页面.includes('id="pause-main-menu"'), false, '平铺主菜单必须删除');
+  assert.equal((暂停面板.match(/class="pause-tab"/g) ?? []).length, 6, '页面不得残留第 7 个页签按钮');
+  assert.equal(暂停面板.includes('pause-page-联机'), false, '联机页容器必须删除');
+  assert.equal(暂停面板.includes('id="pause-main-menu"'), false, '平铺主菜单必须删除');
   for (const 残留 of ['#pause-page-任务', 'id="pause-page-存档"', 'id="pause-page-统计"', 'id="pause-page-设置" data-旧', "编号: '存档'"]) {
-    assert.equal(暂停源码.includes(残留) || 页面.includes(残留), false, `残留死页签：${残留}`);
+    assert.equal(暂停源码.includes(残留) || 暂停面板.includes(残留), false, `残留死页签：${残留}`);
   }
   assert.ok(样式.includes('text-transform: uppercase'));
   assert.ok(样式.includes('.pause-tab-icon'), '页签图标位要有样式');
@@ -132,11 +135,11 @@ test('游戏分区_官方三项存档与任务中三项操作齐全', () => {
   assert.deepEqual(游戏存档项定义.map(定义 => 定义.按钮id), ['pause-save-game', 'pause-load-game', 'pause-new-game']);
   assert.deepEqual(游戏任务项定义.map(定义 => 定义.编号), ['重试检查点', '重启任务', '放弃任务']);
   for (const 定义 of [...游戏存档项定义, ...游戏任务项定义]) {
-    assert.ok(页面.includes(`id="${定义.按钮id}"`), `页面缺少游戏项：${定义.按钮id}`);
+    assert.ok(暂停面板.includes(`id="${定义.按钮id}"`) || 存档槽.includes(`id="${定义.按钮id}"`), `页面缺少游戏项：${定义.按钮id}`);
     assert.ok(文案已备(定义.标题键), `缺少双语：${定义.标题键}`);
   }
   for (const 定义 of 游戏存档项定义) assert.ok(文案已备(定义.说明键), `缺少双语：${定义.说明键}`);
-  const 游戏页 = 页面.slice(页面.indexOf('id="pause-page-游戏"'), 页面.indexOf('id="pause-page-商店"'));
+  const 游戏页 = 暂停面板.slice(暂停面板.indexOf('id="pause-page-游戏"'), 暂停面板.indexOf('id="pause-page-商店"')) + 存档槽;
   assert.equal((游戏页.match(/data-存档项="/g) ?? []).length, 3, 'Game 分区必须恰好 3 项');
   assert.equal(游戏页.includes('id="pause-save-slots"'), true, '存档位必须落在游戏页');
   assert.ok(暂停源码.includes('this.挂载存档页()'));
@@ -198,7 +201,8 @@ test('任务失败与死亡_重试检查点跳过检查点两条去路', () => {
   assert.deepEqual(可见死亡选项({ 任务id: 'm2', 可跳过: false }), ['重试任务', '复活'], '不可跳过时只给重试');
   assert.deepEqual(可见死亡选项({}), ['复活'], '没有任务失败时只留复活');
   assert.deepEqual(可见死亡选项(null), ['复活']);
-  const 页面死亡 = 页面.slice(页面.indexOf('id="death-screen"'), 页面.indexOf('id="mission-failed"'));
+  const 死亡界面 = readFileSync(`${项目根}client/ui/界面/死亡/死亡界面.vue`, 'utf8');
+  const 页面死亡 = 死亡界面.slice(死亡界面.indexOf('id="death-screen"'));
   for (const id of ['death-actions', 'death-retry', 'death-skip', 'respawn-button']) {
     assert.ok(页面死亡.includes(`id="${id}"`), `WASTED 画面缺少 ${id}`);
   }
@@ -229,7 +233,8 @@ test('世界侧自拟任务死亡事件_三个字段齐全且可跳过与实际�
 });
 
 test('任务失败页_检查点进度节点存在且文案随失败次数变化', () => {
-  assert.ok(页面.includes('id="mission-failed-progress"'), 'index.html 必须有检查点进度节点，否则 任务失败界面 写的是空气');
+  const 任务失败 = readFileSync(`${项目根}client/ui/界面/死亡/任务失败.vue`, 'utf8');
+  assert.ok(任务失败.includes('id="mission-failed-progress"'), '任务失败.vue 必须有检查点进度节点，否则 任务失败界面 写的是空气');
   const 第一次 = 检查点进度文本({ 检查点: 0, 失败次数: 1 });
   const 第二次 = 检查点进度文本({ 检查点: 2, 失败次数: 3 });
   assert.notEqual(第一次, 第二次, '检查点与失败次数变化时文案必须跟着变');
@@ -293,12 +298,12 @@ test('游戏任务项_重开按钮跟随任务状态启停', () => {
 });
 
 test('主角页_双角色卡与犯罪档案字段齐全', () => {
-  const 主角页 = 页面.slice(页面.indexOf('id="pause-page-地图"'), 页面.indexOf('id="pause-page-游戏"'));
+  const 主角页 = 暂停面板.slice(暂停面板.indexOf('id="pause-page-地图"'), 暂停面板.indexOf('id="pause-page-游戏"')) + 角色档案;
   assert.equal((主角页.match(/data-主角="(lucia|jason)"/g) ?? []).length, 2, '需要露西亚与杰森两张卡');
   for (const 字段 of ['现金', '银行', '健康', '耐力', '专注', '通缉', '体型', '卡路里']) {
     assert.equal((主角页.match(new RegExp(`data-字段="${字段}"`, 'g')) ?? []).length, 2, `两张卡都要有字段：${字段}`);
   }
-  assert.ok(页面.includes('id="pause-crime-list"'));
+  assert.ok(暂停面板.includes('id="pause-crime-list"'));
   for (const 键 of ['暂停.犯罪空', '暂停.犯罪档案', '暂停.无通缉']) {
     assert.notEqual(中文表[键], undefined, `缺少中文：${键}`);
     assert.notEqual(英文表[键], undefined, `缺少英文：${键}`);
@@ -308,11 +313,11 @@ test('主角页_双角色卡与犯罪档案字段齐全', () => {
   assert.equal(中文表['主菜单.待补充说明'], undefined, '禁用项不得有提示文案');
   assert.equal(英文表['主菜单.待补充说明'], undefined, '禁用项不得有提示文案');
   assert.ok(!暂停源码.includes('待补充'), '暂停菜单不得渲染占位说明');
-  assert.ok(页面.includes('id="pause-tab-store"'));
-  assert.ok(页面.includes('id="pause-tab-photo"'));
-  assert.ok(页面.includes('id="pause-store-open"'), '商店页签要有真实开店入口');
+  assert.ok(暂停面板.includes('id="pause-tab-store"'));
+  assert.ok(暂停面板.includes('id="pause-tab-photo"'));
+  assert.ok(暂停面板.includes('id="pause-store-open"'), '商店页签要有真实开店入口');
   assert.ok(暂停源码.includes('打开线上商店'), '商店按钮要打开可购买界面');
-  assert.ok(页面.includes('id="pause-photo-open"'), '摄影棚页签要有拍照入口');
+  assert.ok(暂停面板.includes('id="pause-photo-open"'), '摄影棚页签要有拍照入口');
   assert.ok(暂停源码.includes('leonida:photo-mode'), '摄影棚按钮要进入拍照模式');
   assert.ok(暂停源码.includes('this.打开商店()') && 暂停源码.includes('this.打开摄影棚()'), '商店与摄影棚不得保持禁用态');
   assert.ok(暂停源码.includes('leonida:world-snapshot'));
@@ -335,12 +340,17 @@ test('暂停菜单_键盘焦点与手柄入口接线齐全', () => {
   assert.ok(暂停源码.includes('leonida:pause-nav'));
   assert.ok(暂停源码.includes('leonida:pause-confirm'));
   assert.ok(暂停源码.includes('创建点击节流(300)'));
+  assert.ok(暂停源码.includes('private 解绑系统按钮(): void'));
+  assert.ok(暂停源码.includes("绑定('pause-friends'"));
+  const 停止位 = 暂停源码.indexOf('停止(): void');
+  const 停止段 = 暂停源码.slice(停止位, 暂停源码.indexOf('  选择标签(编号: 暂停页签编号', 停止位));
+  assert.ok(停止段.includes('this.解绑系统按钮();'), '停止() 必须解绑系统按钮监听');
   assert.ok(暂停源码.includes('leonida:map-request'));
   assert.ok(暂停源码.includes("leonida:settings"), '官方设置页签直连设置面板');
-  assert.ok(页面.includes('id="pause-settings-open"'), '设置页签要有打开设置入口');
+  assert.ok(暂停面板.includes('id="pause-settings-open"'), '设置页签要有打开设置入口');
   assert.ok(暂停源码.includes('任务列表'));
   assert.ok(暂停源码.includes('完成度'));
-  assert.ok(页面.includes('id="pause-friends"'), '好友与任务面板入口保留');
+  assert.ok(暂停面板.includes('id="pause-friends"'), '好友与任务面板入口保留');
   assert.ok(手柄源码.includes('leonida:pause-nav'));
   assert.ok(手柄源码.includes('leonida:pause-confirm'));
   assert.equal(计算应关闭面板({ 'pause-panel': true }), 'pause-panel');
@@ -520,8 +530,10 @@ test('大地图兴趣点_每一类都有可绘制坐标', () => {
   assert.ok(地图源码.includes('data-图例类别'));
   assert.ok(样式.includes(".fullmap-filter[aria-pressed='true']"));
   assert.ok(样式.includes("[data-图例类别][data-关闭='true']"));
+  const 全图 = readFileSync(`${项目根}client/ui/界面/全图/全图.vue`, 'utf8');
   for (const 标记 of ['id="fullmap-filter-list"', 'id="fullmap-filter-all"', 'id="fullmap-filter-none"', 'id="fullmap-search"', 'id="map-zoom-in"', 'data-图例类别="商店"', 'data-图例类别="任务"']) {
-    assert.ok(页面.includes(标记), 标记);
+    assert.ok(全图.includes(标记), 标记);
+    assert.equal(页面.includes(标记), false, `index.html 不得再保留已迁 ${标记}`);
   }
 });
 
@@ -543,8 +555,12 @@ test('暂停菜单与雷达设置_所有可见文案键双语齐全', () => {
   }
 });
 
-test('设置入口_齿轮走 leonida:settings 且不再引用 pause-settings', () => {
+test('设置入口_齿轮与Esc走暂停面板且设置面板保留独立入口', () => {
   const 入口源码 = readFileSync(new URL('../../client/ui/设置入口.ts', import.meta.url), 'utf8');
-  assert.ok(入口源码.includes("window.dispatchEvent(new CustomEvent('leonida:settings', { detail: 'settings' }))"));
+  assert.ok(入口源码.includes('export function 打开暂停面板(): void'));
+  assert.ok(入口源码.includes("window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: true }))"));
+  assert.ok(入口源码.includes("元('设置齿轮')?.addEventListener('click', 打开暂停面板)"));
+  assert.ok(入口源码.includes("window.dispatchEvent(new CustomEvent('leonida:settings', { detail: 'settings' }))"), '打开设置面板仍保留');
+  assert.ok(入口源码.includes("window.dispatchEvent(new CustomEvent('leonida:settings', { detail: 'open-settings' }))"), '强制打开设置面板仍保留');
   assert.ok(!入口源码.includes('pause-settings'));
 });

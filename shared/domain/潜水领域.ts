@@ -1,4 +1,5 @@
 import { 约束水域坐标, 是水域坐标, 水面高度, 最低潜水高度, type 世界坐标 } from './罪恶都市世界.js';
+import { 发现点坐标表 } from './世界锚点派生.js';
 
 export { 水面高度, 最低潜水高度 };
 export const 最大潜水深度 = 90;
@@ -20,41 +21,7 @@ export type 潜水结果 = { ok: true; reason: 'ENTERED' | 'EXITED' | 'INPUT_ACC
 export type 发现结果 = { ok: true; reason: 'DISCOVERED'; reward: number } | { ok: false; reason: 'INVALID_ID' | 'NOT_ACTIVE' | 'UNKNOWN_POINT' | 'ALREADY_FOUND' | 'OUT_OF_RANGE' | 'INVALID_TIMESTAMP' | 'STALE_REQUEST' };
 export type 潜水快照 = { active: boolean; position: 世界坐标; verticalInput: number; oxygen: number; elapsed: number; foundIds: string[] };
 
-const 发现点坐标: ReadonlyArray<{ x: number; y: number; z: number }> = Object.freeze([
-  { x: -2097, y: -6, z: -7050 },
-  { x: -2117, y: -8, z: -6258 },
-  { x: 1333, y: -10, z: -5576 },
-  { x: -2087, y: -12, z: -4280 },
-  { x: 1549, y: -14, z: -3910 },
-  { x: -2067, y: -16, z: -2992 },
-  { x: -2047, y: -6, z: -1672 },
-  { x: 1383, y: -8, z: -1326 },
-  { x: -2038, y: -10, z: -837 },
-  { x: -1933, y: -12, z: -294 },
-  { x: -2024, y: -14, z: 243 },
-  { x: 1233, y: -16, z: 528 },
-  { x: 1363, y: -6, z: 972 },
-  { x: 1409, y: -8, z: 1408 },
-  { x: -1868, y: -10, z: 1605 },
-  { x: -1749, y: -12, z: 1796 },
-  { x: -1603, y: -14, z: 1962 },
-  { x: -1578, y: -16, z: 2279 },
-  { x: -1527, y: -6, z: 2602 },
-  { x: -1135, y: -8, z: 3178 },
-  { x: -815, y: -10, z: 3882 },
-  { x: -1528, y: -12, z: 2600 },
-  { x: -660, y: -14, z: 4427 },
-  { x: -559, y: -16, z: 4586 },
-  { x: 1220, y: -6, z: 5009 },
-  { x: -456, y: -8, z: 5378 },
-  { x: -519, y: -10, z: 5524 },
-  { x: 917, y: -12, z: 5606 },
-  { x: -284, y: -14, z: 6055 },
-  { x: -52, y: -16, z: 6268 },
-  { x: 582, y: -6, z: 6373 },
-  { x: 514, y: -8, z: 6475 },
-  { x: 317, y: -10, z: 6508 }
-]);
+const 发现点坐标: ReadonlyArray<{ x: number; y: number; z: number }> = 发现点坐标表;
 
 export const 发现注册表: readonly 潜水发现点[] = Object.freeze(
   发现点坐标.map((point, index) => Object.freeze({

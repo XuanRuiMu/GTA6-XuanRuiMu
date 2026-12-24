@@ -124,3 +124,83 @@ test('品牌图标_纯矩形剪影不出白块', () => {
   assert.ok(应用品牌表.some(项 => 项.图标.形态 === '剪影'));
   assert.ok(应用品牌表.some(项 => 项.图标.形态 === '线框'));
 });
+
+test('外壳样式_全部规则限定手机根作用域且含关键层', () => {
+  const 样式 = 读('client/phone/外壳.css');
+  const 行列表 = 样式.split('\n');
+  for (const 行 of 行列表) {
+    const 修剪 = 行.trim();
+    if (!修剪.includes('{')) continue;
+    if (修剪.startsWith('@') || 修剪.startsWith('from') || 修剪.startsWith('to') || /^\d+(?:\.\d+)?%/.test(修剪)) continue;
+    const 选择器段 = 修剪.slice(0, 修剪.indexOf('{'));
+    for (const 选择器 of 选择器段.split(',')) {
+      const 净 = 选择器.trim();
+      if (!净) continue;
+      assert.ok(净.startsWith('#phone-system'), `选择器未限定手机根作用域：${净}`);
+    }
+  }
+  for (const 片段 of ['.phone-lock', '.phone-cc', '.phone-nc', '.phone-switcher', '.phone-island', '.phone-dock', '.phone-widget', '.phone-glass-lite', 'backdrop-filter', 'prefers-reduced-motion']) {
+    assert.ok(样式.includes(片段), `外壳样式缺少：${片段}`);
+  }
+});
+
+test('外壳样式_控件层重皮归属外壳且应用页有背板与分段换行', () => {
+  const 外壳 = 读('client/phone/外壳.css');
+  const 手机界面 = 读('client/ui/手机界面.css');
+  const 应用页 = 规则(外壳, "#phone-system[data-phone-state='app'] #phone-content");
+  assert.match(应用页, /background:\s*var\(--phone-app-bg\)/);
+  assert.match(应用页, /backdrop-filter:\s*blur\(26px\)/);
+  assert.match(应用页, /padding:\s*104px 16px 34px/);
+  const 亮墙 = 规则(外壳, '#phone-system.phone-wall-light');
+  assert.match(亮墙, /--phone-app-bg:\s*rgba\(246, 247, 252, 0\.86\)/);
+  assert.match(亮墙, /--phone-ink:\s*#111318/);
+  assert.match(外壳, /--phone-app-bg:\s*rgba\(10, 12, 22, 0\.72\)/);
+  const 分段 = 规则(外壳, '#phone-system #phone-content .phone-segment');
+  assert.match(分段, /display:\s*flex/);
+  assert.match(分段, /flex-wrap:\s*wrap/);
+  const 分段项 = 规则(外壳, '#phone-system #phone-content .phone-segment-item');
+  assert.match(分段项, /flex:\s*1 1 auto/);
+  assert.match(分段项, /min-width:\s*64px/);
+  const 禁用 = 规则(外壳, '#phone-system #phone-content button:disabled');
+  assert.match(禁用, /opacity:\s*0\.62/);
+  assert.equal(外壳.includes('.phone-card'), false, '不得保留无创建点的死类');
+  for (const 片段 of ['#phone-system .phone-app', '#phone-system .phone-back', '#phone-system .phone-segment-item', '#phone-system .phone-card', '#phone-system .phone-search']) {
+    assert.equal(手机界面.includes(片段), false, `手机界面样式不应重复重皮：${片段}`);
+  }
+  assert.match(外壳, /#phone-system #phone-content \.phone-app \{/);
+  assert.match(外壳, /#phone-system #phone-content \.phone-back \{/);
+  assert.match(外壳, /#phone-system #phone-content \.phone-search \{/);
+});
+
+test('外壳样式_壁纸明暗驱动文字色与玻璃色调', () => {
+  const 外壳 = 读('client/phone/外壳.css');
+  const 基 = 规则(外壳, '#phone-system');
+  assert.match(基, /--phone-ink:\s*#ffffff/);
+  assert.match(基, /--外观-字-01:\s*#ffffff/);
+  const 亮墙 = 规则(外壳, '#phone-system.phone-wall-light');
+  assert.match(亮墙, /--phone-ink:\s*#111318/);
+  assert.match(亮墙, /--phone-surface:\s*rgba\(255, 255, 255, 0\.52\)/);
+  assert.match(亮墙, /--外观-字-01:\s*#111318/);
+  assert.match(亮墙, /--外观-面-180:\s*rgba\(17, 19, 24, 0\.08\)/);
+  assert.match(亮墙, /--phone-overlay-nc:/);
+  for (const 壁纸 of ['liquid', 'aurora', 'ocean', 'sunset', 'forest']) {
+    const 片段 = `#phone-system.phone-wall-light[data-phone-wallpaper='${壁纸}'] .phone-wall {`;
+    assert.ok(外壳.includes(片段), `缺少 ${壁纸} 亮墙回退背景`);
+  }
+  assert.match(外壳, /#phone-system\.phone-wall-light \.phone-lg\[data-lg\] \{/);
+  assert.match(外壳, /--lg-tint:\s*rgba\(255, 255, 255, 0\.58\)/);
+  assert.equal(/#phone-system\.phone-tone-light\s*\{[^}]*--phone-ink/.test(外壳), false, '文字色调不得只跟随主题');
+});
+
+test('外壳样式_主屏旧搜索隐藏且状态栏现金可见', () => {
+  const 外壳 = 读('client/phone/外壳.css');
+  const 旧搜索 = 规则(外壳, "#phone-system[data-phone-state='home'] #phone-content .phone-search");
+  assert.match(旧搜索, /opacity:\s*0/);
+  assert.match(旧搜索, /pointer-events:\s*none/);
+  assert.match(旧搜索, /height:\s*1px/);
+  const 现金起 = 外壳.lastIndexOf('#phone-system .phone-money {');
+  assert.notEqual(现金起, -1, '缺少现金显示规则');
+  const 现金 = 外壳.slice(现金起, 外壳.indexOf('}', 现金起) + 1);
+  assert.equal(/display:\s*none/.test(现金), false, '现金显示不得被隐藏');
+  assert.match(现金, /max-width:\s*76px/);
+});

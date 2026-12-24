@@ -132,7 +132,8 @@ test('退出游戏_三种宿主入口文案中英齐全', () => {
   }
   assert.equal(中文表['暂停.离开'], undefined, '旧的离开文案已删干净');
   const 页面 = 读('index.html');
-  assert.ok(页面.includes('id="pause-exit"'), '暂停菜单缺少显眼退出入口');
+  const 暂停面板 = 读('client/ui/界面/暂停/暂停面板.vue');
+  assert.ok(暂停面板.includes('id="pause-exit"'), '暂停菜单缺少显眼退出入口');
   const 暂停源码 = 读('client/ui/暂停菜单.ts');
   assert.ok(暂停源码.includes("getElementById('pause-exit')"), '暂停菜单退出入口要能取到');
   assert.ok(暂停源码.includes('挂载退出确认(按钮)'), '暂停菜单退出入口要能执行');
@@ -174,8 +175,16 @@ test('设置面板_页签条与头部不再挤压', () => {
   assert.equal(关闭.includes('position: absolute'), false, '关闭钮不得绝对定位压住标题');
   const 头部 = 样式.slice(样式.indexOf('.settings-header {'), 样式.indexOf('.settings-actions {'));
   assert.ok(头部.includes('gap: 16px'), '头部按 8px 栅格留间距');
-  const 源码 = 读('client/ui/设置与引导.ts');
-  assert.ok(源码.includes('header.append(title, actions, close);'), '标题在前、操作在右、关闭最右');
-  assert.ok(源码.includes('root.append(header, tabs, body, footer);'), '页签条在正文之上、退出固定在最下');
-  assert.ok(源码.includes('body.append(pages, this.创建说明栏());'), '正文是页签内容在左、说明栏在右');
+  const 源码 = 读('client/ui/界面/界面根.vue');
+  const 标题位 = 源码.indexOf('id="settings-title"');
+  const 操作位 = 源码.indexOf('class="settings-actions"');
+  const 关闭位 = 源码.indexOf('id="settings-close"');
+  assert.ok(标题位 >= 0 && 操作位 > 标题位 && 关闭位 > 操作位, '标题在前、操作在右、关闭最右');
+  const 页签位 = 源码.indexOf('class="settings-tabs"');
+  const 正文位 = 源码.indexOf('class="settings-body"');
+  const 退出位 = 源码.indexOf('class="settings-footer"');
+  assert.ok(页签位 > 关闭位 && 正文位 > 页签位 && 退出位 > 正文位, '页签条在正文之上、退出固定在最下');
+  const 页位 = 源码.indexOf('class="settings-pages"');
+  const 说明位 = 源码.indexOf('id="settings-detail"');
+  assert.ok(页位 >= 0 && 说明位 > 页位, '正文是页签内容在左、说明栏在右');
 });

@@ -144,6 +144,48 @@ test('硬编码_允许名单_同上这类占位原因判缺原因', () => {
   }
 });
 
+test('硬编码_夹具_vue模板文本与属性字面量', () => {
+  const 目录 = mkdtempSync(join(tmpdir(), '硬编码vue-'));
+  try {
+    mkdirSync(join(目录, 'docs'), { recursive: true });
+    mkdirSync(join(目录, '源码'), { recursive: true });
+    writeFileSync(join(目录, 允许名单路径), [
+      '# 允许名单（夹具）',
+      '## 放行条目',
+      '| 文件 | 字面量 | 原因 |',
+      '| --- | --- | --- |',
+      ''
+    ].join('\n'), 'utf8');
+    writeFileSync(join(目录, '源码/组件.vue'), [
+      '<template>',
+      '  <div title="Static">模板中文文本</div>',
+      '  <button aria-label="中文按钮">ok</button>',
+      '  <button data-i18n-aria="界面.设置" :title="文本(\'键\')">ok</button>',
+      '  <span>{{ 文本(\'键\') }}</span>',
+      '</template>',
+      '<script setup lang="ts">',
+      "const 甲 = document.createElement('div');",
+      "甲.textContent = '脚本中文';",
+      '</script>',
+      '<style>',
+      '.甲 { color: red; }',
+      '</style>',
+      ''
+    ].join('\n'), 'utf8');
+    const 结果 = 审计硬编码(目录, ['源码']);
+    const 清单 = 结果.未登记.map(项 => `${项.文件}:${项.行} [${项.位置}] ${项.字面量}`);
+    assert.equal(结果.未登记.length, 3, `夹具里应恰有 3 条未登记命中，实得 ${结果.未登记.length} 条：\n${清单.join('\n')}`);
+    assert.ok(结果.未登记.some(项 => 项.文件 === '源码/组件.vue' && 项.行 === 2 && 项.位置 === '模板文本' && 项.字面量 === '模板中文文本'), `模板文本中文必须报红并指名行 2：\n${清单.join('\n')}`);
+    assert.ok(结果.未登记.some(项 => 项.文件 === '源码/组件.vue' && 项.行 === 3 && 项.位置 === '模板属性:aria-label' && 项.字面量 === '中文按钮'), `aria-label 静态中文必须报红并指名行 3：\n${清单.join('\n')}`);
+    assert.ok(结果.未登记.some(项 => 项.文件 === '源码/组件.vue' && 项.行 === 9 && 项.位置 === '赋值:textContent' && 项.字面量 === '脚本中文'), `script 块渲染位置中文必须报红并指名行 9：\n${清单.join('\n')}`);
+    assert.ok(!清单.some(行 => 行.includes('界面.设置')), `data-i18n-aria 的键值不报：\n${清单.join('\n')}`);
+    assert.ok(!清单.some(行 => 行.includes('文本(')), `绑定表达式 :title 与插值不报：\n${清单.join('\n')}`);
+    assert.ok(!清单.some(行 => 行.includes('Static')), `非中文静态属性不报：\n${清单.join('\n')}`);
+  } finally {
+    rmSync(目录, { recursive: true, force: true });
+  }
+});
+
 test('硬编码_允许名单解析_只采信放行条目表', () => {
   const 字面量们 = 夹具结果.允许.map(项 => 项.字面量);
   assert.ok(!字面量们.includes('表外文案'), `放行条目区之外的同列表格不得被当成放行条目：${JSON.stringify(字面量们)}`);

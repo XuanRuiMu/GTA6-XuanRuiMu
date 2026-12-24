@@ -3,6 +3,7 @@ import { clone as 骨骼克隆 } from 'three/addons/utils/SkeletonUtils.js';
 import { 容错加载, 命中故障, 占位人物 } from './资产容错.js';
 import { 按档加载模型, 模型档位表, 模型文件地址, 模型加载器 } from './载具资源.js';
 import { 记录静默异常 } from '../../../shared/domain/静默异常.js';
+import { 默认站立髋高米 } from '../../../shared/domain/载具锚点.js';
 
 const 缓存 = new Map();
 
@@ -57,10 +58,9 @@ function 量站立包围(模型) {
   const 点 = new THREE.Vector3();
   const 收 = (v) => { 最小.min(v); 最大.max(v); };
   模型.traverse(节点 => {
-    if (节点.isBone) { 收(节点.getWorldPosition(点)); return; }
     if (节点.isSkinnedMesh) {
       const 数 = 节点.geometry?.attributes?.position?.count ?? 0;
-      const 步 = Math.max(1, Math.floor(数 / 2000));
+      const 步 = Math.max(1, Math.floor(数 / 4000));
       for (let i = 0; i < 数; i += 步) { 节点.getVertexPosition(i, 点).applyMatrix4(节点.matrixWorld); 收(点); }
       return;
     }
@@ -105,8 +105,16 @@ export function 准备人物模型(源模型, 身高 = 1.75) {
   const 比例 = 身高 / 尺寸.y;
   模型.scale.setScalar(比例);
   模型.position.set(-(站立包围.min.x + 站立包围.max.x) * 0.5 * 比例, -站立包围.min.y * 比例, -(站立包围.min.z + 站立包围.max.z) * 0.5 * 比例);
+  模型.updateMatrixWorld(true);
+  const 髋 = 模型.getObjectByName('Hips');
+  const 站立髋高 = 髋 ? 髋.getWorldPosition(new THREE.Vector3()).y : 默认站立髋高米;
+  const 脚踝 = 模型.getObjectByName('Foot_L') ?? 模型.getObjectByName('Foot_R');
+  const 鞋底高 = 脚踝 ? Math.max(0, 脚踝.getWorldPosition(new THREE.Vector3()).y - 站立包围.min.y * 比例) : 0;
   const 容器 = new THREE.Group();
   容器.userData.剔除包围盒 = 量几何包围(模型);
+  容器.userData.站立髋高 = Number.isFinite(站立髋高) && 站立髋高 > 0 ? 站立髋高 : 默认站立髋高米;
+  容器.userData.鞋底高 = Number.isFinite(鞋底高) && 鞋底高 > 0 ? 鞋底高 : 0;
+  容器.userData.比例 = 比例;
   容器.add(模型);
   模型.traverse(节点 => {
     if (/weapon/i.test(节点.name || '') && (节点.isMesh || 节点.children?.some(子 => 子.isMesh))) 节点.visible = false;
@@ -130,6 +138,12 @@ function 生成重定向片段(源网格, 源片段, 试衣网格, 名称, 帧�
   const 目标骨架 = 试衣网格.skeleton;
   源骨架.pose();
   源网格.updateMatrixWorld(true);
+  试衣网格.updateMatrixWorld(true);
+  const 目标髋 = 目标骨架.bones.find(骨 => 骨.name === 'Hips') ?? null;
+  if (目标髋?.parent) 目标髋.parent.updateWorldMatrix(true, false);
+  const 目标髋静止局部 = 目标髋 ? 目标髋.position.clone() : null;
+  const 目标髋父逆 = 目标髋?.parent ? new THREE.Matrix4().copy(目标髋.parent.matrixWorld).invert() : null;
+  const 目标髋静止世界 = 目标髋 ? 目标髋.getWorldPosition(new THREE.Vector3()) : null;
   目标骨架.pose();
   试衣网格.updateMatrixWorld(true);
   const 源骨表 = new Map(源骨架.bones.map(骨 => [骨.name, 骨]));
@@ -138,17 +152,30 @@ function 生成重定向片段(源网格, 源片段, 试衣网格, 名称, 帧�
   const 目标静止世界 = new Map();
   for (const [名, 骨] of 源骨表) 源静止世界.set(名, 骨.getWorldQuaternion(new THREE.Quaternion()));
   for (const 骨 of 映射对) 目标静止世界.set(骨.name, 骨.getWorldQuaternion(new THREE.Quaternion()));
+  const 源髋 = 源骨表.get('Hips') ?? null;
+  const 源髋静止世界 = 源髋 ? 源髋.getWorldPosition(new THREE.Vector3()) : null;
+  const 髋比例 = 源髋静止世界 && 目标髋静止世界 && Number.isFinite(源髋静止世界.y) && Number.isFinite(目标髋静止世界.y) && Math.abs(源髋静止世界.y) > 1e-6 && 目标髋静止世界.y > 0 ? 目标髋静止世界.y / 源髋静止世界.y : 1;
   const 时长 = Math.max(0.1, 源片段.duration);
   const 帧数 = Math.max(2, Math.round(时长 * 帧率) + 1);
   const 步长 = 时长 / (帧数 - 1);
   const mixer = new THREE.AnimationMixer(源网格);
   mixer.clipAction(源片段).play();
   const 四元帧 = new Map(映射对.map(骨 => [骨.name, { times: new Float32Array(帧数), values: new Float32Array(帧数 * 4) }]));
+  const 位置帧 = 源髋 && 目标髋 && 目标髋静止局部 && 目标髋父逆 && 源髋静止世界 ? { times: new Float32Array(帧数), values: new Float32Array(帧数 * 3) } : null;
   const 临时四元A = new THREE.Quaternion();
   const 临时四元B = new THREE.Quaternion();
+  const 源髋位置 = new THREE.Vector3();
+  const 髋偏移 = new THREE.Vector4();
   for (let 帧 = 0; 帧 < 帧数; 帧++) {
     mixer.setTime(帧 * 步长);
     源网格.updateMatrixWorld(true);
+    if (位置帧 && 源髋 && 目标髋 && 目标髋静止局部 && 目标髋父逆 && 源髋静止世界) {
+      源髋.getWorldPosition(源髋位置);
+      髋偏移.set((源髋位置.x - 源髋静止世界.x) * 髋比例, (源髋位置.y - 源髋静止世界.y) * 髋比例, (源髋位置.z - 源髋静止世界.z) * 髋比例, 0).applyMatrix4(目标髋父逆);
+      目标髋.position.set(目标髋静止局部.x + 髋偏移.x, 目标髋静止局部.y + 髋偏移.y, 目标髋静止局部.z + 髋偏移.z);
+      位置帧.times[帧] = 帧 * 步长;
+      目标髋.position.toArray(位置帧.values, 帧 * 3);
+    }
     for (const 骨 of 映射对) {
       const 源骨 = 源骨表.get(骨.name);
       const 增量 = 源骨.getWorldQuaternion(临时四元A).multiply(源静止世界.get(骨.name).clone().invert());
@@ -163,6 +190,8 @@ function 生成重定向片段(源网格, 源片段, 试衣网格, 名称, 帧�
   }
   const 轨道 = [];
   for (const [名, 帧0] of 四元帧) 轨道.push(new THREE.QuaternionKeyframeTrack(`${名}.quaternion`, Array.from(帧0.times), Array.from(帧0.values)));
+  if (位置帧) 轨道.push(new THREE.VectorKeyframeTrack('Hips.position', Array.from(位置帧.times), Array.from(位置帧.values)));
+  if (目标髋 && 目标髋静止局部) 目标髋.position.copy(目标髋静止局部);
   源骨架.pose();
   目标骨架.pose();
   return new THREE.AnimationClip(名称, 时长, 轨道);
@@ -195,7 +224,9 @@ export async function 读取人物资源(角色, 档 = 近景档) {
         if (!试衣网格?.skeleton || !源网格?.skeleton) throw new Error('SKIN_MISSING');
         for (const clip of 源.gltf.animations) 片段.push(生成重定向片段(源网格, clip, 试衣网格, clip.name));
         试衣网格.skeleton.pose();
-      } catch (错误) { 记录静默异常('人物', '动画重定向失败', 错误); }
+      } catch (错误) {
+        记录静默异常('人物', '动画重定向失败', 错误);
+      }
       if (片段.length) gltf.animations = 片段;
       return { gltf, 资源, 档, 回退: gltf.userData?.回退 === true };
     })());

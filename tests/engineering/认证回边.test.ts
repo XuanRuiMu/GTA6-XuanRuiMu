@@ -97,19 +97,31 @@ test('回边_死令牌与死选择器清干净', () => {
   assert.ok(/\.rz-模 \{[\s\S]*?background: var\(--认证-遮罩\);/.test(卡片样式), '协议/人机浮层必须继续用非死令牌');
 });
 
-test('回边_断点外距单调收窄', () => {
+test('回边_断点外距按母本三档单调收窄', () => {
   const 样式 = 读('client/ui/认证卡片.css');
-  assert.ok(/\.rz-wai \{[\s\S]*?padding: 0 clamp\(8px, 3\.4vw, var\(--认证-外横\)\);/.test(样式));
-  assert.ok(!样式.includes('@media (max-width: 380px)'));
-  assert.ok(样式.includes('@media (max-width: 420px)'));
+  assert.ok(/\.rz-wai \{[\s\S]*?padding: 0 var\(--认证-外横\);/.test(样式), '桌面外横走 32px 令牌');
+  assert.ok(/@media \(max-width: 767px\) \{[\s\S]*?\.rz-wai \{\s*padding: 0 16px;\s*\}/.test(样式));
+  assert.ok(/@media \(max-width: 380px\) \{[\s\S]*?\.rz-wai \{\s*padding: 0 8px;\s*\}/.test(样式));
+  assert.ok(!样式.includes('@media (max-width: 420px)'), '母本没有 420 档，卡片内横不再二次收窄');
   assert.ok(/\.rz-标 \{[\s\S]*?font-size: min\(var\(--认证-卡标题字号\), 6vw\);/.test(样式));
-  const 宽 = (视口宽: number): number => Math.min(440, 视口宽 - 2 * Math.min(32, Math.max(8, 视口宽 * 0.034)));
+  const 外横 = (视口宽: number): number => (视口宽 <= 380 ? 8 : 视口宽 <= 767 ? 16 : 32);
+  const 宽 = (视口宽: number): number => Math.min(440, 视口宽 - 2 * 外横(视口宽));
   let 上 = Infinity;
-  for (let 视口宽 = 440; 视口宽 >= 300; 视口宽 -= 5) {
-    const 本 = 宽(视口宽);
-    assert.ok(本 <= 上 + 0.001, `${视口宽}px 卡片 ${本} 比更宽的 ${上} 还宽`);
+  for (let 视口宽 = 1280; 视口宽 >= 300; 视口宽 -= 5) {
+    const 本 = 外横(视口宽);
+    assert.ok(本 <= 上, `${视口宽}px 外距 ${本} 比更宽的 ${上} 还大`);
     上 = 本;
   }
+  for (let 视口宽 = 440; 视口宽 >= 300; 视口宽 -= 5) {
+    const 卡宽 = 宽(视口宽);
+    assert.ok(卡宽 <= 440, `${视口宽}px 卡片 ${卡宽} 超过母本 440 上限`);
+    assert.ok(卡宽 <= 视口宽 - 16, `${视口宽}px 卡片 ${卡宽} 顶满视口，母本至少各留 8px`);
+  }
+  assert.equal(外横(1280), 32);
+  assert.equal(外横(390), 16);
+  assert.equal(外横(360), 8);
+  assert.equal(宽(390), 358, '移动 390 时卡片实测宽 358，与母本一致');
+  assert.equal(宽(360), 344, '移动 360 时卡片实测宽 344，与母本一致');
 });
 
 test('回边_区号浮层不出视口', async () => {
@@ -153,7 +165,7 @@ test('回边_日历钮声明弹窗语义', () => {
 
 test('回边_离线缓存只预缓存轻量封面', () => {
   const 源码 = 读('public/service-worker.js');
-  assert.ok(源码.includes("const 版本 = 'v4';"), '改清单必须升版本');
+  assert.ok(源码.includes("const 版本 = 'v5';"), '改清单必须升版本');
   assert.ok(源码.includes("'./images/login-cover-1376.webp'"));
   assert.ok(源码.includes("'./images/login-cover-688.webp'"));
   assert.ok(!源码.includes("login-cover.jpg"), '738KB JPEG 不许再进预缓存');

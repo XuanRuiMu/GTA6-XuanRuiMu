@@ -1,13 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { 读取人物资源, 准备人物模型, 近景档 } from '../world/js/人物资源.js';
-import { 追加程序化动作, 程序化循环 } from '../world/js/程序化动作.js';
+import { 追加程序化动作, 片段基名, 程序化循环, 座位坐姿片段 } from '../world/js/程序化动作.js';
 import { 当前动作播放, 清洗动作 } from '../../shared/domain/角色动作.js';
+import { 规范化座位 } from '../../shared/domain/载具锚点.js';
+import { 默认站立髋高米 } from '../../shared/domain/载具锚点.js';
 import {
   状态表, 动作名转状态, 是动作状态, 是步态状态, 取过渡, 默认过渡, 速度取步态, 步态切换相位,
   取受击反应, 取动画更新频率, 累加动画步长, 混合器池参数
 } from '../../shared/domain/动画过渡.js';
 
-const 回退顺序 = ['sprint', 'run', 'walk'];
 const 池化容量 = 混合器池参数.每字符容量;
 const 默认频率 = 取动画更新频率(0);
 const 无池 = null;
@@ -38,17 +39,19 @@ export function 模型池规模(字符) {
   return (模型池.get(字符) ?? []).length;
 }
 
+const 步态回退顺序 = Object.freeze({
+  sprint: Object.freeze(['run', 'walk', 'idle']),
+  run: Object.freeze(['sprint', 'walk', 'idle']),
+  walk: Object.freeze(['run', 'sprint', 'idle'])
+});
+const 瞄准回退顺序 = Object.freeze(['aim', 'idle']);
+const 默认回退顺序 = Object.freeze(['idle']);
+
 function 决定回退(期望, 动作表) {
   if (动作表.has(期望)) return 期望;
-  const 顺序 = ['aim', 'fire'].includes(期望) ? ['aim', 'idle'] : ['jump', 'hit'].includes(期望) ? ['idle'] : 回退顺序;
+  const 顺序 = 步态回退顺序[期望] ?? (期望 === 'aim' || 期望 === 'fire' ? 瞄准回退顺序 : 默认回退顺序);
   const 命中 = 顺序.find(名称 => 动作表.has(名称));
   return 命中 ?? 动作表.keys().next().value ?? '';
-}
-
-function 置零手臂(实例) {
-  if (!实例.waveArm) return;
-  实例.waveArm.rotation.z = 0;
-  if (实例.waveForearm) 实例.waveForearm.rotation.z = 0;
 }
 
 export class 角色资源实例 {
@@ -71,11 +74,13 @@ export class 角色资源实例 {
     this.待更新秒 = 0;
     this.已更新过 = false;
     this.档 = 近景档;
+    this.站立髋高 = 默认站立髋高米;
   }
 
   装载条目(type, 条目) {
     this.条目 = 条目;
     this.档 = 条目.档 ?? this.档;
+    this.站立髋高 = 条目.站立髋高 ?? 默认站立髋高米;
     this.root.clear();
     this.root.add(条目.模型);
     this.mixer = 条目.mixer;
@@ -89,7 +94,6 @@ export class 角色资源实例 {
     this.状态 = '待机';
     this.待更新秒 = 0;
     this.已更新过 = false;
-    置零手臂(this);
     this.播放('idle');
   }
 
@@ -125,7 +129,7 @@ export class 角色资源实例 {
     const 动作表 = new Map();
     for (const clip of gltf.animations) 动作表.set(clip.name.toLowerCase(), mixer.clipAction(clip));
     const 追加的 = 追加程序化动作(动作表, 模型, 片段 => mixer.clipAction(片段));
-    const 条目 = { 模型, mixer, 动作表, 追加的, 档: 实档, waveArm: 模型.getObjectByName('UpperArm_R'), waveForearm: 模型.getObjectByName('LowerArm_R') };
+    const 条目 = { 模型, mixer, 动作表, 追加的, 档: 实档, 站立髋高: 模型.userData?.站立髋高 ?? 默认站立髋高米, waveArm: 模型.getObjectByName('UpperArm_R'), waveForearm: 模型.getObjectByName('LowerArm_R') };
     this.装载条目(type, 条目);
   }
 
@@ -133,11 +137,14 @@ export class 角色资源实例 {
    * @param {string} name
    * @param {number} [相位]
    */
-  播放(name, 相位) {
+  播放(name, 相位, 座位 = 'driver') {
     if (!this.mixer) return;
-    const 期望 = 是动作状态(name) ? 状态表[name].片段 : 当前动作播放(清洗动作(name));
+    const 基准 = 是动作状态(name) ? 状态表[name].片段 : 当前动作播放(清洗动作(name));
+    const 座位键 = 座位 === undefined ? 'driver' : 规范化座位(座位);
+    const 座位片段 = 座位键 === 'driver' ? null : 座位坐姿片段.get(座位键);
+    const 期望 = 座位片段 && this.actions.has(座位片段(基准)) ? 座位片段(基准) : 基准;
     const 播放名 = 决定回退(期望, this.actions);
-    const 状态 = 动作名转状态(播放名);
+    const 状态 = 动作名转状态(片段基名(播放名));
     if (this.current === 播放名) {
       this.状态 = 状态;
       return;
@@ -186,30 +193,26 @@ export class 角色资源实例 {
     this.更新频率 = 取动画更新频率(距离);
   }
 
-  /**
-   * @param {number} dt
-   * @param {number} [speed]
-   * @param {string} [action]
-   * @param {number} [距离]
-   * @param {number} [相位]
-   */
-  更新(dt, speed = 0, action = '', 距离 = 0, 相位) {
+  应用挥手(waving) {
+    if (!waving || !this.waveArm) return;
+    const t = performance.now() * 0.012;
+    this.waveArm.rotation.z = -1.22 + Math.sin(t) * 0.18;
+    if (this.waveForearm) this.waveForearm.rotation.z = -0.42;
+  }
+
+  更新(dt, speed = 0, action = '', 距离 = 0, 相位, 座位 = 'driver') {
     if (距离 > 0) this.设置距离(距离);
     const waving = this.waveUntil > performance.now();
-    if (waving && this.waveArm) {
-      const t = performance.now() * 0.012;
-      this.waveArm.rotation.z = -1.22 + Math.sin(t) * 0.18;
-      if (this.waveForearm) this.waveForearm.rotation.z = -0.42;
-    } else if (this.兜底动画) 置零手臂(this);
     const 期望 = action || (waving ? 'idle' : 速度取步态(speed));
     this.兜底动画 = 期望;
-    this.播放(期望, 相位);
+    this.播放(期望, 相位, 座位);
     const 步 = Math.max(0, Math.min(dt, 0.1));
     const 结果 = 累加动画步长(this.待更新秒, 步, this.更新频率);
     if (!this.已更新过 && 结果.应用步长 <= 0) {
       this.mixer?.update(步);
       this.已更新过 = true;
       this.待更新秒 = 0;
+      this.应用挥手(waving);
       return;
     }
     this.待更新秒 = 结果.剩余;
@@ -217,5 +220,6 @@ export class 角色资源实例 {
       this.mixer?.update(结果.应用步长);
       this.已更新过 = true;
     }
+    this.应用挥手(waving);
   }
 }

@@ -11,7 +11,7 @@ const 读 = (路径: string): string => readFileSync(`${项目根}${路径}`, 'u
 const 提示源码 = 读('client/ui/情境交互提示.ts');
 const 接线源码 = 读('client/world/js/情景交互.js');
 const 主入口源码 = 读('client/world/js/主入口.js');
-const 设置源码 = 读('client/ui/设置与引导.ts');
+const 控制页 = 读('client/ui/界面/设置/设置页-控制.vue');
 
 const 反查 = (键: string): string => `〈${键}〉`;
 
@@ -78,10 +78,10 @@ test('情景交互_主入口实例化并在 pagehide 销毁且设置页有键位
   assert.ok(主入口源码.includes('const 情景交互系统 = new 情景交互(controllerManager);'));
   assert.ok(主入口源码.includes('情景: 情景交互系统'));
   assert.ok(主入口源码.includes('情景交互系统.销毁();'));
-  assert.ok(设置源码.includes("当前键显示 } from '../world/js/按键配置.js'"));
-  assert.ok(设置源码.includes("取文本('情境.设置.键位')"));
-  assert.ok(设置源码.includes("this.创建提示表(键位提示), this.创建情境键位说明()"));
-  const 说明 = 设置源码.slice(设置源码.indexOf('private 创建情境键位说明'));
+  assert.ok(控制页.includes("当前键显示 } from '../../../world/js/按键配置.js'"));
+  assert.ok(控制页.includes("文本('情境.设置.键位')"));
+  assert.ok(控制页.includes('键位提示') && 控制页.includes('情境键位说明'));
+  const 说明 = 控制页.slice(控制页.indexOf('const 情境键位说明'));
   for (const 键 of ['情境锁定', '情境平静', '情境敌对', '情境额外']) assert.ok(说明.includes(`键帽('${键}')`), `设置说明缺 ${键}`);
 });
 

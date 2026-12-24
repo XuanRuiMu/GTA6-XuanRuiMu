@@ -100,6 +100,36 @@ test('首页_系统动效偏好关闭时全部关键帧都不生效', () => {
   }
 });
 
+test('首页_声明字影走外观令牌且浅色有独立值', () => {
+  const 样式 = 读('client/ui/首页英雄.css').replace(/\r\n/g, '\n');
+  const 根块 = 取规则(样式, ':root');
+  assert.match(根块, /--首页-声明-字:\s*var\(--外观-/, '声明字必须映射外观令牌');
+  assert.match(根块, /--首页-声明-影:\s*var\(--外观-/, '声明影必须映射外观令牌');
+  const 浅位 = 样式.indexOf(':root[data-theme="light"]');
+  assert.ok(浅位 >= 0, '浅色主题必须有独立值');
+  const 浅块 = 取规则(样式.slice(浅位), ':root[data-theme="light"]');
+  assert.match(浅块, /--首页-声明-字:\s*var\(--外观-/, '浅色声明字必须映射外观令牌');
+  const 底衬 = 取规则(样式, '.首页英雄::after');
+  assert.ok(底衬.includes('var(--认证-墨)'), '底部声明底衬必须走认证墨令牌（深色暗衬、浅色亮衬）');
+  const 声明 = 取规则(样式, '.首页声明');
+  assert.match(声明, /color:\s*var\(--首页-声明-字\)/);
+  assert.match(声明, /text-shadow:\s*[^;]*var\(--首页-声明-影\)/);
+  assert.match(声明, /z-index:\s*1/, '声明必须压在浅色底衬之上');
+  assert.match(取规则(样式, '.首页适龄'), /z-index:\s*1/, '适龄徽标必须压在浅色底衬之上');
+  assert.equal(样式.includes('@supports not'), false, '旧背景裁切回退已无必要，不得残留裸色');
+  const 非品牌 = 样式.replace(/:root\s*\{[^}]*\}/, '').replace(/:root\[data-theme="light"\]\s*\{[^}]*\}/, '');
+  const 裸色 = /(?<![\w-])#[0-9a-fA-F]{3,8}(?![0-9a-zA-Z_-])|rgba?\([^)]*\)|(?<![\w-])(?:white|black)(?![\w-])/g;
+  const 命中 = [...非品牌.matchAll(裸色)].map(匹 => 匹[0]);
+  assert.deepEqual(命中, [], `首页英雄.css 品牌银色变量之外不得有裸色：${命中.slice(0, 5).join(' ')}`);
+});
+
+test('首页_视差受应用内减少动效约束且不残留逐字序变量', () => {
+  const 源码 = 读('client/ui/首页英雄.ts');
+  assert.equal(源码.includes('--序'), false, '逐字顺序变量已无消费方，不得残留');
+  assert.ok(源码.includes('动效允许'), '视差必须同时尊重系统与应用内减少动效');
+  assert.ok(源码.includes('leonida:accessibility-change'), '应用内减少动效切换后要复位视差');
+});
+
 test('首页_适龄提示与底部声明落位且文案进语言包', () => {
   const 页面 = 读('index.html');
   assert.equal(页面.includes('src="./images/适龄提示.png"'), true);

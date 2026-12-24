@@ -6,14 +6,14 @@
   "author": "玄锐暮",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "npm run 校验协议 && tsc --noEmit && vite build",
+    "build": "npm run 校验协议 && tsc --noEmit && vue-tsc --noEmit -p tsconfig.app.json && vite build",
     "typecheck": "tsc --noEmit",
+    "typecheck:vue": "vue-tsc --noEmit -p tsconfig.app.json",
     "test": "node scripts/运行测试.mjs",
-    "test:slop": "node --test SlopNewYork/tests/*.test.cjs",
     "start": "node --import tsx server/网络/世界服务.ts",
     "serve": "npm run build && node --import tsx server/网络/世界服务.ts",
     "dev:all": "node scripts/启动开发环境.mjs",
@@ -23,6 +23,8 @@
     "smoke:postgres": "node scripts/数据库实库联调.mjs",
     "门禁": "node scripts/门禁.mjs",
     "门禁:历史": "node scripts/门禁.mjs --历史",
+    "门禁:穿模": "node scripts/穿模门禁.mjs",
+    "门禁:穿模:截图": "node scripts/穿模取证.mjs",
     "校验协议": "node scripts/校验协议.mjs",
     "桌面壳": "node scripts/打包桌面壳.mjs",
     "桌面壳:运行": "electron desktop/主进程.cjs"
@@ -38,6 +40,7 @@
     "ws": "latest"
   },
   "devDependencies": {
+    "@animate-ui/vue": "2.4.7",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
@@ -47,18 +50,26 @@
     "@types/pg": "latest",
     "@types/three": "0.187.0",
     "@types/ws": "latest",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "@vitejs/plugin-vue": "6.1.2",
+    "@vueuse/core": "14.4.0",
     "draco3d": "^1.5.9",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "eslint": "latest",
+    "eslint-plugin-vue": "10.14.0",
+    "motion-v": "2.15.0",
     "playwright": "latest",
+    "reka-ui": "2.12.0",
     "sharp": "^0.35.6",
     "three": "0.187.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "latest",
     "vite": "latest",
-    "vitest": "latest"
+    "vitest": "latest",
+    "vue": "3.5.48",
+    "vue-eslint-parser": "10.5.1",
+    "vue-tsc": "3.4.4"
   },
   "allowScripts": {
     "esbuild": true

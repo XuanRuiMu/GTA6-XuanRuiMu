@@ -6,13 +6,7 @@ import { 取分区, 取街块 } from './城市配置.js';
 import { 室内场所表 } from '../../../shared/domain/室内场所.js';
 import { 街面道具表, 街面密度倍率表, 由倍率判档, 统计街面道具 } from '../../../shared/domain/街面道具.js';
 import { 画质预设表 } from '../../../shared/domain/画质档.js';
-import {
-  创建车漆材质,
-  创建车玻璃材质,
-  创建金属护栏材质,
-  创建混凝土材质,
-  创建木质家具材质
-} from './TSL材质.js';
+import { 材质族表 } from '../../../shared/domain/材质族.js';
 import { 创建立面近景 } from './立面近景.js';
 import { 位置哈希 } from './随机.js';
 import {
@@ -598,13 +592,55 @@ const 道具底色 = Object.freeze({
   鸽笼: 0x7a6a52
 });
 
+function 族中值(区间) {
+  return (区间[0] + 区间[1]) * 0.5;
+}
+
+const 街道材质 = Object.freeze({
+  金属: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 族中值(材质族表.金属.金属度) }),
+  混凝土: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 族中值(材质族表.混凝土.粗糙度), metalness: 族中值(材质族表.混凝土.金属度) }),
+  塑料: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 族中值(材质族表.塑料.粗糙度), metalness: 族中值(材质族表.塑料.金属度) }),
+  木材: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 族中值(材质族表.木材.粗糙度), metalness: 族中值(材质族表.木材.金属度) }),
+  车漆: new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    roughness: 族中值(材质族表.车漆.粗糙度),
+    metalness: 族中值(材质族表.车漆.金属度),
+    clearcoat: 族中值(材质族表.车漆.清漆),
+    clearcoatRoughness: 0.06
+  }),
+  玻璃: new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    roughness: 族中值(材质族表.车玻璃.粗糙度),
+    metalness: 族中值(材质族表.车玻璃.金属度),
+    clearcoat: 族中值(材质族表.车玻璃.清漆),
+    transparent: true,
+    opacity: 0.68,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  }),
+  发光: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  动物: new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0.04 })
+});
+
 function 建道具材质(名) {
-  const 族 = 街面道具表[名].族;
-  const 底 = 道具底色[名] ?? 0x9aa3a1;
-  if (族 === '金属') return 创建金属护栏材质({ 底, 风化: 名 === '消防栓' || 名 === '交通锥' ? 0.86 : 0.48 });
-  if (族 === '混凝土') return 创建混凝土材质({ 基色: 底, 污渍: 0.62, 板缝间距: 1.4 });
-  if (族 === '塑料') return 创建金属护栏材质({ 底, 风化: 0.72 });
-  return 创建木质家具材质({ 底色: 底 });
+  const 族 = 街面道具表[名]?.族;
+  if (族 === '金属') return 街道材质.金属;
+  if (族 === '混凝土') return 街道材质.混凝土;
+  if (族 === '塑料') return 街道材质.塑料;
+  return 街道材质.木材;
+}
+
+function 涂色(几何, 颜色) {
+  const 色 = new THREE.Color(颜色);
+  const 数 = 几何.attributes.position.count;
+  const 数据 = new Float32Array(数 * 3);
+  for (let i = 0; i < 数; i++) {
+    数据[i * 3] = 色.r;
+    数据[i * 3 + 1] = 色.g;
+    数据[i * 3 + 2] = 色.b;
+  }
+  几何.setAttribute('color', new THREE.BufferAttribute(数据, 3));
+  return 几何;
 }
 
 function 停放车几何() {
@@ -665,8 +701,16 @@ export function 创建小动物群(场景) {
   const 网格表 = new Map();
   for (const 种类 of 小动物种类序) {
     const 四足 = 种类 === '蜥蜴' || 种类 === '流浪猫' || 种类 === '流浪狗';
-    const 材质 = new THREE.MeshStandardMaterial({ color: 色表[种类], roughness: 0.86, metalness: 0.04 });
+    const 材质 = 街道材质.动物;
     const 网格 = new THREE.InstancedMesh(四足 ? 几何兽 : 几何鸟, 材质, 小动物上限);
+    const 色 = new THREE.Color(色表[种类]);
+    const 实例色 = new THREE.InstancedBufferAttribute(new Float32Array(小动物上限 * 3), 3);
+    for (let i = 0; i < 小动物上限; i++) {
+      实例色.array[i * 3] = 色.r;
+      实例色.array[i * 3 + 1] = 色.g;
+      实例色.array[i * 3 + 2] = 色.b;
+    }
+    网格.instanceColor = 实例色;
     网格.name = `小动物_${种类}`;
     网格.count = 0;
     网格.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -826,21 +870,21 @@ export function 创建小动物群(场景) {
     for (const [种类, 网] of 网格表) {
       场景.remove(网.网格);
       网.网格.dispose?.();
-      网.材质.dispose?.();
       void 种类;
     }
     场景.remove(群点);
     群点几何.dispose();
     群点.material.dispose();
-    void 几何鸟;
-    void 几何兽;
+    几何鸟.dispose?.();
+    几何兽.dispose?.();
     个体.length = 0;
   }
 
   return { 每帧: 步进, 统计, 销毁 };
 }
 
-export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = null, 建筑表 = [] }) {
+export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = null, 建筑表 = [], 地面高 = null }) {
+  const 取地面高 = typeof 地面高 === 'function' ? 地面高 : () => 0;
   const 批 = {};
   const 矩阵 = new THREE.Matrix4();
   const 四元 = new THREE.Quaternion();
@@ -853,8 +897,9 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
 
   const 单位盒 = new THREE.BoxGeometry(1, 1, 1);
 
-  function 建批(名, 几何, 材质, 容量, 投影 = true) {
+  function 建批(名, 几何, 材质, 容量, 投影 = true, 实例色 = false) {
     const 网格 = new THREE.InstancedMesh(几何, 材质, 容量);
+    if (实例色) 网格.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(容量 * 3).fill(1), 3);
     网格.name = `街道家具_${名}`;
     网格.count = 0;
     网格.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -868,23 +913,19 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
   }
 
   for (const 名 of Object.keys(街面道具表)) {
-    const 几何 = 几何构建器[名]();
+    const 几何 = 涂色(几何构建器[名](), 道具底色[名] ?? 0x9aa3a1);
     建批(名, 几何, 建道具材质(名), 街面道具表[名].容量, 名 !== '地贴' && 名 !== '井盖');
   }
 
-  const 摊位车身材质 = 创建车漆材质(0xc9782c);
-  const 摊位棚材质 = 创建金属护栏材质({ 底: 0xe2ded0, 风化: 0.7 });
-  const 摊位玻璃材质 = 创建车玻璃材质(0x27323a);
-  const 摊位灯材质 = new THREE.MeshBasicNodeMaterial({ color: 灯色 });
-  建批('摊位车身', new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), 摊位车身材质, 摊位上限);
-  建批('摊位棚', new THREE.BoxGeometry(1, 1, 1), 摊位棚材质, 摊位上限);
-  建批('摊位玻璃', new THREE.BoxGeometry(1, 1, 1), 摊位玻璃材质, 摊位上限, false);
-  建批('摊位灯', new THREE.BoxGeometry(0.62, 0.14, 0.16), 摊位灯材质, 摊位上限, false);
+  建批('摊位车身', 涂色(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), 0xc9782c), 街道材质.车漆, 摊位上限);
+  建批('摊位棚', 涂色(new THREE.BoxGeometry(1, 1, 1), 0xe2ded0), 街道材质.金属, 摊位上限);
+  建批('摊位玻璃', 涂色(new THREE.BoxGeometry(1, 1, 1), 0x27323a), 街道材质.玻璃, 摊位上限, false);
+  建批('摊位灯', 涂色(new THREE.BoxGeometry(0.62, 0.14, 0.16), 灯色), 街道材质.发光, 摊位上限, false);
 
   const 车辆几何 = 停放车几何();
-  车身色.slice(0, 4).forEach((色号, i) => 建批(`停放车${i}`, 车辆几何.车身, 创建车漆材质(色号), 停车上限));
-  建批('停放车玻璃', 车辆几何.玻璃, 创建车玻璃材质(0x1c242c), 停车上限, false);
-  建批('停放车轮', 车辆几何.轮胎, 创建金属护栏材质({ 底: 0x1a1c1f, 风化: 0.85 }), 停车上限);
+  建批('停放车', 车辆几何.车身, 街道材质.车漆, 停车上限, true, true);
+  建批('停放车玻璃', 涂色(车辆几何.玻璃, 0x1c242c), 街道材质.玻璃, 停车上限, false);
+  建批('停放车轮', 涂色(车辆几何.轮胎, 0x1a1c1f), 街道材质.金属, 停车上限);
 
   const 计数 = Object.fromEntries(Object.keys(批).map((名) => [名, 0]));
 
@@ -928,7 +969,7 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
       倾转.setFromAxisAngle(侧轴, 倾角);
       四元.multiply(倾转);
     }
-    位置向量.set(x, 抬升, z);
+    位置向量.set(x, 抬升 + 取地面高(x, z), z);
     尺度向量.set(宽 * 缩放, 高 * 缩放, 深 * 缩放);
     矩阵.compose(位置向量, 四元, 尺度向量);
     网格.setMatrixAt(计数[名]++, 矩阵);
@@ -1020,11 +1061,24 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
 
   function 写停车(位, 序号) {
     if (在绿化地(位.x, 位.z)) return;
-    const 名 = `停放车${序号 % 4}`;
+    const 名 = '停放车';
+    const 网格 = 批[名];
+    if (!网格 || 计数[名] >= 网格.instanceMatrix.count) return;
+    const 序 = 计数[名];
     if (!写实例(名, 位.x, 位.z, 位.朝向, 1, 1, 1, 0)) return;
+    网格.setColorAt(序, new THREE.Color(车身色[序号 % 4]));
     写实例('停放车玻璃', 位.x, 位.z, 位.朝向, 1, 1, 1, 0);
     写实例('停放车轮', 位.x, 位.z, 位.朝向, 1, 1, 1, 0);
     状态.停车清单.push({ x: 位.x, z: 位.z, 朝向: 位.朝向 });
+  }
+
+  function 在路缘侧(矩形, 位) {
+    const 侧 = 矩形.路缘侧;
+    if (侧 === 'minX') return 位.x < (矩形.minX + 矩形.maxX) * 0.5;
+    if (侧 === 'maxX') return 位.x > (矩形.minX + 矩形.maxX) * 0.5;
+    if (侧 === 'minZ') return 位.z < (矩形.minZ + 矩形.maxZ) * 0.5;
+    if (侧 === 'maxZ') return 位.z > (矩形.minZ + 矩形.maxZ) * 0.5;
+    return true;
   }
 
   function 重建(中心) {
@@ -1052,6 +1106,7 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
         物件数 += 1;
       }
       for (const 位 of 规划路边停车(矩形, 档.停车 * 档位系数, (种子 + 17) >>> 0)) {
+        if (!在路缘侧(矩形, 位)) continue;
         写停车(位, 车位);
         if (状态.停车清单.length >= 停车上限) break;
         车位 += 1;
@@ -1065,6 +1120,7 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
       const 网格 = 批[名];
       网格.count = Math.max(0, 计数[名]);
       网格.instanceMatrix.needsUpdate = true;
+      if (网格.instanceColor) 网格.instanceColor.needsUpdate = true;
       网格.castShadow = Boolean(网格.userData.投影) && 网格.count > 0;
       if (网格.count === 0) { 网格.visible = false; continue; }
       网格.visible = true;
@@ -1262,7 +1318,6 @@ export function 创建街道家具({ 场景, 人行道表 = [], 摊点锚点 = n
     for (const 网格 of Object.values(批)) {
       场景.remove(网格);
       网格.geometry?.dispose?.();
-      网格.material?.dispose?.();
       网格.dispose?.();
     }
     单位盒.dispose();

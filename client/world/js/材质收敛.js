@@ -1,13 +1,18 @@
 const 默认根表 = Object.freeze([
-  'ManhattanCityGrid',
-  'ManhattanCityBlocks',
-  'ManhattanLandmarks',
+  '罪恶都市街区',
   'Boroughs',
-  'ManhattanStreetDetails',
+  '罪恶都市街道细节',
   'RoadMarkings',
   'Trees',
   'SurveyedBuildings',
-  '立面近景'
+  '立面近景',
+  '区域切片_罪恶都市',
+  '彩蛋物件',
+  '室内入口门面',
+  '街道家具',
+  '世界地面',
+  '世界天际线',
+  '世界地标'
 ]);
 
 const 节点槽 = Object.freeze([
@@ -66,8 +71,48 @@ function 取签名(材质) {
     else 部件.push(`${槽}=${数值文本(值)}`);
   }
   for (const 槽 of 贴图槽) 部件.push(`${槽}=${材质[槽]?.uuid ?? '无'}`);
+  for (const 槽 of 节点槽) {
+    const 值 = 材质[槽];
+    if (值 !== undefined && 值 !== null) 部件.push(`${槽}图=${节点值签名(值)}`);
+  }
   const 裁剪 = 材质.clippingPlanes;
   部件.push(`裁剪=${Array.isArray(裁剪) && 裁剪.length ? 裁剪.map((面) => 面.normal?.toArray?.().join(',') + '|' + 面.constant).join(';') : '无'}`);
+  return 部件.join('|');
+}
+
+function 底层值文本(值) {
+  if (值 === null || 值 === undefined) return '无';
+  if (typeof 值 !== 'object') return 数值文本(值);
+  if (值.isColor) return 值.getHexString();
+  if (值.isTexture) return 值.uuid;
+  if (typeof 值.toArray === 'function') return 值.toArray().map((项) => 数值文本(项)).join(',');
+  if (typeof 值.length === 'number') return Array.from(值).slice(0, 32).map((项) => 数值文本(项)).join(',');
+  const 原型 = Object.getPrototypeOf(值);
+  if (原型 === Object.prototype || 原型 === null) {
+    const 部件 = [];
+    for (const 键 of Object.keys(值).sort()) {
+      const 项 = 值[键];
+      if (typeof 项 === 'object' && 项 !== null) 部件.push(`${键}=对象`);
+      else 部件.push(`${键}=${数值文本(项)}`);
+    }
+    return `对象(${部件.join(',')})`;
+  }
+  return '未知对象';
+}
+
+function 节点值签名(节点, 访问 = new Set(), 深度 = 0) {
+  if (!节点 || typeof 节点 !== 'object' || 深度 > 10 || 访问.has(节点)) return '';
+  访问.add(节点);
+  const 部件 = [`型${节点.constructor?.name || 节点.type || '节点'}`];
+  if (typeof 节点.op === 'string') 部件.push(`算${节点.op}`);
+  if (typeof 节点.nodeType === 'string') 部件.push(`态${节点.nodeType}`);
+  if ('value' in 节点) 部件.push(`值${底层值文本(节点.value)}`);
+  if (typeof 节点.getChildren === 'function') {
+    let 子们 = [];
+    try { 子们 = 节点.getChildren() ?? []; } catch { 子们 = []; }
+    for (const 子 of 子们) 部件.push(节点值签名(子, 访问, 深度 + 1));
+  }
+  访问.delete(节点);
   return 部件.join('|');
 }
 
@@ -85,7 +130,12 @@ function 可收敛(材质) {
   const 类型 = 材质.constructor?.name || 材质.type || '';
   if (!/(NodeMaterial|Material)$/.test(类型)) return false;
   if (材质.isShaderMaterial || 材质.isRawShaderMaterial || 材质.isSpriteMaterial) return false;
-  return !带自定义节点(材质);
+  if (带自定义节点(材质)) {
+    const 签名 = 取签名(材质);
+    if (签名.includes('未知对象')) return false;
+    if (签名.includes('图=|') || 签名.endsWith('图=')) return false;
+  }
+  return true;
 }
 
 export function 材质签名(材质) {

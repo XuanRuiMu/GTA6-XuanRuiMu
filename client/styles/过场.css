@@ -24,14 +24,13 @@
 body.过场进行中 #objective-hud,
 body.过场进行中 #minimap-card,
 body.过场进行中 #hud-top-stack,
-body.过场进行中 #hud-notice,
+body.过场进行中 #hud-layers,
 body.过场进行中 .player-status,
 body.过场进行中 .wanted-hud,
 body.过场进行中 .compass-strip,
 body.过场进行中 .interaction-hints,
 body.过场进行中 .hud-bottom-left,
 body.过场进行中 .hud-bottom-center,
-body.过场进行中 #subtitle-line,
 body.过场进行中 #任务演出层 {
   opacity: 0 !important;
   visibility: hidden !important;
@@ -113,37 +112,88 @@ body.过场进行中 #任务演出层 {
 
 .任务演出层 {
   position: fixed;
-  left: 50%;
-  top: 18%;
-  transform: translateX(-50%);
+  inset: 0;
   z-index: 11;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  place-items: center;
   pointer-events: none;
   font-family: var(--font-sans);
+  opacity: 0;
+  visibility: hidden;
   transition: opacity 240ms ease;
 }
 
-.任务演出横幅 {
-  padding: 10px 26px;
-  border-left: 3px solid var(--warn);
-  border-radius: 3px;
-  color: var(--外观-字-16);
-  background: var(--glass-strong);
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: 2px;
-  opacity: 0;
-  transform: translateY(-8px);
-  transition: opacity 220ms ease, transform 220ms ease;
+.任务演出层.可见 {
+  opacity: 1;
+  visibility: visible;
 }
 
-.任务演出飘字 {
+.任务演出遮罩 {
+  position: absolute;
+  inset: 0;
+  background: var(--外观-面-44);
+  opacity: .72;
+}
+
+.任务演出结算卡 {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  min-width: min(420px, 82vw);
+  max-width: min(680px, 86vw);
+  padding: 26px 40px 24px;
+  border-top: 2px solid var(--warn);
+  border-bottom: 1px solid var(--外观-线-39);
+  background: var(--glass-strong);
+  box-shadow: 0 18px 48px var(--外观-影-03);
+  text-align: center;
+  transform: translateY(10px) scale(.97);
+  transition: transform 260ms ease;
+}
+
+.任务演出层.可见 .任务演出结算卡 {
+  transform: none;
+}
+
+.任务演出结算标题 {
+  color: var(--外观-字-16);
+  font-family: var(--font-sign);
+  font-size: clamp(30px, 4.4vw, 52px);
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-shadow: 0 4px 22px var(--外观-影-05);
+}
+
+.任务演出结算副标题 {
+  color: var(--外观-字-64);
+  font-size: 16px;
+  line-height: 1.4;
+  letter-spacing: .03em;
+}
+
+.任务演出结算奖励 {
   color: var(--warn);
-  font-size: 17px;
-  text-shadow: 0 1px 4px var(--glass-strong);
-  opacity: 0;
-  transition: opacity 220ms ease;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .任务演出层,
+  .任务演出结算卡 {
+    transition: none;
+  }
+  .任务演出结算卡 {
+    transform: none;
+  }
+}
+
+[data-reduce-motion="reduce"] .任务演出层,
+[data-reduce-motion="reduce"] .任务演出结算卡 {
+  transition: none;
+}
+
+[data-reduce-motion="reduce"] .任务演出结算卡 {
+  transform: none;
 }

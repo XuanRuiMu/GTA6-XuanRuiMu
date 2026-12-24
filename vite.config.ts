@@ -1,3 +1,4 @@
+import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
 import { mergeConfig } from 'vitest/config';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -42,7 +43,7 @@ const 认证代理插件 = {
 const 基 = {
   root: '.',
   base: `${前缀}/`,
-  plugins: [认证代理插件],
+  plugins: [vue(), 认证代理插件],
   server: {
     host: '127.0.0.1',
     port: 5173,
@@ -68,7 +69,9 @@ const 基 = {
           groups: [
             { name: 'three-webgpu', test: /node_modules[\\/]three[\\/](webgpu|tsl|addons)[\\/]/, priority: 20 },
             { name: 'three-core', test: /node_modules[\\/]three[\\/]build[\\/]three\.webgpu\.js$/, priority: 20 },
-            { name: '物理引擎', test: /node_modules[\\/]@dimforge[\\/]/, priority: 18 }
+            { name: '物理引擎', test: /node_modules[\\/]@dimforge[\\/]/, priority: 18 },
+            { name: '界面-Vue', test: /node_modules[\\/](@vue|vue)[\\/]/, priority: 22 },
+            { name: '界面-动效', test: /node_modules[\\/](motion-v|motion-dom|motion-utils|framer-motion|hey-listen)[\\/]/, priority: 19 }
           ]
         }
       }

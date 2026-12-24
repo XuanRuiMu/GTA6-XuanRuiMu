@@ -60,6 +60,27 @@ test('入口按钮_几何只由宽度推导，高度不再跟 cqh 走', () => {
   assert.equal(取声明(取规则(样式, '.entry-button-art'), 'object-fit'), null, '图形铺满 330/70 盒子，不许再用 object-fit 拉伸');
 });
 
+test('入口按钮_四十四像素透明命中层不改变按钮盒子', () => {
+  const 样式 = 读('client/ui/入口.css');
+  const 按钮块 = 取规则(样式, '.entry-actions button');
+  assert.equal(取声明(按钮块, 'height'), null, '按钮盒子不得写死 height');
+  assert.equal(取声明(按钮块, 'min-height'), null, '按钮盒子不得新增 min-height');
+  for (const 选择器 of 按钮类) {
+    const 块 = 取规则(样式, 选择器);
+    assert.equal(取声明(块, 'height'), null, `${选择器} 不得写 height`);
+    assert.equal(取声明(块, 'min-height'), null, `${选择器} 不得写 min-height`);
+  }
+  const 命中块 = 取规则(样式, '.entry-actions button::before');
+  assert.equal(取声明(命中块, 'content'), "''", '命中层必须是透明伪元素');
+  assert.ok(Number((取声明(命中块, 'height') ?? '').replace('px', '')) >= 44, '命中层高度至少 44px');
+  assert.equal(取声明(命中块, 'background'), null, '命中层必须透明');
+  assert.ok(/\.entry-actions button:focus-visible\s*\{[^}]*var\(--外观-焦点环\)/.test(样式), '焦点环必须走外观焦点环令牌');
+  assert.ok(/\.entry-actions button:hover\b/.test(样式), '缺 hover 态');
+  assert.ok(/\.entry-actions button:active\b/.test(样式), '缺 active 态');
+  assert.ok(/\.entry-actions button:disabled\b/.test(样式), '缺 disabled 态');
+  assert.ok(/html\[data-reduce-motion='reduce'\][^{]*\.entry-button-art[^{]*\{[^}]*transition:\s*none/.test(样式), '减少动效必须关掉入口按钮过渡');
+});
+
 test('入口封面_16:9 舞台 + contain 主图 + 模糊底衬', () => {
   const 样式 = 读('client/ui/入口.css');
   const 舞台 = 取规则(样式, '.entry-stage');
@@ -151,6 +172,8 @@ test('入口_七档视口下按钮比例、文案、字标可见性与无黑边'
   const 夹具 = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>html,body{margin:0;height:100%}\n${样式}</style></head><body>${段}</body></html>`;
 
   const 测量脚本 = `(() => {
+    window.__点中 = 0;
+    document.getElementById('entry-wechat').addEventListener('click', () => { window.__点中 += 1; });
     const 声明行 = ${JSON.stringify([中文表['首页.声明.一'], 中文表['首页.声明.二']])};
     document.querySelectorAll('.首页声明行').forEach((行, 序) => { if (!行.textContent.trim()) 行.textContent = 声明行[序]; });
     const 标题 = document.querySelector('.首页标题');
@@ -196,7 +219,9 @@ test('入口_七档视口下按钮比例、文案、字标可见性与无黑边'
         左: 画左 + 画宽 * ${墨迹框.左}, 右: 画左 + 画宽 * ${墨迹框.右},
         上: 画上 + 画高 * ${墨迹框.上}, 下: 画上 + 画高 * ${墨迹框.下}
       },
-      读屏: [读屏标签('#entry-wechat'), 读屏标签('#entry-qq')]
+      读屏: [读屏标签('#entry-wechat'), 读屏标签('#entry-qq')],
+      命中点: (() => { const 框 = document.querySelector('#entry-wechat').getBoundingClientRect(); return { x: 框.left + 框.width / 2, y: 框.top - 6 }; })(),
+      命中: (() => { const 框 = document.querySelector('#entry-wechat').getBoundingClientRect(); const 点 = document.elementFromPoint(框.left + 框.width / 2, 框.top - 6); return { id: 点?.id ?? '', 类: typeof 点?.className === 'string' ? 点.className : '' }; })()
     };
   })()`;
 
@@ -225,6 +250,8 @@ test('入口_七档视口下按钮比例、文案、字标可见性与无黑边'
         声明行: Array<{ 上: number; 下: number; 左: number; 右: number; 块: string; 文: string }>;
         墨迹: { 左: number; 右: number; 上: number; 下: number };
         读屏: Array<{ 宽: number; 高: number; 定位: string; 剪裁: string; 裁剪路径: string; 溢出: string; 文案: string }>;
+        命中点: { x: number; y: number };
+        命中: { id: string; 类: string };
       };
       assert.ok(Math.abs(结果.屏.宽 - 视口.宽) <= 1 && Math.abs(结果.屏.高 - 视口.高) <= 1, `${视口.名} 入口层没铺满视口`);
 
@@ -235,6 +262,13 @@ test('入口_七档视口下按钮比例、文案、字标可见性与无黑边'
       for (const [名, 框] of [['微信', 结果.微信], ['QQ', 结果.QQ]] as const) {
         assert.ok(Math.abs(框.比 - 原生比) <= 0.01, `${视口.名} ${名}按钮渲染 ${框.宽.toFixed(2)}×${框.高.toFixed(2)} = ${框.比.toFixed(4)}，偏离 ${原生比.toFixed(4)}`);
         assert.ok(Math.abs(框.高 - (框.宽 * 原生高) / 原生宽) <= 0.5, `${视口.名} ${名}按钮高度不是由宽度推导`);
+      }
+      if (视口.名 === '390x844') {
+        assert.ok(Math.abs(结果.微信.高 - 20.5) <= 0.6, `390x844 微信按钮高应约 20.5px，实测 ${结果.微信.高.toFixed(2)}`);
+        assert.equal(结果.命中.id, 'entry-wechat', `390x844 按钮上缘外 6px 的透明命中层没点中按钮，命中 ${结果.命中.id || 结果.命中.类}`);
+        await 页.mouse.click(结果.命中点.x, 结果.命中点.y);
+        const 点中 = await 页.evaluate(() => (window as unknown as { __点中?: number }).__点中 ?? 0);
+        assert.equal(点中, 1, '390x844 透明命中层必须真的能触发按钮点击');
       }
       assert.ok(Math.abs(结果.微信.左 - 结果.舞台.左 - 结果.舞台.宽 * 0.251453488) <= 1, `${视口.名} 微信按钮没有按 25.145cqw 压在舞台上`);
       assert.ok(Math.abs(结果.QQ.左 - 结果.舞台.左 - 结果.舞台.宽 * 0.502172791) <= 1, `${视口.名} QQ 按钮没有按 50.217cqw 压在舞台上`);

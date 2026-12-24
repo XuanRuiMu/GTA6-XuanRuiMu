@@ -1,0 +1,408 @@
+:root {
+  --控件-缓动-标准: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --控件-缓动-柔和: cubic-bezier(0.215, 0.61, 0.355, 1);
+  --控件-缓动-出场: cubic-bezier(0.23, 1, 0.32, 1);
+  --控件-缓动-离场: cubic-bezier(0, 0, 0.58, 1);
+  --控件-缓动-入场: cubic-bezier(0.25, 0.1, 0.35, 1);
+  --控件-缓动-填充: cubic-bezier(0.4, 0, 0.2, 1);
+  --控件-时长-颜色: 200ms;
+  --控件-时长-面板进: 300ms;
+  --控件-时长-面板退: 150ms;
+  --控件-时长-菜单: 220ms;
+  --控件-时长-遮罩: 400ms;
+  --控件-时长-勾选: 500ms;
+  --控件-高度-中: 44px;
+  --控件-高度-大: 48px;
+  --控件-焦点环: 2px solid var(--外观-焦点环);
+  --控件-过渡: background-color var(--控件-时长-颜色) var(--控件-缓动-标准), border-color var(--控件-时长-颜色) var(--控件-缓动-标准), color var(--控件-时长-颜色) var(--控件-缓动-标准), transform var(--控件-时长-颜色) var(--控件-缓动-标准);
+}
+
+.控件-按钮 {
+  display: inline-flex;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--控件-高度-中);
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--外观-字-正);
+  font-weight: 700;
+  transition: var(--控件-过渡);
+}
+
+.控件-按钮:hover:not(:disabled) { background: var(--外观-面-149); border-color: var(--外观-线-41); }
+.控件-按钮:active:not(:disabled) { transform: scale(.98); }
+.控件-按钮:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+.控件-按钮:disabled { opacity: .45; cursor: not-allowed; }
+.控件-按钮--主 { background: var(--外观-面-126); border-color: var(--外观-面-126); color: var(--外观-字-反); }
+.控件-按钮--主:hover:not(:disabled) { background: var(--外观-粉); border-color: var(--外观-粉); }
+.控件-按钮--次 { background: var(--外观-面-183); border-color: var(--外观-面-194); color: var(--外观-字-01); }
+.控件-按钮--幽灵 { background: transparent; border-color: transparent; color: var(--外观-字-正); }
+.控件-按钮--幽灵:hover:not(:disabled) { background: var(--外观-悬停底); border-color: transparent; }
+.控件-按钮--危险 { background: var(--外观-粉); border-color: var(--外观-粉); color: var(--外观-字-反); }
+.控件-按钮--危险:hover:not(:disabled) { background: var(--外观-粉-深); border-color: var(--外观-粉-深); }
+.控件-按钮--块级 { width: 100%; }
+.控件-按钮--大 { min-height: var(--控件-高度-大); padding: 0 20px; }
+
+.控件-字段 { display: flex; flex-direction: column; gap: 6px; }
+.控件-字段名 { font-size: 12px; color: var(--外观-字-弱); font-weight: 700; }
+.控件-输入 {
+  width: 100%;
+  min-height: var(--控件-高度-中);
+  padding: 0 12px;
+  border: 1px solid var(--外观-输入线);
+  border-radius: 8px;
+  background: var(--外观-输入底);
+  color: var(--外观-字-正);
+  transition: var(--控件-过渡);
+}
+.控件-输入:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+.控件-输入:disabled { opacity: .45; cursor: not-allowed; }
+.控件-字段提示 { font-size: 12px; color: var(--外观-字-弱); }
+.控件-字段错误 { font-size: 12px; color: var(--外观-粉); }
+.控件-字段计数 { font-size: 12px; align-self: flex-end; color: var(--外观-字-弱); }
+
+.控件-开关 {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--控件-高度-中);
+  min-width: var(--控件-高度-中);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.控件-开关轨 { position: relative; width: 44px; height: 26px; border-radius: 13px; background: var(--外观-面-194); transition: var(--控件-过渡); }
+.控件-开关[data-state="checked"] .控件-开关轨 { background: var(--外观-面-126); }
+.控件-开关钮 { position: absolute; top: 50%; left: 3px; width: 20px; height: 20px; margin-top: -10px; border-radius: 50%; background: var(--外观-字-反); transform: none; transition: transform var(--控件-时长-颜色) var(--控件-缓动-标准); }
+.控件-开关[data-state="checked"] .控件-开关钮 { transform: translateX(18px); }
+.控件-开关:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+.控件-开关:disabled { opacity: .45; cursor: not-allowed; }
+
+.控件-滑杆外层 { display: flex; align-items: center; gap: 10px; width: 100%; }
+.控件-滑杆 { position: relative; display: flex; align-items: center; flex: 1; min-height: var(--控件-高度-中); width: 100%; touch-action: none; }
+.控件-滑杆轨 { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--外观-面-194); }
+.控件-滑杆填 { position: absolute; height: 100%; border-radius: 3px; background: var(--外观-强调); }
+.控件-滑杆钮 { display: block; width: 20px; height: 20px; border: 2px solid var(--外观-强调); border-radius: 50%; background: var(--外观-输入底); transition: transform var(--控件-时长-颜色) var(--控件-缓动-标准); }
+.控件-滑杆钮:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+.控件-滑杆值 { font-size: 12px; min-width: 44px; color: var(--外观-字-弱); text-align: right; }
+
+.控件-页签列表 { display: flex; align-items: stretch; gap: 4px; }
+.控件-页签 {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--控件-高度-中);
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--外观-字-弱);
+  font-weight: 700;
+  transition: var(--控件-过渡);
+}
+.控件-页签:hover { color: var(--外观-字-正); }
+.控件-页签[data-state="active"] { color: var(--外观-字-正); border-bottom-color: var(--外观-选中线); }
+.控件-页签:focus-visible { outline: var(--控件-焦点环); outline-offset: -2px; }
+.控件-页签:disabled { opacity: .45; cursor: not-allowed; }
+.控件-页签面板[hidden] { display: none; }
+
+.控件-下拉触发器 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--控件-高度-中);
+  padding: 0 12px;
+  border: 1px solid var(--外观-输入线);
+  border-radius: 8px;
+  background: var(--外观-输入底);
+  color: var(--外观-字-正);
+  transition: var(--控件-过渡);
+}
+.控件-下拉触发器:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+.控件-下拉触发器:disabled { opacity: .45; cursor: not-allowed; }
+.控件-下拉图标 { color: var(--外观-字-弱); }
+.控件-下拉浮层 {
+  z-index: var(--认证-浮层级);
+  min-width: 160px;
+  max-height: min(320px, 60vh);
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--外观-线);
+  border-radius: 12px;
+  background: var(--外观-面-浮);
+  color: var(--外观-字-正);
+  box-shadow: var(--外观-浮影);
+}
+.控件-下拉视口 { display: flex; flex-direction: column; gap: 2px; }
+.控件-下拉选项 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--控件-高度-中);
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--外观-字-正);
+  transition: var(--控件-过渡);
+}
+.控件-下拉选项[data-highlighted] { background: var(--外观-悬停底); }
+.控件-下拉选项[data-state="checked"] { color: var(--外观-粉); }
+.控件-下拉选项[data-disabled] { opacity: .45; cursor: not-allowed; }
+.控件-下拉勾 { margin-left: auto; color: var(--外观-粉); }
+.控件-下拉搜索区 { padding: 4px; }
+.控件-下拉搜索 {
+  width: 100%;
+  min-height: var(--控件-高度-中);
+  padding: 0 10px;
+  border: 1px solid var(--外观-输入线);
+  border-radius: 8px;
+  background: var(--外观-输入底);
+  color: var(--外观-字-正);
+}
+.控件-下拉搜索:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+
+.控件-遮罩 { position: fixed; inset: 0; z-index: calc(var(--认证-浮层级) + 1); background: var(--外观-遮罩); }
+.控件-弹窗 {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: calc(var(--认证-浮层级) + 2);
+  width: min(var(--控件-弹窗宽, 520px), calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid var(--外观-线);
+  border-radius: 16px;
+  background: var(--外观-面-浮);
+  color: var(--外观-字-正);
+  box-shadow: var(--外观-浮影);
+  transform: translate(-50%, -50%);
+}
+.控件-弹窗标题 { font-size: 20px; margin: 0 0 8px; }
+.控件-弹窗描述 { margin: 0 0 16px; color: var(--外观-字-弱); }
+.控件-弹窗关闭 {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--控件-高度-中);
+  min-width: var(--控件-高度-中);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--外观-字-正);
+}
+.控件-弹窗关闭:hover { background: var(--外观-悬停底); }
+.控件-弹窗关闭:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+
+.控件-进度条 { position: relative; width: 100%; height: 8px; overflow: hidden; border-radius: 4px; background: var(--外观-面-194); }
+.控件-进度填 { height: 100%; border-radius: 4px; background: var(--外观-强调); transition: width var(--控件-时长-面板进) var(--控件-缓动-填充); }
+
+.控件-复选框 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--控件-高度-中);
+  min-width: var(--控件-高度-中);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.控件-复选框框 { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: var(--控件-高度-中); min-width: var(--控件-高度-中); }
+.控件-复选框框::before { content: ''; width: 18px; height: 18px; border: 1px solid var(--外观-输入线); border-radius: 4px; background: var(--外观-输入底); transition: background-color var(--控件-时长-勾选) var(--控件-缓动-离场), border-color var(--控件-时长-勾选) var(--控件-缓动-离场); }
+.控件-复选框[data-state="checked"] .控件-复选框框::before { background: var(--外观-面-126); border-color: var(--外观-面-126); }
+.控件-复选框勾 { position: absolute; width: 10px; height: 6px; border-left: 2px solid var(--外观-字-反); border-bottom: 2px solid var(--外观-字-反); transform: rotate(-45deg) translateY(-1px); opacity: 0; transition: opacity var(--控件-时长-勾选) var(--控件-缓动-离场); }
+.控件-复选框[data-state="checked"] .控件-复选框勾 { opacity: 1; }
+.控件-复选框:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+.控件-复选框:disabled { opacity: .45; cursor: not-allowed; }
+
+.控件-切换组 { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--外观-线); border-radius: 12px; background: var(--外观-面-183); }
+.控件-切换组项 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--控件-高度-中);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--外观-字-弱);
+  font-weight: 700;
+  transition: var(--控件-过渡);
+}
+.控件-切换组项[data-state="on"] { background: var(--外观-面-126); color: var(--外观-字-反); }
+.控件-切换组[data-animate-ui-surfaces] .控件-切换组项[data-state="on"] { background-color: var(--外观-面-126) !important; color: var(--外观-字-反) !important; }
+.控件-切换组项:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+.控件-切换组项:disabled { opacity: .45; cursor: not-allowed; }
+
+.控件-卡片 { border: 1px solid var(--外观-线); border-radius: 12px; background: var(--外观-面-浮); color: var(--外观-字-正); transition: var(--控件-过渡); }
+.控件-卡片--面板, .控件-卡片--浮层 { border-radius: 16px; box-shadow: var(--外观-浮影); }
+.控件-卡片--条目 { background: var(--外观-面-183); }
+.控件-卡片--可点 { display: block; width: 100%; min-height: var(--控件-高度-中); padding: 12px 14px; text-align: left; cursor: pointer; }
+.控件-卡片--可点:hover { border-color: var(--外观-线-41); background: var(--外观-面-149); }
+.控件-卡片--选中 { border-color: var(--外观-选中线); background: var(--外观-选中面); color: var(--外观-选中字); }
+.控件-卡片--可点:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+
+.控件-徽章 { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 10px; background: var(--外观-面-183); color: var(--外观-字-正); font: 800 11px/1.82 var(--字体-中文回退, sans-serif); letter-spacing: .04em; }
+.控件-徽章--强调 { background: var(--外观-面-126); color: var(--外观-字-反); }
+.控件-徽章--成功 { background: var(--外观-青); color: var(--外观-字-反); }
+.控件-徽章--警告 { background: var(--外观-强调); color: var(--外观-字-反); }
+.控件-徽章--危险 { background: var(--外观-粉); color: var(--外观-字-反); }
+.控件-徽章--信息 { background: var(--外观-面-149); color: var(--外观-字-正); }
+.控件-徽章点 { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+.控件-提示条 { display: flex; align-items: center; gap: 10px; min-height: var(--控件-高度-中); padding: 8px 12px; border: 1px solid var(--外观-线); border-left: 3px solid var(--外观-强调); border-radius: 12px; background: var(--外观-面-浮); color: var(--外观-字-正); }
+.控件-提示条内容 { flex: 1; min-width: 0; }
+.控件-提示条--强调 { border-left-color: var(--外观-面-126); }
+.控件-提示条--成功 { border-left-color: var(--外观-青); }
+.控件-提示条--警告 { border-left-color: var(--外观-强调); }
+.控件-提示条--危险 { border-left-color: var(--外观-粉); }
+.控件-提示条--信息 { border-left-color: var(--外观-焦点环); }
+.控件-提示条动作 { min-height: var(--控件-高度-中); padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--外观-粉); font-weight: 700; cursor: pointer; }
+.控件-提示条动作:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+.控件-提示条关闭 { display: inline-flex; align-items: center; justify-content: center; min-height: var(--控件-高度-中); min-width: var(--控件-高度-中); padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--外观-字-弱); cursor: pointer; }
+.控件-提示条关闭:hover { background: var(--外观-悬停底); color: var(--外观-字-正); }
+.控件-提示条关闭:focus-visible { outline: var(--控件-焦点环); outline-offset: 2px; }
+
+.控件-键帽 { font-size: 11px; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border: 1px solid var(--外观-线); border-radius: 5px; background: var(--外观-面-183); color: var(--外观-字-正); font-weight: 700; }
+
+.pause-primary,
+.death-option-primary,
+.robbery-action,
+.heist-control-button,
+.mission-log-start,
+.photo-shutter,
+.atm-submit,
+.achievement-row__claim,
+.桌面版推荐下载,
+.主屏安装按钮,
+.settings-action,
+.settings-restore,
+.save-btn,
+.mission-log-action,
+.mission-action,
+.play-actions button,
+.photo-exit,
+.economy-action,
+.inventory-storage-action,
+.wardrobe-slot-save,
+.wardrobe-slot-apply,
+.atm-card button,
+.mission-failed-option,
+.dive-discoveries-title,
+.settings-close,
+.pause-close,
+.tutorial-close,
+.wardrobe-close,
+.atm-close,
+.radio-buttons button,
+.icon-btn,
+.tool-btn,
+.filter-action,
+.桌面版推荐关闭,
+.主屏安装关闭,
+.主屏安装说明关闭,
+.settings-quit,
+.pause-system-quit,
+.pause-tab,
+.settings-tab,
+.economy-tab,
+.achievement-tab,
+.wardrobe-tab,
+.settings-slider,
+.自绘下拉-触发器,
+.自绘下拉-浮层,
+.自绘下拉-选项,
+.自绘下拉-搜索,
+.inventory-slot,
+.wardrobe-item,
+.fullmap-filter,
+.save-slot,
+.mission-entry,
+.friend-row,
+.touch-action,
+.touch-corner-button,
+.touch-hotbar-slot,
+.touch-melee,
+.touch-entry,
+.shoot-btn,
+.tutorial-panel {
+  min-height: var(--控件-高度-中);
+  transition: var(--控件-过渡);
+}
+
+#tutorial-next {
+  min-height: var(--控件-高度-中);
+  padding: 0 16px;
+  border: 1px solid var(--外观-面-126);
+  border-radius: 8px;
+  background: var(--外观-面-126);
+  color: var(--外观-字-反);
+  font-weight: 700;
+  transition: var(--控件-过渡);
+}
+
+#tutorial-skip {
+  min-height: var(--控件-高度-中);
+  padding: 0 14px;
+  border: 1px solid var(--外观-面-194);
+  border-radius: 8px;
+  background: var(--外观-面-183);
+  color: var(--外观-字-01);
+  font-weight: 700;
+  transition: var(--控件-过渡);
+}
+
+#tutorial-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--控件-高度-中);
+  min-width: var(--控件-高度-中);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--外观-字-正);
+  transition: var(--控件-过渡);
+}
+
+html[data-reduce-motion="reduce"] {
+  --控件-时长-颜色: 0ms;
+  --控件-时长-面板进: 0ms;
+  --控件-时长-面板退: 0ms;
+  --控件-时长-菜单: 0ms;
+  --控件-时长-遮罩: 0ms;
+  --控件-时长-勾选: 0ms;
+}
+
+html[data-reduce-motion="reduce"] [class*="控件-"],
+html[data-reduce-motion="reduce"] [class*="控件-"] * {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+}
+
+.控件-按钮--加载中::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: 控件-旋转 800ms linear infinite;
+}
+
+@keyframes 控件-旋转 {
+  to { transform: rotate(360deg); }
+}

@@ -18,6 +18,8 @@ const 读 = (相对: string) => readFileSync(new URL(`../../${相对}`, import.m
 
 const 控制器文件 = 读('client/world/js/控制器.js');
 const 设置文件 = 读('client/ui/设置与引导.ts');
+const 游戏页 = 读('client/ui/界面/设置/设置页-游戏.vue');
+const 设置面板 = 读('client/ui/界面/设置/界面设置面板.vue');
 const 主入口文件 = 读('client/world/js/主入口.js');
 const 世界客户端文件 = 读('client/gameplay/世界客户端.ts');
 const 世界房间文件 = 读('server/world/世界房间.ts');
@@ -155,11 +157,11 @@ test('设置_十四项驾驶辅助键都在设置界面接线', () => {
   assert.equal(键们.length, 14);
   assert.equal(new Set(键们).size, 14);
   assert.ok(设置文件.includes('辅助设置键[项].开关') && 设置文件.includes('辅助设置键[项].强度'), '读写必须走领域键表');
-  assert.ok(设置文件.includes('创建驾驶辅助内容()'));
-  assert.ok(设置文件.includes('settings-assist-${项}') && 设置文件.includes('settings-assist-${项}-强度'), '七项开关与强度滑杆都要渲染');
-  assert.ok(设置文件.includes("this.绑定文案(标题, '设置.驾驶辅助.标题')"));
-  assert.ok(设置文件.includes("this.绑定文案(强度行, '设置.驾驶辅助.强度')"));
-  assert.ok(设置文件.includes('this.页面填充(pages, \'游戏\', [...this.创建游戏内容(), ...this.创建驾驶辅助内容()])'));
+  assert.ok(游戏页.includes('辅助项清单'));
+  assert.ok(游戏页.includes('settings-assist-${项}') && 游戏页.includes('settings-assist-${项}-强度'), '七项开关与强度滑杆都要渲染');
+  assert.ok(游戏页.includes("文本('设置.驾驶辅助.标题')"));
+  assert.ok(游戏页.includes("文本('设置.驾驶辅助.强度')"));
+  assert.ok(设置面板.includes('设置页-游戏'));
   assert.ok(主入口文件.includes('设置: { 驾驶辅助: 同步驾驶辅助到游戏() }'), '主入口必须把辅助设置挂到 __game');
 });
 

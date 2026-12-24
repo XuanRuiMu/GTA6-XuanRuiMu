@@ -23,11 +23,7 @@
 .death-card .death-keys { margin: 0; color: var(--外观-字-62); font: 600 12px/1.3 'Barlow Condensed', Impact, sans-serif; letter-spacing: .06em; }
 .weapon-wheel { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: var(--外观-面-19); }
 .weapon-wheel.hidden { display: none; }
-#weapon-wheel-grid { display: grid; grid-template-columns: repeat(3, minmax(90px, 1fr)); gap: 14px; width: min(520px, calc(100vw - 32px)); }
-#weapon-wheel-grid button { min-height: 90px; border: 2px solid var(--外观-线-99); border-radius: 50%; background: var(--外观-面-65); color: var(--外观-字-01); font-weight: 800; }
-#weapon-wheel-grid button[aria-selected="true"] { border-color: var(--外观-线-43); box-shadow: 0 0 0 5px var(--外观-影-30); }
-#weapon-wheel-grid button:disabled { opacity: .35; }
-body > .hud-bottom-left {
+:where(#app) > .hud-bottom-left {
   position: fixed;
   left: clamp(16px, 1.6vw, 34px);
   bottom: clamp(16px, 2.4vh, 32px);
@@ -35,7 +31,7 @@ body > .hud-bottom-left {
   display: grid;
   justify-items: start;
   gap: 8px;
-  pointer-events: auto;
+  pointer-events: none;
 }
 #hud-location {
   max-width: 320px;
@@ -439,6 +435,28 @@ body[data-雷达形状='圆'] #hud-vehicle-name {
 .wanted-star.wanted-star-warning { fill: var(--HUD-通缉星红待校准); stroke: var(--外观-字-126); stroke-width: 1.2; animation: wanted-warning 1.4s ease-in-out infinite; }
 .wanted-star.wanted-star-grey { fill: var(--外观-字-04); stroke: var(--外观-字-126); stroke-width: 1.2; opacity: .45; }
 .wanted-star.wanted-star-hollow { fill: transparent; stroke: var(--外观-字-04); stroke-width: 1.8; }
+.wanted-star.wanted-star-pulse { transform-box: fill-box; transform-origin: center; animation: wanted-pulse .6s ease-out 1; }
+#minimap-card .minimap-pulse {
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px solid var(--HUD-奖赏金);
+  opacity: 0;
+  pointer-events: none;
+}
+#minimap-card .minimap-pulse.is-pulse { animation: minimap-pulse .9s ease-out 1; }
+@keyframes minimap-pulse {
+  0% { opacity: .9; transform: scale(.96); }
+  100% { opacity: 0; transform: scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #minimap-card .minimap-pulse.is-pulse { animation: none; opacity: .8; }
+}
+[data-reduce-motion="reduce"] #minimap-card .minimap-pulse.is-pulse { animation: none; opacity: .8; }
+@media (prefers-reduced-motion: reduce) {
+  .wanted-star.wanted-star-pulse { animation: none; }
+}
+[data-reduce-motion="reduce"] .wanted-star.wanted-star-pulse { animation: none; }
 .wanted-heat { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: 25px; color: var(--外观-字-04); filter: drop-shadow(0 1px 2px var(--外观-影-12)); }
 .wanted-heat.hidden { display: none; }
 .wanted-heat-icon { width: 25px; height: 25px; flex: 0 0 auto; }
@@ -446,7 +464,11 @@ body[data-雷达形状='圆'] #hud-vehicle-name {
 .wanted-heat-icon.wanted-heat-leaving { animation: wanted-heat-out var(--HUD-热退场时长, 0.5s) ease both; pointer-events: none; }
 .wanted-heat-云监控 { color: var(--HUD-识别云监控待校准); }
 .hud-assets { display: grid; justify-items: end; gap: 1px; }
-.hud-asset { display: flex; align-items: center; gap: 6px; font: 700 30px/1 'Barlow Condensed', Impact, sans-serif; letter-spacing: 1px; }
+.hud-asset { position: relative; display: flex; align-items: center; gap: 6px; font: 700 30px/1 'Barlow Condensed', Impact, sans-serif; letter-spacing: 1px; }
+.hud-cash-delta { position: absolute; right: 100%; top: 50%; margin-right: 8px; transform: translateY(-50%); font: 700 15px/1 'Barlow Condensed', Impact, sans-serif; letter-spacing: .04em; pointer-events: none; animation: hud-cash-delta 2s ease-out forwards; }
+.hud-cash-delta.is-plus { color: var(--HUD-现金绿待校准); }
+.hud-cash-delta.is-minus { color: var(--HUD-血条粉); }
+@keyframes hud-cash-delta { 0% { opacity: 0; transform: translate(6px, -50%); } 12% { opacity: 1; transform: translate(0, -50%); } 78% { opacity: 1; transform: translate(0, -50%); } 100% { opacity: 0; transform: translate(-8px, -50%); } }
 .hud-asset-bank { font-size: 20px; color: var(--HUD-识别云监控待校准); }
 .hud-asset-cash { color: var(--HUD-现金绿待校准); }
 .hud-asset-icon { display: inline-grid; place-items: center; width: 17px; height: 17px; font: 900 14px/1 'Barlow Condensed', Impact, sans-serif; }
@@ -475,6 +497,11 @@ body[data-雷达形状='圆'] #hud-vehicle-name {
 @keyframes wanted-warning {
   0%, 100% { opacity: 1; }
   55% { opacity: .55; }
+}
+@keyframes wanted-pulse {
+  0% { transform: scale(1); filter: brightness(1); }
+  35% { transform: scale(1.45); filter: brightness(1.8); }
+  100% { transform: scale(1); filter: brightness(1); }
 }
 @keyframes wanted-heat-in {
   from { opacity: 0; transform: scale(.72); }
@@ -510,6 +537,16 @@ body[data-雷达形状='圆'] #hud-vehicle-name {
 #hud-ammo-sep { font-size: 18px; opacity: .82; }
 #hud-ammo-reserve { font-size: 17px; opacity: .9; }
 #hud-ammo.hidden { display: none; }
+#hud-ammo.hud-ammo-empty { animation: hud-ammo-empty .32s ease-out 1; }
+@keyframes hud-ammo-empty {
+  0% { color: var(--HUD-血条粉); transform: translateX(-2px); }
+  40% { color: var(--HUD-血条粉); transform: translateX(2px); }
+  100% { color: inherit; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hud-ammo.hud-ammo-empty { animation: none; color: var(--HUD-血条粉); }
+}
+[data-reduce-motion="reduce"] #hud-ammo.hud-ammo-empty { animation: none; color: var(--HUD-血条粉); }
 #weapon-silhouette { width: 62px; height: 34px; fill: var(--外观-字-55); }
 #weapon-silhouette.hidden { display: none; }
 .compass-strip {
@@ -706,22 +743,6 @@ body.pointer-locked #aim-reticle { display: block; }
 }
 #aim-reticle svg { width: 100%; height: 100%; fill: none; stroke: var(--外观-字-09); stroke-width: 1.6; stroke-linecap: round; filter: drop-shadow(0 1px 2px var(--外观-影-13)); }
 #aim-reticle svg circle { fill: var(--外观-字-09); stroke: none; }
-.subtitle-line {
-  margin: 0;
-  max-width: min(860px, 76vw);
-  padding: .1em .55em;
-  color: var(--外观-字-04);
-  background: var(--subtitle-bg, transparent);
-  font: 700 var(--subtitle-size, clamp(18px, 2.4vh, 28px))/1.35 'Barlow Condensed', Impact, sans-serif;
-  text-align: center;
-  text-shadow: 0 0 4px var(--外观-影-09), 1.5px 1.5px 0 var(--外观-影-13), -1.5px 1.5px 0 var(--外观-影-13), 0 2.5px 6px var(--外观-影-09);
-}
-.subtitle-line.hidden { display: none; }
-.subtitle-line-row { display: block; }
-.subtitle-line-row:not(:first-child) { margin-top: 6px; }
-.subtitle-line:has(.subtitle-line-row:not(:first-child)) { text-align: left; padding-left: 0; padding-right: .9em; }
-.subtitle-speaker { color: var(--外观-字-101); margin-right: 10px; }
-.subtitle-task { color: var(--外观-字-83); }
 .pause-panel button, #phone-close, .settings-panel button, .social-panel .friend-row {
   font-family: 'Barlow Condensed', Impact, sans-serif;
   letter-spacing: .1em;
@@ -753,7 +774,7 @@ body.touch-enabled #minimap-card.panel.radar { display: block; }
   font: 600 15px/1.3 'Barlow Condensed', Impact, sans-serif;
   letter-spacing: .4px;
 }
-body > .hud-bottom-center {
+:where(#app) > .hud-bottom-center {
   position: fixed;
   left: 0;
   right: 0;
@@ -771,15 +792,33 @@ body > .hud-bottom-center {
   top: clamp(16px, 2.4vh, 30px);
   transform: translateX(-50%);
   z-index: 16;
-  padding: 4px 12px 5px;
-  border-bottom: 1px solid var(--vice-pink);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--外观-线-39);
+  border-bottom: 2px solid var(--vice-pink);
+  border-radius: 6px;
   background: var(--外观-面-44);
   color: var(--外观-字-01);
   font: 700 13px/1.35 'Barlow Condensed', Impact, sans-serif;
   letter-spacing: .06em;
   pointer-events: none;
+  transition: top .2s ease;
+}
+#game-toast::before {
+  content: '!';
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--vice-pink);
+  color: var(--外观-字-反);
+  font: 800 11px/1 'Barlow Condensed', Impact, sans-serif;
 }
 #game-toast.hidden { display: none; }
+body.phone-banner-on #game-toast { top: calc(clamp(16px, 2.4vh, 30px) + 62px); }
 .player-coordinates {
   position: fixed;
   left: 8px;
@@ -844,7 +883,6 @@ body.hud-minimized .objective-hud { display: none !important; }
   #hud-ammo { font-size: 21px; }
   .basketball-label, #basketball-score { font-size: 24px; }
   #basketball-time { font-size: 22px; }
-  .subtitle-line { font-size: 20px; max-width: 88vw; }
   .compass-strip { width: 70vw; }
   .nav-banner { min-height: 44px; }
   .nav-icon { width: 44px; }
@@ -912,108 +950,270 @@ body.hud-minimized .objective-hud { display: none !important; }
   pointer-events: none;
 }
 
-.hud-layer {
+#hud-help-card {
   position: absolute;
-  display: flex;
-  flex-direction: column;
+  left: clamp(16px, 1.6vw, 34px);
+  top: calc(clamp(16px, 2.4vh, 30px) + 64px);
+  width: min(360px, 32vw);
+  display: grid;
   gap: 4px;
   pointer-events: none;
 }
 
-.hud-layer:empty { display: none; }
-.hud-layer.hidden { display: none; }
+#hud-help-card:empty { display: none; }
 
-.hud-layer-item {
-  padding: 3px 9px 4px;
+.hud-help-item {
+  display: grid;
+  grid-template-columns: 3px 22px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 14px 10px 0;
+  border-radius: 6px;
+  border: 1px solid var(--外观-线-39);
+  background: var(--外观-面-62);
+  box-shadow: 0 8px 24px var(--外观-影-03);
+  backdrop-filter: blur(4px);
+  color: var(--外观-字-01);
+  font-family: var(--font-sans);
+  animation: hud-help-in .2s ease-out both;
+}
+
+.hud-help-item::before {
+  content: '';
+  width: 3px;
+  align-self: stretch;
+  border-radius: 2px;
+  background: var(--warn);
+}
+
+.hud-help-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--warn);
+  font-size: 13px;
+}
+
+.hud-help-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hud-help-title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: .02em;
+}
+
+.hud-help-desc {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--外观-字-64);
+}
+
+.hud-help-item.hud-layer-out { animation: hud-layer-out .2s ease-in both; }
+
+#hud-micro-list {
+  position: absolute;
+  right: clamp(18px, 1.6vw, 34px);
+  top: max(38%, calc(2.4vh + 270px));
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+  pointer-events: none;
+}
+
+#hud-micro-list:empty { display: none; }
+
+.hud-micro-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 5px;
   border-radius: 4px;
+  border-right: 2px solid var(--外观-字-69);
   background: var(--外观-面-53);
   color: var(--外观-字-01);
-  font: 700 14px/1.25 'Barlow Condensed', Impact, sans-serif;
-  letter-spacing: .05em;
+  font: 600 13px/1.25 var(--font-sans);
+  letter-spacing: .03em;
   white-space: nowrap;
   animation: hud-layer-in .16s ease-out both;
 }
 
-.hud-layer-item.hud-layer-out { animation: hud-layer-out .2s ease-in both; }
+.hud-micro-item[data-配色='金'] { border-right-color: var(--HUD-奖赏金); }
+.hud-micro-item[data-配色='红'] { border-right-color: var(--HUD-血条粉); }
+.hud-micro-item[data-配色='蓝'] { border-right-color: var(--HUD-专注色); }
+.hud-micro-item[data-配色='黄'] { border-right-color: var(--HUD-体力色); }
+.hud-micro-item[data-配色='白'] { border-right-color: var(--外观-字-04); }
+.hud-micro-item[data-配色='橙'] { border-right-color: var(--HUD-抢车橙); }
+.hud-micro-item[data-配色='白金'] { border-right-color: var(--HUD-白金); }
+.hud-micro-item[data-配色='中性'] { border-right-color: var(--外观-线-99); }
+.hud-micro-item.hud-layer-out { animation: hud-layer-out .2s ease-in both; }
 
-.hud-layer-item[data-配色='金'] { border-left: 2px solid var(--HUD-奖赏金); }
-.hud-layer-item[data-配色='红'] { border-left: 2px solid var(--HUD-血条粉); }
-.hud-layer-item[data-配色='蓝'] { border-left: 2px solid var(--HUD-专注色); }
-.hud-layer-item[data-配色='黄'] { border-left: 2px solid var(--HUD-体力色); }
-.hud-layer-item[data-配色='白'] { border-left: 2px solid var(--外观-字-04); }
-.hud-layer-item[data-配色='橙'] { border-left: 2px solid var(--HUD-抢车橙); }
-.hud-layer-item[data-配色='白金'] {
-  border-left: 2px solid var(--HUD-白金);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--HUD-白金) 45%, transparent);
+#hud-phone-banner {
+  position: absolute;
+  left: 50%;
+  top: clamp(16px, 2.4vh, 30px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: min(320px, 78vw);
+  max-width: min(460px, 86vw);
+  padding: 9px 16px 9px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--外观-线-39);
+  background: var(--外观-面-62);
+  box-shadow: 0 10px 28px var(--外观-影-03);
+  backdrop-filter: blur(6px);
+  color: var(--外观-字-01);
+  font-family: var(--font-sans);
+  text-align: left;
+  pointer-events: none;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -18px);
+  transition: opacity .22s ease, transform .22s ease, visibility .22s ease;
 }
-.hud-layer-item[data-配色='中性'] { border-left: 2px solid var(--外观-线-99); }
-.hud-layer-item[data-层级='4'] { font-size: 17px; font-weight: 800; }
-.hud-layer-item[data-层级='1'] { font-size: 12px; opacity: .82; }
 
-.hud-layer-item[data-图形='弧'] { border-radius: 12px 4px 12px 4px; }
-.hud-layer-item[data-图形='环'] { border-radius: 999px; padding-inline: 14px; }
-.hud-layer-item[data-图形='爆裂'] { letter-spacing: .16em; clip-path: polygon(6% 0, 94% 0, 100% 50%, 94% 100%, 6% 100%, 0 50%); }
-.hud-layer-item[data-图形='盾裂'] { clip-path: polygon(0 0, 100% 0, 100% 64%, 88% 100%, 0 100%); }
-.hud-layer-item[data-图形='闪'] { animation: hud-layer-in .12s ease-out both, hud-layer-flash .3s ease-out .12s both; }
-.hud-layer-item[data-图形='箭头'] { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 10% 50%); }
-.hud-layer-item[data-图形='图标'] { padding-left: 6px; }
-.hud-layer-item[data-图形='字'] { background: transparent; border-left: 0; padding-inline: 0; }
-
-@keyframes hud-layer-flash {
-  from { filter: brightness(1.9); }
-  to { filter: brightness(1); }
+#hud-phone-banner.可见 {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
 }
 
+.hud-phone-banner-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--外观-面-92);
+  border: 1px solid var(--外观-线-68);
+  color: var(--外观-字-01);
+  font-size: 13px;
+}
+
+.hud-phone-banner-body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.hud-phone-banner-contact {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--外观-字-64);
+}
+
+.hud-phone-banner-text {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--外观-字-01);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#hud-settlement-card {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .24s ease;
+}
+
+#hud-settlement-card.可见 {
+  opacity: 1;
+  visibility: visible;
+}
+
+.hud-settlement-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--外观-面-44);
+  opacity: .72;
+}
+
+.hud-settlement-card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-width: min(380px, 80vw);
+  max-width: min(620px, 86vw);
+  padding: 24px 36px;
+  border-top: 2px solid var(--warn);
+  border-bottom: 1px solid var(--外观-线-39);
+  background: var(--glass-strong);
+  box-shadow: 0 18px 48px var(--外观-影-03);
+  text-align: center;
+}
+
+.hud-settlement-title {
+  font-family: var(--font-sign);
+  font-size: clamp(28px, 4vw, 46px);
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--外观-字-16);
+}
+
+.hud-settlement-subtitle {
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--外观-字-64);
+}
+
+.hud-settlement-reward {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: var(--warn);
+}
+
+@keyframes hud-help-in { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 @keyframes hud-layer-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes hud-layer-out { from { opacity: 1; } to { opacity: 0; transform: translateY(-3px); } }
+@keyframes hud-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
-.hud-layer-help {
-  left: 50%;
-  bottom: clamp(92px, 13vh, 148px);
-  transform: translateX(-50%);
-  align-items: center;
+@media (prefers-reduced-motion: reduce) {
+  .hud-help-item, .hud-micro-item { animation: hud-fade-in .18s ease-out both; }
+  #hud-phone-banner { transform: translate(-50%, 0); transition: opacity .18s ease, visibility .18s ease; }
+  #hud-settlement-card { transition: opacity .18s ease; }
+  .achievement-toast, .achievement-toast.is-in { transform: none; transition: none; }
+  .hud-cash-delta { animation: none; }
 }
 
-.hud-layer-help .hud-layer-item {
-  background: var(--外观-面-39);
-  font-size: 12px;
-  letter-spacing: .08em;
-  color: var(--外观-字-21);
-}
-
-.hud-notice.hud-layer-ticker {
-  right: clamp(18px, 1.6vw, 34px);
-  top: 34%;
-  align-items: flex-end;
-}
-
-.hud-notice.hud-layer-ticker .hud-layer-item {
-  border-right: 3px solid var(--外观-字-69);
-  background: var(--外观-面-53);
-}
-
-.hud-layer-popup {
-  left: 50%;
-  top: 56%;
-  transform: translateX(-50%);
-  align-items: center;
-}
-
-.hud-layer-popup .hud-layer-item {
-  padding: 5px 14px 6px;
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: .06em;
-  box-shadow: 0 6px 18px var(--外观-影-30);
-}
+[data-reduce-motion="reduce"] .hud-help-item,
+[data-reduce-motion="reduce"] .hud-micro-item { animation: hud-fade-in .18s ease-out both; }
+[data-reduce-motion="reduce"] #hud-phone-banner { transform: translate(-50%, 0); transition: opacity .18s ease, visibility .18s ease; }
+[data-reduce-motion="reduce"] #hud-settlement-card { transition: opacity .18s ease; }
+[data-reduce-motion="reduce"] .achievement-toast,
+[data-reduce-motion="reduce"] .achievement-toast.is-in { transform: none; transition: none; }
+[data-reduce-motion="reduce"] .hud-cash-delta { animation: none; }
 
 body.过场进行中 #hud-layers { display: none; }
 body.过场进行中 #game-toast { display: none; }
+body.过场进行中 #melee-guide { display: none; }
+body.过场进行中 #world-hint { display: none; }
+body.过场进行中 .彩蛋提示 { display: none; }
+body:has(#heist-cinematic:not(.hidden)) #melee-guide { display: none; }
+body:has(#heist-cinematic:not(.hidden)) #world-hint { display: none; }
+body:has(#heist-cinematic:not(.hidden)) .彩蛋提示 { display: none; }
 
 #pause-panel {
   position: fixed;
   inset: 0;
   z-index: 62;
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   width: auto;
@@ -1850,6 +2050,25 @@ body.过场进行中 #game-toast { display: none; }
 .hud-top-stack > #wanted-hud,
 .hud-top-stack > #objective-hud { position: static; top: auto; right: auto; }
 .hud-top-stack > #minimap-card.panel.radar { position: relative; left: auto; bottom: auto; pointer-events: auto; }
+#app #player-status,
+#app #compass-strip,
+#app #objective-hud,
+#app #interaction-hints,
+#app #world-hint,
+#app #hud-carry,
+#app #player-coordinates,
+#app #hud-location,
+#app #nav-banner,
+#app #minimap-distance,
+#app #store-status,
+#app #economy-hint {
+  pointer-events: none;
+}
+#app #death-screen,
+#app #mission-failed,
+#app #social-panel {
+  pointer-events: auto;
+}
 
 body:not(.touch-enabled) #minimap-card.panel.radar { position: fixed; left: var(--HUD-小地图左); bottom: var(--HUD-小地图下); }
 body:not(.touch-enabled) .hud-bottom-left { bottom: calc(var(--HUD-小地图下) + var(--HUD-小地图宽) * 9 / 16 + 30px); }
@@ -1933,12 +2152,17 @@ body.touch-enabled .economy-hint {
   font-size: 12px;
   max-width: min(200px, 52vw);
 }
-body.touch-enabled #hud-notice,
+body.touch-enabled #hud-micro-list,
 body.touch-enabled #game-toast {
   top: 46%;
   right: max(var(--edge), env(safe-area-inset-right));
   font-size: 15px;
   max-width: min(200px, 52vw);
+}
+body.touch-enabled #hud-help-card {
+  left: max(var(--edge), env(safe-area-inset-left));
+  top: calc(max(var(--edge), env(safe-area-inset-top)) + 152px);
+  width: min(280px, 56vw);
 }
 body.touch-enabled .robbery-hud,
 body.touch-enabled .play-hud,
@@ -2014,7 +2238,7 @@ body[data-hud活跃='1'] #minimap-card.panel.radar {
   body.touch-enabled .compass-letter { top: 14px; font-size: 12px; }
   body.touch-enabled .store-status,
   body.touch-enabled .economy-hint,
-  body.touch-enabled #hud-notice,
+  body.touch-enabled #hud-micro-list,
   body.touch-enabled #game-toast {
     top: calc(max(var(--edge), env(safe-area-inset-top)) + 104px);
     bottom: auto;
@@ -2024,7 +2248,6 @@ body[data-hud活跃='1'] #minimap-card.panel.radar {
     max-width: 30vw;
   }
   .touch-hint-stack { left: max(var(--edge), env(safe-area-inset-left)); transform: none; align-items: flex-start; max-width: 34vw; }
-  body.touch-enabled .subtitle-line { max-width: min(88vw, calc(100vw - 420px)); font-size: 17px; }
   body.touch-enabled .robbery-hud,
   body.touch-enabled .play-hud,
   body.touch-enabled .basketball-hud { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 150px); max-width: min(240px, 32vw); }
@@ -2064,7 +2287,10 @@ body.touch-portrait-gate #objective-hud,
 body.touch-portrait-gate #minimap-card,
 body.touch-portrait-gate #world-hint,
 body.touch-portrait-gate #interaction-hints,
-body.touch-portrait-gate #hud-notice,
+body.touch-portrait-gate #hud-micro-list,
+body.touch-portrait-gate #hud-help-card,
+body.touch-portrait-gate #hud-phone-banner,
+body.touch-portrait-gate #hud-settlement-card,
 body.touch-portrait-gate #hud-carry,
 body.touch-portrait-gate #game-toast,
 body.touch-portrait-gate #aim-reticle,
@@ -2115,7 +2341,7 @@ body[data-hud活跃='0'] #minimap-card.panel.radar.radar-dynamic { opacity: .58;
   top: 50%;
   width: 0;
   height: 0;
-  z-index: 33;
+  z-index: 15;
   display: none;
   pointer-events: none;
 }
@@ -2229,3 +2455,422 @@ body[data-hud活跃='0'] #minimap-card.panel.radar.radar-dynamic { opacity: .58;
   #melee-guide .mg-window[data-window='处决'] { animation: none; }
   #minimap-card.panel.radar.radar-dynamic { transition: none; }
 }
+
+#app .hud > *,
+#app #player-status,
+#app #wanted-hud,
+#app #interaction-hints,
+#app #world-hint,
+#app #compass-strip,
+#app #player-coordinates,
+#app #store-status,
+#app .robbery-hud,
+#app .play-hud,
+#app .basketball-hud {
+  zoom: var(--ui-scale, 1);
+}
+body.高对比度 #app .hud,
+body.高对比度 #app #player-status,
+body.高对比度 #app #wanted-hud,
+body.高对比度 #app #interaction-hints,
+body.高对比度 #app #world-hint,
+body.高对比度 #app #compass-strip,
+body.高对比度 #app #player-coordinates,
+body.高对比度 #app #store-status,
+body.高对比度 #app .robbery-hud,
+body.高对比度 #app .play-hud,
+body.高对比度 #app .basketball-hud {
+  text-shadow: 0 1px 0 var(--外观-字-128), 0 0 1px var(--外观-字-128), 0 0 4px var(--外观-字-128);
+}
+
+.achievement-panel {
+  position: fixed;
+  inset: 6vh 5vw 6vh auto;
+  width: min(560px, 92vw);
+  z-index: 24;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 10px;
+  padding: clamp(12px, 1.6vw, 20px);
+  border: 1px solid var(--外观-线-51);
+  background: linear-gradient(180deg, var(--外观-面-11), var(--外观-面-26));
+  box-shadow: 0 18px 46px var(--外观-影-03);
+  color: var(--外观-字-16);
+  font-family: 'Barlow Condensed', 'Inter', system-ui, sans-serif;
+  pointer-events: auto;
+}
+
+.achievement-panel.hidden {
+  display: none;
+}
+
+.achievement-panel__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--外观-面-180);
+}
+
+.achievement-panel__title {
+  display: grid;
+  gap: 2px;
+}
+
+.achievement-panel__title strong {
+  font: 800 clamp(20px, 2.2vw, 26px)/1.05 'Barlow Condensed', Impact, sans-serif;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.achievement-panel__title span {
+  font-size: 12px;
+  letter-spacing: .08em;
+  color: var(--外观-字-18);
+}
+
+.achievement-panel__summary {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+  font-size: 12px;
+  letter-spacing: .06em;
+  color: var(--外观-字-88);
+}
+
+.achievement-panel__meter {
+  width: 120px;
+  height: 4px;
+  background: var(--外观-面-203);
+}
+
+.achievement-panel__meter span {
+  display: block;
+  height: 100%;
+  background: var(--vice-cyan, var(--外观-字-90));
+  transition: width .3s ease;
+}
+
+.achievement-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.achievement-tab {
+  padding: 4px 10px;
+  border: 1px solid var(--外观-面-180);
+  background: var(--外观-面-190);
+  color: var(--外观-字-23);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: .08em;
+  cursor: pointer;
+}
+
+.achievement-tab.is-active {
+  border-color: var(--vice-cyan, var(--外观-字-90));
+  color: var(--外观-字-04);
+}
+
+.achievement-panel__body {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.achievement-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--外观-面-180);
+  background: var(--外观-面-190);
+}
+
+.achievement-row.is-done {
+  border-color: var(--外观-线-38);
+  background: var(--外观-面-145);
+}
+
+.achievement-row.is-locked {
+  filter: grayscale(.6);
+  opacity: .78;
+}
+
+.achievement-row__name {
+  font-size: 15px;
+  letter-spacing: .03em;
+}
+
+.achievement-row__state {
+  font-size: 12px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--外观-字-23);
+}
+
+.achievement-row.is-done .achievement-row__state {
+  color: var(--ok, var(--外观-字-99));
+}
+
+.achievement-row__desc {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--外观-字-20);
+  line-height: 1.35;
+}
+
+.achievement-row__bar {
+  grid-column: 1 / -1;
+  height: 5px;
+  background: var(--外观-面-203);
+}
+
+.achievement-row__bar span {
+  display: block;
+  height: 100%;
+  background: var(--vice-cyan, var(--外观-字-90));
+  transition: width .25s ease;
+}
+
+.achievement-row.is-done .achievement-row__bar span {
+  background: var(--ok, var(--外观-字-99));
+}
+
+.achievement-row__reward {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  letter-spacing: .06em;
+  color: var(--外观-字-88);
+}
+
+.achievement-row__claim {
+  padding: 3px 10px;
+  border: 1px solid var(--vice-cyan, var(--外观-字-90));
+  background: transparent;
+  color: var(--外观-字-04);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: .08em;
+  cursor: pointer;
+}
+
+.achievement-row__claim:disabled {
+  border-color: var(--外观-面-203);
+  color: var(--外观-字-18);
+  cursor: default;
+}
+
+.achievement-row.is-hidden .achievement-row__name,
+.achievement-row.is-hidden .achievement-row__desc {
+  filter: blur(3px);
+  user-select: none;
+}
+
+.achievement-toast {
+  position: fixed;
+  top: calc(2.4vh + 190px);
+  right: 1.6vw;
+  z-index: 26;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  min-width: 260px;
+  max-width: min(420px, 88vw);
+  padding: 10px 16px;
+  border: 1px solid var(--vice-cyan, var(--外观-字-90));
+  background: linear-gradient(135deg, var(--外观-面-11), var(--外观-面-26));
+  box-shadow: 0 14px 34px var(--外观-影-03);
+  color: var(--外观-字-16);
+  font-family: 'Barlow Condensed', 'Inter', system-ui, sans-serif;
+  pointer-events: none;
+  transform: translateX(120%);
+  opacity: 0;
+  transition: transform .35s ease, opacity .35s ease;
+}
+
+.achievement-toast.is-in {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+.achievement-toast__mark {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--vice-cyan, var(--外观-字-90));
+  border-radius: 50%;
+  font: 800 16px/1 'Barlow Condensed', Impact, sans-serif;
+  color: var(--vice-cyan, var(--外观-字-90));
+}
+
+.achievement-toast__label {
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--外观-字-18);
+}
+
+.achievement-toast__name {
+  font-size: 16px;
+  letter-spacing: .03em;
+}
+
+.achievement-toast__reward {
+  grid-column: 2;
+  font-size: 11px;
+  letter-spacing: .06em;
+  color: var(--外观-字-88);
+}
+
+.completion-list {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--外观-面-203);
+  background: var(--外观-面-190);
+}
+
+.completion-list__total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 13px;
+  letter-spacing: .08em;
+  color: var(--外观-字-23);
+}
+
+.completion-list__total strong {
+  font-size: 20px;
+  color: var(--vice-cyan, var(--外观-字-90));
+}
+
+.completion-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  font-size: 12px;
+  color: var(--外观-字-20);
+}
+
+.completion-row__bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  background: var(--外观-面-203);
+}
+
+.completion-row__bar span {
+  display: block;
+  height: 100%;
+  background: var(--vice-cyan, var(--外观-字-90));
+}
+
+@media (max-width: 820px) {
+  .achievement-panel {
+    inset: auto 4vw 4vh 4vw;
+    width: auto;
+    max-height: 78vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .achievement-toast, .achievement-toast.is-in { transform: none; transition: none; }
+  .hud-cash-delta { animation: none; }
+}
+
+#app #weapon-wheel,
+#app #radio-bar,
+#app #robbery-hud,
+#app #heist-panel,
+#app #play-hud,
+#app #fullmap-modal {
+  pointer-events: auto;
+}
+
+.fullmap-modal {
+  background: var(--外观-面-54);
+  color: var(--外观-字-61);
+}
+
+.map-compass text {
+  fill: var(--外观-字-04);
+}
+
+.fullmap-search-wrap:focus-within {
+  border-color: var(--外观-线-51);
+  background: var(--外观-面-32);
+}
+
+.legend-item .player-swatch {
+  background: var(--外观-字-04);
+}
+
+.legend-item .landmark-swatch {
+  background: var(--外观-字-04);
+  box-shadow: 0 0 0 2px var(--外观-面-54), 0 0 0 3px var(--外观-线-51);
+}
+
+.fullmap-search:focus-visible,
+.fullmap-close:focus-visible,
+.map-zoom .icon-btn:focus-visible,
+.fullmap-filter:focus-visible,
+.filter-action:focus-visible,
+.mission-entry:focus-visible {
+  outline: 2px solid var(--外观-焦点环);
+  outline-offset: 2px;
+}
+
+.fullmap-filter,
+.filter-action {
+  min-height: 44px;
+}
+
+@media (max-width: 900px) {
+  .fullmap-filter {
+    min-height: 44px;
+  }
+}
+
+:root[data-theme="light"] .fullmap-header .panel,
+:root[data-theme="light"] .map-controls .panel,
+:root[data-theme="light"] .fullmap-footer .panel,
+:root[data-theme="light"] .fullmap-filters,
+:root[data-theme="light"] .fullmap-legend {
+  background: var(--外观-面-32);
+  border-color: var(--外观-线-51);
+  box-shadow: var(--外观-浮影);
+}
+
+:root[data-theme="light"] .fullmap-search-wrap,
+:root[data-theme="light"] .fullmap-close,
+:root[data-theme="light"] .map-zoom .icon-btn,
+:root[data-theme="light"] .fullmap-status,
+:root[data-theme="light"] .fullmap-player {
+  background: var(--外观-面-32);
+  border-color: var(--外观-线-51);
+  color: var(--外观-字-07);
+}
+
+:root[data-theme="light"] .fullmap-search-wrap,
+:root[data-theme="light"] .fullmap-player,
+:root[data-theme="light"] .fullmap-close,
+:root[data-theme="light"] .map-zoom .icon-btn,
+:root[data-theme="light"] .fullmap-status,
+:root[data-theme="light"] .fullmap-legend {
+  color: var(--外观-字-07);
+}
+
+:root[data-theme="light"] .fullmap-search { color: var(--外观-字-04); }
+:root[data-theme="light"] .fullmap-search::placeholder { color: var(--外观-字-14); }
+:root[data-theme="light"] .fullmap-search-wrap:focus-within { background: var(--外观-面-32); border-color: var(--外观-线-51); }
+:root[data-theme="light"] .fullmap-close:hover,
+:root[data-theme="light"] .map-zoom .icon-btn:hover { background: var(--外观-面-188); color: var(--外观-字-04); }
+:root[data-theme="light"] .map-compass svg path:nth-of-type(2) { fill: var(--外观-字-51); }

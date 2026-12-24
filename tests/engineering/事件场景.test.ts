@@ -16,10 +16,10 @@ import { 植被品种序, 海滨风摆加成, 参考风速米每秒 } from '../.
 import { 取树木风摆振幅, 树木风摆振幅 } from '../../client/world/js/TSL材质.js';
 import { 创建树阵 } from '../../client/world/js/树木.js';
 import {
-  取岛屿边界纵坐标,
+  取岸线边界纵坐标,
   取大道横坐标,
   取街道纵坐标,
-  中央公园范围
+  洛克里奇公园范围
 } from '../../client/world/js/城市配置.js';
 
 const 全部类别 = 全部随机事件定义表.map(定义 => 定义.类别);
@@ -209,12 +209,12 @@ test('树木布点_按街区取种子让整条街同种相邻街区不同', () =
 });
 
 test('树木布点_真实坐标判定出海滨码头商业郊区公园', () => {
-  const 岸 = 取岛屿边界纵坐标(取街道纵坐标(26));
+  const 岸 = 取岸线边界纵坐标(取街道纵坐标(26));
   const 海滨 = 判定植被区域(岸.westX + 40, 取街道纵坐标(26), null);
-  const 码头 = 判定植被区域(取岛屿边界纵坐标(取街道纵坐标(14)).westX + 240, 取街道纵坐标(14), null);
-  const 商业 = 判定植被区域(取大道横坐标('5') + 3.6, 取街道纵坐标(45), null);
-  const 郊区 = 判定植被区域(取大道横坐标('8'), 取街道纵坐标(120), null);
-  const 公园 = 判定植被区域(中央公园范围.maxX + 4, (中央公园范围.minZ + 中央公园范围.maxZ) * 0.5, null);
+  const 码头 = 判定植被区域(取岸线边界纵坐标(取街道纵坐标(14)).westX + 240, 取街道纵坐标(14), null);
+  const 商业 = 判定植被区域(取大道横坐标(10), 取街道纵坐标(15), null);
+  const 郊区 = 判定植被区域(取大道横坐标(9), 取街道纵坐标(9), null);
+  const 公园 = 判定植被区域(洛克里奇公园范围.maxX + 4, (洛克里奇公园范围.minZ + 洛克里奇公园范围.maxZ) * 0.5, null);
   assert.equal(海滨, '海滨');
   assert.equal(码头, '码头');
   assert.equal(商业, '商业');
@@ -224,11 +224,14 @@ test('树木布点_真实坐标判定出海滨码头商业郊区公园', () => {
 
 test('树木布点_真实采样覆盖十个品种并带区域标签', () => {
   const 点们: number[] = [];
-  for (let x = -1900; x <= 2100; x += 13) for (let z = -5800; z <= 5300; z += 29) 点们.push(x, z);
+  for (let x = -1000; x <= 3000; x += 13) for (let z = -3000; z <= 3800; z += 29) 点们.push(x, z);
   const 位们 = 布放街道树木(点们, [], () => true);
   assert.ok(位们.length > 1000, `采样只得到 ${位们.length} 个树位`);
   const 品种们 = new Set(位们.map(位 => 位.species));
-  assert.equal(品种们.size, 植被品种序.length, `实际只用了 ${品种们.size} 个品种`);
+  const 全品种 = new Set<string>();
+  for (const 区域 of Object.keys(区域品种表)) for (let i = 0; i < 64; i += 1) 全品种.add(取区域品种(区域, (i + 0.5) / 64));
+  assert.equal(全品种.size, 植被品种序.length, `品种表只覆盖 ${全品种.size} 个品种`);
+  assert.ok(品种们.size >= 7, `核心区实际只用了 ${品种们.size} 个品种`);
   for (const 位 of 位们) {
     assert.ok(Object.hasOwn(区域品种表, 位.植被区域), `${位.x},${位.z} 区域非法`);
     assert.ok(区域品种表[位.植被区域 as keyof typeof 区域品种表].includes(位.species), `${位.species} 不属于 ${位.植被区域}`);

@@ -202,20 +202,25 @@ test('动作编排_上下车分阶段_中途有占用层与输入锁_完成后�
   assert.equal(上车占用.编排.占用层, 编排目录表.上车.占用层);
   assert.equal(上车占用.编排.输入锁毫秒, 编排目录表.上车.输入锁毫秒);
   assert.equal(上车占用.编排.可取消窗口, null, '上车按目录表不可取消前摇');
-  assert.equal(甲.vehicleId, 'car-1', '已上车必须同时持有座位锁');
+  assert.equal(甲.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
   assert.equal(房间.动作('a', 'combat:melee', '轻击'), false, '上下车阶段输入必须被锁');
   推进(房间, 时钟, 1300);
   assert.equal(表.size, 0, '编排完成后占用必须清空');
+  assert.equal(甲.vehicleId, 'car-1', '上车编排结束才坐进载具并持有座位锁');
   assert.equal(房间.动作('a', 'exit'), true);
   const 下车占用 = [...表.values()][0]!;
   assert.equal(下车占用.编排.动作, '下车');
   assert.equal(下车占用.编排.占用层, 编排目录表.下车.占用层);
   assert.equal(下车占用.编排.输入锁毫秒, 编排目录表.下车.输入锁毫秒);
+  assert.equal(甲.vehicleId, 'car-1', '下车编排期间仍留在车上');
+  推进(房间, 时钟, 1300);
+  assert.equal(表.size, 0, '下车编排完成后占用必须清空');
   assert.equal(甲.vehicleId, null, '下车已完成');
   const 乙 = 房间.加入('b', '乙', null);
   乙.position = { x: 车.position.x, y: 0, z: 车.position.z };
   assert.equal(房间.动作('b', 'enter', 'car-1'), true, '下车完成后座位锁必须已释放');
   推进(房间, 时钟, 1300);
+  assert.equal(乙.vehicleId, 'car-1', '乙的上车编排结束才坐进载具');
 });
 
 test('动作编排_抢车与拽司机同属一条链_阶段顺序明确可断言', () => {
@@ -239,12 +244,13 @@ test('动作编排_抢车与拽司机同属一条链_阶段顺序明确可断言
   const 抢占用 = [...表.values()][0]!;
   assert.equal(抢占用.编排.动作, '抢车');
   assert.ok(String(抢占用.编排id).endsWith('#2'), '链次段编排id必须是链id加二号');
-  assert.equal(甲.vehicleId, null, '抢车段结算前抢车者还没坐进驾驶位');
-  推进(房间, 时钟, 350);
+  assert.equal(甲.vehicleId, null, '抢车段 600 毫秒前摇未到不得提前坐入');
+  推进(房间, 时钟, 100);
   assert.equal(甲.vehicleSeat, 'driver', '抢车段结算后抢车者必须坐进驾驶位');
+  assert.equal(甲.vehicleId, 'car-1', '抢车段结算后抢车者必须坐进载具');
   const 事件 = 房间.取出事件('a');
-  const 拽人序 = 事件.findIndex(项 => 项.type === 'vehicle:carjacked');
-  const 坐入序 = 事件.findIndex(项 => 项.type === 'vehicle:entered');
+  const 拽人序 = 事件.findIndex(项 => 项.type === 'vehicle:carjacked' && 项.actorId === 'a');
+  const 坐入序 = 事件.findIndex(项 => 项.type === 'vehicle:entered' && 项.actorId === 'a');
   assert.ok(拽人序 >= 0 && 坐入序 >= 0, '拽人与坐入都必须有事件');
   assert.ok(拽人序 < 坐入序, '阶段顺序必须是先拽司机后坐入');
 });

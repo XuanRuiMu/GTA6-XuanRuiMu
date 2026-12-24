@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { 手机应用注册表, 手机页面栈, 手机焦点, 手机手柄, 铃声设置, 银行资产状态, 资讯条目, 计算任务进度, 计算银行档位金额, 银行档位可用, 银行金额档位, 任务类型键 } from '../../client/gameplay/手机应用.js';
 import { 规范化任务快照 } from '../../client/gameplay/世界客户端.js';
@@ -669,4 +669,110 @@ test('手机提示音_初始化失败走记录静默异常_不留空捕获', () 
   const 数据源码 = readFileSync(`${项目根}client/gameplay/手机数据.ts`, 'utf8');
   assert.ok(数据源码.includes("记录静默异常('手机', '提示音初始化失败', 错误, { 频控: 200 });"), 'AudioContext/节点创建失败必须接记录静默异常');
   assert.ok(!/catch \{[\s\S]{0,40}?return \(\) => \{\};/.test(数据源码), '不许保留空 catch 静默降级');
+});
+
+test('手柄源码_手机动作接线到手机开关', () => {
+  const 源码 = readFileSync(`${项目根}client/world/js/手柄控制.js`, 'utf8');
+  assert.ok(源码.includes("动作边沿('手机')"), '手柄必须读取手机动作');
+  assert.ok(源码.includes("new Event('leonida:phone')"), '手机动作必须派发 leonida:phone');
+  assert.ok(源码.includes('有模态面板'));
+  assert.equal(源码.includes("'phone-system', 'fullmap-modal'"), false);
+});
+
+test('第三方声明_iOSDemo与LiquidGlass已登记MIT', () => {
+  const 声明 = readFileSync(`${项目根}THIRD_PARTY_NOTICES.md`, 'utf8');
+  for (const 片段 of ['MechtaFork/iOSDemo', 'MechtaFork/LiquidGlass', 'Copyright (c) 2026 Alex', 'MIT']) {
+    assert.ok(声明.includes(片段), `第三方声明缺少：${片段}`);
+  }
+});
+
+test('壳文案_双语齐全且占位符一致', () => {
+  const 壳键 = Object.keys(中文表).filter(键 => 键.startsWith('手机.壳.'));
+  assert.ok(壳键.length >= 40, `壳文案过少：${壳键.length}`);
+  for (const 键 of 壳键) {
+    const 中文值 = 中文表[键];
+    const 英文值 = 英文表[键];
+    assert.ok(中文值 && 英文值, `缺少双语：${键}`);
+    assert.notEqual(中文值, 键);
+    assert.notEqual(英文值, 键);
+    assert.equal(占位符名(英文值).length, 占位符名(中文值).length, `占位符数量不一致：${键}`);
+  }
+});
+
+test('手机系统源码_外壳接入与壳逻辑调用', () => {
+  const 系统 = readFileSync(`${项目根}client/gameplay/手机系统.ts`, 'utf8');
+  for (const 片段 of ["from '../phone/外壳.js'", '手机外壳', '外壳.显示', '外壳.隐藏', '外壳.同步页面', '外壳.刷新状态', '外壳.刷新文案', '外壳.处理按键', '最近应用更新', '最近应用移除']) {
+    assert.ok(系统.includes(片段), `手机系统缺少外壳接入：${片段}`);
+  }
+  const 外壳 = readFileSync(`${项目根}client/phone/外壳.ts`, 'utf8');
+  for (const 片段 of ['判定玻璃模式', '判定手势', '判定灵动岛', '锁屏时间文本', '锁屏日期文本', '主题解析', '手机壳存储键']) {
+    assert.ok(外壳.includes(片段), `外壳缺少逻辑调用：${片段}`);
+  }
+});
+
+test('手机壳源码_无假开关且文案走本地化', () => {
+  const 外壳 = readFileSync(`${项目根}client/phone/外壳.ts`, 'utf8');
+  for (const 假开关 of ['飞行模式', '勿扰', 'airplane', '蓝牙', 'wifi']) {
+    assert.equal(外壳.includes(假开关), false, `外壳不得出现假开关：${假开关}`);
+  }
+  assert.ok(外壳.includes('取文本('), '外壳文案必须走取文本');
+});
+
+test('壳文案_源码引用键双语齐全且无死键', () => {
+  const 目录 = `${项目根}client/phone`;
+  const 文件们 = readdirSync(目录).filter(名 => 名.endsWith('.ts'));
+  const 源 = 文件们.map(名 => readFileSync(`${目录}/${名}`, 'utf8')).join('\n');
+  const 引用 = new Set<string>();
+  for (const 匹配 of 源.matchAll(/取文本\('([^']+)'/g)) 引用.add(匹配[1]);
+  for (const 匹配 of 源.matchAll(/this\.文\('([^']+)'/g)) 引用.add(匹配[1]);
+  for (const 匹配 of 源.matchAll(/this\.设文\([^,]+,\s*'[^']+',\s*'([^']+)'/g)) 引用.add(匹配[1]);
+  assert.ok(引用.size >= 30, `壳层引用文案过少：${引用.size}`);
+  for (const 键 of 引用) {
+    const 中文值 = 中文表[键];
+    const 英文值 = 英文表[键];
+    assert.ok(中文值 && 英文值, `源码引用的文案键缺少双语：${键}`);
+    assert.notEqual(中文值, 键);
+    assert.notEqual(英文值, 键);
+    assert.equal(占位符名(英文值).length, 占位符名(中文值).length, `占位符数量不一致：${键}`);
+  }
+  const 壳键 = Object.keys(中文表).filter(键 => 键.startsWith('手机.壳.'));
+  for (const 键 of 壳键) assert.ok(源.includes(键), `壳文案键未被任何壳层源码引用：${键}`);
+});
+
+test('手机壳源码_图标构建去重且玻璃命名中文化', () => {
+  const 系统 = readFileSync(`${项目根}client/gameplay/手机系统.ts`, 'utf8');
+  const 图标 = readFileSync(`${项目根}client/phone/图标.ts`, 'utf8');
+  const 外壳 = readFileSync(`${项目根}client/phone/外壳.ts`, 'utf8');
+  const 玻璃 = readFileSync(`${项目根}client/phone/玻璃.ts`, 'utf8');
+  assert.ok(系统.includes("from '../phone/图标.js'"));
+  assert.equal(系统.includes('function 建应用图标('), false, '手机系统不得重复定义建应用图标');
+  assert.equal(系统.includes('function 建图元('), false, '手机系统不得重复定义建图元');
+  assert.ok(图标.includes('export function 建应用图标('));
+  assert.ok(图标.includes('export function 建图元('));
+  assert.ok(图标.includes('function 填充图标('));
+  const 手电切换 = "this.锁手电.classList.toggle('phone-lock-circle-on', this.设置.手电筒);";
+  assert.equal(外壳.split(手电切换).length - 1, 2, '手电筒类切换只应有同步与切换两处');
+  assert.equal(外壳.includes(`${手电切换}
+    ${手电切换}`), false, '手电筒类切换不得重复成对出现');
+  const 禁用名 = ['D', 'H', 'T', 'A', 'cw', 'ch', 'bv', 'dpr', 'rad', 'lx', 'ly', 'lz', 'll', 'Lx', 'Ly', 'Lz', 'hh3', 'Hx', 'Hy', 'Hz', 'Fx', 'Fy', 'Fz', 'fh', 'Gx', 'Gy', 'Gz', 'dp', 'sp', 'sh', 'hi', 'lo', 'fres', 'ndh', 'ndl', 'ndg', 'ndf', 'cv', 'ctx'];
+  for (const 名 of 禁用名) {
+    assert.equal(new RegExp(`\\b${名}\\b`).test(玻璃), false, `玻璃源码仍含英文缩写命名：${名}`);
+  }
+});
+
+test('手机壳源码_锁屏手柄与通知中心签名重建接线', () => {
+  const 系统 = readFileSync(`${项目根}client/gameplay/手机系统.ts`, 'utf8');
+  const 外壳 = readFileSync(`${项目根}client/phone/外壳.ts`, 'utf8');
+  const 玻璃 = readFileSync(`${项目根}client/phone/玻璃.ts`, 'utf8');
+  assert.ok(系统.includes('this.外壳.处理手柄(动作)'));
+  assert.ok(外壳.includes('处理手柄(动作: 手机手柄动作)'));
+  assert.ok(外壳.includes('通知签名值()'));
+  assert.ok(外壳.includes('切换签名值()'));
+  assert.ok(外壳.includes('清空玻璃列表('));
+  assert.ok(外壳.includes('this.玻璃.注销('));
+  assert.ok(玻璃.includes('注销(元素: HTMLElement | null | undefined)'));
+  assert.ok(玻璃.includes('条目上限'));
+  assert.ok(系统.includes('拖动长按毫秒'));
+  assert.ok(系统.includes("addEventListener('pointerleave'"));
+  assert.ok(系统.includes('搜索.tabIndex = -1'));
 });

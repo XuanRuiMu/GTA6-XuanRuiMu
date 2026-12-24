@@ -160,9 +160,10 @@ test('潜水发现点提示_两种语言的占位符都被替换', () => {
 
 test('设置与输入源码_触屏判定收紧且冻结与失焦清理齐全', () => {
   const 界面样式 = readFileSync(`${项目根}client/ui/app.css`, 'utf8');
-  const 主样式 = readFileSync(`${项目根}client/styles/css/style.css`, 'utf8');
+  const 实机样式 = readFileSync(`${项目根}client/ui/实机HUD.css`, 'utf8');
   const 设置样式 = readFileSync(`${项目根}client/ui/设置与引导.css`, 'utf8');
   const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
+  const 根源码 = readFileSync(`${项目根}client/ui/界面/界面根.vue`, 'utf8');
   const 触屏源码 = readFileSync(`${项目根}client/world/js/触屏控制.js`, 'utf8');
   const 手柄源码 = readFileSync(`${项目根}client/world/js/手柄控制.js`, 'utf8');
   const 游戏HUD源码 = readFileSync(`${项目根}client/ui/游戏HUD.ts`, 'utf8');
@@ -185,8 +186,8 @@ test('设置与输入源码_触屏判定收紧且冻结与失焦清理齐全', (
   assert.ok(手柄源码.includes('edge(2)'));
   assert.ok(手柄源码.includes('edge(9)'));
   assert.ok(游戏HUD源码.includes('leonida:gamepad-interact'));
-  assert.ok(设置源码.includes("'tablist'"));
-  assert.ok(设置源码.includes("'aria-selected'"));
+  assert.ok(根源码.includes('role="tablist"'));
+  assert.ok(根源码.includes(':aria-selected='));
   assert.ok(设置源码.includes('data-设置标签'));
   assert.ok(设置源码.includes('leonida:input-freeze'));
   assert.ok(设置源码.includes('leonida:back-request'));
@@ -195,30 +196,71 @@ test('设置与输入源码_触屏判定收紧且冻结与失焦清理齐全', (
   assert.ok(设置源码.includes('MutationObserver'));
   assert.ok(设置源码.includes('#play-abort, #pause-logout, #settings-logout'));
   assert.ok(设置源码.includes('创建点击节流(300)'));
-  assert.ok(主样式.includes('--ui-scale'));
-  assert.ok(主样式.includes('zoom: var(--ui-scale'));
-  assert.ok(主样式.includes('高对比度'));
+  assert.ok(设置样式.includes('--ui-scale'));
+  assert.ok(实机样式.includes('zoom: var(--ui-scale'));
+  assert.ok(实机样式.includes('高对比度'));
+  const 缩放起 = 实机样式.indexOf('#app .hud > *');
+  assert.ok(缩放起 >= 0, '实机HUD.css 缺 #app 限定的 HUD 缩放规则');
+  const 缩放块 = 实机样式.slice(缩放起, 实机样式.indexOf('}', 缩放起) + 1);
+  assert.ok(!缩放块.includes('#app > *'), 'zoom 规则不得写 #app > *，会二次缩放面板');
+  for (const 面板 of ['.settings-panel', '.pause-panel', '.economy-panel', '.inventory-panel', '.fullmap-modal', '.tutorial-panel', '.wardrobe-panel', '.achievement-panel', '.challenge-panel']) {
+    assert.ok(!缩放块.includes(面板), `zoom 规则不得包含面板 ${面板}`);
+  }
+  const 对比起 = 实机样式.indexOf('body.高对比度 #app .hud');
+  assert.ok(对比起 >= 0, '实机HUD.css 缺高对比度 #app 规则');
+  const 对比块 = 实机样式.slice(对比起, 实机样式.indexOf('}', 对比起) + 1);
+  assert.ok(对比块.includes('var(--外观-字-128)'), '高对比度阴影必须走 --外观-字-128');
+  assert.ok(!对比块.includes('#000'), '高对比度阴影不得留 #000');
   assert.ok(设置样式.includes(':focus-visible'));
   assert.ok(设置样式.includes('.settings-page[hidden]'));
   assert.ok(页面.includes('data-装饰播报'));
 });
 
 test('设置源码_所有取文本键在两种语言中都存在', () => {
-  const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
+  const 文件们 = [
+    'client/ui/设置与引导.ts',
+    'client/ui/界面/设置/设置状态.ts',
+    'client/ui/界面/界面根.vue',
+    'client/ui/界面/设置/界面设置面板.vue',
+    'client/ui/界面/设置/设置页-显示.vue',
+    'client/ui/界面/设置/设置页-画面.vue',
+    'client/ui/界面/设置/设置页-音量.vue',
+    'client/ui/界面/设置/设置页-控制.vue',
+    'client/ui/界面/设置/设置页-游戏.vue',
+    'client/ui/界面/设置/设置页-无障碍.vue',
+    'client/ui/界面/设置/设置页-账号.vue',
+    'client/ui/界面/设置/设置页-反馈.vue',
+    'client/ui/界面/设置/设置页-关于.vue',
+    'client/ui/界面/设置/外观下拉.vue',
+    'client/ui/界面/设置/雷达视角下拉.vue',
+    'client/ui/界面/设置/键位设置面板.vue',
+    'client/ui/界面/设置/输入设置面板.vue',
+    'client/ui/界面/设置/意见反馈面板.vue',
+    'client/ui/键位设置.ts',
+    'client/ui/输入设置界面.ts',
+    'client/ui/意见反馈.ts',
+    'client/ui/主屏安装.ts'
+  ];
   const 按键源码 = readFileSync(`${项目根}client/world/js/按键配置.js`, 'utf8');
   const 键集 = new Set<string>();
-  for (const 结果 of 设置源码.matchAll(/取文本\('([^']+)'\)/g)) 键集.add(结果[1]);
+  for (const 文件 of 文件们) {
+    const 源码 = readFileSync(`${项目根}${文件}`, 'utf8');
+    for (const 结果 of 源码.matchAll(/取文本\('([^']+)'\)/g)) 键集.add(结果[1]);
+    for (const 结果 of 源码.matchAll(/文本\('([^']+)'\)/g)) 键集.add(结果[1]);
+    for (const 结果 of 源码.matchAll(/标题键: '([^']+)'/g)) 键集.add(结果[1]);
+    for (const 结果 of 源码.matchAll(/(?<!:)data-说明="([^"]+)"/g)) 键集.add(结果[1]);
+    for (const 结果 of 源码.matchAll(/(?<!:)data-说明标题="([^"]+)"/g)) 键集.add(结果[1]);
+  }
   for (const 结果 of 按键源码.matchAll(/动作键: '([^']+)'/g)) 键集.add(结果[1]);
-  for (const 结果 of 设置源码.matchAll(/标题键: '([^']+)'/g)) 键集.add(结果[1]);
   assert.ok(键集.size >= 25);
   for (const 键 of 键集) {
+    if (键.includes('${')) continue;
     assert.notEqual(中文表[键], undefined, `缺少中文：${键}`);
     assert.notEqual(英文表[键], undefined, `缺少英文：${键}`);
     if (['设置.', '画质.', '引导.', '时间.'].some(前缀 => 键.startsWith(前缀))) assert.notEqual(中文表[键], 键, `中文未翻译：${键}`);
     assert.notEqual(英文表[键], 键, `英文未翻译：${键}`);
   }
 });
-
 test('设置面板_层级压住所有游戏内浮层与入口认证且低于闸门加载', () => {
   const 设置样式 = readFileSync(`${项目根}client/ui/设置与引导.css`, 'utf8');
   const HUD样式 = readFileSync(`${项目根}client/ui/实机HUD.css`, 'utf8');
@@ -259,12 +301,12 @@ test('设置面板_层级压住所有游戏内浮层与入口认证且低于闸�
 });
 
 test('账号页签_改密码入口跳现有找回页且不新开页面', () => {
-  const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
+  const 账号页 = readFileSync(`${项目根}client/ui/界面/设置/设置页-账号.vue`, 'utf8');
   const 账号源码 = readFileSync(`${项目根}client/ui/账号界面.ts`, 'utf8');
   const 认证源码 = readFileSync(`${项目根}client/ui/认证卡片.ts`, 'utf8');
-  assert.ok(设置源码.includes("按钮('settings-change-password', 取文本('设置.改密码'))"));
-  assert.ok(设置源码.includes("window.dispatchEvent(new CustomEvent('leonida:auth-open', { detail: '找回' }))"));
-  assert.ok(设置源码.includes('return [行, 改密码, 退出];'));
+  assert.ok(账号页.includes('id="settings-change-password"') && 账号页.includes("文本('设置.改密码')"));
+  assert.ok(账号页.includes("window.dispatchEvent(new CustomEvent('leonida:auth-open', { detail: '找回' }))"));
+  assert.ok(账号页.includes('id="settings-logout"') && 账号页.includes("文本('设置.退出登录')"));
   assert.ok(账号源码.includes("addEventListener('leonida:auth-open'"));
   assert.ok(账号源码.includes("=== '找回' ? '找回' : '登录'"));
   assert.ok(认证源码.includes('打开(模式?: 认证模式, 来源?: 认证来源): void'), '打开必须带来源，关闭才能分流回游戏/回入口');
@@ -276,11 +318,11 @@ test('账号页签_改密码入口跳现有找回页且不新开页面', () => {
   assert.notEqual(英文表['设置.改密码'], '设置.改密码');
 });
 
-test('认证卡片_登录注册与找回各用各自源文件的阴影', () => {
+test('认证卡片_登录与找回共用母本阴影', () => {
   const 令牌 = readFileSync(`${项目根}client/ui/认证令牌.css`, 'utf8');
   const 卡片样式 = readFileSync(`${项目根}client/ui/认证卡片.css`, 'utf8');
   const 认证源码 = readFileSync(`${项目根}client/ui/认证卡片.ts`, 'utf8');
-  assert.ok(令牌.includes('--认证-卡影-登录: 0 18px 48px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);'));
+  assert.ok(令牌.includes('--认证-卡影-登录: 0 24px 48px rgba(2, 4, 14, 0.42), 0 6px 14px rgba(2, 4, 14, 0.34);'), '登录卡阴影按母本与找回共用');
   assert.ok(令牌.includes('--认证-卡影-找回: 0 24px 48px rgba(2, 4, 14, 0.42), 0 6px 14px rgba(2, 4, 14, 0.34);'));
   assert.ok(卡片样式.includes('box-shadow: var(--认证-卡影-登录);'));
   assert.ok(卡片样式.includes(".rz-ka[data-认证模式='找回']"));
@@ -298,7 +340,8 @@ test('改键捕获_面板按键守卫让路且捕获指针调用有保护', () =
   const 实机样式 = readFileSync(`${项目根}client/ui/实机HUD.css`, 'utf8');
   assert.ok(输入界面源码.includes('export function 是否正在捕获改键'));
   assert.ok(输入界面源码.includes("document.querySelector('.输入改键键.is-capturing') !== null"));
-  assert.ok(设置源码.includes("import { 创建输入设置, 是否正在捕获改键 } from './输入设置界面.js';"));
+  assert.ok(设置源码.includes("export { 创建输入设置 } from './输入设置界面.js';"));
+  assert.ok(设置源码.includes("import { 是否正在捕获改键 } from './输入设置界面.js';"));
   const 守卫位置 = 设置源码.indexOf('if (是否正在捕获改键()) return;');
   const 吞键位置 = 设置源码.indexOf('event.stopImmediatePropagation();\n  };');
   assert.ok(守卫位置 > 0 && 吞键位置 > 守卫位置);
@@ -394,7 +437,8 @@ test('设置关闭_退场动画期间重复关闭只记一次撤销栈', () => {
 
 test('外观下拉_设置面板外观行走共用原语且写回入口已导出', () => {
   const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
-  assert.ok(设置源码.includes('this.创建外观行('), '设置面板必须有外观行');
+  const 显示页 = readFileSync(`${项目根}client/ui/界面/设置/设置页-显示.vue`, 'utf8');
+  assert.ok(显示页.includes('外观下拉') && 显示页.includes('display-theme'), '设置面板必须有外观行');
   assert.ok(设置源码.includes('创建外观下拉('), '外观行必须走共用的自绘下拉原语');
   assert.ok(设置源码.includes('export function 创建外观下拉'), '外观下拉工厂必须导出');
   assert.ok(设置源码.includes('export function 写回外观模式'), '外观写回入口必须导出，行为断言在深浅主题.test.ts');
@@ -426,7 +470,7 @@ test('自绘下拉_设置键位输入与认证区号共用同一原语', () => {
   assert.ok(键位源码.includes("from './自绘下拉.js'"));
   assert.ok(输入源码.includes("from './自绘下拉.js'"));
   assert.ok(认证源码.includes("from './自绘下拉.js'"));
-  assert.ok(认证源码.includes("皮肤: 'rz-下拉'"), '认证区号浮层必须走同一原语的认证皮肤');
+  assert.ok(认证源码.includes("皮肤: 'rz-区号'"), '认证区号浮层走同一原语的认证皮肤');
   assert.equal(认证源码.includes('定位浮层'), false, '认证卡片不得再自建浮层定位');
   assert.equal(认证源码.includes("'rz-country-pop'"), false, '认证卡片不得再自建区号浮层节点');
   assert.ok(原语源码.includes('export function 创建自绘下拉'));
@@ -601,21 +645,41 @@ test('设置分区_九页各有图标且说明键中英齐全', () => {
 
 test('设置说明区_每页都有右栏说明与恢复默认且随行切换', () => {
   const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
+  const 根源码 = readFileSync(`${项目根}client/ui/界面/界面根.vue`, 'utf8');
   const 设置样式 = readFileSync(`${项目根}client/ui/设置与引导.css`, 'utf8');
-  assert.ok(设置源码.includes('private 创建说明栏'), '必须有右栏说明区');
-  assert.ok(设置源码.includes("栏.id = 'settings-detail'"), '说明区必须有稳定 id');
-  assert.ok(设置源码.includes("栏.setAttribute('aria-live', 'polite')"), '说明区必须可被读屏播报');
+  assert.ok(根源码.includes('id="settings-detail"'), '必须有右栏说明区');
+  assert.ok(根源码.includes('aria-live="polite"'), '说明区必须可被读屏播报');
   assert.ok(设置源码.includes('this.说明追踪'), '说明区必须随焦点/悬停切换');
   assert.ok(设置源码.includes('data-说明'), '行必须挂说明键');
-  assert.ok(设置源码.includes("按钮('settings-restore'"), '每页必须有恢复默认按钮');
+  assert.ok(根源码.includes('id="settings-restore"'), '每页必须有恢复默认按钮');
   assert.ok(设置源码.includes('恢复页面默认(this.当前标签)'), '恢复默认必须写设置数据默认值');
   assert.ok(设置样式.includes('.settings-body'), '面板必须两列');
   assert.ok(设置样式.includes('grid-template-columns: minmax(0, 1fr) 296px'), '右栏宽度必须固定');
   assert.ok(设置样式.includes('.settings-detail'), '说明栏样式缺失');
   assert.ok(设置样式.includes('@media (max-width: 900px)'), '窄屏必须降为单列');
-  assert.ok(设置源码.includes("this.带说明(行, '设置.外观.说明'") || 设置源码.includes("return this.带说明(行, '设置.外观.说明'"));
+  const 外观页 = readFileSync(`${项目根}client/ui/界面/设置/外观下拉.vue`, 'utf8');
+  assert.ok(外观页.includes('data-说明="设置.外观.说明"'), '外观行必须挂说明键');
   const 说明键集 = new Set<string>();
-  for (const 结果 of 设置源码.matchAll(/带说明\([^,]+,\s*'([^']+)'/g)) 说明键集.add(结果[1]);
+  const 说明文件们 = [
+    'client/ui/界面/界面根.vue',
+    'client/ui/界面/设置/设置页-显示.vue',
+    'client/ui/界面/设置/设置页-画面.vue',
+    'client/ui/界面/设置/设置页-音量.vue',
+    'client/ui/界面/设置/设置页-控制.vue',
+    'client/ui/界面/设置/设置页-游戏.vue',
+    'client/ui/界面/设置/设置页-无障碍.vue',
+    'client/ui/界面/设置/设置页-账号.vue',
+    'client/ui/界面/设置/设置页-反馈.vue',
+    'client/ui/界面/设置/设置页-关于.vue',
+    'client/ui/界面/设置/输入设置面板.vue',
+    'client/ui/界面/设置/键位设置面板.vue',
+    'client/ui/界面/设置/外观下拉.vue',
+    'client/ui/界面/设置/雷达视角下拉.vue'
+  ];
+  for (const 文件 of 说明文件们) {
+    const 源码 = readFileSync(`${项目根}${文件}`, 'utf8');
+    for (const 结果 of 源码.matchAll(/(?<!:)data-说明="([^"]+)"/g)) 说明键集.add(结果[1]);
+  }
   assert.ok(说明键集.size >= 20, `说明键太少：${说明键集.size}`);
   for (const 键 of 说明键集) {
     if (键.includes('${')) continue;
@@ -623,7 +687,6 @@ test('设置说明区_每页都有右栏说明与恢复默认且随行切换', (
     assert.notEqual(英文表[键], undefined, `缺少英文说明：${键}`);
   }
 });
-
 test('恢复默认_按页写回设置数据默认值', () => {
   存储.clear();
   存储.set('leonida.brightness', '90');
@@ -666,9 +729,9 @@ test('无障碍_六项开关默认值与写回', () => {
   设置数据.恢复页面默认('无障碍');
   assert.equal(设置数据.读取无障碍项('低难度战斗'), 设置数据.无障碍默认.低难度战斗);
   assert.equal(存储.get('leonida.a11y.focusHint'), '1');
-  const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
-  assert.ok(设置源码.includes('for (const 项 of 无障碍项清单)'), '无障碍页必须遍历六项清单');
-  assert.ok(设置源码.includes('settings-a11y-'), '六项开关必须有稳定 id');
+  const 无障碍页 = readFileSync(`${项目根}client/ui/界面/设置/设置页-无障碍.vue`, 'utf8');
+  assert.ok(无障碍页.includes('无障碍项清单'), '无障碍页必须遍历六项清单');
+  assert.ok(无障碍页.includes('settings-a11y-'), '六项开关必须有稳定 id');
 });
 
 test('通知_三类开关写回通知偏好并派发', () => {
@@ -692,9 +755,9 @@ test('通知_三类开关写回通知偏好并派发', () => {
   assert.ok(派发.includes('leonida:notification-settings'));
   const 存储值 = JSON.parse(存储.get('leonida.notification') || '{}');
   assert.equal(存储值.滚动播报, false);
-  const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
-  assert.ok(设置源码.includes('for (const 通道 of 通知项清单)'), '通知必须遍历三类通道');
-  assert.ok(设置源码.includes('settings-notify-'), '通知开关必须有稳定 id');
+  const 显示页 = readFileSync(`${项目根}client/ui/界面/设置/设置页-显示.vue`, 'utf8');
+  assert.ok(显示页.includes('通知项清单'), '通知必须遍历三类通道');
+  assert.ok(显示页.includes('settings-notify-'), '通知开关必须有稳定 id');
 });
 
 test('导航体验_三选一规范化并写 body 数据属性', () => {
@@ -781,12 +844,12 @@ test('运动模糊_面板提交八项齐全且不被档位预设回填', () => {
   });
   assert.equal(画质模块2.画质输入().偏好开关.运动模糊, false, '只改帧率不得把用户的运动模糊翻回来');
   assert.equal(存储.get('leonida.motion-blur'), '0');
-  const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
-  const 提交段 = 设置源码.slice(设置源码.indexOf('const 提交画质'), 设置源码.indexOf('const 档位 = 创建自绘下拉'));
+  const 画面源码 = readFileSync(`${项目根}client/ui/界面/设置/设置页-画面.vue`, 'utf8');
+  const 提交段 = 画面源码.slice(画面源码.indexOf('function 提交画质'), 画面源码.indexOf('function 切换档位'));
   assert.ok(提交段.includes("运动模糊: 读开关('运动模糊')"), 'F209：面板提交必须带上运动模糊');
-  const 开关段 = 设置源码.slice(设置源码.indexOf("['settings-shadows'"), 设置源码.indexOf('一键.addEventListener'));
+  const 开关段 = 画面源码.slice(画面源码.indexOf('const 画质开关项'), 画面源码.indexOf('function 读开关'));
   for (const 键 of ['阴影', '反射', '环境光遮蔽', '泛光', '云', '粒子', '植被', '运动模糊']) assert.ok(开关段.includes(`'${键}'`), `画面开关缺 ${键}`);
-  assert.ok(设置源码.includes("['settings-motion-blur', '画质.运动模糊', '运动模糊']"), '运动模糊行必须存在');
+  assert.ok(画面源码.includes("['settings-motion-blur', '画质.运动模糊', '运动模糊']"), '运动模糊行必须存在');
   assert.notEqual(中文表['画质.运动模糊'], undefined);
   assert.notEqual(英文表['画质.运动模糊'], undefined);
 });
@@ -802,16 +865,18 @@ test('一键档位_取下拉显示的有效档位并回刷控件', () => {
   assert.equal(画质模块3.画质输入().偏好档位, 'low', '一键必须套用下拉显示的那一档');
   assert.equal(画质模块3.画质输入().档位, 'low');
   const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
-  const 一键段 = 设置源码.slice(设置源码.indexOf("一键.addEventListener('click'"), 设置源码.indexOf('this.画质同步 ='));
+  const 画面源码 = readFileSync(`${项目根}client/ui/界面/设置/设置页-画面.vue`, 'utf8');
+  const 一键段 = 画面源码.slice(画面源码.indexOf('function 一键'), 画面源码.indexOf('function 采纳建议'));
   assert.ok(一键段.includes('应用画质档位(画质输入().档位)'), 'F210：一键要取有效档位，不能取偏好档位');
-  assert.ok(一键段.includes('this.同步画质控件()'), 'F210：一键后必须刷新下拉与勾选');
+  assert.ok(一键段.includes('同步画质控件()'), 'F210：一键后必须刷新下拉与勾选');
   assert.ok(设置源码.includes('订阅画质变更'), 'F210：面板常开时运行期降档必须刷新显示');
 });
 
 test('驾驶辅助_七项设置行齐全', () => {
   assert.equal(辅助项清单.length, 7);
   const 设置源码 = readFileSync(`${项目根}client/ui/设置与引导.ts`, 'utf8');
+  const 游戏页 = readFileSync(`${项目根}client/ui/界面/设置/设置页-游戏.vue`, 'utf8');
   assert.ok(设置源码.includes('for (const 项 of 辅助项清单)'), '驾驶辅助必须遍历七项');
-  assert.ok(设置源码.includes('settings-assist-'), '驾驶辅助开关必须有稳定 id');
-  assert.ok(设置源码.includes('设置.驾驶辅助.标题'), '驾驶辅助必须有分组标题');
+  assert.ok(游戏页.includes('settings-assist-'), '驾驶辅助开关必须有稳定 id');
+  assert.ok(游戏页.includes('设置.驾驶辅助.标题'), '驾驶辅助必须有分组标题');
 });

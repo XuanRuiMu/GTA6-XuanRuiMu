@@ -13,6 +13,7 @@ import {
   报案方式,
   type 下车判定输入
 } from '../../shared/domain/街面叙事领域.js';
+import { 概念车锚点 } from '../../shared/domain/载具锚点.js';
 import { 街面叙事参数 } from '../../shared/domain/街面叙事参数.js';
 
 const 基础: 下车判定输入 = {
@@ -54,7 +55,7 @@ test('街面叙事_行走到达判定与站位几何', () => {
   const 站位 = 理论站位({ x: 0, z: 6 }, { x: 0, z: 0 });
   assert.ok(Math.abs(站位.z - (6 - 街面叙事参数.站位距玩家米)) < 1e-9, '必须停在玩家身前站位距离');
   const 车门 = 上车位({ x: 0, z: 0, yaw: 0 });
-  assert.ok(车门.x > 0 && Math.abs(车门.z) < 1e-9, '车门在车右侧');
+  assert.ok(Math.abs(车门.x - 概念车锚点.门外.侧移米) < 1e-9 && Math.abs(车门.z - 概念车锚点.门外.前后米) < 1e-9, '车门落点等于锚点门外');
   const 离开 = 离车位(车门, { yaw: 0 });
   assert.ok(离开.x > 车门.x, '被拽下车必须远离车身');
 });

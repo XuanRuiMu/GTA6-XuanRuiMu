@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { 人行横道宽 } from './路网.js';
 import { 创建路面标线材质 } from './TSL材质.js';
+import { 路面面层余量米 } from './世界区块流式.js';
 import { 桑葚32随机 } from './随机.js';
 import {
   道路标线参数表,
@@ -22,6 +23,11 @@ const PAINT_MAX_SEGMENT = 200;
 const WIDEN_SPHERE_PAD = 16;
 const 标线图集 = '标线';
 const 贴花路缘最小余量 = 0.9;
+export { 路面面层余量米 };
+export const 路面标线抬升米 = 路面面层余量米 + 贴花深度偏移表.路面米;
+export function 标线贴合高度(局部高, 地形高度) {
+  return 局部高 + 地形高度 + 路面标线抬升米;
+}
 const 箭头最短路段 = 40;
 const 点状贴花名表 = ['井盖', '方形井盖', '排水篦', '修补块', '油渍', '消防栓位'];
 

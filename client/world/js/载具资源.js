@@ -98,12 +98,25 @@ function 组装车辆(gltf) {
     }
   }
   if (轮组.length !== 4) throw new Error('VEHICLE_WHEELS_MISSING');
+  const 车门 = {};
+  for (const [键, 名称] of [['左', 'BodyDoorLColor1'], ['右', 'BodyDoorRColor1']]) {
+    const 节点 = 模型.getObjectByName(名称);
+    if (!节点) continue;
+    const 轴 = new THREE.Vector3(0, 1, 0);
+    if (节点.parent) {
+      const 父世界 = 节点.parent.getWorldQuaternion(new THREE.Quaternion());
+      轴.applyQuaternion(父世界.clone().invert()).normalize();
+    }
+    const 世界点 = 节点.getWorldPosition(new THREE.Vector3());
+    const 侧向 = 世界点.x >= 中心.x ? 1 : -1;
+    车门[键] = { 节点, 原始四元: 节点.quaternion.clone(), 轴, 开向: 键 === '左' ? -1 : 1, 侧向 };
+  }
   容器.traverse(节点 => {
     if (!节点.isMesh) return;
     节点.castShadow = true;
     节点.receiveShadow = true;
   });
-  return { 容器, 轮组, 档: gltf.userData?.档 ?? null };
+  return { 容器, 轮组, 车门, 档: gltf.userData?.档 ?? null };
 }
 
 async function 读取车辆模型档(档) {

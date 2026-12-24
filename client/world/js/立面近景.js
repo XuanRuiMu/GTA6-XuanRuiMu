@@ -1,10 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 立面参数表, 首层窗台高 } from '../../../shared/domain/立面规格.js';
+import { 立面风格表 } from '../../../shared/domain/世界材质族.js';
 import { 创建金属护栏材质, 创建混凝土材质 } from './TSL材质.js';
 import { 多边形包含点 } from './建筑碰撞.js';
 import { 取覆盖分块键, 分块覆盖可见, 需要重判批可见 } from '../../../shared/domain/远景剔除.js';
 import { 取楼体分块可见表 } from './场景剔除.js';
+import { 刷新间隔毫秒, 建节拍闸 } from './分帧调度.js';
 
 export const 立面近景默认半径 = 46;
 export const 立面近景步长 = 16;
@@ -39,6 +41,17 @@ function 段距(px, pz, a, b) {
   if (长 < 1e-3) return { 距: Math.hypot(px - a.x, pz - a.z), t: 0.5, 长 };
   const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / (长 * 长)));
   return { 距: Math.hypot(px - (a.x + dx * t), pz - (a.z + dz * t)), t, 长 };
+}
+
+export function 取立面参数按风格(建筑) {
+  const 高 = Number(建筑?.maxY) || 0;
+  const 风格名 = typeof 建筑?.风格 === 'string' ? 建筑.风格 : 建筑?.风格?.名;
+  const 规格 = 风格名 && Object.hasOwn(立面风格表, 风格名) ? 立面风格表[风格名] : null;
+  if (规格) {
+    const 基 = 规格.贴图族 === '玻璃' ? 立面参数表.幕墙 : 规格.贴图族 === '白色灰泥' ? 立面参数表.住宅砖楼 : 立面参数表.战前砖石;
+    return { ...基, 层高: 规格.层高, 窗宽: 规格.窗距, 空调箱: 规格.空调箱 };
+  }
+  return 高 >= 42 ? 立面参数表.幕墙 : 立面参数表.战前砖石;
 }
 
 export function 创建立面近景({ 场景, 建筑表 = [] }) {
@@ -89,7 +102,7 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
   let 帧计数 = 0;
 
   function 刷新分块表() {
-    const 快照 = 取楼体分块可见表(场景.getObjectByName('ManhattanCityBlocks'));
+    const 快照 = 取楼体分块可见表(场景.getObjectByName('罪恶都市街区'));
     分块表 = 快照.表;
     const 变 = 快照.签名 !== 分块签名;
     分块签名 = 快照.签名;
@@ -129,10 +142,7 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
     表.add(种);
   }
 
-  function 取立面参数(建筑) {
-    const 高 = Number(建筑.maxY) || 0;
-    return 高 >= 42 ? 立面参数表.幕墙 : 立面参数表.战前砖石;
-  }
+  const 取立面参数 = (建筑) => 取立面参数按风格(建筑);
 
   function 建一栋(建筑, 相机) {
     if (!建筑 || !建筑.polygon || !Array.isArray(建筑.polygon.outer) || 建筑.polygon.outer.length < 3) return;
@@ -182,7 +192,7 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
           const y = 层 * 参数.层高 + 首层窗台高;
           if (写('窗台', p.x, y, p.z, ry, 跨宽 * 参数.窗宽比 + 0.16, 0.075, 0.2)) 记种类(建筑, '窗台');
           const 哈希 = Math.abs(Math.sin(u * 12.9898 + 层 * 78.233 + 中x * 0.37) * 43758.5453) % 1;
-          if (哈希 > 0.87 && 层 >= 1) {
+          if (参数.空调箱 !== false && 哈希 > 0.87 && 层 >= 1) {
             const q = 点(u, 0.42);
             if (写('壁挂空调', q.x, y + 0.34, q.z, ry, 0.66, 0.46, 0.36)) 记种类(建筑, '壁挂空调');
           }
@@ -199,6 +209,7 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
   }
 
   let 在建 = null;
+  const 分块节拍 = 建节拍闸(刷新间隔毫秒.立面近景);
 
   function 收集候选(中心) {
     const 候选 = [];
@@ -254,10 +265,11 @@ export function 创建立面近景({ 场景, 建筑表 = [] }) {
 
   function 每帧(相机位置) {
     if (!相机位置 || !Number.isFinite(相机位置.x) || !Number.isFinite(相机位置.z)) return;
+    if (在建) { 推进(立面近景每帧预算毫秒); return; }
+    if (!分块节拍.就绪()) return;
     const 分块状态 = 刷新分块表();
     帧计数 += 1;
     if (需要重判批可见(分块状态.变, 分块状态.剧变, 帧计数)) 重判可见();
-    if (在建) { 推进(立面近景每帧预算毫秒); return; }
     if (Number.isFinite(上次中心.x) && Math.hypot(相机位置.x - 上次中心.x, 相机位置.z - 上次中心.z) < 立面近景步长 * 立面近景触发比) return;
     重建({ x: 相机位置.x, z: 相机位置.z });
     推进(立面近景每帧预算毫秒);

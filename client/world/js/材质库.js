@@ -12,13 +12,13 @@ import {
   取图集相对路径,
   各向异性硬上限
 } from '../../../shared/domain/材质族.js';
+import { 全局材质族, 材质族色, 立面风格表, 立面风格序 } from '../../../shared/domain/世界材质族.js';
 
 const 加载器 = new THREE.TextureLoader();
 const 贴图槽 = new Map();
 const 图集槽 = new Map();
 let 各向异性上限 = 各向异性硬上限;
 let 已设渲染器上限 = 0;
-
 function 十六进制转字节(串) {
   const 值 = 串.replace('#', '');
   return [parseInt(值.slice(0, 2), 16), parseInt(值.slice(2, 4), 16), parseInt(值.slice(4, 6), 16)];
@@ -159,6 +159,75 @@ export function 取图集节点(图集, 坐标) {
   return 节点;
 }
 
+const 材质族材质槽 = new Map();
+const 立面风格材质槽 = new Map();
+const 区块材质槽 = new Map();
+const 区块材质键表 = Object.freeze(['建筑', '路面', '植被', '家具', '桥']);
+const 金属材质族 = new Set(['金属', '金属屋面', '锈迹金属', '港区金属', '集装箱色块']);
+const 玻璃材质族 = new Set(['玻璃幕墙', '玻璃']);
+
+export function 取材质族材质(族) {
+  const 名 = 全局材质族.includes(族) ? 族 : '混凝土';
+  let 材质 = 材质族材质槽.get(名);
+  if (!材质) {
+    const 玻璃 = 玻璃材质族.has(名);
+    材质 = new THREE.MeshStandardNodeMaterial({
+      color: 材质族色[名] ?? 材质族色.混凝土,
+      roughness: 玻璃 ? 0.28 : 金属材质族.has(名) ? 0.55 : 0.88,
+      metalness: 玻璃 ? 0.55 : 金属材质族.has(名) ? 0.45 : 0.04
+    });
+    材质.name = `材质族-${名}`;
+    材质族材质槽.set(名, 材质);
+  }
+  return 材质;
+}
+
+export function 取立面风格材质(风格名) {
+  const 规格 = 立面风格表[风格名] ?? 立面风格表.迈阿密装饰艺术;
+  let 材质 = 立面风格材质槽.get(规格.名);
+  if (!材质) {
+    const 玻璃 = 规格.贴图族 === '玻璃';
+    const 金属 = 规格.贴图族 === '深色金属';
+    材质 = new THREE.MeshStandardNodeMaterial({
+      color: 材质族色[规格.材质族] ?? 材质族色.混凝土,
+      roughness: 玻璃 ? 0.26 : 金属 ? 0.52 : 0.86,
+      metalness: 玻璃 ? 0.58 : 金属 ? 0.5 : 0.05
+    });
+    材质.name = `立面风格-${规格.名}`;
+    立面风格材质槽.set(规格.名, 材质);
+  }
+  return 材质;
+}
+
+export function 取区块材质(键) {
+  const 名 = 区块材质键表.includes(键) ? 键 : '建筑';
+  let 材质 = 区块材质槽.get(名);
+  if (!材质) {
+    const 玻璃 = 名 === '建筑';
+    材质 = new THREE.MeshStandardNodeMaterial({
+      vertexColors: true,
+      roughness: 玻璃 ? 0.72 : 名 === '路面' ? 0.92 : 0.86,
+      metalness: 玻璃 ? 0.12 : 0.04
+    });
+    材质.name = `区块-${名}`;
+    区块材质槽.set(名, 材质);
+  }
+  return 材质;
+}
+
+export function 材质族材质统计() {
+  return {
+    材质族数: 材质族材质槽.size,
+    立面风格数: 立面风格材质槽.size,
+    区块材质数: 区块材质槽.size,
+    材质族: [...材质族材质槽.keys()],
+    立面风格: [...立面风格材质槽.keys()],
+    区块材质: [...区块材质槽.keys()],
+    全局材质族数: 全局材质族.length,
+    立面风格表数: 立面风格序.length
+  };
+}
+
 export function 预载材质库(族列表 = 贴图族名表) {
   for (const 族 of 族列表) for (const 种类 of 贴图种类名表) if (族有贴图(族, 种类)) 建槽(族, 种类);
   for (const 图集 of 图集名表) 建图集槽(图集);
@@ -175,6 +244,9 @@ export function 材质库统计() {
     占位可过滤: [...项, ...集].every((槽) => 可过滤采样(槽.占位)),
     各向异性: 各向异性上限,
     族数: 贴图族名表.length,
+    材质族材质数: 材质族材质槽.size,
+    立面风格材质数: 立面风格材质槽.size,
+    区块材质数: 区块材质槽.size,
     图集条目数: 图集名表.map((名) => ({ 图集: 名, 条目: 贴图集据[名].条目.length }))
   };
 }
@@ -199,5 +271,11 @@ export function 释放材质库() {
   }
   贴图槽.clear();
   图集槽.clear();
+  for (const 材质 of 材质族材质槽.values()) 材质.dispose();
+  for (const 材质 of 立面风格材质槽.values()) 材质.dispose();
+  for (const 材质 of 区块材质槽.values()) 材质.dispose();
+  材质族材质槽.clear();
+  立面风格材质槽.clear();
+  区块材质槽.clear();
   已设渲染器上限 = 0;
 }

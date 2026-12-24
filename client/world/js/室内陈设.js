@@ -233,25 +233,80 @@ export function 设定房间贴图密度(材质库, 房间) {
   }
 }
 
+function 画文字格(上下文, 文本, 左, 上, 宽, 高, 底色, 字色, 字号) {
+  上下文.fillStyle = 底色;
+  上下文.fillRect(左, 上, 宽, 高);
+  上下文.strokeStyle = 字色;
+  上下文.lineWidth = Math.max(2, Math.round(高 * 0.03));
+  上下文.strokeRect(左 + 上下文.lineWidth, 上 + 上下文.lineWidth, 宽 - 上下文.lineWidth * 2, 高 - 上下文.lineWidth * 2);
+  上下文.fillStyle = 字色;
+  上下文.font = `700 ${字号}px "Microsoft YaHei", "Noto Sans SC", sans-serif`;
+  上下文.textAlign = 'center';
+  上下文.textBaseline = 'middle';
+  上下文.fillText(文本, 左 + 宽 / 2, 上 + 高 / 2);
+}
+
 export function 创建文字贴图(文本, { 底色 = '#12161c', 字色 = '#ffe6a8', 宽 = 512, 高 = 128, 字号 = 74 } = {}) {
   const 画布 = document.createElement('canvas');
   画布.width = 宽;
   画布.height = 高;
   const 上下文 = 画布.getContext('2d');
-  上下文.fillStyle = 底色;
-  上下文.fillRect(0, 0, 宽, 高);
-  上下文.strokeStyle = 字色;
-  上下文.lineWidth = Math.max(2, Math.round(高 * 0.03));
-  上下文.strokeRect(上下文.lineWidth, 上下文.lineWidth, 宽 - 上下文.lineWidth * 2, 高 - 上下文.lineWidth * 2);
-  上下文.fillStyle = 字色;
-  上下文.font = `700 ${字号}px "Microsoft YaHei", "Noto Sans SC", sans-serif`;
-  上下文.textAlign = 'center';
-  上下文.textBaseline = 'middle';
-  上下文.fillText(文本, 宽 / 2, 高 / 2);
+  画文字格(上下文, 文本, 0, 0, 宽, 高, 底色, 字色, 字号);
   const 贴图 = new THREE.CanvasTexture(画布);
   贴图.colorSpace = THREE.SRGBColorSpace;
   贴图.anisotropy = 4;
   return 贴图;
+}
+
+const 招牌图集列 = 8;
+const 招牌图集行 = 8;
+const 招牌格宽 = 256;
+const 招牌格高 = 64;
+
+export function 创建招牌图集(条目们, { 底色 = '#161a20', 字色 = '#ffe6a8', 字号 = 40 } = {}) {
+  const 画布 = document.createElement('canvas');
+  画布.width = 招牌格宽 * 招牌图集列;
+  画布.height = 招牌格高 * 招牌图集行;
+  const 上下文 = 画布.getContext('2d');
+  const 格表 = new Map();
+  const 容量 = 招牌图集列 * 招牌图集行;
+  for (const 文本 of 条目们) {
+    if (格表.has(文本)) continue;
+    if (格表.size >= 容量) break;
+    const 序 = 格表.size;
+    画文字格(上下文, 文本, (序 % 招牌图集列) * 招牌格宽, Math.floor(序 / 招牌图集列) * 招牌格高, 招牌格宽, 招牌格高, 底色, 字色, 字号);
+    格表.set(文本, 序);
+  }
+  const 贴图 = new THREE.CanvasTexture(画布);
+  贴图.colorSpace = THREE.SRGBColorSpace;
+  贴图.anisotropy = 4;
+  const 材质 = new THREE.MeshStandardMaterial({ map: 贴图, emissive: 0xffffff, emissiveMap: 贴图, emissiveIntensity: 0.85, roughness: 0.6, metalness: 0.1 });
+  材质.name = '室内招牌图集';
+  return {
+    贴图,
+    材质,
+    格数: 格表.size,
+    条目数: 条目们.length,
+    取几何(文本, 宽, 高) {
+      const 几何 = new THREE.PlaneGeometry(宽, 高);
+      const 序 = 格表.get(文本);
+      if (序 === undefined) return 几何;
+      const 列 = 序 % 招牌图集列;
+      const 行 = Math.floor(序 / 招牌图集列);
+      const u0 = 列 / 招牌图集列;
+      const u1 = (列 + 1) / 招牌图集列;
+      const v1 = 1 - 行 / 招牌图集行;
+      const v0 = 1 - (行 + 1) / 招牌图集行;
+      const uv = 几何.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
+      uv.needsUpdate = true;
+      return 几何;
+    },
+    释放() {
+      贴图.dispose();
+      材质.dispose();
+    }
+  };
 }
 
 export function 创建招牌(文本, { 宽 = 3.2, 高 = 0.8, 底色, 字色 } = {}) {

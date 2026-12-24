@@ -19,7 +19,7 @@ import {
   生成短视频, type 短视频条目, 电台视图列表, 镜头滤镜表, 默认镜头设置, 规整镜头设置, 滤镜样式, 取滤镜, 滤镜像素, type 镜头设置,
   相册容量, 相册总量上限, 规整相册, 相册占用, 相册可新增, 图片数据可用, 哈希文本, type 相册条目,
   镜头变焦档位, 自拍姿势表,
-  取应用品牌, type 应用品牌,
+  取应用品牌,
   钱包分层, 待领成就现金, 应用未读通知数, 相册容量文案键,
   解析天气快照, 天气展示, 天气文案键,
   规整社交联系人, 追加社交联系人, 社交动态列表, type 社交联系人, type 社交动态,
@@ -33,6 +33,9 @@ import { 取成就状态 } from './存档.js';
 import { 成就注册表 } from '../../shared/domain/成就领域.js';
 import { 格式化游戏时钟 } from '../../shared/domain/世界时钟.js';
 import { 建节点, 建按钮 as 界面按钮, 建搜索框, 设置文本, 跟随主题 } from './手机前端.js';
+import { 手机外壳, type 手机壳快照, type 手机壳应用, type 手机壳宿主, type 手机壳天气 } from '../phone/外壳.js';
+import { 最近应用更新, 最近应用移除 } from '../phone/壳逻辑.js';
+import { 建应用图标, 建图元 } from '../phone/图标.js';
 import * as 意图 from '../input/意图.js';
 import { 插值占位符 } from '../input/按键文案.js';
 import { 当前按键占位符 } from '../input/绑定.js';
@@ -65,6 +68,7 @@ function 取状态栏通缉(): HTMLElement | null {
   return 节点;
 }
 
+const 拖动长按毫秒 = 350;
 const 取款机提示来源 = '取款机';
 const 取款机提示优先级 = 34;
 
@@ -142,41 +146,6 @@ function 确保手机界面样式(): void {
   });
 }
 
-function 建图元(标签: string): HTMLElement {
-  if (typeof document.createElementNS === 'function') return document.createElementNS('http://www.w3.org/2000/svg', 标签) as unknown as HTMLElement;
-  return document.createElement(标签);
-}
-
-function 建应用图标(品牌: 应用品牌): HTMLElement {
-  const 图标 = 建图元('svg');
-  图标.setAttribute('viewBox', '0 0 24 24');
-  图标.setAttribute('class', 'phone-app-icon');
-  图标.setAttribute('aria-hidden', 'true');
-  图标.dataset.phoneShape = 品牌.图标.形态;
-  const 剪影 = 品牌.图标.形态 === '剪影';
-  for (const 路径 of 品牌.图标.路径) {
-    const 节点 = 建图元('path');
-    节点.setAttribute('d', 路径);
-    节点.setAttribute('fill', 剪影 ? 'currentColor' : 'none');
-    节点.setAttribute('stroke', 剪影 ? 'none' : 'currentColor');
-    节点.setAttribute('stroke-width', 剪影 ? '0' : '1.7');
-    节点.setAttribute('stroke-linecap', 'round');
-    节点.setAttribute('stroke-linejoin', 'round');
-    图标.appendChild(节点);
-  }
-  for (const 圆 of 品牌.图标.圆) {
-    const 节点 = 建图元('circle');
-    节点.setAttribute('cx', String(圆.x));
-    节点.setAttribute('cy', String(圆.y));
-    节点.setAttribute('r', String(圆.r));
-    节点.setAttribute('fill', 剪影 ? 'currentColor' : 'none');
-    节点.setAttribute('stroke', 剪影 ? 'none' : 'currentColor');
-    节点.setAttribute('stroke-width', 剪影 ? '0' : '1.7');
-    图标.appendChild(节点);
-  }
-  return 图标;
-}
-
 function 建照片占位(照片: 相册记录): HTMLElement {
   const 占位 = 建节点('div', 'phone-photo-placeholder');
   占位.dataset.photoPlaceholder = 照片.id;
@@ -234,6 +203,8 @@ function 取状态栏通知(): HTMLElement | null {
 }
 
 export class 手机系统 {
+  private readonly 外壳: 手机外壳;
+  private 最近应用: string[] = [];
   private 截图: 相册记录[] = [];
   private 相册提示 = '';
   private 相册错误 = false;
@@ -294,6 +265,7 @@ export class 手机系统 {
   private readonly 取款机按钮打开 = () => { if (!this.取款机打开 && this.取款机可用()) this.打开取款机(); };
   private readonly 按键 = (event: KeyboardEvent) => {
     if (!this.可见()) return;
+    if (this.外壳.处理按键(event)) return;
     const 按键 = event.code;
     if (按键 === 'Escape') {
       event.preventDefault();
@@ -507,13 +479,15 @@ export class 手机系统 {
     if (!this.可见()) { this.手柄.重置(); return; }
     const 按键 = navigator.getGamepads?.()[0]?.buttons.map(按钮 => 按钮.pressed) || [];
     const 动作 = this.手柄.更新(按键);
-    if (动作 === 'up') this.焦点.上();
-    if (动作 === 'down') this.焦点.下();
-    if (动作 === 'confirm') this.焦点.确认();
-    if (动作 === 'back') this.返回();
-    if (动作 === '标签左') this.切换标签(-1);
-    if (动作 === '标签右') this.切换标签(1);
-    if (动作 && 动作 !== 'back' && 动作 !== '标签左' && 动作 !== '标签右') this.应用焦点();
+    if (动作 && !this.外壳.处理手柄(动作)) {
+      if (动作 === 'up') this.焦点.上();
+      if (动作 === 'down') this.焦点.下();
+      if (动作 === 'confirm') this.焦点.确认();
+      if (动作 === 'back') this.返回();
+      if (动作 === '标签左') this.切换标签(-1);
+      if (动作 === '标签右') this.切换标签(1);
+      if (动作 !== 'back' && 动作 !== '标签左' && 动作 !== '标签右') this.应用焦点();
+    }
     this.手柄帧 = requestAnimationFrame(this.手柄循环);
   };
 
@@ -534,6 +508,7 @@ export class 手机系统 {
     this.读取银行资产();
     this.刷新新闻();
     this.取消语言订阅 = 订阅语言变更(() => {
+      this.外壳.刷新文案();
       if (this.可见()) this.渲染();
       if (this.取款机打开) this.构建取款机面板();
       else this.刷新取款机提示();
@@ -543,6 +518,7 @@ export class 手机系统 {
       if (this.可见() && this.页面栈.当前().应用 === 'map') this.渲染();
     });
     window.addEventListener('leonida:phone', this.打开);
+    window.addEventListener('leonida:phone-open', this.手机打开监听);
     window.addEventListener('keydown', this.按键, true);
     window.addEventListener('keydown', this.取款机按键, true);
     window.addEventListener('leonida:world-action', this.取款机动作);
@@ -560,9 +536,13 @@ export class 手机系统 {
     this.初始化通讯();
     document.getElementById('phone-close')?.addEventListener('click', this.关闭按钮);
     document.getElementById('atm-hint')?.addEventListener('click', this.取款机按钮打开);
+    this.外壳 = new 手机外壳(this.创建壳宿主());
+    this.外壳.挂载();
   }
 
   销毁(): void {
+    this.外壳.销毁();
+    this.清除拖动定时();
     this.取消筛选订阅();
     cancelAnimationFrame(this.手柄帧);
     clearInterval(this.短视频定时器);
@@ -570,6 +550,7 @@ export class 手机系统 {
     clearTimeout(this.取款机提示定时);
     this.停止到达监护();
     window.removeEventListener('leonida:phone', this.打开);
+    window.removeEventListener('leonida:phone-open', this.手机打开监听);
     window.removeEventListener('keydown', this.按键, true);
     window.removeEventListener('keydown', this.取款机按键, true);
     window.removeEventListener('leonida:world-action', this.取款机动作);
@@ -618,6 +599,7 @@ export class 手机系统 {
     this.渲染();
     跟随主题(document.getElementById('phone-system') ?? document.body);
     面板?.classList.remove('hidden');
+    this.外壳.显示();
     面板?.focus({ preventScroll: true });
     this.更新通知角标();
     this.手柄.重置();
@@ -631,8 +613,13 @@ export class 手机系统 {
     cancelAnimationFrame(this.手柄帧);
     clearInterval(this.状态定时器);
     this.状态定时器 = 0;
+    this.清除拖动定时();
+    this.拖动编号 = '';
+    this.拖动已移动 = false;
+    this.拖动长按 = false;
     this.手柄.重置();
     document.getElementById('phone-system')?.classList.add('hidden');
+    this.外壳.隐藏();
     this.已暂停 = false;
     this.停止铃声();
     this.停止短视频();
@@ -641,9 +628,9 @@ export class 手机系统 {
     window.dispatchEvent(new Event('leonida:menu-close'));
   }
 
-  private 保存滚动(): void {
+  private 保存滚动(键: string = this.页面键()): void {
     const body = document.getElementById('phone-content');
-    if (body) this.页面滚动.set(this.页面键(), body.scrollTop);
+    if (body) this.页面滚动.set(键, body.scrollTop);
   }
 
   private 页面键(): string {
@@ -651,9 +638,16 @@ export class 手机系统 {
     return `${页面.应用}:${页面.参数 || ''}`;
   }
 
+  打开到(应用: 手机应用编号, 参数?: string): void {
+    if (!this.可见()) this.显示();
+    if (!this.可见()) return;
+    this.打开应用(应用, 参数);
+  }
+
   private 打开应用(应用: 手机应用编号, 参数?: string): void {
     this.保存滚动();
     if (应用 === 'bank') this.银行操作结果 = '';
+    this.最近应用 = 最近应用更新(this.最近应用, 应用);
     this.页面栈.打开(应用, 参数);
     this.渲染();
   }
@@ -669,7 +663,8 @@ export class 手机系统 {
     const body = document.getElementById('phone-content');
     if (!title || !body) return;
     const 页面键 = this.页面键();
-    if (this.已渲染页面 !== 页面键) this.保存滚动();
+    const 同页 = this.已渲染页面 === 页面键;
+    if (this.已渲染页面 && !同页) this.保存滚动(this.已渲染页面);
     this.已渲染页面 = 页面键;
     const 页面 = this.页面栈.当前();
     const 元数据 = 页面.应用 === 'home' ? undefined : this.注册表.获取(页面.应用);
@@ -677,8 +672,10 @@ export class 手机系统 {
     title.textContent = 页面.应用 === 'home' ? 取文本('手机.手机品牌') : 取文本(标题键);
     if (页面.应用 !== 'shorts') this.停止短视频();
     if (页面.应用 !== 'music' && this.电台定时器) { clearInterval(this.电台定时器); this.电台定时器 = 0; }
-    const 原焦点 = this.焦点.当前();
+    const 原焦点 = 同页 ? this.焦点.当前() : 0;
+    this.清除拖动定时();
     body.replaceChildren();
+    if (页面.应用 !== 'ringtones') delete body.dataset.callState;
     this.焦点 = new 手机焦点(0, () => {});
     const 可选按钮: HTMLButtonElement[] = [];
     const 创建按钮 = (文本: string, 动作: () => void, 类名 = ''): HTMLButtonElement => {
@@ -731,6 +728,7 @@ export class 手机系统 {
     }
     body.scrollTop = this.页面滚动.get(页面键) || 0;
     this.应用焦点();
+    this.外壳.同步页面({ 应用: 页面.应用, 标题: title.textContent || '' });
   }
 
   private 初始化通讯(): void {
@@ -761,10 +759,14 @@ export class 手机系统 {
   private 推送短信(种类: string, 联系人键: string, 正文键: string, 参数: Record<string, string>, 现在 = Date.now()): void {
     if (!应当推送(this.推送时间[种类], 现在)) return;
     this.推送时间[种类] = 现在;
-    this.短信.push({ 编号: `sms-${种类}-${现在}`, 联系人键, 正文键, 参数, 时间: 现在, 已读: false });
+    const 编号 = `sms-${种类}-${现在}`;
+    this.短信.push({ 编号, 联系人键, 正文键, 参数, 时间: 现在, 已读: false });
     if (this.短信.length > 80) this.短信.splice(0, this.短信.length - 80);
     this.保存短信();
     this.播放短信提示();
+    window.dispatchEvent(new CustomEvent('leonida:phone-notification', {
+      detail: { 编号, 联系人键, 正文键, 参数, 应用: 'messages', 应用参数: 联系人键 }
+    }));
     if (this.可见()) {
       const 当前 = this.页面栈.当前().应用;
       if (当前 === 'messages' || 当前 === 'home') this.渲染();
@@ -793,9 +795,9 @@ export class 手机系统 {
     const 等级 = Math.max(0, Math.min(6, Math.floor(Number((自我 as { wantedLevel?: unknown }).wantedLevel) || 0)));
     const 上次 = this.上次通缉;
     this.上次通缉 = 等级;
-    if (等级 > 0 && 上次 === 0) {
+    if (等级 > 0 && 等级 !== 上次) {
       const 星级 = String(等级);
-      this.推送短信('通缉', '手机.短信.联系人.系统', '手机.短信.通缉', { 等级: 星级, 预览: 星级 });
+      this.推送短信(`通缉:${星级}`, '手机.短信.联系人.系统', '手机.短信.通缉', { 等级: 星级, 预览: 星级 });
     }
   }
 
@@ -1049,10 +1051,7 @@ export class 手机系统 {
   }
 
   private 短信正文(条目: 短信条目): string {
-    return 取文本或(条目.正文键, 条目.正文键)
-      .replace('{任务}', 条目.参数.任务 ?? '')
-      .replace('{金额}', 条目.参数.金额 ?? '')
-      .replace('{等级}', 条目.参数.等级 ?? '');
+    return 取文本(条目.正文键, 条目.参数);
   }
 
   private 渲染短信(页面: 手机页面, _创建按钮: (文本: string, 动作: () => void, 类名?: string) => HTMLButtonElement, body: HTMLElement): void {
@@ -1275,6 +1274,10 @@ export class 手机系统 {
     body.appendChild(列表);
   }
 
+  private 清除拖动定时(): void {
+    if (this.拖动定时) { window.clearTimeout(this.拖动定时); this.拖动定时 = 0; }
+  }
+
   private 渲染首页(_创建按钮: (文本: string, 动作: () => void, 类名?: string) => HTMLButtonElement, body: HTMLElement): void {
     确保手机界面样式();
     const 注册 = this.注册表.列表();
@@ -1284,6 +1287,8 @@ export class 手机系统 {
       this.渲染();
     });
     搜索.dataset.phoneSearch = '1';
+    搜索.tabIndex = -1;
+    搜索.setAttribute('aria-hidden', 'true');
     body.appendChild(搜索);
     const 条目 = 注册.map(应用 => {
       const 品牌 = 取应用品牌(应用.编号);
@@ -1304,7 +1309,10 @@ export class 手机系统 {
       if (!应用) continue;
       const 目标序号 = this.应用顺序.indexOf(编号);
       const 按钮 = 界面按钮('', () => {
-        if (!this.拖动已移动) this.打开应用(应用.编号);
+        const 拦截 = this.拖动已移动 || this.拖动长按;
+        this.拖动已移动 = false;
+        this.拖动长按 = false;
+        if (!拦截) this.打开应用(应用.编号);
       }, 'phone-app');
       按钮.style.setProperty('--phone-app-hue', String(应用.色相));
       按钮.dataset.phoneApp = 应用.编号;
@@ -1326,8 +1334,15 @@ export class 手机系统 {
         按钮.appendChild(角标);
       }
       按钮.addEventListener('pointerdown', () => {
-        this.拖动编号 = 应用.编号;
+        this.清除拖动定时();
+        this.拖动编号 = '';
         this.拖动已移动 = false;
+        this.拖动长按 = false;
+        this.拖动定时 = window.setTimeout(() => {
+          this.拖动定时 = 0;
+          this.拖动编号 = 应用.编号;
+          this.拖动长按 = true;
+        }, 拖动长按毫秒);
       });
       按钮.addEventListener('pointerenter', () => {
         if (!this.拖动编号 || this.拖动编号 === 应用.编号) return;
@@ -1335,12 +1350,21 @@ export class 手机系统 {
         this.拖动已移动 = true;
         this.保存偏好();
       });
+      按钮.addEventListener('pointerleave', () => {
+        if (!this.拖动长按) this.清除拖动定时();
+      });
       按钮.addEventListener('pointerup', () => {
+        this.清除拖动定时();
         const 拖动 = this.拖动编号;
         this.拖动编号 = '';
         if (!拖动 || !this.拖动已移动) return;
-        this.拖动已移动 = false;
         this.渲染();
+      });
+      按钮.addEventListener('pointercancel', () => {
+        this.清除拖动定时();
+        this.拖动编号 = '';
+        this.拖动已移动 = false;
+        this.拖动长按 = false;
       });
       网格.appendChild(按钮);
     }
@@ -2702,6 +2726,7 @@ export class 手机系统 {
   }
 
   private 渲染铃声(_创建按钮: (文本: string, 动作: () => void) => HTMLButtonElement, body: HTMLElement): void {
+    delete body.dataset.callState;
     body.appendChild(建节点('p', 'phone-hint', 取文本('手机.铃声.说明')));
     const 建分组 = (标题键: string, 设置: 铃声设置, 属性名: string, 提示键: string): HTMLElement => {
       const 区 = 建节点('section', 'phone-ringtone-group');
@@ -2733,7 +2758,7 @@ export class 手机系统 {
     };
     body.appendChild(建分组('手机.铃声.来电分组', this.铃声, '来电', '手机.铃声试听'));
     body.appendChild(建分组('手机.铃声.短信分组', this.短信铃声, '短信', '手机.短信铃声试听'));
-    const 来电 = 界面按钮(取文本('手机.来电'), () => this.渲染来电(body), 'phone-call-test');
+    const 来电 = 界面按钮(取文本('手机.来电'), () => { body.dataset.callState = 'ringing'; this.渲染来电(body); }, 'phone-call-test');
     来电.dataset.phoneCall = '1';
     body.appendChild(来电);
   }
@@ -2762,10 +2787,11 @@ export class 手机系统 {
     返回按钮.textContent = 取文本('返回');
     返回按钮.dataset.phoneAction = 'back';
     返回按钮.addEventListener('click', () => this.返回());
-    if (body.dataset.callState) {
+    if (body.dataset.callState === 'answered' || body.dataset.callState === 'ended') {
       const 状态 = document.createElement('p');
       状态.textContent = body.dataset.callState === 'answered' ? 取文本('手机.接听') : 取文本('手机.挂断');
-      body.appendChild(状态);
+      body.append(状态, 返回按钮);
+      this.外壳.刷新状态(this.构造壳快照());
       return;
     }
     const 标题 = document.createElement('h3');
@@ -2780,6 +2806,7 @@ export class 手机系统 {
     挂断.addEventListener('click', () => { this.停止铃声(); body.dataset.callState = 'ended'; this.渲染来电(body); this.应用焦点(); });
     body.append(标题, 接听, 挂断, 返回按钮);
     this.试听铃声();
+    this.外壳.刷新状态(this.构造壳快照());
   }
 
 
@@ -2799,6 +2826,7 @@ export class 手机系统 {
     const 电池 = (navigator as Navigator & { getBattery?: () => Promise<{ level: number; charging: boolean }> }).getBattery;
     if (电量 && 电池) 电池.call(navigator).then(状态 => { if (电量.isConnected) 设置文本(电量, `${Math.round(状态.level * 100)}%${状态.charging ? '⚡' : ''}`); }).catch((错误) => { 记录静默异常('手机', '电量读取失败', 错误, { 频控: 60 }); });
     this.更新通知角标();
+    if (this.可见()) this.外壳.刷新状态(this.构造壳快照());
   }
 
   private 更新通知角标(): void {
@@ -3578,8 +3606,16 @@ export class 手机系统 {
   private 拖动编号 = '';
   private 相册分组方式: '地点' | '时间' = '地点';
   private 拖动已移动 = false;
+  private 拖动长按 = false;
+  private 拖动定时 = 0;
   private 重排模式 = false;
   private 短视频分享状态 = '';
+  private readonly 手机打开监听 = (事件: Event) => {
+    const 详情 = (事件 as CustomEvent<{ 应用?: unknown; 应用参数?: unknown }>).detail;
+    const 应用 = typeof 详情?.应用 === 'string' ? 详情.应用 : '';
+    if (!应用) return;
+    this.打开到(应用 as 手机应用编号, typeof 详情?.应用参数 === 'string' ? 详情.应用参数 : undefined);
+  };
   private readonly 世界事件 = (event: Event) => {
     const 详情 = (event as CustomEvent<{ type?: unknown; actorId?: unknown; payload?: Record<string, unknown> }>).detail;
     if (!详情 || typeof 详情.type !== 'string') return;
@@ -3589,7 +3625,14 @@ export class 手机系统 {
     const z = Number(载荷.z);
     const 地点键 = Number.isFinite(x) && Number.isFinite(z) ? 最近地点(x, z).键 : '';
     if (类型 === 'player:died' && this.叫车会话?.状态 === '到达') { this.取消会话('手机.出行.已离开'); return; }
-    if (事件转新闻类别(类型) || 类型 === 'player:died') this.追加事件({ type: 类型, 时间: Date.now(), 地点键 });
+    if (类型 === 'room:invite') this.推送短信('好友邀请', '手机.短信.联系人.系统', '提示.好友邀请', { 预览: 取文本('提示.好友邀请') });
+    else if (类型 === 'team:invited') {
+      const 名字 = typeof 载荷.name === 'string' && 载荷.name ? 载荷.name : 'PLAYER';
+      this.推送短信('组队邀请', '手机.短信.联系人.系统', '提示.组队邀请', { name: 名字, 预览: 取文本('提示.组队邀请', { name: 名字 }) });
+    }
+    else if (类型 === 'team:formed') this.推送短信('组队成功', '手机.短信.联系人.系统', '提示.组队成功', { 预览: 取文本('提示.组队成功') });
+    const 新闻变化 = Boolean(事件转新闻类别(类型) || 类型 === 'player:died');
+    if (新闻变化) this.追加事件({ type: 类型, 时间: Date.now(), 地点键 });
     const 自己id = (window as { __leonidaSelfId?: string }).__leonidaSelfId;
     const 本人事件 = typeof 详情.actorId !== 'string' || !自己id || 详情.actorId === 自己id;
     if (类型 === 'achievement:claimed' && typeof 载荷.id === 'string' && 载荷.id.length > 0 && 本人事件) {
@@ -3610,11 +3653,12 @@ export class 手机系统 {
       if (this.可见() && this.页面栈.当前().应用 === 'travel') this.渲染();
       return;
     }
-    this.刷新新闻();
+    if (新闻变化) this.刷新新闻();
     if (!this.可见()) return;
     const 当前 = this.页面栈.当前();
     if (类型 === 'economy:transfer' && 当前.应用 === 'bank') { this.转账提示 = 取文本('手机.银行.转账成功'); this.渲染(); return; }
     if ((类型 === 'team:joined' || 类型 === 'team:left' || 类型 === 'team:kicked' || 类型 === 'team:leader' || 类型 === 'team:disbanded' || 类型 === 'team:invited') && 当前.应用 === 'friends') { this.渲染(); return; }
+    if (!新闻变化) return;
     if (当前.应用 === 'news' && !当前.参数) this.渲染();
     else if (当前.应用 === 'shorts') this.渲染();
   };
@@ -3870,8 +3914,102 @@ export class 手机系统 {
     this.写入本地(手机存储.银行流水, this.流水);
   }
 
+  private 创建壳宿主(): 手机壳宿主 {
+    return {
+      打开应用: (编号: string) => {
+        const 应用 = this.注册表.列表().find(项 => 项.编号 === 编号);
+        if (应用) this.打开应用(应用.编号);
+      },
+      回主屏: () => { this.页面栈.重置(); this.渲染(); },
+      返回: () => this.返回(),
+      关闭: () => this.隐藏(),
+      取快照: () => this.构造壳快照(),
+      取应用清单: () => this.壳应用清单(),
+      移除最近应用: (编号: string) => { this.最近应用 = 最近应用移除(this.最近应用, 编号); },
+      标记通知已读: (编号: string) => {
+        this.通知已读 = [...new Set([...this.通知已读, 编号])];
+        this.保存偏好();
+        if (this.可见()) this.渲染();
+      },
+      全部通知已读: () => {
+        const 编号 = this.建通知条目().map(项 => 项.编号);
+        this.通知已读 = [...new Set([...this.通知已读, ...编号])];
+        this.保存偏好();
+        if (this.可见()) this.渲染();
+      },
+      设置音量: (值: number) => {
+        this.音量 = 值;
+        this.保存偏好();
+        window.dispatchEvent(new CustomEvent('leonida:radio-volume', { detail: 值 }));
+      },
+      停止电台: () => {
+        window.dispatchEvent(new CustomEvent('leonida:radio-off'));
+        if (this.可见() && this.页面栈.当前().应用 === 'music') this.渲染();
+      }
+    };
+  }
+
+  private 壳应用清单(): 手机壳应用[] {
+    return this.注册表.列表().map(应用 => {
+      const 品牌 = 取应用品牌(应用.编号);
+      const 标题 = 取文本(应用.标题键) || 应用.编号;
+      const 品牌名 = 品牌 ? 取文本(品牌.品牌键) : 标题;
+      return {
+        编号: 应用.编号 as string,
+        标题,
+        品牌: 品牌名 || 标题,
+        色相: 应用.色相,
+        搜索: `${取文本(应用.摘要键)} ${品牌 ? 取文本(品牌.说明键) : ''} ${应用.编号}`
+      };
+    });
+  }
+
+  private 构造天气视图(): 手机壳天气 {
+    try {
+      const 世界 = (window as unknown as { __leonidaWorld?: { 快照?: { room?: { 区域天气?: unknown } } } }).__leonidaWorld;
+      const 快照 = 解析天气快照(世界?.快照?.room?.区域天气);
+      const 相机区域 = (globalThis as unknown as { __game?: { 区域天气?: { 相机区域?: unknown } } }).__game?.区域天气?.相机区域;
+      const 展示 = 天气展示(快照, this.位置, typeof 相机区域 === 'string' ? 相机区域 : undefined);
+      if (!展示) return { 在线: false, 地点: '', 天气: '', 温度: '', 次日: '' };
+      return {
+        在线: true,
+        地点: 取文本(展示.区域键),
+        天气: 取文本(天气文案键(展示.当前天气)),
+        温度: `${展示.最高温}° / ${展示.最低温}°`,
+        次日: 取文本(天气文案键(展示.次日天气))
+      };
+    } catch {
+      return { 在线: false, 地点: '', 天气: '', 温度: '', 次日: '' };
+    }
+  }
+
+  private 构造壳快照(): 手机壳快照 {
+    const 页面 = this.页面栈.当前();
+    const body = document.getElementById('phone-content');
+    const 来电状态 = body?.dataset.callState;
+    const 来电 = 页面.应用 === 'ringtones' && (来电状态 === 'ringing' || 来电状态 === 'answered')
+      ? { 名称: 取文本('手机.来电提示'), 状态: (来电状态 === 'answered' ? '接听' : '来电') as '来电' | '接听' }
+      : null;
+    const 信息 = this.电台信息();
+    const 条目 = this.建通知条目();
+    return {
+      应用: 页面.应用,
+      标题: document.getElementById('phone-title')?.textContent ?? '',
+      来电,
+      电台: 信息 ? { 台标: 信息.台标, 曲目: 信息.曲目 } : null,
+      通知: 条目.map(项 => ({ 编号: 项.编号, 应用: 项.应用, 标题: 项.标题, 正文: 项.正文, 已读: 项.已读 })),
+      通知数: 未读通知数(条目),
+      游戏分钟: Number((globalThis as { __leonidaGameMinute?: number }).__leonidaGameMinute) || 0,
+      在线: this.银行在线,
+      天气: this.构造天气视图(),
+      最近应用: this.最近应用,
+      音量: this.音量
+    };
+  }
+
   private 电台信息(): { 开启: boolean; 编号: number; 台标: string; 曲目: string; 流派: string } | null {
-    const 引擎 = (window as { __game?: { audioSystem?: { 电台信息?: () => { 开启: boolean; 编号: number; 台标: string; 曲目: string; 流派: string } | null } } }).__game?.audioSystem;
+    type 电台引擎 = { audioSystem?: { 电台信息?: () => { 开启: boolean; 编号: number; 台标: string; 曲目: string; 流派: string } | null } };
+    const 引擎 = ((window as { __game?: 电台引擎 }).__game ?? (globalThis as { __game?: 电台引擎 }).__game)?.audioSystem;
     const 信息 = 引擎?.电台信息?.();
     return 信息 && 信息.开启 ? 信息 : null;
   }

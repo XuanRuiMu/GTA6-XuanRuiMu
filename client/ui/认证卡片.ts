@@ -1,5 +1,5 @@
 import { 取文本 } from '../locales/index.js';
-import { 动效开启 } from './动效偏好.js';
+import { 动效开启, 动效允许 } from './动效偏好.js';
 import { 创建自绘下拉, 有展开下拉, type 自绘下拉控制器 } from './自绘下拉.js';
 import { 大陆区号, 区号列表, 区号最长字符, 国际手机号, 本地数字, 归一本号码, 应用选项联动, 保存账号选项, 读取账号选项, 读取记住账号, 验证码冷却毫秒, type 账号选项 } from './账号数据.js';
 import { 挂载出生日期选择器, 计算周龄, type 出生日期控制器 } from './出生日期选择器.js';
@@ -31,6 +31,63 @@ export type 认证卡片选项 = { 关闭(来源: 认证来源): void; 登录成
 export type 认证卡片控制器 = { 绑定(): void; 打开(模式?: 认证模式, 来源?: 认证来源): void; 关闭(): void; 当前模式(): 认证模式 };
 
 export const 最小注册年龄 = 18;
+const 勾选次数 = new WeakMap<HTMLInputElement, number>();
+const 勾选上次 = new WeakMap<HTMLInputElement, boolean>();
+
+const 浮层收尾毫秒 = 320;
+const 浮层收尾计时 = new WeakMap<HTMLElement, number>();
+
+function 展开浮层(模: HTMLElement): void {
+  const 计时 = 浮层收尾计时.get(模);
+  if (计时 !== undefined) {
+    window.clearTimeout(计时);
+    浮层收尾计时.delete(模);
+  }
+  模.classList.remove('收');
+  模.hidden = false;
+  模.classList.add('开');
+}
+
+function 收起浮层(模: HTMLElement | null): void {
+  if (!模) return;
+  模.classList.remove('开');
+  const 计时 = 浮层收尾计时.get(模);
+  if (计时 !== undefined) window.clearTimeout(计时);
+  浮层收尾计时.delete(模);
+  if (!动效允许()) {
+    模.hidden = true;
+    模.classList.remove('收');
+    return;
+  }
+  模.classList.add('收');
+  浮层收尾计时.set(
+    模,
+    window.setTimeout(() => {
+      浮层收尾计时.delete(模);
+      模.hidden = true;
+      模.classList.remove('收');
+    }, 浮层收尾毫秒)
+  );
+}
+
+export function 同步勾选外观(输入: HTMLInputElement): void {
+  const 现 = 输入.checked;
+  if (!勾选次数.has(输入)) {
+    勾选次数.set(输入, 现 ? 1 : 0);
+  } else if (现 && !勾选上次.get(输入)) {
+    勾选次数.set(输入, (勾选次数.get(输入) ?? 0) + 1);
+  }
+  勾选上次.set(输入, 现);
+  const 蓝 = (勾选次数.get(输入) ?? 0) % 2 === 1;
+  for (const 框 of 输入.parentElement?.querySelectorAll<HTMLElement>('.rz-选框') ?? []) {
+    框.classList.toggle('rz-框-蓝', 蓝);
+    框.classList.toggle('rz-框-粉', !蓝);
+  }
+}
+
+const 区号浮层宽度下限 = 184;
+const 区号浮层最高 = 272;
+const 区号浮层最多项 = 400;
 const 进场毫秒 = 300;
 const 退场毫秒 = 220;
 const 切卡毫秒 = 420;
@@ -45,6 +102,8 @@ function 等动画(动画: Animation | null): Promise<void> {
 }
 
 export const 人机答案长度 = 4;
+export const 密码字符上限 = 72;
+export const 找回跳转秒 = 8;
 export const 用户名字符上限 = 30;
 export const 验证码位数 = 6;
 
@@ -93,8 +152,26 @@ export function 可提交境外结构(本地号: string, 用户名: string, 密�
   return 号码位数合理(本地号) && 用户名.trim().length > 0 && 密码.length > 0 && 生日已填(生日);
 }
 
-export function 可重置(本地号: string, 验证码: string, 密码: string): boolean {
-  return 号码位数合理(本地号) && 验证码.length > 0 && 密码.length > 0;
+export function 大陆号码合法(值: string): boolean {
+  return /^1[3-9]\d{9}$/.test(String(值 ?? '').trim());
+}
+
+export function 密码字符合法(值: string): boolean {
+  return /^[!-~]+$/.test(String(值 ?? '')) && 值.length <= 密码字符上限;
+}
+
+export function 找回可提交(验证码: string, 密码: string, 确认: string): boolean {
+  return 验证码合法(验证码) && 密码字符合法(密码) && 密码 === 确认;
+}
+
+export function 找回重发文本(剩余秒: number, 发送中: boolean): string {
+  if (发送中) return 取文本('认证.发送中');
+  if (剩余秒 > 0) return 取文本('认证.找回重发倒计时').replace('{秒}', String(剩余秒));
+  return 取文本('认证.找回重发');
+}
+
+export function 找回跳转文本(剩余秒: number): string {
+  return 剩余秒 > 0 ? 取文本('认证.自动去登录').replace('{秒}', String(剩余秒)) : '';
 }
 
 export const 面板槽位表: Readonly<Record<认证模式, number>> = { 登录: 0, 注册: 1, 非大陆: 1, 找回: 1 };
@@ -239,6 +316,12 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     找回验证码: '',
     找回密码: '',
     找回确认: '',
+    找回步骤: 1 as 1 | 2,
+    找回完成: false,
+    找回失焦: false,
+    找回跳转秒: 0,
+    找回提示定时: 0 as number,
+    找回跳转定时: 0 as number,
     同意条款: false,
     剩余秒: 0,
     发送中: false,
@@ -248,6 +331,8 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     人机: null as 人机挑战 | null,
     人机用途: 'zhuCe' as 验证码用途,
     人机不可用: false,
+    人机过期: false,
+    人机过期秒: 0,
     错误定时: 0 as number,
     计时器: 0 as number
   };
@@ -371,18 +456,14 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       非大陆钮.setAttribute('aria-busy', 状态.提交中 && 状态.模式 === '非大陆' ? 'true' : 'false');
       非大陆钮.textContent = 状态.提交中 && 状态.模式 === '非大陆' ? 取文本('认证.注册中') : 取文本('认证.注册');
     }
-    const 重置钮 = 元素<HTMLButtonElement>('rz-reset-submit');
-    if (重置钮) {
-      重置钮.disabled = 状态.提交中 || !可重置(状态.找回电话, 状态.找回验证码, 状态.找回密码);
-      重置钮.setAttribute('aria-busy', 状态.提交中 && 状态.模式 === '找回' ? 'true' : 'false');
-      重置钮.textContent = 状态.提交中 && 状态.模式 === '找回' ? 取文本('认证.重置中') : 取文本('认证.重置');
-    }
+    同步找回();
   }
 
   function 同步发码钮(用途: 验证码用途): void {
-    const 钮 = 元素<HTMLButtonElement>(用途 === 'zhuCe' ? 'rz-reg-send' : 'rz-reset-send');
+    if (用途 !== 'zhuCe') { 同步找回(); return; }
+    const 钮 = 元素<HTMLButtonElement>('rz-reg-send');
     if (!钮) return;
-    钮.disabled = !可发码(用途 === 'zhuCe' ? 状态.注册电话 : 状态.找回电话, 状态.剩余秒, 状态.发送中);
+    钮.disabled = !可发码(状态.注册电话, 状态.剩余秒, 状态.发送中);
     钮.setAttribute('aria-busy', 状态.发送中 ? 'true' : 'false');
     钮.textContent = 倒计时文本(状态.剩余秒, 状态.发送中);
   }
@@ -392,7 +473,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       const 输入 = 元素<HTMLInputElement>(编号);
       if (!输入) continue;
       输入.checked = 值;
-      输入.nextElementSibling?.classList.toggle('勾', 值);
+      同步勾选外观(输入);
     }
   }
 
@@ -416,19 +497,82 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     });
   }
 
-  function 同步卷轴杆(模式: 认证模式): void {
+  function 同步找回步(): void {
     const 卡 = 元素('rz-card');
     if (!卡) return;
+    const 模式 = 状态.模式;
     卡.dataset.认证模式 = 模式;
-    for (const 位置 of ['上', '下'] as const) {
-      const 已有 = 卡.querySelector(`.rz-卷轴-${位置}`);
-      if (模式 !== '找回') { 已有?.remove(); continue; }
-      if (已有) continue;
-      const 杆 = document.createElement('span');
-      杆.className = `rz-卷轴 rz-卷轴-${位置}`;
-      杆.setAttribute('aria-hidden', 'true');
-      卡.appendChild(杆);
+    卡.closest('.rz-wai')?.classList.toggle('窄卡', 模式 === '找回');
+  }
+
+  function 停跳转(): void {
+    window.clearInterval(状态.找回跳转定时);
+    状态.找回跳转定时 = 0;
+    window.clearTimeout(状态.找回提示定时);
+    状态.找回提示定时 = 0;
+  }
+
+  function 置提示(编号: 'rz-reset-tel-hint' | 'rz-reset-code-hint' | 'rz-reset-pwd-hint', 文案: string): void {
+    const 节点 = 元素(编号);
+    if (!节点) return;
+    节点.textContent = 文案;
+    节点.toggleAttribute('hidden', 文案 === '');
+  }
+
+  function 同步找回提示(): void {
+    const 号码错 = !大陆号码合法(状态.找回电话) && (状态.找回失焦 || 状态.找回步骤 === 2);
+    置提示('rz-reset-tel-hint', 号码错 ? 取文本('认证.手机号格式不正确') : '');
+    const 密码错 = 状态.找回密码.length > 0 && !密码字符合法(状态.找回密码);
+    const 两次错 = !密码错 && 状态.找回确认.length > 0 && 状态.找回密码 !== 状态.找回确认;
+    置提示('rz-reset-pwd-hint', 密码错 ? 取文本('认证.密码字符不合法') : 两次错 ? 取文本('认证.两次不一致') : '');
+    if (状态.找回步骤 === 1) 置提示('rz-reset-code-hint', '');
+  }
+
+  function 同步找回(): void {
+    const 完成 = 状态.找回完成;
+    const 二步 = 状态.找回步骤 === 2;
+    元素('rz-reset-steps')?.toggleAttribute('hidden', 完成);
+    元素('rz-reset-flow')?.toggleAttribute('hidden', 完成);
+    元素('rz-reset-done')?.toggleAttribute('hidden', !完成);
+    元素('rz-reset-back')?.toggleAttribute('hidden', 完成);
+    元素('rz-reset-box-1')?.toggleAttribute('hidden', 完成 || 二步);
+    元素('rz-reset-box-2')?.toggleAttribute('hidden', 完成 || !二步);
+    const 步一 = 元素('rz-reset-step-1');
+    const 步二 = 元素('rz-reset-step-2');
+    步一?.classList.toggle('活', !二步);
+    步一?.classList.toggle('过', 二步);
+    步二?.classList.toggle('活', 二步);
+    if (二步) 步二?.setAttribute('aria-current', 'step');
+    else 步二?.removeAttribute('aria-current');
+    if (二步) 步一?.removeAttribute('aria-current');
+    else 步一?.setAttribute('aria-current', 'step');
+    const 说明 = 元素('rz-reset-note');
+    if (说明) 说明.textContent = 取文本(二步 ? '认证.找回提示' : '认证.找回说明');
+    const 电话 = 元素<HTMLInputElement>('rz-reset-tel');
+    if (电话) 电话.readOnly = 二步 && !完成;
+    const 取码钮 = 元素<HTMLButtonElement>('rz-reset-get');
+    if (取码钮) {
+      取码钮.disabled = 状态.发送中 || 状态.剩余秒 > 0 || !大陆号码合法(状态.找回电话);
+      取码钮.setAttribute('aria-busy', 状态.发送中 ? 'true' : 'false');
+      取码钮.textContent = 状态.发送中 ? 取文本('认证.发送中') : 取文本('认证.获取验证码');
     }
+    const 重发钮 = 元素<HTMLButtonElement>('rz-reset-send');
+    if (重发钮) {
+      重发钮.disabled = 状态.发送中 || 状态.剩余秒 > 0;
+      重发钮.setAttribute('aria-busy', 状态.发送中 ? 'true' : 'false');
+      重发钮.textContent = 找回重发文本(状态.剩余秒, 状态.发送中);
+    }
+    const 提交钮 = 元素<HTMLButtonElement>('rz-reset-submit');
+    if (提交钮) {
+      提交钮.disabled = 状态.提交中 || !找回可提交(状态.找回验证码, 状态.找回密码, 状态.找回确认);
+      提交钮.setAttribute('aria-busy', 状态.提交中 ? 'true' : 'false');
+      提交钮.textContent = 状态.提交中 ? 取文本('认证.重置中') : 取文本('认证.重置');
+    }
+    const 上一步钮 = 元素<HTMLButtonElement>('rz-reset-prev');
+    if (上一步钮) 上一步钮.disabled = 状态.提交中;
+    const 计时 = 元素('rz-reset-count');
+    if (计时) 计时.textContent = 找回跳转文本(状态.找回跳转秒);
+    同步找回提示();
   }
 
   function 面板们(): [面板钥匙, HTMLElement | null][] {
@@ -452,15 +596,6 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     注册签?.classList.toggle('活', 注册签活);
     登录签?.setAttribute('aria-selected', 注册签活 ? 'false' : 'true');
     注册签?.setAttribute('aria-selected', 注册签活 ? 'true' : 'false');
-    元素('rz-tabs')?.classList.toggle('注', 注册签活);
-  }
-
-  function 同步脚(模式: 认证模式): void {
-    元素('rz-login-submit')?.toggleAttribute('hidden', 模式 !== '登录');
-    元素('rz-reg-submit')?.toggleAttribute('hidden', 模式 !== '注册');
-    元素('rz-feidalu-submit')?.toggleAttribute('hidden', 模式 !== '非大陆');
-    元素('rz-feidalu-back')?.toggleAttribute('hidden', 模式 !== '非大陆');
-    元素('rz-reset-foot')?.toggleAttribute('hidden', 模式 !== '找回');
   }
 
   function 同步可交互(): void {
@@ -518,7 +653,6 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   function 量卡高(模式: 认证模式): number {
     const 卡 = 元素('rz-card');
     if (!卡) return 0;
-    同步脚(模式);
     for (const [钥匙, 面] of 面板们()) if (面) 面.hidden = 钥匙 !== 模式;
     return 卡.getBoundingClientRect().height;
   }
@@ -573,7 +707,6 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     清错误();
     关闭浮层();
     同步页签(模式);
-    同步脚(模式);
     if (要动画 && 旧面 && 新面 && 卡) {
       const 起高 = 卡.getBoundingClientRect().height;
       const 终高 = 量卡高(模式);
@@ -600,7 +733,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       收尾();
     }
     元素('rz-scroll')?.scrollTo({ top: 0 });
-    同步卷轴杆(模式);
+    同步找回步();
     同步浮动();
     同步提交钮();
     window.requestAnimationFrame(更新滚动条);
@@ -627,6 +760,35 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     钮.title = 取文本(键);
   }
 
+  let 人机过期定时 = 0;
+  let 人机关闭前焦点: HTMLElement | null = null;
+
+  function 清人机过期(): void {
+    window.clearInterval(人机过期定时);
+    人机过期定时 = 0;
+  }
+
+  function 同步人机钮(): void {
+    const 答案 = (元素<HTMLInputElement>('rz-captcha-answer')?.value ?? '').trim().toUpperCase();
+    const 确认 = 元素<HTMLButtonElement>('rz-captcha-submit');
+    if (确认) {
+      确认.disabled = 状态.发送中 || 状态.人机过期 || 状态.人机 === null || !人机答案合法(答案);
+      确认.setAttribute('aria-busy', 状态.发送中 ? 'true' : 'false');
+      确认.textContent = 状态.发送中 ? 取文本('认证.发送中') : 取文本('认证.确认');
+    }
+    const 换钮 = 元素<HTMLButtonElement>('rz-captcha-refresh');
+    if (换钮) 换钮.disabled = 状态.发送中 || 状态.人机过期;
+    元素('rz-captcha-close')?.toggleAttribute('disabled', 状态.发送中);
+    元素('rz-captcha')?.querySelector('.rz-人机')?.setAttribute('aria-busy', 状态.发送中 ? 'true' : 'false');
+  }
+
+  function 置人机错(文案: string): void {
+    const 错 = 元素('rz-captcha-error');
+    if (!错) return;
+    错.textContent = 文案;
+    错.toggleAttribute('hidden', 文案 === '');
+  }
+
   const 区号下拉表 = new Map<面板钥匙, 自绘下拉控制器>();
 
   function 建区号下拉(钥匙: 面板钥匙): void {
@@ -639,11 +801,15 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     });
     const 控件 = 创建自绘下拉({
       编号: `rz-${钥匙}-区号`,
-      皮肤: 'rz-下拉',
+      皮肤: 'rz-区号',
       外部触发器: 引用.区号,
       遮罩: true,
+      动效: false,
+      宽度下限: 区号浮层宽度下限,
+      最大高上限: 区号浮层最高,
+      最多显示: 区号浮层最多项,
       无障碍标签: () => 取文本('认证.区号列表'),
-      取选项: () => 可用.map(项 => ({ 值: 项.区号, 文案: 项.名称 })),
+      取选项: () => 可用.map(项 => ({ 值: 项.区号, 代号: `+${项.区号}`, 文案: 项.中文名 })),
       取值: () => 取值(钥匙, '区号'),
       变更: (选择) => {
         置区号(钥匙, 选择.值);
@@ -692,51 +858,84 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     状态.人机用途 = 用途;
     状态.人机不可用 = false;
     状态.人机 = null;
+    状态.人机过期 = false;
+    状态.人机过期秒 = 0;
     const 模 = 元素('rz-captcha');
-    const 图 = 元素('rz-captcha-img');
+    const 图区 = 元素('rz-captcha-img');
+    const 占位 = 元素('rz-captcha-hold');
+    const 刷新标 = 元素('rz-captcha-loading');
     const 说明 = 元素('rz-captcha-caption');
     const 答案 = 元素<HTMLInputElement>('rz-captcha-answer');
-    const 确认 = 元素<HTMLButtonElement>('rz-captcha-submit');
     const 跳过 = 元素<HTMLButtonElement>('rz-captcha-skip');
     if (!模) return;
+    人机关闭前焦点 = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (答案) 答案.value = '';
-    if (确认) 确认.disabled = true;
     if (跳过) 跳过.hidden = true;
-    if (说明) 说明.textContent = 取文本('认证.人机加载中');
-    图?.replaceChildren();
-    模.hidden = false;
-    模.classList.add('开');
+    if (说明) 说明.textContent = 取文本('认证.人机说明');
+    置人机错('');
+    清人机过期();
+    if (图区) {
+      for (const 旧图 of 图区.querySelectorAll('img')) 旧图.remove();
+      图区.classList.add('加载');
+    }
+    if (占位) {
+      占位.textContent = 取文本('认证.人机加载中');
+      占位.hidden = false;
+    }
+    if (刷新标) 刷新标.hidden = false;
+    同步人机钮();
+    展开浮层(模);
     答案?.focus();
     void 服务.人机挑战(用途).then(挑战 => {
       if (模.hidden) return;
+      图区?.classList.remove('加载');
+      if (刷新标) 刷新标.hidden = true;
       if (!挑战) {
         状态.人机不可用 = true;
-        if (说明) 说明.textContent = 取文本('认证.人机不可用');
+        if (占位) {
+          占位.textContent = 取文本('认证.人机失败');
+          占位.hidden = false;
+        }
         if (跳过) 跳过.hidden = false;
+        同步人机钮();
         return;
       }
       状态.人机 = 挑战;
-      if (图) {
+      if (占位) 占位.hidden = true;
+      if (图区) {
         const 图元素 = document.createElement('img');
         图元素.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(挑战.图形)}`;
         图元素.alt = 取文本('认证.人机');
         图元素.draggable = false;
-        图.replaceChildren(图元素);
+        图区.append(图元素);
       }
-      if (说明) 说明.textContent = 取文本('认证.人机说明').replace('{秒}', String(挑战.有效期秒));
+      状态.人机过期秒 = 挑战.有效期秒;
+      清人机过期();
+      人机过期定时 = window.setInterval(() => {
+        状态.人机过期秒 = Math.max(0, 状态.人机过期秒 - 1);
+        if (状态.人机过期秒 > 0) return;
+        状态.人机过期 = true;
+        清人机过期();
+        置人机错(取文本('认证.人机过期'));
+        同步人机钮();
+      }, 1000);
+      同步人机钮();
     });
   }
 
   function 关人机(): void {
-    const 模 = 元素('rz-captcha');
-    模?.classList.remove('开');
-    if (模) 模.hidden = true;
+    清人机过期();
+    收起浮层(元素('rz-captcha'));
     状态.人机 = null;
+    状态.人机过期 = false;
+    置人机错('');
+    const 回焦 = 人机关闭前焦点;
+    人机关闭前焦点 = null;
+    if (回焦 && 回焦.isConnected) 回焦.focus();
   }
 
   function 人机失败文案(文案: string, 重挑战: boolean): void {
-    const 说明 = 元素('rz-captcha-caption');
-    if (说明) 说明.textContent = 文案;
+    置人机错(文案);
     if (重挑战) 开人机(状态.人机用途);
   }
 
@@ -755,6 +954,16 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
 
   function 发码成功(文案: string): void {
     关人机();
+    if (状态.人机用途 === 'chongZhiMiMa' && 状态.模式 === '找回') {
+      if (状态.找回步骤 === 1) {
+        状态.找回步骤 = 2;
+        状态.找回失焦 = false;
+        同步找回();
+        元素<HTMLInputElement>('rz-reset-code')?.focus();
+      }
+      开始倒计时();
+      return;
+    }
     显示提示(文案 === '' ? 取文本('验证码已发送') : 文案);
     开始倒计时();
   }
@@ -765,9 +974,11 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     const 手机号 = 国际号(状态.人机用途 === 'zhuCe' ? '注册' : '找回');
     if (!手机号) { 关人机(); 显示错误(取文本('认证.手机号格式不正确')); return; }
     if (状态.人机不可用) { await 跳过人机(); return; }
+    if (状态.人机过期) { 人机失败文案(取文本('认证.人机过期'), false); return; }
     if (!状态.人机 || !人机答案合法(答案)) { 人机失败文案(取文本('认证.人机格式'), false); return; }
     状态.发送中 = true;
     同步发码钮(状态.人机用途);
+    同步人机钮();
     const 结果 = await 服务.发送验证码(手机号, 状态.人机用途, { 票据: 状态.人机.票据, 答案 });
     状态.发送中 = false;
     同步发码钮('zhuCe');
@@ -792,6 +1003,14 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
 
   function 发码(用途: 验证码用途): void {
     if (状态.发送中 || 状态.剩余秒 > 0) return;
+    if (用途 === 'chongZhiMiMa') {
+      状态.找回失焦 = true;
+      同步找回();
+      if (!大陆号码合法(状态.找回电话)) {
+        元素<HTMLInputElement>('rz-reset-tel')?.focus();
+        return;
+      }
+    }
     const 手机号 = 国际号(用途 === 'zhuCe' ? '注册' : '找回');
     if (!手机号) { 显示错误(取文本('认证.手机号格式不正确')); return; }
     清错误();
@@ -890,28 +1109,79 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     显示错误(结果.文案, true);
   }
 
-  async function 提交重置(): Promise<void> {
-    if (状态.提交中) return;
-    const 手机号 = 国际号('找回');
-    if (!手机号) { 显示错误(取文本('认证.手机号格式不正确')); return; }
-    if (!验证码合法(状态.找回验证码)) { 显示错误(取文本('认证.验证码六位')); return; }
-    if (状态.找回密码.length === 0) { 显示错误(取文本('认证.密码为空')); return; }
-    if (状态.找回密码 !== 状态.找回确认) { 显示错误(取文本('认证.两次不一致')); return; }
-    清错误();
-    状态.提交中 = true;
-    同步提交钮();
-    const 结果 = await 服务.重置密码({ 手机号, 验证码: 状态.找回验证码, 新密码: 状态.找回密码, 确认密码: 状态.找回确认 });
-    状态.提交中 = false;
-    同步提交钮();
-    if (!结果.成功) { 显示错误(结果.文案, true); return; }
-    状态.登录区号 = 状态.找回区号;
-    状态.登录电话 = 状态.找回电话;
-    const 电话输入 = 元素<HTMLInputElement>('rz-login-tel');
-    if (电话输入) 电话输入.value = 状态.登录电话;
+  function 回登录(): void {
+    停跳转();
+    状态.找回跳转秒 = 0;
+    状态.找回完成 = false;
+    状态.找回步骤 = 1;
+    状态.找回失焦 = false;
+    if (大陆号码合法(状态.找回电话)) {
+      状态.登录区号 = 大陆区号;
+      状态.登录电话 = 状态.找回电话;
+      const 电话输入 = 元素<HTMLInputElement>('rz-login-tel');
+      if (电话输入) 电话输入.value = 状态.登录电话;
+    }
     切面板('登录');
     同步区号钮();
     同步浮动();
-    显示提示(结果.文案);
+    同步提交钮();
+  }
+
+  function 开始跳转(): void {
+    window.clearInterval(状态.找回跳转定时);
+    状态.找回跳转秒 = 找回跳转秒;
+    同步找回();
+    状态.找回跳转定时 = window.setInterval(() => {
+      状态.找回跳转秒 = Math.max(0, 状态.找回跳转秒 - 1);
+      同步找回();
+      if (状态.找回跳转秒 === 0) 回登录();
+    }, 1000);
+  }
+
+  async function 提交重置(): Promise<void> {
+    if (状态.提交中) return;
+    const 手机号 = 国际号('找回');
+    if (!大陆号码合法(状态.找回电话) || !手机号) {
+      状态.找回失焦 = true;
+      同步找回();
+      元素<HTMLInputElement>('rz-reset-tel')?.focus();
+      return;
+    }
+    if (!验证码合法(状态.找回验证码)) {
+      元素<HTMLInputElement>('rz-reset-code')?.focus();
+      return;
+    }
+    if (!找回可提交(状态.找回验证码, 状态.找回密码, 状态.找回确认)) {
+      元素<HTMLInputElement>('rz-reset-pwd')?.focus();
+      return;
+    }
+    清错误();
+    状态.提交中 = true;
+    同步找回();
+    const 结果 = await 服务.重置密码({ 手机号, 验证码: 状态.找回验证码, 新密码: 状态.找回密码, 确认密码: 状态.找回确认 });
+    状态.提交中 = false;
+    if (!结果.成功) {
+      同步找回();
+      置提示('rz-reset-code-hint', 结果.文案);
+      return;
+    }
+    状态.找回验证码 = '';
+    状态.找回密码 = '';
+    状态.找回确认 = '';
+    for (const 编号 of ['rz-reset-code', 'rz-reset-pwd', 'rz-reset-confirm'] as const) {
+      const 输入 = 元素<HTMLInputElement>(编号);
+      if (输入) 输入.value = '';
+    }
+    状态.找回失焦 = false;
+    状态.找回完成 = true;
+    同步浮动();
+    同步找回();
+    开始跳转();
+  }
+
+  function 提交找回(): void {
+    if (状态.找回步骤 === 1) { 发码('chongZhiMiMa'); return; }
+    void 提交重置();
   }
 
   function 打开条款(类型: '用户协议' | '隐私政策'): void {
@@ -930,16 +1200,13 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       正.append(节点);
     }
     身.append(正);
-    模.hidden = false;
-    模.classList.add('开');
+    展开浮层(模);
     身.scrollTop = 0;
     元素('rz-terms-close')?.focus();
   }
 
   function 关条款(): void {
-    const 模 = 元素('rz-terms');
-    模?.classList.remove('开');
-    if (模) 模.hidden = true;
+    收起浮层(元素('rz-terms'));
   }
 
   function 回填记住账号(): void {
@@ -956,20 +1223,28 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
   }
 
   function 清空找回表单(): void {
+    停跳转();
     状态.找回验证码 = '';
     状态.找回密码 = '';
     状态.找回确认 = '';
+    状态.找回步骤 = 1;
+    状态.找回完成 = false;
+    状态.找回失焦 = false;
+    状态.找回跳转秒 = 0;
     for (const 编号 of ['rz-reset-code', 'rz-reset-pwd', 'rz-reset-confirm'] as const) {
       const 输入 = 元素<HTMLInputElement>(编号);
       if (输入) 输入.value = '';
     }
+    置提示('rz-reset-tel-hint', '');
+    置提示('rz-reset-code-hint', '');
+    置提示('rz-reset-pwd-hint', '');
     同步浮动();
   }
 
   function 回填找回电话(): void {
+    状态.找回区号 = 大陆区号;
     const 记住 = 读取记住账号();
-    if (记住 && 状态.账选项.记住账号) {
-      状态.找回区号 = 记住.区号;
+    if (记住 && 状态.账选项.记住账号 && 记住.区号 === 大陆区号) {
       状态.找回电话 = 记住.本地号;
     }
     const 输入 = 元素<HTMLInputElement>('rz-reset-tel');
@@ -1042,20 +1317,32 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     元素('rz-tab-login')?.addEventListener('click', () => 切面板('登录'));
     元素('rz-tab-register')?.addEventListener('click', () => 切面板('注册'));
     元素('rz-forgot')?.addEventListener('click', () => {
-      状态.找回区号 = 状态.登录区号;
-      状态.找回电话 = 状态.登录电话;
+      const 登录号 = 状态.登录区号 === 大陆区号 ? 状态.登录电话 : '';
+      状态.找回区号 = 大陆区号;
+      状态.找回电话 = 登录号;
+      状态.找回失焦 = false;
       const 电话 = 元素<HTMLInputElement>('rz-reset-tel');
       if (电话) 电话.value = 状态.找回电话;
       同步区号钮();
       切面板('找回');
     });
-    元素('rz-reset-back')?.addEventListener('click', () => 切面板('登录'));
+    元素('rz-reset-prev')?.addEventListener('click', () => {
+      状态.找回步骤 = 1;
+      状态.找回失焦 = false;
+      同步找回();
+      元素<HTMLInputElement>('rz-reset-tel')?.focus();
+    });
+    元素('rz-reset-back')?.addEventListener('click', 回登录);
+    元素('rz-reset-tologin')?.addEventListener('click', 回登录);
+    元素<HTMLInputElement>('rz-reset-tel')?.addEventListener('blur', () => {
+      状态.找回失焦 = true;
+      同步找回();
+    });
     元素('rz-reg-quhao')?.addEventListener('click', () => 切面板('非大陆'));
     元素('rz-feidalu-back')?.addEventListener('click', () => 切面板('注册'));
     建区号下拉('登录');
     建区号下拉('非大陆');
-    建区号下拉('找回');
-    for (const [钮编号, 输入编号] of [['rz-login-eye', 'rz-login-pwd'], ['rz-reg-eye', 'rz-reg-pwd'], ['rz-feidalu-eye', 'rz-feidalu-pwd']] as const) {
+    for (const [钮编号, 输入编号] of [['rz-login-eye', 'rz-login-pwd'], ['rz-reg-eye', 'rz-reg-pwd'], ['rz-feidalu-eye', 'rz-feidalu-pwd'], ['rz-reset-eye', 'rz-reset-pwd'], ['rz-reset-eye2', 'rz-reset-confirm']] as const) {
       const 钮 = 元素<HTMLButtonElement>(钮编号);
       const 输入 = 元素<HTMLInputElement>(输入编号);
       钮?.addEventListener('mousedown', event => event.preventDefault());
@@ -1077,8 +1364,8 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
         保存账号选项(状态.账选项, 状态.登录区号, 状态.登录电话);
       });
     }
-    元素('rz-reg-consent')?.addEventListener('change', event => { 状态.同意条款 = (event.target as HTMLInputElement).checked; 同步提交钮(); });
-    元素('rz-feidalu-consent')?.addEventListener('change', event => { 状态.非大陆同意 = (event.target as HTMLInputElement).checked; 同步提交钮(); });
+    元素('rz-reg-consent')?.addEventListener('change', event => { const 输入 = event.target as HTMLInputElement; 状态.同意条款 = 输入.checked; 同步勾选外观(输入); 同步提交钮(); });
+    元素('rz-feidalu-consent')?.addEventListener('change', event => { const 输入 = event.target as HTMLInputElement; 状态.非大陆同意 = 输入.checked; 同步勾选外观(输入); 同步提交钮(); });
     元素('rz-reg-terms')?.addEventListener('click', () => 打开条款('用户协议'));
     元素('rz-reg-privacy')?.addEventListener('click', () => 打开条款('隐私政策'));
     元素('rz-feidalu-terms')?.addEventListener('click', () => 打开条款('用户协议'));
@@ -1091,7 +1378,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     元素('rz-login')?.addEventListener('submit', event => { event.preventDefault(); void 提交登录(); });
     元素('rz-register')?.addEventListener('submit', event => { event.preventDefault(); void 提交注册(); });
     元素('rz-feidalu')?.addEventListener('submit', event => { event.preventDefault(); void 提交注册(); });
-    元素('rz-reset')?.addEventListener('submit', event => { event.preventDefault(); void 提交重置(); });
+    元素('rz-reset')?.addEventListener('submit', event => { event.preventDefault(); 提交找回(); });
     元素('rz-error-retry')?.addEventListener('click', () => {
       if (状态.模式 === '登录') void 提交登录();
       else if (状态.模式 === '注册' || 状态.模式 === '非大陆') void 提交注册();
@@ -1100,20 +1387,37 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
     元素('rz-error-close')?.addEventListener('click', 清错误);
     元素('rz-captcha-close')?.addEventListener('click', 关人机);
     元素('rz-captcha-refresh')?.addEventListener('click', () => 开人机(状态.人机用途));
-    元素('rz-captcha-submit')?.addEventListener('click', () => void 提交人机());
     元素('rz-captcha-skip')?.addEventListener('click', () => void 跳过人机());
-    元素('rz-captcha-img')?.addEventListener('click', () => 开人机(状态.人机用途));
+    const 换一张 = (): void => { if (!状态.发送中) 开人机(状态.人机用途); };
+    元素('rz-captcha-img')?.addEventListener('click', 换一张);
+    元素('rz-captcha-img')?.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      换一张();
+    });
+    元素('rz-captcha-form')?.addEventListener('submit', event => { event.preventDefault(); void 提交人机(); });
+    元素('rz-captcha')?.addEventListener('pointerdown', event => {
+      if (event.target !== 元素('rz-captcha')) return;
+      event.preventDefault();
+      关人机();
+    });
+    元素('rz-captcha')?.addEventListener('keydown', event => {
+      if (event.key !== 'Tab') return;
+      const 模 = 元素('rz-captcha');
+      if (!模) return;
+      const 可焦 = [...模.querySelectorAll<HTMLElement>('button, input, [tabindex]:not([tabindex="-1"])')].filter(节点 => !节点.hasAttribute('disabled') && !节点.hidden);
+      if (可焦.length === 0) return;
+      const 首 = 可焦[0];
+      const 末 = 可焦[可焦.length - 1];
+      const 当前 = document.activeElement;
+      if (event.shiftKey && 当前 === 首) { event.preventDefault(); 末.focus(); return; }
+      if (!event.shiftKey && 当前 === 末) { event.preventDefault(); 首.focus(); }
+    });
     元素<HTMLInputElement>('rz-captcha-answer')?.addEventListener('input', event => {
       const 输入 = event.target as HTMLInputElement;
       const 净化 = 输入.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 人机答案长度);
       if (输入.value !== 净化) 输入.value = 净化;
-      const 钮 = 元素<HTMLButtonElement>('rz-captcha-submit');
-      if (钮) 钮.disabled = !人机答案合法(净化);
-    });
-    元素<HTMLInputElement>('rz-captcha-answer')?.addEventListener('keydown', event => {
-      if (event.key !== 'Enter') return;
-      event.preventDefault();
-      void 提交人机();
+      同步人机钮();
     });
      for (const [编号, 值] of [['rz-character-lucia', 'lucia'], ['rz-character-jason', 'jason']] as const) {
       元素(编号)?.addEventListener('click', () => {
@@ -1130,6 +1434,7 @@ export function 挂载认证卡片(服务: 认证服务, 选项: 认证卡片选
       if (!状态.已开 || event.key !== 'Escape') return;
       if (元素('rz-terms')?.classList.contains('开')) { 关条款(); return; }
       if (元素('rz-captcha')?.classList.contains('开')) { 关人机(); return; }
+      if (元素('rz-terms')?.classList.contains('收') || 元素('rz-captcha')?.classList.contains('收')) { return; }
       if (有展开下拉() || 元素('rz-calendar-pop')) { 关闭浮层(); return; }
       event.preventDefault();
       event.stopPropagation();

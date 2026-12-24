@@ -1,18 +1,15 @@
-import { 取街块, 取分区, 取岛屿边界纵坐标 } from './城市配置.js';
+import { 取街块, 取分区, 洛克里奇公园范围 } from './城市配置.js';
+import { 离岸距离米 } from './世界配置.js';
 import { 位置哈希 } from './随机.js';
 import { 品种区域权重 } from '../../../shared/domain/植被图谱.js';
+import { 植被图谱序, 植被图谱表, 取共享品种, 图谱品种区域权重, 区域树种表, 图谱品种数 } from './植被图谱.js';
 
 const 海滨离岸米 = 130;
 const 码头离岸米 = 320;
 
-const 商业分区 = new Set([
-  'midtown', 'billionaires_row', 'garment', 'murray_hill', 'flatiron', 'nomad',
-  'chelsea', 'west_chelsea', 'hudson_yards', 'turtle_bay', 'gramercy', 'stuy_town',
-  'soho', 'little_italy', 'civic_center', 'fidi', 'tribeca', 'chinatown',
-  'lower_east_side', 'hudson_square'
-]);
+const 商业分区 = new Set(['Downtown', 'Little Haiti', 'Vice Port 港区', 'La Perle 与 Salton', 'Stockyard', 'Tequesta', '运河区与离岸岛链', 'Peacock Bay 与 Bayside']);
 
-const 郊区分区 = new Set(['harlem', 'east_harlem', 'morningside']);
+const 郊区分区 = new Set(['机场北郊', 'Little Cuba', 'Rockridge', 'Vice Beach 海滨', 'Ocean Beach']);
 
 const 区域品种表 = Object.freeze({
   海滨: Object.freeze(['椰枣棕榈', '王棕', '榕树']),
@@ -32,22 +29,59 @@ function 邻接公园(x, z) {
 }
 
 function 判定植被区域(x, z, 街块) {
-  const 岸 = 取岛屿边界纵坐标(z);
-  const 离岸 = Math.min(Math.abs(x - 岸.westX), Math.abs(x - 岸.eastX));
+  const 离岸 = 离岸距离米(x, z);
   if (离岸 < 海滨离岸米) return '海滨';
   const 分区 = 取分区(x, z);
-  if (分区 === 'central_park' || (街块 && 街块.park > 0.6) || 邻接公园(x, z)) return '公园';
+  const 公园边 = 16;
+  const 近公园 = x > 洛克里奇公园范围.minX - 公园边 && x < 洛克里奇公园范围.maxX + 公园边 && z > 洛克里奇公园范围.minZ - 公园边 && z < 洛克里奇公园范围.maxZ + 公园边;
+  if (近公园 || (街块 && 街块.park > 0.6) || 邻接公园(x, z)) return '公园';
   if (离岸 < 码头离岸米 && !商业分区.has(分区) && !郊区分区.has(分区)) return '码头';
   if (商业分区.has(分区)) return '商业';
   if (郊区分区.has(分区)) return '郊区';
   return '住宅';
 }
 
+const 图谱区域id = '罪恶都市';
+
+const 区域图谱品种表 = Object.freeze(Object.fromEntries(Object.keys(区域品种表).map(区域 => [
+  区域,
+  Object.freeze((区域树种表[图谱区域id] ?? []).filter(名 => 区域品种表[区域].includes(取共享品种(名))))
+])));
+
+function 图谱权重(名) {
+  let 和 = 0;
+  for (const 图谱名 of 植被图谱序) {
+    if (取共享品种(图谱名) !== 名) continue;
+    和 += 图谱品种区域权重(图谱名, 图谱区域id);
+  }
+  return 和;
+}
+
 function 取区域品种(区域, 掷点) {
   const 名表 = 区域品种表[区域] ?? 区域品种表.住宅;
   let 总 = 0;
   const 权重们 = 名表.map(名 => {
-    const 权 = Math.max(0, Number(品种区域权重(名, 区域)) || 0);
+    const 图谱权 = 图谱权重(名);
+    const 权 = 图谱权 > 0 ? 图谱权 : Math.max(0, Number(品种区域权重(名, 区域)) || 0);
+    总 += 权;
+    return 权;
+  });
+  if (总 <= 0) return 名表[0];
+  const 点 = Math.min(0.999999, Math.max(0, Number(掷点) || 0)) * 总;
+  let 余 = 点;
+  for (let i = 0; i < 名表.length; i += 1) {
+    余 -= 权重们[i];
+    if (余 <= 0) return 名表[i];
+  }
+  return 名表[名表.length - 1];
+}
+
+function 取区域图谱品种(区域, 掷点) {
+  const 名表 = 区域图谱品种表[区域] ?? 区域图谱品种表.住宅;
+  if (!名表.length) return 植被图谱序[0];
+  let 总 = 0;
+  const 权重们 = 名表.map(名 => {
+    const 权 = 图谱品种区域权重(名, 图谱区域id);
     总 += 权;
     return 权;
   });
@@ -142,4 +176,4 @@ function 布放街道树木(points, existingSites, isClear) {
   return sites;
 }
 
-export { 布放街道树木, 判定植被区域, 取区域品种, 区域品种表 };
+export { 布放街道树木, 判定植被区域, 取区域品种, 区域品种表, 区域图谱品种表, 取区域图谱品种, 植被图谱表, 图谱品种数 };

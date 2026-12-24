@@ -235,7 +235,8 @@ test('键位与输入设置_原生select清零并走共用下拉原语', () => {
   }
   assert.ok(键位源码.includes("from './自绘下拉.js'"));
   assert.ok(输入源码.includes("from './自绘下拉.js'"));
-  assert.ok(反馈源码.includes("from './自绘下拉.js'"));
+  assert.ok(反馈源码.includes("import('./控件/控件下拉.vue')"), '意见反馈必须走控件下拉');
+  assert.equal(反馈源码.includes('创建自绘下拉'), false, '意见反馈不得再走自绘下拉');
   assert.ok(键位源码.includes('建选择行'));
   assert.ok(原语源码.includes('export function 创建自绘下拉'));
 });

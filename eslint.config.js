@@ -1,8 +1,11 @@
 import tseslint from 'typescript-eslint';
+import pluginVue from 'eslint-plugin-vue';
+import vueParser from 'vue-eslint-parser';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'SlopNewYork/**', 'Leonida/**', '临时文件/**', 'data/**', 'public/models/decoders/**'] },
+  { ignores: ['dist/**', 'node_modules/**', '临时文件/**', 'data/**', 'public/models/decoders/**'] },
   ...tseslint.configs.recommended,
+  ...pluginVue.configs['flat/recommended'].map(配置 => ({ ...配置, files: ['**/*.vue'] })),
   {
     files: ['**/*.js', '**/*.mjs'],
     rules: { 'no-unused-vars': ['error', { argsIgnorePattern: '^_' }], 'no-undef': 'off' }
@@ -10,6 +13,20 @@ export default tseslint.config(
   {
     files: ['**/*.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off', '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }] }
+  },
+  {
+    files: ['**/*.vue'],
+    languageOptions: {
+      parser: vueParser,
+      parserOptions: { parser: tseslint.parser, extraFileExtensions: ['.vue'], sourceType: 'module', ecmaVersion: 'latest' }
+    },
+    rules: {
+      'vue/multi-word-component-names': 'off',
+      'vue/require-default-prop': 'off',
+      'vue/max-attributes-per-line': 'off',
+      'vue/singleline-html-element-content-newline': 'off',
+      'vue/html-self-closing': 'off'
+    }
   },
   {
     files: ['scripts/**/*.mjs'],

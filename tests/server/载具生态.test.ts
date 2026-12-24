@@ -71,6 +71,9 @@ test('储物_他人占用载具时不能打开', () => {
   就位(房间, 'p1', 车.position);
   就位(房间, 'p2', 车.position);
   assert.equal(房间.动作('p1', 'enter', 'car-1'), true);
+  assert.equal(甲.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  for (let 序 = 0; 序 < 24; 序 += 1) 房间.推进(0.05);
+  assert.equal(甲.vehicleId, 'car-1', '上车编排结束才坐进载具');
   甲.物品栏 = { 槽: [{ 物品id: 'food', 数量: 3 }], 修订: 1 };
   assert.equal(房间.动作('p2', 'storage:open', 'car-1'), false);
   assert.equal(房间.动作拒绝信息('p2')?.码, 'STORAGE_OCCUPIED');
@@ -98,6 +101,9 @@ test('储物_载具摧毁时未被查看的余货掉到地面', () => {
   const 车 = 内部载具(房间, 'car-1');
   就位(房间, 'p1', 车.position);
   房间.动作('p1', 'enter', 'car-1');
+  assert.equal(玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+  for (let 序 = 0; 序 < 24; 序 += 1) 房间.推进(0.05);
+  assert.equal(玩家.vehicleId, 'car-1', '上车编排结束才坐进载具');
   房间.动作('p1', 'storage:open', 'car-1');
   assert.equal(房间.动作('p1', 'storage:put', 'food', 5), true);
   玩家.物品栏 = { 槽: [{ 物品id: 'food', 数量: 10 }], 修订: 2 };

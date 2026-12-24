@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import {
   通知通道清单, 通知通道英文名, 可关闭通道清单, 反馈类别清单, 反馈定义表,
   默认通知偏好, 归一化通知偏好, 通知偏好存储键, 命中标记档位, 命中标记档表,
-  反馈档位预算表, 取反馈预算, 投递反馈, 反馈差异项, 是玩法反馈, 反馈帧预算占比,
-  type 反馈类别, type 通知偏好
+  反馈档位预算表, 取反馈预算, 投递反馈, 反馈差异项, 是玩法反馈, 轻冲击适用, 反馈帧预算占比,
+  反馈载体清单, 反馈直出模块表, 取反馈音效种类,
+  type 反馈类别, type 通知偏好, type 反馈载体
 } from '../../shared/domain/反馈编排.js';
 import { 档位目标帧时间 } from '../../shared/domain/性能预算.js';
 import { 解析画质档位 } from '../../shared/domain/画质档.js';
@@ -153,25 +154,36 @@ test('画质分档_low与medium不突破性能预算_high可全开', () => {
     assert.ok(占用毫秒 <= 档位目标帧时间(档位) * 反馈帧预算占比 + 1e-9, 档位 + ' 反馈占用 ' + 占用毫秒);
     assert.ok(预算.顿帧毫秒上限 <= 90, 档位);
   }
-  assert.equal(取反馈预算('low').允许顿帧, false);
+  assert.equal(取反馈预算('low').允许顿帧, true);
   assert.equal(取反馈预算('low').允许镜头冲击, false);
   assert.equal(取反馈预算('low').世界投影上限, 0);
-  assert.equal(取反馈预算('medium').允许镜头冲击, false);
+  assert.equal(取反馈预算('low').顿帧毫秒上限, 45);
+  assert.equal(取反馈预算('medium').允许顿帧, true);
+  assert.equal(取反馈预算('medium').允许镜头冲击, true);
+  assert.equal(取反馈预算('medium').世界投影上限, 3);
+  assert.equal(取反馈预算('medium').顿帧毫秒上限, 90);
   assert.equal(取反馈预算('high').允许顿帧, true);
   assert.equal(取反馈预算('high').允许镜头冲击, true);
   assert.ok(取反馈预算('high').顿帧毫秒上限 >= 90);
-  assert.equal(取反馈预算('low').顿帧毫秒上限, 0);
   assert.deepEqual(Object.keys(反馈档位预算表).sort(), ['high', 'low', 'medium']);
 });
 
-test('投递反馈_low档去掉世界投影与顿帧_high档保留', () => {
+test('投递反馈_low档去掉世界投影与镜头冲击_medium与high保留', () => {
   const 高 = 投递反馈({ 类别: '轻击命中', 档位: 'high' });
   assert.equal(高?.顿帧毫秒, 反馈定义表.轻击命中.顿帧毫秒);
   assert.equal(高?.锚点, 反馈定义表.轻击命中.锚点);
+  const 中 = 投递反馈({ 类别: '轻击命中', 档位: 'medium' });
+  assert.equal(中?.顿帧毫秒, 反馈定义表.轻击命中.顿帧毫秒);
+  assert.equal(中?.镜头.震动, 反馈定义表.轻击命中.镜头.震动);
   const 低 = 投递反馈({ 类别: '轻击命中', 档位: 'low' });
-  assert.equal(低?.顿帧毫秒, 0);
+  assert.equal(低?.顿帧毫秒, 40);
   assert.equal(低?.镜头.震动, 0);
   assert.equal(低?.镜头.方向冲击, false);
+  const 低投影 = 投递反馈({ 类别: '收藏发现', 档位: 'low' });
+  assert.equal(低投影?.锚点, '目标屏幕位置');
+  assert.equal(低投影?.镜头.震动, 0);
+  const 中投影 = 投递反馈({ 类别: '收藏发现', 档位: 'medium' });
+  assert.equal(中投影?.锚点, '世界点投影');
 });
 
 test('减少动效_关闭顿帧与镜头冲击但保留通道与形状', () => {
@@ -196,4 +208,104 @@ test('静态断言_领域层不出现game-toast横幅写入', () => {
     if (文本.includes('game-toast')) 违规.push(文件);
   }
   assert.deepEqual(违规, [], '领域层不得写入单一横幅槽位');
+});
+
+test('抢车成功_轻镜头冲击在medium与high档保留_low档与减少动效清零', () => {
+  assert.equal(反馈定义表.抢车成功.轻镜头冲击, true);
+  assert.equal(反馈定义表.轻击命中.轻镜头冲击, false);
+  const 中 = 投递反馈({ 类别: '抢车成功', 档位: 'medium' });
+  assert.ok(中);
+  assert.equal(中?.轻镜头冲击, true);
+  assert.equal(中?.镜头.震动, 0.22);
+  assert.equal(中?.镜头.缩放, 0.03);
+  assert.equal(中?.镜头.方向冲击, true);
+  const 高 = 投递反馈({ 类别: '抢车成功', 档位: 'high' });
+  assert.equal(高?.镜头.震动, 0.22);
+  assert.equal(高?.镜头.缩放, 0.03);
+  const 低 = 投递反馈({ 类别: '抢车成功', 档位: 'low' });
+  assert.ok(低);
+  assert.equal(低?.镜头.震动, 0);
+  assert.equal(低?.镜头.缩放, 0);
+  assert.equal(低?.镜头.方向冲击, false);
+  const 减 = 投递反馈({ 类别: '抢车成功', 档位: 'high', 减少动效: true });
+  assert.ok(减);
+  assert.equal(减?.镜头.震动, 0);
+  assert.equal(减?.镜头.缩放, 0);
+  assert.equal(减?.镜头.方向冲击, false);
+  const 轻中 = 投递反馈({ 类别: '轻击命中', 档位: 'medium' });
+  assert.equal(轻中?.镜头.震动, 0.12);
+  assert.equal(轻中?.镜头.缩放, 0);
+});
+
+test('轻冲击适用_仅抢车成功与被拽下车_处决与撞击类不叠加', () => {
+  assert.equal(轻冲击适用('抢车成功'), true);
+  assert.equal(轻冲击适用('被拽下车'), true);
+  for (const 类别 of ['处决', '重击命中', '击倒', '轻击命中', '受击', '被格挡', '完美格挡', '上车', '下车', '任务', '系统错误'] as const) {
+    assert.equal(轻冲击适用(类别), false, `${类别} 不得走轻冲击`);
+  }
+  assert.equal(轻冲击适用(undefined), false);
+  assert.equal(轻冲击适用('未知类别'), false);
+});
+
+test('反馈定义_载体映射对齐K6分类表_直出类别有归属', () => {
+  const 期望: Record<反馈类别, 反馈载体> = {
+    轻击命中: '世界锚定',
+    重击命中: '世界锚定',
+    击倒: '世界锚定',
+    被格挡: '世界锚定',
+    完美格挡: '世界锚定',
+    反击窗口: '帮助卡',
+    处决: '世界锚定',
+    被擒: '世界锚定',
+    挣脱: '世界锚定',
+    被拽下车: '无',
+    抢车成功: '无',
+    上车: '无',
+    下车: '无',
+    受击: '世界锚定',
+    拾取: '右上微列表',
+    任务: '右上微列表',
+    上下文提示: '帮助卡',
+    笔记弹窗: '结算卡',
+    系统错误: '系统通知条',
+    任务开始: '标题卡',
+    任务完成: '结算卡',
+    任务失败: '结算卡',
+    任务目标变化: '专用HUD',
+    通缉变化: '小地图脉冲',
+    区域变化: '小地图脉冲',
+    篮球进度: '专用HUD',
+    抢劫进度: '世界锚定',
+    收藏发现: '世界锚定',
+    玩法结算: '结算卡',
+    社交邀请: '手机横幅',
+    成就解锁: '成就角标',
+    手机短信: '手机横幅',
+    彩蛋支线: '帮助卡'
+  };
+  for (const 类别 of 反馈类别清单) assert.equal(反馈定义表[类别].载体, 期望[类别], 类别);
+  for (const 载体 of 反馈载体清单) assert.ok(反馈类别清单.some(类别 => 反馈定义表[类别].载体 === 载体), 载体);
+  assert.deepEqual(Object.keys(反馈直出模块表).sort(), ['任务开始', '任务完成', '任务失败', '任务目标变化', '社交邀请', '成就解锁', '手机短信'].sort());
+  for (const [类别, 模块] of Object.entries(反馈直出模块表)) assert.ok(类别 && 模块, 类别);
+});
+
+test('反馈定义_时长震动与音效对齐K6返工口径', () => {
+  assert.equal(反馈定义表.重击命中.载体时长毫秒, 200);
+  assert.equal(反馈定义表.被擒.载体时长毫秒, 300);
+  assert.equal(反馈定义表.挣脱.载体时长毫秒, 300);
+  assert.equal(反馈定义表.完美格挡.镜头.震动, 0.4);
+  assert.equal(反馈定义表.被拽下车.镜头.震动, 0.22);
+  assert.equal(反馈定义表.玩法结算.载体时长毫秒, 2400);
+  assert.equal(反馈定义表.收藏发现.载体时长毫秒, 1600);
+  assert.equal(反馈定义表.抢劫进度.载体时长毫秒, 1400);
+  assert.equal(反馈定义表.篮球进度.载体时长毫秒, 0);
+  assert.equal(反馈定义表.成就解锁.载体时长毫秒, 3000);
+  assert.equal(反馈定义表.任务失败.载体时长毫秒, 3200);
+  assert.equal(反馈定义表.彩蛋支线.载体时长毫秒, 5000);
+  assert.equal(反馈定义表.彩蛋支线.通道, '帮助文本');
+  assert.equal(反馈定义表.抢劫进度.通道, '帮助文本');
+  assert.equal(反馈定义表.收藏发现.通道, '帮助文本');
+  assert.equal(反馈定义表.篮球进度.载体, '专用HUD');
+  assert.equal(取反馈音效种类('item.collect'), 'signal');
+  assert.equal(取反馈音效种类('item.pickup'), 'pickup');
 });

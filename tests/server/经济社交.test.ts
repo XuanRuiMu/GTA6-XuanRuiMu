@@ -5,6 +5,7 @@ import { 解析客户端消息 } from '../../shared/protocol/消息协议.js';
 import { 转账参数 } from '../../shared/domain/转账领域.js';
 import { 队伍参数 } from '../../shared/domain/队伍领域.js';
 import { 按编号取锚点 } from '../../shared/domain/地点注册表.js';
+import { 按任务取绑定 } from '../../shared/domain/任务地点绑定.js';
 
 function 建房(玩家们: Array<[string, string]>): 世界房间 {
   const 房间 = new 世界房间();
@@ -117,7 +118,7 @@ test('经济社交_转账流水条数与方向正确', () => {
 test('经济社交_已完成任务可重玩且进度彻底归零', () => {
   const 房间 = new 世界房间();
   const 玩家 = 房间.加入('a', '甲', { cash: 500, missionProgress: { donGone: 1 }, 任务步骤: { donGone: 2 } });
-  const 锚点 = 按编号取锚点('zhuZhai09')!;
+  const 锚点 = 按编号取锚点(按任务取绑定('donGone')!.get(3)!)!;
   玩家.position = { x: 锚点.x, y: 0, z: 锚点.z };
   房间.快照('a');
   推进秒(房间, 0.2);
@@ -137,8 +138,9 @@ test('经济社交_重玩奖励按系数发放且低于首次', () => {
   const 房间 = new 世界房间();
   const 玩家 = 房间.加入('a', '甲', { cash: 500, missionProgress: { donGone: 1 }, 任务步骤: { donGone: 2 } });
   const 乙 = 房间.加入('b', '乙', null);
-  const 交互锚点 = 按编号取锚点('zhuZhai08')!;
-  const 到达锚点 = 按编号取锚点('zhuZhai09')!;
+  const 绑定 = 按任务取绑定('donGone')!;
+  const 交互锚点 = 按编号取锚点(绑定.get(1)!)!;
+  const 到达锚点 = 按编号取锚点(绑定.get(3)!)!;
   玩家.position = { x: 到达锚点.x, y: 0, z: 到达锚点.z };
   房间.快照('a');
   推进秒(房间, 0.2);

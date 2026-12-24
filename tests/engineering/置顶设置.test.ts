@@ -1,13 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { 读界面源 } from '../helpers/界面源.js';
 
 const 项目根 = new URL('../../', import.meta.url);
 const 读 = (相对: string): string => readFileSync(new URL(相对, 项目根), 'utf8');
 const 页面 = 读('index.html');
+const 暂停面板 = 读('client/ui/界面/暂停/暂停面板.vue');
 const 入口样式 = 读('client/ui/入口.css');
 const 设置样式 = 读('client/ui/设置与引导.css');
 const 设置源码 = 读('client/ui/设置与引导.ts');
+const 显示页 = 读('client/ui/界面/设置/设置页-显示.vue');
 const 指向源码 = 读('client/ui/设置入口.ts');
 const 中文表: Record<string, string> = (await import('../../client/locales/zh-CN.js')).文本 as unknown as Record<string, string>;
 const 英文表: Record<string, string> = (await import('../../client/locales/en-US.js')).文本 as unknown as Record<string, string>;
@@ -88,14 +91,17 @@ function 安装环境() {
 test('置顶齿轮_页面节点在 HUD 之外且带对话框语义', () => {
   const 齿轮位 = 页面.indexOf('id="设置齿轮"');
   assert.ok(齿轮位 > 0, '缺少置顶齿轮节点');
-  assert.ok(齿轮位 > 页面.indexOf('id="hud-carry"'), '齿轮必须脱离 HUD 容器');
-  assert.ok(齿轮位 > 页面.indexOf('id="fullmap-modal"'), '齿轮必须在所有面板节点之后');
+  assert.ok(读界面源().includes('id="hud-carry"'), 'hud-carry 必须迁入玩家状态.vue');
+  assert.ok(齿轮位 < 页面.indexOf('id="app"'), '齿轮必须在静态壳且位于 #app 之前');
+  assert.ok(读界面源().includes('id="fullmap-modal"'), '#fullmap-modal 必须由同步 全图.vue 托管');
+  assert.equal(页面.includes('id="fullmap-modal"'), false, 'index.html 不得再保留已迁 #fullmap-modal');
+  assert.ok(页面.indexOf('id="hud-layers"') > 0 && 齿轮位 > 页面.indexOf('id="hud-layers"'), '齿轮必须在静态面板节点之后');
   const 片段 = 页面.slice(齿轮位, 齿轮位 + 400);
   assert.ok(片段.includes('置顶设置齿轮'), '缺少置顶类');
   assert.ok(片段.includes('aria-haspopup="dialog"'));
   assert.ok(片段.includes('data-i18n-aria="界面.设置"'));
-  assert.ok(页面.includes('id="pause-settings-open"'), '官方暂停菜单需保留设置入口（置顶齿轮可并存）');
-  assert.ok(页面.includes('id="pause-tab-settings"'), '暂停设置入口要有自己的页签');
+  assert.ok(暂停面板.includes('id="pause-settings-open"'), '官方暂停菜单需保留设置入口（置顶齿轮可并存）');
+  assert.ok(暂停面板.includes('id="pause-tab-settings"'), '暂停设置入口要有自己的页签');
 });
 
 test('置顶齿轮_样式固定右上角且高于一切界面并随拍照模式隐藏', () => {
@@ -109,7 +115,19 @@ test('置顶齿轮_样式固定右上角且高于一切界面并随拍照模式�
   assert.ok(界面层级.置顶齿轮 > 界面层级.竖屏闸门);
   assert.ok(界面层级.置顶齿轮 > 界面层级.认证);
   assert.ok(入口样式.includes('body.拍照模式 .置顶设置齿轮 { display: none !important; }'));
-  assert.ok(入口样式.includes('body > .hud-top-stack { padding-right:'));
+  assert.ok(入口样式.includes('#app > .hud-top-stack { padding-right:'));
+  assert.ok(入口样式.includes('body.touch-enabled #app > .hud-top-stack { padding-right:'));
+});
+
+test('置顶齿轮_交互态与减少动效走令牌', () => {
+  assert.ok(/\.置顶设置齿轮:hover\s*\{[^}]*var\(--外观-面-149\)/.test(入口样式), 'hover 走外观令牌');
+  assert.ok(/\.设置齿轮:active\s*\{[^}]*var\(--外观-面-149\)/.test(入口样式), 'active 走外观令牌');
+  assert.ok(/\.设置齿轮:focus-visible\s*\{[^}]*var\(--外观-焦点环\)/.test(入口样式), '焦点环走外观焦点环令牌');
+  assert.ok(/\.设置齿轮:disabled\s*\{[^}]*opacity/.test(入口样式), '缺 disabled 态');
+  assert.ok(/html\[data-reduce-motion='reduce'\][^{]*\.设置齿轮[^{]*\{[^}]*transition:\s*none/.test(入口样式), '减少动效必须关掉齿轮过渡');
+  const 齿轮块 = 入口样式.slice(入口样式.indexOf('.设置齿轮 {'), 入口样式.indexOf('}', 入口样式.indexOf('.设置齿轮 {')));
+  assert.match(齿轮块, /width:\s*44px/);
+  assert.match(齿轮块, /height:\s*44px/);
 });
 
 test('设置面板_三个操作按钮与窗口模式下拉只走桌面壳接口', () => {
@@ -122,7 +140,7 @@ test('设置面板_三个操作按钮与窗口模式下拉只走桌面壳接口'
   assert.ok(设置源码.includes('设置模式'));
   assert.ok(设置源码.includes('取模式'));
   assert.ok(设置源码.includes('模式表'));
-  assert.ok(设置源码.includes("'settings-window-mode'"));
+  assert.ok(显示页.includes('settings-window-mode'));
   assert.ok(设置样式.includes('.settings-action'));
   for (const 键 of ['设置.操作.返回', '设置.操作.主页', '设置.操作.撤销', '设置.窗口模式', '设置.窗口模式.全屏', '设置.窗口模式.无边框', '设置.窗口模式.窗口化']) {
     assert.ok(中文表[键], `缺少中文 ${键}`);
@@ -132,11 +150,13 @@ test('设置面板_三个操作按钮与窗口模式下拉只走桌面壳接口'
   }
 });
 
-test('设置入口_历史守卫让返回键只开关设置而不退出页面', () => {
+test('设置入口_历史守卫让返回键只开关面板而不退出页面', () => {
   assert.ok(指向源码.includes("window.addEventListener('popstate'"));
   assert.ok(指向源码.includes('history.pushState({ 里奥尼达守卫: 1 }'));
   assert.ok(指向源码.includes("是按下(事件, '暂停')"));
   assert.ok(指向源码.includes("detail: 'open-settings'"));
+  assert.ok(指向源码.includes('export function 打开暂停面板(): void'));
+  assert.ok(指向源码.includes("window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: true }))"));
   assert.ok(指向源码.includes("classList.contains('拍照模式')"));
   assert.ok(指向源码.includes("classList.contains('loading-game')"));
   const 环境 = 安装环境();
@@ -146,7 +166,7 @@ test('设置入口_历史守卫让返回键只开关设置而不退出页面', (
     assert.equal(环境.历史.推入[0] && (环境.历史.推入[0] as { 里奥尼达守卫?: number }).里奥尼达守卫, 1);
 
     环境.齿轮.click();
-    assert.deepEqual(环境.事件记录.at(-1), { type: 'leonida:settings', detail: 'settings' });
+    assert.deepEqual(环境.事件记录.at(-1), { type: 'leonida:pause-request', detail: true });
 
     环境.设置面板.classList.remove('hidden');
     环境.窗口.dispatchEvent({ type: 'popstate' });
@@ -155,7 +175,7 @@ test('设置入口_历史守卫让返回键只开关设置而不退出页面', (
     assert.equal(环境.取刷新(), 0, '返回键不得刷新页面');
 
     环境.窗口.dispatchEvent({ type: 'popstate' });
-    assert.deepEqual(环境.事件记录.at(-1), { type: 'leonida:settings', detail: 'settings' });
+    assert.deepEqual(环境.事件记录.at(-1), { type: 'leonida:pause-request', detail: true });
     assert.equal(环境.设置面板.classList.contains('hidden'), true, '设置入口只负责发事件，打开由面板自己处理');
   } finally {
     环境.还原();
@@ -192,35 +212,36 @@ test('置顶设置_三个按钮各自生效且撤销只在关闭之后可用', (
   }
 });
 
-test('置顶设置_Esc 无面板时打开设置，有面板时交给面板自己关', () => {
+test('置顶设置_Esc 无面板时打开暂停面板，有面板时交给面板自己关', () => {
   const 环境 = 安装环境();
   try {
     设置入口.安装设置入口();
     环境.入口屏.classList.add('hidden');
     const ESC = { type: 'keydown', code: 'Escape', target: { tagName: 'BODY' }, preventDefault: () => {}, stopImmediatePropagation: () => {} };
     环境.窗口.dispatchEvent(ESC);
-    assert.deepEqual(环境.事件记录.at(-1), { type: 'leonida:settings', detail: 'settings' });
+    assert.deepEqual(环境.事件记录.at(-1), { type: 'leonida:pause-request', detail: true });
 
     环境.设置面板.classList.remove('hidden');
-    const 条数 = 环境.事件记录.filter(项 => 项.type === 'leonida:settings').length;
+    const 条数 = 环境.事件记录.filter(项 => 项.type === 'leonida:pause-request').length;
     环境.窗口.dispatchEvent(ESC);
-    assert.equal(环境.事件记录.filter(项 => 项.type === 'leonida:settings').length, 条数, '面板打开时 Esc 不再向上重复开面板');
+    assert.equal(环境.事件记录.filter(项 => 项.type === 'leonida:pause-request').length, 条数, '面板打开时 Esc 不再向上重复开暂停面板');
+    assert.equal(环境.事件记录.filter(项 => 项.type === 'leonida:settings').length, 0, 'Esc 不再直接打开设置面板');
   } finally {
     环境.还原();
   }
 });
 
-test('置顶设置_入口层或认证层可见时Esc不开设置盖在上面', () => {
+test('置顶设置_入口层或认证层可见时Esc不开暂停面板盖在上面', () => {
   const 环境 = 安装环境();
   try {
     设置入口.安装设置入口();
     const ESC = { type: 'keydown', code: 'Escape', target: { tagName: 'BODY' }, preventDefault: () => {}, stopImmediatePropagation: () => {} };
     环境.窗口.dispatchEvent(ESC);
-    assert.equal(环境.事件记录.filter(项 => 项.type === 'leonida:settings').length, 0, '入口层可见时 Esc 不得打开设置');
+    assert.equal(环境.事件记录.filter(项 => 项.type === 'leonida:pause-request').length, 0, '入口层可见时 Esc 不得打开暂停面板');
     环境.入口屏.classList.add('hidden');
     环境.事件记录.length = 0;
     环境.窗口.dispatchEvent(ESC);
-    assert.deepEqual(环境.事件记录.at(-1), { type: 'leonida:settings', detail: 'settings' }, '入口层隐藏后 Esc 才打开设置');
+    assert.deepEqual(环境.事件记录.at(-1), { type: 'leonida:pause-request', detail: true }, '入口层隐藏后 Esc 才打开暂停面板');
   } finally {
     环境.还原();
   }

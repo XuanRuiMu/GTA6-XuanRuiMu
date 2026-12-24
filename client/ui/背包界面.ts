@@ -111,7 +111,7 @@ export class 背包界面 {
     const 储物栏 = document.createElement('section');
     储物栏.className = 'inventory-storage hidden';
     储物栏.dataset.storage = '1';
-    Object.assign(储物栏.style, { marginTop: '10px', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.14)' });
+    Object.assign(储物栏.style, { marginTop: '10px', paddingTop: '8px', borderTop: '1px solid color-mix(in srgb, var(--外观-字-44) 14%, transparent)' });
     头部.append(标题, 容量);
     卡.append(头部, 栅格, 提示, 储物栏);
     根.appendChild(卡);
@@ -145,7 +145,7 @@ export class 背包界面 {
     按钮.type = 'button';
     按钮.className = 'inventory-storage-action';
     按钮.textContent = 文字;
-    Object.assign(按钮.style, { border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.08)', color: '#eaf2ff', borderRadius: '6px', padding: '1px 8px', fontSize: '11px', cursor: 'pointer' });
+    Object.assign(按钮.style, { border: '1px solid color-mix(in srgb, var(--外观-字-44) 18%, transparent)', background: 'color-mix(in srgb, var(--外观-字-44) 8%, transparent)', color: 'var(--外观-字-44)', borderRadius: '6px', padding: '1px 8px', fontSize: '11px', cursor: 'pointer' });
     按钮.addEventListener('click', 点击);
     return 按钮;
   }
@@ -165,7 +165,7 @@ export class 背包界面 {
     const 容量 = document.createElement('span');
     容量.className = 'inventory-storage-capacity';
     容量.textContent = 数据.容量文本;
-    Object.assign(容量.style, { display: 'block', marginBottom: '6px', fontSize: '11px', color: '#9fb2c6' });
+    Object.assign(容量.style, { display: 'block', marginBottom: '6px', fontSize: '11px', color: 'color-mix(in srgb, var(--外观-字-45) 70%, transparent)' });
     栏.append(标题, 容量);
     for (const 项 of 数据.槽) {
       if (!项 || typeof 项.物品id !== 'string' || !(项.数量 > 0)) continue;
@@ -186,7 +186,7 @@ export class 背包界面 {
       const 行 = document.createElement('div');
       行.className = 'inventory-storage-row';
       行.dataset.storageSelected = 选中.物品id;
-      Object.assign(行.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', fontSize: '12px', padding: '4px 0 0', borderTop: '1px solid rgba(255,255,255,0.1)' });
+      Object.assign(行.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', fontSize: '12px', padding: '4px 0 0', borderTop: '1px solid color-mix(in srgb, var(--外观-字-44) 10%, transparent)' });
       const 名 = document.createElement('span');
       名.textContent = 取文本('物品.存入选中').replace('{名}', 背包格视图(选中)?.名称 ?? 选中.物品id);
       行.appendChild(名);

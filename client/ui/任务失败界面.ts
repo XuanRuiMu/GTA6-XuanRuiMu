@@ -124,6 +124,7 @@ export class 任务失败界面 {
   private readonly 死亡原因节点 = document.getElementById('death-reason');
   private readonly 死亡重试 = document.getElementById('death-retry') as HTMLButtonElement | null;
   private readonly 死亡跳过 = document.getElementById('death-skip') as HTMLButtonElement | null;
+  private readonly 复活按钮 = document.getElementById('respawn-button') as HTMLButtonElement | null;
   private readonly 按钮表: HTMLButtonElement[] = [];
   private 选中 = 0;
   private 就绪 = false;
@@ -211,6 +212,9 @@ export class 任务失败界面 {
     if (!编号) return;
     this.死亡提交(编号);
   };
+  private readonly 复活点击 = () => {
+    复活玩家();
+  };
 
   启动(): void {
     if (this.选项容器 && this.按钮表.length === 0) {
@@ -229,6 +233,7 @@ export class 任务失败界面 {
       if (!按钮) continue;
       按钮.addEventListener('click', this.死亡点击);
     }
+    this.复活按钮?.addEventListener('click', this.复活点击);
     this.刷新死亡选项(null);
     window.addEventListener('leonida:world-event', this.世界事件);
     window.addEventListener('leonida:missions', this.任务更新);
@@ -240,6 +245,7 @@ export class 任务失败界面 {
     this.待显示 = null;
     for (const 按钮 of this.按钮表) 按钮.removeEventListener('click', this.选项点击);
     for (const 按钮 of [this.死亡重试, this.死亡跳过]) 按钮?.removeEventListener('click', this.死亡点击);
+    this.复活按钮?.removeEventListener('click', this.复活点击);
     window.removeEventListener('leonida:world-event', this.世界事件);
     window.removeEventListener('leonida:missions', this.任务更新);
     window.removeEventListener('keydown', this.按键, true);

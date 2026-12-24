@@ -19,7 +19,7 @@ import {
 } from 'three/tsl';
 import {
   岛屿边界,
-  取岛屿边界纵坐标,
+  取岸线边界纵坐标,
   滨水码头表
 } from './城市配置.js';
 import { 创建动态水面材质, 创建沙滩材质, 城市统一量 } from './TSL材质.js';
@@ -65,7 +65,7 @@ function 建立岸线采样() {
   const 起 = 岛屿边界.minZ - 岸线外扩米;
   const 止 = 岛屿边界.maxZ + 岸线外扩米;
   for (let z = 起; z <= 止; z += 岸线采样间距米) {
-    const 界 = 取岛屿边界纵坐标(Math.max(岛屿边界.minZ, Math.min(岛屿边界.maxZ, z)));
+    const 界 = 取岸线边界纵坐标(Math.max(岛屿边界.minZ, Math.min(岛屿边界.maxZ, z)));
     西.push([z, 界.westX]);
     东.push([z, 界.eastX]);
   }
@@ -155,7 +155,7 @@ export function 构建沙滩带(岸线) {
     for (let 行 = 0; 行 <= 纵段; 行++) {
       const z = 岛屿边界.minZ + 行 * 沙滩纵段米;
       if (z > 岛屿边界.maxZ) break;
-      const 岸 = 取岛屿边界纵坐标(z);
+      const 岸 = 取岸线边界纵坐标(z);
       const 采样 = 侧 === 'west' ? 岸线?.西 : 岸线?.东;
       const 基X = 岸线横坐标(采样, z, 侧 === 'west' ? 岸.westX : 岸.eastX);
       if (!沙滩是否可铺(z)) continue;

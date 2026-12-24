@@ -6,6 +6,7 @@ import { 判定通缉星态, 空识别, 写入识别 } from '../../shared/domain
 import { 动作表 } from '../../client/input/动作.js';
 import { 世界交互按键 } from '../../client/world/js/按键配置.js';
 import { 文本 as 中文 } from '../../client/locales/zh-CN.js';
+import { 读界面源 } from '../helpers/界面源.js';
 
 test('交互提示_步行态只认当前帧的载具编号', () => {
   assert.equal(本地交互提示({ vehicleId: null, 可登车: true }).载具?.文本, 中文['交互.进入载具']);
@@ -144,8 +145,24 @@ test('通缉星与状态条_样式钉住十六比九小地图与官方星几何'
   assert.equal(取令牌('--HUD-体力色'), '#6be2cc');
   assert.equal(取令牌('--HUD-专注色'), '#a384f8');
   assert.equal(取令牌('--HUD-状态条段隙'), '0px');
-  const 星列 = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const 星列 = 读界面源('client/ui/界面/HUD/通缉HUD.vue');
+  assert.ok(星列.includes('id="wanted-hud"'), '通缉HUD 必须包含 #wanted-hud');
   assert.ok(星列.indexOf('id="wanted-stars"') < 星列.indexOf('id="hud-money"'), '通缉星行必须排在金钱行之上');
+  const 玩家状态 = 读界面源('client/ui/界面/HUD/玩家状态.vue');
+  assert.equal(玩家状态.includes('id="wanted-stars"'), false, '玩家状态不得含 wanted-stars');
+  assert.equal(玩家状态.includes('id="hud-money"'), false, '玩家状态不得含 hud-money');
+});
+
+test('通缉星脉冲_抢车成功一次性缩放且减少动效禁用', () => {
+  const 样式 = readFileSync(new URL('../../client/ui/实机HUD.css', import.meta.url), 'utf8');
+  const 脉冲块 = 样式.slice(样式.indexOf('.wanted-star.wanted-star-pulse {'), 样式.indexOf('}', 样式.indexOf('.wanted-star.wanted-star-pulse {')));
+  assert.match(脉冲块, /animation: wanted-pulse .6s ease-out 1;/);
+  assert.match(脉冲块, /transform-box: fill-box;/);
+  assert.ok(样式.includes('@keyframes wanted-pulse {'));
+  assert.ok(样式.includes('35% { transform: scale(1.45); filter: brightness(1.8); }'));
+  assert.ok(样式.includes('@media (prefers-reduced-motion: reduce)'));
+  assert.ok(样式.includes('.wanted-star.wanted-star-pulse { animation: none; }'));
+  assert.ok(样式.includes('[data-reduce-motion="reduce"] .wanted-star.wanted-star-pulse { animation: none; }'));
 });
 
 test('HUD淡出_静止八秒后整块变透明且与纯净视图共存', () => {

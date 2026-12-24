@@ -29,20 +29,25 @@ function 收集脚本(目录: string, 结果: string[] = []): string[] {
     let 态;
     try { 态 = statSync(全); } catch { continue; }
     if (态.isDirectory()) 收集脚本(全, 结果);
-    else if (/\.(ts|js|mjs|html)$/.test(名)) 结果.push(全);
+    else if (/\.(ts|js|mjs|html|vue)$/.test(名)) 结果.push(全);
   }
   return 结果;
 }
 
 type 运行时命中 = { 文件: string; 行: number; 写法: string; 代码: string };
 
+function 遮蔽样式块(源: string): string {
+  return 源.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, 片段 => 片段.replace(/[^\n]/g, ' '));
+}
+
 function 扫运行时写死行高(源: string, 文件 = '（内存样本）'): 运行时命中[] {
+  const 扫描源 = 文件.endsWith('.vue') ? 遮蔽样式块(源) : 源;
   const 命中: 运行时命中[] = [];
   for (const 写法 of 写死行高的写法表) {
     const 正则 = new RegExp(写法.正则.source, `${写法.正则.flags.replace(/g/g, '')}g`);
     let 匹: RegExpExecArray | null;
-    while ((匹 = 正则.exec(源))) {
-      命中.push({ 文件, 行: 源.slice(0, 匹.index).split('\n').length, 写法: 写法.名, 代码: 匹[0].slice(0, 90) });
+    while ((匹 = 正则.exec(扫描源))) {
+      命中.push({ 文件, 行: 扫描源.slice(0, 匹.index).split('\n').length, 写法: 写法.名, 代码: 匹[0].slice(0, 90) });
       if (匹.index === 正则.lastIndex) 正则.lastIndex += 1;
     }
   }
@@ -65,6 +70,29 @@ test('运行时行高审计_脚本里没有写死的 px 行高', () => {
   const 命中 = 文件表.flatMap(文件 => 扫运行时写死行高(readFileSync(文件, 'utf8'), 文件.slice(项目根.length)));
   assert.equal(命中.length, 0, `命中 ${命中.length} 处：\n${命中清单(命中)}`);
   assert.ok(文件表.length >= 100, `只扫到 ${文件表.length} 个脚本，扫描范围可能漏了`);
+  assert.ok(文件表.some(文件 => 文件.endsWith('.vue')), '收集脚本必须纳入 .vue 文件');
+});
+
+test('运行时行高审计_vue模板与脚本写死行高都能抓到并剥离样式块', () => {
+  const 坏组件 = [
+    '<template>',
+    '  <div style="line-height: 13px">x</div>',
+    '</template>',
+    '<script setup lang="ts">',
+    "const 样式 = { lineHeight: '20px' };",
+    '</script>',
+    '<style>',
+    '.甲 { line-height: 12px; }',
+    '</style>',
+    ''
+  ].join('\n');
+  const 命中 = 扫运行时写死行高(坏组件, '坏组件.vue');
+  const 行集 = [...new Set(命中.map(项 => 项.行))].sort((甲, 乙) => 甲 - 乙);
+  assert.deepEqual(行集, [2, 5], 命中清单(命中));
+  const 清单 = 命中清单(命中);
+  assert.match(清单, /坏组件\.vue:2\t/);
+  assert.match(清单, /坏组件\.vue:5\t/);
+  assert.ok(!清单.includes(':8\t'), '样式块里的 px 行高归字号行盒审计，不该由运行时审计重复报');
 });
 
 test('运行时行高审计_兜底判据抓得到五种写死写法并指名行号', () => {
@@ -90,9 +118,9 @@ test('运行时行高审计_ui-scale 抬高根字号后消费侧没有写死行�
   assert.ok(设置源.includes('应用文字缩放(this.文字缩放)'), '设置面板进场要应用文字缩放');
   assert.ok(设置源.includes('保存文字缩放(缩放)'), '设置面板改档位要立刻写回并应用文字缩放');
 
-  const 消费文件 = ['client/styles/css/style.css', 'client/ui/设置与引导.css']
+  const 消费文件 = ['client/ui/设置与引导.css', 'client/ui/实机HUD.css']
     .filter(路径 => 读(路径).includes('var(--ui-scale'));
-  assert.deepEqual(消费文件, ['client/styles/css/style.css', 'client/ui/设置与引导.css'], '消费 --ui-scale 的样式文件变了，审计范围要跟着改');
+  assert.deepEqual(消费文件, ['client/ui/设置与引导.css', 'client/ui/实机HUD.css'], '消费 --ui-scale 的样式文件变了，审计范围要跟着改');
 
   for (const 路径 of 消费文件) {
     const 结果 = 扫描样式文本(读(路径), 路径);
@@ -133,7 +161,7 @@ test('运行时行高审计_字幕字号变量后面不是 px 行盒且改成 px
 test('运行时行高审计_认证假字号只读钉住', () => {
   const 令牌 = 读('client/ui/认证令牌.css');
   assert.match(令牌, /--认证-假字号:\s*12px;/, '浮起字段名字号令牌被改动');
-  assert.match(令牌, /--认证-浮标行高:\s*1\.08;/, '浮起字段名行高不是无单位比值');
+  assert.match(令牌, /--认证-浮标行高:\s*1\.0833;/, '浮起字段名行高必须是 12px 字号的 13px 行盒（无单位比值）');
   const 卡片 = 读('client/ui/认证卡片.css');
   const 块 = 取规则块(卡片, '.rz-组.有值 .rz-浮,\n.rz-组:has(.rz-域:focus) .rz-浮,\n.rz-组.上浮 .rz-浮');
   assert.match(块, /font-size:\s*var\(--认证-假字号\);/, '消费侧没走令牌');

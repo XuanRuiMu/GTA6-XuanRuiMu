@@ -52,6 +52,25 @@ async function 取玩家(instance: ReturnType<typeof 创建应用>, id: string) 
   throw new Error('玩家未加入房间');
 }
 
+async function 等待落座(instance: ReturnType<typeof 创建应用>, id: string, 载具id: string, 座位: 'driver' | 'passenger') {
+  for (let 次数 = 0; 次数 < 150; 次数++) {
+    const 玩家 = instance.room.玩家.get(id);
+    if (玩家?.vehicleId === 载具id && 玩家.vehicleSeat === 座位) return 玩家;
+    await new Promise(完成 => setTimeout(完成, 20));
+  }
+  throw new Error('上车编排未在预期时间内完成');
+}
+
+async function 等待存档座位(桥: 账号桥, ws: WebSocket, id: string, 载具id: string, 座位: 'driver' | 'passenger') {
+  for (let 次数 = 0; 次数 < 60; 次数++) {
+    ws.send(JSON.stringify({ type: 'session:resume' }));
+    const 存档 = await 桥.读取存档(id) as 玩家存档;
+    if (存档?.载具座位?.载具id === 载具id && 存档.载具座位.座位 === 座位) return 存档;
+    await new Promise(完成 => setTimeout(完成, 100));
+  }
+  throw new Error('载具座位未在预期时间内落库');
+}
+
 test('存档链路_写库读库与重连都保留位置朝向和载具座位', async () => {
   const 桥 = 本地账号桥();
   const 目标位置 = { x: 148.5, y: 0, z: -302.25 };
@@ -219,9 +238,10 @@ test('存档链路_驾驶街面车下线重连仍在驾驶座且库里记了载�
     assert.equal(接管.ok, true);
     const 车id = (接管 as { vehicleId: string }).vehicleId;
     assert.equal(instance.room.动作(用户甲, 'enter', 车id, 0), true);
+    assert.equal(玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+    await 等待落座(instance, 用户甲, 车id, 'driver');
     assert.equal(玩家.vehicleSeat, 'driver');
-    await new Promise(完成 => setTimeout(完成, 1500));
-    const 存档 = await 桥.读取存档(用户甲) as 玩家存档;
+    const 存档 = await 等待存档座位(桥, 首连.ws, 用户甲, 车id, 'driver');
     assert.deepEqual(存档.载具座位, { 载具id: 车id, 座位: 'driver' }, '载具座位必须落库');
     assert.ok(存档.载具位置, '当前载具位置必须落库');
     首连.ws.close();
@@ -254,11 +274,13 @@ test('存档链路_副驾下线重连仍在副驾_驾驶座仍由别人开', asy
     assert.equal(接管.ok, true, `街面接管：${JSON.stringify(接管)}`);
     const 车id = (接管 as { vehicleId: string }).vehicleId;
     assert.equal(instance.room.动作(用户乙, 'enter', 车id, 0), true);
+    await 等待落座(instance, 用户乙, 车id, 'driver');
     甲.position = { x: 0.7, y: 0, z: 0 };
     assert.equal(instance.room.动作(用户甲, 'enter', 车id, 1), true, '两人同乘才能副驾');
+    assert.equal(甲.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
+    await 等待落座(instance, 用户甲, 车id, 'passenger');
     assert.equal(甲.vehicleSeat, 'passenger');
-    await new Promise(完成 => setTimeout(完成, 1500));
-    const 存档 = await 桥.读取存档(用户甲) as 玩家存档;
+    const 存档 = await 等待存档座位(桥, 连甲.ws, 用户甲, 车id, 'passenger');
     assert.deepEqual(存档.载具座位, { 载具id: 车id, 座位: 'passenger' }, '副驾也要落库');
     连甲.ws.close();
     await new Promise(完成 => setTimeout(完成, 500));

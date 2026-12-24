@@ -37,6 +37,10 @@ export function 认证层敞开(): boolean {
   return 认证层编号们.some(元素可见);
 }
 
+export function 打开暂停面板(): void {
+  window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: true }));
+}
+
 export function 打开设置面板(): void {
   window.dispatchEvent(new CustomEvent('leonida:settings', { detail: 'settings' }));
 }
@@ -69,7 +73,7 @@ export function 关闭层(编号: string): boolean {
 export function 恢复层(编号: string): boolean {
   if (编号 === 'settings-panel') { 强制打开设置面板(); return true; }
   if (编号 === 'tutorial-panel') { 打开引导面板(); return true; }
-  if (编号 === 'pause-panel') { window.dispatchEvent(new CustomEvent('leonida:pause-request', { detail: true })); return true; }
+  if (编号 === 'pause-panel') { 打开暂停面板(); return true; }
   if (编号 === 'phone-system') { window.dispatchEvent(new Event('leonida:phone')); return true; }
   if (编号 === 'fullmap-modal') {
     const 地图 = (globalThis as { __game?: { mapSystem?: { toggleFullMap?: (开启: boolean) => void } } }).__game?.mapSystem;
@@ -130,7 +134,7 @@ export function 回到主页(): void {
 }
 
 export function 安装置顶按钮(): void {
-  元('设置齿轮')?.addEventListener('click', 打开设置面板);
+  元('设置齿轮')?.addEventListener('click', 打开暂停面板);
 }
 
 let 守卫生效 = false;
@@ -160,19 +164,33 @@ export function 安装设置入口(): void {
   安装齿轮守卫();
   压守卫();
   window.addEventListener('leonida:world-ready', 压守卫);
+  let 曾锁定 = false;
+  let 最近失焦 = 0;
+  window.addEventListener('blur', () => { 最近失焦 = Date.now(); });
+  document.addEventListener?.('visibilitychange', () => { if (document.visibilityState !== 'visible') 最近失焦 = Date.now(); });
+  document.addEventListener?.('pointerlockchange', () => {
+    const 锁定 = document.pointerLockElement !== null;
+    const 刚解锁 = 曾锁定 && !锁定;
+    曾锁定 = 锁定;
+    if (!刚解锁) return;
+    if (!document.hasFocus() || document.visibilityState !== 'visible') return;
+    if (Date.now() - 最近失焦 < 400) return;
+    if (有面板开() || 认证层敞开()) return;
+    打开暂停面板();
+  });
   window.addEventListener('keydown', 事件 => {
     if (!意图.是按下(事件, '暂停') || 事件.ctrlKey || 事件.metaKey || 事件.altKey) return;
     const 目标 = 事件.target as HTMLElement | null;
     if (目标 && /INPUT|TEXTAREA|SELECT/.test(目标.tagName)) return;
     if (有面板开() || 认证层敞开()) return;
     事件.preventDefault();
-    打开设置面板();
+    打开暂停面板();
   });
   window.addEventListener('popstate', () => {
     if (!守卫生效) { 压守卫(); return; }
     守卫生效 = false;
     if (有面板开()) 返回上一层();
-    else 打开设置面板();
+    else 打开暂停面板();
     压守卫();
   });
 }

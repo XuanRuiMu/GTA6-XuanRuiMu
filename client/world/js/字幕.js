@@ -10,6 +10,19 @@ export const 字幕来源 = { 任务: '任务', 世界: '世界' };
 export const 字幕字号属性 = '--subtitle-font-size';
 export const 字幕背景属性 = 'data-subtitle-background';
 
+const 活动字幕实例 = new Set();
+let 全局字幕监听 = null;
+
+function 确保全局字幕监听() {
+  if (全局字幕监听 || typeof window === 'undefined' || !window.addEventListener) return;
+  全局字幕监听 = (事件) => {
+    const 详情 = 事件?.detail;
+    if (!详情) return;
+    for (const 实例 of 活动字幕实例) 实例.接收临时字幕(详情);
+  };
+  window.addEventListener('leonida:subtitle', 全局字幕监听);
+}
+
 export function 解析字幕外观(根, 设置) {
   const 根字号 = Number.parseFloat(String(根?.style?.getPropertyValue?.(字幕字号属性) ?? ''));
   const 字号 = Number.isFinite(根字号) && 根字号 > 0
@@ -82,6 +95,8 @@ export class 字幕系统 {
   启动() {
     if (this.已启动) return;
     this.已启动 = true;
+    活动字幕实例.add(this);
+    确保全局字幕监听();
     this.退订语言 = 订阅语言变更(() => this.语言变更());
     if (this.窗口?.addEventListener) {
       this.设置监听 = () => {
@@ -101,16 +116,21 @@ export class 字幕系统 {
   }
 
   入队(条目) {
-    if (!条目 || typeof 条目.键 !== 'string' || !条目.键) return null;
+    if (!条目 || typeof 条目 !== 'object') return null;
+    const 原键 = typeof 条目.键 === 'string' ? 条目.键 : '';
+    const 原文 = typeof 条目.文本 === 'string' ? 条目.文本 : '';
+    if (!原键 && !原文) return null;
     this.启动();
     const 来源 = 条目.来源 ?? 字幕来源.任务;
     if (!字幕可见(this.设置, 来源)) return null;
-    const 文本 = typeof 条目.文本 === 'string' && 条目.文本.length > 0 ? 条目.文本 : 取文本(条目.键);
+    const 文本 = 原文.length > 0 ? 原文 : 取文本(原键);
+    if (!文本) return null;
+    const 键 = 原键 || `临时:${文本.slice(0, 24)}`;
     const 音频秒 = Number.isFinite(条目.音频秒)
       ? Number(条目.音频秒)
-      : (this.语音时长 ? this.语音时长(条目.键) : undefined);
+      : (原键 && this.语音时长 ? this.语音时长(原键) : undefined);
     const 规划 = 规划字幕(this.队列, {
-      键: 条目.键,
+      键,
       说话人: 条目.说话人 ?? '',
       优先级: 条目.优先级 && 字幕优先级权重[条目.优先级] !== undefined ? 条目.优先级 : '普通',
       文本,
@@ -118,6 +138,21 @@ export class 字幕系统 {
     }, this.时钟);
     this.队列 = [...规划.队列];
     return 规划.队列[规划.队列.length - 1] ?? null;
+  }
+
+  接收临时字幕(详情) {
+    if (!详情 || typeof 详情 !== 'object') return null;
+    const 正文 = typeof 详情.正文 === 'string' ? 详情.正文 : '';
+    if (!正文) return null;
+    const 持续毫秒 = Number(详情.持续毫秒);
+    return this.入队({
+      键: '',
+      文本: 正文,
+      说话人: typeof 详情.说话人 === 'string' ? 详情.说话人 : '',
+      优先级: '普通',
+      来源: 详情.来源 === 字幕来源.世界 ? 字幕来源.世界 : 字幕来源.任务,
+      音频秒: Number.isFinite(持续毫秒) && 持续毫秒 > 0 ? 持续毫秒 / 1000 : undefined
+    });
   }
 
   入队批(条目表) {
@@ -180,7 +215,7 @@ export class 字幕系统 {
 
   语言变更() {
     this.应用样式();
-    if (this.显示中) {
+    if (this.显示中 && !this.显示中.键.startsWith('临时:')) {
       const 文本 = 取文本(this.显示中.键);
       if (文本) {
         this.显示中 = Object.freeze({ ...this.显示中, 文本 });
@@ -199,6 +234,7 @@ export class 字幕系统 {
   }
 
   销毁() {
+    活动字幕实例.delete(this);
     this.退订语言?.();
     this.退订语言 = null;
     if (this.设置监听) this.窗口?.removeEventListener?.('leonida:subtitle-settings', this.设置监听);

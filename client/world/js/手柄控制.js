@@ -219,7 +219,7 @@ class 手柄控制 {
       return Number.isInteger(键) ? held(键) : false;
     };
     if (edge(0) || edge(1) || edge(2)) window.dispatchEvent(new Event('leonida:gamepad-input'));
-    const toggleMap = 动作边沿('地图'), togglePause = edge(9), closeMap = edge(1), interact = 动作边沿('上车');
+    const toggleMap = 动作边沿('地图'), togglePhone = 动作边沿('手机'), togglePause = edge(9), closeMap = edge(1), interact = 动作边沿('上车');
     const cycleMode = Number(Boolean(edge(5))) - Number(Boolean(edge(4)));
     const cycleCamera = edge(3), recenter = edge(11);
     this.previousButtons = pressed;
@@ -236,6 +236,11 @@ class 手柄控制 {
     if (toggleMap) {
       this.清输入();
       this.callbacks.onToggleMap?.();
+      return;
+    }
+    if (togglePhone) {
+      this.清输入();
+      window.dispatchEvent(new Event('leonida:phone'));
       return;
     }
     if (!this.enabled) {

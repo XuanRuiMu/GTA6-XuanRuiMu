@@ -6,7 +6,7 @@ export const 大陆手机号长度 = 11;
 const 大陆手机号式 = /^1[3-9]\d{9}$/;
 const 主区号国: Record<string, CountryCode> = { '1': 'US', '7': 'RU', '39': 'IT', '44': 'GB', '47': 'NO', '61': 'AU', '212': 'MA', '262': 'RE', '290': 'SH', '358': 'FI', '590': 'GP', '599': 'CW' };
 
-export type 区号选项 = { 区号: string; 国家: string; 名称: string };
+export type 区号选项 = { 区号: string; 国家: string; 名称: string; 中文名: string };
 export type 记住账号 = { 区号: string; 本地号: string };
 export type 账号选项 = { 记住账号: boolean; 记住密码: boolean; 自动登录: boolean };
 export type 登录凭据 = { token: string; refreshToken?: string; refreshTokenId?: string };
@@ -62,7 +62,7 @@ export const 区号列表: readonly 区号选项[] = (() => {
       const 主国 = 主区号国[项.区号];
       组.sort((甲, 乙) => (甲.国家 === 主国 ? 0 : 1) - (乙.国家 === 主国 ? 0 : 1) || 比名(甲.中文名, 乙.中文名));
     }
-    for (const 成员 of 组) 结果.push({ 区号: 成员.区号, 国家: 成员.国家, 名称: `${成员.中文名} +${成员.区号}` });
+    for (const 成员 of 组) 结果.push({ 区号: 成员.区号, 国家: 成员.国家, 名称: `${成员.中文名} +${成员.区号}`, 中文名: 成员.中文名 });
   }
   return 结果;
 })();

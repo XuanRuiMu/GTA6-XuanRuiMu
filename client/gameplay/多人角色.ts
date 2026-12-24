@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { 角色资源实例 } from './角色资源实例.js';
 import { 清洗动作 } from '../../shared/domain/角色动作.js';
 import { 建执行条目 } from '../world/js/反馈执行器.js';
+import { 概念车锚点, 取座位锚点, 规范化座位 } from '../../shared/domain/载具锚点.js';
 
 type 编排详情 = { payload?: Record<string, unknown>; actorId?: string; targetId?: string; 到达毫秒?: number };
 type 远端编排 = { 片段: string; 起手毫秒: number; 结束毫秒: number; 相位: number };
@@ -9,6 +10,11 @@ type 远端编排 = { 片段: string; 起手毫秒: number; 结束毫秒: number
 const 最大角色数 = 31;
 const 可见距离 = 220;
 const 颜色 = { lucia: 0xf45a9d, jason: 0x62d6d1 };
+const 身体材质表 = Object.freeze({
+  lucia: new THREE.MeshStandardNodeMaterial({ color: 颜色.lucia, roughness: 0.72 }),
+  jason: new THREE.MeshStandardNodeMaterial({ color: 颜色.jason, roughness: 0.72 })
+});
+const 头部材质 = new THREE.MeshStandardNodeMaterial({ color: 0xd9a47c, roughness: 0.85 });
 type 玩家 = { id: string; displayName?: unknown; position?: { x?: number; y?: number; z?: number }; heading?: number; character?: unknown; vehicleId?: unknown; vehicleSeat?: unknown; alive?: boolean; action?: unknown; actionSpeed?: unknown };
 type 角色 = { group: THREE.Group; body: THREE.Mesh; head: THREE.Mesh; label: THREE.Sprite; target: THREE.Vector3; heading: number; character: string; labelTexture: THREE.CanvasTexture; 资源: 角色资源实例; 速度: number; 已加载: boolean };
 
@@ -48,10 +54,10 @@ private readonly 挥手 = (event: Event) => {
     for (let index = 0; index < 最大角色数; index++) {
       const group = new THREE.Group();
       const 资源 = new 角色资源实例();
-      const material = new THREE.MeshStandardNodeMaterial({ color: 颜色.lucia, roughness: 0.72 });
+      const material = 身体材质表.lucia;
       const body = new THREE.Mesh(this.几何, material);
       body.position.y = 0.85;
-      const head = new THREE.Mesh(this.头部几何, new THREE.MeshStandardNodeMaterial({ color: 0xd9a47c, roughness: 0.85 }));
+      const head = new THREE.Mesh(this.头部几何, 头部材质);
       head.position.y = 1.62;
       const labelTexture = this.创建标签('PLAYER');
       const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthTest: false }));
@@ -69,20 +75,28 @@ private readonly 挥手 = (event: Event) => {
     for (const raw of 玩家列表) {
       if (!raw || typeof raw !== 'object') continue;
       const player = raw as 玩家;
-      if (typeof player.id !== 'string' || player.id === 自己ID || !player.position || player.vehicleId && player.vehicleSeat !== 'passenger') continue;
+      if (typeof player.id !== 'string' || player.id === 自己ID || !player.position) continue;
       有效.add(player.id);
       const 目标 = this.目标向量.set(Number(player.position.x) || 0, Number(player.position.y) || 0, Number(player.position.z) || 0);
-      if (player.alive === false || 目标.distanceToSquared(this.相机位置) >= 可见距离 * 可见距离) {
+      const 可见 = player.alive === false ? false : 目标.distanceToSquared(this.相机位置) < 可见距离 * 可见距离;
+      if (!可见) {
         const 现有 = this.角色映射.get(player.id);
         if (现有) 现有.group.visible = false;
         continue;
       }
       const role = this.取得角色(player.id, player.displayName, player.character);
-      role.target.copy(目标);
       role.heading = Number(player.heading) || 0;
+      if (player.vehicleId) {
+        const 座 = 取座位锚点(概念车锚点, player.vehicleSeat);
+        const 右x = Math.cos(role.heading), 右z = -Math.sin(role.heading);
+        const 前x = Math.sin(role.heading), 前z = Math.cos(role.heading);
+        目标.x += 右x * 座.侧移米 + 前x * 座.前后米;
+        目标.z += 右z * 座.侧移米 + 前z * 座.前后米;
+      }
+      role.target.copy(目标);
       role.group.visible = role.已加载;
       const dx = role.target.x - role.group.position.x, dz = role.target.z - role.group.position.z;
-      role.速度 = Math.min(8, Math.hypot(dx, dz) / Math.max(dt, 1 / 60));
+      role.速度 = Math.min(8, Math.hypot(dx, dz) / Math.max(dt, 1 / 240));
       role.资源.设置距离(role.target.distanceTo(this.相机位置));
       const 编排 = this.编排.get(player.id);
       const 编排生效 = 编排 && Number.isFinite(编排.结束毫秒);
@@ -90,8 +104,11 @@ private readonly 挥手 = (event: Event) => {
         编排.相位 = Math.max(0, Math.min(1, (performance.now() - 编排.起手毫秒) / Math.max(1, 编排.结束毫秒 - 编排.起手毫秒)));
         if (performance.now() >= 编排.结束毫秒) this.编排.delete(player.id);
       }
-      if (编排生效 && 编排) role.资源.更新(dt, role.速度, 编排.片段, 0, 编排.相位);
-      else role.资源.更新(dt, role.速度, typeof player.action === 'string' ? 清洗动作(player.action) : '');
+      const 座位键 = player.vehicleId ? 规范化座位(player.vehicleSeat) : undefined;
+      const 车内动作 = player.vehicleId ? (座位键 === 'driver' ? 'vehicleDrive' : 'vehiclePassenger') : '';
+      const 动作 = 车内动作 || (typeof player.action === 'string' ? 清洗动作(player.action) : '');
+      if (编排生效 && 编排) role.资源.更新(dt, role.速度, 编排.片段, 0, 编排.相位, 座位键);
+      else role.资源.更新(dt, role.速度, 动作, 0, undefined, 座位键);
     }
     for (const [id, role] of this.角色映射) if (!有效.has(id)) { role.group.visible = false; this.角色映射.delete(id); this.使用中.delete(this.角色池.indexOf(role)); }
     const 插值 = 1 - Math.exp(-Math.max(0, dt) * 12);
@@ -101,7 +118,7 @@ private readonly 挥手 = (event: Event) => {
     }
   }
   清空(): void { for (const role of this.角色映射.values()) role.group.visible = false; this.角色映射.clear(); this.使用中.clear(); this.编排.clear(); }
-  释放(): void { window.removeEventListener('leonida:remote-wave', this.挥手); window.removeEventListener('leonida:action-started', this.动作启动); window.removeEventListener('leonida:action-resolved', this.动作结算); this.编排.clear(); for (const role of this.角色池) { role.labelTexture.dispose(); (role.label.material as THREE.Material).dispose(); (role.body.material as THREE.Material).dispose(); (role.head.material as THREE.Material).dispose(); role.资源.mixer?.stopAllAction(); role.资源.root.clear(); this.场景.remove(role.group); } this.几何.dispose(); this.头部几何.dispose(); }
+  释放(): void { window.removeEventListener('leonida:remote-wave', this.挥手); window.removeEventListener('leonida:action-started', this.动作启动); window.removeEventListener('leonida:action-resolved', this.动作结算); this.编排.clear(); for (const role of this.角色池) { role.labelTexture.dispose(); (role.label.material as THREE.Material).dispose(); role.资源.mixer?.stopAllAction(); role.资源.root.clear(); this.场景.remove(role.group); } this.几何.dispose(); this.头部几何.dispose(); }
   private 取得角色(id: string, name: unknown, character: unknown): 角色 {
     const existing = this.角色映射.get(id);
     if (existing) return existing;
@@ -124,7 +141,7 @@ private readonly 挥手 = (event: Event) => {
     this.使用中.add(index);
     const 类型 = character === 'jason' ? 'jason' : 'lucia';
     role.character = 类型;
-    (role.body.material as THREE.MeshStandardNodeMaterial).color.setHex(颜色[类型]);
+    role.body.material = 身体材质表[类型];
     role.资源.设置(类型).then(() => {
       let 贴图数 = 0;
       let 网格数 = 0;

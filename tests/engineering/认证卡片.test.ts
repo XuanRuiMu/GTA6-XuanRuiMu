@@ -22,6 +22,30 @@ const 卡片 = await import('../../client/ui/认证卡片.js');
 const 账号 = await import('../../client/ui/账号数据.js');
 const 视口 = await import('../../client/ui/视口高度.js');
 const 日期组件 = await import('../../client/ui/出生日期选择器.js');
+
+const 勾选外观夹具 = {
+  reset(): void {},
+  造() {
+    const 类: string[] = ['rz-框-粉'];
+    const 框 = {
+      类,
+      classList: {
+        toggle(名: string, 开?: boolean): void {
+          const 有 = 类.includes(名);
+          const 应 = 开 ?? !有;
+          if (应 && !有) 类.push(名);
+          if (!应 && 有) 类.splice(类.indexOf(名), 1);
+        }
+      }
+    };
+    const 输入 = {
+      checked: false,
+      框,
+      parentElement: { querySelectorAll: () => [框] }
+    } as unknown as HTMLInputElement & { 框: { 类: string[] } };
+    return 输入;
+  }
+};
 const 滚动条 = await import('../../client/ui/认证滚动条.js');
 const 项目根 = fileURLToPath(new URL('../../', import.meta.url));
 const 读 = (路径: string): string => readFileSync(`${项目根}${路径}`, 'utf8');
@@ -194,7 +218,7 @@ test('高度跟随活动面板_定高只量活动面_切换带高度动画', () 
   assert.ok(定段.includes('卡.style.height = `${目标}px`;'), '定槽高按活动面钉高');
   assert.ok(!源码.includes('Math.max(最高, 量卡高(钥匙))'), '四面板取最大的旧逻辑必须删干净');
   const 量段 = 源码.slice(源码.indexOf('function 量卡高'), 源码.indexOf('function 定槽高'));
-  assert.ok(量段.includes('同步脚(模式);'), '量高必须带上该模式的按钮栏');
+  assert.ok(!量段.includes('同步脚('), '按钮已进表单，量高不再单独同步按钮栏');
   assert.ok(量段.includes('面.hidden = 钥匙 !== 模式;'), '量高时只留一个面，避免竖向叠高');
   const 收段 = 源码.slice(源码.indexOf('function 收尾(): void'), 源码.indexOf('function 过渡毫秒'));
   assert.ok(收段.includes('归高();'), '收尾必须把卡高归位到活动面板');
@@ -284,10 +308,13 @@ test('初始可见面_只有登录一面_页签与脚钮同面', () => {
   assert.ok(/aria-selected="true"/.test(签们[0] as string), '登录签初始 aria-selected=true');
   assert.ok(!/(^|\s)活(?=\s|")/.test(签们[1] as string), '注册签初始未选中');
   assert.ok(/aria-selected="false"/.test(签们[1] as string), '注册签初始 aria-selected=false');
-  for (const [脚编号, 藏] of [['rz-login-submit', false], ['rz-reg-submit', true], ['rz-feidalu-submit', true], ['rz-feidalu-back', true], ['rz-reset-foot', true]] as const) {
-    const 标签 = 标签们(/<(?:button|div)\b[^>]*>/g, `id="${脚编号}"`)[0];
-    assert.ok(标签, `缺元素 ${脚编号}`);
-    assert.equal(藏了(标签), 藏, `${脚编号} 初始${藏 ? '必须隐藏' : '必须可见'}`);
+  assert.ok(!页面.includes('id="rz-reset-foot"'), '找回主按钮已移入面板，页脚不再留空壳');
+  assert.ok(!页面.includes('class="rz-脚"'), '母本主按钮随表单滚动，固定页脚必须删掉');
+  for (const [脚编号, 所属] of [['rz-login-submit', 'rz-login'], ['rz-reg-submit', 'rz-register'], ['rz-feidalu-submit', 'rz-feidalu'], ['rz-feidalu-back', 'rz-feidalu']] as const) {
+    const 起 = 页面.indexOf(`id="${所属}"`);
+    const 止 = 页面.indexOf('</form>', 起);
+    const 位置 = 页面.indexOf(`id="${脚编号}"`);
+    assert.ok(位置 > 起 && 位置 < 止, `${脚编号} 必须落在 ${所属} 表单里（母本随表单滚动）`);
   }
   assert.ok(读('client/ui/认证卡片.ts').includes("打开(模式: 认证模式 = '登录'"), '卡片打开默认落在登录面，与初始可见面一致');
 });
@@ -321,7 +348,7 @@ test('浮动标签_空值收起_有值上浮_聚焦上浮', () => {
   const 令牌 = 读('client/ui/认证令牌.css');
   assert.ok(令牌.includes('--认证-假字号: 12px;'));
   assert.ok(令牌.includes('--认证-浮标上浮: -5px;'));
-  assert.ok(令牌.includes('--认证-浮标行高: 1.08;'));
+  assert.ok(令牌.includes('--认证-浮标行高: 1.0833;'), '母本上浮行盒 13px ÷ 12px');
 });
 
 test('密码可见切换_类型在两种之间来回且不落盘', () => {
@@ -411,19 +438,54 @@ test('人机测试_答案格式门禁_未过不许发送验证码', () => {
   assert.ok(账号源码.includes('?yongTu='));
 });
 
-test('找回密码_校验成对密码并回落到登录面板', () => {
-  assert.equal(卡片.可重置('13800138000', '123456', 'a12345678'), true);
-  assert.equal(卡片.可重置('13800138000', '', 'a12345678'), false);
-  assert.equal(卡片.可重置('13800138000', '123456', ''), false);
-  assert.equal(卡片.可重置('', '123456', 'a12345678'), false);
-  assert.ok(读('client/ui/认证卡片.ts').includes('状态.找回密码 !== 状态.找回确认'));
+test('找回密码_两步向导按母本校验并回落到登录面板', () => {
+  assert.equal(卡片.大陆号码合法('13800138000'), true);
+  assert.equal(卡片.大陆号码合法('23800138000'), false);
+  assert.equal(卡片.大陆号码合法('1380013800'), false);
+  assert.equal(卡片.大陆号码合法('+8613800138000'), false);
+  assert.equal(卡片.密码字符合法('a12345678'), true);
+  assert.equal(卡片.密码字符合法('密码12345'), false, '非 ASCII 字符不算合法密码');
+  assert.equal(卡片.密码字符合法('a'.repeat(73)), false, '超 72 字符不算合法密码');
+  assert.equal(卡片.找回可提交('123456', 'a12345678', 'a12345678'), true);
+  assert.equal(卡片.找回可提交('12345', 'a12345678', 'a12345678'), false, '验证码必须六位');
+  assert.equal(卡片.找回可提交('123456', 'a12345678', 'a12345679'), false, '两次不一致不许提交');
+  assert.equal(卡片.找回重发文本(0, false), 中文表['认证.找回重发']);
+  assert.equal(卡片.找回重发文本(37, false), 中文表['认证.找回重发倒计时'].replace('{秒}', '37'));
+  assert.equal(卡片.找回重发文本(0, true), 中文表['认证.发送中']);
+  assert.equal(卡片.找回跳转文本(0), '');
+  assert.equal(卡片.找回跳转文本(5), 中文表['认证.自动去登录'].replace('{秒}', '5'));
+  assert.equal(卡片.密码字符上限, 72);
+  assert.equal(卡片.找回跳转秒, 8);
   assert.equal(卡片.切换方向('找回', '登录'), '左');
   const 页面 = 读('index.html');
   assert.ok(页面.includes('id="rz-forgot"'));
   assert.ok(页面.includes('id="rz-reset-back"'));
+  for (const 编号 of ['rz-reset-steps', 'rz-reset-step-1', 'rz-reset-step-2', 'rz-reset-box-1', 'rz-reset-box-2', 'rz-reset-tel-hint', 'rz-reset-code-hint', 'rz-reset-pwd-hint', 'rz-reset-done', 'rz-reset-count', 'rz-reset-tologin', 'rz-reset-prev', 'rz-reset-get', 'rz-reset-eye', 'rz-reset-eye2']) {
+    assert.ok(页面.includes(`id="${编号}"`), `缺 ${编号}`);
+  }
+  assert.ok(/<button id="rz-reset-get" class="rz-主钮" type="submit" form="rz-reset"/.test(页面), '第一步主按钮按母本落在面板内提交');
+  assert.ok(/<button id="rz-reset-submit" class="rz-主钮 rz-救交" type="submit" form="rz-reset"/.test(页面), '第二步主按钮与上一步并排');
+  assert.ok(/<ol id="rz-reset-steps" class="rz-救步"[^>]*>/.test(页面), '两步序号条常驻');
+  assert.ok(页面.includes('aria-current="step"'), '当前步必须标 aria-current');
+  assert.ok(/<div id="rz-reset-done" class="rz-救成" role="status" hidden>/.test(页面), '成功页是独立一块，初始隐藏');
   const 源码 = 读('client/ui/认证卡片.ts');
-  assert.ok(源码.includes("切面板('登录');"), '回落到登录面板不再由调用方传方向');
-  assert.ok(源码.includes('认证.两次不一致'));
+  assert.ok(源码.includes('function 提交找回(): void'), '同一表单按步骤分发');
+  assert.ok(源码.includes("if (状态.找回步骤 === 1) { 发码('chongZhiMiMa'); return; }"));
+  assert.ok(源码.includes('开始跳转();') && 源码.includes('找回跳转秒'), '成功页按 8 秒倒计时');
+  assert.ok(源码.includes('function 回登录(): void') && 源码.includes("切面板('登录');"), '回落到登录面板不再由调用方传方向');
+  assert.ok(源码.includes('认证.两次不一致') && 源码.includes('认证.密码字符不合法'));
+  const 中文 = 读('client/locales/zh-CN.ts');
+  const 英文 = 读('client/locales/en-US.ts');
+  for (const 键 of ['认证.找回副标题', '认证.找回步骤', '认证.找回第一步', '认证.找回第二步', '认证.找回提示', '认证.找回重发', '认证.找回重发倒计时', '认证.上一步', '认证.重置成功标题', '认证.重置成功说明', '认证.自动去登录', '认证.去登录', '认证.密码字符不合法']) {
+    assert.ok(中文.includes(`'${键}':`), `中文缺 ${键}`);
+    assert.ok(英文.includes(`'${键}':`), `英文缺 ${键}`);
+  }
+  const 样式 = 读('client/ui/认证卡片.css');
+  for (const 类 of ['.rz-救图', '.rz-救题', '.rz-救步项', '.rz-救序号', '.rz-救说明', '.rz-救提示', '.rz-救上', '.rz-救成题', '.rz-救计时', '.rz-救返回']) {
+    assert.ok(样式.includes(类 + ' {'), `样式缺 ${类}`);
+  }
+  assert.ok(样式.includes("#rz-card[data-认证模式='找回'] .rz-头,"), '找回态收起共用页头与页签');
+  assert.ok(样式.includes('.rz-wai.窄卡 {'), '找回卡按母本收窄');
 });
 
 test('错误带_错误常驻可重试_提示四秒后消失', () => {
@@ -448,9 +510,12 @@ test('窄屏_卡片限高可滚动_可点元素不少于四十四像素', () => 
   assert.ok(/\.rz-ka \{[\s\S]*?max-height: 100%;/.test(卡片样式));
   assert.ok(卡片样式.includes('@media (max-height: 640px)'));
   assert.ok(卡片样式.includes('@media (max-width: 767px)'));
-  assert.ok(卡片样式.includes('@media (max-width: 420px)'));
-  assert.ok(!卡片样式.includes('@media (max-width: 380px)'), '380 档会与外距收窄互相顶撞，必须去掉');
-  assert.ok(/\.rz-wai \{[\s\S]*?padding: 0 clamp\(8px, 3\.4vw, var\(--认证-外横\)\);/.test(卡片样式), '外距必须随视口单调收窄');
+  assert.ok(!卡片样式.includes('@media (max-width: 420px)'), '母本没有 420 断点，内横在 767 以下不再收窄');
+  assert.ok(/@media \(max-width: 380px\) \{\s*\.rz-wai \{\s*padding: 0 8px;\s*\}\s*\}/.test(卡片样式), '母本 380 断点外层留白收到 8px');
+  assert.ok(/\.rz-wai \{[\s\S]*?padding: 0 var\(--认证-外横\);/.test(卡片样式), '桌面外距 32px');
+  assert.ok(/@media \(max-width: 767px\) \{[\s\S]*?\.rz-wai \{\s*padding: 0 16px;\s*\}/.test(卡片样式), '767 档外层留白 16px');
+  assert.ok(/@media \(max-width: 767px\) \{[\s\S]*?\.rz-带 \{\s*padding: 24px 0;\s*\}/.test(卡片样式), '母本移动端整页滚动带 24px');
+  assert.ok(/@media \(max-width: 767px\) \{[\s\S]*?--认证-内横: 16px;/.test(卡片样式), '767 档内横 16px');
   assert.ok(/\.rz-标 \{[\s\S]*?font-size: min\(var\(--认证-卡标题字号\), 6vw\);/.test(卡片样式), '标题在极窄屏按视口缩，避免顶满裁切');
   assert.ok(/\.rz-带 \{[\s\S]*?overflow-y: auto;/.test(卡片样式), '页面级滚动带必须存在');
   assert.ok(/#auth-screen \{[\s\S]*?height: var\(--认证-视口高\);/.test(卡片样式), '视口高度必须只有一个变量源');
@@ -470,15 +535,21 @@ test('窄屏_卡片限高可滚动_可点元素不少于四十四像素', () => 
   assert.ok(卡片样式.includes('.rz-卷外.可滚::after'));
   assert.ok(!卡片样式.includes('.rz-箭'));
   assert.ok(!/position: sticky;\s*bottom:/.test(卡片样式), '提交键不许用 sticky 吸底盖内容');
-  assert.ok(/\.rz-脚 \{[\s\S]*?flex: none;/.test(卡片样式));
+  assert.ok(!卡片样式.includes('.rz-脚'), '固定页脚样式必须删干净');
   assert.ok(/\.rz-卷外 \{[\s\S]*?flex: 1;\s*min-height: 0;/.test(卡片样式));
-  const 脚位置 = 页面.indexOf('class="rz-脚"');
-  assert.ok(脚位置 > 0 && 脚位置 < 页面.indexOf('id="rz-terms"'), '页脚必须在内区之外');
-  assert.ok(脚位置 > 页面.indexOf('</form>'), '页脚不能落在任何表单里面');
-  for (const 编号 of ['rz-login-submit', 'rz-reg-submit', 'rz-reset-submit']) {
+  assert.ok(!页面.includes('class="rz-脚"'), '母本没有固定页脚');
+  for (const [编号, 所属] of [['rz-login-submit', 'rz-login'], ['rz-reg-submit', 'rz-register'], ['rz-feidalu-submit', 'rz-feidalu']] as const) {
+    const 起 = 页面.indexOf(`id="${所属}"`);
     const 位置 = 页面.indexOf(`id="${编号}"`);
-    assert.ok(位置 > 脚位置, `${编号} 必须放在页脚里`);
-    assert.ok(页面.includes(`id="${编号}" class="rz-主钮" type="submit" form=`), `${编号} 要用 form 属性提交`);
+    assert.ok(位置 > 起 && 位置 < 页面.indexOf('</form>', 起), `${编号} 必须在该表单末尾`);
+    assert.ok(页面.includes(`id="${编号}" class="rz-主钮" type="submit"`), `${编号} 要用主钮原语且原生提交`);
+  }
+  const 重设起点 = 页面.indexOf('id="rz-reset"');
+  const 重设终点 = 页面.indexOf('</form>', 重设起点);
+  for (const 编号 of ['rz-reset-get', 'rz-reset-submit']) {
+    const 位置 = 页面.indexOf(`id="${编号}"`);
+    assert.ok(位置 > 重设起点 && 位置 < 重设终点, `${编号} 按母本落在找回面板表单里`);
+    assert.ok(页面.includes(`id="${编号}" class="rz-主钮`), `${编号} 要用主按钮原语`);
   }
 });
 
@@ -511,9 +582,90 @@ test('勾选行_三列栅格按母本对齐且同排不上下叠放', () => {
   assert.ok(段.includes('grid-column: 2 / 4'), '末项要跨后两列居中');
   assert.equal((段.match(/grid-row: 1/g) ?? []).length, 2, '两项必须同排，不许上下叠放');
   const 令牌 = 读('client/ui/认证令牌.css');
-  assert.ok(令牌.includes('--认证-选文缩进: 22px;'));
+  assert.ok(令牌.includes('--认证-签距: 8px;'), '勾选框与文案间距 8px，与母本 --jiange-xiao 同源');
+  assert.ok(/\.rz-选 \{[^}]*gap: var\(--认证-签距\);/.test(样式), '勾选行用 gap 排版，不再靠 padding 补偿');
   assert.ok(令牌.includes('--认证-记上移: -20px;'));
   assert.ok(令牌.includes('--认证-记行距: -12px;'));
+});
+
+test('勾选框_母本原语_0.5s 过渡_蓝粉按勾选次数交替_勾为笔画描出', () => {
+  const 样式 = 读('client/ui/认证卡片.css');
+  const 令牌 = 读('client/ui/认证令牌.css');
+  assert.ok(令牌.includes('--认证-勾选过渡: 500ms;'), '勾选过渡必须与母本同为 0.5s');
+  assert.ok(令牌.includes('--认证-勾选曲线: cubic-bezier(0, 0, 0.58, 1);'), '勾选曲线必须与母本一致');
+  assert.ok(令牌.includes('--认证-勾选圆角: 8px;'), '勾选圆角必须与母本同为 8px');
+  assert.ok(令牌.includes('--认证-勾选边宽: 1.5px;'), '勾选边宽必须与母本同为 1.5px');
+  assert.ok(令牌.includes('--认证-勾选尺寸: 18px;'), '勾选框 18px');
+  const 框段 = 样式.slice(样式.indexOf('.rz-选框 {'), 样式.indexOf('.rz-选框::before'));
+  assert.ok(框段.includes('border: var(--认证-勾选边宽) solid var(--认证-勾选边);'));
+  assert.ok(框段.includes('border-radius: var(--认证-勾选圆角);'));
+  assert.ok(/background-color var\(--认证-勾选过渡\) var\(--认证-勾选曲线\)/.test(框段), '底色过渡走 0.5s 令牌');
+  assert.ok(/border-color var\(--认证-勾选过渡\) var\(--认证-勾选曲线\)/.test(框段), '边色过渡走 0.5s 令牌');
+  assert.ok(样式.includes('.rz-选输入:checked + .rz-框-蓝 {'), '勾选态靠 :checked 生效，解勾即可逆');
+  assert.ok(样式.includes('.rz-选输入:checked + .rz-框-粉 {'));
+  assert.ok(样式.includes('border-color: var(--认证-勾选蓝-边);') && 样式.includes('background: var(--认证-勾选蓝-底);'), '蓝档底/边');
+  assert.ok(样式.includes('border-color: var(--认证-勾选粉-边);') && 样式.includes('background: var(--认证-勾选粉-底);'), '粉档底/边');
+  const 勾段 = 样式.slice(样式.indexOf('.rz-勾 {'), 样式.indexOf('.rz-选文 {'));
+  assert.ok(勾段.includes('opacity: 0;'), '未勾时勾不可见');
+  assert.ok(/transition: opacity var\(--认证-勾选过渡\) var\(--认证-勾选曲线\);/.test(勾段), '勾淡入淡出同为 0.5s');
+  assert.ok(勾段.includes('stroke-dasharray: 1 1;') && 勾段.includes('stroke-dashoffset: 1;'), '勾是描出而非瞬时出现');
+  assert.ok(勾段.includes('stroke-dashoffset: 0;'), '勾选后描到满');
+  assert.ok(样式.includes('.rz-选输入:focus-visible + .rz-选框 {'), '键盘焦点环落在框上');
+  assert.ok(读('index.html').includes('pathLength="1"'), '勾路径按 pathLength 归一，描出才准');
+  const 页面 = 读('index.html');
+  assert.equal((页面.match(/rz-选框 rz-框-粉/g) ?? []).length, 5, '五个勾选框（三个记住项＋两个同意框）统一原语');
+});
+
+test('浮层_进场走母本 flip 分支_退场反向收束后隐藏', () => {
+  const 样式 = 读('client/ui/认证卡片.css');
+  const 源码 = 读('client/ui/认证卡片.ts');
+  const 入段 = 样式.slice(样式.indexOf('@keyframes rz-窗入'), 样式.indexOf('@keyframes rz-遮罩出'));
+  assert.ok(入段.includes('filter: blur(4px);'), '进场起手带 blur(4px)（母本 blur.surface）');
+  assert.ok(入段.includes('perspective(500px) rotateX(-20deg) scale(0.8);'), '进场起手为母本 flip 起手位');
+  assert.ok(入段.includes('transform: perspective(500px) rotateX(0deg) scale(1);'), '进场收正为 flip 正直位');
+  assert.ok(!入段.includes('translateY'), 'flip 分支不得再带位移');
+  assert.ok(样式.includes('animation: rz-窗入 var(--认证-浮动效) var(--认证-浮曲线) both;'), '时长与曲线沿用浮层令牌');
+  const 出段 = 样式.slice(样式.indexOf('@keyframes rz-窗出'), 样式.indexOf('.rz-窗 {', 样式.indexOf('@keyframes rz-窗出')));
+  assert.ok(出段.includes('perspective(500px) rotateX(-20deg) scale(0.8);'), '退场回到同一母本位');
+  assert.ok(样式.includes('.rz-模.收 .rz-窗 {'), '退场动画挂在收束态上');
+  assert.ok(/\.rz-模\.收 \{[^}]*pointer-events: none;/.test(样式), '退场期间不吃点击');
+  assert.ok(源码.includes('function 收起浮层('), '关闭必须先播退场再隐藏');
+  assert.ok(源码.includes("收起浮层(元素('rz-terms'))") && 源码.includes("收起浮层(元素('rz-captcha'))"), '协议与人机都走退场');
+  assert.ok(源码.includes('展开浮层(模);'), '重新打开要清掉收束态与计时器');
+  assert.ok(!/关条款\(\): void \{\s*const 模 = 元素\('rz-terms'\);\s*模\?\.classList\.remove\('开'\);/.test(源码), '不许再瞬隐');
+});
+
+test('减动效_浮层与勾选原语全部关掉过渡与动画', () => {
+  const 样式 = 读('client/ui/认证卡片.css');
+  const 减段 = 样式.slice(样式.indexOf('@media (prefers-reduced-motion: reduce)'));
+  for (const 选择器 of ['.rz-选框', '.rz-勾', '.rz-勾 path', '.rz-窗']) {
+    assert.ok(减段.includes('  ' + 选择器 + ','), `减动效块缺 ${选择器}`);
+  }
+  assert.ok(!样式.includes('.rz-选文::before'), '死选择器必须随旧勾选框一起删掉');
+  const 稿 = 读('client/ui/认证卡片.ts');
+  assert.ok(稿.includes('if (!动效允许()) {'), '减动效下浮层直接隐藏，不排退场');
+});
+
+test('勾选外观_奇数勾选走蓝档_偶数走粉档_重复同步不会多加次数', () => {
+  勾选外观夹具.reset();
+  const 输入 = 勾选外观夹具.造();
+  assert.deepEqual(输入.框.类, ['rz-框-粉'], '未勾时默认粉档');
+  输入.checked = true;
+  卡片.同步勾选外观(输入);
+  assert.deepEqual(输入.框.类, ['rz-框-蓝'], '第一次勾选走蓝档');
+  卡片.同步勾选外观(输入);
+  assert.deepEqual(输入.框.类, ['rz-框-蓝'], '同一状态重复同步不得累加次数');
+  输入.checked = false;
+  卡片.同步勾选外观(输入);
+  assert.deepEqual(输入.框.类, ['rz-框-蓝'], '取消不清零次数，与母本一致（未勾时勾不可见，档位留到下次）');
+  输入.checked = true;
+  卡片.同步勾选外观(输入);
+  assert.deepEqual(输入.框.类, ['rz-框-粉'], '第二次勾选翻回粉档');
+  输入.checked = false;
+  卡片.同步勾选外观(输入);
+  输入.checked = true;
+  卡片.同步勾选外观(输入);
+  assert.deepEqual(输入.框.类, ['rz-框-蓝'], '第三次勾选再回到蓝档');
 });
 
 test('悬浮卡片_遮罩半透明_打开时冻结登录页且按钮仍在', () => {
@@ -526,9 +678,12 @@ test('悬浮卡片_遮罩半透明_打开时冻结登录页且按钮仍在', () 
   assert.ok(!令牌样式.includes('--认证-曲线-弹出'), '死令牌必须删除');
   assert.ok(/--认证-遮罩: rgba\(\d+, \d+, \d+, 0\.\d+\);/.test(令牌样式));
   assert.ok(!/#auth-screen \{[\s\S]*?radial-gradient\(circle at 50% 35%/.test(样式), '不许回到加载层的满屏径向渐变');
-  assert.ok(!/#auth-screen \{[\s\S]*?backdrop-filter/.test(样式), '认证层不许满屏模糊');
-  assert.ok(!/\.rz-模 \{[\s\S]*?backdrop-filter/.test(样式), '协议/人机浮层不许满屏模糊');
-  assert.ok(!令牌样式.includes('--认证-模糊'), '模糊令牌必须删除，不许留死代码');
+  assert.ok(!/#auth-screen \{[^}]*backdrop-filter/.test(样式), '认证层自身不许满屏模糊');
+  assert.ok(/\.rz-模 \{[\s\S]*?backdrop-filter: var\(--认证-模糊\);/.test(样式), '协议/人机浮层遮罩按母本走令牌模糊');
+  assert.ok(/\.rz-模 \{[\s\S]*?background: var\(--认证-遮罩\);/.test(样式), '浮层遮罩走令牌');
+  assert.ok(样式.includes('.rz-模.开 .rz-窗 {'), '浮层内容按母本 0.26s 进场');
+  assert.ok(/animation: rz-窗入 var\(--认证-浮动效\) var\(--认证-浮曲线\) both;/.test(样式));
+  assert.ok(令牌样式.includes('--认证-模糊: blur(12px);'), '浮层模糊令牌必须与母本一致');
   const 打开账号段 = 账号源码.slice(账号源码.indexOf('function 打开账号'), 账号源码.indexOf('function 设置认证可见'));
   assert.ok(打开账号段.includes('冻结入口()'), '打开卡片先冻结登录页');
   const 冻结段 = 账号源码.slice(账号源码.indexOf('function 冻结入口'), 账号源码.indexOf('function 隐藏入口'));
@@ -545,22 +700,18 @@ test('悬浮卡片_遮罩半透明_打开时冻结登录页且按钮仍在', () 
   assert.ok(页面.includes('id="entry-wechat"') && 页面.includes('id="entry-qq"'));
 });
 
-test('卷轴杆_登录卡一根都不挂_找回密码页按原件挂两根', () => {
+test('卷轴杆_登录与找回都不挂杆_底边线交给边框', () => {
   const 样式 = 读('client/ui/认证卡片.css');
-  const 段 = 样式.slice(样式.indexOf('.rz-卷轴 {'), 样式.indexOf('.rz-卷轴-上 {'));
-  assert.ok(/position: absolute;/.test(段));
-  assert.ok(/left: 0;/.test(段) && /right: 0;/.test(段));
-  assert.ok(/height: 1px;/.test(段));
-  assert.ok(/z-index: 2;/.test(段));
-  assert.ok(段.includes('linear-gradient(90deg, transparent, var(--认证-金-杆) 20%, var(--认证-金-杆) 80%, transparent)'));
-  assert.ok(/--认证-金-杆: rgba\(201, 169, 106, 0\.6\);/.test(读('client/ui/认证令牌.css')));
-  assert.ok(/\.rz-卷轴-上 \{\s*top: 0;\s*\}/.test(样式));
-  assert.ok(/\.rz-卷轴-下 \{\s*bottom: 0;\s*\}/.test(样式));
+  assert.ok(!样式.includes('.rz-卷轴'), '母本找回页的卷轴杆 opacity 0，两端都不该再画杆');
   const 页面 = 读('index.html');
   assert.equal((页面.match(/rz-卷轴/g) ?? []).length, 0, '登录卡里不许有卷轴杆，底边线交给边框');
   const 组件 = 读('client/ui/认证卡片.ts');
-  assert.ok(组件.includes("模式 !== '找回'"), '杆只在找回密码面板里挂');
-  assert.ok(组件.includes('卡.appendChild(杆)'));
+  assert.ok(!组件.includes('rz-卷轴'), '脚本不许再动态挂杆');
+  assert.ok(组件.includes('卡.dataset.认证模式 = 模式;'), '卡的找回态仍由 data 属性标记');
+  assert.ok(组件.includes("classList.toggle('窄卡', 模式 === '找回')"), '找回卡按母本收到 420px');
+  const 令牌 = 读('client/ui/认证令牌.css');
+  assert.ok(!令牌.includes('认证-金-杆'), '杆令牌已是死令牌，必须清掉');
+  assert.ok(/--认证-找外宽: 420px;/.test(令牌), '找回卡宽度令牌按母本 420px');
 });
 
 test('副标题_一行内联四词_颜色由浅到深单调', () => {
@@ -582,18 +733,26 @@ test('副标题_一行内联四词_颜色由浅到深单调', () => {
   assert.deepEqual(亮度顺序, ['1', '2', '3', '4']);
 });
 
-test('标签页_下划线随切换滑动且时长缓动同面板', () => {
+test('标签页_激活钮自带静态下划线_不再有滑动指示条', () => {
   const 页面 = 读('index.html');
-  assert.ok(页面.includes('id="rz-签线"'));
+  assert.ok(!页面.includes('rz-签线'), '母本没有滑动指示条，页面里不许留');
   assert.ok(页面.includes('id="rz-tabs"'));
   const 样式 = 读('client/ui/认证卡片.css');
-  const 段 = 样式.slice(样式.indexOf('.rz-签线 {'), 样式.indexOf('.rz-签.注'));
-  assert.ok(/transition: transform var\(--认证-切换时长\) var\(--认证-曲线\);/.test(段));
-  assert.ok(样式.includes('.rz-签.注 .rz-签线 {'));
-  assert.ok(/transform: translateX\(calc\(100% \+ var\(--认证-签距\)\)\);/.test(样式));
+  const 起 = 样式.indexOf('.rz-签钮.活::after {');
+  assert.ok(起 >= 0, '激活下划线必须挂在页签按钮自身的 ::after 上');
+  const 块 = 样式.slice(起, 样式.indexOf('}', 起) + 1);
+  assert.match(块, /left: 50%;/);
+  assert.match(块, /bottom: -1px;/);
+  assert.match(块, /width: 100%;/);
+  assert.match(块, /height: 2px;/);
+  assert.match(块, /transform: translateX\(-50%\);/);
+  assert.match(块, /border-radius: 1px;/);
+  assert.match(块, /background: var\(--认证-卡-主色\);/);
+  assert.doesNotMatch(块, /transition:/, '静态下划线不许再滑动');
+  assert.ok(!样式.includes('.rz-签.注'), '滑动槽位类已废');
   const 源码 = 读('client/ui/认证卡片.ts');
-  assert.ok(源码.includes("元素('rz-tabs')?.classList.toggle('注'"));
-  assert.ok(/--认证-切换时长: 0\.42s;/.test(读('client/ui/认证令牌.css')));
+  assert.ok(!源码.includes("classList.toggle('注'"), '脚本不再切滑动槽位');
+  assert.ok(/--认证-切换时长: 0\.42s;/.test(读('client/ui/认证令牌.css')), '面板切换时长仍在');
 });
 
 test('登录成功_先进加载层而不是直接进游戏', () => {
@@ -753,8 +912,11 @@ test('文案_中英双语键齐平且无占位符漂移', () => {
   }
   assert.equal(中文表['认证.倒计时'], '{秒}s');
   assert.equal(英文表['认证.倒计时'], '{秒}s');
-  assert.ok(中文表['认证.人机说明'].includes('{秒}'));
-  assert.ok(英文表['认证.人机说明'].includes('{秒}'));
+  assert.equal(中文表['认证.人机说明'], '输入图中的字符，确认是真人操作', '人机说明按母本，不含秒数占位符');
+  assert.ok(!中文表['认证.人机说明'].includes('{秒}') && !英文表['认证.人机说明'].includes('{秒}'));
+  assert.equal(中文表['认证.人机过期'], '验证已过期，请重新验证');
+  assert.equal(中文表['认证.人机失败'], '验证码不对，请重试');
+  assert.equal(中文表['认证.人机输入'], '验证码');
   const 页面 = 读('index.html');
   const 使用 = [...页面.matchAll(/data-i18n="([^"]+)"/g)].map(结果 => 结果[1]);
   for (const 键 of 使用) assert.notEqual(中文映射[键], undefined, `页面引用缺失键 ${键}`);
@@ -846,11 +1008,11 @@ test('压缩四层_夹高与三级滚动链齐备_三档只缩间距', () => {
   assert.ok(/\.rz-卷 \{[\s\S]*?flex: 1;[\s\S]*?min-height: 0;[\s\S]*?overflow-y: auto;/.test(样式));
   assert.ok(/\.rz-头 \{[\s\S]*?flex: none;/.test(样式));
   assert.ok(/\.rz-签 \{[\s\S]*?flex: none;/.test(样式));
-  assert.ok(/\.rz-脚 \{[\s\S]*?flex: none;/.test(样式));
+  assert.ok(!样式.includes('.rz-脚'), '固定页脚样式必须删干净');
   assert.ok(样式.includes('@media (max-width: 767px)'));
-  assert.ok(样式.includes('@media (max-width: 420px)'));
+  assert.ok(样式.includes('@media (max-width: 380px)'));
+  assert.ok(!样式.includes('@media (max-width: 420px)'), '母本没有 420 档');
   assert.ok(!样式.includes('@media (max-width: 460px)'));
-  assert.ok(!样式.includes('@media (max-width: 380px)'));
   const 五二零 = 样式.slice(样式.indexOf('@media (max-height: 520px)'), 样式.indexOf('@media (max-width: 767px)'));
   assert.ok(!五二零.includes('font-size'), '矮屏只缩间距，字号必须不变');
   assert.ok(!五二零.includes('.rz-副'), '矮屏不许靠隐藏副标题偷高度');

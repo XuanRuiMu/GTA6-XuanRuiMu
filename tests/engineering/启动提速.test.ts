@@ -22,8 +22,11 @@ const 造相机 = () => {
 
 const 造场景 = (距离表: number[]) => {
   const 场景 = new THREE.Scene();
-  const 材质 = new THREE.MeshBasicNodeMaterial();
+  const 侧表 = [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide];
   距离表.forEach((距离, 序) => {
+    const 材质 = new THREE.MeshBasicNodeMaterial();
+    材质.side = 侧表[序 % 侧表.length];
+    材质.wireframe = 序 >= 侧表.length;
     const 网格 = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), 材质);
     网格.name = `块${序}`;
     网格.position.set(0, 0, -距离);
@@ -136,7 +139,7 @@ test('预编译调度_后台仅编译预取半径内且限流', async () => {
     调度.每帧(60, 20);
     await new Promise((解决) => setTimeout(解决, 0));
     assert.equal(次数, 2);
-    虚拟 += 预编译预算.后台间隔毫秒 + 1;
+    虚拟 += 预编译预算.拥堵暂缓毫秒 + 1;
     调度.每帧(5, 20);
     await new Promise((解决) => setTimeout(解决, 0));
     assert.equal(次数, 2);

@@ -64,7 +64,7 @@ test('枚举_特种单位表现覆盖全部种类且编号唯一', () => {
 });
 
 test('枚举_小地图形状映射收敛到附近警察单一实现', () => {
-  const 源码 = readFileSync(new URL('../../client/world/js/纽约地图.js', import.meta.url), 'utf8');
+  const 源码 = readFileSync(new URL('../../client/world/js/世界地图.js', import.meta.url), 'utf8');
   assert.ok(源码.includes('警察标记形状(种类)'));
   assert.equal(源码.includes("种类 === 'SWAT' || 种类 === 'NOOSE'"), false);
 });

@@ -11,6 +11,7 @@ const 读 = (相对: string) => readFileSync(new URL(相对, import.meta.url), '
 const HUD文件 = 读('../../client/ui/游戏HUD.ts');
 const 交通文件 = 读('../../client/world/js/交通.js');
 const 设置文件 = 读('../../client/ui/设置与引导.ts');
+const 设置页显示 = 读('../../client/ui/界面/设置/设置页-显示.vue');
 const 协议文件 = 读('../../shared/protocol/消息协议.ts');
 const 服务文件 = 读('../../server/网络/世界服务.ts');
 const 房间文件 = 读('../../server/world/世界房间.ts');
@@ -276,14 +277,14 @@ test('座椅候选_长椅坐下站起冻结移动并在走远时自动起立', (
 });
 
 test('设置项_血腥度与断肢两个独立开关写入本地存储并广播', () => {
-  assert.ok(设置文件.includes('private 创建血腥度行(): HTMLElement {'));
-  assert.ok(设置文件.includes('private 创建断肢开关(): HTMLLabelElement {'));
+  assert.ok(设置页显示.includes('id="settings-gore-level"'));
+  assert.ok(设置页显示.includes('id="settings-dismemberment"'));
   assert.ok(设置文件.includes("保存文本值(血腥度存储键, String(值))"));
   assert.ok(设置文件.includes('保存开关(出血设置存储键, 值 > 0)'));
-  assert.ok(设置文件.includes("保存开关(断肢存储键, checked)"));
+  assert.ok(设置页显示.includes('保存开关(断肢存储键, 值)'));
   assert.ok(设置文件.includes("window.dispatchEvent(new CustomEvent('leonida:gore', { detail: 读取血腥设置() }))"));
-  assert.ok(设置文件.includes('this.创建血腥度行()'));
-  assert.ok(设置文件.includes('this.创建断肢开关()'));
+  assert.ok(设置页显示.includes('保存血腥度(Number(值))'));
+  assert.ok(设置页显示.includes('保存开关(断肢存储键, 值)'));
   assert.ok(!设置文件.includes('创建出血开关'), '血腥度与出血开关不得并存');
   assert.equal(中文['设置.出血'], '出血效果');
   assert.equal(英文['设置.出血'], 'Blood effects');
@@ -304,7 +305,7 @@ test('新交互文案_两套语言齐全', () => {
 test('体力耗尽_客户端冲刺降级为步行且恢复后自动可用', () => {
   const 客户端文件 = 读('../../client/gameplay/世界客户端.ts');
   assert.ok(客户端文件.includes('const 冲刺 = 有限量(keys.sprint) > 0 && 有限量(this.快照?.self?.体力) > 0;'));
-  assert.ok(客户端文件.includes("速度 = 长度 === 0 ? 0 : 潜行 ? 1.5 : 冲刺 ? 6 : 4;"));
+  assert.ok(客户端文件.includes("速度 = 长度 === 0 ? 0 : 潜行 ? 潜行速度 : 冲刺 ? 步行速度阈值.sprinting : 步行速度阈值.walking;"));
 });
 
 test('交互入口_上车拽司机进门三类提示都挂在同一个交互键上', async () => {
@@ -325,7 +326,7 @@ test('交互入口_上车拽司机进门三类提示都挂在同一个交互键�
 });
 
 test('触屏瞄准键_有独立标记并与交互键分域', () => {
-  const 页面 = 读('../../index.html');
+  const 页面 = 读('../../client/ui/界面/触屏/触屏控制.vue');
   assert.ok(页面.includes('id="touch-aim"'), '触屏必须有一个独立的瞄准键');
   assert.ok(页面.includes('data-touch-action="aim"'), '瞄准键必须走统一触屏动作标记');
   const 触屏文件 = 读('../../client/world/js/触屏控制.js');

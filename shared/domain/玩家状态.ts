@@ -8,6 +8,7 @@ import { 初始化撞击状态, type 人体撞击状态 } from './载具撞人�
 import { 反序列化挑战, 迁移旧存档, type 挑战存档, type 挑战状态, type 迁移提示 } from './挑战领域.js';
 import { 规范化玩家设置, type 玩家设置存档 } from './存档.js';
 import type { 快照玩家字段 } from './快照校验.js';
+import type { 座位标识 } from './载具锚点.js';
 import type { 室内状态, 室内输入 } from './室内场所.js';
 export type 向量 = { x: number; y: number; z: number };
 const 原生任务编号 = new Set(原生任务表.map((任务) => 任务.id));
@@ -55,7 +56,7 @@ export type 战斗冷却存档 = { 上次开火?: number; 换弹结束?: number;
 export interface 玩家存档 {
   version: 1 | 2;
   战斗冷却?: 战斗冷却存档;
-  载具座位?: { 载具id: string; 座位: 'driver' | 'passenger' };
+  载具座位?: { 载具id: string; 座位: 座位标识 };
   载具位置?: { 载具id: string; 位置: 向量; 朝向: number };
   朝向?: number;
   设置?: 玩家设置存档;
@@ -112,7 +113,7 @@ export interface 玩家状态 {
   卡路里: number;
   alive: boolean;
   vehicleId: string | null;
-  vehicleSeat: 'driver' | 'passenger';
+  vehicleSeat: 座位标识;
   cash: number;
   casinoChips: number;
   bank: number;

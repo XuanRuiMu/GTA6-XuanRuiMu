@@ -114,7 +114,11 @@ test('抢劫链_任务进行中禁止传送与上车中断抢劫', () => {
   assert.ok(车);
   房间.玩家.get('p1')!.position = { ...车.position };
   assert.equal(房间.动作('p1', 'enter', 车.id), true);
+  assert.equal(玩家.vehicleId, null, '上车编排期间不得提前提交 vehicleId');
   房间.推进(0.05);
+  assert.ok(房间.快照('p1').self?.抢劫, '上车编排期间还没坐进载具，抢劫尚未中断');
+  for (let 序 = 0; 序 < 24; 序 += 1) 房间.推进(0.05);
+  assert.equal(玩家.vehicleId, 车.id, '上车编排结束才坐进载具');
   assert.equal(房间.快照('p1').self?.抢劫, null);
   assert.equal(玩家.alive, true);
 });

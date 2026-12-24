@@ -7,21 +7,20 @@ import {
   取街道纵坐标,
   信号灯时序,
   取街块,
-  旧帧坐标换算,
-  中央公园范围 as CPB,
+  世界坐标换算,
+  洛克里奇公园范围 as CPB,
   地标位置表
 } from './城市配置.js';
 import { 城市统一量, 创建蒸汽材质, 创建树池箅材质, 创建神光材质 } from './TSL材质.js';
 import { 创建树阵 } from './树木.js';
 import { 布放灯杆, 布放树位, 建街块判定 } from './街面细节布放.js';
-import { 实景树木 } from './树木地理数据.js';
+import { 世界树木 as 实景树木 } from './世界区块构建.js';
 import { 创建地铁入口部件, 创建餐车部件 } from './街道道具.js';
-import { 创建地铁入口 } from './地铁入口.js';
-import { 罪恶都市路名 } from './罪恶都市地名.js';
+
+import { 世界路名 } from '../../../shared/domain/世界地名.js';
 import { 铺装广场矩形, 中央公园空地, 公园树位, 公园灯位 } from './城市网格.js';
 import { 点是否在多边形内, 多边形包围盒, 点线距离 } from './多边形.js';
 import { 位置哈希 } from './随机.js';
-import { 布莱恩特公园草坪 } from './地标.js';
 
 
 function createStreetSignBladeTexture(label) {
@@ -94,7 +93,7 @@ function createWalkSignalMaterial(clock) {
 
 async function 构建街道细节(scene, colliders = [], 预计算 = null) {
   const group = new THREE.Group();
-  group.name = 'ManhattanStreetDetails';
+  group.name = '罪恶都市街道细节';
 
   const dummy = new THREE.Object3D();
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -124,7 +123,7 @@ async function 构建街道细节(scene, colliders = [], 预计算 = null) {
   const pedGlobeGlow = new THREE.MeshBasicNodeMaterial();
   pedGlobeGlow.colorNode = mix(color(0xd4d2c8), color(0xffe4b0).mul(1.95), smoothstep(0.4, 1.1, 城市统一量.uInteriorGlow));
 const streetBladeMat = new THREE.MeshStandardNodeMaterial({
-    map: createStreetSignBladeTexture(罪恶都市路名('5th Ave & 42nd St')),
+    map: createStreetSignBladeTexture(世界路名('5th Ave & 42nd St')),
     roughness: 0.32
   });
 
@@ -235,7 +234,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   ];
   for (const cs of canyonShafts) {
     const shaft = new THREE.Mesh(godRayGeo, godRayMat);
-    const at = 旧帧坐标换算(cs.x, cs.z); 
+    const at = 世界坐标换算(cs.x, cs.z); 
     shaft.position.set(at.x, cs.y, at.z);
     shaft.rotation.set(0.12, cs.rotY, cs.rotZ);
     group.add(shaft);
@@ -259,7 +258,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   ];
   for (const st of steamLocations) {
     const wtc = 地标位置表['One World Trade Center'];
-    const at = st.z > 1000 && wtc ? { x: wtc.x + 48, z: wtc.z - 40 } : 旧帧坐标换算(st.x, st.z);
+    const at = st.z > 1000 && wtc ? { x: wtc.x + 48, z: wtc.z - 40 } : 世界坐标换算(st.x, st.z);
     st.x = at.x;
     st.z = at.z;
   }
@@ -379,7 +378,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   steamInstancedSprites.renderOrder = 2;
   group.add(steamInstancedSprites);
 
-  const subwaySites = 创建地铁入口(colliders, footprints);
+  const subwaySites = [];
   const subwayMatrices = [];
   const subwayColliders = [];
   for (const { x, y, z, yaw } of subwaySites) {
@@ -441,7 +440,7 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
 
   const cartMatrices = [];
   for (const [ox, oz] of cartLocations) {
-    const raw = 旧帧坐标换算(ox, oz);
+    const raw = 世界坐标换算(ox, oz);
     const site = findPropSite(raw.x, raw.z, 3.5, 3.5);
     if (!site) continue;
     const { x, z } = site;
@@ -495,19 +494,6 @@ const streetBladeMat = new THREE.MeshStandardNodeMaterial({
   const mixSpecies = (r, plane, locust) => (r < plane ? 0 : (r < plane + locust ? 1 : 2));
 
 
-  const bpl = 布莱恩特公园草坪;
-  if (bpl) {
-    const ty = bpl.top - 0.2;
-    for (let tx = bpl.minX - 6; tx <= bpl.maxX + 6; tx += 6.5) {
-      for (const tz of [bpl.minZ - 5, bpl.minZ - 11.5, bpl.maxZ + 5, bpl.maxZ + 11.5]) {
-        treePositions.push({ x: tx, y: ty, z: tz, scale: 0.8, species: 0 });
-      }
-    }
-    for (let tz = bpl.minZ; tz <= bpl.maxZ; tz += 6.5) {
-      treePositions.push({ x: bpl.minX - 6, y: ty, z: tz, scale: 0.82, species: 0 });
-      treePositions.push({ x: bpl.minX - 12.5, y: ty, z: tz, scale: 0.76, species: 0 });
-    }
-  }
 
   const cp = CPB;
   for (let tx = cp.minX + 8; tx <= cp.maxX - 8; tx += 9.5) {

@@ -6,8 +6,11 @@ import { 是水域坐标, 约束水域坐标, 约束潜水坐标 } from '../../s
 import { 文本 as zh文本 } from '../../client/locales/zh-CN.js';
 import { 文本 as en文本 } from '../../client/locales/en-US.js';
 import { 发现清单条目列表 } from '../../client/ui/游戏HUD.js';
+import { 读界面源 } from '../helpers/界面源.js';
 
-const 页面 = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const 静态页面 = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const 页面 = 读界面源();
+const 字幕准星 = 读界面源('client/ui/界面/HUD/字幕准星.vue');
 const 客户端 = readFileSync(new URL('../../client/gameplay/世界客户端.ts', import.meta.url), 'utf8');
 const 控制器 = readFileSync(new URL('../../client/world/js/控制器.js', import.meta.url), 'utf8');
 const 界面 = readFileSync(new URL('../../client/ui/游戏HUD.ts', import.meta.url), 'utf8');
@@ -31,9 +34,14 @@ test('发现点_33项全部落在可游泳水域且约束不改写坐标', () =>
 });
 
 test('潜水界面_页面包含矩形小地图氧气条按键提示和水下滤镜', () => {
-  for (const 标记 of ['id="diving-hud"', 'id="dive-dots"', 'id="dive-oxygen-fill"', 'id="dive-oxygen-value"', 'id="underwater-filter"', 'id="dive-discoveries"', 'id="dive-discovery-count"', 'id="dive-discovery-list"', 'data-i18n="潜水.发现清单"', 'data-i18n="潜水.下潜"', 'data-i18n="潜水.上浮"', 'client/ui/潜水HUD.css']) {
-    assert.equal(页面.includes(标记), true, 标记);
+  const 潜水HUD = 读界面源('client/ui/界面/潜水/潜水HUD.vue');
+  for (const 标记 of ['id="diving-hud"', 'id="dive-dots"', 'id="dive-oxygen-fill"', 'id="dive-oxygen-value"', 'id="dive-discoveries"', 'id="dive-discovery-count"', 'id="dive-discovery-list"', 'data-i18n="潜水.发现清单"', 'data-i18n="潜水.下潜"', 'data-i18n="潜水.上浮"']) {
+    assert.equal(潜水HUD.includes(标记), true, 标记);
+    assert.equal(静态页面.includes(标记), false, `index.html 不得再保留已迁 ${标记}`);
   }
+  assert.equal(页面.includes('id="underwater-filter"'), true, 'underwater-filter 仍由字幕准星.vue 托管');
+  assert.match(静态页面, /<link rel="stylesheet" href="\.\/client\/ui\/潜水HUD\.css" \/>/);
+  assert.equal(字幕准星.includes('id="underwater-filter"'), true, 'underwater-filter 必须在字幕准星.vue');
   assert.match(样式, /body\[data-game-state="diving"\] #minimap-card/);
   assert.match(样式, /\.dive-dot\s*\{/);
   assert.match(样式, /#underwater-filter/);

@@ -236,3 +236,36 @@ test('双口径_两条都过才算过且任一不达标即失败', () => {
   const 无基线 = 步行平稳双口径判定(2.3e-7, 0.0001, 0);
   assert.equal(无基线.相对.通过, false, '没有基线不能自动放行');
 });
+
+test('步行平稳_相机跟随插值网格位置且滞后均值小于零点一米', () => {
+  const { 相机, 实体 } = 造步行相机(2.2);
+  const 网格位置 = new THREE.Vector3(0, 0, 0);
+  (实体 as unknown as Record<string, unknown>).mesh = { position: 网格位置, rotation: { x: 0, y: 0, z: 0, order: 'YXZ' } };
+  const 步 = 1 / 60;
+  const 帧 = 1 / 165;
+  let 模拟z = 0;
+  let 前z = 0;
+  let 累加 = 0;
+  let 滞后和 = 0;
+  let 次数 = 0;
+  let 最大滞后 = 0;
+  for (let i = 0; i < 165 * 12; i += 1) {
+    累加 += 帧;
+    while (累加 >= 步) {
+      前z = 模拟z;
+      模拟z += 2.2 * 步;
+      累加 -= 步;
+    }
+    实体.position.z = 模拟z;
+    网格位置.z = 前z + (模拟z - 前z) * (累加 / 步);
+    相机.update(帧, i * 帧);
+    if (i > 165 * 3) {
+      const 滞后 = Math.abs(相机.currentPos.z - (网格位置.z - 4.3));
+      滞后和 += 滞后;
+      最大滞后 = Math.max(最大滞后, 滞后);
+      次数 += 1;
+    }
+  }
+  const 均值 = 滞后和 / 次数;
+  assert.ok(均值 < 0.1, `相机相对网格滞后均值 ${均值} 最大 ${最大滞后}`);
+});

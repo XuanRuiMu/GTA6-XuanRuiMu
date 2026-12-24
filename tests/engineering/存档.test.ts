@@ -429,7 +429,7 @@ test('本地存档_写集内没有任何 localStorage 写入调用', () => {
     'client/ui/存档界面.ts',
     'client/ui/暂停菜单.ts',
     'client/world/js/玩法交互.js',
-    'client/world/js/纽约地图.js'
+    'client/world/js/世界地图.js'
   ];
   const 命中: string[] = [];
   for (const 相对 of 写集) {
@@ -448,7 +448,7 @@ test('本地存档_写集内的本地删除只允许出现在旧键清理与会�
     'client/ui/存档界面.ts',
     'client/ui/暂停菜单.ts',
     'client/world/js/玩法交互.js',
-    'client/world/js/纽约地图.js'
+    'client/world/js/世界地图.js'
   ];
   const 删除点: string[] = [];
   for (const 相对 of 写集) {
@@ -497,7 +497,7 @@ test('本地存档_客户端不再把现金武器物品收藏载具位置写进 
     'client/ui/存档界面.ts',
     'client/ui/暂停菜单.ts',
     'client/world/js/玩法交互.js',
-    'client/world/js/纽约地图.js'
+    'client/world/js/世界地图.js'
   ];
   const 命中: string[] = [];
   for (const 相对 of 写集) {
@@ -576,8 +576,9 @@ test('暂停菜单_存档入口挂在游戏页签而非独立存档页签', () =
   assert.equal(下一个暂停页签('设置', 1), '地图');
   assert.deepEqual(游戏存档项定义.map(项 => 项.编号), ['保存游戏', '加载游戏', '新游戏']);
   assert.deepEqual(游戏任务项定义.map(项 => 项.编号), ['重试检查点', '重启任务', '放弃任务']);
-  const 页面 = readFileSync(项目根 + 'index.html', 'utf8');
-  const 游戏页 = 页面.slice(页面.indexOf('id="pause-page-游戏"'), 页面.indexOf('id="pause-page-商店"'));
+  const 暂停面板 = readFileSync(项目根 + 'client/ui/界面/暂停/暂停面板.vue', 'utf8');
+  const 存档槽 = readFileSync(项目根 + 'client/ui/界面/暂停/存档槽.vue', 'utf8');
+  const 游戏页 = 暂停面板.slice(暂停面板.indexOf('id="pause-page-游戏"'), 暂停面板.indexOf('id="pause-page-商店"')) + 存档槽;
   assert.ok(游戏页.includes('id="pause-save-slots"'), '存档槽位必须落在游戏页');
 });
 
@@ -591,10 +592,10 @@ test('槽位显示_服务端回执与未确认槽位两种呈现', () => {
 });
 
 test('暂停菜单_页面里有继续地图离开入口且设置是官方页签', () => {
-  const 页面 = readFileSync(项目根 + 'index.html', 'utf8');
-  assert.ok(页面.includes('id="pause-tab-settings"'), '官方设置页签必须存在');
+  const 暂停面板 = readFileSync(项目根 + 'client/ui/界面/暂停/暂停面板.vue', 'utf8');
+  assert.ok(暂停面板.includes('id="pause-tab-settings"'), '官方设置页签必须存在');
   for (const id of ['pause-resume', 'pause-open-map', 'pause-logout', 'pause-tab-game']) {
-    assert.ok(页面.includes('id="' + id + '"'), '缺少入口 ' + id);
+    assert.ok(暂停面板.includes('id="' + id + '"'), '缺少入口 ' + id);
   }
 });
 
@@ -879,7 +880,7 @@ test('角色选择_客户端不再写双份角色存储', () => {
   assert.equal(源码.includes("localStorage.setItem('leonida.character'"), false);
   assert.equal(源码.includes("localStorage.setItem('leonida.profile'"), false);
   assert.equal(源码.includes('记住主角'), false, '客户端不再自行记住主角');
-  const 地图 = 读源码('client/world/js/纽约地图.js');
+  const 地图 = 读源码('client/world/js/世界地图.js');
   assert.equal(地图.includes('leonida.profile'), false, '地图信息行的主角名改读服务端快照');
 });
 

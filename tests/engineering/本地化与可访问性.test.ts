@@ -3,7 +3,52 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { 求对比度, 对比度门槛, 对比度合格, 触控目标合格, 触控最小边, 比较键集合, 缺失引用, 解析十六进制 } from '../../client/ui/可访问性检查.js';
+type 颜色 = { 红: number; 绿: number; 蓝: number; 透明度?: number };
+
+function 解析十六进制(文: unknown): 颜色 | null {
+  const 串 = String(文 ?? '').trim();
+  const 匹 = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(串);
+  if (!匹) return null;
+  const 码 = 匹[1].length === 3 ? 匹[1].split('').map(字 => 字 + 字).join('') : 匹[1];
+  return { 红: parseInt(码.slice(0, 2), 16), 绿: parseInt(码.slice(2, 4), 16), 蓝: parseInt(码.slice(4, 6), 16) };
+}
+
+function 相对亮度(色: 颜色): number {
+  const 通道 = [色.红, 色.绿, 色.蓝].map(值 => {
+    const 归一 = Math.max(0, Math.min(255, 值)) / 255;
+    return 归一 <= 0.03928 ? 归一 / 12.92 : Math.pow((归一 + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * 通道[0] + 0.7152 * 通道[1] + 0.0722 * 通道[2];
+}
+
+function 求对比度(前景: 颜色, 背景: 颜色): number {
+  const 甲 = 相对亮度(前景);
+  const 乙 = 相对亮度(背景);
+  const 亮 = Math.max(甲, 乙);
+  const 暗 = Math.min(甲, 乙);
+  return (亮 + 0.05) / (暗 + 0.05);
+}
+
+function 对比度门槛(字号像素: number, 加粗 = false): number {
+  return 字号像素 >= 24 || (加粗 && 字号像素 >= 18.66) ? 3 : 4.5;
+}
+
+function 对比度合格(比值: number, 字号像素: number, 加粗 = false): boolean {
+  return Number.isFinite(比值) && 比值 >= 对比度门槛(字号像素, 加粗);
+}
+
+function 比较键集合(甲: Iterable<string>, 乙: Iterable<string>): { 仅甲有: string[]; 仅乙有: string[]; 一致: boolean } {
+  const 集甲 = new Set(甲);
+  const 集乙 = new Set(乙);
+  const 仅甲有 = [...集甲].filter(键 => !集乙.has(键)).sort();
+  const 仅乙有 = [...集乙].filter(键 => !集甲.has(键)).sort();
+  return { 仅甲有, 仅乙有, 一致: 仅甲有.length === 0 && 仅乙有.length === 0 };
+}
+
+function 缺失引用(引用键: Iterable<string>, 已有键: Iterable<string>): string[] {
+  const 已有 = new Set(已有键);
+  return [...new Set(引用键)].filter(键 => 键.length > 0 && !已有.has(键)).sort();
+}
 import { 文本 as 中文表 } from '../../client/locales/zh-CN.js';
 import { 文本 as 英文表 } from '../../client/locales/en-US.js';
 import { 按键占位符表 } from '../../client/input/按键文案.js';
@@ -21,6 +66,25 @@ async function 收集(目录: string, 后缀: string): Promise<Array<{ 全: stri
   return 结果;
 }
 
+async function 收集目录(目录: string, 后缀: string): Promise<Array<{ 全: string; 文: string }>> {
+  try { return await 收集(目录, 后缀); } catch { return []; }
+}
+
+function 拆Vue片段(源: string): { 模板: string; 脚本: string } {
+  const 模板匹 = /<template[^>]*>([\s\S]*)<\/template>/.exec(源);
+  const 脚本们 = [...源.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(匹 => 匹[1]);
+  return { 模板: 模板匹 ? 模板匹[1] : '', 脚本: 脚本们.join('\n') };
+}
+
+function 提取Vue引用键(源: string): string[] {
+  const { 模板, 脚本 } = 拆Vue片段(源);
+  const 键 = new Set<string>();
+  for (const 匹 of 脚本.matchAll(/(?:取文本|取文本或|绑定文案|(?<![\w$.])t)\(\s*'([^']+)'/g)) 键.add(匹[1]);
+  for (const 匹 of 模板.matchAll(/data-i18n(?:-aria|-title|-alt|-ph)?="([^"]+)"/g)) 键.add(匹[1]);
+  for (const 匹 of 模板.matchAll(/\{\{[^}]*?文本\(\s*'([^']+)'/g)) 键.add(匹[1]);
+  return [...键];
+}
+
 test('本地化_中英键集合完全一致', () => {
   const 比较 = 比较键集合(Object.keys(中文表), Object.keys(英文表));
   assert.deepEqual(比较.仅甲有, []);
@@ -30,9 +94,14 @@ test('本地化_中英键集合完全一致', () => {
 });
 
 test('本地化_代码里引用的每个键都能在locale里找到', async () => {
-  const 文件 = [...await 收集('client', '.ts'), ...await 收集('client', '.js')].filter(项 => !项.全.includes('locales'));
+  const 文件 = [...await 收集('client', '.ts'), ...await 收集('client', '.js'), ...await 收集('client', '.vue')].filter(项 => !项.全.includes('locales'));
+  assert.ok(文件.some(项 => 项.全.endsWith('.vue')), '收集必须纳入 .vue 文件');
   const 引用 = new Set<string>();
   for (const 项 of 文件) {
+    if (项.全.endsWith('.vue')) {
+      for (const 键 of 提取Vue引用键(项.文)) 引用.add(键);
+      continue;
+    }
     const 正则 = /(?:取文本|取文本或|绑定文案|(?<![\w$.])t)\(\s*'([^']+)'/g;
     let 匹;
     while ((匹 = 正则.exec(项.文))) 引用.add(匹[1]);
@@ -50,8 +119,38 @@ test('本地化_入口页面的i18n键都能在locale里找到', async () => {
   let 匹;
   while ((匹 = 正则.exec(页面))) 引用.add(匹[1]);
   assert.ok(引用.size >= 50, `入口页面至少应有 50 个 i18n 键，实得 ${引用.size}`);
+  const 界面组件 = await 收集目录('client/ui/界面', '.vue');
+  assert.ok(界面组件.length >= 20, `client/ui/界面 下真实 .vue 组件不得为空，实得 ${界面组件.length}`);
+  let 组件键数 = 0;
+  for (const 项 of 界面组件) {
+    const { 模板 } = 拆Vue片段(项.文);
+    for (const 键匹 of 模板.matchAll(/data-i18n(?:-aria|-title|-alt|-ph)?="([^"]+)"/g)) { 引用.add(键匹[1]); 组件键数 += 1; }
+  }
+  assert.ok(组件键数 >= 20, `真实界面 .vue 组件里至少应提取到 20 个 data-i18n 键，实得 ${组件键数}`);
   const 缺失 = 缺失引用([...引用], Object.keys(中文表));
-  assert.deepEqual(缺失, [], `index.html 引用的键必须在语言包里：${缺失.join('、')}`);
+  assert.deepEqual(缺失, [], `index.html 与界面 .vue 引用的键必须在语言包里：${缺失.join('、')}`);
+});
+
+test('本地化_夹具_vue模板与脚本引用的键都能收集并判缺失', () => {
+  const 样本 = [
+    '<template>',
+    '  <div data-i18n="界面.设置">{{ 文本(\'界面.正文\') }}</div>',
+    '  <button data-i18n-aria="界面.设置" data-i18n-title="界面.提示" data-i18n-ph="界面.占位" data-i18n-alt="界面.替代"></button>',
+    '</template>',
+    '<script setup lang="ts">',
+    "const 甲 = 取文本('界面.脚本');",
+    "const 乙 = 取文本或('界面.兜底', 'x');",
+    "const 丙 = 绑定文案('界面.绑定');",
+    '</script>',
+    '<style>',
+    '.甲::after { content: "界面.样式"; }',
+    '</style>',
+    ''
+  ].join('\n');
+  const 键 = 提取Vue引用键(样本).sort();
+  assert.deepEqual(键, ['界面.设置', '界面.正文', '界面.提示', '界面.占位', '界面.替代', '界面.脚本', '界面.兜底', '界面.绑定'].sort());
+  assert.ok(!键.includes('界面.样式'), '样式块里的字符串不是文案键');
+  assert.deepEqual(缺失引用(['界面.设置', '界面.不存在的键'], Object.keys(中文表)), ['界面.不存在的键']);
 });
 
 const 契约路径 = join(根, 'docs/本地化占位符契约.md');
@@ -182,6 +281,7 @@ test('本地化_按键类占位符若已落地则必须有替换点', async () =
   const 语料 = [
     ...await 收集('client', '.ts'),
     ...await 收集('client', '.js'),
+    ...await 收集('client', '.vue'),
     ...await 收集('shared', '.ts'),
     ...await 收集('server', '.ts'),
     { 全: join(根, 'index.html'), 文: await readFile(join(根, 'index.html'), 'utf8') }
@@ -260,6 +360,7 @@ test('本地化_双写占位符登记都有真替换点', async () => {
   const 语料 = [
     ...await 收集('client', '.ts'),
     ...await 收集('client', '.js'),
+    ...await 收集('client', '.vue'),
     ...await 收集('shared', '.ts'),
     ...await 收集('server', '.ts')
   ].filter(项 => !项.全.includes('locales'));
@@ -310,20 +411,25 @@ test('对比度_门槛按字号与加粗区分', () => {
   assert.equal(对比度合格(3.1, 26), true);
 });
 
+test('对比度_浅色焦点环在浅色浮层上不低于3', async () => {
+  const 令牌 = await readFile(join(根, 'client/ui/主题令牌.css'), 'utf8');
+  const 浅块 = 令牌.split(':root {')[0];
+  const 焦点环 = 解析十六进制(/--外观-焦点环:\s*(#[0-9a-fA-F]{6})/.exec(浅块)?.[1] ?? '');
+  const 浅底 = 解析十六进制('#EDEDED');
+  const 白底 = 解析十六进制('#ffffff');
+  assert.ok(焦点环 && 浅底 && 白底);
+  const 对浅 = 求对比度(焦点环, 浅底);
+  const 对白 = 求对比度(焦点环, 白底);
+  assert.ok(对浅 >= 3, `浅色焦点环在浅色面板上对比度不足 3:1，实得 ${对浅.toFixed(2)}`);
+  assert.ok(对白 >= 3, `浅色焦点环在白色浮层上对比度不足 3:1，实得 ${对白.toFixed(2)}`);
+});
+
 test('对比度_半透明白字在深底上仍可达标', () => {
   const 底 = 解析十六进制('#0b0f14');
   assert.ok(底);
   const 白 = 解析十六进制('#ffffff');
   assert.ok(白);
   assert.ok(求对比度(白, 底) > 15);
-});
-
-test('触控_四十四像素边界', () => {
-  assert.equal(触控最小边, 44);
-  assert.equal(触控目标合格(44, 44), true);
-  assert.equal(触控目标合格(43, 44), false);
-  assert.equal(触控目标合格(44, 43), false);
-  assert.equal(触控目标合格('x', 44), false);
 });
 
 test('触控_样式表里的交互控件不小于四十四像素', async () => {
@@ -388,7 +494,7 @@ test('本地化_第二批按键文案不写死字母', () => {
 });
 
 test('本地化_按键占位符的调用点必须按设备态取', async () => {
-  const 语料 = [...await 收集('client', '.ts'), ...await 收集('client', '.js')].filter(项 => !项.全.includes('locales'));
+  const 语料 = [...await 收集('client', '.ts'), ...await 收集('client', '.js'), ...await 收集('client', '.vue')].filter(项 => !项.全.includes('locales'));
   const 默认设备态 = /按键占位符表\(\s*取当前绑定\(\)\s*\)/;
   const 违规 = 语料.filter(项 => 默认设备态.test(项.文)).map(项 => 项.全.slice(根.length));
   assert.deepEqual(违规, [], `按键占位符必须走 当前按键占位符()（与 HUD 同源的设备态），不能按默认键鼠取：\n${违规.join('\n')}`);
@@ -435,4 +541,38 @@ test('本地化_第二批按键占位符中英同名且顺序一致', () => {
     .map(键 => `${键}: 中文[${取占位(中文表[键 as keyof typeof 中文表] ?? '')}] 英文[${取占位(英文表[键 as keyof typeof 英文表] ?? '')}]`)
     .filter(行 => { const [, 甲, 乙] = 行.match(/中文\[(.*?)\] 英文\[(.*?)\]/) ?? []; return 甲 !== 乙 || !甲; });
   assert.deepEqual(违规, [], `同一键的占位符必须中英同名同序（解析器按名替换）：\n${违规.join('\n')}`);
+});
+
+test('本地化_经济与背包控件满足四十四像素', async () => {
+  const 玩法 = await readFile(join(根, 'client/ui/gameplay.css'), 'utf8');
+  for (const 选择器 of ['.economy-close {', '.economy-tab {', '.economy-action {', '.economy-amount {']) {
+    const 起 = 玩法.indexOf(选择器);
+    assert.ok(起 >= 0, `gameplay.css 缺 ${选择器}`);
+    const 块 = 玩法.slice(起, 玩法.indexOf('}', 起) + 1);
+    const 高 = /min-height:\s*([\d.]+)px/.exec(块);
+    assert.ok(高 && Number(高[1]) >= 44, `${选择器} min-height 不足 44px`);
+  }
+  const 背包 = await readFile(join(根, 'client/ui/背包界面.css'), 'utf8');
+  for (const 选择器 of ['.inventory-slot {', '.inventory-storage-action {']) {
+    const 起 = 背包.indexOf(选择器);
+    assert.ok(起 >= 0, `背包界面.css 缺 ${选择器}`);
+    const 块 = 背包.slice(起, 背包.indexOf('}', 起) + 1);
+    const 高 = /min-height:\s*([\d.]+)px/.exec(块);
+    assert.ok(高 && Number(高[1]) >= 44, `${选择器} min-height 不足 44px`);
+  }
+});
+
+test('本地化_迁入样式满足四十四像素且入口无内联样式', async () => {
+  const 玩法 = await readFile(join(根, 'client/ui/gameplay.css'), 'utf8');
+  for (const 选择器 of ['.atm-tiers button', '.phone-shorts-controls button']) {
+    const 起 = 玩法.indexOf(选择器);
+    assert.ok(起 >= 0, `gameplay.css 缺 ${选择器}`);
+    const 块 = 玩法.slice(起, 玩法.indexOf('}', 起) + 1);
+    const 高 = /min-height:\s*([\d.]+)px/.exec(块);
+    assert.ok(高 && Number(高[1]) >= 44, `${选择器} min-height 不足 44px`);
+  }
+  const 页面 = await readFile(join(根, 'index.html'), 'utf8');
+  assert.equal(页面.includes('<style'), false, 'index.html 不应再有内联 style');
+  const 字体 = await readFile(join(根, 'client/styles/字体.css'), 'utf8');
+  assert.ok(字体.includes('--字体-中文回退'), '字体回退必须迁入 字体.css');
 });

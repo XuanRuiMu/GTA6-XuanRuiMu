@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { 判定金牌 } from '../../shared/domain/挑战领域.js';
 import { 玩法领域, 玩法定义表, 计算完成度 } from '../../shared/domain/玩法领域.js';
+import { 建全部赛道 } from '../../shared/domain/竞速领域.js';
+import { 东西道路X, 东西道路Z } from '../../shared/domain/世界路网.js';
+import { 查找最近玩法场地 } from '../../client/world/js/玩法交互.js';
 
 const 台球场 = 玩法定义表.台球.场地[0];
 const 台球赌场 = 玩法定义表.台球.场地.find(场地 => 场地.价格 > 0)!;
@@ -162,4 +165,37 @@ test('完成度_超量输入被夹取且不产生负数', () => {
   assert.equal(明细.主线, 1);
   assert.equal(明细.可选, 0);
   assert.equal(明细.发现, 1);
+});
+
+test('玩法_竞速场地对齐赛道起点', () => {
+  const 赛道 = 建全部赛道({ 大道X: 东西道路X, 街道Z: 东西道路Z });
+  const 场地们 = 玩法定义表.竞速.场地;
+  assert.deepEqual(场地们.map(场地 => [场地.id, 场地.x, 场地.z]), [['竞速-环城', 2200, 2800], ['竞速-泥地', -1800, -3000]]);
+  for (const 场地 of 场地们) {
+    const 匹配 = 赛道.filter(项 => 项.场地id === 场地.id);
+    assert.ok(匹配.length > 0, `${场地.id} 无匹配赛道`);
+    assert.ok(匹配.some(项 => Math.hypot(项.起点.x - 场地.x, 项.起点.z - 场地.z) <= 20), `${场地.id} 无 20m 内可开赛赛道`);
+  }
+  for (const 项 of 赛道) {
+    if (项.id === '西岸') continue;
+    const 场地 = 场地们.find(场 => 场.id === 项.场地id);
+    assert.ok(场地, `${项.id} 缺场地`);
+    assert.ok(Math.hypot(项.起点.x - 场地.x, 项.起点.z - 场地.z) <= 20, `${项.id} 起点距场地超过 20m`);
+  }
+});
+
+test('玩法_四十二场地两两不重合且各自命中自身', () => {
+  const 场地们 = Object.values(玩法定义表).flatMap((定义) => 定义.场地);
+  assert.equal(场地们.length, 42);
+  for (let 甲 = 0; 甲 < 场地们.length; 甲++) {
+    for (let 乙 = 甲 + 1; 乙 < 场地们.length; 乙++) {
+      const 距离 = Math.hypot(场地们[甲].x - 场地们[乙].x, 场地们[甲].z - 场地们[乙].z);
+      assert.ok(距离 >= 25, `${场地们[甲].id} 与 ${场地们[乙].id} 过近：${距离.toFixed(1)}m`);
+    }
+  }
+  for (const 场地 of 场地们) {
+    const 命中 = 查找最近玩法场地({ x: 场地.x, z: 场地.z });
+    assert.ok(命中, `${场地.id} 处查不到玩法场地`);
+    assert.equal(命中!.场地.id, 场地.id, `${场地.id} 被 ${命中!.场地.id} 遮挡`);
+  }
 });

@@ -66,9 +66,10 @@ test('街面道具_十二种可辨识立面细节且下限八种', () => {
 
 test('街道家具_道具按材质族建批且投阴影', () => {
   assert.ok(家具源.includes('建道具材质(名)'));
-  assert.ok(家具源.includes('创建金属护栏材质'));
-  assert.ok(家具源.includes('创建混凝土材质'));
-  assert.ok(家具源.includes('创建木质家具材质'));
+  assert.ok(家具源.includes('街道材质.金属'));
+  assert.ok(家具源.includes('街道材质.混凝土'));
+  assert.ok(家具源.includes('街道材质.塑料'));
+  assert.ok(家具源.includes('街道材质.木材'));
   assert.ok(furnitureShadow(), '道具实例必须投影与接收阴影');
 });
 
@@ -86,9 +87,12 @@ test('街道家具_密度按画质档并监听画质事件', () => {
   assert.ok(!家具源.includes('档位系数 * 状态.密度倍率'));
 });
 
-test('街道家具_停放车用清漆车漆与菲涅尔车玻璃', () => {
-  assert.ok(家具源.includes('创建车漆材质(色号)'));
-  assert.ok(家具源.includes('创建车玻璃材质(0x1c242c)'));
+test('街道家具_停放车用车漆与透明车玻璃共享材质', () => {
+  assert.ok(家具源.includes('街道材质.车漆'));
+  assert.ok(家具源.includes('街道材质.玻璃'));
+  assert.ok(/clearcoat:\s*族中值\(材质族表\.车漆\.清漆\)/.test(家具源));
+  assert.ok(/transparent:\s*true/.test(家具源));
+  assert.ok(家具源.includes('网格.setColorAt(序, new THREE.Color(车身色[序号 % 4]))'));
 });
 
 test('立面近景_五类浮雕几何与半径步长固定', () => {

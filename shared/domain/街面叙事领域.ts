@@ -1,4 +1,5 @@
 import { 街面叙事参数 } from './街面叙事参数.js';
+import { 概念车锚点 } from './载具锚点.js';
 
 export type 司机阶段 = '走向' | '理论' | '回车' | '离车';
 
@@ -57,9 +58,10 @@ export function 理论站位(玩家: { x: number; z: number }, 车门: { x: numb
 }
 
 export function 上车位(载具: { x: number; z: number; yaw: number }): { x: number; z: number } {
+  const 前 = Math.sin(载具.yaw), 右 = Math.cos(载具.yaw);
   return {
-    x: 载具.x + Math.cos(载具.yaw) * 1.15,
-    z: 载具.z - Math.sin(载具.yaw) * 1.15
+    x: 载具.x + 右 * 概念车锚点.门外.侧移米 + 前 * 概念车锚点.门外.前后米,
+    z: 载具.z - 前 * 概念车锚点.门外.侧移米 + 右 * 概念车锚点.门外.前后米
   };
 }
 

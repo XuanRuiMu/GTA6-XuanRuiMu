@@ -1,7 +1,16 @@
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { 取文本 } from '../../locales/index.js';
 import { 注册每帧回调 } from './帧回调.js';
-import { 世界飘字 } from './世界飘字.js';
+
+export function 彩蛋帮助(文本, 说明 = '') {
+  const 文案 = typeof 文本 === 'string' ? 文本.trim() : '';
+  if (!文案) return false;
+  const 界面 = globalThis.__leonidaWorld?.HUD;
+  if (!界面 || typeof 界面.显示分层 !== 'function') return false;
+  const 投递 = 界面.显示分层('彩蛋支线', 文案, { 说明: 说明 || 取文本('设置.通知.帮助文本.说明') });
+  return Boolean(投递);
+}
 import { 构建汽车几何体, 创建汽车放样材质, 车身规格表 } from './汽车.js';
 import { 是可行走陆地, 是水域坐标, 水面高度 } from '../../../shared/domain/罪恶都市世界.js';
 import { 归一游戏分钟 } from '../../../shared/domain/世界时钟.js';
@@ -76,7 +85,79 @@ function 文字贴图(文字, 前景 = '#f4f1e6', 背景 = '#14161c', 字号 = 9
   return 贴图;
 }
 
-function 牌面(文字, 宽, 高, 前景, 背景, 发光 = true) {
+const 牌面图集列 = 4;
+const 牌面图集行 = 4;
+const 牌面图集格宽 = 帆布尺寸 / 2;
+const 牌面图集格高 = 帆布尺寸 / 4;
+
+let 牌面图集 = null;
+
+function 取牌面图集() {
+  if (牌面图集) return 牌面图集;
+  const 画布 = document.createElement('canvas');
+  画布.width = 牌面图集格宽 * 牌面图集列;
+  画布.height = 牌面图集格高 * 牌面图集行;
+  const 贴图 = new THREE.CanvasTexture(画布);
+  贴图.colorSpace = THREE.SRGBColorSpace;
+  贴图.anisotropy = 4;
+  const 素材质 = new THREE.MeshStandardMaterial({ map: 贴图, transparent: false, roughness: 0.72, metalness: 0.05 });
+  素材质.name = '彩蛋牌面图集';
+  const 发光材质 = new THREE.MeshStandardMaterial({
+    map: 贴图,
+    transparent: false,
+    roughness: 0.72,
+    metalness: 0.05,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: 贴图,
+    emissiveIntensity: 0.55
+  });
+  发光材质.name = '彩蛋牌面图集-发光';
+  牌面图集 = { 画布, 笔: 画布.getContext('2d'), 贴图, 素材质, 发光材质, 格表: new Map(), 容量: 牌面图集列 * 牌面图集行 };
+  return 牌面图集;
+}
+
+function 分配牌面格(文字, 前景, 背景) {
+  const 图集 = 取牌面图集();
+  const 键 = `${文字}|${前景}|${背景}`;
+  const 已有 = 图集.格表.get(键);
+  if (已有 !== undefined) return 已有;
+  if (!图集.笔 || 图集.格表.size >= 图集.容量) return -1;
+  const 序 = 图集.格表.size;
+  const 左 = (序 % 牌面图集列) * 牌面图集格宽;
+  const 上 = Math.floor(序 / 牌面图集列) * 牌面图集格高;
+  const 笔 = 图集.笔;
+  笔.fillStyle = 背景;
+  笔.fillRect(左, 上, 牌面图集格宽, 牌面图集格高);
+  笔.fillStyle = 前景;
+  笔.font = 'bold 46px "Arial Narrow", Arial, sans-serif';
+  笔.textAlign = 'center';
+  笔.textBaseline = 'middle';
+  笔.fillText(文字, 左 + 牌面图集格宽 / 2, 上 + 牌面图集格高 / 2, 牌面图集格宽 - 24);
+  图集.贴图.needsUpdate = true;
+  图集.格表.set(键, 序);
+  return 序;
+}
+
+function 牌面(文字, 宽, 高, 前景, 背景, 发光 = true, 独占 = false) {
+  if (!独占) {
+    const 序 = 分配牌面格(文字, 前景, 背景);
+    if (序 >= 0) {
+      const 图集 = 取牌面图集();
+      const 几何 = new THREE.PlaneGeometry(宽, 高);
+      const 列 = 序 % 牌面图集列;
+      const 行 = Math.floor(序 / 牌面图集列);
+      const u0 = 列 / 牌面图集列;
+      const u1 = (列 + 1) / 牌面图集列;
+      const v1 = 1 - 行 / 牌面图集行;
+      const v0 = 1 - (行 + 1) / 牌面图集行;
+      const uv = 几何.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
+      uv.needsUpdate = true;
+      const 面 = new THREE.Mesh(几何, 发光 ? 图集.发光材质 : 图集.素材质);
+      面.userData.贴图 = 图集.贴图;
+      return 面;
+    }
+  }
   const 贴图 = 文字贴图(文字, 前景, 背景);
   const 材质 = new THREE.MeshStandardMaterial({
     map: 贴图,
@@ -90,6 +171,82 @@ function 牌面(文字, 宽, 高, 前景, 背景, 发光 = true) {
   const 面 = new THREE.Mesh(new THREE.PlaneGeometry(宽, 高), 材质);
   面.userData.贴图 = 贴图;
   return 面;
+}
+
+export function 合批静态网格(根, 禁止子树, 禁止网格) {
+  const 禁止下 = (对象) => {
+    let 节点 = 对象;
+    while (节点 && 节点 !== 根) {
+      if (禁止子树.has(节点) || 禁止网格.has(节点)) return true;
+      节点 = 节点.parent;
+    }
+    return 禁止网格.has(对象);
+  };
+  根.updateMatrixWorld(true);
+  const 逆根 = new THREE.Matrix4().copy(根.matrixWorld).invert();
+  const 桶 = new Map();
+  根.traverse((对象) => {
+    if (!对象.isMesh || 对象.isInstancedMesh || 对象.isSkinnedMesh) return;
+    if (禁止下(对象)) return;
+    const 材质 = 对象.material;
+    if (!材质 || Array.isArray(材质)) return;
+    if (!对象.geometry?.attributes?.position) return;
+    const 属性键 = Object.keys(对象.geometry.attributes)
+      .filter((名) => {
+        const 属性 = 对象.geometry.attributes[名];
+        return !属性.isInstancedBufferAttribute && (属性.itemSize === 2 || 属性.itemSize === 3);
+      })
+      .sort()
+      .map((名) => `${名}:${对象.geometry.attributes[名].itemSize}:${对象.geometry.attributes[名].normalized ? 1 : 0}`)
+      .join(',');
+    const 阴影键 = `${对象.castShadow ? 1 : 0}${对象.receiveShadow ? 1 : 0}`;
+    const 键 = `${材质.uuid}|${属性键}|${阴影键}`;
+    let 列表 = 桶.get(键);
+    if (!列表) 桶.set(键, (列表 = { 材质, 网格: [] }));
+    列表.网格.push(对象);
+  });
+  const 移除 = [];
+  const 新增 = [];
+  const 变换 = new THREE.Matrix4();
+  for (const { 材质, 网格: 网格们 } of 桶.values()) {
+    if (网格们.length < 2) continue;
+    const 几何们 = [];
+    for (const 网格 of 网格们) {
+      let 几何 = 网格.geometry.clone();
+      for (const 名 of Object.keys(几何.attributes)) {
+        const 属性 = 几何.attributes[名];
+        if (属性.isInstancedBufferAttribute || (属性.itemSize !== 2 && 属性.itemSize !== 3)) 几何.deleteAttribute(名);
+      }
+      if (!几何.attributes.normal) 几何.computeVertexNormals();
+      if (几何.index) {
+        const 非索引 = 几何.toNonIndexed();
+        几何.dispose();
+        几何 = 非索引;
+      }
+      变换.multiplyMatrices(逆根, 网格.matrixWorld);
+      几何.applyMatrix4(变换);
+      几何们.push(几何);
+    }
+    const 合并 = mergeGeometries(几何们, false);
+    for (const 几何 of 几何们) 几何.dispose();
+    if (!合并) continue;
+    合并.computeBoundingSphere();
+    const 网格 = new THREE.Mesh(合并, 材质);
+    网格.name = `彩蛋合并:${材质.name || '静态'}`;
+    网格.castShadow = 网格们[0].castShadow;
+    网格.receiveShadow = 网格们[0].receiveShadow;
+    新增.push(网格);
+    for (const 对象 of 网格们) 移除.push(对象);
+  }
+  for (const 对象 of 移除) {
+    对象.parent?.remove(对象);
+    对象.geometry?.dispose?.();
+  }
+  for (const 网格 of 新增) {
+    根.add(网格);
+    网格.updateMatrixWorld(true);
+  }
+  return { 合并掉: 移除.length, 新增: 新增.length };
 }
 
 function 盒(宽, 高, 深, 材质) {
@@ -222,6 +379,16 @@ export class 彩蛋呈现 {
     this.建酒店();
     this.建摊位();
     this.建俱乐部();
+    this.合批静态构件();
+  }
+
+  合批静态构件() {
+    const 禁止子树 = new Set();
+    for (const 项 of [this.狗船组, this.龟群组, this.俱乐部组, this.酒店室内组]) if (项?.isObject3D) 禁止子树.add(项);
+    const 禁止网格 = new Set();
+    for (const 项 of [this.车库门, this.帽子, this.鸟巢蛋, this.保险箱门, this.投掷蛋]) if (项?.isObject3D) 禁止网格.add(项);
+    this.合批统计 = 合批静态网格(this.根, 禁止子树, 禁止网格);
+    return this.合批统计;
   }
 
   建鸟巢() {
@@ -287,7 +454,7 @@ export class 彩蛋呈现 {
       const 站牌 = 牌面(`LPL ${站.站号}`, 0.9, 0.45, '#e8e2cf', '#1b1f26', false);
       站牌.position.set(-0.85, 1.7, 0.92);
       组.add(站牌);
-      const 字母牌 = 牌面(站.字母, 1.4, 0.7, '#3a2a12', '#d8c89a', false);
+      const 字母牌 = 牌面(站.字母, 1.4, 0.7, '#3a2a12', '#d8c89a', false, true);
       字母牌.position.set(0, 1.25, 0.93);
       组.add(字母牌);
       this.根.add(组);
@@ -602,8 +769,8 @@ export class 彩蛋呈现 {
       transform: 'translateX(-50%)',
       padding: '8px 18px',
       borderRadius: '10px',
-      background: 'rgba(12,14,18,0.72)',
-      color: '#f2efe6',
+      background: 'var(--外观-面-29)',
+      color: 'var(--外观-字-24)',
       font: '600 16px/1.4 "Noto Sans SC", "Microsoft YaHei", sans-serif',
       letterSpacing: '0.02em',
       opacity: '0',
@@ -617,7 +784,7 @@ export class 彩蛋呈现 {
     Object.assign(遮罩.style, {
       position: 'fixed',
       inset: '0',
-      background: '#f6f2e6',
+      background: 'var(--HUD-白金)',
       opacity: '0',
       transition: 'opacity 200ms ease',
       pointerEvents: 'none',
@@ -635,7 +802,7 @@ export class 彩蛋呈现 {
         right: '0',
         height: '0',
         [位置]: '0',
-        background: '#000',
+        background: 'var(--外观-字-128)',
         transition: 'height 260ms ease',
         pointerEvents: 'none',
         zIndex: '55'
@@ -671,8 +838,8 @@ export class 彩蛋呈现 {
       gap: '8px',
       padding: '14px',
       borderRadius: '12px',
-      background: 'rgba(10,12,14,0.9)',
-      border: '1px solid rgba(159,232,176,0.35)',
+      background: 'var(--外观-面-14)',
+      border: '1px solid var(--外观-线-38)',
       zIndex: '70'
     });
     const 显示 = document.createElement('div');
@@ -680,8 +847,8 @@ export class 彩蛋呈现 {
       gridColumn: 'span 3',
       height: '30px',
       borderRadius: '6px',
-      background: '#0b1410',
-      color: '#9fe8b0',
+      background: 'var(--外观-面-40)',
+      color: 'var(--外观-字-98)',
       font: '600 18px/30px monospace',
       textAlign: 'right',
       padding: '0 8px',
@@ -717,12 +884,12 @@ export class 彩蛋呈现 {
     this.状态.键盘 = 结果.状态;
     if (this.键盘元素) this.键盘元素.显示.textContent = this.状态.键盘.输入.replace(/[0-9]/g, '·');
     if (结果.判定 === '正确') {
-      世界飘字(取文本('提示.密码键盘.确认'), { 位置: '上方', 强调: true });
+      彩蛋帮助(取文本('提示.密码键盘.确认'), 取文本('提示.彩蛋.说明.密码键盘.确认'));
       this.状态.进度 = 记完成(this.状态.进度, '寂静岭酒店');
       this.关键盘();
       return;
     }
-    if (结果.判定 === '错误') 世界飘字(取文本('提示.密码键盘.错误'), { 位置: '上方' });
+    if (结果.判定 === '错误') 彩蛋帮助(取文本('提示.密码键盘.错误'), 取文本('提示.彩蛋.说明.密码键盘.错误'));
   }
 
   处理按键(事件) {
@@ -795,7 +962,7 @@ export class 彩蛋呈现 {
     this.控制器?.teleportActiveTo?.(中心.x, 中心.z + 1.6, Math.PI, this.地面高度(中心.x, 中心.z + 1.6));
     this.状态.室内 = '俱乐部';
     this.状态.进度 = 记完成(this.状态.进度, '传送门2002');
-    世界飘字(取文本('提示.支线.马里布俱乐部'), { 位置: '上方', 强调: true, 时长毫秒: 4200 });
+    彩蛋帮助(取文本('提示.支线.马里布俱乐部'), 取文本('提示.彩蛋.说明.马里布俱乐部'));
   }
 
   出俱乐部() {
@@ -826,7 +993,7 @@ export class 彩蛋呈现 {
         const 命中 = 命中车辆(投.落点, 车们);
         if (命中 >= 0) {
           this.过场(投);
-          世界飘字(取文本('提示.支线.砸车'), { 位置: '上方', 强调: true, 时长毫秒: 2600 });
+          彩蛋帮助(取文本('提示.支线.砸车'), 取文本('提示.彩蛋.说明.砸车'));
         } else {
           this.摔蛋(投.落点);
         }
@@ -855,7 +1022,7 @@ export class 彩蛋呈现 {
   拾蛋() {
     this.状态.鸟巢 = 推进鸟巢(this.状态.鸟巢, '拾起');
     if (this.鸟巢蛋) this.鸟巢蛋.visible = false;
-    世界飘字(取文本('提示.支线.拾蛋'), { 位置: '上方' });
+    彩蛋帮助(取文本('提示.支线.拾蛋'), 取文本('提示.彩蛋.说明.拾蛋'));
   }
 
   抛蛋(自己) {
@@ -956,7 +1123,7 @@ export class 彩蛋呈现 {
     this.控制器?.teleportActiveTo?.(中心.x, 中心.z + 1.8, Math.PI, this.地面高度(中心.x, 中心.z + 1.8));
     this.状态.室内 = '酒店';
     this.状态.浓雾中 = true;
-    世界飘字(取文本('提示.支线.海雾'), { 位置: '上方', 强调: true, 时长毫秒: 3600 });
+    彩蛋帮助(取文本('提示.支线.海雾'), 取文本('提示.彩蛋.说明.海雾'));
   }
 
   出酒店() {
@@ -985,14 +1152,14 @@ export class 彩蛋呈现 {
   买帽() {
     const 判定 = 议价(this.现金(), this.状态.帽);
     if (判定 === '不够钱') {
-      世界飘字(取文本('提示.拍卖.亚瑟帽'), { 位置: '上方' });
+      彩蛋帮助(取文本('提示.拍卖.亚瑟帽'), 取文本('提示.彩蛋.说明.亚瑟帽.不够钱'));
       return;
     }
     if (判定 === '已买') return;
     this.状态.帽 = true;
     this.状态.进度 = 记完成(this.状态.进度, '亚瑟帽');
     if (this.帽子) this.帽子.position.y = 1.1;
-    世界飘字(取文本('提示.拍卖.亚瑟帽'), { 位置: '上方', 强调: true });
+    彩蛋帮助(取文本('提示.拍卖.亚瑟帽'), 取文本('提示.彩蛋.说明.亚瑟帽.买到'));
   }
 
   推进狗船(自己, 秒) {
@@ -1128,7 +1295,7 @@ export class 彩蛋呈现 {
       const 距 = Math.hypot(自己.x - this.现金箱.position.x, 自己.z - this.现金箱.position.z);
       if (距 <= 2.4) {
         this.状态.进度 = 记完成(this.状态.进度, '摩托艇狗');
-        世界飘字(取文本('提示.拍卖.狗岛'), { 位置: '上方', 强调: true, 时长毫秒: 3200 });
+        彩蛋帮助(取文本('提示.拍卖.狗岛'), 取文本('提示.彩蛋.说明.狗岛'));
       }
     }
   }
@@ -1137,7 +1304,7 @@ export class 彩蛋呈现 {
     this.站定 = null;
     this.状态.狗 = '航行';
     this.状态.狗航行 = 0;
-    世界飘字(取文本('提示.支线.摩托艇狗'), { 位置: '上方' });
+    彩蛋帮助(取文本('提示.支线.摩托艇狗'), 取文本('提示.彩蛋.说明.摩托艇狗'));
     const 音频 = globalThis.__game?.audioSystem;
     if (音频?.emit && this.狗船组) 音频.emit('honk', { x: this.狗船组.position.x, y: this.狗船组.position.y, z: this.狗船组.position.z });
   }
@@ -1195,17 +1362,17 @@ export class 彩蛋呈现 {
     const 结果 = 拨闸(this.状态.拼码, 站号);
     this.状态.拼码 = 结果.状态;
     if (结果.重置) {
-      世界飘字(取文本('提示.支线.线圈'), { 位置: '上方' });
+      彩蛋帮助(取文本('提示.支线.线圈'), 取文本('提示.彩蛋.说明.线圈.重置'));
       return;
     }
-    if (结果.接受) 世界飘字(取文本('提示.支线.变电站'), { 位置: '上方' });
-    if (结果.状态.完成) 世界飘字(取文本('提示.支线.线圈'), { 位置: '上方', 强调: true, 时长毫秒: 4200 });
+    if (结果.接受) 彩蛋帮助(取文本('提示.支线.变电站'), 取文本('提示.彩蛋.说明.变电站.接受'));
+    if (结果.状态.完成) 彩蛋帮助(取文本('提示.支线.线圈'), 取文本('提示.彩蛋.说明.线圈.完成'));
   }
 
   撬车库() {
     this.状态.撬门触发 = true;
     this.状态.撬门秒 = 0;
-    世界飘字(取文本('提示.支线.绿车'), { 位置: '上方' });
+    彩蛋帮助(取文本('提示.支线.绿车'), 取文本('提示.彩蛋.说明.绿车'));
   }
 
   状态快照() {
@@ -1278,9 +1445,9 @@ function 拟键样式(钮) {
   Object.assign(钮.style, {
     height: '46px',
     borderRadius: '8px',
-    border: '1px solid rgba(159,232,176,0.3)',
-    background: 'rgba(255,255,255,0.06)',
-    color: '#dff5e4',
+    border: '1px solid var(--外观-线-38)',
+    background: 'var(--外观-悬停底)',
+    color: 'var(--外观-字-44)',
     font: '600 15px/1 "Noto Sans SC", sans-serif',
     cursor: 'pointer'
   });

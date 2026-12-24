@@ -163,3 +163,45 @@ export function 取帧推进秒(帧) {
   const 步长 = Number(帧.步长秒) || 0;
   return 步数 > 0 ? 步数 * 步长 : 0;
 }
+
+export const 刷新间隔回退毫秒 = 1000 / 60;
+
+export function 量化帧率间隔(帧间隔毫秒, vsync毫秒) {
+  const 间隔 = Number(帧间隔毫秒);
+  if (!Number.isFinite(间隔) || 间隔 <= 0) return 0;
+  const 基 = Number(vsync毫秒);
+  const 有效基 = Number.isFinite(基) && 基 > 0 ? 基 : 刷新间隔回退毫秒;
+  const 倍数 = Math.max(1, Math.ceil(间隔 / 有效基 - 0.05));
+  return 倍数 * 有效基;
+}
+
+export function 估算刷新间隔(采样毫秒) {
+  if (!Array.isArray(采样毫秒) || 采样毫秒.length === 0) return 刷新间隔回退毫秒;
+  const 有效 = 采样毫秒.filter(值 => Number.isFinite(值) && 值 >= 2 && 值 <= 40).sort((a, b) => a - b);
+  if (有效.length === 0) return 刷新间隔回退毫秒;
+  return 有效[Math.floor(有效.length / 2)];
+}
+
+export function 采样刷新间隔(采样数 = 16, 超时毫秒 = 500) {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame !== 'function') { resolve(刷新间隔回退毫秒); return; }
+    const 采样 = [];
+    let 上次 = 0;
+    let 完成 = false;
+    const 结束 = () => {
+      if (完成) return;
+      完成 = true;
+      clearTimeout(定时);
+      resolve(估算刷新间隔(采样));
+    };
+    const 定时 = setTimeout(结束, 超时毫秒);
+    const 步 = (时刻) => {
+      if (完成) return;
+      if (上次 > 0) 采样.push(时刻 - 上次);
+      上次 = 时刻;
+      if (采样.length >= 采样数) 结束();
+      else requestAnimationFrame(步);
+    };
+    requestAnimationFrame(步);
+  });
+}

@@ -25,6 +25,25 @@ test('文案_新增键位中英文均有有效值', () => {
   }
 });
 
+test('文案_彩蛋帮助说明中英齐全且逐条具体', () => {
+  const 键们 = [
+    '提示.彩蛋.说明.密码键盘.确认', '提示.彩蛋.说明.密码键盘.错误',
+    '提示.彩蛋.说明.马里布俱乐部', '提示.彩蛋.说明.砸车', '提示.彩蛋.说明.拾蛋',
+    '提示.彩蛋.说明.海雾', '提示.彩蛋.说明.亚瑟帽.不够钱', '提示.彩蛋.说明.亚瑟帽.买到',
+    '提示.彩蛋.说明.狗岛', '提示.彩蛋.说明.摩托艇狗', '提示.彩蛋.说明.线圈.重置',
+    '提示.彩蛋.说明.变电站.接受', '提示.彩蛋.说明.线圈.完成', '提示.彩蛋.说明.绿车'
+  ];
+  for (const 键 of 键们) {
+    const 中 = zh文本[键 as keyof typeof zh文本];
+    const 英 = en文本[键 as keyof typeof en文本];
+    assert.ok(中 && 中.length > 0 && 中 !== 键, `${键} 中文为空或取成键名`);
+    assert.ok(英 && 英.length > 0 && 英 !== 键, `${键} 英文为空或取成键名`);
+    assert.notEqual(中, '操作提示与情境说明', `${键} 不得回退到通用说明`);
+  }
+  const 源码 = readFileSync(new URL('../../client/world/js/彩蛋呈现.js', import.meta.url), 'utf8');
+  for (const 键 of 键们) assert.ok(源码.includes(`取文本('${键}')`), `彩蛋呈现未使用 ${键}`);
+});
+
 test('文案_键对账补齐的键位中英文均有有效值', () => {
   const 键们 = [
     '存档.等待回执', '存档.回执超时', '存档.空槽位', '存档.服务端槽位',
@@ -56,8 +75,10 @@ test('文案_状态栏与手机品牌走翻译键且篮球aria挂翻译属性', 
   const 手机源码 = readFileSync(new URL('../../client/gameplay/手机系统.ts', import.meta.url), 'utf8');
   assert.equal(手机源码.includes("取文本('手机.手机品牌')"), true);
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-  assert.equal(html.includes('data-i18n-aria="篮球.计分"'), true);
-  assert.equal(html.includes('data-i18n-aria="篮球.蓄力"'), true);
+  assert.equal(html.includes('data-i18n-aria="篮球.计分"'), false, 'index.html 不得再保留已迁篮球 HUD');
+  const 篮球 = readFileSync(new URL('../../client/ui/界面/篮球/篮球HUD.vue', import.meta.url), 'utf8');
+  assert.equal(篮球.includes('data-i18n-aria="篮球.计分"'), true);
+  assert.equal(篮球.includes('data-i18n-aria="篮球.蓄力"'), true);
 });
 
 test('文案_第二批按键键在两种语言里都能渲染成真实键位', async () => {
@@ -263,7 +284,7 @@ test('文案_取款成功后金额只带一个货币符号', async () => {
 });
 
 test('文案_F278玩法面板键帽由键位表在运行时填充而非写死字母', () => {
-  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../../client/ui/界面/玩法/玩法HUD.vue', import.meta.url), 'utf8');
   const 按钮: Array<[string, string]> = [
     ['play-strike', '玩法提交'],
     ['play-finish', '玩法结算'],
@@ -318,8 +339,8 @@ test('文案_F278安装输入设备切换时把玩法键帽填进kbd', () => {
 
 test('文案_暂停页六个标签切英文后aria-label不含中文', async () => {
   const 键们 = ['暂停.地图', '暂停.游戏', '暂停.商店', '暂停.帮助', '暂停.摄影棚', '暂停.设置'];
-  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-  for (const 键 of 键们) assert.ok(html.includes(`data-i18n-aria="${键}"`), `index.html 缺 data-i18n-aria="${键}"`);
+  const html = readFileSync(new URL('../../client/ui/界面/暂停/暂停面板.vue', import.meta.url), 'utf8');
+  for (const 键 of 键们) assert.ok(html.includes(`data-i18n-aria="${键}"`), `暂停面板.vue 缺 data-i18n-aria="${键}"`);
   const 存储 = new Map<string, string>();
   const 原始 = 装桩存储(存储);
   try {
@@ -343,12 +364,14 @@ test('文案_暂停页六个标签切英文后aria-label不含中文', async () 
 });
 
 test('文案_F1抢劫面板键帽由键位表解析而非写死', () => {
-  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../../client/ui/界面/抢劫/抢劫HUD.vue', import.meta.url), 'utf8');
   const 抢劫 = /id="robbery-action"[^>]*>\s*<kbd([^>]*)>([^<]*)<\/kbd>/.exec(html);
   assert.ok(抢劫, 'robbery-action 缺少 <kbd>');
   assert.match(抢劫[1], /data-提示动作="交互"/, '抢劫动作键帽必须由 data-提示动作="交互" 解析');
   assert.equal(抢劫[2].trim(), '', '抢劫动作键帽不得写死字母');
-  const 控场 = /id="heist-control"[^>]*>\s*<kbd([^>]*)>([^<]*)<\/kbd>/.exec(html);
+  const 控场 = /id="heist-control"[^>]*>\s*<kbd([^>]*)>([^<]*)<\/kbd>/.exec(
+    readFileSync(new URL('../../client/ui/界面/抢劫/小游戏.vue', import.meta.url), 'utf8')
+  );
   assert.ok(控场, 'heist-control 缺少 <kbd>');
   assert.match(控场[1], /data-提示动作="控场"/, '抢劫控场键帽必须由 data-提示动作="控场" 解析');
   assert.equal(控场[2].trim(), '', '抢劫控场键帽不得写死字母');
@@ -386,4 +409,29 @@ test('文案_F324过场接管向getWorldDirection传真正的Vector3', () => {
   assert.ok(收到 instanceof Vector3, 'getWorldDirection 的 target 必须是 THREE.Vector3 实例，平对象会在 three 内部 target.set 抛 TypeError');
   assert.equal(过场.接管中(), true);
   过场.销毁();
+});
+
+test('文案_经济面板组件文案走翻译键且中英齐全', () => {
+  const 文件们 = [
+    'client/ui/界面/经济/界面经济面板.vue',
+    'client/ui/界面/经济/商店.vue',
+    'client/ui/界面/经济/赌场.vue'
+  ];
+  const 键们 = new Set<string>();
+  for (const 文件 of 文件们) {
+    const 源 = readFileSync(new URL(`../../${文件}`, import.meta.url), 'utf8');
+    for (const 匹 of 源.matchAll(/(?:取文本|文本)\(\s*'([^']+)'/g)) 键们.add(匹[1]);
+    for (const 匹 of 源.matchAll(/data-i18n(?:-aria|-title|-alt|-ph)?="([^"]+)"/g)) 键们.add(匹[1]);
+  }
+  assert.ok(键们.size >= 8, `经济面板组件引用的文案键过少：${键们.size}`);
+  for (const 键 of 键们) {
+    assert.ok(zh文本[键 as keyof typeof zh文本]?.length > 0, `${键} 中文为空`);
+    assert.notEqual(zh文本[键 as keyof typeof zh文本], 键, `${键} 中文取成了键名`);
+    assert.ok(en文本[键 as keyof typeof en文本]?.length > 0, `${键} 英文为空`);
+    assert.notEqual(en文本[键 as keyof typeof en文本], 键, `${键} 英文取成了键名`);
+  }
+  const 根 = readFileSync(new URL('../../client/ui/界面/界面根.vue', import.meta.url), 'utf8');
+  assert.ok(根.includes('data-i18n-aria="经济.面板"'), '界面根经济壳必须挂翻译属性');
+  assert.ok(zh文本['经济.面板' as keyof typeof zh文本]?.length > 0);
+  assert.ok(en文本['经济.面板' as keyof typeof en文本]?.length > 0);
 });

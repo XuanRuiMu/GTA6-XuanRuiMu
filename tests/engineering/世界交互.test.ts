@@ -15,6 +15,7 @@ import { 取当前绑定, 当前按键占位符 } from '../../client/input/绑�
 import { 插值占位符 } from '../../client/input/按键文案.js';
 import { 墨镜位姿, 墨镜戴高位姿, 墨镜推头顶姿 } from '../../shared/domain/可步入楼栋.js';
 import { 世界交互按键 as 世界交互按键 } from '../../client/world/js/按键配置.js';
+import { 读界面源 } from '../helpers/界面源.js';
 
 const 页面 = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const 主文件 = readFileSync(new URL('../../client/world/js/主入口.js', import.meta.url), 'utf8');
@@ -140,7 +141,15 @@ test('世界交互_快照规范化拒绝非法阶段并裁剪完成度', () => {
 
 
 test('世界交互_页面样式挂载与发送封装齐全', () => {
-  for (const 标记 of ['id="world-hint"', 'id="store-status"', 'id="robbery-hud"', 'id="play-hud"', 'id="world-action-touch"', 'id="play-charge-touch"', 'id="play-target"', 'id="play-charge"']) assert.equal(页面.includes(标记), true, 标记);
+  assert.equal(读界面源('client/ui/界面/HUD/交互提示.vue').includes('id="world-hint"'), true, 'world-hint 必须在交互提示.vue');
+  assert.equal(读界面源('client/ui/界面/HUD/商店状态.vue').includes('id="store-status"'), true, 'store-status 必须在商店状态.vue');
+  const 抢劫HUD = 读界面源('client/ui/界面/抢劫/抢劫HUD.vue');
+  const 玩法HUD = 读界面源('client/ui/界面/玩法/玩法HUD.vue');
+  const 触屏控制 = 读界面源('client/ui/界面/触屏/触屏控制.vue');
+  for (const 标记 of ['id="robbery-hud"']) assert.equal(抢劫HUD.includes(标记), true, 标记);
+  for (const 标记 of ['id="play-hud"', 'id="play-target"', 'id="play-charge"']) assert.equal(玩法HUD.includes(标记), true, 标记);
+  for (const 标记 of ['id="world-action-touch"', 'id="play-charge-touch"']) assert.equal(触屏控制.includes(标记), true, 标记);
+  for (const 标记 of ['id="robbery-hud"', 'id="play-hud"', 'id="world-action-touch"', 'id="play-charge-touch"', 'id="play-target"', 'id="play-charge"']) assert.equal(页面.includes(标记), false, `index.html 不得再保留已迁 ${标记}`);
   assert.equal(主文件.includes('new 抢劫交互'), true);
   assert.equal(主文件.includes('new 玩法交互'), true);
   for (const 片段 of ["'rob:start'", "'rob:phase'", "'play:start'", "'play:act'", "'play:finish'", "'play:abort'", "'collect:take'", '完成度()']) assert.equal(客户端.includes(片段), true, 片段);
@@ -221,7 +230,16 @@ test('世界交互_过场状态按节点给出字幕键与机位', () => {
 });
 
 test('世界交互_抢劫小游戏与字幕层挂载齐全且文案齐全', () => {
-  for (const 标记 of ['id="heist-panel"', 'id="heist-control"', 'id="heist-cams"', 'id="heist-rhythm-fill"', 'id="heist-dial-needle"', 'id="heist-dial-target"', 'id="heist-box-stages"', 'id="heist-cinematic"', 'id="heist-subtitle"']) assert.equal(页面.includes(标记), true, 标记);
+  const 小游戏 = 读界面源('client/ui/界面/抢劫/小游戏.vue');
+  const 过场 = 读界面源('client/ui/界面/抢劫/过场.vue');
+  for (const 标记 of ['id="heist-panel"', 'id="heist-control"', 'id="heist-cams"', 'id="heist-rhythm-fill"', 'id="heist-dial-needle"', 'id="heist-dial-target"', 'id="heist-box-stages"']) {
+    assert.equal(小游戏.includes(标记), true, 标记);
+    assert.equal(页面.includes(标记), false, `index.html 不得再保留已迁 ${标记}`);
+  }
+  for (const 标记 of ['id="heist-cinematic"', 'id="heist-subtitle"']) {
+    assert.equal(过场.includes(标记), true, 标记);
+    assert.equal(页面.includes(标记), false, `index.html 不得再保留已迁 ${标记}`);
+  }
   for (const 选择器 of ['.heist-panel', '.heist-cam', '.heist-rhythm', '.heist-dial', '.heist-cinematic-subtitle']) assert.equal(样式.includes(选择器), true, 选择器);
   for (const 片段 of ["'rob:cutscene'", "'control'", '发送动作', 'cameraSystem', 'box:']) assert.equal(抢劫文件.includes(片段), true, 片段);
   for (const 键 of ['抢劫.控场', '抢劫.控场生效', '抢劫.控场冷却', '抢劫.监控窗口', '抢劫.监控等待', '抢劫.监控提示', '抢劫.保险箱站位', '抢劫.保险箱超时', '抢劫.保险箱阶段', '抢劫.保险箱提示', '抢劫.保险箱进度', '抢劫.失误计数', '抢劫.小游戏', '过场.标题', '过场.开始', '过场.保险箱', '过场.逃亡', '过场.完成', '过场.失败']) {

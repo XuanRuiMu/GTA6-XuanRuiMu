@@ -562,16 +562,18 @@ export class 抢劫交互 {
     const 计数 = 取文本('收藏.进度')
       .replace('{已}', String(进度.已收集)).replace('{总}', String(进度.总数))
       .replace('{count}', String(进度.已收集)).replace('{total}', String(进度.总数));
-    世界飘字(`${计数} · ${取文本或(条目.titleKey, 条目.id)}`);
-    if (进度.完成) this.播放收藏完成();
+    if (进度.完成) this.播放收藏完成(计数);
   }
 
-  播放收藏完成() {
+  播放收藏完成(副标题 = '') {
     const 进度 = 计算收藏进度([...this.已收集]);
     const 完整 = 取文本('收藏.全部完成')
       .replace('{已}', String(进度.已收集)).replace('{总}', String(进度.总数))
       .replace('{count}', String(进度.已收集)).replace('{total}', String(进度.总数));
-    世界飘字(完整, { 强调: true, 时长毫秒: 4200 });
+    const 说明 = 副标题 || 取文本('收藏.进度')
+      .replace('{已}', String(进度.已收集)).replace('{总}', String(进度.总数))
+      .replace('{count}', String(进度.已收集)).replace('{total}', String(进度.总数));
+    世界飘字(完整, { 位置: '上方', 强调: true, 副标题: 说明, 时长毫秒: 4200 });
     window.__game?.audioSystem?.任务完成?.();
     this.设置提示('收藏', { 文本: 完整, 按键: '', 优先级: 95 });
   }

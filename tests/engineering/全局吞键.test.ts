@@ -57,12 +57,13 @@ test('全局吞键_武器轮盘打开时Tab按既有语义放行', () => {
   assert.equal(判定设置按键({ 'phone-system': true }, 'Tab'), '拦截');
 });
 
-test('全局吞键_认证层可见时ESC不打开设置面板', () => {
+test('全局吞键_认证层可见时ESC不打开暂停面板', () => {
   const 源码 = 读('client/ui/设置入口.ts');
   assert.ok(源码.includes("const 认证层编号们 = ['entry-screen', 'auth-screen'];"));
   assert.ok(源码.includes('export function 认证层敞开(): boolean'));
   const 按键段 = 源码.slice(源码.indexOf("意图.是按下(事件, '暂停')"));
   assert.ok(按键段.includes('if (有面板开() || 认证层敞开()) return;'), 'ESC/暂停键必须在认证层与入口层前面让路');
+  assert.ok(按键段.includes('打开暂停面板();'), '无面板时 ESC 打开暂停面板');
 });
 
 test('全局吞键_设置模块只按自家与游戏面板表判断', () => {
