@@ -138,7 +138,6 @@ OFL 全文：`docs/licenses/OFL-1.1-Barlow-Condensed.txt`、`docs/licenses/OFL-1
 |---|---|
 | `public/textures/asphalt-diffuse.jpg` | 来源不明；未经证实不得按 CC0 使用 |
 | `public/textures/bark-diffuse.jpg` | 同上 |
-| `public/textures/pavement-diffuse.jpg` | 同上 |
 | `public/textures/plaster-diffuse.jpg` | 同上 |
 | `public/images/login-cover.jpg` | GTA VI 品牌主视觉，无授权 |
 | `public/images/login-wechat-button.png`、`login-qq-button.png` | 腾讯商标，无授权 |

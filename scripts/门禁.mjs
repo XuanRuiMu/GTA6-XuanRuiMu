@@ -6,8 +6,6 @@ import { 判定状态, 解析指标, 汇总, 渲染总表, 截取摘要 } from '
 import { 清理旧临时配置目录, 杀残留取证浏览器 } from './浏览器收尸.mjs';
 
 const 输出目录 = resolve('临时文件/门禁');
-const 组合文件 = resolve('docker-compose.db.yml');
-const 容器名 = 'lianaiba-postgres';
 
 const 参数 = process.argv.slice(2);
 const 取参数 = 名 => {
@@ -91,57 +89,11 @@ function 能连数据库(主机, 端口, 超时毫秒 = 1200) {
   });
 }
 
-function docker守護进程可用() {
-  const 结果 = spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], { encoding: 'utf8', timeout: 20000 });
-  return 结果.status === 0;
-}
-
-function 启动数据库(数据库) {
-  if (!existsSync(组合文件)) return { ok: false, 原因: `缺少 ${组合文件}` };
-  const 环境 = {
-    ...process.env,
-    GTA6_PG_USER: 数据库.用户,
-    GTA6_PG_PASSWORD: 数据库.口令,
-    GTA6_PG_DB: 数据库.库,
-    GTA6_PG_PORT: String(数据库.端口)
-  };
-  const 拉起 = spawnSync('docker', ['compose', '-f', 组合文件, 'up', '-d'], { encoding: 'utf8', timeout: 180000, env: 环境 });
-  if (拉起.status !== 0) return { ok: false, 原因: 截取摘要(`${拉起.stdout ?? ''}\n${拉起.stderr ?? ''}`, 10) };
-  return { ok: true, 环境 };
-}
-
-function 等待健康(数据库, 上限毫秒 = 90000) {
-  const 截止 = Date.now() + 上限毫秒;
-  const 检查 = spawnSync('docker', ['inspect', '--format', '{{.State.Health.Status}}', 容器名], { encoding: 'utf8', timeout: 20000 });
-  const 已健康 = 检查.status === 0 && 检查.stdout.trim() === 'healthy';
-  if (!已健康) {
-    for (let 次 = 0; 次 < 30; 次++) {
-      const 结果 = spawnSync('docker', ['inspect', '--format', '{{.State.Health.Status}}', 容器名], { encoding: 'utf8', timeout: 20000 });
-      if (结果.status === 0 && 结果.stdout.trim() === 'healthy') break;
-      spawnSync('node', ['-e', 'setTimeout(() => {}, 2000)'], { timeout: 4000 });
-    }
-  }
-  return Date.now() < 截止;
-}
-
-function 停止数据库(环境) {
-  if (!existsSync(组合文件)) return false;
-  const 结果 = spawnSync('docker', ['compose', '-f', 组合文件, 'down'], { encoding: 'utf8', timeout: 120000, env: 环境 ?? process.env });
-  return 结果.status === 0;
-}
-
 async function 准备数据库() {
   const 数据库 = 解析数据库地址();
   if (!数据库) return { 可用: false, 环境缺失: true, 说明: '缺少 GTA6_DATABASE_URL，请在 .env 里配好数据库连接串' };
-  if (await 能连数据库(数据库.主机, 数据库.端口)) return { 可用: true, 数据库, 自己启动: false };
-  const docker有 = spawnSync('docker', ['--version'], { encoding: 'utf8', timeout: 20000 }).status === 0;
-  if (!docker有) return { 可用: false, 环境缺失: true, 说明: `本机没有 Docker，数据库 ${数据库.主机}:${数据库.端口} 也连不上。装好 Docker Desktop 或直接起一个 PostgreSQL 实例。` };
-  if (!docker守護进程可用()) return { 可用: false, 环境缺失: true, 说明: 'Docker Desktop 未启动：请先打开 Docker Desktop，等托盘图标变绿后再跑门禁。' };
-  const 拉起 = 启动数据库(数据库);
-  if (!拉起.ok) return { 可用: false, 环境缺失: true, 说明: `容器 ${容器名} 起不来：${拉起.原因}` };
-  等待健康(数据库);
-  if (await 能连数据库(数据库.主机, 数据库.端口, 3000)) return { 可用: true, 数据库, 自己启动: true, 环境: 拉起.环境 };
-  return { 可用: false, 环境缺失: true, 说明: `容器 ${容器名} 起来了但 ${数据库.主机}:${数据库.端口} 还连不上，等健康检查通过后手动复跑。` };
+  if (await 能连数据库(数据库.主机, 数据库.端口)) return { 可用: true, 数据库 };
+  return { 可用: false, 环境缺失: true, 说明: `数据库 ${数据库.主机}:${数据库.端口} 连不上：请先启动 PostgreSQL 实例后再跑门禁。` };
 }
 
 function 跑一道(步骤) {
@@ -161,8 +113,6 @@ function 跑一道(步骤) {
 async function 跑全部门禁() {
   mkdirSync(输出目录, { recursive: true });
   const 全部结果 = [];
-  let 数据库环境 = null;
-  let 数据库自启 = false;
   console.log(`门禁开始 ${new Date().toLocaleString()} HEAD ${短码()}`);
   for (const 步骤 of 步骤表) {
     if (跳过集合.has(步骤.编号)) {
@@ -182,8 +132,6 @@ async function 跑全部门禁() {
         全部结果.push({ 编号: 步骤.编号, 名称: 步骤.名称, 状态: 判定状态({ 环境缺失 }), 耗时秒: 0, 指标: {}, 摘要: 说明 });
         continue;
       }
-      数据库环境 = 准备.环境 ?? null;
-      数据库自启 = 准备.自己启动 = 准备.自己启动 === true;
     }
     console.log(`[开始] ${步骤.编号} ${步骤.名称}`);
     const 结果 = 跑一道(步骤);
@@ -202,7 +150,6 @@ async function 跑全部门禁() {
     if (状态 !== '通过') console.log(截取摘要(结果.输出));
     if (步骤.清浏览器) 杀残留取证浏览器();
   }
-  if (数据库自启 && !有开关('--保留数据库')) 停止数据库(数据库环境);
   const 汇总结果 = 汇总(全部结果);
   const 报告 = {
     时间: new Date().toISOString(),
